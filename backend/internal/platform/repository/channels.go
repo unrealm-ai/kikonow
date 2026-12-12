@@ -153,7 +153,7 @@ func (t *channelTx) Save(ctx context.Context, b service.ChannelBinding, create b
 			return e
 		}
 	}
-	if (create || rebound) && b.Enabled {
+	if (create || rebound) && b.Enabled && service.ChannelPackageCreationEnabled(b.Provider) {
 		if _, e = t.EnsureChannelBusinessPackage(ctx, b); e != nil {
 			return e
 		}

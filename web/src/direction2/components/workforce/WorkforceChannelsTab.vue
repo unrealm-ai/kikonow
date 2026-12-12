@@ -73,7 +73,7 @@ const currentChannel = computed(() =>
 );
 const packageProvider = computed<ChannelProvider | null>(() => {
   const p = currentPlatform.value;
-  return p === 'feishu' || p === 'dingtalk' || p === 'wecom' ? p : null;
+  return p === 'feishu' ? p : null;
 });
 const savedPackageBinding = computed(() => props.savedEmployee?.channels.some(c => c.platform === packageProvider.value));
 const channelPackageBusy = ref(false);

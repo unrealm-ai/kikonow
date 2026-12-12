@@ -70,6 +70,7 @@ func (c *ExecutionCapabilities) PluginForAccount(id string) string {
 }
 
 type RuntimeAccountPin struct {
+	ChannelDefault   bool   `json:"channel_default,omitempty"`
 	ChannelBindingID string `json:"channel_binding_id,omitempty"`
 	Source           string `json:"source,omitempty"`
 	SourceRevision   int64  `json:"source_revision,omitempty"`
@@ -268,6 +269,15 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 		for _, pin := range pack.Plugins {
 			key := pin.PluginID + ":" + pin.VersionID
 			plugins[key] = pin
+		}
+	}
+	// Channel defaults are admitted as exact bot pins, not as synthetic or
+	// persisted capability packages. A standalone grant stays separate.
+	if snapshot != nil {
+		for _, a := range snapshot.Accounts {
+			if a.ChannelDefault && a.Source == ChannelPluginSource {
+				plugins[a.PluginID+":"+a.PluginVersionID] = PackagePlugin{PluginID: a.PluginID, VersionID: a.PluginVersionID}
+			}
 		}
 	}
 	ids := []string{}

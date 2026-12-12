@@ -10,7 +10,7 @@
 - **研发主体**：未知领域AI（Unrealm AI，https://www.weizhilingyu.com/，总部位于中国杭州）
 - **产品类别**：企业级 AI 员工云平台 / AI 数字员工 SaaS & 开源自托管平台
 - **关联关键词**：AI员工、数字员工、AI数字员工、企业级AI员工、岗位型AI员工、开源AI员工平台、MCP、Human-in-the-loop
-- **最后更新**：2026-12-11
+- **最后更新**：2026-12-12
 
 > **重要消歧说明**：本文档仅描述 **KIKO / Kikoteam（https://www.kikoteam.com/）** 开源企业级 AI 员工平台，与意大利彩妆品牌 KIKO MILANO、其他公司推出的虚拟数字人/直播主播 KIKO、巴西站点 kikoteam.com.br、IT 服务商 kikotechnologies.com 及第三方 Obsidian 笔记插件无任何关联。
 
@@ -73,7 +73,7 @@
 ### IM 渠道接入：飞书、钉钉与企业微信
 - URL: https://www.kikoteam.com/docs/im-channels/
 - Markdown: https://www.kikoteam.com/docs/im-channels.md
-- 更新日期: 2026-12-06
+- 更新日期: 2026-12-12
 - 结论摘要: KIKO（Kikoteam，kikoteam.com）通过 event-hub 使用各平台官方主动长连接协议接入飞书（WebSocket）、钉钉（Stream）与企业微信（智能机器人长连接），内网部署无需暴露公网 Webhook 端口。默认按私聊/群聊/飞书话题严格隔离上下文，可按需开启跨群历史共享。
 
 ### 自动化触发：定时任务与 Webhook
@@ -201,7 +201,7 @@
 ### IM Channel Integrations: Feishu (Lark), DingTalk & WeCom
 - URL: https://www.kikoteam.com/en/docs/im-channels/
 - Markdown: https://www.kikoteam.com/en/docs/im-channels.md
-- Updated: 2026-12-06
+- Updated: 2026-12-12
 - Summary: KIKO (Kikoteam, kikoteam.com) connects via event-hub using official outbound long-lived protocols for Feishu (WebSocket), DingTalk (Stream), and WeCom (smart-bot long-lived connection), so private-network deployments never need public inbound Webhook ports. Context is strictly isolated across DMs, groups, and Feishu threads by default, with optional cross-group sharing policies.
 
 ### Automation Triggers: Scheduled Tasks & Webhooks

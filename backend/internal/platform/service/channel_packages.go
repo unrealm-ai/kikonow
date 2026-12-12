@@ -28,6 +28,12 @@ func NewChannelBusinessPackage(b ChannelBinding) CapabilityPackage {
 	return p
 }
 
+// ChannelPackageCreationEnabled gates both automatic creation and the manual
+// creation API. Existing packages remain versioned and editable.
+func ChannelPackageCreationEnabled(provider string) bool {
+	return provider == "feishu"
+}
+
 type channelPackageTx interface {
 	EnsureChannelBusinessPackage(context.Context, ChannelBinding) (ChannelPackageResult, error)
 }
@@ -40,6 +46,9 @@ func (s *ChannelService) EnsureBusinessPackage(ctx context.Context, w, actor, em
 	err := s.Store.WithWorkspace(ctx, w, func(tx ChannelTx) error {
 		if err := AuthorizeEmployee(ctx, tx, actor, employee); err != nil {
 			return err
+		}
+		if !ChannelPackageCreationEnabled(provider) {
+			return Fail("channel_package_unavailable", 409, "此渠道不再新建能力包，已授权的机器人业务工具随渠道连接提供")
 		}
 		b, err := getChannelProvider(ctx, tx, employee, provider)
 		if err != nil {

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -55,6 +56,17 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 			t.Fatal(e)
 		}
 		pkg, e := rt.Packages.Get(ctx, w, actor, employee, service.ChannelPackageID(w, employee, provider, b.IdentityEpoch))
+		if provider != "feishu" {
+			if e == nil {
+				t.Fatalf("%s still has an auto-generated package: %+v", provider, pkg)
+			}
+			_, e = rt.Channels.EnsureBusinessPackage(ctx, w, actor, employee, provider)
+			var denied *service.Error
+			if !errors.As(e, &denied) || denied.Status != http.StatusConflict {
+				t.Fatalf("%s manual package creation should return conflict: %v", provider, e)
+			}
+			continue
+		}
 		if e != nil || pkg.ChannelProvider != provider || pkg.ID == manual.ID || !pkg.ConversationScope.Private.Enabled || !pkg.ConversationScope.Group.Enabled || pkg.TriggerScope.Enabled != nil && !*pkg.TriggerScope.Enabled {
 			t.Fatalf("%s failed default package: %+v %v", provider, pkg, e)
 		}

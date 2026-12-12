@@ -40,3 +40,67 @@ func channelPluginPins(ctx context.Context, tx *sql.Tx, w, employee string, out 
 	}
 	return managed, nil
 }
+
+// defaultChannelPluginPins uses the same scene and employee admission rules as
+// the old default package, but does not create a package or connector account.
+func (t *packageTx) defaultChannelPluginPins(ctx context.Context, actor, employee string, out *service.ExecutionCapabilities, managed map[string]bool) error {
+	const bindingQuery = `SELECT id,connection_generation,identity_epoch FROM platform_channel_bindings
+ WHERE workspace_id=$1 AND agent_id=$2 AND provider=$3 AND enabled AND external_tenant_id<>'' AND bot_open_id<>''
+ AND identity_verified_generation=connection_generation`
+	for _, provider := range []string{"dingtalk", "wecom"} {
+		var b service.ChannelBinding
+		b.WorkspaceID, b.AgentID, b.Provider = t.model.workspace, employee, provider
+		err := t.model.tx.QueryRowContext(ctx, bindingQuery, b.WorkspaceID, employee, provider).Scan(&b.ID, &b.Generation, &b.IdentityEpoch)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		p := service.NewChannelBusinessPackage(b)
+		legacy, err := t.Get(ctx, employee, p.ID)
+		if err != nil && !errors.Is(err, service.ErrWorkspaceMissing) {
+			return err
+		}
+		// Preserve every existing DingTalk package and any customized WeCom
+		// one, including opt-outs. The pristine WeCom placeholder never
+		// contained tools and is not an opt-out.
+		if err == nil && !(provider == "wecom" && legacy.Enabled && !legacy.ChannelRetired && legacy.Version == 1 && len(legacy.Plugins) == 0) {
+			continue
+		}
+		allowed, err := t.PackageScopeAllows(ctx, p, actor)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			continue
+		}
+		if err = t.addDefaultChannelPluginPins(ctx, b, out, managed); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *packageTx) addDefaultChannelPluginPins(ctx context.Context, b service.ChannelBinding, out *service.ExecutionCapabilities, managed map[string]bool) error {
+	ids := service.ChannelDefaultBusinessPlugins(b.Provider)
+	rows, err := t.model.tx.QueryContext(ctx, `SELECT p.id,p.current_version_id FROM platform_plugins p
+ JOIN platform_plugin_versions v ON v.id=p.current_version_id
+ WHERE p.id=ANY($1) AND p.workspace_id IS NULL AND p.enabled AND p.listed
+ AND p.archived_at IS NULL AND v.distribution='manual' ORDER BY p.id`, ids)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var plugin service.PackagePlugin
+		if err = rows.Scan(&plugin.PluginID, &plugin.VersionID); err != nil {
+			return err
+		}
+		pin := service.ChannelPluginPin(b.ID, b.Generation, b.IdentityEpoch, plugin)
+		pin.ChannelDefault = true
+		out.Accounts = append(out.Accounts, pin)
+		managed[plugin.PluginID] = true
+	}
+	return rows.Err()
+}

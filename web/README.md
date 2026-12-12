@@ -336,3 +336,8 @@ Final automation UI verification (2026-11-18): production build and the complete
 - **官方目录展示叠加**：官方模板通过 `src/direction2/api/template-display.ts` 叠加 `template.card.locales[lang]`（编辑/管理抽屉保留原始 `content`，标签筛选提交规范值）；官方 Skill / MCP 通过 `src/direction2/api/resource-display.ts` 消费 `summary_zh`/`summary_en` 与 `highlights`/`highlights_en`。
 - **双语 SSG 与自包含构建**：`scripts/build-content.mjs` 读取 `content/site.config.json`、`content/{zh,en}/{docs,blog}/*.md`、`content/zh/landing.html`（须与仓库根 `landing.html` 保持一致，输出为 `_landing/index.html` 供 backend 作为 `/` 的内置默认落地页）、`content/en/landing.html`（须与仓库根 `landing.en.html` 保持一致以支持仅复制 `web/` 的 Docker 构建）与 `content/templates.json`，生成默认落地页、`/en/`、`/docs/`、`/en/docs/`、`/blog/`、`/en/blog/`、`/templates/`、`/en/templates/` 及 `.md` 镜像；英文站登录/注册链接带 `?lang=en`。修改公开内容或模板目录后执行 `npm run sync:seo` 更新 `public/{sitemap.xml,llms.txt,llms-full.txt}`。新增对外静态前缀须同步 `PlatformLandingPageSettings.vue` 的 `RESERVED_SEGMENTS`。
 - **验收命令**：`node --test test/i18n.test.mjs test/content-ssg.test.mjs` 与 `npm run build`（`test/i18n.test.mjs` 包含 11 命名空间键/占位符校验与全仓非注释硬编码中文守卫）。
+
+
+渠道页仅飞书仍显示「创建能力包」。钉钉和企业微信的符合条件的业务工具随已验证渠道绑定提供，已有能力包仍可在原位置查看和管理。
+
+Only Feishu still shows “Create capability package” on the Channels tab. Eligible DingTalk and WeCom business tools come from the verified binding. Existing packages remain accessible in the capability package tab.

@@ -185,3 +185,10 @@ Manager 在迁移 25 中持久化群/成员证据、核验租约和解散墓碑�
 - **官方 Skill / MCP**：`internal/platform/service/resource_cards.go` 同步维护 `SummaryZH`/`SummaryEN` 与 `Highlights`/`HighlightsEN` 并纳入 `MatchingCardKeys`。
 - **默认落地页与保留路径**：未登录访问 `/`（无 `invitation_token`）时，优先返回「平台管理 → 落地页」已启用且勾选主域名生效的自定义 HTML；未配置或未启用时默认返回 `web/dist/_landing/index.html`（与仓库根 `landing.html` 一致，`_landing/*` 内部路径对外 404）；已登录会话访问 `/` 直接进入工作区 SPA。新增对外静态路径前缀须同步加入 `internal/platform/service/landing_page_settings.go` 的 `reservedLandingPageSegments`（与前端 `PlatformLandingPageSettings.vue` 一致）。
 - **验收命令**：`go test -count=1 ./internal/platform/service/... ./internal/app/...`（含 `template_cards_test.go`、`landing_page_settings_test.go` 与 `landing_page_test.go`）。
+
+
+### 渠道绑定的业务工具 / Bound-channel business tools
+
+钉钉和企业微信绑定不再新建渠道能力包。服务按原默认私聊、群聊、触发器范围在受理时记录已验证机器人绑定及工具版本，调用时只使用对应绑定的凭证。旧包的启停和使用范围保持不变。需要另行授权的插件不自动启用，飞书仍走原能力包。
+
+DingTalk and WeCom bindings no longer create a capability package. Admission retains the original default private chat, group chat, and trigger scope and pins the verified bot binding and tool version. Calls use only that binding’s credentials. Existing package restrictions and separately authorized plugins are unchanged. Feishu retains its package flow.
