@@ -180,6 +180,11 @@ func feishuBusinessURL(route feishuBusinessRoute, name string, raw json.RawMessa
 			}
 		}
 	}
+	if name == "feishu_list_calendars" {
+		// The provider's calendar list requires at least 50. Keep the
+		// existing KIKO limit at 50 and accept older callers' smaller values.
+		q.Set("page_size", "50")
+	}
 	if name == "feishu_list_calendar_events" {
 		start, startOK := args["start_time"].(float64)
 		end, endOK := args["end_time"].(float64)

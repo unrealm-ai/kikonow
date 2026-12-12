@@ -242,6 +242,9 @@ func (t *packageTx) saveResources(ctx context.Context, p service.CapabilityPacka
 		p.Skills[i].VersionID = version
 	}
 	for i, r := range p.Plugins {
+		if p.ChannelProvider != "" && r.VersionID != "" {
+			continue // Managed links retain the version selected with their own binding.
+		}
 		version, err := t.bindingVersion(ctx, p.AgentID, "plugin", r.PluginID)
 		if err != nil {
 			return err
@@ -280,14 +283,29 @@ func (t *packageTx) ValidateTrigger(ctx context.Context, agent, id string) error
 
 func (t *packageTx) bindingVersion(ctx context.Context, agent, kind, id string) (string, error) {
 	var version string
+	scope := ""
+	if kind == "plugin" {
+		scope = standalonePluginPackage("pkg")
+	}
 	query := `SELECT COALESCE((SELECT b.version_id FROM platform_capability_package_` + kind + `s b
-JOIN platform_capability_packages pkg ON pkg.id=b.package_id WHERE b.workspace_id=$1 AND pkg.agent_id=NULLIF($2,'')::uuid AND b.` + kind + `_id=r.id LIMIT 1),r.current_version_id)
+JOIN platform_capability_packages pkg ON pkg.id=b.package_id WHERE b.workspace_id=$1 AND pkg.agent_id=NULLIF($2,'')::uuid AND b.` + kind + `_id=r.id` + scope + ` LIMIT 1),r.current_version_id)
 FROM platform_` + kind + `s r WHERE (r.workspace_id=$1 OR r.workspace_id IS NULL) AND r.id=$3`
 	err := t.model.tx.QueryRowContext(ctx, query, t.model.workspace, agent, id).Scan(&version)
 	return version, workspaceDBError(err)
 }
 
+// The immutable package snapshot is the source of truth for channel identity.
+// Generic upgrades and manual package edits must not inherit a bot's version.
+func standalonePluginPackage(alias string) string {
+	return ` AND COALESCE((SELECT v.snapshot->>'channel_provider'
+ FROM platform_capability_package_versions v WHERE v.workspace_id=` + alias + `.workspace_id
+ AND v.package_id=` + alias + `.id AND v.version<=` + alias + `.version ORDER BY v.version DESC LIMIT 1),'')=''`
+}
+
 func (t *packageTx) Upgrade(ctx context.Context, agent string, r service.ResourceUpgrade) error {
+	if r.PackageID != "" {
+		return t.upgradeChannelPlugin(ctx, agent, r)
+	}
 	kind := r.Kind // validated by the service
 	selected, err := t.bindingVersion(ctx, agent, kind, r.ResourceID)
 	if err != nil {
@@ -306,8 +324,12 @@ func (t *packageTx) Upgrade(ctx context.Context, agent string, r service.Resourc
 		return service.Fail("capability_version_conflict", 409, "资源版本已变更，请刷新后再升级")
 	}
 	links := "platform_capability_package_" + kind + "s"
+	scope := ""
+	if kind == "plugin" {
+		scope = standalonePluginPackage("p")
+	}
 	rows, err := t.model.tx.QueryContext(ctx, `UPDATE `+links+` b SET version_id=$4 FROM platform_capability_packages p
-WHERE b.package_id=p.id AND p.workspace_id=$1 AND p.agent_id=$2 AND b.`+kind+`_id=$3 RETURNING p.id`, t.model.workspace, agent, r.ResourceID, r.ToVersionID)
+WHERE b.package_id=p.id AND p.workspace_id=$1 AND p.agent_id=$2 AND b.`+kind+`_id=$3`+scope+` RETURNING p.id`, t.model.workspace, agent, r.ResourceID, r.ToVersionID)
 	if err != nil {
 		return err
 	}

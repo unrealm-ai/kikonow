@@ -65,14 +65,19 @@ export function bindingForWorkforce(binding: FeishuBinding, usage?: UsageResourc
 
 function businessCapability(group:FeishuPermissionGroup, appId:string):ChannelBusinessCapability {
   const states=group.scopeStates||[];
+  const labels: Record<string, string> = {
+    spreadsheets: t('api.workforce.channel.feishuSpreadsheets'),
+    wiki: t('api.workforce.channel.feishuWiki'),
+  };
+  const note = labels[group.id] ? t('api.workforce.channel.feishuBusinessScopesNote') : group.note;
   const platformAuthStatus=group.status==='granted'?'authorized':group.status==='missing'?(states.some(p=>p.status==='granted')?'partial':'unauthorized'):group.status==='not_detected'?'not_detected':'unknown';
   const missing = states.find(p => p.status === 'missing' || p.status === 'not_detected')?.scope;
   const authorizationUrl = feishuAuthorizationUrl(appId, missing);
   return {
-    id:group.id,name:group.label,description:group.note||'',platformAuthStatus,
+    id:group.id,name:labels[group.id] || group.label,description:note||'',platformAuthStatus,
     ...(authorizationUrl ? {authorizationUrl} : {}),
     resourceAccessStatus:'unknown',
-    statusDetail:[group.note,t('api.workforce.channel.resourceAccessUnverified'),
+    statusDetail:[note,t('api.workforce.channel.resourceAccessUnverified'),
       ...states.map(p=>t('api.workforce.channel.scopePair',{scope:p.scope,status:p.status==='granted'?t('api.workforce.channel.scopeGranted'):p.status==='missing'?t('api.workforce.channel.scopeMissing'):p.status==='not_detected'?t('api.workforce.channel.scopeNotDetected'):t('api.workforce.channel.scopeUnconfirmed')}))
     ].filter(Boolean).join(isZh.value ? '；' : '; ')
   };

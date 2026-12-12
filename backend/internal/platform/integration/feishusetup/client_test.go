@@ -84,6 +84,11 @@ func TestBeginUsesOfficialProtocolAndApprovedProfile(t *testing.T) {
 	if e = json.Unmarshal(b, &payload); e != nil || payload.Preset || len(payload.Scopes.Tenant) != len(service.FeishuPermissions()) {
 		t.Fatal(payload, e)
 	}
+	for _, scope := range []string{"sheets:spreadsheet", "wiki:wiki:readonly", "wiki:node:create", "wiki:node:update", "task:task:read", "task:task:writeonly", "approval:approval:readonly"} {
+		if !slices.Contains(payload.Scopes.Tenant, scope) {
+			t.Errorf("missing optional business scope in the QR request: %s", scope)
+		}
+	}
 	if !slices.Equal(payload.Events.Items["tenant"], []string{"im.message.receive_v1", "im.chat.member.bot.added_v1", "im.chat.member.bot.deleted_v1", "im.chat.disbanded_v1"}) ||
 		!slices.Equal(payload.Callbacks.Items, []string{"card.action.trigger"}) {
 		t.Fatalf("unexpected events or callbacks: %+v", payload)

@@ -4,7 +4,7 @@ import "testing"
 
 func TestFeishuRegistrationProfileSnapshotAndRealScopeStates(t *testing.T) {
 	profile := FeishuProfile()
-	if profile.Version != "conversation-business-v4" || profile.ContactRange != "all" || len(profile.Groups) != 11 {
+	if profile.Version != "conversation-business-v5" || profile.ContactRange != "all" || len(profile.Groups) != 13 {
 		t.Fatal(profile)
 	}
 	seen := map[string]bool{}
@@ -42,5 +42,33 @@ func TestFeishuRegistrationProfileSnapshotAndRealScopeStates(t *testing.T) {
 	d.Permissions[0].Status = "missing"
 	if registrationDiagnostics(profile, d).Ready {
 		t.Fatal("required scope silently accepted")
+	}
+}
+
+func TestFeishuAppRegistrationRequestsAllChannelPluginScopes(t *testing.T) {
+	current := map[string]FeishuPermission{}
+	for _, p := range FeishuPermissions() {
+		current[p.Scope] = p
+	}
+	for _, scope := range []string{
+		"docx:document:readonly", "docx:document:create", "docx:document:write_only", "im:chat:read",
+		"sheets:spreadsheet", "base:table:read", "base:record:retrieve", "base:app:create", "base:record:create", "base:record:update",
+		"wiki:wiki:readonly", "wiki:node:create", "wiki:node:update",
+		"minutes:minutes.basic:read", "minutes:minutes.transcript:export", "vc:meeting.meetingevent:read",
+		"task:task:read", "task:task:writeonly", "approval:approval:readonly",
+		"calendar:calendar:read", "calendar:calendar.event:read", "calendar:calendar.event:create", "calendar:calendar.event:update",
+	} {
+		p, ok := current[scope]
+		if !ok || p.Required {
+			t.Errorf("requested plugin scope must be present and must not block basic chat: %q", scope)
+		}
+	}
+	// Older registrations replay the original profile rather than a new
+	// request that would expand a previously consented application's scopes.
+	old := &FeishuPermissionProfile{Version: "conversation-business-v4", Groups: []FeishuPermissionGroup{
+		{ID: "tasks", Identity: "tenant", Scopes: []string{"task:task:write"}},
+	}}
+	if got := profilePermissions(old); len(got) != 1 || got[0].Scope != "task:task:write" {
+		t.Fatalf("old profile changed: %+v", got)
 	}
 }

@@ -613,6 +613,32 @@ test('unlisted employee plugin retains its name and connection and upgrades expl
  }finally{await m.cleanup()}
 });
 
+test('channel package upgrades only its bound plugin without requesting a separate account',async()=>{
+ let saved={...packageItem,channel_provider:'feishu',skills:[],plugins:[{plugin_id:'plugin',version_id:'pv1'}]};
+ const latest={...plugin,version_id:'pv2',definition_version:2,auth_type:'api_key'};
+ const m=await mount(PlatformPackagesPanel,{props:{employeeId:'employee'},handle(url,init,body){
+  if(url.includes('/capability-packages?'))return Response.json(page([saved]));
+  if(url.endsWith('/capability-packages/package'))return Response.json(saved);
+  if(url.includes('/plugins?'))return Response.json(page([latest]));
+  if(url.includes('/plugins/plugin/versions?'))return Response.json(page([latest,plugin]));
+  if(url.endsWith('/capability-upgrades') && init.method==='POST'){
+    assert.deepEqual(body,{kind:'plugin',resource_id:'plugin',from_version_id:'pv1',to_version_id:'pv2',package_id:'package'});
+    saved={...saved,version:2,plugins:[{plugin_id:'plugin',version_id:'pv2'}]};
+    return Response.json({upgraded:true});
+  }
+ }});
+ try{
+  button('配置能力包').click();await pause();await pause();
+  button('升级至版本 2').click();await pause();
+  assert.match(document.body.textContent,/沿用当前机器人授权/);
+  assert.equal(document.querySelector('input[type=password]'),null);
+  button('确认升级').click();await pause();await pause();
+  assert.equal(m.calls.filter(c=>c.url.endsWith('/capability-upgrades')).length,1);
+  assert.ok(!m.calls.some(c=>c.url.includes('/connection-source') || c.url.includes('/plugin-accounts')));
+  assert.equal(button('升级至版本 2'),undefined);
+ }finally{await m.cleanup()}
+});
+
 test('Drawer backdrop closes a clean editor, but preserves dirty data until discard or save', async () => {
  const m = await mount(PlatformPluginsPanel, {
   handle: (url, init, body) => init.method === 'POST' && url.endsWith('/plugins') ? Response.json({...plugin, ...body}) : undefined,

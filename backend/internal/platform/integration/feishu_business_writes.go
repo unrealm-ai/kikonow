@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -237,7 +238,8 @@ func (p *MCPProber) callFeishuEdit(ctx context.Context, plugin service.RuntimePl
 	route, ok := feishuEditRoutes[name]
 	adapter, allowed := service.BusinessAdapter(plugin.PluginID)
 	if !ok || !allowed || adapter.Key != route.plugin || plugin.Endpoint != adapter.Endpoint ||
-		!adapter.AuthoredTool(name) || plugin.Headers[adapter.Header] == "" {
+		!adapter.AuthoredTool(name) || plugin.Headers[adapter.Header] == "" ||
+		!slices.ContainsFunc(plugin.Tools, func(t service.MCPTool) bool { return t.Name == name }) {
 		return nil, mcpProtocolError()
 	}
 	endpoint, data, ok := feishuEditInput(route, name, raw)
@@ -311,8 +313,10 @@ func feishuEditResponse(route feishuEditRoute, status int, payload []byte) (json
 			out[key] = val
 		}
 	}
-	if len(route.receipt) != 0 && len(out) == 0 {
-		return feishuUnconfirmedEdit(route)
+	if len(route.receipt) != 0 {
+		if _, ok := out[route.receipt[0]]; !ok {
+			return feishuUnconfirmedEdit(route)
+		}
 	}
 	out["ok"] = true
 	encoded, err := json.Marshal(out)
@@ -345,7 +349,7 @@ func feishuReceiptValue(data map[string]any, path string) (any, bool) {
 	}
 	switch v := data[key].(type) {
 	case string:
-		return v, len(v) <= 1024
+		return v, strings.TrimSpace(v) != "" && len(v) <= 1024
 	case float64, bool:
 		return v, true
 	default:

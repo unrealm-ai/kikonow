@@ -81,10 +81,10 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 		if err := json.Unmarshal([]byte(credential), &parsed); err != nil || parsed["app_id"] != app["feishu"] || parsed["app_secret"] != secret || def.ID != service.CatalogID("plugin", "feishu") {
 			t.Fatal("connector did not receive the pinned binding's synthetic credentials")
 		}
-		return []service.MCPTool{
+		return append([]service.MCPTool{
 			{Name: "fetch-doc", InputSchema: json.RawMessage(`{"type":"object"}`), SchemaDigest: "read-synthetic"},
 			{Name: "delete-doc", InputSchema: json.RawMessage(`{"type":"object"}`), SchemaDigest: "not-allowed"},
-		}
+		}, def.ChannelBusinessTools...)
 	})
 	store := &managerrepo.Store{DB: db, SnapshotCapabilities: SnapshotCapabilities}
 	managerSvc := &manager.Service{Store: store}
@@ -117,10 +117,10 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 	documentPlugin := service.CatalogID("plugin", "feishu")
 	got, err := rt.ResolveCatalog(ctx, w, actor, employee, snapshot, original)
 	doc := slices.IndexFunc(got.Plugins, func(v service.RuntimePlugin) bool { return v.PluginID == documentPlugin })
-	if err != nil || len(got.Plugins) != len(service.ChannelBusinessPlugins("feishu")) ||
-		doc < 0 || len(got.Plugins[doc].Tools) != 1 || got.Plugins[doc].Tools[0].Name != "fetch-doc" || seen != 1 {
-		t.Fatalf("eligible binding should grant only allowed read tools: %d %v", seen, err)
+	if err != nil || len(got.Plugins) != len(service.ChannelBusinessPlugins("feishu")) || doc < 0 || seen != 1 {
+		t.Fatalf("eligible binding failed to load the document plugin: %d %v", seen, err)
 	}
+	assertChannelDocumentTools(t, got.Plugins[doc].Tools)
 	if _, err = rt.ResolveCatalog(ctx, w, actor, employee, snapshot, original); err != nil || seen != 1 {
 		t.Fatalf("unchanged channel catalogue triggered a second upstream probe: %d %v", seen, err)
 	}
@@ -207,6 +207,23 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 		t.Fatal("old execution silently switched to the replacement robot", err)
 	}
 
+}
+
+func assertChannelDocumentTools(t *testing.T, tools []service.MCPTool) {
+	t.Helper()
+	want := []string{
+		"fetch-doc", "feishu_create_document", "feishu_get_document_metadata",
+		"feishu_list_document_blocks", "feishu_append_document_text", "feishu_update_document_text",
+	}
+	seen := make([]string, 0, len(tools))
+	for _, tool := range tools {
+		seen = append(seen, tool.Name)
+	}
+	slices.Sort(seen)
+	slices.Sort(want)
+	if !slices.Equal(seen, want) {
+		t.Fatalf("expected only the allowed remote and pinned authored tools, got %v", seen)
+	}
 }
 
 func TestChannelBusinessPackageLegacyButtonAndRelayRevocation(t *testing.T) {

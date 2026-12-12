@@ -1,6 +1,6 @@
 post:
   operationId: upgradeEmployeeCapability
-  description: Upgrade all of this employee's bindings to the current catalog version in one transaction. Takes effect on the next execution turn.
+  description: Upgrade this employee's manual bindings to the current catalog version in one transaction. Specify a channel capability package ID to upgrade only that package using its existing bot binding. Takes effect for newly admitted work.
   security:
   - sessionCookie: []
   parameters:
@@ -29,9 +29,13 @@ post:
             resource_id: *uuid
             from_version_id: *uuid
             to_version_id: *uuid
+            package_id:
+              type: string
+              format: uuid
+              description: Optional channel capability package ID. Only plugin upgrades are allowed in this mode.
   responses:
     '200':
-      description: All bindings use the requested version.
+      description: The selected bindings use the requested version.
       content:
         application/json:
           schema:

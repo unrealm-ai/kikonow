@@ -31,7 +31,8 @@ func TestFeishuBusinessRoutes(t *testing.T) {
 		{"feishu_list_tasks", "", "/task/v2/tasks?page_size=20"},
 		{"feishu_get_task", `"task_guid":"abc123-456"`, "/task/v2/tasks/abc123-456"},
 		{"feishu_get_approval_status", `"instance_code":"abc123-456"`, "/approval/v4/instances/abc123-456"},
-		{"feishu_list_calendars", "", "/calendar/v4/calendars?page_size=20"},
+		{"feishu_list_calendars", "", "/calendar/v4/calendars?page_size=50"},
+		{"feishu_list_calendars", `"page_size":1,"page_token":"calendarPage"`, "/calendar/v4/calendars?page_size=50&page_token=calendarPage"},
 		{"feishu_list_calendar_events", `"calendar_id":"example@group.calendar.feishu.cn","start_time":1765528400,"end_time":1765614800`, "/calendar/v4/calendars/example@group.calendar.feishu.cn/events?end_time=1765614800&page_size=20&start_time=1765528400"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

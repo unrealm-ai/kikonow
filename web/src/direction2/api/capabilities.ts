@@ -62,7 +62,7 @@ export interface CapabilityPackage extends PackageInput {channel_provider?:"feis
 const packagePath=(w:string,a:string,id?:string)=>`${workspacePath(w)}/${a?`agents/${segment(a)}/capability-packages`:'capability-package-templates'}${id?`/${segment(id)}`:''}`;
 export const packagesApi={
  get:(w:string,a:string,id:string)=>platformRequest<CapabilityPackage>(packagePath(w,a,id)),
- upgrade:(w:string,a:string,kind:'skill'|'plugin',resource_id:string,from_version_id:string,to_version_id:string)=>platformRequest<{upgraded:boolean}>(workspacePath(w)+'/agents/'+segment(a)+'/capability-upgrades',post({kind,resource_id,from_version_id,to_version_id})),
+ upgrade:(w:string,a:string,kind:'skill'|'plugin',resource_id:string,from_version_id:string,to_version_id:string,package_id?:string)=>platformRequest<{upgraded:boolean}>(workspacePath(w)+'/agents/'+segment(a)+'/capability-upgrades',post({kind,resource_id,from_version_id,to_version_id,...(package_id ? {package_id} : {})})),
  list:(w:string,a:string,page=1,signal?:AbortSignal)=>platformRequest<Page<CapabilityPackage>>(`${packagePath(w,a)}?page=${page}&page_size=20`,signal?{signal}:{}),
  save:(w:string,a:string,input:PackageInput,existing?:CapabilityPackage)=>{
   // Legacy and scene scopes are distinct authorization models. Never submit both.

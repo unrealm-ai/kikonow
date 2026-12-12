@@ -6,7 +6,8 @@
     "properties": {
       "page_size": {
         "type": "integer",
-        "description": "每页条数，默认 20，最多 50。",
+        "description": "省略即可，实际向飞书每页请求 50 条。旧调用可以继续传入 1 到 50。",
+        "default": 50,
         "minimum": 1,
         "maximum": 50
       },

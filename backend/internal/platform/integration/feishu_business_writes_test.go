@@ -89,9 +89,13 @@ func feishuEditMock(t *testing.T, dataHandler catalogTransport) *MCPProber {
 func feishuEditFixturePlugin(key string) service.RuntimePlugin {
 	id := service.CatalogID("plugin", key)
 	def, _ := service.BusinessAdapter(id)
+	tools := make([]service.MCPTool, 0, len(def.Tools))
+	for _, name := range def.Tools {
+		tools = append(tools, service.MCPTool{Name: name})
+	}
 	return service.RuntimePlugin{PluginID: id, Endpoint: def.Endpoint, Headers: map[string]string{
 		def.Header: `{"app_id":"cli_fixture","app_secret":"fixture_secret"}`,
-	}}
+	}, Tools: tools}
 }
 
 func assertFeishuBody(t *testing.T, body io.Reader, wanted string) {
@@ -135,13 +139,16 @@ func TestFeishuWriteRejectsUnsafeOrInvalidInputBeforeNetwork(t *testing.T) {
 			}
 		})
 	}
+	readOnly := feishuEditFixturePlugin("feishu")
+	readOnly.Tools = []service.MCPTool{{Name: "fetch-doc"}, {Name: "list-docs"}}
 	for _, chosen := range []service.RuntimePlugin{
+		readOnly,
 		feishuEditFixturePlugin("feishu-tasks"),
 		{PluginID: service.CatalogID("plugin", "feishu"), Endpoint: "https://example.invalid", Headers: map[string]string{"X-Lark-MCP-TAT": "fixture"}},
 		{PluginID: service.CatalogID("plugin", "feishu"), Endpoint: "https://mcp.feishu.cn/mcp"},
 	} {
 		if _, err := p.CallTool(context.Background(), chosen, "feishu_create_document", json.RawMessage(`{"title":"Test"}`)); err == nil {
-			t.Fatal("write accepted a foreign plugin, endpoint or missing authorization")
+			t.Fatal("write accepted an unpinned tool, foreign plugin, endpoint or missing authorization")
 		}
 	}
 }
@@ -161,6 +168,9 @@ func TestFeishuWriteUnknownDoesNotRetryOrLeakError(t *testing.T) {
 		}, "拒绝访问"},
 		{"missing_receipt", func(*http.Request) (*http.Response, error) {
 			return fixtureResponse(`{"code":0,"data":{},"msg":"PRIVATE_FIXTURE"}`), nil
+		}, "不要直接重试"},
+		{"missing_document_id", func(*http.Request) (*http.Response, error) {
+			return fixtureResponse(`{"code":0,"data":{"document":{"revision_id":1}}}`), nil
 		}, "不要直接重试"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

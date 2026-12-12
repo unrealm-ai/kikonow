@@ -45,7 +45,7 @@ func scanPlugin(row scanner) (service.Plugin, error) {
 	if e == nil && len(publicTools) > 0 {
 		if key == "github" {
 			e = json.Unmarshal(publicTools, &p.GitHubWriteTools)
-		} else if a, ok := service.BusinessAdapter(p.ID); ok && a.Builtin {
+		} else if _, ok := service.BusinessAdapter(p.ID); ok {
 			e = json.Unmarshal(publicTools, &p.ChannelBusinessTools)
 		}
 	}

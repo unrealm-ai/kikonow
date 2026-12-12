@@ -137,7 +137,7 @@ async function loadResources() {
     for(const def of extraSkills) if(def) s.push(def);
     for(const def of extraPlugins) if(def) p.push(def);
     const skillBindings=Object.fromEntries(packs.flatMap(pack=>pack.skills.map(b=>[b.skill_id,b.version_id])));
-    const pluginBindings=Object.fromEntries(packs.flatMap(pack=>pack.plugins.map(b=>[b.plugin_id,b.version_id])));
+    const pluginBindings=Object.fromEntries(packs.filter(pack=>!pack.channel_provider).flatMap(pack=>pack.plugins.map(b=>[b.plugin_id,b.version_id])));
     const numbers:Record<string,number>={}, versions:Record<string,Plugin>={};
     await Promise.all([
       ...s.map(async def=>{
@@ -147,7 +147,7 @@ async function loadResources() {
       }),
       ...p.map(async def=>{
         versions[def.version_id]=def;
-        const pin=pluginBindings[def.id] || form.value.plugins.find(b=>b.plugin_id===def.id)?.version_id;
+        const pin=form.value.plugins.find(b=>b.plugin_id===def.id)?.version_id || pluginBindings[def.id];
         if(pin && pin!==def.version_id) for(const v of (await pluginsApi.versions(w,def.id)).items) versions[v.version_id]=v;
       })
     ]);
@@ -187,7 +187,7 @@ async function upgrade(kind:'skill'|'plugin',id:string,from:string,to:string) {
   const current=epoch,w=activeWorkspaceId.value,a=props.employeeId;
   saving.value=true; formError.value='';
   try {
-    await packagesApi.upgrade(w,a,kind,id,from,to);
+    await packagesApi.upgrade(w,a,kind,id,from,to,pack.channel_provider ? pack.id : undefined);
     const updated=await packagesApi.get(w,a,pack.id);
     if(current!==epoch)return;
     open(updated);
@@ -408,7 +408,17 @@ onUnmounted(discard);
               <div v-if="existing?.channel_provider" class="resource-fieldset">
                 <NAlert type="info">{{ t(existing.channel_retired ? 'resources.packages.channelRetiredNotice' : 'resources.packages.channelCredentialNotice') }}</NAlert>
                 <ul v-if="form.plugins.length">
-                  <li v-for="pin in form.plugins" :key="pin.plugin_id">{{ pluginDefinition(pin.plugin_id)?.name || pin.plugin_id }}</li>
+                  <li v-for="pin in form.plugins" :key="pin.plugin_id">
+                    {{ pluginDefinition(pin.plugin_id)?.name || pin.plugin_id }}
+                    <template v-if="employeeId && canManage && !existing.channel_retired && pluginDefinition(pin.plugin_id)?.enabled && pin.version_id !== pluginDefinition(pin.plugin_id)?.version_id">
+                      <NButton v-if="preparing !== pin.plugin_id" size="tiny" secondary :disabled="!upgradeReady" @click="preparing = pin.plugin_id">{{ t('resources.packages.action.upgradeTo', { version: pluginDefinition(pin.plugin_id)!.definition_version }) }}</NButton>
+                      <div v-else>
+                        <p>{{ t('resources.packages.channelUpgradeConfirm') }}</p>
+                        <NButton size="small" type="primary" :disabled="!upgradeReady" @click="upgrade('plugin',pin.plugin_id,pin.version_id,pluginDefinition(pin.plugin_id)!.version_id)">{{ t('resources.packages.action.confirmUpgrade') }}</NButton>
+                        <NButton size="small" quaternary :disabled="busy" @click="preparing = ''">{{ t('resources.packages.action.cancelUpgrade') }}</NButton>
+                      </div>
+                    </template>
+                  </li>
                 </ul>
                 <p v-else class="resource-hint-sm">{{ t('resources.packages.channelNoPlugins') }}</p>
               </div>
