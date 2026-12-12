@@ -81,8 +81,12 @@ func destinationAllowed(host, route, auth, method string) bool {
 	}
 	pieces := strings.Split(strings.TrimPrefix(route, "/open-apis/"), "/")
 	switch pieces[0] {
-	case "im", "message", "moments", "bot", "search", "auth", "authen", "application", "tenant", "admin", "security_and_compliance":
+	case "im", "message", "moments", "bot", "auth", "authen", "application", "tenant", "admin", "security_and_compliance":
 		return false
+	case "search":
+		// The official drive +search shortcut accepts app identity. Limit
+		// the exception to cloud documents/Wiki; never relay IM search.
+		return route == "/open-apis/search/v2/doc_wiki/search" && method == http.MethodPost
 	default:
 		return true
 	}

@@ -50,7 +50,7 @@ Hub 状态为观察值，不作为准入授权依据；三版本 CAS 不能严�
 
 消息、附件收发和已授权群历史继续走现有系统链路，不进能力包。验证成功的渠道绑定直接提供兼容的业务能力，不再自动或手动创建渠道包，不要求再填机器人凭证。已自定义、停用的旧包保留原范围；独立安装的插件不迁移、不删除。
 
-- **飞书**：支持 authsidecar 的 Podman Runner 镜像预装官方 `lark-cli`，可在准入的普通聊天或任务中通过现有 Bash 调用。后端仅用本员工绑定的机器人访问凭证，通过当前执行窗口校验，实际密钥和飞书访问令牌不下发到沙箱。代理不按 CLI 子命令分流；在上游请求边界禁止聊天消息、聊天附件、认证和应用管理接口。个人账号专属接口（如跨云文档搜索）不会因绑定而获得授权。文档等资源仍需飞书授权。
+- **飞书**：支持 authsidecar 的 Podman Runner 镜像预装官方 `lark-cli`，可在准入的普通聊天或任务中通过现有 Bash 调用。后端仅用本员工绑定的机器人访问凭证，通过当前执行窗口校验，实际密钥和飞书访问令牌不下发到沙箱。代理不按 CLI 子命令分流；在上游请求边界禁止聊天消息、聊天附件、认证和应用管理接口。个人账号专属命令（如 `docs +search`）不会因绑定而获得授权。机器人可用 `drive +search` 查询已授权的云文档和知识库，仍需开通 `search:docs:read` 和相应资源权限；不能查聊天消息。
 - **飞书兼容**：进程模式、旧沙箱镜像，以及没有获准 CLI 的场景不注入 CLI，不移除其原有 MCP 访问。只替换当次准入的默认 8 个渠道办公 MCP；独立插件和受控旧包保留。
 - **企微**：仅直挂绑定机器人实际发现、且服务端允许的工具。需要单独账号的工具继续通过独立插件接入。
 - **钉钉**：现有审批状态查询和会议元数据随验证成功的应用绑定提供。文档、表格、知识库、日程、闪记、待办等需各产品独立授权，不复用绑定的应用密钥。
@@ -61,7 +61,7 @@ Hub 状态为观察值，不作为准入授权依据；三版本 CAS 不能严�
 
 Messaging, attachments, and authorized group history use the original channel transport. Verified bindings expose the compatible business integrations directly; no channel capability package or second credential entry is needed. Existing customized or disabled packages and separately installed integrations keep their controls.
 
-- **Feishu:** A compatible Podman Runner image includes the official `lark-cli`; admitted chat and ordinary-task windows can use it from the existing shell. Backend adds the bound bot's tenant token to approved upstream requests only. The shell receives temporary execution authorization, not the Feishu app secret or Feishu token. Chat endpoints, chat attachments, credential exchange, and app administration are not relayed. User-only endpoints and resource permissions still follow Feishu's rules. Process mode and older images retain their existing MCP access.
+- **Feishu:** A compatible Podman Runner image includes the official `lark-cli`; admitted chat and ordinary-task windows can use it from the existing shell. Backend adds the bound bot's tenant token to approved upstream requests only. The shell receives temporary execution authorization, not the Feishu app secret or Feishu token. Chat endpoints, chat attachments, credential exchange, and app administration are not relayed. The user-only `docs +search` command remains unavailable. The bot-capable `drive +search` is limited to cloud documents and Wiki, needs `search:docs:read`, and cannot search chat messages. Feishu still applies resource permissions. Process mode and older images retain their existing MCP access.
 - **WeCom:** Direct tools are limited to those actually discovered for the linked bot and allowed by the service.
 - **DingTalk:** App-authorized approval lookup and meeting metadata are available directly. Other products use separate authorizations.
 

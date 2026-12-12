@@ -19,7 +19,9 @@ func TestFeishuSidecarV1AllowsOfficeBotAndBlocksMessaging(t *testing.T) {
 		method, dest, route, identity, auth string
 		want                                bool
 	}{
-		{"POST", openHost, "/open-apis/search/v2/doc_wiki/search", "bot", "Authorization", false},
+		{"POST", openHost, "/open-apis/search/v2/doc_wiki/search", "bot", "Authorization", true},
+		{"GET", openHost, "/open-apis/search/v2/doc_wiki/search", "bot", "Authorization", false},
+		{"POST", openHost, "/open-apis/search/v2/doc_wiki/search", "user", "Authorization", false},
 		{"GET", openHost, "/open-apis/bitable/v1/apps/sample?limit=10", "bot", "Authorization", true},
 		{"POST", mcpHost, "/mcp", "bot", "X-Lark-MCP-TAT", true},
 		{"GET", openHost, "/open-apis/im/v1/messages", "bot", "Authorization", false},

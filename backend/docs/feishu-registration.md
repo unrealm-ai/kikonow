@@ -21,14 +21,16 @@
 
 飞书个人版可以只返回非空的 `user_ids`。接入检查和通讯录同步都接受仅有用户或仅有部门的授权范围。未披露范围、无法解析或仅包含不支持的用户组时，检查仍会报告错误。
 
-新登记快照保存 `conversation-business-v7` profile。基础聊天/通讯录决定能否完成接入；消息群、[接收反应](../../docs/spec/channel-receipt-reactions.md)、组织、文档、云空间、电子表格、多维表格、知识库、日程与会议室、待办、会议妙记、审批等扩展权限默认与基础权限一起提交给飞书。扩展未获批不阻断基础接入。全部使用应用身份（tenant），不包含个人 OAuth，不代表已有对应工具或任意资源访问权。
+新登记快照保存 `conversation-business-v8` profile。基础聊天/通讯录决定能否完成接入；消息群、[接收反应](../../docs/spec/channel-receipt-reactions.md)、组织、文档、云空间、电子表格、多维表格、知识库、日程与会议室、待办、会议妙记、审批等扩展权限默认与基础权限一起提交给飞书。扩展未获批不阻断基础接入。全部使用应用身份（tenant），不包含个人 OAuth，不代表已有对应工具或任意资源访问权。
 
 v6 在原清单上增加细粒度权限：云空间列目录、读取文件元信息、建文件夹、上传和下载文件；文档图片及附件上传下载、指定文档导入导出；会议室信息只读。未扩大飞书审批操作、共享权限或文件删除范围。不会为在途登记、既有绑定或手动接入应用重新申请权限。
 
 v7 继续扩充飞书支持应用身份的常用范围：消息与群组（建群、群资料、群成员、公告），云文档与云空间（复制、移动、快捷方式、删除已授权文件、查询协作者权限、知识库节点复制），多维表格（v3 表单和仪表盘读写、工作流读写），任务（附件、分组和自定义字段），日历（共享日历创建、更新、订阅和查看访问列表），视频会议（预约及相关查询、同会议号的会议记录），妙记（音视频导出、申请访问已知妙记）。仅扩充申请清单，不增加业务工具或订阅事件；不新增组织级管理或修改文档公网分享设置的权限；需个人身份的录制控制、上传生成妙记不加到应用清单。
 
 
-New QR registrations request the full application-scope profile in one confirmation. The v6 additions cover Drive metadata, folder creation and file transfers; document media, import and export; and read-only meeting-room information. The v7 additions cover groups, Drive organization, Base dashboards, task extras, shared calendars, meeting reservations and Minutes media. No business tools are enabled by these declarations. Extra scopes do not gate basic chat. Existing registrations stay pinned to the original profile; user OAuth and resource sharing remain separate.
+v8 仅增加应用身份的云空间搜索权限 `search:docs:read`。它是可选业务权限，由首次扫码和已绑定应用的「补权限」共用；不会添加搜索工具，也不会改变对具体文件或知识空间的访问范围。
+
+New QR registrations request the full application-scope profile in one confirmation. The v6 additions cover Drive metadata, folder creation and file transfers; document media, import and export; and read-only meeting-room information. The v7 additions cover groups, Drive organization, Base dashboards, task extras, shared calendars, meeting reservations and Minutes media. The v8 profile adds only the optional application scope `search:docs:read` for Drive search, shared by new registrations and supplements. No business tools are enabled by these declarations. Extra scopes do not gate basic chat. Existing registrations stay pinned to the original profile; user OAuth and resource sharing remain separate.
 
 `permission_groups` 返回每组和每项 granted / missing / unknown，不将缺失或不完整清单伪装已授权。扩展检查只刷新权限清单，保留原完整验证时间，另用 `permission_checked_at` 记录清单时间。
 
