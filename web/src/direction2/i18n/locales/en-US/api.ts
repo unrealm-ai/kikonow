@@ -60,6 +60,7 @@ const api: Record<keyof typeof zh, string> = {
   'workforce.channel.longConnectionFailed': 'Long-lived connection failed',
   'workforce.channel.resourceAccessUnverified': 'Specific resource access is unverified; API permission does not imply business tool setup.',
   'workforce.channel.scopePair': '{scope}: {status}',
+  'workforce.channel.feishuDrive': 'Drive files and folders',
   'workforce.channel.feishuSpreadsheets': 'Spreadsheet read and write',
   'workforce.channel.feishuWiki': 'Wiki read and write',
   'workforce.channel.feishuBusinessScopesNote': 'New QR-created apps request these scopes. Access depends on Feishu approval and resource grants.',

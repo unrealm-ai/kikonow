@@ -73,6 +73,7 @@ func TestBeginUsesOfficialProtocolAndApprovedProfile(t *testing.T) {
 		Preset bool `json:"preset"`
 		Scopes struct {
 			Tenant []string `json:"tenant"`
+			User   []string `json:"user"`
 		} `json:"scopes"`
 		Events struct {
 			Items map[string][]string `json:"items"`
@@ -81,10 +82,14 @@ func TestBeginUsesOfficialProtocolAndApprovedProfile(t *testing.T) {
 			Items []string `json:"items"`
 		} `json:"callbacks"`
 	}
-	if e = json.Unmarshal(b, &payload); e != nil || payload.Preset || len(payload.Scopes.Tenant) != len(service.FeishuPermissions()) {
+	if e = json.Unmarshal(b, &payload); e != nil || payload.Preset || len(payload.Scopes.Tenant) != len(service.FeishuPermissions()) || len(payload.Scopes.User) != 0 {
 		t.Fatal(payload, e)
 	}
-	for _, scope := range []string{"sheets:spreadsheet", "wiki:wiki:readonly", "wiki:node:create", "wiki:node:update", "task:task:read", "task:task:writeonly", "approval:approval:readonly"} {
+	for _, scope := range []string{
+		"sheets:spreadsheet", "wiki:wiki:readonly", "wiki:node:create", "wiki:node:update", "task:task:read", "task:task:writeonly", "approval:approval:readonly",
+		"space:document:retrieve", "drive:drive.metadata:readonly", "drive:file:upload", "drive:file:download", "space:folder:create",
+		"docs:document.media:upload", "docs:document.media:download", "docs:document:import", "docs:document:export", "vc:room:readonly",
+	} {
 		if !slices.Contains(payload.Scopes.Tenant, scope) {
 			t.Errorf("missing optional business scope in the QR request: %s", scope)
 		}

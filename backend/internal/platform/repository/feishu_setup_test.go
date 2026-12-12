@@ -130,6 +130,18 @@ func TestFeishuSetupDurableLifecycleAndHTTP(t *testing.T) {
 	if e := json.Unmarshal(r.Body.Bytes(), &out); e != nil {
 		t.Fatal(e)
 	}
+	if out.Registration.Profile == nil || out.Registration.Profile.Version != "conversation-business-v6" {
+		t.Fatalf("new registration did not snapshot the office scope profile: %+v", out.Registration.Profile)
+	}
+	requested := make(map[string]service.FeishuPermission, len(out.Permissions))
+	for _, p := range out.Permissions {
+		requested[p.Scope] = p
+	}
+	for _, scope := range []string{"space:document:retrieve", "drive:file:upload", "docs:document.media:upload", "vc:room:readonly"} {
+		if p, ok := requested[scope]; !ok || p.Required {
+			t.Errorf("default request must include %q without making it mandatory for chat", scope)
+		}
+	}
 	id := out.Registration.ID
 	if strings.Contains(r.Body.String(), "private-device-code") || strings.Contains(r.Body.String(), "cipher") {
 		t.Fatal("private state exposed")

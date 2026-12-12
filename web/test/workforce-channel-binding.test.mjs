@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {build} from 'esbuild';
-const built=await build({entryPoints:['src/direction2/api/workforce-channel-binding.ts'],bundle:true,write:false,format:'esm',platform:'node',define:{'import.meta.env':'{}'}});
-const {bindingForWorkforce}=await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
+const built=await build({stdin:{contents:"export {bindingForWorkforce} from './src/direction2/api/workforce-channel-binding'; export {setLocale} from './src/direction2/i18n';",resolveDir:process.cwd()},bundle:true,write:false,format:'esm',platform:'node',define:{'import.meta.env':'{}'}});
+const {bindingForWorkforce,setLocale}=await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 const usage={usage_config:{access:{mode:'all',allow:[],deny:[]},trigger:{keywords:[],regexes:[]},history:{enabled:true,limit:20,channels:['feishu','wecom']}}};
 const binding={provider:'feishu',id:'binding',app_id:'app',enabled:true,has_secret:true,connection_generation:2,applied:{status:'connected',connection_generation:1}};
 test('obsolete hub generation does not count as connected',()=>{const r=bindingForWorkforce(binding,usage);assert.equal(r.connectionState,'disconnected');assert.equal(r.permissionReady,undefined);});
@@ -50,5 +50,25 @@ test('Feishu card callbacks are informational and do not affect permission readi
   assert.match(card.statusDetail, /card\.action\.trigger/);
   for (const provider of ['dingtalk', 'wecom']) {
     assert.equal(bindingForWorkforce({...binding, provider}, usage).businessCapabilities, undefined);
+  }
+});
+
+
+test('Feishu Drive scopes are shown in both languages without requiring them for chat', () => {
+  const drive = {id: 'drive', label: '云空间文件与目录', required: false, status: 'missing',
+    scopeStates: [{scope: 'drive:file:upload', required: false, status: 'missing'}]};
+  const diagnostics = {ready: true, scope_status: 'pass', permissions: [
+    {scope: 'im:message:send_as_bot', required: true, status: 'granted'}, ...drive.scopeStates,
+  ]};
+  const read = () => bindingForWorkforce(binding, usage, diagnostics, [drive]);
+  try {
+    assert.equal(read().businessCapabilities[0].name, '云空间文件与目录');
+    setLocale('en-US', { persist: false });
+    const result = read();
+    assert.equal(result.permissionReady, true);
+    assert.equal(result.businessCapabilities[0].name, 'Drive files and folders');
+    assert.match(result.businessCapabilities[0].description, /New QR-created apps/);
+  } finally {
+    setLocale('zh-CN', { persist: false });
   }
 });

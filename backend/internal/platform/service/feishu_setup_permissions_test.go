@@ -4,7 +4,7 @@ import "testing"
 
 func TestFeishuRegistrationProfileSnapshotAndRealScopeStates(t *testing.T) {
 	profile := FeishuProfile()
-	if profile.Version != "conversation-business-v5" || profile.ContactRange != "all" || len(profile.Groups) != 13 {
+	if profile.Version != "conversation-business-v6" || profile.ContactRange != "all" || len(profile.Groups) != 14 {
 		t.Fatal(profile)
 	}
 	seen := map[string]bool{}
@@ -51,6 +51,8 @@ func TestFeishuAppRegistrationRequestsAllChannelPluginScopes(t *testing.T) {
 		current[p.Scope] = p
 	}
 	for _, scope := range []string{
+		"space:document:retrieve", "drive:drive.metadata:readonly", "drive:file:upload", "drive:file:download", "space:folder:create",
+		"docs:document.media:upload", "docs:document.media:download", "docs:document:import", "docs:document:export", "vc:room:readonly",
 		"docx:document:readonly", "docx:document:create", "docx:document:write_only", "im:chat:read",
 		"sheets:spreadsheet", "base:table:read", "base:record:retrieve", "base:app:create", "base:record:create", "base:record:update",
 		"wiki:wiki:readonly", "wiki:node:create", "wiki:node:update",
@@ -65,9 +67,14 @@ func TestFeishuAppRegistrationRequestsAllChannelPluginScopes(t *testing.T) {
 	}
 	// Older registrations replay the original profile rather than a new
 	// request that would expand a previously consented application's scopes.
-	old := &FeishuPermissionProfile{Version: "conversation-business-v4", Groups: []FeishuPermissionGroup{
+	old := &FeishuPermissionProfile{Version: "conversation-business-v5", Groups: []FeishuPermissionGroup{
 		{ID: "tasks", Identity: "tenant", Scopes: []string{"task:task:write"}},
 	}}
+	for _, scope := range []string{"drive:drive", "space:document:delete", "vc:room", "im:message.send_as_user"} {
+		if _, ok := current[scope]; ok {
+			t.Errorf("unrelated broad or user-identity scope in the default application profile: %q", scope)
+		}
+	}
 	if got := profilePermissions(old); len(got) != 1 || got[0].Scope != "task:task:write" {
 		t.Fatalf("old profile changed: %+v", got)
 	}

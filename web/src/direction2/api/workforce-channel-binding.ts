@@ -66,6 +66,7 @@ export function bindingForWorkforce(binding: FeishuBinding, usage?: UsageResourc
 function businessCapability(group:FeishuPermissionGroup, appId:string):ChannelBusinessCapability {
   const states=group.scopeStates||[];
   const labels: Record<string, string> = {
+    drive: t('api.workforce.channel.feishuDrive'),
     spreadsheets: t('api.workforce.channel.feishuSpreadsheets'),
     wiki: t('api.workforce.channel.feishuWiki'),
   };

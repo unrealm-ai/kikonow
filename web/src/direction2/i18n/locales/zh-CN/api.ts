@@ -62,6 +62,7 @@ const api = {
   'workforce.channel.scopeMissing': '缺失',
   'workforce.channel.scopeNotDetected': '未检测到授权',
   'workforce.channel.scopeUnconfirmed': '未确认',
+  'workforce.channel.feishuDrive': '云空间文件与目录',
   'workforce.channel.feishuSpreadsheets': '电子表格读写',
   'workforce.channel.feishuWiki': '知识库读写',
   'workforce.channel.feishuBusinessScopesNote': '新扫码应用会申请这些权限。能否访问实际资料取决于飞书审批和资料授权。',
