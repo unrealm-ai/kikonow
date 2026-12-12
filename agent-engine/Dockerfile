@@ -22,8 +22,10 @@ COPY sandbox-runner/internal ./internal
 RUN go build -trimpath -o /out/sandbox-runner ./cmd/sandbox-runner
 
 FROM go-base AS feishu-cli-build
-ARG KIKO_FEISHU_CLI_VERSION=v1.0.101
-RUN GOBIN=/out go install -trimpath -tags authsidecar "github.com/larksuite/cli@${KIKO_FEISHU_CLI_VERSION}"
+RUN go mod download -json github.com/larksuite/cli@v1.0.101 >/tmp/cli-module.json \
+    && grep -Fq 'h1:+XFXRDojKPWvUZYdHsNSmQc2v3iTwmauBgSSLMUMSTI=' /tmp/cli-module.json \
+    && cd "$(go env GOMODCACHE)/github.com/larksuite/cli@v1.0.101" \
+    && go build -mod=readonly -trimpath -ldflags='-s -w -X github.com/larksuite/cli/internal/build.Version=v1.0.101' -tags authsidecar -o /out/cli .
 
 FROM node:24.18.1-trixie-slim AS node-build
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential python3 \
@@ -64,6 +66,7 @@ WORKDIR /opt/kikoteam
 COPY --from=runner-build /out/sandbox-runner ./sandbox-runner/bin/sandbox-runner
 COPY --from=feishu-cli-build /out/cli /opt/kikoteam/bin/lark-cli-authsidecar
 COPY --chmod=755 sandbox-runner/bin-lark-cli.sh /usr/local/bin/lark-cli
+LABEL io.kikoteam.feishu-cli=authsidecar-v1
 COPY --from=node-build /src/agent-engine/node_modules ./agent-engine/node_modules
 WORKDIR /opt/kikoteam/sandbox-runner/builtin-mcp
 COPY --from=node-build /src/sandbox-runner/builtin-mcp/package.json ./

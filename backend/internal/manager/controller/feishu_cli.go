@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -52,27 +53,45 @@ func decodeFeishuGrant(secret, raw string, now time.Time) (feishuCLIGrant, bool)
 	return out, out.Until > now.Unix() && service.ValidID(out.Identity.InputID)
 }
 
+func admittedFeishuCLIPins(cfg service.HarnessConfig) (out []platform.RuntimeAccountPin) {
+	if !cfg.EmployeeResourcesAllowed() || cfg.ReportOnly || cfg.ConfirmationOnly || cfg.CardBoundaryCorrection ||
+		cfg.Mode == "task" && cfg.WorkRole != "ordinary" || cfg.Configuration.Capabilities == nil {
+		return nil
+	}
+	for _, pin := range cfg.Configuration.Capabilities.Accounts {
+		adapter, ok := platform.BusinessAdapter(pin.PluginID)
+		if ok && adapter.Provider == "feishu" && pin.Source == platform.ChannelPluginSource && pin.ChannelDefault {
+			out = append(out, pin)
+		}
+	}
+	return out
+}
+func matchesFeishuCLIPin(pin platform.RuntimeAccountPin, binding platform.FeishuCLIBinding) bool {
+	return pin.ChannelBindingID == binding.ID && pin.Version == binding.Generation && pin.SourceRevision == binding.Epoch
+}
+
 func (s *Server) prepareFeishuCLI(ctx context.Context, v *service.HarnessConfig, id service.DelegationIdentity) {
-	if s.Runtime == nil || s.Runtime.Channels == nil || !v.EmployeeResourcesAllowed() || v.ReportOnly || v.ConfirmationOnly || v.CardBoundaryCorrection {
+	pins := admittedFeishuCLIPins(*v)
+	if len(pins) == 0 || len(s.EngineToken) < 32 || s.Runtime == nil || s.Runtime.Channels == nil {
 		return
 	}
 	binding, _, err := s.Runtime.Channels.FeishuCLIBinding(ctx, v.WorkspaceID, v.AgentID, nil)
-	if err != nil || !s.Runtime.FeishuCLIEligible(ctx, v.WorkspaceID, v.AgentID, binding) {
+	if err != nil || !slices.ContainsFunc(pins, func(pin platform.RuntimeAccountPin) bool { return matchesFeishuCLIPin(pin, binding) }) ||
+		!s.Runtime.FeishuCLIEligible(ctx, v.WorkspaceID, v.AgentID, binding) {
 		return
 	}
 	id.InputID = v.InputID
-	v.FeishuCLIAppID = binding.AppID
-	v.FeishuCLIGrant = encodeFeishuGrant(s.EngineToken, feishuCLIGrant{id, binding, time.Now().Add(65 * time.Minute).Unix()})
-	// Only the auto-mounted channel account is replaced. A manually installed
-	// catalog plugin or custom MCP keeps its independent account and contract.
-	kept := v.Resources.Plugins[:0]
-	for _, plugin := range v.Resources.Plugins {
-		adapter, managed := platform.BusinessAdapter(plugin.PluginID)
-		if plugin.Source != platform.ChannelPluginSource || !managed || adapter.Provider != "feishu" {
-			kept = append(kept, plugin)
-		}
+	grant := encodeFeishuGrant(s.EngineToken, feishuCLIGrant{id, binding, time.Now().Add(65 * time.Minute).Unix()})
+	if grant == "" {
+		return
 	}
-	v.Resources.Plugins = kept
+	v.FeishuCLIAppID, v.FeishuCLIGrant = binding.AppID, grant
+	// Never suppress a separately authorized plugin or customized legacy package.
+	v.Resources.Plugins = slices.DeleteFunc(v.Resources.Plugins, func(p platform.RuntimePlugin) bool {
+		return p.Source == platform.ChannelPluginSource && slices.ContainsFunc(pins, func(pin platform.RuntimeAccountPin) bool {
+			return matchesFeishuCLIPin(pin, binding) && pin.ID == p.AccountID && pin.PluginVersionID == p.VersionID
+		})
+	})
 }
 
 func (s *Server) feishuCLICredential(ctx context.Context, grant feishuCLIGrant) (string, bool) {
@@ -81,10 +100,8 @@ func (s *Server) feishuCLICredential(ctx context.Context, grant feishuCLIGrant) 
 	}
 	id := grant.Identity
 	cfg, _, err := s.Engines.HarnessConfig(ctx, id.EngineID, id.SessionID, id.AssignmentID, id.Generation, id.InputID)
-	if err != nil || !cfg.EmployeeResourcesAllowed() || cfg.ReportOnly || cfg.ConfirmationOnly || cfg.CardBoundaryCorrection {
-		return "", false
-	}
-	if !s.Runtime.FeishuCLIEligible(ctx, cfg.WorkspaceID, cfg.AgentID, grant.Binding) {
+	if err != nil || !slices.ContainsFunc(admittedFeishuCLIPins(cfg), func(pin platform.RuntimeAccountPin) bool { return matchesFeishuCLIPin(pin, grant.Binding) }) ||
+		!s.Runtime.FeishuCLIEligible(ctx, cfg.WorkspaceID, cfg.AgentID, grant.Binding) {
 		return "", false
 	}
 	_, secret, err := s.Runtime.Channels.FeishuCLIBinding(ctx, cfg.WorkspaceID, cfg.AgentID, &grant.Binding)
@@ -108,7 +125,7 @@ func (s *Server) feishuCLIRelay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target, auth, ok := feishucli.SignedRequest(r, body, raw, time.Now())
-	if !ok {
+	if !ok || !feishucli.AllowsBody(target, body) {
 		feishuCLIError(w, 403, "Feishu CLI cannot access this interface")
 		return
 	}
@@ -123,7 +140,15 @@ func (s *Server) feishuCLIRelay(w http.ResponseWriter, r *http.Request) {
 }
 
 func feishuCLIUpstream(ctx context.Context, w http.ResponseWriter, r *http.Request, endpoint, auth, appID, secret string, body []byte) {
-	client := integration.PublicHTTPClient(nil, 15*time.Second, 22*time.Second)
+	// SignedRequest has already matched a fixed HTTPS provider hostname and
+	// canonical path. Use normal TLS hostname verification and never follow
+	// redirects. This also works with local DNS forwarders using synthetic IPs
+	// without weakening the separate arbitrary-MCP egress policy.
+	client := &http.Client{
+		Transport:     &http.Transport{TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 15 * time.Second},
+		Timeout:       22 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
 	defer client.CloseIdleConnections()
 	token, err := integration.FeishuTenantToken(ctx, client, appID, secret)
 	if err != nil {
@@ -144,7 +169,7 @@ func feishuCLIUpstream(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		out.Header.Set(auth, "Bearer "+token)
 	} else {
 		out.Header.Set(auth, token)
-		out.Header.Set("X-Lark-MCP-Allowed-Tools", "fetch-doc,list-docs,create-doc,update-doc,get-comments,add-comments,fetch-file")
+		out.Header.Set("X-Lark-MCP-Allowed-Tools", feishucli.DocsToolsHeader)
 	}
 	res, err := client.Do(out)
 	if err != nil {

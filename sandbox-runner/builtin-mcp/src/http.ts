@@ -43,7 +43,10 @@ function parseWindow(value: unknown): Window {
     throw new Error('invalid_window');
   const input = value as Record<string, unknown>;
   if (
-    Object.keys(input).some(key => !WINDOW_KEYS.includes(key) && !["feishu_cli_grant", "feishu_cli_app_id"].includes(key)) ||
+    Object.keys(input).some(
+      (key) =>
+        !WINDOW_KEYS.includes(key) && !['feishu_cli_grant', 'feishu_cli_app_id'].includes(key),
+    ) ||
     WINDOW_KEYS.some((key) => !(key in input))
   )
     throw new Error('invalid_window');
@@ -61,9 +64,13 @@ function parseWindow(value: unknown): Window {
   )
     throw new Error('invalid_window');
   if (input.feishu_cli_grant !== undefined || input.feishu_cli_app_id !== undefined) {
-    if (!input.open || typeof input.feishu_cli_grant !== 'string' ||
-        !/^[A-Za-z0-9_-]{32,1900}\.[A-Za-z0-9_-]{43}$/.test(input.feishu_cli_grant) ||
-        typeof input.feishu_cli_app_id !== 'string' || !/^cli_[A-Za-z0-9_]{1,100}$/.test(input.feishu_cli_app_id))
+    if (
+      !input.open ||
+      typeof input.feishu_cli_grant !== 'string' ||
+      !/^[A-Za-z0-9_-]{32,1900}\.[A-Za-z0-9_-]{43}$/.test(input.feishu_cli_grant) ||
+      typeof input.feishu_cli_app_id !== 'string' ||
+      !/^cli_[A-Za-z0-9_]{1,100}$/.test(input.feishu_cli_app_id)
+    )
       throw new Error('invalid_window');
   }
   // All properties have been validated at this boundary.
@@ -165,7 +172,13 @@ export async function startHttp(options: {
         return json(response, 403, { error: 'feishu_binding_unavailable' });
       const payload = await body(request, 12 * 1024 * 1024);
       if (window !== captured) return json(response, 403, { error: 'execution_window_closed' });
-      return relayFeishuCLI(request, response, options.feishuCLIBackend, captured.feishu_cli_grant, payload);
+      return relayFeishuCLI(
+        request,
+        response,
+        options.feishuCLIBackend,
+        captured.feishu_cli_grant,
+        payload,
+      );
     }
     if (request.url !== '/mcp') return json(response, 404, { error: 'not_found' });
     const token = captured?.access_token ?? options.discoveryToken;
@@ -372,10 +385,11 @@ export async function startHttp(options: {
   const address = http.address();
   if (options.feishuCLIBackend && typeof address === 'object' && address) {
     const port = address.port;
-    processes.setWindowEnvironment(turn =>
+    processes.setWindowEnvironment((turn) =>
       window?.open && window.turn_id === turn && window.feishu_cli_app_id && window.feishu_cli_grant
         ? feishuShellEnvironment(port, window.feishu_cli_app_id, window.feishu_cli_grant)
-        : {});
+        : {},
+    );
   }
   return {
     port: typeof address === 'object' && address ? address.port : options.port,

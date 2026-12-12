@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http/httptest"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ func TestFeishuSidecarV1AllowsOfficeBotAndBlocksMessaging(t *testing.T) {
 		method, dest, route, identity, auth string
 		want                                bool
 	}{
-		{"POST", openHost, "/open-apis/search/v2/doc_wiki/search", "bot", "Authorization", true},
+		{"POST", openHost, "/open-apis/search/v2/doc_wiki/search", "bot", "Authorization", false},
 		{"GET", openHost, "/open-apis/bitable/v1/apps/sample?limit=10", "bot", "Authorization", true},
 		{"POST", mcpHost, "/mcp", "bot", "X-Lark-MCP-TAT", true},
 		{"GET", openHost, "/open-apis/im/v1/messages", "bot", "Authorization", false},
@@ -58,5 +59,24 @@ func TestFeishuSidecarV1AllowsOfficeBotAndBlocksMessaging(t *testing.T) {
 				t.Fatal("expired signature accepted")
 			}
 		})
+	}
+}
+
+func TestOfficeMCPOnlyAcceptsAllowedRPC(t *testing.T) {
+	target := &url.URL{Host: mcpHost}
+	for _, tc := range []struct {
+		input   string
+		allowed bool
+	}{
+		{`{"method":"initialize"}`, true},
+		{`{"method":"tools/call","params":{"name":"fetch-doc"}}`, true},
+		{`{"method":"tools/call","params":{"name":"im_v1_message_list"}}`, false},
+		{`{"method":"tools/call","params":{"name":"search-doc"}}`, false},
+		{`[{"method":"tools/call","params":{"name":"fetch-doc"}}]`, false},
+		{`{"method":"tools/call","params":{"name":"fetch-doc"}} {"method":"tools/call"}`, false},
+	} {
+		if actual := AllowsBody(target, []byte(tc.input)); actual != tc.allowed {
+			t.Fatalf("RPC %s accepted=%t, want %t", tc.input, actual, tc.allowed)
+		}
 	}
 }

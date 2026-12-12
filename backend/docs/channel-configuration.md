@@ -46,29 +46,23 @@ Hub 状态为观察值，不作为准入授权依据；三版本 CAS 不能严�
 飞书权限诊断只读取授权范围首页，与通讯录同步使用相同的 ID 类型和每页 50 条参数。飞书曾对每页 1 条返回 HTTP 500（业务码 `2200`），同一凭据改用每页 50 条即可正常读取。明确拒绝标记通讯录访问失败；服务端异常、限流和不可解析的响应只标记「尚未确认」与 `feishu_directory_check_unavailable`，不会冒充权限缺失，也不会判定就绪。诊断通过不等于全量同步完成，成员和部门数据仍由同步任务独立验证。
 
 
-## 渠道能力与默认业务能力包
+## 渠道默认业务能力
 
-消息、附件收发和已授权群历史属于基础渠道能力，不进能力包。文档、表格、知识库、妙记、会议、待办、审批、日程等各自复用可独立安装的业务插件，不在 Event Hub 另写一套专用工具。
+消息、附件收发和已授权群历史继续走现有系统链路，不进能力包。验证成功的渠道绑定直接提供兼容的业务能力，不再自动或手动创建渠道包，不要求再填机器人凭证。已自定义、停用的旧包保留原范围；独立安装的插件不迁移、不删除。
 
-- 新保存且启用的绑定自动生成一个员工/渠道包；已有绑定在渠道页可手动创建。重复操作打开此绑定的能力包，补充已接入的兼容插件，不改变已有的启停、范围或版本。独立安装的包不被接管。
-- 新包私聊、群聊、触发器默认开启，继承员工使用范围和空黑名单；不自动授权交接。业务插件由渠道目录维护，可以调整包的名称、描述、启停和使用范围，不在渠道包内另填应用密钥或任意添加第三方插件。
-- 授权快照只固定插件版本、绑定引用、身份代次和凭证代次。后端在专用中继读取同员工、同工作区的绑定，凭证不写入插件账号、模型配置或日志。停用、换绑、轮换后拒绝旧引用；新请求可重新取当前有效绑定。不回退到其他账号，不代表已经开始的远端调用可撤回。换绑新应用时，同一事务停用旧身份的能力包、为新身份创建默认包；不复制旧权限，旧包不可再次启用。同应用轮换密钥、开关绑定不创建新包。只在外部平台停机器人不改变 KIKO 包配置。
-- **飞书**：8 个插件均用当前绑定的应用凭证。云文档继续由官方 MCP 提供 `fetch-doc` 和 `list-docs`，不包含仅用户授权的 `search-doc`；文档创建、追加及编辑正文块走固定官方 API。表格支持创建电子表格或多维表格、写入指定单元格范围和新增或编辑单条多维表格记录。知识库可创建或重命名文档节点；待办可创建或编辑标题、描述；日程可创建无邀请的私密日程或编辑指定日程的基本信息。妙记、会议、审批仍只读；审批不读取表单和附件。接口权限及具体资源授权由飞书分别校验。
-- **企微**：6 个官方插件仍独立配置，不自动进入机器人能力包。文档可从授权媒体导入、追加正文或改名；表格可新建工作表、写单个单元格、创建智能表格及添加或编辑单条记录；智能文档可创建并重命名页面；会议可创建不邀请参会人的单次线上会议，不支持修改现有会议；待办和日程可创建或编辑基本信息。日程编辑不改参会人、提醒或重复规则；仅用于无来宾的私密日程，已有共享日程的通知行为由企微决定。企微 CLI 凭证可能代表授权人，只有在该授权的服务目录中发现精确的写操作时才暴露对应工具；不把智能文档当作知识库，本协议未验证知识库和审批工具。
-- **钉钉**：钉钉文档、表格、AI 表格、知识库、日程、闪记和已有待办使用各产品独立授权的专属 MCP URL，不复用机器人 secret。应用审批状态、会议元数据可用企业应用凭证，进入默认包；依赖未验证操作人身份的文档、表格、知识库、闪记、待办和日程不为机器人自动开通。
+- **飞书**：支持 authsidecar 的 Podman Runner 镜像预装官方 `lark-cli`，可在准入的普通聊天或任务中通过现有 Bash 调用。后端仅用本员工绑定的机器人访问凭证，通过当前执行窗口校验，实际密钥和飞书访问令牌不下发到沙箱。代理不按 CLI 子命令分流；在上游请求边界禁止聊天消息、聊天附件、认证和应用管理接口。个人账号专属接口（如跨云文档搜索）不会因绑定而获得授权。文档等资源仍需飞书授权。
+- **飞书兼容**：进程模式、旧沙箱镜像，以及没有获准 CLI 的场景不注入 CLI，不移除其原有 MCP 访问。只替换当次准入的默认 8 个渠道办公 MCP；独立插件和受控旧包保留。
+- **企微**：仅直挂绑定机器人实际发现、且服务端允许的工具。需要单独账号的工具继续通过独立插件接入。
+- **钉钉**：现有审批状态查询和会议元数据随验证成功的应用绑定提供。文档、表格、知识库、日程、闪记、待办等需各产品独立授权，不复用绑定的应用密钥。
 
-插件写能力随新版本发布。已有能力包不会因发布或再次点击「创建能力包」自动扩权；维护人显式升级对应插件后，新受理的工作才能获得新工具，已受理的任务维持原版本。业务写工具不提供删除、审批提交或通用通知；结果不确定时先核对目标状态，不自动重放。
+换绑、轮换或停用后，旧代次不可用于新调用；外部服务已经执行的调用无法撤回。扫码新建或补权限仍使用统一清单，权限是可选授权而非工具已获准的证明。
 
-扫码新建飞书应用时，权限配置请求覆盖以上已接入的应用身份读写接口。业务权限为可选，不参与基础消息链路的就绪判定。已存在的扫码登记沿用创建时的权限配置；已有或手动绑定的应用不会被自动扩权。资料所在对象的权限仍需单独配置，不因扫码申请而授予。
+### Default channel capabilities
 
-### Business plugins and credentials
+Messaging, attachments, and authorized group history use the original channel transport. Verified bindings expose the compatible business integrations directly; no channel capability package or second credential entry is needed. Existing customized or disabled packages and separately installed integrations keep their controls.
 
-Messaging, attachment transfer and authorized group history stay in the channel transport. Business functions are separate plugins, with only linked-bot compatible plugins included in a bot-backed package. New enabled bindings create the package automatically; existing bindings can create or reopen it manually. Rebinding a different bot retires the old package and creates a new one with current defaults; toggling the same binding or rotating its secret does not create a new package. Workspace and employee scope, the pinned binding and vendor resource permissions still apply; secrets are not copied and a second sign-in is not required.
+- **Feishu:** A compatible Podman Runner image includes the official `lark-cli`; admitted chat and ordinary-task windows can use it from the existing shell. Backend adds the bound bot's tenant token to approved upstream requests only. The shell receives temporary execution authorization, not the Feishu app secret or Feishu token. Chat endpoints, chat attachments, credential exchange, and app administration are not relayed. User-only endpoints and resource permissions still follow Feishu's rules. Process mode and older images retain their existing MCP access.
+- **WeCom:** Direct tools are limited to those actually discovered for the linked bot and allowed by the service.
+- **DingTalk:** App-authorized approval lookup and meeting metadata are available directly. Other products use separate authorizations.
 
-- **Feishu:** Official MCP document reads are unchanged. The app-authorized API adds document creation and text block edits, workbook and Base creation and targeted data edits, Wiki page creation and rename, task creation and editing, and calendar event creation and editing without invitations. Minutes, meetings and approval status remain read-only; approval results exclude forms and attachments.
-- **WeCom:** Standalone plugins add document media import, text append and rename; spreadsheet tab creation and single-cell writes; smart sheet creation and record writes; smart document creation and page rename; meeting creation without guests; and basic to-do and calendar writes. Existing shared calendars can be subject to vendor notifications; use the calendar edit tool on private events without guests. Credentials may represent the authorizing user. The supported write route must be advertised for that authorization, and these plugins are not automatically shared through bot bindings.
-- **DingTalk:** Approval status and meeting metadata can run with app credentials. Documents, sheets, AI tables, Wiki, calendar, minutes and to-dos continue to use their own delegated MCP URLs.
-
-Publishing does not expand an existing package's pinned permissions. An explicit plugin upgrade makes the new tools available to newly admitted work; previous tasks keep the earlier version. There is no delete, approval submission or generic notification tool in the write set. When a remote write result is unknown, read the target back before another submission.
-
-New Feishu apps created through the QR flow request the app-identity scopes for the supported business reads and writes. These scopes are optional for basic messaging readiness. Existing registration attempts retain their original permission profiles, and manually linked or existing apps are not automatically expanded. Resource permissions still require separate grants.
+A new credential generation invalidates old requests. Scope application still goes through the existing new-binding or permission-supplement flow.

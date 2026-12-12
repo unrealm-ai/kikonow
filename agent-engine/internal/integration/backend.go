@@ -17,7 +17,7 @@ import (
 
 type Backend struct {
 	URL, Token, EngineID string
-	FeishuCLI            bool
+	FeishuCLI            func() bool
 	HTTP                 *http.Client
 }
 type HarnessConfig struct {
@@ -136,7 +136,7 @@ func (b *Backend) Config(ctx context.Context, w repository.Work, input string) (
 	q.Set("task_cards", "1")
 	q.Set("sub_sessions", "1")
 	q.Set("fixed_chat_catalog", "1")
-	if b.FeishuCLI {
+	if b.FeishuCLI != nil && b.FeishuCLI() {
 		q.Set("feishu_cli", "1")
 	}
 	if w.Mode == "chat" {

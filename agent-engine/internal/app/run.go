@@ -183,10 +183,11 @@ func Run(ctx context.Context, c Config, log *slog.Logger) error {
 	if err := runtime.ValidateNodeRoots(c.Root); err != nil {
 		return &runtimeFailure{"validate_storage_roots", err}
 	}
-	backend := &integration.Backend{URL: c.BackendURL, Token: c.Token, EngineID: id, FeishuCLI: c.SandboxMode == environment.Podman, HTTP: &http.Client{Timeout: 15 * time.Second}}
+	backend := &integration.Backend{URL: c.BackendURL, Token: c.Token, EngineID: id, HTTP: &http.Client{Timeout: 15 * time.Second}}
 	sandboxes := &runtime.Sandboxes{Backend: backend, Root: c.Root, Binary: filepath.Join(c.RepoRoot, "sandbox-runner/bin/sandbox-runner"), Builtin: filepath.Join(c.RepoRoot, "sandbox-runner/builtin-mcp/dist/http-main.js"), Log: log}
 	if c.SandboxMode == environment.Podman {
 		sandboxes.Podman = &runtime.Podman{Image: c.SandboxImage, BackendURL: c.SandboxBackendURL}
+		backend.FeishuCLI = sandboxes.Podman.FeishuCLIAvailable
 	} else {
 		sandboxes.Lifetime, err = lockLifetime(c.Root, id)
 		if err != nil {

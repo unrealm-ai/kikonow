@@ -5,15 +5,20 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
 const BackendPrefix = "/api/internal/v1/feishu-cli"
+const DocsToolsHeader = "fetch-doc,list-docs,create-doc,update-doc,get-comments,add-comments,fetch-file"
+
+var officeMCPTools = strings.Split(DocsToolsHeader, ",")
 
 const (
 	openHost = "open.feishu.cn"
@@ -24,6 +29,9 @@ const (
 // original request URI. Reject URL aliases and encoded path delimiters before
 // applying policy; a query can never change the upstream target.
 func SignedRequest(r *http.Request, body []byte, secret string, now time.Time) (*url.URL, string, bool) {
+	if secret == "" || !strings.HasPrefix(r.URL.EscapedPath(), BackendPrefix+"/") {
+		return nil, "", false
+	}
 	headers := r.Header
 	route := strings.TrimPrefix(r.URL.EscapedPath(), BackendPrefix)
 	target := headers.Get("X-Lark-Proxy-Target")
@@ -73,11 +81,32 @@ func destinationAllowed(host, route, auth, method string) bool {
 	}
 	pieces := strings.Split(strings.TrimPrefix(route, "/open-apis/"), "/")
 	switch pieces[0] {
-	case "im", "message", "auth", "authen", "application", "tenant", "admin", "security_and_compliance":
+	case "im", "message", "moments", "bot", "search", "auth", "authen", "application", "tenant", "admin", "security_and_compliance":
 		return false
-	case "search":
-		return route == "/open-apis/search/v2/doc_wiki/search" && method == http.MethodPost
 	default:
 		return true
+	}
+}
+
+// The vendor tool-set header is not the security boundary. The relay must
+// validate the RPC itself before adding the tenant token.
+func AllowsBody(target *url.URL, body []byte) bool {
+	if target.Host != mcpHost {
+		return true
+	}
+	var rpc struct {
+		Method string
+		Params struct{ Name string }
+	}
+	if json.Unmarshal(body, &rpc) != nil {
+		return false
+	}
+	switch rpc.Method {
+	case "initialize", "notifications/initialized", "ping", "tools/list":
+		return true
+	case "tools/call":
+		return slices.Contains(officeMCPTools, rpc.Params.Name)
+	default:
+		return false
 	}
 }
