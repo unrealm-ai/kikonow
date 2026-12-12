@@ -102,10 +102,14 @@ func (p *MCPProber) callFeishuBusiness(ctx context.Context, plugin service.Runti
 // Read the same authored schema as registration. Accept exactly one JSON
 // object and reject duplicate keys before schema validation.
 func feishuBusinessArgs(name string, raw json.RawMessage) (map[string]any, bool) {
+	return feishuParseArgs(name, raw, 4096)
+}
+
+func feishuParseArgs(name string, raw json.RawMessage, maxBytes int) (map[string]any, bool) {
 	if len(raw) == 0 {
 		raw = json.RawMessage("{}")
 	}
-	if len(raw) > 4096 {
+	if len(raw) > maxBytes {
 		return nil, false
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))

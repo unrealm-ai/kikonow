@@ -1,0 +1,51 @@
+{
+  "description": "覆盖飞书电子表格指定小区域的单元格值。必须提供与范围大小完全相同的矩形数据，不支持公式、富文本或空白填充整列。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "spreadsheet_token": {
+        "type": "string",
+        "description": "指定飞书电子表格的 spreadsheet_token，不是工作表 ID 或整个链接。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "range": {
+        "type": "string",
+        "description": "范围使用工作表 ID 和 A1 坐标，例如 a1b2c3!A1:D20。先用列出工作表工具取得 ID。",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+!\\$?[A-Za-z]{1,3}\\$?[1-9][0-9]{0,6}(:\\$?[A-Za-z]{1,3}\\$?[1-9][0-9]{0,6})?$"
+      },
+      "values": {
+        "type": "array",
+        "description": "按行填写，与 A1 范围严格等宽等高。最多 20 行、20 列以及 100 个单元格。",
+        "minItems": 1,
+        "maxItems": 20,
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ],
+            "maxLength": 1500
+          }
+        }
+      }
+    },
+    "required": [
+      "spreadsheet_token",
+      "range",
+      "values"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_writes.go"
+  }
+}

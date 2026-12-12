@@ -1,0 +1,35 @@
+{
+  "description": "更新指定飞书待办的标题或描述，至少填一项；不改变成员、提醒、进度或完成状态。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "task_guid": {
+        "type": "string",
+        "description": "从当前应用可见待办中确认的 GUID。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "summary": {
+        "type": "string",
+        "description": "用户指定的标题。",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "description": {
+        "type": "string",
+        "description": "用户指定的纯文本描述；空字符串表示清空已有描述。",
+        "minLength": 0,
+        "maxLength": 2000
+      }
+    },
+    "required": [
+      "task_guid"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_writes.go"
+  }
+}

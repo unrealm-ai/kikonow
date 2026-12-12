@@ -1,0 +1,37 @@
+{
+  "description": "在指定飞书知识空间创建空白 Docx 页面；不创建空间、分享或改变成员权限。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "space_id": {
+        "type": "string",
+        "description": "目标知识空间 ID，不是 URL。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[0-9]{1,20}$"
+      },
+      "parent_node_token": {
+        "type": "string",
+        "description": "可选的父节点 token；不填时在知识空间根节点下创建。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "title": {
+        "type": "string",
+        "description": "用户指定的纯文本标题。",
+        "minLength": 1,
+        "maxLength": 200
+      }
+    },
+    "required": [
+      "space_id",
+      "title"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_writes.go"
+  }
+}

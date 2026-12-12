@@ -1,0 +1,50 @@
+{
+  "description": "在已知的多维表格数据表中新增一条记录。先确认目标数据表及字段名，不修改字段结构。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "app_token": {
+        "type": "string",
+        "description": "多维表格 app_token，不是 URL。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "table_id": {
+        "type": "string",
+        "description": "指定数据表 ID，不是视图 ID。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "fields": {
+        "type": "object",
+        "description": "按实际字段名填要写入的值，只接受纯文本、数字和布尔值；不修改字段类型，不写入人员、附件或链接引用。",
+        "minProperties": 1,
+        "maxProperties": 20,
+        "propertyNames": {
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "maxLength": 1500
+        }
+      }
+    },
+    "required": [
+      "app_token",
+      "table_id",
+      "fields"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_writes.go"
+  }
+}

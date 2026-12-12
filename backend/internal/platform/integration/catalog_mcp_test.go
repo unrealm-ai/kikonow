@@ -98,7 +98,15 @@ func TestCatalogMCPAdapters(t *testing.T) {
 				case "initialize":
 					result = map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{"tools": map[string]any{}}}
 				case "tools/list":
-					result = map[string]any{"tools": []any{map[string]any{"name": resource.Tools[0], "inputSchema": map[string]any{"type": "object"}}}}
+					available := []any{map[string]any{"name": resource.Tools[0], "inputSchema": map[string]any{"type": "object"}}}
+					if resource.Key == "feishu" {
+						available = append(available,
+							map[string]any{"name": "list-docs", "inputSchema": map[string]any{"type": "object"}},
+							map[string]any{"name": "feishu_create_document", "description": "Upstream must not replace local schema", "inputSchema": map[string]any{"type": "object"}},
+							map[string]any{"name": "unknown-provider-write", "inputSchema": map[string]any{"type": "object"}},
+						)
+					}
+					result = map[string]any{"tools": available}
 				case "tools/call":
 					result = map[string]any{"content": []any{map[string]any{"type": "text", "text": `{"code":2003,"message":"Missing X-api-key"}`}}}
 				}
@@ -108,8 +116,22 @@ func TestCatalogMCPAdapters(t *testing.T) {
 				}
 				return fixtureResponse(string(data)), nil
 			})}}
-			if tools, e := api.Probe(ctx, plugin, key); e != nil || len(tools) != 1 {
+			tools, e := api.Probe(ctx, plugin, key)
+			if e != nil {
 				t.Fatal("probe", e)
+			}
+			if resource.Key == "feishu" {
+				if len(tools) != 2+len(plugin.ChannelBusinessTools) || len(plugin.ChannelBusinessTools) != 5 ||
+					tools[0].Name != "fetch-doc" || tools[1].Name != "list-docs" {
+					t.Fatalf("wrong Feishu mixed catalogue: %+v", tools)
+				}
+				for i, local := range plugin.ChannelBusinessTools {
+					if got := tools[i+2]; got.Name != local.Name || got.SchemaDigest != local.SchemaDigest || got.Description != local.Description {
+						t.Fatalf("expected authored schema, got %+v", got)
+					}
+				}
+			} else if len(tools) != 1 {
+				t.Fatalf("unexpected catalogue size: %d", len(tools))
 			}
 			if _, e := api.CallTool(ctx, service.RuntimePlugin{PluginID: plugin.ID, Endpoint: plugin.Endpoint, Headers: connectionHeaders(plugin, key)}, resource.Tools[0], json.RawMessage("{}")); e != nil {
 				t.Fatal(e)

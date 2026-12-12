@@ -13,14 +13,14 @@ type ChannelBusinessAdapter struct {
 }
 
 var channelBusinessAdapters = []ChannelBusinessAdapter{
-	{"feishu", "feishu", "https://mcp.feishu.cn/mcp", feishuBotHeader, false, true, []string{"fetch-doc", "list-docs"}},
-	{"feishu-workbooks", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_list_spreadsheet_sheets", "feishu_read_spreadsheet_range", "feishu_list_bitable_tables", "feishu_list_bitable_records"}},
-	{"feishu-wiki", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_list_wiki_spaces", "feishu_list_wiki_nodes"}},
+	{"feishu", "feishu", "https://mcp.feishu.cn/mcp", feishuBotHeader, false, true, []string{"fetch-doc", "list-docs", "feishu_create_document", "feishu_get_document_metadata", "feishu_list_document_blocks", "feishu_append_document_text", "feishu_update_document_text"}},
+	{"feishu-workbooks", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_list_spreadsheet_sheets", "feishu_read_spreadsheet_range", "feishu_list_bitable_tables", "feishu_list_bitable_records", "feishu_create_spreadsheet", "feishu_update_spreadsheet_values", "feishu_create_bitable", "feishu_create_bitable_record", "feishu_update_bitable_record"}},
+	{"feishu-wiki", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_list_wiki_spaces", "feishu_list_wiki_nodes", "feishu_create_wiki_page", "feishu_rename_wiki_page"}},
 	{"feishu-minutes", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_get_minutes", "feishu_get_minutes_transcript"}},
 	{"feishu-meetings", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_get_meeting"}},
-	{"feishu-tasks", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_list_tasks", "feishu_get_task"}},
+	{"feishu-tasks", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_list_tasks", "feishu_get_task", "feishu_create_task", "feishu_update_task"}},
 	{"feishu-approvals", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_get_approval_status"}},
-	{"feishu-calendar", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_list_calendars", "feishu_list_calendar_events"}},
+	{"feishu-calendar", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_list_calendars", "feishu_list_calendar_events", "feishu_create_calendar_event", "feishu_update_calendar_event"}},
 	{"wecom-docs", "wecom", "https://qyapi.weixin.qq.com/cli", "X-Kiko-Wecom-Bot", true, false, []string{"wecom_search_documents", "wecom_get_document", "wecom_create_document", "wecom_append_document", "wecom_rename_document"}},
 	{"wecom-workbooks", "wecom", "https://qyapi.weixin.qq.com/cli", "X-Kiko-Wecom-Bot", true, false, []string{"wecom_list_spreadsheet_sheets", "wecom_read_spreadsheet_range", "wecom_list_smart_sheet_tables", "wecom_list_smart_sheet_records", "wecom_create_spreadsheet_tab", "wecom_set_spreadsheet_cell", "wecom_create_smart_sheet", "wecom_add_smart_sheet_record", "wecom_update_smart_sheet_record"}},
 	{"wecom-smartpages", "wecom", "https://qyapi.weixin.qq.com/cli", "X-Kiko-Wecom-Bot", true, false, []string{"wecom_get_smart_page", "wecom_create_smart_page", "wecom_rename_smart_page"}},
@@ -48,6 +48,13 @@ func BusinessAdapter(pluginID string) (ChannelBusinessAdapter, bool) {
 
 func (a ChannelBusinessAdapter) AllowsTool(name string) bool {
 	return slices.Contains(a.Tools, name)
+}
+
+// AuthoredTool means that KIKO owns the input schema and the vendor API
+// transport. Feishu Docs keeps its two existing remote read tools while the
+// exact remaining allowlisted names are owned locally.
+func (a ChannelBusinessAdapter) AuthoredTool(name string) bool {
+	return a.AllowsTool(name) && (a.Builtin || a.Key == "feishu" && name != "fetch-doc" && name != "list-docs")
 }
 
 func (a ChannelBusinessAdapter) MatchesPlugin(p Plugin) bool {

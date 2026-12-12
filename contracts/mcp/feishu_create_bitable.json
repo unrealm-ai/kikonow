@@ -1,0 +1,29 @@
+{
+  "description": "在应用有写权的飞书云空间目录创建一个空白多维表格，不设置分享或访问权限。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "name": {
+        "type": "string",
+        "description": "新多维表格的名称。",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "folder_token": {
+        "type": "string",
+        "description": "目标飞书云空间文件夹的 token；必须是绑定应用可以写入的应用自建文件夹。不填时使用应用自己的根目录。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "required": [
+      "name"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_writes.go"
+  }
+}

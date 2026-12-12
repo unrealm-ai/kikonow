@@ -1,0 +1,29 @@
+{
+  "description": "在应用有写权的目录创建一个空白飞书电子表格，不共享。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "title": {
+        "type": "string",
+        "description": "用户指定的纯文本标题。",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "folder_token": {
+        "type": "string",
+        "description": "目标飞书云空间文件夹的 token；必须是绑定应用可以写入的应用自建文件夹。不填时使用应用自己的根目录。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "required": [
+      "title"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_writes.go"
+  }
+}

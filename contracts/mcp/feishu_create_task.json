@@ -1,0 +1,28 @@
+{
+  "description": "以绑定应用身份创建飞书待办，只设置标题和描述，不分派成员、不添加提醒。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "summary": {
+        "type": "string",
+        "description": "用户指定的标题。",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "description": {
+        "type": "string",
+        "description": "用户指定的纯文本描述；空字符串表示清空已有描述。",
+        "minLength": 0,
+        "maxLength": 2000
+      }
+    },
+    "required": [
+      "summary"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_writes.go"
+  }
+}

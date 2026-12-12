@@ -1,0 +1,55 @@
+{
+  "description": "编辑指定飞书日历日程的标题、描述或时段（起止须一起填写）。不更改参与人、提醒、会议室；关闭 Bot 更新通知。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "calendar_id": {
+        "type": "string",
+        "description": "指定可编辑日历的 ID；必须来自已确认的目标日历。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_@.\\-]+$"
+      },
+      "event_id": {
+        "type": "string",
+        "description": "该日历内确认的日程实例 ID。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "summary": {
+        "type": "string",
+        "description": "用户指定的标题。",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "description": {
+        "type": "string",
+        "description": "用户指定的纯文本描述；空字符串表示清空已有描述。",
+        "minLength": 0,
+        "maxLength": 2000
+      },
+      "start_time": {
+        "type": "integer",
+        "description": "开始时间的 Unix 秒级时间戳；与结束时间一起填写。",
+        "minimum": 1,
+        "maximum": 4102444800
+      },
+      "end_time": {
+        "type": "integer",
+        "description": "结束时间的 Unix 秒级时间戳；须晚于开始时间，最长 31 天。",
+        "minimum": 1,
+        "maximum": 4102444800
+      }
+    },
+    "required": [
+      "calendar_id",
+      "event_id"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_writes.go"
+  }
+}

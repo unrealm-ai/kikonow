@@ -30,6 +30,9 @@ func (p *MCPProber) probeBusinessTools(ctx context.Context, a service.ChannelBus
 func (p *MCPProber) callBusinessTool(ctx context.Context, a service.ChannelBusinessAdapter, plugin service.RuntimePlugin, name string, args json.RawMessage) (json.RawMessage, error) {
 	switch a.Provider {
 	case "feishu":
+		if _, ok := feishuEditRoutes[name]; ok {
+			return p.callFeishuEdit(ctx, plugin, name, args)
+		}
 		return p.callFeishuBusiness(ctx, plugin, name, args)
 	case "wecom":
 		return p.callWecomBusiness(ctx, plugin, name, args)

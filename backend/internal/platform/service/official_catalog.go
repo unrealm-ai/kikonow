@@ -109,7 +109,7 @@ func (p CatalogPlugin) Ref() TemplateResource {
 func (p CatalogPlugin) Definition() Plugin {
 	r := p.Ref()
 	d := Plugin{ID: r.ID, VersionID: r.VersionID, Scope: "official", Name: p.Name, Description: p.Description, Endpoint: p.Endpoint, AuthType: p.Auth, HeaderName: p.Header, Enabled: true, Version: 1}
-	if adapter, ok := BusinessAdapter(d.ID); ok && adapter.Builtin {
+	if _, ok := BusinessAdapter(d.ID); ok {
 		d.ChannelBusinessTools = p.PublicTools
 	}
 	if p.Issuer != "" {
@@ -149,6 +149,7 @@ func loadPlatformMCPContracts(p *CatalogPlugin) error {
 	if p.Key == "github" {
 		return loadGitHubWriteContracts(p)
 	}
+	var authored func(string) bool
 	switch p.Key {
 	case "video-generation", "image-generation", WechatDraftKey:
 	default:
@@ -159,14 +160,15 @@ func loadPlatformMCPContracts(p *CatalogPlugin) error {
 		if !a.MatchesPlugin(p.Definition()) || !slices.Equal(p.Tools, a.Tools) {
 			return fmt.Errorf("invalid channel-business plugin definition for %s", p.Key)
 		}
-		if !a.Builtin {
-			return nil // Provider owns these tool schemas; KIKO limits allowed names.
-		}
+		authored = a.AuthoredTool
 	}
 	if len(p.PublicTools) != 0 {
 		return fmt.Errorf("duplicate platform MCP contract for %s", p.Key)
 	}
 	for _, name := range p.Tools {
+		if authored != nil && !authored(name) {
+			continue // The provider owns the contract for remaining read tools.
+		}
 		tool, canonical, err := platformMCPContract(name, false)
 		if err != nil {
 			return err

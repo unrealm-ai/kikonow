@@ -1,0 +1,45 @@
+{
+  "description": "替换指定新版飞书文档正文块的全部文字，原块内样式也会被替换。请先读取目标块和文档版号；不移动、删除块或通知他人。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "document_id": {
+        "type": "string",
+        "description": "飞书 docx 文档 ID；知识库页面请使用节点的 obj_token，不是 node_token 或整条 URL。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "block_id": {
+        "type": "string",
+        "description": "从文档块列表确认的目标块 ID，不是文档链接。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "revision_id": {
+        "type": "integer",
+        "description": "刚刚读取的文档版本号；版本冲突时先重新读取，不能盲重试。",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "text": {
+        "type": "string",
+        "description": "替换后的完整纯文本，不解析富文本。",
+        "minLength": 1,
+        "maxLength": 3000
+      }
+    },
+    "required": [
+      "document_id",
+      "block_id",
+      "revision_id",
+      "text"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_writes.go"
+  }
+}

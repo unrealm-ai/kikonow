@@ -181,12 +181,17 @@
   {
     "key": "feishu",
     "name": "飞书云文档",
-    "description": "需飞书自建应用 App ID、App Secret 以及目标文档的读取权限。",
+    "description": "读取飞书云文档；有写权限时可创建新版文档、追加和编辑指定纯文本块。",
     "endpoint": "https://mcp.feishu.cn/mcp",
     "auth": "api_key",
     "tools": [
       "fetch-doc",
-      "list-docs"
+      "list-docs",
+      "feishu_create_document",
+      "feishu_get_document_metadata",
+      "feishu_list_document_blocks",
+      "feishu_append_document_text",
+      "feishu_update_document_text"
     ],
     "header": "X-Lark-MCP-TAT"
   },
@@ -258,7 +263,7 @@
   {
     "key": "feishu-workbooks",
     "name": "飞书表格",
-    "description": "读取已授权电子表格和多维表格。",
+    "description": "读取和创建已授权电子表格和多维表格，写入明确的单元格区域或记录。",
     "endpoint": "https://open.feishu.cn/open-apis",
     "auth": "api_key",
     "header": "X-Lark-MCP-TAT",
@@ -266,19 +271,26 @@
       "feishu_list_spreadsheet_sheets",
       "feishu_read_spreadsheet_range",
       "feishu_list_bitable_tables",
-      "feishu_list_bitable_records"
+      "feishu_list_bitable_records",
+      "feishu_create_spreadsheet",
+      "feishu_update_spreadsheet_values",
+      "feishu_create_bitable",
+      "feishu_create_bitable_record",
+      "feishu_update_bitable_record"
     ]
   },
   {
     "key": "feishu-wiki",
     "name": "飞书知识库",
-    "description": "浏览应用可见的知识空间和目录。",
+    "description": "浏览应用可见的知识空间和目录；有写权限时可建页面和改标题。",
     "endpoint": "https://open.feishu.cn/open-apis",
     "auth": "api_key",
     "header": "X-Lark-MCP-TAT",
     "tools": [
       "feishu_list_wiki_spaces",
-      "feishu_list_wiki_nodes"
+      "feishu_list_wiki_nodes",
+      "feishu_create_wiki_page",
+      "feishu_rename_wiki_page"
     ]
   },
   {
@@ -307,13 +319,15 @@
   {
     "key": "feishu-tasks",
     "name": "飞书待办",
-    "description": "查看应用有权访问的任务，不读取个人待办全文搜索。",
+    "description": "查看、创建和编辑应用获准的待办，不分派成员或添加提醒。",
     "endpoint": "https://open.feishu.cn/open-apis",
     "auth": "api_key",
     "header": "X-Lark-MCP-TAT",
     "tools": [
       "feishu_list_tasks",
-      "feishu_get_task"
+      "feishu_get_task",
+      "feishu_create_task",
+      "feishu_update_task"
     ]
   },
   {
@@ -330,13 +344,15 @@
   {
     "key": "feishu-calendar",
     "name": "飞书日程",
-    "description": "查看应用获准的日历和指定日期范围的日程。",
+    "description": "查看日历和日程；有写权限时可创建和编辑日程，不添加参与人或发送通知。",
     "endpoint": "https://open.feishu.cn/open-apis",
     "auth": "api_key",
     "header": "X-Lark-MCP-TAT",
     "tools": [
       "feishu_list_calendars",
-      "feishu_list_calendar_events"
+      "feishu_list_calendar_events",
+      "feishu_create_calendar_event",
+      "feishu_update_calendar_event"
     ]
   },
   {
