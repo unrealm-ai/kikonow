@@ -11,6 +11,7 @@ import {
 } from 'naive-ui';
 import D2ChannelLogo from '../D2ChannelLogo.vue';
 import FeishuRegistrationQr from '../FeishuRegistrationQr.vue';
+import WorkforceFeishuPermissionSupplement from './WorkforceFeishuPermissionSupplement.vue';
 import WorkforceGroupPolicies from './WorkforceGroupPolicies.vue';
 import { useWorkforcePorts } from '../../api/workforce-ports';
 import { activeWorkspaceId } from '../../api/client';
@@ -1360,6 +1361,11 @@ defineExpose({ resetQrState, stopQrTimers });
         >{{ t('workforce.channels.retryReadAction') }}</NButton>
       </NAlert>
 
+      <WorkforceFeishuPermissionSupplement
+        v-if="realPlatform && canManage && isActiveTab && currentPlatform === 'feishu' && feishuChannel?.connectionId && feishuChannel.status !== 'disabled' && !feishuChannel.configurationChanged"
+        :key="`${activeWorkspaceId}:${employee.id}:${feishuChannel.connectionId}:${feishuChannel.connectionGeneration}`"
+        :workspace-id="activeWorkspaceId" :employee-id="employee.id" :app-id="feishuChannel.appId || ''"
+      />
       <NButton v-if="realPlatform && canManage && packageProvider && savedPackageBinding" size="small" secondary
         :loading="channelPackageBusy" @click="createChannelPackage">
         {{ t('workforce.channels.createBusinessPackage', { platform: channelLabels[packageProvider] }) }}

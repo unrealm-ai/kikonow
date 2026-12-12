@@ -92,24 +92,9 @@ func (c *Client) Begin(ctx context.Context, name, description string) (service.F
 }
 
 func (c *Client) BeginWithPermissions(ctx context.Context, name, description string, permissions []service.FeishuPermission) (service.FeishuBegin, error) {
-	var out service.FeishuBegin
-	m, err := c.registration(ctx, url.Values{"action": {"begin"}, "archetype": {"PersonalAgent"}, "auth_method": {"client_secret"}, "request_user_info": {"open_id"}})
+	out, u, err := c.beginVerification(ctx)
 	if err != nil {
 		return out, err
-	}
-	// The registration protocol returns expire_in; some responses use expires_in.
-	expiresIn := number(m, "expire_in")
-	if expiresIn < 1 {
-		expiresIn = number(m, "expires_in")
-	}
-	out = service.FeishuBegin{DeviceCode: str(m, "device_code"), URL: str(m, "verification_uri_complete"), ExpiresIn: expiresIn, Interval: number(m, "interval")}
-	u, err := url.Parse(out.URL)
-	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || (u.Hostname() != "accounts.feishu.cn" && u.Hostname() != "open.feishu.cn") || out.DeviceCode == "" || len(out.DeviceCode) > 8192 || out.ExpiresIn < 1 || out.Interval < 1 || out.Interval > 60 {
-		return out, failure("feishu_invalid_registration")
-	}
-	// The provider may issue a longer-lived code; retain our local ten-minute window.
-	if out.ExpiresIn > 600 {
-		out.ExpiresIn = 600
 	}
 	addons, err := encodeAddons(permissions)
 	if err != nil {
@@ -127,12 +112,38 @@ func (c *Client) BeginWithPermissions(ctx context.Context, name, description str
 	out.URL = u.String()
 	return out, nil
 }
+func (c *Client) beginVerification(ctx context.Context) (service.FeishuBegin, *url.URL, error) {
+	var out service.FeishuBegin
+	m, err := c.registration(ctx, url.Values{"action": {"begin"}, "archetype": {"PersonalAgent"}, "auth_method": {"client_secret"}, "request_user_info": {"open_id"}})
+	if err != nil {
+		return out, nil, err
+	}
+	// The registration protocol returns expire_in; some responses use expires_in.
+	expiresIn := number(m, "expire_in")
+	if expiresIn < 1 {
+		expiresIn = number(m, "expires_in")
+	}
+	out = service.FeishuBegin{DeviceCode: str(m, "device_code"), URL: str(m, "verification_uri_complete"), ExpiresIn: expiresIn, Interval: number(m, "interval")}
+	u, err := url.Parse(out.URL)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" || (u.Hostname() != "accounts.feishu.cn" && u.Hostname() != "open.feishu.cn") || out.DeviceCode == "" || len(out.DeviceCode) > 8192 || out.ExpiresIn < 1 || out.Interval < 1 || out.Interval > 60 {
+		return out, nil, failure("feishu_invalid_registration")
+	}
+	// The provider may issue a longer-lived code; retain our local ten-minute window.
+	if out.ExpiresIn > 600 {
+		out.ExpiresIn = 600
+	}
+	return out, u, nil
+}
 func encodeAddons(permissions []service.FeishuPermission) (string, error) {
 	scopes := []string{}
 	for _, p := range permissions {
 		scopes = append(scopes, p.Scope)
 	}
-	data, err := json.Marshal(map[string]any{"preset": false, "scopes": map[string]any{"tenant": scopes}, "events": map[string]any{"items": map[string]any{"tenant": []string{"im.message.receive_v1", "im.chat.member.bot.added_v1", "im.chat.member.bot.deleted_v1", "im.chat.disbanded_v1"}}}, "callbacks": map[string][]string{"items": {"card.action.trigger"}}})
+	return compressAddons(map[string]any{"preset": false, "scopes": map[string]any{"tenant": scopes}, "events": map[string]any{"items": map[string]any{"tenant": []string{"im.message.receive_v1", "im.chat.member.bot.added_v1", "im.chat.member.bot.deleted_v1", "im.chat.disbanded_v1"}}}, "callbacks": map[string][]string{"items": {"card.action.trigger"}}})
+}
+
+func compressAddons(addons map[string]any) (string, error) {
+	data, err := json.Marshal(addons)
 	if err != nil {
 		return "", err
 	}

@@ -130,7 +130,7 @@ func TestFeishuSetupDurableLifecycleAndHTTP(t *testing.T) {
 	if e := json.Unmarshal(r.Body.Bytes(), &out); e != nil {
 		t.Fatal(e)
 	}
-	if out.Registration.Profile == nil || out.Registration.Profile.Version != "conversation-business-v6" {
+	if out.Registration.Profile == nil || out.Registration.Profile.Version != "conversation-business-v7" {
 		t.Fatalf("new registration did not snapshot the office scope profile: %+v", out.Registration.Profile)
 	}
 	requested := make(map[string]service.FeishuPermission, len(out.Permissions))

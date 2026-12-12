@@ -1,8 +1,9 @@
 package controller
 
 import (
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 	"net/http"
+
+	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
 func (s *Server) feishuSetupRoutes(m *http.ServeMux) {
@@ -10,6 +11,10 @@ func (s *Server) feishuSetupRoutes(m *http.ServeMux) {
 		return
 	}
 	p := "/api/v1/workspaces/{workspace_id}/agents/{agent_id}/channels/feishu"
+	for _, method := range []string{"GET", "POST"} {
+		path := method + " " + p + "/permission-supplement"
+		m.HandleFunc(path, s.wrap(path, s.feishuSupplementHandler))
+	}
 	for _, action := range []string{"status", "start", "poll", "retry", "cancel", "diagnostics"} {
 		method, path := "POST", p+"/registration"
 		if action == "status" {
@@ -71,4 +76,21 @@ func (s *Server) feishuSetupHandler(action string) func(http.ResponseWriter, *ht
 		}
 		return out, status, e
 	}
+}
+
+func (s *Server) feishuSupplementHandler(w http.ResponseWriter, r *http.Request) (any, int, error) {
+	w.Header().Set("Cache-Control", "no-store")
+	actor, err := s.actor(r)
+	if err != nil {
+		return nil, 0, err
+	}
+	prepare := r.Method == http.MethodPost
+	if prepare {
+		var empty struct{}
+		if err = decode(r, &empty); err != nil {
+			return nil, 0, err
+		}
+	}
+	out, err := s.FeishuSetup.PermissionSupplement(r.Context(), r.PathValue("workspace_id"), actor.ID, r.PathValue("agent_id"), prepare)
+	return out, http.StatusOK, err
 }

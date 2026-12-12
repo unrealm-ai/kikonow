@@ -62,6 +62,7 @@ const api = {
   'workforce.channel.scopeMissing': '缺失',
   'workforce.channel.scopeNotDetected': '未检测到授权',
   'workforce.channel.scopeUnconfirmed': '未确认',
+  'workforce.channel.feishuMeetingsMinutes': '视频会议与妙记',
   'workforce.channel.feishuDrive': '云空间文件与目录',
   'workforce.channel.feishuSpreadsheets': '电子表格读写',
   'workforce.channel.feishuWiki': '知识库读写',

@@ -177,6 +177,8 @@ paths:
     $ref: ./modules/platform/feishu-setup.yaml#/cancel
   /api/v1/workspaces/{workspace_id}/agents/{agent_id}/channels/feishu/diagnostics:
     $ref: ./modules/platform/feishu-setup.yaml#/diagnostics
+  /api/v1/workspaces/{workspace_id}/agents/{agent_id}/channels/feishu/permission-supplement:
+    $ref: ./modules/platform/feishu-setup.yaml#/permissionSupplement
   /api/v1/platform-models:
     $ref: ./modules/platform/model-proxy.yaml#/models
   /api/v1/platform-models/test:

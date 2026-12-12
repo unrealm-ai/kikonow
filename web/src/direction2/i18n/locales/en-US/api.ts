@@ -60,6 +60,7 @@ const api: Record<keyof typeof zh, string> = {
   'workforce.channel.longConnectionFailed': 'Long-lived connection failed',
   'workforce.channel.resourceAccessUnverified': 'Specific resource access is unverified; API permission does not imply business tool setup.',
   'workforce.channel.scopePair': '{scope}: {status}',
+  'workforce.channel.feishuMeetingsMinutes': 'Video meetings and Minutes',
   'workforce.channel.feishuDrive': 'Drive files and folders',
   'workforce.channel.feishuSpreadsheets': 'Spreadsheet read and write',
   'workforce.channel.feishuWiki': 'Wiki read and write',

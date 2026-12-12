@@ -8,8 +8,8 @@ const window=new Window({url:'http://127.0.0.1:5173/'});
 for(const name of ['window','document','navigator','HTMLElement','Element','SVGElement','Node','Text','Comment','Image','InputEvent','MouseEvent','KeyboardEvent','HTMLInputElement','Document','MutationObserver','ResizeObserver','getComputedStyle','requestAnimationFrame','cancelAnimationFrame']){
  if(name==='window')globalThis.window=window;else if(window[name]!==undefined)Object.defineProperty(globalThis,name,{configurable:true,writable:true,value:typeof window[name]==='function'&&['getComputedStyle','requestAnimationFrame','cancelAnimationFrame'].includes(name)?window[name].bind(window):window[name]});
 }
-const built=await esbuild.build({stdin:{contents:"export {default as PlatformUsagePanel} from './src/direction2/views/PlatformUsagePanel.vue'; export {default as PlatformFeishuPanel} from './src/direction2/views/PlatformFeishuPanel.vue'; export {activeWorkspaceId} from './src/direction2/api/client'; export {createApp,h,nextTick} from 'vue'; export {NMessageProvider,NDialogProvider} from 'naive-ui';",resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,format:'esm',platform:'node',define:{'import.meta.env.VITE_PLATFORM_REAL':'true','import.meta.env.DEV':'false'},plugins:[{name:'vue-test',setup(build){build.onLoad({filter:/\.vue$/},async({path})=>{const source=await fs.readFile(path,'utf8');const {descriptor}=parse(source);return {contents:compileScript(descriptor,{id:path,inlineTemplate:true}).content,loader:'ts'};});}}]});
-const {PlatformUsagePanel,PlatformFeishuPanel,activeWorkspaceId,createApp,h,NMessageProvider,NDialogProvider,nextTick}=await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
+const built=await esbuild.build({stdin:{contents:"export {default as PlatformUsagePanel} from './src/direction2/views/PlatformUsagePanel.vue'; export {default as PlatformFeishuPanel} from './src/direction2/views/PlatformFeishuPanel.vue'; export {default as FeishuSupplement} from './src/direction2/components/workforce/WorkforceFeishuPermissionSupplement.vue'; export {activeWorkspaceId} from './src/direction2/api/client'; export {createApp,h,nextTick} from 'vue'; export {NMessageProvider,NDialogProvider} from 'naive-ui';",resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,format:'esm',platform:'node',define:{'import.meta.env.VITE_PLATFORM_REAL':'true','import.meta.env.DEV':'false'},plugins:[{name:'vue-test',setup(build){build.onLoad({filter:/\.vue$/},async({path})=>{const source=await fs.readFile(path,'utf8');const {descriptor}=parse(source);return {contents:compileScript(descriptor,{id:path,inlineTemplate:true}).content,loader:'ts'};});}}]});
+const {PlatformUsagePanel,PlatformFeishuPanel,FeishuSupplement,activeWorkspaceId,createApp,h,NMessageProvider,NDialogProvider,nextTick}=await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 const pause=async()=>{await new Promise(r=>setTimeout(r,40));await nextTick()};
 const binding={id:'b',agent_id:'a',provider:'feishu',app_id:'cli_example',external_tenant_id:'tenant',enabled:false,has_secret:true,connection_generation:1,rules_version:2,config_revision:3,trigger:{mention:true,keywords:[],regexes:[]},history:{enabled:false,limit:100},access:{group_members_enabled:false,mode:'allowlist',allow_ids:[],deny_ids:[]},applied:{connection_generation:1,rules_version:1,config_revision:2,status:'applied'}};
 const button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
@@ -207,4 +207,60 @@ test('DingTalk uncertain auto-save is not repeated by reads or remount; explicit
 test('DingTalk and WeCom show the employee name for manual entry on the official page',async()=>{
  const previous=Object.getOwnPropertyDescriptor(navigator,'clipboard');const copied=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>copied.push(text)}});
  try{for(const provider of ['dingtalk','wecom']){const m=await mount({provider,employeeName:'研发助手',get:url=>url.endsWith('/registration')?Response.json({registration:{...dingRegistration,state:'failed'}}):Response.json({error:{code:'channel_not_configured'}},{status:404})});try{assert.match(document.body.textContent,/研发助手/);assert.match(document.body.textContent,/创建页.*填写/);button('复制名称').click();await pause();assert.equal(copied.at(-1),'研发助手');assert.match(document.body.textContent,/名称已复制/);}finally{await m.cleanup()}}}finally{if(previous)Object.defineProperty(navigator,'clipboard',previous);else delete navigator.clipboard;}
+});
+
+test('Feishu supplement prepares once, lists exact missing scopes, then verifies by GET', async () => {
+  const calls = [];
+  const link = 'https://open.feishu.cn/page/launcher?clientID=cli_existing&user_code=fixture';
+  globalThis.fetch = async (url, init={}) => {
+    calls.push({url, init});
+    return Response.json(init.method === 'POST' ? {
+      missing: ['wiki:wiki:readonly'], awaiting: ['drive:file:upload'], unconfirmed: [],
+      verification_url: link, expires_at: new Date(Date.now()+600000).toISOString(),
+    } : {missing: [], awaiting: ['drive:file:upload'], unconfirmed: []});
+  };
+  const host = document.body.appendChild(document.createElement('div'));
+  const app = createApp({render: () => h(FeishuSupplement,{workspaceId:'w',employeeId:'a',appId:'cli_existing'})});
+  app.mount(host);
+  try {
+    button('补权限').click();
+    await pause();
+    assert.match(document.body.textContent,/wiki:wiki:readonly/);
+    assert.match(document.body.textContent,/已配置、尚未生效/);
+    assert.doesNotMatch(document.body.textContent,/本次申请的权限已生效/);
+    const anchor = [...document.querySelectorAll('a')].find(x => x.textContent.trim() === '前往飞书确认');
+    assert.equal(anchor?.href,link);
+    assert.equal(anchor?.rel,'noopener noreferrer');
+    button('复查授权结果').click();
+    await pause();
+    assert.match(document.body.textContent,/本次申请的权限已生效/);
+    assert.equal(calls.length,2);
+    assert.ok(calls.every(c => c.url.endsWith('/agents/a/channels/feishu/permission-supplement')));
+    assert.equal(calls[0].init.method,'POST');
+    assert.equal(calls[0].init.headers.get('X-CSRF-Protection'),'1');
+    assert.notEqual(calls[1].init.method,'POST');
+  } finally {
+    app.unmount();
+    host.remove();
+    await pause();
+  }
+});
+
+test('Feishu supplement does not display a verification link for another app', async () => {
+  globalThis.fetch = async () => Response.json({missing:['wiki:wiki:readonly'],awaiting:[],unconfirmed:[],
+    verification_url:'https://open.feishu.cn/page/launcher?clientID=cli_other',
+    expires_at:new Date(Date.now()+600000).toISOString()});
+  const host = document.body.appendChild(document.createElement('div'));
+  const app = createApp({render: () => h(FeishuSupplement,{workspaceId:'w',employeeId:'a',appId:'cli_existing'})});
+  app.mount(host);
+  try {
+    button('补权限').click();
+    await pause();
+    assert.match(document.body.textContent,/暂时无法读取或申请补充权限/);
+    assert.equal(document.querySelector('a[href*="cli_other"]'),null);
+  } finally {
+    app.unmount();
+    host.remove();
+    await pause();
+  }
 });

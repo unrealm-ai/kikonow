@@ -89,6 +89,15 @@ func TestBeginUsesOfficialProtocolAndApprovedProfile(t *testing.T) {
 		"sheets:spreadsheet", "wiki:wiki:readonly", "wiki:node:create", "wiki:node:update", "task:task:read", "task:task:writeonly", "approval:approval:readonly",
 		"space:document:retrieve", "drive:drive.metadata:readonly", "drive:file:upload", "drive:file:download", "space:folder:create",
 		"docs:document.media:upload", "docs:document.media:download", "docs:document:import", "docs:document:export", "vc:room:readonly",
+		"im:chat:create", "im:chat:update", "im:chat.members:write_only", "im:chat.announcement:write_only",
+		"docs:document:copy", "space:document:move", "space:document:shortcut", "space:document:delete", "wiki:node:copy",
+		"docs:permission.member:retrieve", "docs:permission.member:auth",
+		"base:form:read", "base:form:create", "base:form:update", "base:form:delete",
+		"base:dashboard:read", "base:dashboard:create", "base:dashboard:update", "base:dashboard:delete",
+		"base:workflow:read", "base:workflow:create", "base:workflow:update",
+		"calendar:calendar:create", "calendar:calendar:update", "calendar:calendar:subscribe", "calendar:calendar.acl:read",
+		"task:attachment:write", "task:section:write", "task:custom_field:write",
+		"vc:reserve", "vc:reserve:readonly", "vc:meeting:readonly", "minutes:minutes.media:export", "minutes:permission:apply",
 	} {
 		if !slices.Contains(payload.Scopes.Tenant, scope) {
 			t.Errorf("missing optional business scope in the QR request: %s", scope)

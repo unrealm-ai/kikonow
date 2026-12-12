@@ -4,7 +4,7 @@ import "testing"
 
 func TestFeishuRegistrationProfileSnapshotAndRealScopeStates(t *testing.T) {
 	profile := FeishuProfile()
-	if profile.Version != "conversation-business-v6" || profile.ContactRange != "all" || len(profile.Groups) != 14 {
+	if profile.Version != "conversation-business-v7" || profile.ContactRange != "all" || len(profile.Groups) != 14 {
 		t.Fatal(profile)
 	}
 	seen := map[string]bool{}
@@ -53,6 +53,15 @@ func TestFeishuAppRegistrationRequestsAllChannelPluginScopes(t *testing.T) {
 	for _, scope := range []string{
 		"space:document:retrieve", "drive:drive.metadata:readonly", "drive:file:upload", "drive:file:download", "space:folder:create",
 		"docs:document.media:upload", "docs:document.media:download", "docs:document:import", "docs:document:export", "vc:room:readonly",
+		"im:chat:create", "im:chat:update", "im:chat.members:write_only", "im:chat.announcement:write_only",
+		"docs:document:copy", "space:document:move", "space:document:shortcut", "space:document:delete", "wiki:node:copy",
+		"docs:permission.member:retrieve", "docs:permission.member:auth",
+		"base:form:read", "base:form:create", "base:form:update", "base:form:delete",
+		"base:dashboard:read", "base:dashboard:create", "base:dashboard:update", "base:dashboard:delete",
+		"base:workflow:read", "base:workflow:create", "base:workflow:update",
+		"calendar:calendar:create", "calendar:calendar:update", "calendar:calendar:subscribe", "calendar:calendar.acl:read",
+		"task:attachment:write", "task:section:write", "task:custom_field:write",
+		"vc:reserve", "vc:reserve:readonly", "vc:meeting:readonly", "minutes:minutes.media:export", "minutes:permission:apply",
 		"docx:document:readonly", "docx:document:create", "docx:document:write_only", "im:chat:read",
 		"sheets:spreadsheet", "base:table:read", "base:record:retrieve", "base:app:create", "base:record:create", "base:record:update",
 		"wiki:wiki:readonly", "wiki:node:create", "wiki:node:update",
@@ -70,7 +79,7 @@ func TestFeishuAppRegistrationRequestsAllChannelPluginScopes(t *testing.T) {
 	old := &FeishuPermissionProfile{Version: "conversation-business-v5", Groups: []FeishuPermissionGroup{
 		{ID: "tasks", Identity: "tenant", Scopes: []string{"task:task:write"}},
 	}}
-	for _, scope := range []string{"drive:drive", "space:document:delete", "vc:room", "im:message.send_as_user"} {
+	for _, scope := range []string{"drive:drive", "bitable:app", "vc:room", "im:message.send_as_user", "vc:record", "minutes:minutes.upload:write"} {
 		if _, ok := current[scope]; ok {
 			t.Errorf("unrelated broad or user-identity scope in the default application profile: %q", scope)
 		}

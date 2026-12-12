@@ -1626,5 +1626,195 @@
         }
       }
     }
+  },
+  "permissionSupplement": {
+    "parameters": [
+      {
+        "name": "workspace_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      {
+        "name": "agent_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    ],
+    "get": {
+      "operationId": "getFeishuPermissionSupplement",
+      "security": [
+        {
+          "sessionCookie": []
+        }
+      ],
+      "description": "Read the saved Feishu app’s current application scopes and list missing versus configured but inactive scopes. Cache-Control: no-store. No permission mutations or link creation.",
+      "responses": {
+        "200": {
+          "description": "Complete read-only scope delta. POST returns a short-lived Feishu verification URL when missing scopes are present.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "missing",
+                  "awaiting",
+                  "unconfirmed"
+                ],
+                "properties": {
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "awaiting": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unconfirmed": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "verification_url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "expires_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required"
+        },
+        "403": {
+          "description": "Employee management permission required"
+        },
+        "404": {
+          "description": "No current Feishu binding"
+        },
+        "409": {
+          "description": "Binding unavailable or changed"
+        },
+        "502": {
+          "description": "Permission inventory or verification URL could not be verified"
+        },
+        "503": {
+          "description": "Provider unavailable"
+        }
+      }
+    },
+    "post": {
+      "operationId": "prepareFeishuPermissionSupplement",
+      "security": [
+        {
+          "sessionCookie": []
+        }
+      ],
+      "description": "Generate a Feishu confirmation URL for only missing scopes on the active bound app. Does not redeem credentials, submit approval, or mutate the existing binding. Uses the current permissions profile except its onboarding-only directory management scope. Cache-Control: no-store.",
+      "parameters": [
+        {
+          "name": "X-CSRF-Protection",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "enum": [
+              "1"
+            ]
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Complete read-only scope delta. POST returns a short-lived Feishu verification URL when missing scopes are present.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "missing",
+                  "awaiting",
+                  "unconfirmed"
+                ],
+                "properties": {
+                  "missing": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "awaiting": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "unconfirmed": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "verification_url": {
+                    "type": "string",
+                    "format": "uri"
+                  },
+                  "expires_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Authentication required"
+        },
+        "403": {
+          "description": "Employee management permission required"
+        },
+        "404": {
+          "description": "No current Feishu binding"
+        },
+        "409": {
+          "description": "Binding unavailable or changed"
+        },
+        "502": {
+          "description": "Permission inventory or verification URL could not be verified"
+        },
+        "503": {
+          "description": "Provider unavailable"
+        }
+      }
+    }
   }
 }

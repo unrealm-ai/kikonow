@@ -38,9 +38,20 @@ export function feishuRegistrationFailure(r?: FeishuRegistration | null) {
     canReauthorize: r.credential_saved && !r.connection_id
   };
 }
+export interface FeishuPermissionSupplement {
+  missing: string[];
+  awaiting: string[];
+  unconfirmed: string[];
+  verification_url?: string;
+  expires_at?: string;
+}
 const base = (w: string, a: string) => `/workspaces/${encodeURIComponent(w)}/agents/${encodeURIComponent(a)}/channels/feishu`;
 const bounded = (signal: AbortSignal, timeout = 25000) => AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
 export const feishuSetupApi = {
+  supplement: (w: string, a: string, prepare: boolean, signal: AbortSignal) =>
+    platformRequest<FeishuPermissionSupplement>(`${base(w,a)}/permission-supplement`, {
+      ...(prepare ? {method:'POST',body:'{}'} : {}), signal:bounded(signal,45000)
+    }),
   get: (w: string, a: string, signal: AbortSignal) => platformRequest<FeishuSetupStatus>(`${base(w,a)}/registration`, {signal:bounded(signal)}),
   create: (w: string, a: string, key: string, signal: AbortSignal, replaceRegistrationId?: string) => platformRequest<FeishuSetupStatus>(`${base(w,a)}/registration`, {method:'POST',body:JSON.stringify({replace_registration_id:replaceRegistrationId}),headers:{'Idempotency-Key':key},signal:bounded(signal)}),
   action: (w: string, a: string, id: string, action: 'poll' | 'retry' | 'cancel', signal: AbortSignal) => platformRequest<FeishuSetupStatus>(`${base(w,a)}/registration/${encodeURIComponent(id)}/${action}`, {method:'POST',body:'{}',signal:bounded(signal, action === 'retry' ? 70000 : 25000)}),

@@ -67,6 +67,7 @@ function businessCapability(group:FeishuPermissionGroup, appId:string):ChannelBu
   const states=group.scopeStates||[];
   const labels: Record<string, string> = {
     drive: t('api.workforce.channel.feishuDrive'),
+    'meetings-minutes': t('api.workforce.channel.feishuMeetingsMinutes'),
     spreadsheets: t('api.workforce.channel.feishuSpreadsheets'),
     wiki: t('api.workforce.channel.feishuWiki'),
   };
