@@ -100,6 +100,9 @@ try {
       port: Number(fields.port),
       allowedHosts: fields.allowed_hosts,
       discoveryToken: fields.discovery_token,
+      ...(typeof fields.feishu_cli_backend === 'string'
+        ? { feishuCLIBackend: fields.feishu_cli_backend.replace(/\/$/, '') }
+        : {}),
     });
     process.once('SIGTERM', stop);
     process.once('SIGINT', stop);

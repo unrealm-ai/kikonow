@@ -22,13 +22,15 @@ import (
 )
 
 type window struct {
-	Revision     int64  `json:"control_revision"`
-	AssignmentID string `json:"assignment_id"`
-	Generation   int64  `json:"generation"`
-	HarnessID    string `json:"harness_instance_id"`
-	TurnID       string `json:"turn_id"`
-	Open         bool   `json:"open"`
-	Token        string `json:"access_token"`
+	Revision       int64  `json:"control_revision"`
+	AssignmentID   string `json:"assignment_id"`
+	Generation     int64  `json:"generation"`
+	HarnessID      string `json:"harness_instance_id"`
+	TurnID         string `json:"turn_id"`
+	Open           bool   `json:"open"`
+	Token          string `json:"access_token"`
+	FeishuCLIGrant string `json:"feishu_cli_grant,omitempty"`
+	FeishuCLIAppID string `json:"feishu_cli_app_id,omitempty"`
 }
 type processCompletion struct {
 	ProcessID    string `json:"process_id"`
@@ -102,7 +104,11 @@ func (s *server) startBuiltin(ctx context.Context, id string, timing *builtinTim
 		args = append(args, "--container-generation", strconv.FormatInt(s.config.InstanceGeneration, 10))
 	}
 	path := filepath.Join(socketDir, "launch.json")
-	if err = writePrivate(path, map[string]any{"host": "127.0.0.1", "port": 0, "allowed_hosts": []string{"127.0.0.1"}, "discovery_token": string(data), "launch_args": args}); err != nil {
+	config := map[string]any{"host": "127.0.0.1", "port": 0, "allowed_hosts": []string{"127.0.0.1"}, "discovery_token": string(data), "launch_args": args}
+	if s.config.Mode == environment.Podman {
+		config["feishu_cli_backend"] = s.config.BackendURL
+	}
+	if err = writePrivate(path, config); err != nil {
 		return nil, err
 	}
 	// Child lifetime is the Runner, not this management HTTP request.
@@ -220,6 +226,7 @@ func (b *binding) call(ctx context.Context, path string, v any) (activity, error
 func (b *binding) stop(ctx context.Context) (activity, error) {
 	b.window.Revision++
 	b.window.Open = false
+	b.window.FeishuCLIGrant, b.window.FeishuCLIAppID = "", ""
 	out, err := b.call(ctx, "/stop", b.window)
 	if err != nil {
 		return out, err

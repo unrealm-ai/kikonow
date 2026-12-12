@@ -260,10 +260,12 @@ func (s *server) prepare(r *http.Request) (any, error) {
 }
 func (s *server) open(r *http.Request) (_ any, resultErr error) {
 	var in struct {
-		AssignmentID string `json:"assignment_id"`
-		Generation   int64  `json:"generation,string"`
-		HarnessID    string `json:"harness_instance_id"`
-		TurnID       string `json:"turn_id"`
+		AssignmentID   string `json:"assignment_id"`
+		FeishuCLIGrant string `json:"feishu_cli_grant,omitempty"`
+		FeishuCLIAppID string `json:"feishu_cli_app_id,omitempty"`
+		Generation     int64  `json:"generation,string"`
+		HarnessID      string `json:"harness_instance_id"`
+		TurnID         string `json:"turn_id"`
 	}
 	if err := decode(r, &in); err != nil {
 		return nil, err
@@ -311,9 +313,12 @@ func (s *server) open(r *http.Request) (_ any, resultErr error) {
 	if cfg.Lifecycle != "active" || !allowed {
 		return nil, errors.New("execution no longer admitted")
 	}
+	if s.config.Mode != environment.Podman {
+		in.FeishuCLIGrant, in.FeishuCLIAppID = "", ""
+	}
 	old := b.window
 	if !old.Open || old.AssignmentID != in.AssignmentID || old.Generation != in.Generation || old.HarnessID != in.HarnessID || old.TurnID != in.TurnID {
-		b.window = window{Revision: old.Revision + 1, AssignmentID: in.AssignmentID, Generation: in.Generation, HarnessID: in.HarnessID, TurnID: in.TurnID, Open: true, Token: b.token}
+		b.window = window{Revision: old.Revision + 1, AssignmentID: in.AssignmentID, Generation: in.Generation, HarnessID: in.HarnessID, TurnID: in.TurnID, Open: true, Token: b.token, FeishuCLIGrant: in.FeishuCLIGrant, FeishuCLIAppID: in.FeishuCLIAppID}
 	}
 	publishStarted := time.Now()
 	result, err := b.call(r.Context(), "/execution-window", b.window)
@@ -340,6 +345,7 @@ func (s *server) closeWindow(r *http.Request) (any, error) {
 	}
 	if b.window.Open {
 		b.window.Open = false
+		b.window.FeishuCLIGrant, b.window.FeishuCLIAppID = "", ""
 		b.window.Revision++
 	}
 	return b.call(r.Context(), "/execution-window", b.window)

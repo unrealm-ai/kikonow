@@ -97,6 +97,14 @@ func (p *MCPProber) conversation(ctx context.Context, client *http.Client, id, e
 	return c, nil
 }
 
+func FeishuTenantToken(ctx context.Context, client *http.Client, appID, appSecret string) (string, error) {
+	credential, err := json.Marshal(map[string]string{"app_id": appID, "app_secret": appSecret})
+	if err != nil {
+		return "", err
+	}
+	return tenantToken(ctx, client, string(credential))
+}
+
 // Each MCP session obtains a current tenant token using the encrypted app
 // credential. Sessions never share a cached token across connection owners.
 func tenantToken(ctx context.Context, client *http.Client, secret string) (string, error) {

@@ -17,6 +17,7 @@ import (
 )
 
 func (s *Server) internalRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("/api/internal/v1/feishu-cli/{upstream...}", s.feishuCLIRelay)
 	mux.HandleFunc("POST /mcp/platform-plugins/xiaohongshu", s.xiaohongshuMCP)
 	mux.HandleFunc("POST /mcp/platform-plugins/video-generation", s.videoMCP)
 	mux.HandleFunc("POST /mcp/platform-plugins/image-generation", s.imageMCP)
@@ -198,6 +199,9 @@ func (s *Server) harnessConfig(r *http.Request) (_ any, _ int, returned error) {
 		return v, 200, err
 	}
 	stage = "tool_credentials"
+	if q.Get("feishu_cli") == "1" {
+		s.prepareFeishuCLI(ctx, &v, id)
+	}
 	if err == nil && v.EmployeeResourcesAllowed() {
 		err = s.signBusinessCredentials(ctx, &v, actor, id)
 	}

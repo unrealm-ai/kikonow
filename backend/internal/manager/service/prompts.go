@@ -39,6 +39,14 @@ func ApplyHarnessPrompt(cfg *HarnessConfig) {
 		}
 		cfg.Configuration.Instruction = employeeSection(true, employee) + "\n\n" + prompts.Render("session/task-policy", policy)
 	}
+	if cfg.FeishuCLIGrant != "" {
+		block := prompts.Text("turn/feishu-cli")
+		if cfg.Mode == "chat" && cfg.ChatTurnInstruction != nil {
+			*cfg.ChatTurnInstruction = block
+		} else {
+			cfg.Configuration.Instruction += "\n\n" + block
+		}
+	}
 }
 
 func employeeSection(task bool, employee EmployeePrompt) string {
