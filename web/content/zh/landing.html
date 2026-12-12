@@ -743,7 +743,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
       <div class="lanes rv">
         <div class="lane">
           <h3>主对话</h3>
-          <p>澄清需求、收发文件、同步进度。任何时候都能插话。</p>
+          <p>澄清需求、收发文件，并同步进度。任何时候都能插话。</p>
           <ul>
             <li>提需求，直接拖附件进来</li>
             <li>任务跑到一半追加要求</li>
@@ -756,7 +756,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
         </div>
         <div class="lane dark">
           <h3>后台任务</h3>
-          <p>在会话自己的项目目录里执行，有步骤、有日志、可以叫停。</p>
+          <p>在会话自己的项目目录里执行，有步骤和日志，也能随时叫停。</p>
           <ul>
             <li>读表格、跑脚本、调外部接口</li>
             <li>中途停止、归档、重新执行</li>
@@ -771,7 +771,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
     <div class="wrap">
       <div class="sec-head rv">
         <h2>派活这件事，该有的都有</h2>
-        <p class="sec-lead">不是再加一个聊天框，而是把派活、盯进度、找人确认、交付产物这一圈接上。</p>
+        <p class="sec-lead">对话之外，把派活、盯进度一直到找人确认和交付产物这一圈接上。</p>
       </div>
       <div class="caps">
         <article class="cap rv">
@@ -781,7 +781,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
         </article>
         <article class="cap rv">
           <h3>长任务不占着人</h3>
-          <p>耗时操作委派到独立后台任务，聊天窗口继续可用。能看到每一步进展，运行中可追加输入，也可随时停止或归档；产物可预览、可发布。</p>
+          <p>耗时操作委派到独立后台任务，聊天窗口继续可用。能看到每一步进展，运行中可追加输入，也可随时停止或归档。产物可预览、可发布。</p>
           <div class="meta">步骤 · 日志 · 追加 · 停止</div>
         </article>
         <article class="cap rv">
@@ -796,7 +796,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
         </article>
         <article class="cap rv">
           <h3>能力按人按场景开</h3>
-          <p>Skill 支持 ZIP、GitHub、Markdown 版本化导入。MCP 覆盖免认证、API Key、Bearer 与 OAuth。能力包按私聊、群聊、触发器分别授权，员工可限定到成员或部门。</p>
+          <p>Skill 支持通过 ZIP、GitHub 或 Markdown 版本化导入。MCP 支持免认证，也覆盖 API Key、Bearer 与 OAuth。能力包按私聊、群聊、触发器分别授权，员工可限定到成员或部门。</p>
           <div class="meta">Skill · MCP · 能力包</div>
         </article>
         <article class="cap rv">
@@ -830,7 +830,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
         <div class="node">
           <div class="k">backend</div>
           <b>业务与会话分配</b>
-          <span>单公网域名，可多副本。负责账号权限、资源与能力包、Engine 心跳注册，Web 前端也打在这里。</span>
+          <span>单公网域名，可多副本。管理账号权限、资源与能力包，同时负责 Engine 心跳注册，Web 前端也打在这里。</span>
           <span class="pill">Go · 可水平扩容</span>
         </div>
         <div class="conn"><span>分派</span></div>
@@ -964,7 +964,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
             <li>
               <div>
                 <b>拉一个员工上班</b>
-                <p>去「AI 员工市场」选模板、绑模型，创建后就能对话、传文件、派后台任务。</p>
+                <p>去「AI 员工市场」选模板、绑模型，创建后就能对话、传文件，也能派后台任务。</p>
               </div>
             </li>
           </ol>
@@ -1004,15 +1004,15 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
         </details>
         <details>
           <summary>数据和模型请求去哪里</summary>
-          <p>平台、数据库、会话项目目录都在你自己的机器或内网。模型请求发往你配置的上游供应商，也可以换成自建推理服务或内网兼容网关。</p>
+          <p>平台与数据库连同会话项目目录，都在你自己的机器或内网。模型请求发往你配置的上游供应商，也可以换成自建推理服务或内网兼容网关。</p>
         </details>
         <details>
           <summary>和现成的 SaaS 助手差在哪</summary>
-          <p>员工、能力包、权限和会话数据都在你手里，能接内部 MCP、内部文档和私有数据，也能按部门和群聊切权限。代价是升级和运维要自己管。</p>
+          <p>员工和能力包都归你，权限与会话数据也留在你自己手里，能接内部 MCP、内部文档和私有数据，也能按部门和群聊切权限。代价是升级和运维要自己管。</p>
         </details>
         <details>
           <summary>能拿去对外提供 SaaS 吗</summary>
-          <p>不行。KIKO 采用 Apache 2.0 附加商业限制的开源许可，未经书面授权不能把项目或其衍生作品做成多租户 SaaS 售卖，也不能移除品牌标识。内部自托管、单客户私有化部署是允许的。</p>
+          <p>不行。KIKO 采用 Apache 2.0 附加商业限制的开源许可，未经书面授权不能把 KIKO 或其衍生作品做成多租户 SaaS 售卖，也不能移除品牌标识。内部自托管、单客户私有化部署是允许的。</p>
         </details>
       </div>
     </div>
