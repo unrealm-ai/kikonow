@@ -92,6 +92,18 @@ CapabilityPackage:
       enum: [feishu, dingtalk, wecom]
       readOnly: true
       description: Business plugins in this package use the employee's matching channel binding.
+    channel_binding_id:
+      type: string
+      format: uuid
+      readOnly: true
+    channel_identity_epoch:
+      type: integer
+      minimum: 1
+      readOnly: true
+    channel_retired:
+      type: boolean
+      readOnly: true
+      description: This old channel package was disabled on rebind and cannot be re-enabled.
     version:
       type: integer
       minimum: 1

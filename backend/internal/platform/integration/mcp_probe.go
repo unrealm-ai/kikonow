@@ -233,6 +233,19 @@ func mcpProtocolError() error {
 	return service.Fail("mcp_protocol_error", 502, "MCP 协议响应无效或超过限制")
 }
 func (p *MCPProber) Probe(ctx context.Context, plugin service.Plugin, secret string) ([]service.MCPTool, error) {
+	adapter, known := service.BusinessAdapter(plugin.ID)
+	if known && !adapter.MatchesPlugin(plugin) {
+		return nil, mcpProtocolError()
+	}
+	if known && adapter.Builtin {
+		if len(plugin.ChannelBusinessTools) == 0 {
+			return nil, mcpProtocolError()
+		}
+		if err := p.probeBusinessCredential(ctx, adapter, plugin, secret); err != nil {
+			return nil, err
+		}
+		return plugin.ChannelBusinessTools, nil
+	}
 	if service.IsWechatDraftPlugin(plugin.ID) {
 		if plugin.Endpoint != service.WechatDraftEndpoint || plugin.HeaderName != service.WechatDraftHeader || plugin.AuthType != "api_key" {
 			return nil, mcpProtocolError()
@@ -285,6 +298,9 @@ func (p *MCPProber) Probe(ctx context.Context, plugin service.Plugin, secret str
 			return nil, mcpProtocolError()
 		}
 		for _, t := range list.Tools {
+			if known && (!adapter.AllowsTool(t.Name) || adapter.Provider == "dingtalk" && t.Annotations.Destructive) {
+				continue
+			}
 			if plugin.IsOfficialGitHub() && service.IsGitHubWriteTool(t.Name) {
 				continue // The provider cannot replace a KIKO-owned contract.
 			}
@@ -345,6 +361,14 @@ func (c *mcpConversation) initialize(ctx context.Context) (bool, error) {
 	return ok, nil
 }
 func (p *MCPProber) CallTool(ctx context.Context, plugin service.RuntimePlugin, name string, args json.RawMessage) (json.RawMessage, error) {
+	if a, ok := service.BusinessAdapter(plugin.PluginID); ok {
+		if plugin.Endpoint != a.Endpoint || !a.AllowsTool(name) || plugin.Headers[a.Header] == "" {
+			return nil, mcpProtocolError()
+		}
+		if a.Builtin {
+			return p.callBusinessTool(ctx, a, plugin, name, args)
+		}
+	}
 	if plugin.PluginID == service.CatalogID("plugin", "github") && service.IsGitHubWriteTool(name) {
 		return p.callGitHubWrite(ctx, plugin, name, args)
 	}

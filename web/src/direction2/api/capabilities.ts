@@ -58,7 +58,7 @@ export const isWechatOfficialPlugin = (plugin: Plugin) => plugin.scope === "offi
 export interface WechatAccount {id:string; app_id:string; name:string}
 export const wechatAccountsPath = (w:string,a:string) => `${workspacePath(w)}/agents/${segment(a)}/wechat/accounts`;
 export interface PackageInput {wechat_binding_ids?:string[];xiaohongshu_accounts?:XiaohongshuAccountSelection[];work_scope?:import("./work-items").WorkScope;conversation_scope?:PackageConversationScope|null;name:string;description:string;enabled:boolean;scope:PackageScope;trigger_scope:PackageTriggerScope;skills:PackageSkill[];plugins:PackagePlugin[]}
-export interface CapabilityPackage extends PackageInput {channel_provider?:"feishu"|"dingtalk"|"wecom";xiaohongshu_binding_ids?:string[];assistant_tool_set?:"platform"|"demo";assistant_tools?:{name:string;description:string}[];id:string;agent_id?:string;source_template_id?:string;version:number;created_at:string;updated_at:string}
+export interface CapabilityPackage extends PackageInput {channel_provider?:"feishu"|"dingtalk"|"wecom";channel_retired?:boolean;xiaohongshu_binding_ids?:string[];assistant_tool_set?:"platform"|"demo";assistant_tools?:{name:string;description:string}[];id:string;agent_id?:string;source_template_id?:string;version:number;created_at:string;updated_at:string}
 const packagePath=(w:string,a:string,id?:string)=>`${workspacePath(w)}/${a?`agents/${segment(a)}/capability-packages`:'capability-package-templates'}${id?`/${segment(id)}`:''}`;
 export const packagesApi={
  get:(w:string,a:string,id:string)=>platformRequest<CapabilityPackage>(packagePath(w,a,id)),

@@ -118,6 +118,13 @@ func (t *channelTx) Save(ctx context.Context, b service.ChannelBinding, create b
 	if e != nil {
 		return e
 	}
+	oldEpoch := b.IdentityEpoch
+	if !create {
+		e = t.tx.QueryRowContext(ctx, `SELECT identity_epoch FROM platform_channel_bindings WHERE id=$1 AND workspace_id=$2 AND agent_id=$3`, b.ID, b.WorkspaceID, b.AgentID).Scan(&oldEpoch)
+		if e != nil {
+			return e
+		}
+	}
 	args := []any{b.ID, b.WorkspaceID, b.AgentID, b.Provider, b.Generation, b.RulesVersion, b.Revision, b.Enabled, b.AppID, b.TenantID, b.BotID, b.Ciphertext, tr, hi, ac, b.IdentityEpoch}
 	if create {
 		_, e = t.tx.ExecContext(ctx, `INSERT INTO platform_channel_bindings(id,workspace_id,agent_id,provider,connection_generation,rules_version,config_revision,enabled,app_id,external_tenant_id,bot_open_id,credential_ciphertext,trigger,history,access,identity_epoch) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`, args...)
@@ -140,7 +147,13 @@ func (t *channelTx) Save(ctx context.Context, b service.ChannelBinding, create b
 			return e
 		}
 	}
-	if create && b.Enabled {
+	rebound := !create && oldEpoch != b.IdentityEpoch
+	if rebound {
+		if e = t.retireChannelBusinessPackage(ctx, b, oldEpoch); e != nil {
+			return e
+		}
+	}
+	if (create || rebound) && b.Enabled {
 		if _, e = t.EnsureChannelBusinessPackage(ctx, b); e != nil {
 			return e
 		}

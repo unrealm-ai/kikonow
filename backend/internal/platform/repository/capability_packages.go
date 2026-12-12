@@ -28,12 +28,14 @@ func (t *packageTx) Employee(ctx context.Context, id string) error {
 	return workspaceDBError(e)
 }
 
-const packageColumns = `id,COALESCE(agent_id::text,''),COALESCE(source_template_id::text,''),name,description,enabled,version,scope,trigger_scope,conversation_scope,work_scope,created_at,updated_at,COALESCE(assistant_tool_set,'')`
+const packageColumns = `id,COALESCE(agent_id::text,''),COALESCE(source_template_id::text,''),name,description,enabled,version,scope,trigger_scope,conversation_scope,work_scope,created_at,updated_at,COALESCE(assistant_tool_set,''),
+ (SELECT snapshot FROM platform_capability_package_versions v WHERE v.workspace_id=platform_capability_packages.workspace_id
+ AND v.package_id=platform_capability_packages.id AND v.version<=platform_capability_packages.version ORDER BY v.version DESC LIMIT 1)`
 
 func scanPackage(row scanner) (service.CapabilityPackage, error) {
 	var p service.CapabilityPackage
-	var scope, triggerScope, conversationScope, workScope []byte
-	e := row.Scan(&p.ID, &p.AgentID, &p.SourceTemplateID, &p.Name, &p.Description, &p.Enabled, &p.Version, &scope, &triggerScope, &conversationScope, &workScope, &p.CreatedAt, &p.UpdatedAt, &p.AssistantToolSet)
+	var scope, triggerScope, conversationScope, workScope, priorSnapshot []byte
+	e := row.Scan(&p.ID, &p.AgentID, &p.SourceTemplateID, &p.Name, &p.Description, &p.Enabled, &p.Version, &scope, &triggerScope, &conversationScope, &workScope, &p.CreatedAt, &p.UpdatedAt, &p.AssistantToolSet, &priorSnapshot)
 	if e != nil {
 		return p, workspaceDBError(e)
 	}
@@ -47,14 +49,27 @@ func scanPackage(row scanner) (service.CapabilityPackage, error) {
 	if e == nil && len(workScope) > 0 {
 		e = json.Unmarshal(workScope, &p.WorkScope)
 	}
+	if e == nil && len(priorSnapshot) != 0 {
+		var old service.CapabilityPackage
+		if e = json.Unmarshal(priorSnapshot, &old); e == nil {
+			copyChannelPackageIdentity(&p, old)
+		}
+	}
 	return p, e
 }
+
+func copyChannelPackageIdentity(target *service.CapabilityPackage, source service.CapabilityPackage) {
+	target.ChannelProvider = source.ChannelProvider
+	target.ChannelBindingID = source.ChannelBindingID
+	target.ChannelIdentityEpoch = source.ChannelIdentityEpoch
+	target.ChannelRetired = source.ChannelRetired
+}
+
 func (t *packageTx) Get(ctx context.Context, agent, id string) (service.CapabilityPackage, error) {
 	p, e := scanPackage(t.model.tx.QueryRowContext(ctx, `SELECT `+packageColumns+` FROM platform_capability_packages WHERE workspace_id=$1 AND id=$2 AND agent_id IS NOT DISTINCT FROM NULLIF($3,'')::uuid`, t.model.workspace, id, agent))
 	if e != nil {
 		return p, e
 	}
-	p.ChannelProvider = service.ChannelPackageProvider(t.model.workspace, p.AgentID, p.ID)
 	e = t.loadResources(ctx, &p)
 	if e == nil {
 		e = t.loadXiaohongshuBindings(ctx, &p)
@@ -80,7 +95,6 @@ func (t *packageTx) List(ctx context.Context, agent string, page, size int) (res
 		if e != nil {
 			return out, 0, e
 		}
-		p.ChannelProvider = service.ChannelPackageProvider(t.model.workspace, p.AgentID, p.ID)
 		out = append(out, p)
 	}
 	e = rows.Err()
@@ -200,13 +214,16 @@ func (t *packageTx) Save(ctx context.Context, p service.CapabilityPackage, creat
 	if e = t.saveWechatBindings(ctx, p); e != nil {
 		return e
 	}
-	return t.recordVersion(ctx, p.AgentID, p.ID)
+	return t.recordVersion(ctx, p.AgentID, p.ID, &p)
 }
 
-func (t *packageTx) recordVersion(ctx context.Context, agent, id string) error {
+func (t *packageTx) recordVersion(ctx context.Context, agent, id string, write *service.CapabilityPackage) error {
 	current, e := t.Get(ctx, agent, id)
 	if e != nil {
 		return e
+	}
+	if write != nil {
+		copyChannelPackageIdentity(&current, *write)
 	}
 	snapshot, e := json.Marshal(current)
 	if e != nil {
@@ -330,7 +347,7 @@ WHERE b.package_id=p.id AND p.workspace_id=$1 AND p.agent_id=$2 AND b.`+kind+`_i
 		if _, err = t.model.tx.ExecContext(ctx, `UPDATE platform_capability_packages SET version=version+1,updated_at=now() WHERE id=$1 AND agent_id=$2 AND workspace_id=$3`, id, agent, t.model.workspace); err != nil {
 			return err
 		}
-		if err = t.recordVersion(ctx, agent, id); err != nil {
+		if err = t.recordVersion(ctx, agent, id, nil); err != nil {
 			return err
 		}
 	}

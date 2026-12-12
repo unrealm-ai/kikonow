@@ -55,7 +55,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   'update:activeChannelPlatform': [platform: PlatformType];
   'configure-access': [];
-  'open-channel-package': [];
+  'open-channel-package': [id: string];
   'retry-channel': [];
   dirty: [];
 }>();
@@ -96,7 +96,7 @@ async function createChannelPackage() {
     if (request.signal.aborted || packageRequest !== request) return;
     if (result.empty) message.info(t('workforce.channels.businessPackageEmpty'));
     else message.success(t(result.created ? 'workforce.channels.businessPackageCreated' : 'workforce.channels.businessPackageExisting'));
-    emit('open-channel-package');
+    emit('open-channel-package', result.id);
   } catch (error) {
     if (!request.signal.aborted) message.error(error instanceof Error ? error.message : t('workforce.channels.businessPackageFailed'));
   } finally {

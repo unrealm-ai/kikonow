@@ -1,0 +1,65 @@
+package service
+
+import "slices"
+
+const feishuOpenEndpoint = "https://open.feishu.cn/open-apis"
+const feishuBotHeader = "X-Lark-MCP-TAT"
+
+type ChannelBusinessAdapter struct {
+	Key, Provider, Endpoint, Header string
+	// Builtin is true for a KIKO-owned MCP contract backed by an official API.
+	Builtin, BotDefault bool
+	Tools               []string
+}
+
+var channelBusinessAdapters = []ChannelBusinessAdapter{
+	{"feishu", "feishu", "https://mcp.feishu.cn/mcp", feishuBotHeader, false, true, []string{"fetch-doc", "list-docs"}},
+	{"feishu-workbooks", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_list_spreadsheet_sheets", "feishu_read_spreadsheet_range", "feishu_list_bitable_tables", "feishu_list_bitable_records"}},
+	{"feishu-wiki", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_list_wiki_spaces", "feishu_list_wiki_nodes"}},
+	{"feishu-minutes", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_get_minutes", "feishu_get_minutes_transcript"}},
+	{"feishu-meetings", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_get_meeting"}},
+	{"feishu-tasks", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_list_tasks", "feishu_get_task"}},
+	{"feishu-approvals", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_get_approval_status"}},
+	{"feishu-calendar", "feishu", feishuOpenEndpoint, feishuBotHeader, true, true, []string{"feishu_list_calendars", "feishu_list_calendar_events"}},
+	{"wecom-docs", "wecom", "https://qyapi.weixin.qq.com/cli", "X-Kiko-Wecom-Bot", true, false, []string{"wecom_search_documents", "wecom_get_document"}},
+	{"wecom-workbooks", "wecom", "https://qyapi.weixin.qq.com/cli", "X-Kiko-Wecom-Bot", true, false, []string{"wecom_list_spreadsheet_sheets", "wecom_read_spreadsheet_range", "wecom_list_smart_sheet_tables", "wecom_list_smart_sheet_records"}},
+	{"wecom-smartpages", "wecom", "https://qyapi.weixin.qq.com/cli", "X-Kiko-Wecom-Bot", true, false, []string{"wecom_get_smart_page"}},
+	{"wecom-meetings", "wecom", "https://qyapi.weixin.qq.com/cli", "X-Kiko-Wecom-Bot", true, false, []string{"wecom_get_meeting"}},
+	{"wecom-tasks", "wecom", "https://qyapi.weixin.qq.com/cli", "X-Kiko-Wecom-Bot", true, false, []string{"wecom_list_todos", "wecom_get_todo"}},
+	{"wecom-calendar", "wecom", "https://qyapi.weixin.qq.com/cli", "X-Kiko-Wecom-Bot", true, false, []string{"wecom_list_calendar_events"}},
+	{"dingtalk-approvals", "dingtalk", "https://api.dingtalk.com", "X-Kiko-DingTalk-App", true, true, []string{"dingtalk_get_approval_status"}},
+	{"dingtalk-meetings", "dingtalk", "https://api.dingtalk.com", "X-Kiko-DingTalk-App", true, true, []string{"dingtalk_get_meeting"}},
+	{"dingtalk-docs", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"search_documents", "get_document_info", "get_document_content", "list_nodes"}},
+	{"dingtalk-sheets", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"get_all_sheets", "get_cell_infos"}},
+	{"dingtalk-aitable", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"get_tables", "get_fields", "query_records"}},
+	{"dingtalk-calendar", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"list_calendars", "list_calendar_events", "get_calendar_detail"}},
+	{"dingtalk-wiki", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"search_wikiSpaces", "get_wikiSpace"}},
+	{"dingtalk-minutes", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"list_by_keyword_and_time_range", "get_minutes_basic_info", "get_minutes_ai_summary", "get_minutes_transcription"}},
+}
+
+func BusinessAdapter(pluginID string) (ChannelBusinessAdapter, bool) {
+	for _, def := range channelBusinessAdapters {
+		if CatalogID("plugin", def.Key) == pluginID {
+			return def, true
+		}
+	}
+	return ChannelBusinessAdapter{}, false
+}
+
+func (a ChannelBusinessAdapter) AllowsTool(name string) bool {
+	return slices.Contains(a.Tools, name)
+}
+
+func (a ChannelBusinessAdapter) MatchesPlugin(p Plugin) bool {
+	return p.Scope == "official" && p.Endpoint == a.Endpoint && p.AuthType == "api_key" && p.HeaderName == a.Header
+}
+
+func ChannelBusinessPlugins(provider string) []string {
+	var out []string
+	for _, def := range channelBusinessAdapters {
+		if def.Provider == provider && def.BotDefault {
+			out = append(out, CatalogID("plugin", def.Key))
+		}
+	}
+	return out
+}

@@ -52,6 +52,13 @@ func (p *MCPProber) conversation(ctx context.Context, client *http.Client, id, e
 	for k, v := range input {
 		c.headers.Set(k, v)
 	}
+	if endpoint, matched, err := dingPersonalMCPDestination(id, endpoint, c.headers.Get("X-Kiko-Connection")); matched {
+		if err != nil {
+			return nil, err
+		}
+		c.endpoint = endpoint
+		c.headers.Del("X-Kiko-Connection")
+	}
 	switch id {
 	case service.CatalogID("plugin", "amap"):
 		u, err := url.Parse(endpoint)
@@ -85,7 +92,7 @@ func (p *MCPProber) conversation(ctx context.Context, client *http.Client, id, e
 			return nil, err
 		}
 		c.headers.Set("X-Lark-MCP-TAT", token)
-		c.headers.Set("X-Lark-MCP-Allowed-Tools", "search-doc,fetch-doc,list-docs")
+		c.headers.Set("X-Lark-MCP-Allowed-Tools", "fetch-doc,list-docs")
 	}
 	return c, nil
 }

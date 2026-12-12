@@ -248,7 +248,19 @@ function copyTemplate() {
   void loadResources();
   message.info(t('resources.packages.toast.templateCopied'));
 }
-defineExpose({ hasOpenEditor: () => show.value });
+async function openPackage(id: string) {
+  const workspace = activeWorkspaceId.value;
+  const employee = props.employeeId;
+  try {
+    const item = await packagesApi.get(workspace, employee, id);
+    if (workspace === activeWorkspaceId.value && employee === props.employeeId) open(item);
+  } catch (error) {
+    if (workspace === activeWorkspaceId.value && employee === props.employeeId) {
+      message.error(error instanceof Error ? error.message : t('resources.common.saveFailed'));
+    }
+  }
+}
+defineExpose({ hasOpenEditor: () => show.value, openPackage });
 
 watch(() => props.employeeId, () => { discard(); page.value = 1; void load(); });
 watch(activeWorkspaceId, () => { discard(); saving.value = false; });
@@ -294,7 +306,7 @@ onUnmounted(discard);
             <header class="package-card-header">
               <div class="package-card-title">
                 <h4 class="resource-card-title">{{ item.name }}</h4>
-                <NTag size="tiny" :type="item.enabled ? 'success' : 'default'">{{ item.enabled ? t('common.state.enabled') : t('common.state.disabled') }}</NTag>
+                <NTag size="tiny" :type="item.enabled ? 'success' : 'default'">{{ item.channel_retired ? t('resources.packages.channelRetired') : item.enabled ? t('common.state.enabled') : t('common.state.disabled') }}</NTag>
               </div>
               <NButton size="tiny" secondary @click="open(item)">{{ canManage ? t('resources.packages.action.configure') : t('resources.packages.action.view') }}</NButton>
             </header>
@@ -374,7 +386,7 @@ onUnmounted(discard);
               <NFormItem :label="t('resources.packages.form.name')"><NInput v-model:value="form.name" :disabled="!!existing?.assistant_tool_set" :maxlength="100" /></NFormItem>
               <NFormItem :label="t('resources.common.description')"><NInput v-model:value="form.description" :disabled="!!existing?.assistant_tool_set" :maxlength="2000" /></NFormItem>
               <div class="package-enabled">
-                <NCheckbox v-model:checked="form.enabled">{{ t('resources.packages.form.enabled') }}</NCheckbox>
+                <NCheckbox v-model:checked="form.enabled" :disabled="!!existing?.channel_retired">{{ t('resources.packages.form.enabled') }}</NCheckbox>
               </div>
             </template>
 
@@ -394,7 +406,7 @@ onUnmounted(discard);
 
             <template #resources>
               <div v-if="existing?.channel_provider" class="resource-fieldset">
-                <NAlert type="info">{{ t('resources.packages.channelCredentialNotice') }}</NAlert>
+                <NAlert type="info">{{ t(existing.channel_retired ? 'resources.packages.channelRetiredNotice' : 'resources.packages.channelCredentialNotice') }}</NAlert>
                 <ul v-if="form.plugins.length">
                   <li v-for="pin in form.plugins" :key="pin.plugin_id">{{ pluginDefinition(pin.plugin_id)?.name || pin.plugin_id }}</li>
                 </ul>

@@ -1,0 +1,26 @@
+{
+  "description": "List the configured WeCom account’s ongoing to-dos. Do not use to read another person's to-dos. Read-only. Returns only data the configured WeCom account may access. This does not grant access to additional records.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/wecom_business_transport.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "limit": {
+        "type": "integer",
+        "description": "Maximum number of to-dos per page.",
+        "minimum": 1,
+        "maximum": 20,
+        "default": 10
+      },
+      "cursor": {
+        "type": "string",
+        "description": "Opaque next_cursor returned by the previous call to this tool. Omit on the first call.",
+        "minLength": 1,
+        "maxLength": 768
+      }
+    }
+  }
+}

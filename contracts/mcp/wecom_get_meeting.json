@@ -1,0 +1,30 @@
+{
+  "description": "Read metadata for one WeCom meeting. The notes are available only if WeCom explicitly grants notes access. Does not retrieve raw transcripts or joining credentials. Read-only. Returns only data the configured WeCom account may access. This does not grant access to additional records.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/wecom_business_transport.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "meeting_id": {
+        "type": "string",
+        "description": "Internal WeCom meeting ID, not the displayed meeting number. Provide its ID, not a URL.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "sub_meeting_id": {
+        "type": "string",
+        "description": "Internal occurrence ID for a recurring meeting, when known.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "required": [
+      "meeting_id"
+    ]
+  }
+}

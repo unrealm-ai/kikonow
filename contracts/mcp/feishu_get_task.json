@@ -1,0 +1,23 @@
+{
+  "description": "读取指定飞书任务的详情。当前绑定应用必须具备任务权限。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "task_guid": {
+        "type": "string",
+        "description": "任务的 task_guid，可从任务链接或任务列表取得；不要传整个链接。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "required": [
+      "task_guid"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_transport.go"
+  }
+}

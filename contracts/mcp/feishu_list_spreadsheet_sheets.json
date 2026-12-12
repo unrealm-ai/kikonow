@@ -1,0 +1,23 @@
+{
+  "description": "列出一个飞书电子表格的工作表名称和 ID。仅查询当前绑定应用有权读取的电子表格。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "spreadsheet_token": {
+        "type": "string",
+        "description": "飞书电子表格链接中的 spreadsheet_token；不是工作表 ID 或整个链接。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "required": [
+      "spreadsheet_token"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_transport.go"
+  }
+}

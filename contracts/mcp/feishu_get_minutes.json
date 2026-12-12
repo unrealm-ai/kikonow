@@ -1,0 +1,23 @@
+{
+  "description": "查询一份飞书妙记的基本信息。必须有明确的妙记标识，且当前绑定应用已获授权。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "minute_token": {
+        "type": "string",
+        "description": "妙记链接路径中 /minutes/ 后面的 24 位标识；不要传整个链接。",
+        "minLength": 1,
+        "maxLength": 24,
+        "pattern": "^[A-Za-z0-9]{24}$"
+      }
+    },
+    "required": [
+      "minute_token"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_transport.go"
+  }
+}

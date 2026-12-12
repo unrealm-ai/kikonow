@@ -18,7 +18,9 @@ const appID = ref('');
 const tenantTools=ref(''), tenantScopes=ref('');
 const tenantEndpoint = ref(''), tenantIssuer = ref(''), tenantClient = ref(''), tenantSecret = ref('');
 const officialProvider = computed(() => props.plugin.scope === 'official' ? props.plugin.endpoint : '');
-const feishu = computed(() => officialProvider.value === 'https://mcp.feishu.cn/mcp');
+const feishu = computed(() => ['https://mcp.feishu.cn/mcp', 'https://open.feishu.cn/open-apis'].includes(officialProvider.value));
+const wecom = computed(() => officialProvider.value === 'https://qyapi.weixin.qq.com/cli');
+const dingtalkApp = computed(() => officialProvider.value === 'https://api.dingtalk.com');
 const wechat = computed(() => officialProvider.value === 'https://api.weixin.qq.com/cgi-bin/draft/add');
 const wechatEgress = ref(''), wechatSetupError = ref('');
 watch(wechat, (enabled, _, cleanup) => {
@@ -46,7 +48,10 @@ const connectionStatus = computed(() => account.value?.enabled && account.value.
 const credentialLabel = computed(() => {
   if (github.value) return t('resources.pluginAccount.cred.githubPat');
   switch (officialProvider.value) {
-    case 'https://mcp.feishu.cn/mcp': return t('resources.pluginAccount.cred.feishuSecret');
+    case 'https://mcp.feishu.cn/mcp':
+    case 'https://open.feishu.cn/open-apis': return t('resources.pluginAccount.cred.feishuSecret');
+    case 'https://qyapi.weixin.qq.com/cli': return t('resources.pluginAccount.cred.wecomBotSecret');
+    case 'https://api.dingtalk.com': return t('resources.pluginAccount.cred.dingtalkAppSecret');
     case 'https://api.weixin.qq.com/cgi-bin/draft/add': return t('resources.pluginAccount.cred.wechatSecret');
     case 'https://mcp-gw.dingtalk.com/mserver': return t('resources.pluginAccount.cred.dingtalkTodoUrl');
     case 'https://mcp.tavily.com/mcp': return 'Tavily API Key';
@@ -130,7 +135,11 @@ async function load() {
 watch(() => [props.employeeId, props.plugin.id, props.versionId, activeWorkspaceId.value], () => { consent=undefined; void load(); }, { immediate: true });
 watch(() => props.versionId, () => { secret.value = ''; });
 watch(() => (pendingPrivate.value && (!wechat.value || sharedAvailable.value)) || !!secret.value || !!appID.value.trim() || replace.value || methodChanged.value || (ready.value && !loading.value && name.value !== baselineName.value), value => emit('dirty', value));
-const needsAppID = computed(() => feishu.value || wechat.value);
+const needsAppID = computed(() => feishu.value || wechat.value || wecom.value || dingtalkApp.value);
+const appIDLabel = computed(() => t(wechat.value ? 'resources.pluginAccount.field.wechatAppId'
+  : wecom.value ? 'resources.pluginAccount.field.wecomBotId'
+  : dingtalkApp.value ? 'resources.pluginAccount.field.dingtalkAppKey'
+  : 'resources.pluginAccount.field.feishuAppId'));
 const canSave = computed(() => (!wechat.value || !!wechatEgress.value) && (!(mustReplace.value || replace.value) || !needsAppID.value || !!appID.value.trim()) && props.canManage && ready.value && !loading.value && !saving.value && (wechat.value && mustReplace.value || !!name.value.trim()) && (oauth.value || authMethod.value === 'none' || (!(mustReplace.value || replace.value) || !!secret.value)));
 async function save() {
   if (!canSave.value) return;
@@ -228,8 +237,8 @@ onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch;
         <NCheckbox v-model:checked="replace" :disabled="saving">{{ t('resources.pluginAccount.action.replaceCredential') }}</NCheckbox>
       </div>
       <label v-if="!oauth && plugin.auth_type !== 'none' && (mustReplace || replace) && needsAppID" class="resource-form-label">
-        {{ wechat ? t('resources.pluginAccount.field.wechatAppId') : t('resources.pluginAccount.field.feishuAppId') }}
-        <NInput v-model:value="appID" :input-props="{ 'aria-label': wechat ? t('resources.pluginAccount.field.wechatAppId') : t('resources.pluginAccount.field.feishuAppId') }" :disabled="saving" />
+        {{ appIDLabel }}
+        <NInput v-model:value="appID" :input-props="{ 'aria-label': appIDLabel }" :disabled="saving" />
       </label>
       <label v-if="!oauth && plugin.auth_type !== 'none' && (mustReplace || replace)" class="resource-form-label">
         {{ credentialLabel }}<template v-if="!wechat">{{ t('resources.pluginAccount.writeOnlySuffix') }}</template>

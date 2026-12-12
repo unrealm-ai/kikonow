@@ -50,11 +50,13 @@ Hub 状态为观察值，不作为准入授权依据；三版本 CAS 不能严�
 
 消息、附件收发和已授权群历史属于基础渠道能力，不进能力包。文档、表格、知识库、妙记、会议、待办、审批、日程等各自复用可独立安装的业务插件，不在 Event Hub 另写一套专用工具。
 
-- 新保存且启用的绑定自动生成一个员工/渠道包；已有绑定在渠道页可手动创建。重复操作打开能力包页、返回同一个包，补充已接入的兼容插件，不改变已有的启停、范围或版本。独立安装的包不被接管。
+- 新保存且启用的绑定自动生成一个员工/渠道包；已有绑定在渠道页可手动创建。重复操作打开此绑定的能力包，补充已接入的兼容插件，不改变已有的启停、范围或版本。独立安装的包不被接管。
 - 新包私聊、群聊、触发器默认开启，继承员工使用范围和空黑名单；不自动授权交接。业务插件由渠道目录维护，可以调整包的名称、描述、启停和使用范围，不在渠道包内另填应用密钥或任意添加第三方插件。
-- 授权快照只固定插件版本、绑定引用、身份代次和凭证代次。后端在专用中继读取同员工、同工作区的绑定，凭证不写入插件账号、模型配置或日志。停用、换绑、轮换后拒绝旧引用；新请求可重新取当前有效绑定。不回退到其他账号，不代表已经开始的远端调用可撤回。
-- **飞书**：首批使用已有飞书云文档插件的 `search-doc`、`fetch-doc`、`list-docs`，以机器人应用身份请求；必须具备文档读取权限。**钉钉**：现有待办插件是个人专属 MCP URL，不能借机器人凭证，本次默认包留空。**企微**：暂无兼容业务插件，默认包留空。飞书妙记等后续按插件接入，不在本次工具列表内。
+- 授权快照只固定插件版本、绑定引用、身份代次和凭证代次。后端在专用中继读取同员工、同工作区的绑定，凭证不写入插件账号、模型配置或日志。停用、换绑、轮换后拒绝旧引用；新请求可重新取当前有效绑定。不回退到其他账号，不代表已经开始的远端调用可撤回。换绑新应用时，同一事务停用旧身份的能力包、为新身份创建默认包；不复制旧权限，旧包不可再次启用。同应用轮换密钥、开关绑定不创建新包。只在外部平台停机器人不改变 KIKO 包配置。
+- **飞书**：机器人用应用凭证。云文档使用 `fetch-doc` 读取、`list-docs` 列知识空间节点的文档，不包含仅用户授权的全文搜索 `search-doc`。其余使用独立的表格、知识库、妙记、会议、待办、审批、日程只读插件。不存在公开权限等同于品牌全员授权的假设；具体资源仍需飞书应用已获准查看。审批只返回状态元数据，不读取表单和附件。
+- **企微**：文档、表格、智能文档、会议与纪要、待办、日程可作为官方独立插件配置。企微 CLI 绑定可能承载授权人的业务权限，服务发现不证明当前凭证是独立机器人身份，因此不将这些工具默认共享给群或触发器。不把智能文档当作知识库；本协议未验证知识库和审批工具。
+- **钉钉**：钉钉文档、表格、AI 表格、知识库、日程、闪记和已有待办使用各产品独立授权的专属 MCP URL，不复用机器人 secret。应用审批状态、会议元数据可用企业应用凭证，进入默认包；依赖未验证操作人身份的文档、表格、知识库、闪记、待办和日程不为机器人自动开通。
 
 ### Business plugins and credentials
 
-Messaging, attachment transfer and authorized group history stay in the channel transport. Documents, sheets, minutes, calendars and other business functions are standalone plugins. The bot-backed package contains only plugins that accept the linked bot's authorization. New enabled bindings create the package automatically; an existing binding can create or reopen it manually. The package references the current binding, without copying secrets or requesting a second sign-in. Workspace and employee scope, the pinned binding version and upstream resource permissions still apply. Feishu cloud documents are enabled; the existing DingTalk to-do MCP requires an independently authorized URL; DingTalk and WeCom start with no bot-backed business plugins.
+Messaging, attachment transfer and authorized group history stay in the channel transport. Documents, sheets, minutes, calendars and other business functions are standalone plugins. The bot-backed package contains only plugins that accept the linked bot's authorization. New enabled bindings create the package automatically; an existing binding can create or reopen it manually. Rebinding a different bot retires the old package and creates a new one with the current defaults; toggling the same binding or rotating its secret does not create a new package. The package references the current binding, without copying secrets or requesting a second sign-in. Workspace and employee scope, the pinned binding version and upstream resource permissions still apply. Feishu document reads, workbooks, Wiki, Minutes, meetings, tasks, approval status and calendars use the app identity and honor vendor resource permissions. WeCom CLI APIs may use a human grantor’s privileges and are standalone rather than enabled by default. DingTalk approval status and meeting metadata can run with app credentials. Documents, sheets, AI tables, Wiki, calendar, minutes and to-dos use their own delegated MCP URLs as standalone connectors.

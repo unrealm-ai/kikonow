@@ -1,0 +1,50 @@
+{
+  "description": "读取指定飞书日历在限定时间段内的已授权日程。每次最多查询 31 天，不新增或变更活动。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "calendar_id": {
+        "type": "string",
+        "description": "已授权日历 ID；可以用列出日历工具获取。",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_][A-Za-z0-9_@.-]*$"
+      },
+      "start_time": {
+        "type": "integer",
+        "description": "查询开始时间，Unix 时间戳（秒）。",
+        "minimum": 1,
+        "maximum": 4102444800
+      },
+      "end_time": {
+        "type": "integer",
+        "description": "查询结束时间，Unix 时间戳（秒），须晚于开始时间且间隔不超过 31 天。",
+        "minimum": 1,
+        "maximum": 4102444800
+      },
+      "page_size": {
+        "type": "integer",
+        "description": "每页条数，默认 20，最多 50。",
+        "minimum": 1,
+        "maximum": 50
+      },
+      "page_token": {
+        "type": "string",
+        "description": "上一页返回的分页令牌。首次查询省略。",
+        "minLength": 1,
+        "maxLength": 1024,
+        "pattern": "^[!-~]+$"
+      }
+    },
+    "required": [
+      "calendar_id",
+      "start_time",
+      "end_time"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_transport.go"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "description": "分页读取一个已授权多维表格的数据表记录。不增删记录。仅在当前用途需要时读记录，不读取无关表。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "app_token": {
+        "type": "string",
+        "description": "多维表格链接中的 app_token；不是整个链接。知识库链接需先取得对应节点的 obj_token。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "table_id": {
+        "type": "string",
+        "description": "数据表 ID，可用列出数据表工具取得。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "page_size": {
+        "type": "integer",
+        "description": "每页条数，默认 20，最多 50。",
+        "minimum": 1,
+        "maximum": 50
+      },
+      "page_token": {
+        "type": "string",
+        "description": "上一页返回的分页令牌。首次查询省略。",
+        "minLength": 1,
+        "maxLength": 1024,
+        "pattern": "^[!-~]+$"
+      }
+    },
+    "required": [
+      "app_token",
+      "table_id"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_transport.go"
+  }
+}

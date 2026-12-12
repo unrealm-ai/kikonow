@@ -12,27 +12,12 @@ import (
 // admitted from a channel package. A generic plugin account remains separate.
 const ChannelPluginSource = "channel"
 
-func ChannelPackageID(workspace, employee, provider string) string {
-	return CatalogID("channel-package", workspace+":"+employee+":"+provider)
-}
-
-func ChannelPackageProvider(workspace, employee, id string) string {
-	if employee == "" {
-		return ""
+func ChannelPackageID(workspace, employee, provider string, epoch int64) string {
+	key := workspace + ":" + employee + ":" + provider
+	if epoch > 1 {
+		key += ":" + strconv.FormatInt(epoch, 10)
 	}
-	for _, provider := range []string{"feishu", "dingtalk", "wecom"} {
-		if id == ChannelPackageID(workspace, employee, provider) {
-			return provider
-		}
-	}
-	return ""
-}
-
-func ChannelBusinessPlugins(provider string) []string {
-	if provider == "feishu" {
-		return []string{CatalogID("plugin", "feishu")}
-	}
-	return nil
+	return CatalogID("channel-package", key)
 }
 
 func channelPluginConnection(binding, plugin string) string {
@@ -50,8 +35,9 @@ func ChannelPluginPin(binding string, generation, identity int64, plugin Package
 func (s *RuntimeService) channelPlugin(ctx context.Context, w, actor, employee string, pin RuntimeAccountPin) (RuntimePlugin, Plugin, error) {
 	var out RuntimePlugin
 	var def Plugin
+	adapter, enabled := BusinessAdapter(pin.PluginID)
 	if s.Channels == nil || s.Channels.Store == nil || s.Plugins == nil || s.Plugins.Store == nil ||
-		!slices.Contains(ChannelBusinessPlugins("feishu"), pin.PluginID) ||
+		!enabled || !adapter.BotDefault ||
 		pin.ID != channelPluginConnection(pin.ChannelBindingID, pin.PluginID) {
 		return out, def, Fail("channel_plugin_forbidden", 403, "渠道插件无可用机器人授权")
 	}
@@ -72,7 +58,7 @@ func (s *RuntimeService) channelPlugin(ctx context.Context, w, actor, employee s
 	if err != nil {
 		return out, def, err
 	}
-	if def.Endpoint != "https://mcp.feishu.cn/mcp" || def.AuthType != "api_key" || def.HeaderName != "X-Lark-MCP-TAT" {
+	if !adapter.MatchesPlugin(def) {
 		return out, def, Fail("channel_plugin_forbidden", 403, "插件不支持绑定的机器人授权")
 	}
 	// Open just the pinned binding, never a supplied credential or a workspace
@@ -84,12 +70,13 @@ func (s *RuntimeService) channelPlugin(ctx context.Context, w, actor, employee s
 		read = store.WithBindingRead
 	}
 	err = read(ctx, w, func(t ChannelTx) error {
-		b, err := getChannelProvider(ctx, t, employee, "feishu")
+		b, err := getChannelProvider(ctx, t, employee, adapter.Provider)
 		if err != nil {
 			return err
 		}
 		if !b.Enabled || b.ID != pin.ChannelBindingID || b.Generation != pin.Version ||
-			b.IdentityEpoch != pin.SourceRevision || b.TenantID == "" || b.BotID == "" {
+			b.IdentityEpoch != pin.SourceRevision || b.TenantID == "" || b.BotID == "" ||
+			(adapter.Provider != "feishu" && b.IdentityVerifiedGeneration != b.Generation) {
 			return Fail("channel_plugin_revoked", 403, "渠道机器人已停用、换绑或更新凭证")
 		}
 		secret, err := s.Channels.open(b)
@@ -136,6 +123,13 @@ func (s *RuntimeService) channelPluginTools(ctx context.Context, w, actor, emplo
 			return p, err
 		}
 	}
+	adapter, _ := BusinessAdapter(pin.PluginID)
+	if adapter.Builtin {
+		// The vendor API has no tool discovery. KIKO's immutable official
+		// contract supplies schemas; the call itself verifies live bot scopes.
+		err = read(snapshot, def.ChannelBusinessTools)
+		return p, err
+	}
 	if s.Plugins.Probe == nil {
 		return p, Fail("mcp_unavailable", 503, "MCP 未配置")
 	}
@@ -150,10 +144,7 @@ func (s *RuntimeService) channelPluginTools(ctx context.Context, w, actor, emplo
 	if err != nil {
 		return p, err
 	}
-	// Only the read-only cloud-doc contract is admitted via this app adapter.
-	live = slices.DeleteFunc(live, func(t MCPTool) bool {
-		return t.Name != "search-doc" && t.Name != "fetch-doc" && t.Name != "list-docs"
-	})
+	live = slices.DeleteFunc(live, func(t MCPTool) bool { return !adapter.AllowsTool(t.Name) })
 	if live == nil {
 		live = []MCPTool{}
 	}

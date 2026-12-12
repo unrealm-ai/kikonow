@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -53,7 +54,7 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		pkg, e := rt.Packages.Get(ctx, w, actor, employee, service.ChannelPackageID(w, employee, provider))
+		pkg, e := rt.Packages.Get(ctx, w, actor, employee, service.ChannelPackageID(w, employee, provider, b.IdentityEpoch))
 		if e != nil || pkg.ChannelProvider != provider || pkg.ID == manual.ID || !pkg.ConversationScope.Private.Enabled || !pkg.ConversationScope.Group.Enabled || pkg.TriggerScope.Enabled != nil && !*pkg.TriggerScope.Enabled {
 			t.Fatalf("%s failed default package: %+v %v", provider, pkg, e)
 		}
@@ -103,7 +104,7 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 		}
 		snapshot := session.Configuration.Capabilities
 		raw, err := json.Marshal(snapshot)
-		if err != nil || len(snapshot.Accounts) != 1 || snapshot.Accounts[0].ChannelBindingID != feishu.ID || strings.Contains(string(raw), secret) {
+		if err != nil || len(snapshot.Accounts) != len(service.ChannelBusinessPlugins("feishu")) || slices.ContainsFunc(snapshot.Accounts, func(p service.RuntimeAccountPin) bool { return p.ChannelBindingID != feishu.ID }) || strings.Contains(string(raw), secret) {
 			t.Fatal("incorrect or unsafe credential reference")
 		}
 		var count int
@@ -113,14 +114,17 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 		return session.ID, snapshot
 	}
 	original, snapshot := open()
+	documentPlugin := service.CatalogID("plugin", "feishu")
 	got, err := rt.ResolveCatalog(ctx, w, actor, employee, snapshot, original)
-	if err != nil || len(got.Plugins) != 1 || len(got.Plugins[0].Tools) != 1 || got.Plugins[0].Tools[0].Name != "fetch-doc" || seen != 1 {
+	doc := slices.IndexFunc(got.Plugins, func(v service.RuntimePlugin) bool { return v.PluginID == documentPlugin })
+	if err != nil || len(got.Plugins) != len(service.ChannelBusinessPlugins("feishu")) ||
+		doc < 0 || len(got.Plugins[doc].Tools) != 1 || got.Plugins[doc].Tools[0].Name != "fetch-doc" || seen != 1 {
 		t.Fatalf("eligible binding should grant only allowed read tools: %d %v", seen, err)
 	}
 	if _, err = rt.ResolveCatalog(ctx, w, actor, employee, snapshot, original); err != nil || seen != 1 {
 		t.Fatalf("unchanged channel catalogue triggered a second upstream probe: %d %v", seen, err)
 	}
-	if _, err = rt.Resolve(ctx, w, actor, employee, snapshot.ForPlugin(snapshot.Accounts[0].PluginID), original, true); err != nil || seen != 2 {
+	if _, err = rt.Resolve(ctx, w, actor, employee, snapshot.ForPlugin(documentPlugin), original, true); err != nil || seen != 2 {
 		t.Fatalf("relay failed to verify tool before sending: %d %v", seen, err)
 	}
 	secret = "synthetic-rotated-robot"
@@ -136,7 +140,7 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 	}
 	next, pinned := open()
 	got, err = rt.ResolveCatalog(ctx, w, actor, employee, pinned, next)
-	if err != nil || len(got.Plugins) != 1 || seen != 3 {
+	if err != nil || len(got.Plugins) != len(service.ChannelBusinessPlugins("feishu")) || seen != 3 {
 		t.Fatalf("new capability did not use current credentials: %d %v", seen, err)
 	}
 	_, err = rt.Channels.Put(ctx, w, actor, employee, service.ChannelPut{
@@ -149,6 +153,60 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 	if err != nil || len(got.Plugins) != 0 || seen != 3 {
 		t.Fatalf("disabled robot remained usable: %d %v", seen, err)
 	}
+	current, err := rt.Channels.Get(ctx, w, actor, employee)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldID := service.ChannelPackageID(w, employee, "feishu", feishu.IdentityEpoch)
+	oldPackage, err := rt.Packages.Get(ctx, w, actor, employee, oldID)
+	if err != nil || !oldPackage.Enabled || oldPackage.ChannelRetired {
+		t.Fatal("disabling a binding changed the package itself", err)
+	}
+	oldName := "Old private test package"
+	turnOffTrigger := false
+	if _, err = rt.Packages.Update(ctx, w, actor, employee, oldID, service.PackagePatch{
+		Version: oldPackage.Version, Name: &oldName, TriggerScope: &service.PackageTriggerScope{Mode: "all", Enabled: &turnOffTrigger},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	secret = "synthetic-new-app"
+	newBinding, err := rt.Channels.Put(ctx, w, actor, employee, service.ChannelPut{
+		Version: current.Revision, AppID: "cli_new_bot", AppSecret: &secret, Enabled: true,
+		History: service.ChannelHistory{Limit: 20}, Access: service.ChannelAccess{Mode: "all"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	newID := service.ChannelPackageID(w, employee, "feishu", newBinding.IdentityEpoch)
+	oldPackage, err = rt.Packages.Get(ctx, w, actor, employee, oldID)
+	if err != nil || oldPackage.Enabled || !oldPackage.ChannelRetired || oldPackage.Name != oldName {
+		t.Fatal("rebind failed to retire and preserve the old package", err)
+	}
+	turnedOn := true
+	if _, err = rt.Packages.Update(ctx, w, actor, employee, oldID, service.PackagePatch{Version: oldPackage.Version, Enabled: &turnedOn}); err == nil {
+		t.Fatal("retired package could be enabled again")
+	}
+	newPackage, err := rt.Packages.Get(ctx, w, actor, employee, newID)
+	if err != nil || newID == oldID || newBinding.ID != feishu.ID || newBinding.IdentityEpoch != feishu.IdentityEpoch+1 ||
+		!newPackage.Enabled || newPackage.ChannelRetired || newPackage.Name == oldName ||
+		newPackage.TriggerScope.Enabled != nil && !*newPackage.TriggerScope.Enabled {
+		t.Fatal("new identity failed to get a separate default package", err)
+	}
+	reopened, err := rt.Channels.EnsureBusinessPackage(ctx, w, actor, employee, "feishu")
+	if err != nil || reopened.ID != newID || reopened.Created {
+		t.Fatal("button did not return the new identity's package", err)
+	}
+	if err = rt.Channels.Apply(ctx, newBinding.ID, service.ChannelApplied{
+		Generation: newBinding.Generation, RulesVersion: newBinding.RulesVersion, Revision: newBinding.Revision,
+		Status: "connected", ObservedTenantID: "tenant-synthetic", ObservedBotID: "ou_replacement_bot",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err = rt.Resolve(ctx, w, actor, employee, pinned, next, true)
+	if err != nil || len(got.Plugins) != 0 || seen != 3 {
+		t.Fatal("old execution silently switched to the replacement robot", err)
+	}
+
 }
 
 func TestChannelBusinessPackageLegacyButtonAndRelayRevocation(t *testing.T) {
@@ -191,7 +249,7 @@ func TestChannelBusinessPackageLegacyButtonAndRelayRevocation(t *testing.T) {
 			t.Fatalf("button failed: %d %s", r.Code, r.Body.String())
 		}
 		var out service.ChannelPackageResult
-		if json.Unmarshal(r.Body.Bytes(), &out) != nil || out.Empty || out.ID != service.ChannelPackageID(b.WorkspaceID, b.AgentID, "feishu") {
+		if json.Unmarshal(r.Body.Bytes(), &out) != nil || out.Empty || out.ID != service.ChannelPackageID(b.WorkspaceID, b.AgentID, "feishu", b.IdentityEpoch) {
 			t.Fatal("button did not fill the expected binding's package")
 		}
 	}

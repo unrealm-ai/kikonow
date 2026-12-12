@@ -26,6 +26,9 @@ type PackagePlugin struct {
 	VersionID string `json:"version_id"`
 }
 type CapabilityPackage struct {
+	ChannelBindingID      string                    `json:"channel_binding_id,omitempty"`
+	ChannelIdentityEpoch  int64                     `json:"channel_identity_epoch,omitempty"`
+	ChannelRetired        bool                      `json:"channel_retired,omitempty"`
 	ChannelProvider       string                    `json:"channel_provider,omitempty"`
 	WechatBindingIDs      []string                  `json:"wechat_binding_ids,omitempty"`
 	XiaohongshuBindingIDs []string                  `json:"xiaohongshu_binding_ids,omitempty"`
@@ -227,6 +230,9 @@ func (s *PackageService) Update(ctx context.Context, w, actor, employee, id stri
 		v, e = t.Get(ctx, employee, id)
 		if e != nil {
 			return e
+		}
+		if v.ChannelRetired && r.Enabled != nil && *r.Enabled {
+			return Fail("channel_package_retired", 409, "旧机器人能力包不能重新启用")
 		}
 		if v.ChannelProvider != "" && (r.Skills != nil || r.Plugins != nil || r.WechatBindingIDs != nil || r.XiaohongshuAccounts != nil) {
 			return Fail("channel_package_managed", 409, "渠道业务插件由系统维护，可调整能力包启停和使用范围")

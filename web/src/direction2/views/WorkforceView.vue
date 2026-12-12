@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { supportsEmployeeHarness } from '../api/models';
 import { validateWorkforceModel } from '../utils/workforce-model';
-import { computed, inject, provide, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, inject, nextTick, provide, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import {
   NAlert, NButton, NCheckbox, NDrawer, NDrawerContent, NInput, NModal, NSelect, NSkeleton, NTabs, NTabPane, NTag, useDialog, useMessage
 } from 'naive-ui';
@@ -1512,7 +1512,7 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
             :handle-optimistic-conflict-error="handleOptimisticConflictError"
             @dirty="recomputeDirty"
             @retry-channel="retryChannel(activeChannelPlatform)"
-            @open-channel-package="async () => { if (await beforeDetailTabLeave()) activeDetailTab = 'packages' }"
+            @open-channel-package="async id => { if (await beforeDetailTabLeave()) { activeDetailTab = 'packages'; await nextTick(); await realPackagesRef?.openPackage(id); } }"
             @configure-access="async () => { if (await beforeDetailTabLeave()) activeDetailTab = 'rules' }"
           />
         </NTabPane>

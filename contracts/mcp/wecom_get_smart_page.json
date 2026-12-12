@@ -1,0 +1,30 @@
+{
+  "description": "Read a WeCom smart document’s page tree. With page_id, return inline Markdown for that specific page if available. This is not a knowledge-base search. Read-only. Returns only data the configured WeCom account may access. This does not grant access to additional records.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/wecom_business_transport.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "docid": {
+        "type": "string",
+        "description": "WeCom smart document ID. Provide its ID, not a URL.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "page_id": {
+        "type": "string",
+        "description": "Existing page ID returned by this tool. Omit to list the page tree.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "required": [
+      "docid"
+    ]
+  }
+}

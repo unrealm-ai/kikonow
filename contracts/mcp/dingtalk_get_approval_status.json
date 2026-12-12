@@ -1,0 +1,23 @@
+{
+  "description": "Read status, outcome, and timestamps for one DingTalk approval instance by its ID. Does not list or modify approvals or access form entries and participant information. The app must have workflow instance read permission and access to the instance.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/dingtalk_business_transport.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "instance_id": {
+        "type": "string",
+        "description": "DingTalk approval instance ID (processInstanceId), not the approval template code, serial number, or a URL.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "required": [
+      "instance_id"
+    ]
+  }
+}

@@ -185,7 +185,6 @@
     "endpoint": "https://mcp.feishu.cn/mcp",
     "auth": "api_key",
     "tools": [
-      "search-doc",
       "fetch-doc",
       "list-docs"
     ],
@@ -254,6 +253,261 @@
     "header": "X-Kiko-Wechat-Account",
     "tools": [
       "wechat_create_draft"
+    ]
+  },
+  {
+    "key": "feishu-workbooks",
+    "name": "飞书表格",
+    "description": "读取已授权电子表格和多维表格。",
+    "endpoint": "https://open.feishu.cn/open-apis",
+    "auth": "api_key",
+    "header": "X-Lark-MCP-TAT",
+    "tools": [
+      "feishu_list_spreadsheet_sheets",
+      "feishu_read_spreadsheet_range",
+      "feishu_list_bitable_tables",
+      "feishu_list_bitable_records"
+    ]
+  },
+  {
+    "key": "feishu-wiki",
+    "name": "飞书知识库",
+    "description": "浏览应用可见的知识空间和目录。",
+    "endpoint": "https://open.feishu.cn/open-apis",
+    "auth": "api_key",
+    "header": "X-Lark-MCP-TAT",
+    "tools": [
+      "feishu_list_wiki_spaces",
+      "feishu_list_wiki_nodes"
+    ]
+  },
+  {
+    "key": "feishu-minutes",
+    "name": "飞书妙记",
+    "description": "读取指定妙记的资料和转写。",
+    "endpoint": "https://open.feishu.cn/open-apis",
+    "auth": "api_key",
+    "header": "X-Lark-MCP-TAT",
+    "tools": [
+      "feishu_get_minutes",
+      "feishu_get_minutes_transcript"
+    ]
+  },
+  {
+    "key": "feishu-meetings",
+    "name": "飞书会议",
+    "description": "读取应用权限范围内的指定会议。",
+    "endpoint": "https://open.feishu.cn/open-apis",
+    "auth": "api_key",
+    "header": "X-Lark-MCP-TAT",
+    "tools": [
+      "feishu_get_meeting"
+    ]
+  },
+  {
+    "key": "feishu-tasks",
+    "name": "飞书待办",
+    "description": "查看应用有权访问的任务，不读取个人待办全文搜索。",
+    "endpoint": "https://open.feishu.cn/open-apis",
+    "auth": "api_key",
+    "header": "X-Lark-MCP-TAT",
+    "tools": [
+      "feishu_list_tasks",
+      "feishu_get_task"
+    ]
+  },
+  {
+    "key": "feishu-approvals",
+    "name": "飞书审批",
+    "description": "按单号只读查询审批状态，不返回表单和附件。",
+    "endpoint": "https://open.feishu.cn/open-apis",
+    "auth": "api_key",
+    "header": "X-Lark-MCP-TAT",
+    "tools": [
+      "feishu_get_approval_status"
+    ]
+  },
+  {
+    "key": "feishu-calendar",
+    "name": "飞书日程",
+    "description": "查看应用获准的日历和指定日期范围的日程。",
+    "endpoint": "https://open.feishu.cn/open-apis",
+    "auth": "api_key",
+    "header": "X-Lark-MCP-TAT",
+    "tools": [
+      "feishu_list_calendars",
+      "feishu_list_calendar_events"
+    ]
+  },
+  {
+    "key": "wecom-docs",
+    "name": "企微文档",
+    "description": "查询或读取授权范围内的在线文档。",
+    "endpoint": "https://qyapi.weixin.qq.com/cli",
+    "auth": "api_key",
+    "header": "X-Kiko-Wecom-Bot",
+    "tools": [
+      "wecom_search_documents",
+      "wecom_get_document"
+    ]
+  },
+  {
+    "key": "wecom-workbooks",
+    "name": "企微表格",
+    "description": "读取在线表格和智能表格的范围与记录。",
+    "endpoint": "https://qyapi.weixin.qq.com/cli",
+    "auth": "api_key",
+    "header": "X-Kiko-Wecom-Bot",
+    "tools": [
+      "wecom_list_spreadsheet_sheets",
+      "wecom_read_spreadsheet_range",
+      "wecom_list_smart_sheet_tables",
+      "wecom_list_smart_sheet_records"
+    ]
+  },
+  {
+    "key": "wecom-smartpages",
+    "name": "企微智能文档",
+    "description": "读取有权访问的智能文档，不等同于知识库。",
+    "endpoint": "https://qyapi.weixin.qq.com/cli",
+    "auth": "api_key",
+    "header": "X-Kiko-Wecom-Bot",
+    "tools": [
+      "wecom_get_smart_page"
+    ]
+  },
+  {
+    "key": "wecom-meetings",
+    "name": "企微会议与纪要",
+    "description": "查询指定会议及有权查看的纪要。",
+    "endpoint": "https://qyapi.weixin.qq.com/cli",
+    "auth": "api_key",
+    "header": "X-Kiko-Wecom-Bot",
+    "tools": [
+      "wecom_get_meeting"
+    ]
+  },
+  {
+    "key": "wecom-tasks",
+    "name": "企微待办",
+    "description": "查询授权人的待办及其详情。",
+    "endpoint": "https://qyapi.weixin.qq.com/cli",
+    "auth": "api_key",
+    "header": "X-Kiko-Wecom-Bot",
+    "tools": [
+      "wecom_list_todos",
+      "wecom_get_todo"
+    ]
+  },
+  {
+    "key": "wecom-calendar",
+    "name": "企微日程",
+    "description": "读取授权人的指定时间段日程。",
+    "endpoint": "https://qyapi.weixin.qq.com/cli",
+    "auth": "api_key",
+    "header": "X-Kiko-Wecom-Bot",
+    "tools": [
+      "wecom_list_calendar_events"
+    ]
+  },
+  {
+    "key": "dingtalk-approvals",
+    "name": "钉钉应用审批",
+    "description": "按单号查询工作流审批状态，不读取审批表单。",
+    "endpoint": "https://api.dingtalk.com",
+    "auth": "api_key",
+    "header": "X-Kiko-DingTalk-App",
+    "tools": [
+      "dingtalk_get_approval_status"
+    ]
+  },
+  {
+    "key": "dingtalk-meetings",
+    "name": "钉钉应用会议",
+    "description": "读取指定会议的基本信息，不返回入会链接或人员资料。",
+    "endpoint": "https://api.dingtalk.com",
+    "auth": "api_key",
+    "header": "X-Kiko-DingTalk-App",
+    "tools": [
+      "dingtalk_get_meeting"
+    ]
+  },
+  {
+    "key": "dingtalk-docs",
+    "name": "钉钉文档",
+    "description": "按已授权的个人账户检索、列举和读取文档。",
+    "endpoint": "https://mcp-gw.dingtalk.com/mserver",
+    "auth": "api_key",
+    "header": "X-Kiko-Connection",
+    "tools": [
+      "search_documents",
+      "get_document_info",
+      "get_document_content",
+      "list_nodes"
+    ]
+  },
+  {
+    "key": "dingtalk-sheets",
+    "name": "钉钉表格",
+    "description": "查看工作簿子表和指定单元格范围。",
+    "endpoint": "https://mcp-gw.dingtalk.com/mserver",
+    "auth": "api_key",
+    "header": "X-Kiko-Connection",
+    "tools": [
+      "get_all_sheets",
+      "get_cell_infos"
+    ]
+  },
+  {
+    "key": "dingtalk-aitable",
+    "name": "钉钉 AI 表格",
+    "description": "读取数据表、字段和匹配记录。",
+    "endpoint": "https://mcp-gw.dingtalk.com/mserver",
+    "auth": "api_key",
+    "header": "X-Kiko-Connection",
+    "tools": [
+      "get_tables",
+      "get_fields",
+      "query_records"
+    ]
+  },
+  {
+    "key": "dingtalk-calendar",
+    "name": "钉钉日程",
+    "description": "按个人授权查看日历、日程列表和详情。",
+    "endpoint": "https://mcp-gw.dingtalk.com/mserver",
+    "auth": "api_key",
+    "header": "X-Kiko-Connection",
+    "tools": [
+      "list_calendars",
+      "list_calendar_events",
+      "get_calendar_detail"
+    ]
+  },
+  {
+    "key": "dingtalk-wiki",
+    "name": "钉钉知识库",
+    "description": "查询授权范围内的知识库空间。",
+    "endpoint": "https://mcp-gw.dingtalk.com/mserver",
+    "auth": "api_key",
+    "header": "X-Kiko-Connection",
+    "tools": [
+      "search_wikiSpaces",
+      "get_wikiSpace"
+    ]
+  },
+  {
+    "key": "dingtalk-minutes",
+    "name": "钉钉闪记",
+    "description": "查询被授权的闪记、纪要和转写。",
+    "endpoint": "https://mcp-gw.dingtalk.com/mserver",
+    "auth": "api_key",
+    "header": "X-Kiko-Connection",
+    "tools": [
+      "list_by_keyword_and_time_range",
+      "get_minutes_basic_info",
+      "get_minutes_ai_summary",
+      "get_minutes_transcription"
     ]
   }
 ]

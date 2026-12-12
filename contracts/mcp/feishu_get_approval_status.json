@@ -1,0 +1,23 @@
+{
+  "description": "按实例编号查询飞书审批的状态、名称和起止时间。不返回审批表单、附件或审批流，也不会执行审批。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "instance_code": {
+        "type": "string",
+        "description": "飞书审批实例 Code，不是审批定义 Code 或业务表单编号。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "required": [
+      "instance_code"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_transport.go"
+  }
+}

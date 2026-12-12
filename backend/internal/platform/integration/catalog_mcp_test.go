@@ -37,6 +37,9 @@ func TestCatalogMCPAdapters(t *testing.T) {
 		t.Fatal(e)
 	}
 	for _, resource := range catalog.Plugins {
+		if a, ok := service.BusinessAdapter(resource.Definition().ID); ok && a.Key != "feishu" {
+			continue // New products have focused typed API or personal URL tests.
+		}
 		if resource.Key == service.WechatDraftKey || (resource.Auth != "api_key" && resource.Key != "tavily") {
 			continue
 		}
@@ -71,7 +74,7 @@ func TestCatalogMCPAdapters(t *testing.T) {
 						t.Fatal("signed target lost")
 					}
 				case "feishu":
-					if r.Header.Get("X-Lark-MCP-TAT") != "new-tenant-token" || r.Header.Get("X-Lark-MCP-Allowed-Tools") != "search-doc,fetch-doc,list-docs" {
+					if r.Header.Get("X-Lark-MCP-TAT") != "new-tenant-token" || r.Header.Get("X-Lark-MCP-Allowed-Tools") != "fetch-doc,list-docs" {
 						t.Fatal("missing tenant authorization")
 					}
 				case "tencent_meeting":

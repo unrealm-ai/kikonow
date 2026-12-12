@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
 func (s *Store) CapabilityContext(ctx context.Context, v service.DelegationIdentity) (service.HarnessConfig, string, string, error) {
@@ -54,21 +55,29 @@ type capabilityCallWriter interface {
 }
 
 func recordCapabilityCall(ctx context.Context, db capabilityCallWriter, v service.DelegationIdentity, c service.CapabilityCall) error {
+	var adapter platform.ChannelBusinessAdapter
+	if c.Source == platform.ChannelPluginSource && c.Status == "authorized" {
+		var ok bool
+		adapter, ok = platform.BusinessAdapter(c.PluginID)
+		if !ok || !adapter.BotDefault || !adapter.AllowsTool(c.Tool) {
+			return service.Fail("capability_forbidden", 403, "渠道插件不允许使用此工具")
+		}
+	}
 	result, err := db.ExecContext(ctx, `INSERT INTO manager_capability_calls(id,workspace_id,session_id,turn_id,native_tool_call_id,plugin_id,plugin_version_id,account_id,account_version,tool_name,schema_digest,status,error_code,finished_at,connection_source,actor_ref,agent_id)
  SELECT $5,s.workspace_id,s.id,t.id,$6,$7,$8,$9,$10,$11,$12,$13,$14,CASE WHEN $13='authorized' THEN NULL ELSE now() END,NULLIF($16,''),NULLIF($17,''),s.agent_id FROM manager_sessions s JOIN manager_turns t ON t.id=s.active_turn_id WHERE s.id=$1 AND s.engine_id=$2 AND s.assignment_id=$3 AND s.generation=$4 AND ($13<>'authorized'
  OR ($16='channel' AND $6 LIKE 'relay:%' AND EXISTS (
  SELECT FROM platform_channel_bindings b, platform_plugins p JOIN platform_plugin_versions pv ON pv.plugin_id=p.id
- WHERE b.workspace_id=s.workspace_id AND b.agent_id=s.agent_id AND b.id=$9 AND b.enabled AND b.provider='feishu'
+ WHERE b.workspace_id=s.workspace_id AND b.agent_id=s.agent_id AND b.id=$9 AND b.enabled AND b.provider=$19
  AND b.external_tenant_id<>'' AND b.bot_open_id<>'' AND b.connection_generation=$10 AND b.identity_epoch=$18
- AND p.workspace_id IS NULL AND p.builtin_key='feishu' AND p.enabled AND p.archived_at IS NULL
- AND p.id=$7 AND pv.id=$8 AND pv.endpoint='https://mcp.feishu.cn/mcp'
- AND $11 IN ('search-doc','fetch-doc','list-docs')))
+ AND (b.provider='feishu' OR b.identity_verified_generation=b.connection_generation)
+ AND p.workspace_id IS NULL AND p.builtin_key=$20 AND p.enabled AND p.archived_at IS NULL
+ AND p.id=$7 AND pv.id=$8 AND pv.endpoint=$21 AND pv.auth_type='api_key' AND pv.header_name=$22))
  OR ($16<>'channel' AND EXISTS (
  SELECT FROM platform_plugin_connections pc JOIN platform_plugins p ON p.id=pc.plugin_id
  LEFT JOIN platform_agent_plugin_connection_settings choice ON choice.workspace_id=pc.workspace_id AND choice.agent_id=s.agent_id AND choice.plugin_id=pc.plugin_id
  WHERE pc.workspace_id=s.workspace_id AND pc.id=$9 AND pc.version=$10 AND pc.plugin_id=$7 AND pc.plugin_version_id=$8 AND pc.enabled AND pc.validated AND p.enabled AND p.archived_at IS NULL
  AND pc.agent_id IS NOT DISTINCT FROM platform_plugin_connection_owner(s.workspace_id,s.agent_id,pc.plugin_id) AND COALESCE(choice.revision,0)=$18)))
- AND t.status='running' AND t.input_id=$15 AND manager_runtime_input_actor_allowed(t.input_id) AND t.assignment_id=$3 AND t.generation=$4 AND s.stop_revision=s.applied_stop_revision AND s.lifecycle='active' AND (EXISTS(SELECT 1 FROM manager_conversations c WHERE c.id=s.conversation_id AND c.lifecycle='active') OR EXISTS(SELECT 1 FROM manager_task_spaces p WHERE p.id=s.task_space_id AND p.lifecycle='active'))`, v.SessionID, v.EngineID, v.AssignmentID, v.Generation, c.ID, c.NativeID, c.PluginID, c.VersionID, c.AccountID, c.AccountVersion, c.Tool, c.SchemaDigest, c.Status, c.ErrorCode, c.InputID, c.Source, c.Actor, c.SourceRevision)
+ AND t.status='running' AND t.input_id=$15 AND manager_runtime_input_actor_allowed(t.input_id) AND t.assignment_id=$3 AND t.generation=$4 AND s.stop_revision=s.applied_stop_revision AND s.lifecycle='active' AND (EXISTS(SELECT 1 FROM manager_conversations c WHERE c.id=s.conversation_id AND c.lifecycle='active') OR EXISTS(SELECT 1 FROM manager_task_spaces p WHERE p.id=s.task_space_id AND p.lifecycle='active'))`, v.SessionID, v.EngineID, v.AssignmentID, v.Generation, c.ID, c.NativeID, c.PluginID, c.VersionID, c.AccountID, c.AccountVersion, c.Tool, c.SchemaDigest, c.Status, c.ErrorCode, c.InputID, c.Source, c.Actor, c.SourceRevision, adapter.Provider, adapter.Key, adapter.Endpoint, adapter.Header)
 	if err != nil {
 		return err
 	}

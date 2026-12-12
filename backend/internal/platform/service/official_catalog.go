@@ -109,6 +109,9 @@ func (p CatalogPlugin) Ref() TemplateResource {
 func (p CatalogPlugin) Definition() Plugin {
 	r := p.Ref()
 	d := Plugin{ID: r.ID, VersionID: r.VersionID, Scope: "official", Name: p.Name, Description: p.Description, Endpoint: p.Endpoint, AuthType: p.Auth, HeaderName: p.Header, Enabled: true, Version: 1}
+	if adapter, ok := BusinessAdapter(d.ID); ok && adapter.Builtin {
+		d.ChannelBusinessTools = p.PublicTools
+	}
 	if p.Issuer != "" {
 		d.OAuth = &PluginOAuth{Issuer: p.Issuer, Resource: p.Endpoint, Scopes: p.Scopes}
 	}
@@ -149,7 +152,16 @@ func loadPlatformMCPContracts(p *CatalogPlugin) error {
 	switch p.Key {
 	case "video-generation", "image-generation", WechatDraftKey:
 	default:
-		return nil // Definition and compatibility of provider tools stays in the manifest.
+		a, ok := BusinessAdapter(CatalogID("plugin", p.Key))
+		if !ok {
+			return nil // Unmodified remote provider tools stay in the manifest.
+		}
+		if !a.MatchesPlugin(p.Definition()) || !slices.Equal(p.Tools, a.Tools) {
+			return fmt.Errorf("invalid channel-business plugin definition for %s", p.Key)
+		}
+		if !a.Builtin {
+			return nil // Provider owns these tool schemas; KIKO limits allowed names.
+		}
 	}
 	if len(p.PublicTools) != 0 {
 		return fmt.Errorf("duplicate platform MCP contract for %s", p.Key)

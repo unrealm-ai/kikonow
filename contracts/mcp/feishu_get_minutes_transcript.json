@@ -1,0 +1,23 @@
+{
+  "description": "读取一份已授权飞书妙记的逐字稿文本（保留时间戳）。长逐字稿会截断并标明，不返回音视频文件。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "minute_token": {
+        "type": "string",
+        "description": "妙记链接路径中 /minutes/ 后面的 24 位标识；不要传整个链接。",
+        "minLength": 1,
+        "maxLength": 24,
+        "pattern": "^[A-Za-z0-9]{24}$"
+      }
+    },
+    "required": [
+      "minute_token"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_transport.go"
+  }
+}

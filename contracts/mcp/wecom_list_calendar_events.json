@@ -1,0 +1,29 @@
+{
+  "description": "List the configured WeCom account’s calendar events in a bounded time window. Do not use to read another person's calendar. Read-only. Returns only data the configured WeCom account may access. This does not grant access to additional records.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/wecom_business_transport.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "begin_time": {
+        "type": "string",
+        "description": "Beijing time (UTC+8), format YYYY-MM-DD HH:mm:ss.",
+        "minLength": 19,
+        "maxLength": 19
+      },
+      "end_time": {
+        "type": "string",
+        "description": "Beijing time (UTC+8), format YYYY-MM-DD HH:mm:ss, after begin_time and at most 30 days later.",
+        "minLength": 19,
+        "maxLength": 19
+      }
+    },
+    "required": [
+      "begin_time",
+      "end_time"
+    ]
+  }
+}

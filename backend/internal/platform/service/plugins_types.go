@@ -7,6 +7,7 @@ import (
 )
 
 type Plugin struct {
+	ChannelBusinessTools  []MCPTool     `json:"-"`
 	GitHubWriteTools      []MCPTool     `json:"-"`
 	SupportedAuthMethods  []string      `json:"supported_auth_methods"`
 	DefaultAuthMethod     string        `json:"default_auth_method"`

@@ -11,8 +11,10 @@ type ChannelPackageResult struct {
 
 func NewChannelBusinessPackage(b ChannelBinding) CapabilityPackage {
 	p := NewDefaultEmployeePackage(b.AgentID)
-	p.ID = ChannelPackageID(b.WorkspaceID, b.AgentID, b.Provider)
+	p.ID = ChannelPackageID(b.WorkspaceID, b.AgentID, b.Provider, b.IdentityEpoch)
 	p.ChannelProvider = b.Provider
+	p.ChannelBindingID = b.ID
+	p.ChannelIdentityEpoch = b.IdentityEpoch
 	p.Description = "使用当前渠道机器人授权的业务插件。"
 	switch b.Provider {
 	case "feishu":

@@ -1,0 +1,23 @@
+{
+  "description": "Read a specific WeCom to-do the configured account can access. Read-only. Returns only data the configured WeCom account may access. This does not grant access to additional records.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/wecom_business_transport.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "todo_id": {
+        "type": "string",
+        "description": "WeCom to-do ID returned by the to-do list. Provide its ID, not a URL.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "required": [
+      "todo_id"
+    ]
+  }
+}

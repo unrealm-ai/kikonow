@@ -1,0 +1,35 @@
+{
+  "description": "Search WeCom online documents by title only. Returns titles and document IDs for matching documents. Read-only. Returns only data the configured WeCom account may access. This does not grant access to additional records.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/wecom_business_transport.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "Required keyword used to match document titles.",
+        "minLength": 1,
+        "maxLength": 80
+      },
+      "limit": {
+        "type": "integer",
+        "description": "Maximum number of candidates per page.",
+        "minimum": 1,
+        "maximum": 30,
+        "default": 10
+      },
+      "cursor": {
+        "type": "string",
+        "description": "Opaque next_cursor returned by the previous call to this tool. Omit on the first call.",
+        "minLength": 1,
+        "maxLength": 768
+      }
+    },
+    "required": [
+      "query"
+    ]
+  }
+}

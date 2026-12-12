@@ -1,0 +1,43 @@
+{
+  "description": "Read one bounded page of records from a specific table in a WeCom smart sheet. Does not run SQL or download file attachments. Read-only. Returns only data the configured WeCom account may access. This does not grant access to additional records.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/wecom_business_transport.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "docid": {
+        "type": "string",
+        "description": "WeCom smart sheet ID. Provide its ID, not a URL.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "sheet_title": {
+        "type": "string",
+        "description": "Exact table title returned by wecom_list_smart_sheet_tables.",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "limit": {
+        "type": "integer",
+        "description": "Maximum number of records per page.",
+        "minimum": 1,
+        "maximum": 30,
+        "default": 10
+      },
+      "cursor": {
+        "type": "string",
+        "description": "Opaque next_cursor returned by the previous call to this tool. Omit on the first call.",
+        "minLength": 1,
+        "maxLength": 768
+      }
+    },
+    "required": [
+      "docid",
+      "sheet_title"
+    ]
+  }
+}

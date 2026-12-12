@@ -1,0 +1,31 @@
+{
+  "description": "读取飞书电子表格指定工作表内的小块单元格区域。无权访问时联系资源管理员，不会改动表格。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "spreadsheet_token": {
+        "type": "string",
+        "description": "飞书电子表格链接中的 spreadsheet_token；不是工作表 ID 或整个链接。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "range": {
+        "type": "string",
+        "description": "范围使用工作表 ID 和 A1 坐标，例如 a1b2c3!A1:D20。先用列出工作表工具取得 ID。",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+!\\$?[A-Za-z]{1,3}\\$?[1-9][0-9]{0,6}(:\\$?[A-Za-z]{1,3}\\$?[1-9][0-9]{0,6})?$"
+      }
+    },
+    "required": [
+      "spreadsheet_token",
+      "range"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_transport.go"
+  }
+}

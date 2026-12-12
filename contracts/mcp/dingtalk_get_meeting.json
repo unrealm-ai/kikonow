@@ -1,0 +1,23 @@
+{
+  "description": "Read the basic metadata for one DingTalk video meeting by its ID. Does not join the meeting, change it, or return joining links, access codes, participants, or recordings. Requires video meeting read permission and access to the meeting.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/dingtalk_business_transport.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "conference_id": {
+        "type": "string",
+        "description": "Internal DingTalk video meeting conferenceId, not the short meeting number or a URL.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "required": [
+      "conference_id"
+    ]
+  }
+}

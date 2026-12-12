@@ -1,0 +1,23 @@
+{
+  "description": "查询指定飞书视频会议的基础信息。仅查询绑定应用有权访问的会议，不会预约或变更会议。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "meeting_id": {
+        "type": "string",
+        "description": "视频会议唯一 meeting_id，不是九位会议号或加入链接。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "required": [
+      "meeting_id"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_transport.go"
+  }
+}

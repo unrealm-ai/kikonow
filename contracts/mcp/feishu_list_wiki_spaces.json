@@ -1,0 +1,26 @@
+{
+  "description": "列出当前绑定应用有权访问的飞书知识空间。不会按个人身份搜索或读取私有知识库。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "page_size": {
+        "type": "integer",
+        "description": "每页条数，默认 20，最多 50。",
+        "minimum": 1,
+        "maximum": 50
+      },
+      "page_token": {
+        "type": "string",
+        "description": "上一页返回的分页令牌。首次查询省略。",
+        "minLength": 1,
+        "maxLength": 1024,
+        "pattern": "^[!-~]+$"
+      }
+    }
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_transport.go"
+  }
+}

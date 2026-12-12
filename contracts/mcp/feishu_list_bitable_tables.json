@@ -1,0 +1,36 @@
+{
+  "description": "列出当前绑定应用可访问的飞书多维表格中的数据表。返回表名和表 ID，不读取记录。",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "app_token": {
+        "type": "string",
+        "description": "多维表格链接中的 app_token；不是整个链接。知识库链接需先取得对应节点的 obj_token。",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "page_size": {
+        "type": "integer",
+        "description": "每页条数，默认 20，最多 50。",
+        "minimum": 1,
+        "maximum": 50
+      },
+      "page_token": {
+        "type": "string",
+        "description": "上一页返回的分页令牌。首次查询省略。",
+        "minLength": 1,
+        "maxLength": 1024,
+        "pattern": "^[!-~]+$"
+      }
+    },
+    "required": [
+      "app_token"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/feishu_business_transport.go"
+  }
+}
