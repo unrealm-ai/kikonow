@@ -153,11 +153,6 @@ func (t *channelTx) Save(ctx context.Context, b service.ChannelBinding, create b
 			return e
 		}
 	}
-	if (create || rebound) && b.Enabled && service.ChannelPackageCreationEnabled(b.Provider) {
-		if _, e = t.EnsureChannelBusinessPackage(ctx, b); e != nil {
-			return e
-		}
-	}
 	_, e = t.tx.ExecContext(ctx, `UPDATE platform_channel_config_clock SET revision=revision+1 WHERE id=true`)
 	return e
 }

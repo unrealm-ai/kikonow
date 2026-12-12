@@ -85,9 +85,9 @@ func ChannelDefaultBusinessPlugins(provider string) []string {
 }
 
 func (a ChannelBusinessAdapter) DefaultOnBinding() bool {
-	return a.Provider == "dingtalk" && a.BotDefault || a.Provider == "wecom" && a.Builtin
+	return a.BotDefault || a.Provider == "wecom" && a.Builtin
 }
 
 func (a ChannelBusinessAdapter) SupportsChannelBinding() bool {
-	return a.BotDefault || a.DefaultOnBinding()
+	return a.DefaultOnBinding()
 }

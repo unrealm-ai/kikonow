@@ -338,6 +338,6 @@ Final automation UI verification (2026-11-18): production build and the complete
 - **验收命令**：`node --test test/i18n.test.mjs test/content-ssg.test.mjs` 与 `npm run build`（`test/i18n.test.mjs` 包含 11 命名空间键/占位符校验与全仓非注释硬编码中文守卫）。
 
 
-渠道页仅飞书仍显示「创建能力包」。钉钉和企业微信的符合条件的业务工具随已验证渠道绑定提供，已有能力包仍可在原位置查看和管理。
+渠道页不再显示「创建能力包」。飞书、钉钉和企业微信的符合条件的业务工具随已验证渠道绑定提供，已有能力包仍可在原位置查看和管理。
 
-Only Feishu still shows “Create capability package” on the Channels tab. Eligible DingTalk and WeCom business tools come from the verified binding. Existing packages remain accessible in the capability package tab.
+The Channels tab no longer shows “Create capability package”. Eligible Feishu, DingTalk, and WeCom business tools come from the verified binding. Existing packages remain accessible in the capability package tab.

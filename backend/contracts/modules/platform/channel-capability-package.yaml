@@ -1,6 +1,7 @@
 post:
   operationId: ensureChannelCapabilityPackage
-  summary: Create or open the employee's business capability package for a saved Feishu binding.
+  summary: Deprecated channel capability package creation endpoint.
+  deprecated: true
   security:
     - sessionCookie: []
   parameters:
@@ -17,24 +18,11 @@ post:
       required: true
       schema: {type: string, enum: [feishu, dingtalk, wecom]}
   responses:
-    '200':
-      description: Created or existing package. Does not validate upstream connectivity or change the package's access rules.
-      content:
-        application/json:
-          schema:
-            type: object
-            additionalProperties: false
-            required: [id, name, created, empty]
-            properties:
-              id: {type: string, format: uuid}
-              name: {type: string}
-              created: {type: boolean}
-              empty: {type: boolean}
     '401':
       description: Authentication required.
     '403':
       description: Employee management permission or CSRF check failed.
     '404':
-      description: Employee or channel binding not found.
+      description: Employee not found.
     '409':
-      description: Binding provider no longer supports creating channel capability packages.
+      description: Channel bindings no longer create capability packages.

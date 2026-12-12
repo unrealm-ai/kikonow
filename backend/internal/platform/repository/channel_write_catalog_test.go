@@ -69,6 +69,12 @@ func TestChannelCatalogueWriteUpgradePreservesOldAdmission(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	legacy := service.NewChannelBusinessPackage(b)
+	legacy.Version, legacy.Name = 2, "Previously customized package"
+	legacy.Plugins = []service.PackagePlugin{{PluginID: old.Ref().ID, VersionID: old.Ref().VersionID}}
+	if err := rt.Packages.Store.WithWorkspace(ctx, w, func(tx service.PackageTx) error { return tx.Save(ctx, legacy, true) }); err != nil {
+		t.Fatal(err)
+	}
 	store := &managerrepo.Store{DB: db, SnapshotCapabilities: SnapshotCapabilities}
 	mgr := &manager.Service{Store: store}
 	conv, err := mgr.CreateConversation(ctx, w, actor, manager.CreateConversation{AgentID: employee})
@@ -113,11 +119,11 @@ func TestChannelCatalogueWriteUpgradePreservesOldAdmission(t *testing.T) {
 		t.Fatal("task plugin not available")
 	}
 	first, admitted := open()
+	if len(admitted.Accounts) != 1 || admitted.Accounts[0].ChannelDefault {
+		t.Fatalf("custom Feishu package must not become a direct default: %+v", admitted.Accounts)
+	}
 	readCatalog(first, admitted, old.Ref().VersionID, reads)
 	if err := SyncCatalog(ctx, db, catalog, rt.Skills.Assets); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := rt.Channels.EnsureBusinessPackage(ctx, w, actor, employee, "feishu"); err != nil {
 		t.Fatal(err)
 	}
 	beforeUpgrade, pinned := open()

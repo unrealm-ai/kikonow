@@ -12,8 +12,7 @@ import (
 // Bind a plugin only when the generated package was admitted for this input.
 // Keep standalone installations usable when that channel package is not in
 // scope. When both are in scope, use the bot for the one official tool family.
-func channelPluginPins(ctx context.Context, tx *sql.Tx, w, employee string, out *service.ExecutionCapabilities) (map[string]bool, error) {
-	managed := map[string]bool{}
+func channelPluginPins(ctx context.Context, tx *sql.Tx, w, employee string, out *service.ExecutionCapabilities, managed map[string]bool) error {
 	for _, pack := range out.Packages {
 		provider := pack.ChannelProvider
 		if provider == "" || pack.ChannelRetired || pack.ChannelBindingID == "" || pack.ChannelIdentityEpoch < 1 {
@@ -34,11 +33,11 @@ func channelPluginPins(ctx context.Context, tx *sql.Tx, w, employee string, out 
 			if err == nil {
 				out.Accounts = append(out.Accounts, service.ChannelPluginPin(binding, generation, identity, plugin))
 			} else if !errors.Is(err, sql.ErrNoRows) {
-				return nil, err
+				return err
 			}
 		}
 	}
-	return managed, nil
+	return nil
 }
 
 // defaultChannelPluginPins uses the same scene and employee admission rules as
@@ -46,8 +45,8 @@ func channelPluginPins(ctx context.Context, tx *sql.Tx, w, employee string, out 
 func (t *packageTx) defaultChannelPluginPins(ctx context.Context, actor, employee string, out *service.ExecutionCapabilities, managed map[string]bool) error {
 	const bindingQuery = `SELECT id,connection_generation,identity_epoch FROM platform_channel_bindings
  WHERE workspace_id=$1 AND agent_id=$2 AND provider=$3 AND enabled AND external_tenant_id<>'' AND bot_open_id<>''
- AND identity_verified_generation=connection_generation`
-	for _, provider := range []string{"dingtalk", "wecom"} {
+ AND (provider='feishu' OR identity_verified_generation=connection_generation)`
+	for _, provider := range []string{"feishu", "dingtalk", "wecom"} {
 		var b service.ChannelBinding
 		b.WorkspaceID, b.AgentID, b.Provider = t.model.workspace, employee, provider
 		err := t.model.tx.QueryRowContext(ctx, bindingQuery, b.WorkspaceID, employee, provider).Scan(&b.ID, &b.Generation, &b.IdentityEpoch)
@@ -62,11 +61,16 @@ func (t *packageTx) defaultChannelPluginPins(ctx context.Context, actor, employe
 		if err != nil && !errors.Is(err, service.ErrWorkspaceMissing) {
 			return err
 		}
-		// Preserve every existing DingTalk package and any customized WeCom
-		// one, including opt-outs. The pristine WeCom placeholder never
-		// contained tools and is not an opt-out.
-		if err == nil && !(provider == "wecom" && legacy.Enabled && !legacy.ChannelRetired && legacy.Version == 1 && len(legacy.Plugins) == 0) {
-			continue
+		// A v1 Feishu package is the untouched system default; a v1 WeCom
+		// placeholder held no tools. Preserve all edited and disabled packages,
+		// and all existing DingTalk packages, without widening their grants.
+		if err == nil {
+			pristine := legacy.Enabled && !legacy.ChannelRetired && legacy.Version == 1 &&
+				(provider == "feishu" || provider == "wecom" && len(legacy.Plugins) == 0)
+			if !pristine {
+				continue
+			}
+			out.Packages = slices.DeleteFunc(out.Packages, func(pack service.CapabilityPackage) bool { return pack.ID == p.ID })
 		}
 		allowed, err := t.PackageScopeAllows(ctx, p, actor)
 		if err != nil {
