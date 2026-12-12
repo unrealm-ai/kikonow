@@ -17,6 +17,11 @@ import (
 // Provider responses are synthetic; real PostgreSQL authorizes every read.
 func sharingTask(t *testing.T, db *sql.DB, b service.ChannelBinding, target service.SelectionRef) (manager.DelegationIdentity, string) {
 	t.Helper()
+	return sharingConversationRun(t, db, b, target, "task")
+}
+
+func sharingConversationRun(t *testing.T, db *sql.DB, b service.ChannelBinding, target service.SelectionRef, mode string) (manager.DelegationIdentity, string) {
+	t.Helper()
 	ctx := context.Background()
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -24,15 +29,19 @@ func sharingTask(t *testing.T, db *sql.DB, b service.ChannelBinding, target serv
 			t.Fatal(e)
 		}
 	}
-	principal, conv, task, session, input, turn := service.NewID(), service.NewID(), service.NewID(), service.NewID(), service.NewID(), service.NewID()
+	principal, conv, session, input, turn := service.NewID(), service.NewID(), service.NewID(), service.NewID(), service.NewID()
 	// A different synthetic caller per task avoids source-identity assumptions.
 	exec(`INSERT INTO manager_channel_principals(id,workspace_id,binding_id,provider,external_tenant_id,external_user_id,identity_epoch)VALUES($1,$2,$3,'feishu',$4,$5,$6)`, principal, b.WorkspaceID, b.ID, b.TenantID, "ou_"+principal, b.IdentityEpoch)
 	exec(`INSERT INTO manager_conversations(id,workspace_id,agent_id,channel_created_by,channel_binding_id,external_chat_id,channel_chat_type,channel_tenant_id,channel_identity_epoch)VALUES($1,$2,$3,$4,$5,$6,'group',$7,$8) ON CONFLICT(channel_binding_id,channel_identity_epoch,channel_tenant_id,channel_chat_type,external_chat_id,channel_thread_id) WHERE channel_binding_id IS NOT NULL DO NOTHING`, conv, b.WorkspaceID, b.AgentID, principal, b.ID, target.ExternalID, b.TenantID, b.IdentityEpoch)
 	if e := db.QueryRow(`SELECT id FROM manager_conversations WHERE channel_binding_id=$1 AND external_chat_id=$2`, b.ID, target.ExternalID).Scan(&conv); e != nil {
 		t.Fatal(e)
 	}
-	exec(`INSERT INTO manager_tasks(id,workspace_id,conversation_id,agent_id)VALUES($1,$2,$3,$4)`, task, b.WorkspaceID, conv, b.AgentID)
-	exec(`INSERT INTO manager_sessions(id,workspace_id,agent_id,conversation_id,task_id,channel_created_by,mode,configuration)VALUES($1,$2,$3,$4,$5,$6,'task','{}')`, session, b.WorkspaceID, b.AgentID, conv, task, principal)
+	var task any
+	if mode == "task" {
+		task = service.NewID()
+		exec(`INSERT INTO manager_tasks(id,workspace_id,conversation_id,agent_id)VALUES($1,$2,$3,$4)`, task, b.WorkspaceID, conv, b.AgentID)
+	}
+	exec(`INSERT INTO manager_sessions(id,workspace_id,agent_id,conversation_id,task_id,channel_created_by,mode,configuration)VALUES($1,$2,$3,$4,$5,$6,$7,'{}')`, session, b.WorkspaceID, b.AgentID, conv, task, principal, mode)
 	exec(`INSERT INTO manager_inputs(id,workspace_id,session_id,channel_principal_id,channel_generation,admission_epoch,seq,text) SELECT $1,$2,$3,$4,$5,admission_epoch,1,'shared read' FROM platform_agents WHERE id=$6`, input, b.WorkspaceID, session, principal, b.Generation, b.AgentID)
 	id := manager.DelegationIdentity{SessionID: session, EngineID: service.NewID(), AssignmentID: service.NewID(), Generation: 1}
 	store := &managerrepo.Store{DB: db}
@@ -43,6 +52,9 @@ func sharingTask(t *testing.T, db *sql.DB, b service.ChannelBinding, target serv
 	exec(`INSERT INTO manager_turns(id,workspace_id,session_id,input_id,turn_no,assignment_id,generation,status)VALUES($1,$2,$3,$4,1,$5,1,'running')`, turn, b.WorkspaceID, session, input, id.AssignmentID)
 	exec(`UPDATE manager_sessions SET active_turn_id=$2 WHERE id=$1`, session, turn)
 	exec(`UPDATE manager_inputs SET status='started',turn_id=$2 WHERE id=$1`, input, turn)
+	if mode == "chat" {
+		id.InputID = input
+	}
 	return id, input
 }
 func TestSharedHistoryRuntimeLineageAndFrozenGrants(t *testing.T) {
@@ -253,31 +265,35 @@ func TestSharedHistoryWebTextPaginationAndMemberRevocation(t *testing.T) {
 }
 
 func TestSharedHistorySelfGrantWithoutPolicy(t *testing.T) {
-	api, b, _, refs := sharingFixture(t)
-	db := api.Store.(*GroupSharingStore).DB
-	reviewExec(t, db, `UPDATE platform_channel_bindings SET access='{"mode":"all"}' WHERE id=$1`, b.ID)
-	run, input := sharingTask(t, db, b, refs[0])
-	store := &managerrepo.Store{DB: db}
-	ctx := context.Background()
-	list, err := store.ListSharedHistoryContexts(ctx, run)
-	if err != nil || len(list) != 1 {
-		t.Fatal(list, err)
-	}
-	scope, err := store.SharedHistoryGrant(ctx, run, list[0].Ref)
-	if err != nil || scope.PolicyID != "" || scope.EdgeOrdinal != -1 {
-		t.Fatal(scope, err)
-	}
-	end := time.Now().Add(-time.Second).UnixMilli()
-	q, err := store.RequestSharedGroupHistory(ctx, scope, manager.SharedHistoryRequest{StartMS: end - 1000, EndMS: end, Limit: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	reviewExec(t, db, `UPDATE manager_group_history_queries SET status='completed',snapshot='{"items":[]}' WHERE id=$1`, q.ID)
-	if _, err = store.ReadSharedGroupHistory(ctx, q.ID, input); err != nil {
-		t.Fatal(err)
-	}
-	reviewExec(t, db, `UPDATE platform_channel_bindings SET enabled=false WHERE id=$1`, b.ID)
-	if _, err = store.ReadSharedGroupHistory(ctx, q.ID, input); err == nil {
-		t.Fatal("revoked own-group still readable")
+	for _, mode := range []string{"chat", "task"} {
+		t.Run(mode, func(t *testing.T) {
+			api, b, _, refs := sharingFixture(t)
+			db := api.Store.(*GroupSharingStore).DB
+			reviewExec(t, db, `UPDATE platform_channel_bindings SET access='{"mode":"all"}' WHERE id=$1`, b.ID)
+			run, input := sharingConversationRun(t, db, b, refs[0], mode)
+			store := &managerrepo.Store{DB: db}
+			ctx := context.Background()
+			list, err := store.ListSharedHistoryContexts(ctx, run)
+			if err != nil || len(list) != 1 {
+				t.Fatal(list, err)
+			}
+			scope, err := store.SharedHistoryGrant(ctx, run, list[0].Ref)
+			if err != nil || scope.PolicyID != "" || scope.EdgeOrdinal != -1 {
+				t.Fatal(scope, err)
+			}
+			end := time.Now().Add(-time.Second).UnixMilli()
+			q, err := store.RequestSharedGroupHistory(ctx, scope, manager.SharedHistoryRequest{StartMS: end - 1000, EndMS: end, Limit: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			reviewExec(t, db, `UPDATE manager_group_history_queries SET status='completed',snapshot='{"items":[]}' WHERE id=$1`, q.ID)
+			if _, err = store.ReadSharedGroupHistory(ctx, q.ID, input); err != nil {
+				t.Fatal(err)
+			}
+			reviewExec(t, db, `UPDATE platform_channel_bindings SET enabled=false WHERE id=$1`, b.ID)
+			if _, err = store.ReadSharedGroupHistory(ctx, q.ID, input); err == nil {
+				t.Fatal("revoked own-group still readable")
+			}
+		})
 	}
 }

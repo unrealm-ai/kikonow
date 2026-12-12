@@ -681,6 +681,11 @@ const workforce = {
   'rules.doneAndClose': '完成并关闭',
 
   // WorkforceChannelsTab.vue
+  'channels.createBusinessPackage': '创建{platform}能力包',
+  'channels.businessPackageCreated': '已创建渠道能力包',
+  'channels.businessPackageExisting': '渠道能力包已存在',
+  'channels.businessPackageEmpty': '能力包已就绪，暂没有支持此渠道机器人的业务插件。',
+  'channels.businessPackageFailed': '创建渠道能力包失败',
   'channels.dirUnavailableTag': '通讯录不可用',
   'channels.dirUnconfirmedTag': '通讯录未确认',
   'channels.dirAvailableTag': '通讯录可用',

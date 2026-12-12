@@ -611,3 +611,29 @@ test('DingTalk shows only definite proactive-send permission evidence and leaves
     assert.equal(m.calls.length,0);
   } finally { await m.cleanup(); }
 });
+
+for (const [platform, label] of [['feishu','飞书'], ['dingtalk','钉钉'], ['wecom','企业微信']]) {
+  test(`saved ${platform} binding can reopen its managed package`, async () => {
+    const m = await mount({platform, channels:[binding(platform)]});
+    const currentFetch = globalThis.fetch;
+    const requests = [];
+    globalThis.fetch = async (input, options) => {
+      const url = String(input);
+      if (!url.endsWith(`/channels/${platform}/capability-package`)) return currentFetch(input, options);
+      requests.push({method: options.method, body: options.body});
+      return new Response(JSON.stringify({id:'package',name:label,created:requests.length===1,empty:platform!=='feishu'}), {headers:{'Content-Type':'application/json'}});
+    };
+    try {
+      for (let n=0;n<2;n++) {
+        const open = button(`创建${label}能力包`);
+        assert.ok(open);
+        open.click();
+        await pause();
+      }
+      assert.deepEqual(requests,[{method:'POST',body:undefined},{method:'POST',body:undefined}]);
+    } finally {
+      globalThis.fetch = currentFetch;
+      await m.cleanup();
+    }
+  });
+}

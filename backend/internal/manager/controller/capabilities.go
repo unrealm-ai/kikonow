@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
 type capabilityRequest struct {
@@ -77,7 +78,7 @@ func (s *Server) capabilityCall(r *http.Request) (any, int, error) {
 	reason := "capability_forbidden"
 	call.ErrorCode = &reason
 	for _, p := range resources.Plugins {
-		if req.Phase == "check" && len(p.Headers) == 0 {
+		if p.Source == platform.ChannelPluginSource && req.Phase != "check" || req.Phase == "check" && len(p.Headers) == 0 {
 			continue
 		}
 		if p.PluginID != req.PluginID || req.AccountID != "" && p.AccountID != req.AccountID {

@@ -54,6 +54,7 @@ func (t *packageTx) Get(ctx context.Context, agent, id string) (service.Capabili
 	if e != nil {
 		return p, e
 	}
+	p.ChannelProvider = service.ChannelPackageProvider(t.model.workspace, p.AgentID, p.ID)
 	e = t.loadResources(ctx, &p)
 	if e == nil {
 		e = t.loadXiaohongshuBindings(ctx, &p)
@@ -79,6 +80,7 @@ func (t *packageTx) List(ctx context.Context, agent string, page, size int) (res
 		if e != nil {
 			return out, 0, e
 		}
+		p.ChannelProvider = service.ChannelPackageProvider(t.model.workspace, p.AgentID, p.ID)
 		out = append(out, p)
 	}
 	e = rows.Err()

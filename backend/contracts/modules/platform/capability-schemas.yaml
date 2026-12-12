@@ -87,6 +87,11 @@ CapabilityPackage:
     id: *id002
     agent_id: *id002
     source_template_id: *id002
+    channel_provider:
+      type: string
+      enum: [feishu, dingtalk, wecom]
+      readOnly: true
+      description: Business plugins in this package use the employee's matching channel binding.
     version:
       type: integer
       minimum: 1

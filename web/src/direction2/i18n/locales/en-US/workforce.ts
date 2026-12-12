@@ -683,6 +683,11 @@ const workforce: Record<keyof typeof zh, string> = {
   'rules.doneAndClose': 'Done & close',
 
   // WorkforceChannelsTab.vue
+  'channels.createBusinessPackage': 'Create {platform} capability package',
+  'channels.businessPackageCreated': 'Package created',
+  'channels.businessPackageExisting': 'Package already exists',
+  'channels.businessPackageEmpty': 'Package ready. No business plugins support this bot yet.',
+  'channels.businessPackageFailed': 'Could not create the capability package',
   'channels.dirUnavailableTag': 'Directory unavailable',
   'channels.dirUnconfirmedTag': 'Directory unconfirmed',
   'channels.dirAvailableTag': 'Directory available',

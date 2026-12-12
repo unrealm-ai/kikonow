@@ -1512,6 +1512,7 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
             :handle-optimistic-conflict-error="handleOptimisticConflictError"
             @dirty="recomputeDirty"
             @retry-channel="retryChannel(activeChannelPlatform)"
+            @open-channel-package="async () => { if (await beforeDetailTabLeave()) activeDetailTab = 'packages' }"
             @configure-access="async () => { if (await beforeDetailTabLeave()) activeDetailTab = 'rules' }"
           />
         </NTabPane>

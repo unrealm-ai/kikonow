@@ -360,6 +360,8 @@ const resources: Record<keyof typeof zh, string> = {
   'packages.wechat.boundCount': '{count} Official Account(s) bound.',
   'packages.xhs.boundCount': '{count} account(s) bound.',
   'packages.conflictHint': 'If a conflict occurs, keep your current draft and review the latest version before retrying.',
+  'packages.channelCredentialNotice': 'These plugins use the employee’s bound bot. No separate credentials are needed.',
+  'packages.channelNoPlugins': 'No business plugins currently support this channel’s bot credentials.',
   'packages.dirtyAccountsHint': 'Save account changes in the plugin card above first',
   'packages.action.create': 'New package',
   'packages.action.createTemplate': 'New package template',

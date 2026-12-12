@@ -167,18 +167,7 @@ func (s *Server) serveRelayRPC(w http.ResponseWriter, r *http.Request, store rel
 	if slices.Contains(resources.Problems, "plugin_probe_failed:"+plugin) {
 		reason = "plugin_probe_failed"
 	}
-	call := service.CapabilityCall{ID: service.NewID(), NativeID: "relay:" + conn + ":" + string(rpc.ID), InputID: input, Tool: rpc.Params.Name, PluginID: plugin, Status: "denied", ErrorCode: &reason, Actor: actor, Source: current.Source, SourceRevision: current.SourceRevision}
-	for _, tool := range current.Tools {
-		if tool.Name == call.Tool {
-			call.Status = "authorized"
-			call.ErrorCode = nil
-			call.VersionID = &current.VersionID
-			call.AccountID = &current.AccountID
-			call.AccountVersion = &current.AccountVersion
-			call.SchemaDigest = &tool.SchemaDigest
-			break
-		}
-	}
+	call := relayAuditCall(conn, plugin, actor, input, reason, rpc, current)
 	caller, ok := s.Runtime.Plugins.Probe.(remoteToolCaller)
 	if !ok {
 		fail(-32000, "Transport unavailable")
@@ -228,4 +217,23 @@ func (s *Server) serveRelayRPC(w http.ResponseWriter, r *http.Request, store rel
 		return
 	}
 	send(result)
+}
+
+func relayAuditCall(conn, plugin, actor, input, reason string, rpc relayRPC, current platform.RuntimePlugin) service.CapabilityCall {
+	call := service.CapabilityCall{ID: service.NewID(), NativeID: "relay:" + conn + ":" + string(rpc.ID), InputID: input, Tool: rpc.Params.Name, PluginID: plugin, Status: "denied", ErrorCode: &reason, Actor: actor, Source: current.Source, SourceRevision: current.SourceRevision}
+	for _, tool := range current.Tools {
+		if tool.Name == call.Tool {
+			call.Status = "authorized"
+			call.ErrorCode = nil
+			call.VersionID = &current.VersionID
+			call.AccountID = &current.AccountID
+			if current.Source == platform.ChannelPluginSource {
+				call.AccountID = &current.ChannelBindingID
+			}
+			call.AccountVersion = &current.AccountVersion
+			call.SchemaDigest = &tool.SchemaDigest
+			break
+		}
+	}
+	return call
 }

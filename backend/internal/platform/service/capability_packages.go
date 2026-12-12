@@ -26,6 +26,7 @@ type PackagePlugin struct {
 	VersionID string `json:"version_id"`
 }
 type CapabilityPackage struct {
+	ChannelProvider       string                    `json:"channel_provider,omitempty"`
 	WechatBindingIDs      []string                  `json:"wechat_binding_ids,omitempty"`
 	XiaohongshuBindingIDs []string                  `json:"xiaohongshu_binding_ids,omitempty"`
 	AssistantToolSet      string                    `json:"assistant_tool_set,omitempty"`
@@ -226,6 +227,9 @@ func (s *PackageService) Update(ctx context.Context, w, actor, employee, id stri
 		v, e = t.Get(ctx, employee, id)
 		if e != nil {
 			return e
+		}
+		if v.ChannelProvider != "" && (r.Skills != nil || r.Plugins != nil || r.WechatBindingIDs != nil || r.XiaohongshuAccounts != nil) {
+			return Fail("channel_package_managed", 409, "渠道业务插件由系统维护，可调整能力包启停和使用范围")
 		}
 		if v.AssistantToolSet != "" && (r.Name != nil || r.Description != nil || r.Skills != nil || r.Plugins != nil || r.WechatBindingIDs != nil) {
 			return Fail("builtin_package_read_only", 409, "内置包只能修改启停和使用范围")

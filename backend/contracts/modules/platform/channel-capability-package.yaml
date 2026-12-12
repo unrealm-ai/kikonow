@@ -1,0 +1,38 @@
+post:
+  operationId: ensureChannelCapabilityPackage
+  summary: Create or open the employee's business capability package for a saved channel binding.
+  security:
+    - sessionCookie: []
+  parameters:
+    - name: workspace_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    - name: agent_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    - name: provider
+      in: path
+      required: true
+      schema: {type: string, enum: [feishu, dingtalk, wecom]}
+  responses:
+    '200':
+      description: Created or existing package. Does not validate upstream connectivity or change the package's access rules.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [id, name, created, empty]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+              created: {type: boolean}
+              empty: {type: boolean}
+    '401':
+      description: Authentication required.
+    '403':
+      description: Employee management permission or CSRF check failed.
+    '404':
+      description: Employee or channel binding not found.

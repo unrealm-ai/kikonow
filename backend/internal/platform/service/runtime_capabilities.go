@@ -70,12 +70,13 @@ func (c *ExecutionCapabilities) PluginForAccount(id string) string {
 }
 
 type RuntimeAccountPin struct {
-	Source          string `json:"source,omitempty"`
-	SourceRevision  int64  `json:"source_revision,omitempty"`
-	PluginID        string `json:"plugin_id"`
-	ID              string `json:"id"`
-	Version         int64  `json:"version"`
-	PluginVersionID string `json:"plugin_version_id"`
+	ChannelBindingID string `json:"channel_binding_id,omitempty"`
+	Source           string `json:"source,omitempty"`
+	SourceRevision   int64  `json:"source_revision,omitempty"`
+	PluginID         string `json:"plugin_id"`
+	ID               string `json:"id"`
+	Version          int64  `json:"version"`
+	PluginVersionID  string `json:"plugin_version_id"`
 }
 type RuntimeSkill struct {
 	SkillID     string `json:"skill_id"`
@@ -85,6 +86,7 @@ type RuntimeSkill struct {
 	Scope       string `json:"scope"`
 }
 type RuntimePlugin struct {
+	ChannelBindingID string `json:"-"`
 	catalogValidated bool
 	SourceRevision   int64             `json:"-"`
 	Source           string            `json:"source,omitempty"`
@@ -97,6 +99,7 @@ type RuntimePlugin struct {
 	Tools            []MCPTool         `json:"tools"`
 }
 type RuntimeService struct {
+	Channels *ChannelService
 	Packages *PackageService
 	Skills   *SkillService
 	Plugins  *PluginService
@@ -306,6 +309,15 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 		}
 		if account.ID == "" {
 			out.Problems = append(out.Problems, "plugin_authorization_missing:"+pin.PluginID)
+			continue
+		}
+		if account.Source == ChannelPluginSource {
+			v, e := s.channelPluginTools(probeCtx, w, actor, employee, session, snapshot.ID, account, probe, preferSaved)
+			if e != nil {
+				out.Problems = append(out.Problems, "plugin_probe_failed:"+pin.PluginID)
+			} else if len(v.Tools) > 0 {
+				out.Plugins = append(out.Plugins, v)
+			}
 			continue
 		}
 		v, e := s.Plugins.runtimePlugin(ctx, w, actor, employee, account, pin.VersionID, preferSaved)

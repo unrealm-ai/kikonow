@@ -393,7 +393,14 @@ onUnmounted(discard);
             </template>
 
             <template #resources>
-              <NAlert v-if="existing?.assistant_tool_set" type="info">
+              <div v-if="existing?.channel_provider" class="resource-fieldset">
+                <NAlert type="info">{{ t('resources.packages.channelCredentialNotice') }}</NAlert>
+                <ul v-if="form.plugins.length">
+                  <li v-for="pin in form.plugins" :key="pin.plugin_id">{{ pluginDefinition(pin.plugin_id)?.name || pin.plugin_id }}</li>
+                </ul>
+                <p v-else class="resource-hint-sm">{{ t('resources.packages.channelNoPlugins') }}</p>
+              </div>
+              <NAlert v-else-if="existing?.assistant_tool_set" type="info">
                 <strong v-if="existing.assistant_tool_set === 'demo'">{{ t('resources.packages.builtin.demoNotice') }}</strong>
                 <template v-else>{{ t('resources.packages.builtin.platformNotice') }}</template>
                 <ul v-if="existing.assistant_tools?.length">

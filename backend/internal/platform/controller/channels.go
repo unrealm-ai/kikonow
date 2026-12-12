@@ -20,6 +20,7 @@ func (s *Server) channelRoutes(m *http.ServeMux) {
 	s.channelObservedChatRoutes(m)
 	p := "/api/v1/workspaces/{workspace_id}/agents/{agent_id}/channels/{provider}"
 	m.HandleFunc("POST "+p+"/test-connection", s.wrap("POST "+p+"/test-connection", s.channelTestCredentials))
+	m.HandleFunc("POST "+p+"/capability-package", s.wrap("POST "+p+"/capability-package", s.ensureChannelPackage))
 	m.HandleFunc("GET "+p, s.wrap("GET "+p, s.channelGet))
 	m.HandleFunc("PUT "+p, s.wrap("PUT "+p, s.channelPut))
 }
@@ -127,4 +128,13 @@ func (s *Server) channelTestCredentials(_ http.ResponseWriter, r *http.Request) 
 	}
 	v, e := s.Channels.TestCredentials(r.Context(), r.PathValue("workspace_id"), a.ID, r.PathValue("agent_id"), r.PathValue("provider"), q)
 	return v, 200, e
+}
+
+func (s *Server) ensureChannelPackage(_ http.ResponseWriter, r *http.Request) (any, int, error) {
+	actor, err := s.actor(r)
+	if err != nil {
+		return nil, 0, err
+	}
+	out, err := s.Channels.EnsureBusinessPackage(r.Context(), r.PathValue("workspace_id"), actor.ID, r.PathValue("agent_id"), r.PathValue("provider"))
+	return out, http.StatusOK, err
 }

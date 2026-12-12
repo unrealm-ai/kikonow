@@ -52,6 +52,7 @@
 | 官方模型、员工代理 Key 或积分计费 | [产品与 UI](docs/product/official-models-and-credits.md)、[Platform modelproxy 技术设计](backend/docs/model-proxy.md)；先核对设计与已实现范围，再按本次接口、事务、权限或迁移行为追加对应规则 |
 | 修改跨组件状态写入、文件发布、归档或恢复 | [数据归属](docs/architecture/data-ownership.md)，按需读取[三个提交点](docs/architecture/data-ownership.md#三个提交点)或[归档与恢复](docs/architecture/data-ownership.md#归档与恢复) |
 | 修改对话委派、任务进度、结果投递或渠道边界 | [对话到投递](docs/flows/conversation-and-task.md)；失败状态见[用户遇到异常时](docs/flows/conversation-and-task.md#用户遇到异常时) |
+| 接入渠道或调整默认业务插件 | [渠道接入与能力分层](docs/rules/backend.md#渠道接入与能力分层)、[渠道能力与默认业务能力包](backend/docs/channel-configuration.md#渠道能力与默认业务能力包) |
 | 修改机器人触发、Webhook、定时规则或执行分配 | [触发、分配与接管](docs/flows/triggers-and-dispatch.md) |
 | 修改 event-hub 选举、自动迁移或主备交接 | [选举锁与连接](event-hub/README.md#选举锁与连接)、[启动与数据库迁移](event-hub/README.md#启动与数据库迁移)、[健康检查与失锁](event-hub/README.md#健康检查与失锁)、[退出与接管](event-hub/README.md#退出与接管)，并核对该组件的验收要求 |
 | 修改人工答复与续跑、跨员工事项交接 | [等指定人员确认后继续](docs/flows/human-and-handoff.md#等指定人员确认后继续)或[交给另一位员工处理](docs/flows/human-and-handoff.md#交给另一位员工处理) |

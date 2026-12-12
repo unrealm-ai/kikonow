@@ -53,6 +53,8 @@ paths:
     $ref: ./modules/manager/human-requests.yaml#/history
   /api/v1/workspaces/{workspace_id}/human-requests/{request_id}/answer:
     $ref: ./modules/manager/human-requests.yaml#/respond
+  /api/v1/workspaces/{workspace_id}/agents/{agent_id}/channels/{provider}/capability-package:
+    $ref: ./modules/platform/channel-capability-package.yaml
   /api/v1/workspaces/{workspace_id}/agents/{agent_id}/channels/feishu/test-connection:
     $ref: ./modules/platform/channel-credential-tests.yaml#/feishu
   /api/v1/workspaces/{workspace_id}/agents/{agent_id}/channels/dingtalk/test-connection:

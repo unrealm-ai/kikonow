@@ -44,3 +44,17 @@ Hub 状态为观察值，不作为准入授权依据；三版本 CAS 不能严�
 当前 Hub 为每个员工绑定启动独立飞书连接，尚无同应用共享连接和多员工路由规则。因此暂时在串行配置事务内拒绝同一 app_id 的第二条 enabled 绑定，返回 channel_app_binding_ambiguous；可以先保存禁用配置。此限制用于防止消息错路由，不是飞书平台固有限制，也不是长期业务唯一约束。未来定义共享连接路由后可替换该检查。
 
 飞书权限诊断只读取授权范围首页，与通讯录同步使用相同的 ID 类型和每页 50 条参数。飞书曾对每页 1 条返回 HTTP 500（业务码 `2200`），同一凭据改用每页 50 条即可正常读取。明确拒绝标记通讯录访问失败；服务端异常、限流和不可解析的响应只标记「尚未确认」与 `feishu_directory_check_unavailable`，不会冒充权限缺失，也不会判定就绪。诊断通过不等于全量同步完成，成员和部门数据仍由同步任务独立验证。
+
+
+## 渠道能力与默认业务能力包
+
+消息、附件收发和已授权群历史属于基础渠道能力，不进能力包。文档、表格、知识库、妙记、会议、待办、审批、日程等各自复用可独立安装的业务插件，不在 Event Hub 另写一套专用工具。
+
+- 新保存且启用的绑定自动生成一个员工/渠道包；已有绑定在渠道页可手动创建。重复操作打开能力包页、返回同一个包，补充已接入的兼容插件，不改变已有的启停、范围或版本。独立安装的包不被接管。
+- 新包私聊、群聊、触发器默认开启，继承员工使用范围和空黑名单；不自动授权交接。业务插件由渠道目录维护，可以调整包的名称、描述、启停和使用范围，不在渠道包内另填应用密钥或任意添加第三方插件。
+- 授权快照只固定插件版本、绑定引用、身份代次和凭证代次。后端在专用中继读取同员工、同工作区的绑定，凭证不写入插件账号、模型配置或日志。停用、换绑、轮换后拒绝旧引用；新请求可重新取当前有效绑定。不回退到其他账号，不代表已经开始的远端调用可撤回。
+- **飞书**：首批使用已有飞书云文档插件的 `search-doc`、`fetch-doc`、`list-docs`，以机器人应用身份请求；必须具备文档读取权限。**钉钉**：现有待办插件是个人专属 MCP URL，不能借机器人凭证，本次默认包留空。**企微**：暂无兼容业务插件，默认包留空。飞书妙记等后续按插件接入，不在本次工具列表内。
+
+### Business plugins and credentials
+
+Messaging, attachment transfer and authorized group history stay in the channel transport. Documents, sheets, minutes, calendars and other business functions are standalone plugins. The bot-backed package contains only plugins that accept the linked bot's authorization. New enabled bindings create the package automatically; an existing binding can create or reopen it manually. The package references the current binding, without copying secrets or requesting a second sign-in. Workspace and employee scope, the pinned binding version and upstream resource permissions still apply. Feishu cloud documents are enabled; the existing DingTalk to-do MCP requires an independently authorized URL; DingTalk and WeCom start with no bot-backed business plugins.

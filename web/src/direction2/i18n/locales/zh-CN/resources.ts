@@ -358,6 +358,8 @@ const resources = {
   'packages.wechat.boundCount': '已绑定 {count} 个公众号。',
   'packages.xhs.boundCount': '已绑定 {count} 个账号。',
   'packages.conflictHint': '如配置发生冲突，请保留当前草稿，核对最新版本后再操作。',
+  'packages.channelCredentialNotice': '这里的插件使用此员工绑定的机器人，无需另填凭证。',
+  'packages.channelNoPlugins': '暂没有支持此渠道机器人授权的业务插件。',
   'packages.dirtyAccountsHint': '请先在上方插件卡片中保存账号配置',
   'packages.action.create': '新建能力包',
   'packages.action.createTemplate': '新建能力包模板',
