@@ -30,7 +30,7 @@ function manage(socketPath, method, path, value) {
   });
 }
 
-async function fixture(t, { recoveryOnly = false } = {}) {
+async function fixture(t, { recoveryOnly = false, feishuCLIBackend } = {}) {
   const root = await mkdtemp('/tmp/builtin-http-');
   const cwd = join(root, 'work');
   await mkdir(cwd);
@@ -71,6 +71,7 @@ async function fixture(t, { recoveryOnly = false } = {}) {
         port: 0,
         allowed_hosts: ['127.0.0.1'],
         discovery_token: discovery,
+        ...(feishuCLIBackend ? { feishu_cli_backend: feishuCLIBackend } : {}),
       }),
       { mode: 0o600 },
     );
@@ -241,6 +242,40 @@ test(
     });
   },
 );
+
+test('the managed Bash window grants Feishu only to the current turn', supported, async (t) => {
+  const f = await fixture(t, { feishuCLIBackend: 'http://127.0.0.1:1' });
+  const grant = `${'a'.repeat(48)}.${'b'.repeat(43)}`;
+  const authorized = { ...f.window, feishu_cli_grant: grant, feishu_cli_app_id: 'cli_fixture' };
+  assert.equal((await f.manage('POST', '/execution-window', authorized)).status, 200);
+  const first = await f.client(authorized.access_token);
+  const check = await first.callTool({
+    name: 'bash_start',
+    arguments: {
+      command:
+        'test "$LARKSUITE_CLI_APP_ID" = cli_fixture && test "$LARKSUITE_CLI_STRICT_MODE" = bot && test -n "$LARKSUITE_CLI_PROXY_KEY" && test -z "${LARKSUITE_CLI_APP_SECRET:-}${LARKSUITE_CLI_TENANT_ACCESS_TOKEN:-}${LARKSUITE_CLI_USER_ACCESS_TOKEN:-}"',
+      yield_time_ms: 1000,
+    },
+  });
+  assert.equal(check.structuredContent.exit_code, 0, JSON.stringify(check));
+  await first.close();
+  assert.equal(
+    (await f.manage('POST', '/execution-window', { ...f.window, control_revision: 3, open: false }))
+      .status,
+    202,
+  );
+  const next = { ...f.window, control_revision: 4, turn_id: randomUUID() };
+  assert.ok([200, 202].includes((await f.manage('POST', '/execution-window', next)).status));
+  const second = await f.client(next.access_token);
+  const empty = await second.callTool({
+    name: 'bash_start',
+    arguments: {
+      command: 'test -z "${LARKSUITE_CLI_PROXY_KEY:-}${LARKSUITE_CLI_APP_ID:-}"',
+      yield_time_ms: 1000,
+    },
+  });
+  assert.equal(empty.structuredContent.exit_code, 0, JSON.stringify(empty));
+});
 
 test(
   'crashed HTTP builtin keeps the gate until the original group exits; never replays',
