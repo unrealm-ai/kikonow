@@ -1,0 +1,30 @@
+{
+  "description": "Add a blank worksheet to an existing online workbook; it does not create a new workbook. This writes to WeCom using the configured account. Call only when the user asked for this change; if the outcome is unknown, verify it before retrying.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/wecom_business_write.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "docid": {
+        "type": "string",
+        "description": "Online workbook document ID, not a URL.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "name": {
+        "type": "string",
+        "description": "Name of the new tab.",
+        "minLength": 1,
+        "maxLength": 31
+      }
+    },
+    "required": [
+      "docid",
+      "name"
+    ]
+  }
+}

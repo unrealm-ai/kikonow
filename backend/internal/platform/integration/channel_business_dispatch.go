@@ -7,20 +7,24 @@ import (
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
-func (p *MCPProber) probeBusinessCredential(ctx context.Context, a service.ChannelBusinessAdapter, plugin service.Plugin, secret string) error {
+func (p *MCPProber) probeBusinessTools(ctx context.Context, a service.ChannelBusinessAdapter, plugin service.Plugin, secret string) ([]service.MCPTool, error) {
 	switch a.Provider {
 	case "feishu":
 		client := p.client()
 		defer client.CloseIdleConnections()
-		_, err := tenantToken(ctx, client, secret)
-		return err
+		if _, err := tenantToken(ctx, client, secret); err != nil {
+			return nil, err
+		}
 	case "wecom":
 		return p.probeWecomBusiness(ctx, plugin, secret)
 	case "dingtalk":
-		return p.probeDingTalkBusiness(ctx, plugin, secret)
+		if err := p.probeDingTalkBusiness(ctx, plugin, secret); err != nil {
+			return nil, err
+		}
 	default:
-		return mcpProtocolError()
+		return nil, mcpProtocolError()
 	}
+	return plugin.ChannelBusinessTools, nil
 }
 
 func (p *MCPProber) callBusinessTool(ctx context.Context, a service.ChannelBusinessAdapter, plugin service.RuntimePlugin, name string, args json.RawMessage) (json.RawMessage, error) {

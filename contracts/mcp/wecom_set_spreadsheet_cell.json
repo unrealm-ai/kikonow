@@ -1,0 +1,49 @@
+{
+  "description": "Set one literal value in an existing online workbook tab. This overwrites the named cell and requests a read-back receipt. This writes to WeCom using the configured account. Call only when the user asked for this change; if the outcome is unknown, verify it before retrying.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/wecom_business_write.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "docid": {
+        "type": "string",
+        "description": "Online workbook document ID, not a URL.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "sheet": {
+        "type": "string",
+        "description": "Exact worksheet ID returned by the workbook lookup, not a worksheet search.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "range": {
+        "type": "string",
+        "description": "One A1 coordinate (for example B2).",
+        "minLength": 1,
+        "maxLength": 10,
+        "pattern": "^[A-Za-z]{1,3}[1-9][0-9]{0,6}$"
+      },
+      "value": {
+        "description": "Literal cell value; plain text, number or boolean. No formulas, hyperlink objects, or style objects.",
+        "type": [
+          "string",
+          "number",
+          "boolean"
+        ],
+        "maxLength": 400
+      }
+    },
+    "required": [
+      "docid",
+      "sheet",
+      "range",
+      "value"
+    ]
+  }
+}

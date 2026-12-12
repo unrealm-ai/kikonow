@@ -1,0 +1,28 @@
+{
+  "description": "Create one to-do for the configured account, without assigning anyone, setting a deadline or configuring a reminder. This writes to WeCom using the configured account. Call only when the user asked for this change; if the outcome is unknown, verify it before retrying.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/wecom_business_write.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "title": {
+        "type": "string",
+        "description": "New title.",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "description": {
+        "type": "string",
+        "description": "Optional details; omit if there are none.",
+        "minLength": 1,
+        "maxLength": 1500
+      }
+    },
+    "required": [
+      "title"
+    ]
+  }
+}

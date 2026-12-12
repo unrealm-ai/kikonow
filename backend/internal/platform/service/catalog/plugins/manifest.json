@@ -342,19 +342,22 @@
   {
     "key": "wecom-docs",
     "name": "企微文档",
-    "description": "查询或读取授权范围内的在线文档。",
+    "description": "读取授权文档，并从已有素材新建、追加正文或改名。",
     "endpoint": "https://qyapi.weixin.qq.com/cli",
     "auth": "api_key",
     "header": "X-Kiko-Wecom-Bot",
     "tools": [
       "wecom_search_documents",
-      "wecom_get_document"
+      "wecom_get_document",
+      "wecom_create_document",
+      "wecom_append_document",
+      "wecom_rename_document"
     ]
   },
   {
     "key": "wecom-workbooks",
     "name": "企微表格",
-    "description": "读取在线表格和智能表格的范围与记录。",
+    "description": "查询在线表格与智能表格，新增子表、设置单元格、新建智能表格或写入记录。",
     "endpoint": "https://qyapi.weixin.qq.com/cli",
     "auth": "api_key",
     "header": "X-Kiko-Wecom-Bot",
@@ -362,52 +365,64 @@
       "wecom_list_spreadsheet_sheets",
       "wecom_read_spreadsheet_range",
       "wecom_list_smart_sheet_tables",
-      "wecom_list_smart_sheet_records"
+      "wecom_list_smart_sheet_records",
+      "wecom_create_spreadsheet_tab",
+      "wecom_set_spreadsheet_cell",
+      "wecom_create_smart_sheet",
+      "wecom_add_smart_sheet_record",
+      "wecom_update_smart_sheet_record"
     ]
   },
   {
     "key": "wecom-smartpages",
     "name": "企微智能文档",
-    "description": "读取有权访问的智能文档，不等同于知识库。",
+    "description": "读取、新建智能文档或修改页面名称，不等同于知识库。",
     "endpoint": "https://qyapi.weixin.qq.com/cli",
     "auth": "api_key",
     "header": "X-Kiko-Wecom-Bot",
     "tools": [
-      "wecom_get_smart_page"
+      "wecom_get_smart_page",
+      "wecom_create_smart_page",
+      "wecom_rename_smart_page"
     ]
   },
   {
     "key": "wecom-meetings",
     "name": "企微会议与纪要",
-    "description": "查询指定会议及有权查看的纪要。",
+    "description": "查询会议与获准纪要，或预约不邀请参会人的单次线上会议。",
     "endpoint": "https://qyapi.weixin.qq.com/cli",
     "auth": "api_key",
     "header": "X-Kiko-Wecom-Bot",
     "tools": [
-      "wecom_get_meeting"
+      "wecom_get_meeting",
+      "wecom_create_meeting"
     ]
   },
   {
     "key": "wecom-tasks",
     "name": "企微待办",
-    "description": "查询授权人的待办及其详情。",
+    "description": "查询、新建待办或修改标题与描述。",
     "endpoint": "https://qyapi.weixin.qq.com/cli",
     "auth": "api_key",
     "header": "X-Kiko-Wecom-Bot",
     "tools": [
       "wecom_list_todos",
-      "wecom_get_todo"
+      "wecom_get_todo",
+      "wecom_create_todo",
+      "wecom_update_todo"
     ]
   },
   {
     "key": "wecom-calendar",
     "name": "企微日程",
-    "description": "读取授权人的指定时间段日程。",
+    "description": "查询日程，创建或编辑授权人无参会人的私人单次日程。",
     "endpoint": "https://qyapi.weixin.qq.com/cli",
     "auth": "api_key",
     "header": "X-Kiko-Wecom-Bot",
     "tools": [
-      "wecom_list_calendar_events"
+      "wecom_list_calendar_events",
+      "wecom_create_calendar_event",
+      "wecom_update_calendar_event"
     ]
   },
   {

@@ -72,7 +72,7 @@ func wecomBusinessError(code string) error {
 	case "authentication_failed":
 		return service.Fail("wecom_business_"+code, 422, "企业微信机器人授权不可用，请检查机器人连接与业务授权")
 	case "unsupported":
-		return service.Fail("wecom_business_"+code, 422, "该企业微信机器人未开放此只读业务接口")
+		return service.Fail("wecom_business_"+code, 422, "该企业微信授权未开放此业务接口")
 	case "content_unavailable":
 		return service.Fail("wecom_business_"+code, 422, "企业微信未返回可直接读取的正文；未下载文件")
 	case "invalid_arguments":
@@ -376,6 +376,10 @@ func wecomBusinessDiscover(ctx context.Context, client *http.Client, token strin
 	if err != nil {
 		return "", err
 	}
+	return wecomBusinessDiscoveredRoute(result, op)
+}
+
+func wecomBusinessDiscoveredRoute(result map[string]json.RawMessage, op wecomBusinessMethod) (string, error) {
 	if raw, exists := result["base_url"]; exists {
 		var base string
 		if json.Unmarshal(raw, &base) != nil || strings.TrimSuffix(base, "/") != wecomBusinessBase {
@@ -406,10 +410,10 @@ func wecomBusinessDiscover(ctx context.Context, client *http.Client, token strin
 	return "/cli" + found.Path, nil
 }
 
-func (p *MCPProber) probeWecomBusiness(ctx context.Context, plugin service.Plugin, credential string) error {
+func (p *MCPProber) probeWecomBusiness(ctx context.Context, plugin service.Plugin, credential string) ([]service.MCPTool, error) {
 	def, ok := service.BusinessAdapter(plugin.ID)
-	if !ok || def.Provider != "wecom" || !def.MatchesPlugin(plugin) || len(def.Tools) == 0 {
-		return wecomBusinessError("authorization_denied")
+	if !ok || def.Provider != "wecom" || !def.MatchesPlugin(plugin) || len(plugin.ChannelBusinessTools) == 0 {
+		return nil, wecomBusinessError("authorization_denied")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 18*time.Second)
 	defer cancel()
@@ -417,26 +421,55 @@ func (p *MCPProber) probeWecomBusiness(ctx context.Context, plugin service.Plugi
 	defer client.CloseIdleConnections()
 	token, _, err := wecomBusinessToken(ctx, client, credential)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	for _, name := range def.Tools {
-		op, exists := wecomBusinessMethods[name]
-		if !exists {
-			return wecomBusinessError("unsupported")
+	return resolveWecomCatalogue(ctx, client, token, def, plugin.ChannelBusinessTools)
+}
+
+type wecomBusinessDiscoveryResult struct {
+	routes map[string]json.RawMessage
+	err    error
+}
+
+// Only discovery is called during account setup. A valid legacy/read-only
+// grant remains usable even when the same provider doesn't advertise writes.
+// Only the immutable version being pinned is considered, not all current tools.
+func resolveWecomCatalogue(ctx context.Context, client *http.Client, token string, def service.ChannelBusinessAdapter, version []service.MCPTool) ([]service.MCPTool, error) {
+	byService := map[string]wecomBusinessDiscoveryResult{}
+	out := make([]service.MCPTool, 0, len(version))
+	for _, tool := range version {
+		op, write, ok := wecomMethod(tool.Name)
+		if !ok || !def.AllowsTool(tool.Name) {
+			return nil, wecomBusinessError("unsupported")
 		}
-		if _, err = wecomBusinessDiscover(ctx, client, token, op); err != nil {
-			return err
+		status, present := byService[op.service]
+		if !present {
+			status.routes, status.err = wecomBusinessCall(ctx, client, wecomBusinessDiscovery, token, map[string]string{"service": op.service})
+			byService[op.service] = status
+		}
+		err := status.err
+		if err == nil {
+			_, err = wecomBusinessDiscoveredRoute(status.routes, op)
+		}
+		if err != nil && !write {
+			return nil, err
+		}
+		if err == nil {
+			out = append(out, tool)
 		}
 	}
-	return nil
+	return out, nil
 }
 
 func (p *MCPProber) callWecomBusiness(ctx context.Context, plugin service.RuntimePlugin, name string, args json.RawMessage) (json.RawMessage, error) {
 	def, ok := service.BusinessAdapter(plugin.PluginID)
-	op, named := wecomBusinessMethods[name]
+	op, write, named := wecomMethod(name)
 	if !ok || !named || def.Provider != "wecom" || plugin.Endpoint != wecomBusinessBase || !def.AllowsTool(name) ||
 		!slices.ContainsFunc(plugin.Tools, func(t service.MCPTool) bool { return t.Name == name }) {
 		return nil, wecomBusinessError("authorization_denied")
+	}
+	if write {
+		return p.runWecomWrite(ctx, plugin, op, name, args)
 	}
 	input, valid := wecomBusinessInput(name, args)
 	if !valid {

@@ -1,0 +1,36 @@
+{
+  "description": "Edit an existing WeCom to-do's title or description without changing assignees, deadline, status or reminders. This writes to WeCom using the configured account. Call only when the user asked for this change; if the outcome is unknown, verify it before retrying.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/wecom_business_write.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "todo_id": {
+        "type": "string",
+        "description": "Existing to-do ID returned by the to-do list.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "title": {
+        "type": "string",
+        "description": "New title.",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "description": {
+        "type": "string",
+        "description": "New details.",
+        "minLength": 1,
+        "maxLength": 1500
+      }
+    },
+    "required": [
+      "todo_id"
+    ],
+    "minProperties": 2
+  }
+}

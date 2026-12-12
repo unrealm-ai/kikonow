@@ -185,7 +185,8 @@ func TestWecomBusinessProbeDoesNotReadRecords(t *testing.T) {
 		}
 	})}}
 	plugin := service.Plugin{ID: service.CatalogID("plugin", "wecom-calendar"), Scope: "official", Endpoint: wecomBusinessBase, AuthType: "api_key", HeaderName: wecomBusinessHeader}
-	if err := p.probeWecomBusiness(context.Background(), plugin, wecomTestCredentials); err != nil || calls != 2 {
+	plugin.ChannelBusinessTools = []service.MCPTool{{Name: "wecom_list_calendar_events"}}
+	if loaded, err := p.probeWecomBusiness(context.Background(), plugin, wecomTestCredentials); err != nil || calls != 2 || len(loaded) != 1 {
 		t.Fatalf("probe calls=%d err=%v", calls, err)
 	}
 }

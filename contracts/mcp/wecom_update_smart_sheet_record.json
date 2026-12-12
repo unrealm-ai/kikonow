@@ -1,0 +1,58 @@
+{
+  "description": "Update supplied literal fields of a single existing WeCom smart-sheet record. This writes to WeCom using the configured account. Call only when the user asked for this change; if the outcome is unknown, verify it before retrying.",
+  "source": {
+    "registration": "backend/internal/platform/service/channel_business_catalog.go",
+    "implementation": "backend/internal/platform/integration/wecom_business_write.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "docid": {
+        "type": "string",
+        "description": "Smart-sheet document ID, not a URL.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      },
+      "sheet_title": {
+        "type": "string",
+        "description": "Exact target table name returned by the smart-sheet table list.",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "values": {
+        "type": "object",
+        "description": "Columns keyed by exact field name. Only plain text, number and boolean values are supported; do not use user, attachment, formula or link objects.",
+        "minProperties": 1,
+        "maxProperties": 20,
+        "propertyNames": {
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "additionalProperties": {
+          "description": "Literal cell value; plain text, number or boolean. No formulas, hyperlink objects, or style objects.",
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "maxLength": 400
+        }
+      },
+      "record_id": {
+        "type": "string",
+        "description": "Existing record ID from the target table.",
+        "minLength": 1,
+        "maxLength": 256,
+        "pattern": "^[A-Za-z0-9_-]+$"
+      }
+    },
+    "required": [
+      "docid",
+      "sheet_title",
+      "record_id",
+      "values"
+    ]
+  }
+}

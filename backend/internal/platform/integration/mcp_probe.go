@@ -241,10 +241,7 @@ func (p *MCPProber) Probe(ctx context.Context, plugin service.Plugin, secret str
 		if len(plugin.ChannelBusinessTools) == 0 {
 			return nil, mcpProtocolError()
 		}
-		if err := p.probeBusinessCredential(ctx, adapter, plugin, secret); err != nil {
-			return nil, err
-		}
-		return plugin.ChannelBusinessTools, nil
+		return p.probeBusinessTools(ctx, adapter, plugin, secret)
 	}
 	if service.IsWechatDraftPlugin(plugin.ID) {
 		if plugin.Endpoint != service.WechatDraftEndpoint || plugin.HeaderName != service.WechatDraftHeader || plugin.AuthType != "api_key" {
