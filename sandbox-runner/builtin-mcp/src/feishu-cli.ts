@@ -18,6 +18,12 @@ const REQUEST_HEADERS = [
 
 const RESPONSE_HEADERS = ['content-type', 'mcp-session-id', 'mcp-protocol-version', 'x-tt-logid'];
 
+// Matches the Backend relay limit: 30 MB files plus multipart overhead.
+export function feishuCLIRequestBodyLimit(method: string | undefined, url: string | undefined) {
+  const path = url?.split('?')[0];
+  return (method === 'POST' && path === '/open-apis/im/v1/files' ? 32 : 12) * 1024 * 1024;
+}
+
 export function feishuShellEnvironment(
   port: number,
   appID: string,

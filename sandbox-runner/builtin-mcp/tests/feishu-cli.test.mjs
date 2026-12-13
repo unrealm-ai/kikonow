@@ -2,7 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { feishuShellEnvironment, relayFeishuCLI } from '../dist/feishu-cli.js';
+import {
+  feishuCLIRequestBodyLimit,
+  feishuShellEnvironment,
+  relayFeishuCLI,
+} from '../dist/feishu-cli.js';
+
+test('only Feishu file uploads can exceed the ordinary relay body limit', () => {
+  const file = '/open-apis/im/v1/files';
+  assert.equal(feishuCLIRequestBodyLimit('POST', file), 32 * 1024 * 1024);
+  assert.equal(feishuCLIRequestBodyLimit('POST', file + '?fixture=1'), 32 * 1024 * 1024);
+  for (const [method, path] of [
+    ['GET', file],
+    ['POST', file + '/other'],
+    ['POST', '/open-apis/im/v1/messages'],
+    ['POST', '/open-apis/im/v1/images'],
+    ['POST', '/mcp'],
+  ]) {
+    assert.equal(feishuCLIRequestBodyLimit(method, path), 12 * 1024 * 1024);
+  }
+});
 
 async function listen(t, server) {
   server.listen(0, '127.0.0.1');

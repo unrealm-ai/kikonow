@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-func TestFeishuSidecarV1AllowsOfficeBotAndBlocksMessaging(t *testing.T) {
+func TestFeishuSidecarV1AllowsBotDiscoveryAndProactiveSends(t *testing.T) {
 	const grant = "distinct-fixture-grant"
 	now := time.Unix(1760000000, 0)
 	for _, tc := range []struct {
@@ -24,8 +24,27 @@ func TestFeishuSidecarV1AllowsOfficeBotAndBlocksMessaging(t *testing.T) {
 		{"POST", openHost, "/open-apis/search/v2/doc_wiki/search", "user", "Authorization", false},
 		{"GET", openHost, "/open-apis/bitable/v1/apps/sample?limit=10", "bot", "Authorization", true},
 		{"POST", mcpHost, "/mcp", "bot", "X-Lark-MCP-TAT", true},
+		{"POST", openHost, "/open-apis/directory/v1/employees/search?employee_id_type=open_id", "bot", "Authorization", true},
+		{"POST", openHost, "/open-apis/directory/v1/employees/search", "user", "Authorization", false},
+		{"GET", openHost, "/open-apis/search/v1/user?query=fixture", "bot", "Authorization", false},
+		{"GET", openHost, "/open-apis/im/v1/chats", "bot", "Authorization", true},
+		{"POST", openHost, "/open-apis/im/v2/chats/search", "bot", "Authorization", true},
+		{"GET", openHost, "/open-apis/im/v2/chats/search", "bot", "Authorization", false},
+		{"POST", openHost, "/open-apis/im/v1/chats", "bot", "Authorization", false},
 		{"GET", openHost, "/open-apis/im/v1/messages", "bot", "Authorization", false},
-		{"POST", openHost, "/open-apis/im/v1/messages", "bot", "Authorization", false},
+		{"POST", openHost, "/open-apis/im/v1/messages?receive_id_type=open_id", "bot", "Authorization", true},
+		{"POST", openHost, "/open-apis/im/v1/messages?receive_id_type=chat_id", "bot", "Authorization", true},
+		{"POST", openHost, "/open-apis/im/v1/messages", "user", "Authorization", false},
+		{"POST", openHost, "/open-apis/im/v1/images", "bot", "Authorization", true},
+		{"POST", openHost, "/open-apis/im/v1/files", "bot", "Authorization", true},
+		{"GET", openHost, "/open-apis/im/v1/files/file_fixture", "bot", "Authorization", false},
+		{"GET", openHost, "/open-apis/im/v1/messages/om_fixture", "bot", "Authorization", false},
+		{"GET", openHost, "/open-apis/im/v2/thread/omt_fixture", "bot", "Authorization", false},
+		{"GET", openHost, "/open-apis/im/v1/messages/om_fixture/resources/file_fixture", "bot", "Authorization", false},
+		{"POST", openHost, "/open-apis/im/v1/messages/om_fixture/reply", "bot", "Authorization", false},
+		{"POST", openHost, "/open-apis/im/v1/messages/om_fixture/forward", "bot", "Authorization", false},
+		{"POST", openHost, "/open-apis/message/v4/batch_send/", "bot", "Authorization", false},
+		{"DELETE", openHost, "/open-apis/im/v1/messages/om_fixture", "bot", "Authorization", false},
 		{"POST", openHost, "/open-apis/search/v2/message/search", "bot", "Authorization", false},
 		{"GET", openHost, "/open-apis/im/v1/messages/mget", "bot", "Authorization", false},
 		{"GET", openHost, "/open-apis/docx/../im/v1/messages", "bot", "Authorization", false},
@@ -61,6 +80,25 @@ func TestFeishuSidecarV1AllowsOfficeBotAndBlocksMessaging(t *testing.T) {
 				t.Fatal("expired signature accepted")
 			}
 		})
+	}
+}
+
+func TestRequestBodyLimitOnlyIncreasesForFileUpload(t *testing.T) {
+	const file = BackendPrefix + "/open-apis/im/v1/files"
+	for _, tc := range []struct {
+		method, route string
+		want          int64
+	}{
+		{"POST", file, 32 << 20},
+		{"GET", file, 12 << 20},
+		{"POST", file + "/extra", 12 << 20},
+		{"POST", BackendPrefix + "/open-apis/im/v1/messages", 12 << 20},
+		{"POST", BackendPrefix + "/open-apis/im/v1/images", 12 << 20},
+		{"POST", BackendPrefix + "/mcp", 12 << 20},
+	} {
+		if got := RequestBodyLimit(tc.method, tc.route); got != tc.want {
+			t.Errorf("%s %s: limit %d, want %d", tc.method, tc.route, got, tc.want)
+		}
 	}
 }
 

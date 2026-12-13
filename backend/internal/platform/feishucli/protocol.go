@@ -81,7 +81,9 @@ func destinationAllowed(host, route, auth, method string) bool {
 	}
 	pieces := strings.Split(strings.TrimPrefix(route, "/open-apis/"), "/")
 	switch pieces[0] {
-	case "im", "message", "moments", "bot", "auth", "authen", "application", "tenant", "admin", "security_and_compliance":
+	case "im":
+		return allowsChatRequest(method, route)
+	case "message", "moments", "bot", "auth", "authen", "application", "tenant", "admin", "security_and_compliance":
 		return false
 	case "search":
 		// The official drive +search shortcut accepts app identity. Limit
@@ -90,6 +92,27 @@ func destinationAllowed(host, route, auth, method string) bool {
 	default:
 		return true
 	}
+}
+
+func allowsChatRequest(method, route string) bool {
+	switch route {
+	case "/open-apis/im/v1/chats":
+		return method == http.MethodGet
+	case "/open-apis/im/v2/chats/search", "/open-apis/im/v1/messages", "/open-apis/im/v1/images", "/open-apis/im/v1/files":
+		// Allow discovery, new sends, and media uploads, not message reads.
+		return method == http.MethodPost
+	default:
+		return false
+	}
+}
+
+// RequestBodyLimit leaves room for Feishu's 30 MB file plus multipart overhead.
+// Runner applies the same exception to the exact file-upload route.
+func RequestBodyLimit(method, route string) int64 {
+	if method == http.MethodPost && route == BackendPrefix+"/open-apis/im/v1/files" {
+		return 32 << 20
+	}
+	return 12 << 20
 }
 
 // The vendor tool-set header is not the security boundary. The relay must

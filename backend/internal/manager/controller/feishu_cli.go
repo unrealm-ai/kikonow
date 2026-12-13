@@ -115,7 +115,7 @@ func (s *Server) feishuCLIRelay(w http.ResponseWriter, r *http.Request) {
 		feishuCLIError(w, 401, "Feishu CLI authorization is unavailable")
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 12<<20))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, feishucli.RequestBodyLimit(r.Method, r.URL.EscapedPath())))
 	if err != nil {
 		feishuCLIError(w, 413, "Feishu CLI request is too large")
 		return
