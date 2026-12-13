@@ -1,4 +1,4 @@
-import { feishuShellEnvironment, relayFeishuCLI } from './feishu-cli.js';
+import { feishuCLIRequestBodyLimit, feishuShellEnvironment, relayFeishuCLI } from './feishu-cli.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { chmod } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -173,7 +173,7 @@ export async function startHttp(options: {
     if (sidecar) {
       if (closing || !options.feishuCLIBackend || !captured?.open || !captured.feishu_cli_grant)
         return json(response, 403, { error: 'feishu_binding_unavailable' });
-      const payload = await body(request, 12 * 1024 * 1024);
+      const payload = await body(request, feishuCLIRequestBodyLimit(request.method, request.url));
       if (window !== captured) return json(response, 403, { error: 'execution_window_closed' });
       return relayFeishuCLI(
         request,

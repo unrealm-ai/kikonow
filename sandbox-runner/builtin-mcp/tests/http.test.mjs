@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -289,6 +289,55 @@ test(
     );
   },
 );
+
+test('Feishu file uploads cross the Runner relay without truncation', supported, async (t) => {
+  const grant = `${'a'.repeat(48)}.${'b'.repeat(43)}`;
+  const payload = Buffer.concat([
+    Buffer.from(
+      '--fixture\r\nContent-Disposition: form-data; name="file"; filename="qa.bin"\r\n\r\n',
+    ),
+    Buffer.alloc(13 * 1024 * 1024, 0x45),
+    Buffer.from('\r\n--fixture--\r\n'),
+  ]);
+  const digest = createHash('sha256').update(payload).digest('hex');
+  const received = [];
+  const upstream = createServer(async (req, res) => {
+    const hash = createHash('sha256');
+    for await (const chunk of req) hash.update(chunk);
+    received.push([
+      req.url,
+      req.headers['content-type'],
+      req.headers.authorization,
+      hash.digest('hex'),
+    ]);
+    res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+  });
+  upstream.listen(0, '127.0.0.1');
+  await once(upstream, 'listening');
+  t.after(() => upstream.close());
+  const f = await fixture(t, { feishuCLIBackend: `http://127.0.0.1:${upstream.address().port}` });
+  assert.equal(
+    (
+      await f.manage('POST', '/execution-window', {
+        ...f.window,
+        feishu_cli_grant: grant,
+        feishu_cli_app_id: 'cli_fixture',
+      })
+    ).status,
+    200,
+  );
+  const contentType = 'multipart/form-data; boundary=fixture';
+  const res = await fetch(new URL('/open-apis/im/v1/files', f.url), {
+    method: 'POST',
+    headers: { 'x-lark-proxy-version': 'v1', 'content-type': contentType },
+    body: payload,
+  });
+  assert.equal(res.status, 200);
+  await res.text();
+  assert.deepEqual(received, [
+    ['/api/internal/v1/feishu-cli/open-apis/im/v1/files', contentType, `Bearer ${grant}`, digest],
+  ]);
+});
 
 test('the managed Bash window grants Feishu only to the current turn', supported, async (t) => {
   const f = await fixture(t, { feishuCLIBackend: 'http://127.0.0.1:1' });
