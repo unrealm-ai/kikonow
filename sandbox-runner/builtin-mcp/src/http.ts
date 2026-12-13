@@ -164,10 +164,13 @@ export async function startHttp(options: {
 
   async function mcp(request: IncomingMessage, response: ServerResponse) {
     const host = new URL('http://' + (request.headers.host ?? '')).hostname;
-    if (request.headers.origin || !options.allowedHosts.includes(host))
+    const sidecar = request.headers['x-lark-proxy-version'] !== undefined;
+    // Lark rewrites the connection URL to loopback but retains the vendor Host.
+    const vendorHost = sidecar && (host === 'open.feishu.cn' || host === 'mcp.feishu.cn');
+    if (request.headers.origin || (!options.allowedHosts.includes(host) && !vendorHost))
       return json(response, 403, { error: 'origin_or_host_denied' });
     const captured = window;
-    if (request.headers['x-lark-proxy-version'] !== undefined) {
+    if (sidecar) {
       if (closing || !options.feishuCLIBackend || !captured?.open || !captured.feishu_cli_grant)
         return json(response, 403, { error: 'feishu_binding_unavailable' });
       const payload = await body(request, 12 * 1024 * 1024);

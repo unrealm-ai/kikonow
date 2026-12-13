@@ -4,7 +4,7 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { mkdtemp, mkdir, writeFile, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
@@ -240,6 +240,53 @@ test(
       name: 'bash_poll',
       arguments: { process_id: process.process_id, yield_time_ms: 1000 },
     });
+  },
+);
+
+test(
+  'Feishu sidecar preserves its vendor Host without changing normal MCP admission',
+  supported,
+  async (t) => {
+    const grant = `${'a'.repeat(48)}.${'b'.repeat(43)}`;
+    const upstream = createServer((req, res) => {
+      assert.equal(req.url, '/api/internal/v1/feishu-cli/mcp');
+      assert.equal(req.headers.authorization, `Bearer ${grant}`);
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{}');
+    });
+    upstream.listen(0, '127.0.0.1');
+    await once(upstream, 'listening');
+    t.after(() => upstream.close());
+    const f = await fixture(t, { feishuCLIBackend: `http://127.0.0.1:${upstream.address().port}` });
+    assert.equal(
+      (
+        await f.manage('POST', '/execution-window', {
+          ...f.window,
+          feishu_cli_grant: grant,
+          feishu_cli_app_id: 'cli_fixture',
+        })
+      ).status,
+      200,
+    );
+    const status = (headers) =>
+      new Promise((resolve, reject) => {
+        const req = request(f.url, { method: 'POST', headers }, (res) => {
+          res.resume();
+          res.on('end', () => resolve(res.statusCode));
+        });
+        req.on('error', reject);
+        req.end('{}');
+      });
+    assert.equal(await status({ host: 'mcp.feishu.cn', 'x-lark-proxy-version': 'v1' }), 200);
+    assert.equal(await status({ host: 'mcp.feishu.cn' }), 403);
+    assert.equal(await status({ host: 'external.example', 'x-lark-proxy-version': 'v1' }), 403);
+    assert.equal(
+      await status({
+        host: 'mcp.feishu.cn',
+        'x-lark-proxy-version': 'v1',
+        origin: 'http://example.test',
+      }),
+      403,
+    );
   },
 );
 
