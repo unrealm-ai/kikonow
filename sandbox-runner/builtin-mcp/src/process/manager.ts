@@ -429,6 +429,12 @@ export class ProcessManager {
     };
   }
 
+  private windowEnvironment?: (turn: string) => Record<string, string>;
+
+  setWindowEnvironment(resolve: (turn: string) => Record<string, string>): void {
+    this.windowEnvironment = resolve;
+  }
+
   private async start(
     operation: OperationRecord,
     input: StartInput,
@@ -463,7 +469,13 @@ export class ProcessManager {
       const spawn = input.tty ? spawnPty : spawnPipe;
       live.handle = await spawn(
         input,
-        this.config,
+        {
+          ...this.config,
+          environment: {
+            ...this.config.environment,
+            ...this.windowEnvironment?.(operation.origin.origin_turn_id),
+          },
+        },
         this.events(live, input.max_runtime_ms),
         signal,
         () => !this.effectsBlocked,

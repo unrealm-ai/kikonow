@@ -187,7 +187,13 @@ func Run(ctx context.Context, c Config, log *slog.Logger) error {
 	sandboxes := &runtime.Sandboxes{Backend: backend, Root: c.Root, Binary: filepath.Join(c.RepoRoot, "sandbox-runner/bin/sandbox-runner"), Builtin: filepath.Join(c.RepoRoot, "sandbox-runner/builtin-mcp/dist/http-main.js"), Log: log}
 	if c.SandboxMode == environment.Podman {
 		sandboxes.Podman = &runtime.Podman{Image: c.SandboxImage, BackendURL: c.SandboxBackendURL}
+		backend.FeishuCLI = sandboxes.Podman.FeishuCLIAvailable
 	} else {
+		// The published process Engine inherits the managed CLI and its wrapper.
+		// Older builds and native installations without the managed binary do not advertise it.
+		if binary, e := os.Stat(filepath.Join(c.RepoRoot, "bin/lark-cli-authsidecar")); e == nil && binary.Mode().IsRegular() && binary.Mode().Perm()&0111 != 0 {
+			backend.FeishuCLI = func() bool { return true }
+		}
 		sandboxes.Lifetime, err = lockLifetime(c.Root, id)
 		if err != nil {
 			return &runtimeFailure{"lock_engine_lifetime", err}

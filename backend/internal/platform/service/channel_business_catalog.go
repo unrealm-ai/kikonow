@@ -46,6 +46,11 @@ func BusinessAdapter(pluginID string) (ChannelBusinessAdapter, bool) {
 	return ChannelBusinessAdapter{}, false
 }
 
+func IsFeishuBusinessPlugin(id string) bool {
+	adapter, exists := BusinessAdapter(id)
+	return exists && adapter.Provider == "feishu"
+}
+
 func (a ChannelBusinessAdapter) AllowsTool(name string) bool {
 	return slices.Contains(a.Tools, name)
 }
@@ -69,4 +74,25 @@ func ChannelBusinessPlugins(provider string) []string {
 		}
 	}
 	return out
+}
+
+// ChannelDefaultBusinessPlugins are the official business integrations capable
+// of using an enabled binding directly. BotDefault describes the previous
+// generated-package catalogue; WeCom's bot CLI catalogue is verified live.
+func ChannelDefaultBusinessPlugins(provider string) []string {
+	var out []string
+	for _, def := range channelBusinessAdapters {
+		if def.Provider == provider && def.DefaultOnBinding() {
+			out = append(out, CatalogID("plugin", def.Key))
+		}
+	}
+	return out
+}
+
+func (a ChannelBusinessAdapter) DefaultOnBinding() bool {
+	return a.BotDefault || a.Provider == "wecom" && a.Builtin
+}
+
+func (a ChannelBusinessAdapter) SupportsChannelBinding() bool {
+	return a.DefaultOnBinding()
 }

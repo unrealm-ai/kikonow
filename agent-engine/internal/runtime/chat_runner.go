@@ -99,6 +99,7 @@ type chatToolPhase struct {
 	work       repository.Work
 	turn       repository.Turn
 	harness    string
+	feishuCLI  integration.FeishuCLIWindow
 	bearer     string
 	codex      bool
 	onFailure  func(error)
@@ -143,7 +144,7 @@ func (p *chatToolPhase) endpoint(ctx context.Context) (integration.Endpoint, err
 	}
 	// Even an ambiguous Open (e.g. reply lost) must be fenced at turn end.
 	p.runner = runner
-	if err = runner.Open(ctx, p.work, p.turn.ID, p.harness); err != nil {
+	if err = runner.Open(ctx, p.work, p.turn.ID, p.harness, p.feishuCLI); err != nil {
 		p.openErr = err
 		return integration.Endpoint{}, err
 	}

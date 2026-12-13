@@ -75,6 +75,8 @@ paths:
                 generation: {type: string, pattern: '^[1-9][0-9]*$'}
                 harness_instance_id: {type: string, format: uuid}
                 turn_id: {type: string, format: uuid}
+                feishu_cli_grant: {type: string, description: Sensitive, expiring authorization for the current input only; never persist or render it.}
+                feishu_cli_app_id: {type: string, description: Current employee's verified Feishu application.}
       responses:
         '200': {$ref: '#/components/responses/Activity'}
         default: {$ref: '#/components/responses/Failure'}

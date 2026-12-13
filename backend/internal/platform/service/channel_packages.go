@@ -28,29 +28,17 @@ func NewChannelBusinessPackage(b ChannelBinding) CapabilityPackage {
 	return p
 }
 
-type channelPackageTx interface {
-	EnsureChannelBusinessPackage(context.Context, ChannelBinding) (ChannelPackageResult, error)
-}
-
+// EnsureBusinessPackage remains as a compatibility endpoint for old clients
+// that still try to create a package. It never mutates channel or package data.
 func (s *ChannelService) EnsureBusinessPackage(ctx context.Context, w, actor, employee, provider string) (ChannelPackageResult, error) {
-	var out ChannelPackageResult
 	if !ValidChannelProvider(provider) || !agentUUID(w) || !agentUUID(employee) {
-		return out, Fail("invalid_channel", 400, "渠道或员工标识无效")
+		return ChannelPackageResult{}, Fail("invalid_channel", 400, "渠道或员工标识无效")
 	}
 	err := s.Store.WithWorkspace(ctx, w, func(tx ChannelTx) error {
 		if err := AuthorizeEmployee(ctx, tx, actor, employee); err != nil {
 			return err
 		}
-		b, err := getChannelProvider(ctx, tx, employee, provider)
-		if err != nil {
-			return err
-		}
-		writer, ok := tx.(channelPackageTx)
-		if !ok {
-			return Fail("channel_package_unavailable", 503, "暂时无法创建渠道能力包")
-		}
-		out, err = writer.EnsureChannelBusinessPackage(ctx, b)
-		return err
+		return Fail("channel_package_unavailable", 409, "此渠道不再新建能力包，已授权的机器人业务工具随渠道连接提供")
 	})
-	return out, err
+	return ChannelPackageResult{}, err
 }

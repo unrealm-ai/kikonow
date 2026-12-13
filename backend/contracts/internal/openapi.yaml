@@ -442,6 +442,7 @@ paths:
         - {name: sub_sessions, in: query, required: false, schema: {const: "1"}, description: Engine supports the task and observable sub-session tool vocabulary.}
         - {name: fixed_chat_catalog, in: query, required: false, schema: {const: "1"}, description: Engine supports separating the chat delegation and confirmation catalogues from current Input call authority.}
         - {name: chat_prompt_sections, in: query, required: false, schema: {type: string, enum: ["1"]}, description: Engine supports the separate chat turn instruction.}
+        - {name: feishu_cli, in: query, required: false, schema: {const: "1"}, description: Engine supports managed Feishu CLI in an isolated Runner.}
       responses:
         '200':
           description: Fixed targets and currently authorized credential.
@@ -464,6 +465,8 @@ paths:
                   task_space_id: {type: string, format: uuid}
                   task_id: {type: string, format: uuid}
                   mode: {enum: [chat, task]}
+                  feishu_cli_grant: {type: string, description: Sensitive input-scoped sidecar grant; never persist or render it.}
+                  feishu_cli_app_id: {type: string, description: Verified Feishu application ID; present only when the CLI is admitted.}
                   api_key: {type: string, description: Sensitive runtime value.}
                   reasoning_effort: {type: string, description: Effective verified catalog option for this local Codex turn. Omitted for other runtimes.}
                   chat_turn_instruction: {type: string, description: Chat-only turn section negotiation marker. The current Backend returns an empty string; the Engine projects the clock and temporary exceptions without changing Pi startup or native message history.}

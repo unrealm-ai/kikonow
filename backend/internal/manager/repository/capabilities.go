@@ -59,7 +59,7 @@ func recordCapabilityCall(ctx context.Context, db capabilityCallWriter, v servic
 	if c.Source == platform.ChannelPluginSource && c.Status == "authorized" {
 		var ok bool
 		adapter, ok = platform.BusinessAdapter(c.PluginID)
-		if !ok || !adapter.BotDefault || !adapter.AllowsTool(c.Tool) {
+		if !ok || !adapter.SupportsChannelBinding() || !adapter.AllowsTool(c.Tool) {
 			return service.Fail("capability_forbidden", 403, "渠道插件不允许使用此工具")
 		}
 	}

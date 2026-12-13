@@ -228,7 +228,7 @@ test('Feishu supplement prepares once, lists exact missing scopes, then verifies
     assert.match(document.body.textContent,/wiki:wiki:readonly/);
     assert.match(document.body.textContent,/已配置、尚未生效/);
     assert.doesNotMatch(document.body.textContent,/本次申请的权限已生效/);
-    const anchor = [...document.querySelectorAll('a')].find(x => x.textContent.trim() === '前往飞书确认');
+    const anchor = [...document.querySelectorAll('a')].find(x => x.textContent.trim() === '前往飞书');
     assert.equal(anchor?.href,link);
     assert.equal(anchor?.rel,'noopener noreferrer');
     button('复查授权结果').click();
@@ -239,6 +239,39 @@ test('Feishu supplement prepares once, lists exact missing scopes, then verifies
     assert.equal(calls[0].init.method,'POST');
     assert.equal(calls[0].init.headers.get('X-CSRF-Protection'),'1');
     assert.notEqual(calls[1].init.method,'POST');
+  } finally {
+    app.unmount();
+    host.remove();
+    await pause();
+  }
+});
+
+test('Feishu supplement offers app permissions after a readback still reports missing scopes', async () => {
+  const calls = [];
+  const missing = ['vc:meeting.artifact.note:read', 'vc:meeting.artifact.verbatim:read', 'vc:meeting:readonly'];
+  globalThis.fetch = async (_url, init={}) => {
+    calls.push(init.method);
+    return Response.json({missing, awaiting: [], unconfirmed: [], ...(init.method === 'POST' ? {
+      verification_url: 'https://open.feishu.cn/page/launcher?clientID=cli_existing&user_code=fixture',
+      expires_at: new Date(Date.now()+600000).toISOString(),
+    } : {})});
+  };
+  const host = document.body.appendChild(document.createElement('div'));
+  const app = createApp({render: () => h(FeishuSupplement,{workspaceId:'w',employeeId:'a',appId:'cli_existing'})});
+  app.mount(host);
+  try {
+    const manage = () => [...document.querySelectorAll('a')].find(x => x.textContent.trim() === '打开权限管理');
+    button('补权限').click();
+    await pause();
+    assert.equal(manage(), undefined);
+    button('复查授权结果').click();
+    await pause();
+    assert.match(document.body.textContent, /飞书仍未开通以上权限/);
+    assert.doesNotMatch(document.body.textContent, /本次申请的权限已生效/);
+    assert.equal(manage()?.href, 'https://open.feishu.cn/app/cli_existing/auth');
+    assert.equal(manage()?.rel, 'noopener noreferrer');
+    assert.equal(calls.length, 2);
+    assert.equal(calls[0], 'POST');
   } finally {
     app.unmount();
     host.remove();

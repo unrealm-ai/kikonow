@@ -15,7 +15,6 @@ import WorkforceFeishuPermissionSupplement from './WorkforceFeishuPermissionSupp
 import WorkforceGroupPolicies from './WorkforceGroupPolicies.vue';
 import { useWorkforcePorts } from '../../api/workforce-ports';
 import { activeWorkspaceId } from '../../api/client';
-import { channelsApi, channelLabels, type ChannelProvider } from '../../api/channels';
 import { realPlatform } from '../../api/platform';
 import type { ChannelRebindImpact } from '../../api/feishu';
 import { beginWeComRegistration } from '../../api/wecom-registration';
@@ -56,7 +55,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   'update:activeChannelPlatform': [platform: PlatformType];
   'configure-access': [];
-  'open-channel-package': [id: string];
   'retry-channel': [];
   dirty: [];
 }>();
@@ -71,39 +69,6 @@ const currentPlatform = computed({
 const currentChannel = computed(() =>
   props.employee.channels.find(c => c.platform === currentPlatform.value) || null
 );
-const packageProvider = computed<ChannelProvider | null>(() => {
-  const p = currentPlatform.value;
-  return p === 'feishu' || p === 'dingtalk' || p === 'wecom' ? p : null;
-});
-const savedPackageBinding = computed(() => props.savedEmployee?.channels.some(c => c.platform === packageProvider.value));
-const channelPackageBusy = ref(false);
-let packageRequest: AbortController | undefined;
-function resetPackageRequest() {
-  packageRequest?.abort();
-  packageRequest = undefined;
-  channelPackageBusy.value = false;
-}
-watch([activeWorkspaceId, () => props.employee.id, () => props.isActiveTab, packageProvider], resetPackageRequest, { flush: 'sync' });
-onUnmounted(resetPackageRequest);
-async function createChannelPackage() {
-  const provider = packageProvider.value;
-  const workspace = activeWorkspaceId.value;
-  if (!realPlatform || !props.canManage || !provider || !workspace || !savedPackageBinding.value || packageRequest) return;
-  const request = new AbortController();
-  packageRequest = request;
-  channelPackageBusy.value = true;
-  try {
-    const result = await channelsApi.ensurePackage(workspace, props.employee.id, provider, request.signal);
-    if (request.signal.aborted || packageRequest !== request) return;
-    if (result.empty) message.info(t('workforce.channels.businessPackageEmpty'));
-    else message.success(t(result.created ? 'workforce.channels.businessPackageCreated' : 'workforce.channels.businessPackageExisting'));
-    emit('open-channel-package', result.id);
-  } catch (error) {
-    if (!request.signal.aborted) message.error(error instanceof Error ? error.message : t('workforce.channels.businessPackageFailed'));
-  } finally {
-    if (packageRequest === request) resetPackageRequest();
-  }
-}
 const channelReadError = computed(() => realPlatform ? props.employee.channelReadErrors?.[currentPlatform.value] : undefined);
 const channelNeedsWhitelist = computed(() => {
   const channel = currentChannel.value;
@@ -1271,6 +1236,11 @@ defineExpose({ resetQrState, stopQrTimers });
           <div class="clb-actions">
             <NButton v-if="!realPlatform" size="tiny" secondary @click="retestChannel(feishuChannel)">{{ t('workforce.channels.checkConnAction') }}</NButton>
             <NButton size="tiny" secondary :disabled="feishuChannel.configurationChanged === true" @click="openRebindModal('feishu')">{{ t('workforce.channels.updateCredsRebindAction') }}</NButton>
+            <WorkforceFeishuPermissionSupplement
+              v-if="realPlatform && canManage && isActiveTab && feishuChannel.connectionId && feishuChannel.status !== 'disabled' && !feishuChannel.configurationChanged"
+              :key="`${activeWorkspaceId}:${employee.id}:${feishuChannel.connectionId}:${feishuChannel.connectionGeneration}`"
+              :workspace-id="activeWorkspaceId" :employee-id="employee.id" :app-id="feishuChannel.appId || ''"
+            />
             <NButton size="tiny" :type="feishuChannel.status === 'disabled' ? 'success' : 'default'" secondary :disabled="feishuChannel.configurationChanged === true" @click="toggleChannelStatus(feishuChannel)">
               {{ feishuChannel.status === 'disabled' ? t('common.action.enable') : t('common.action.disable') }}
             </NButton>
@@ -1361,15 +1331,6 @@ defineExpose({ resetQrState, stopQrTimers });
         >{{ t('workforce.channels.retryReadAction') }}</NButton>
       </NAlert>
 
-      <WorkforceFeishuPermissionSupplement
-        v-if="realPlatform && canManage && isActiveTab && currentPlatform === 'feishu' && feishuChannel?.connectionId && feishuChannel.status !== 'disabled' && !feishuChannel.configurationChanged"
-        :key="`${activeWorkspaceId}:${employee.id}:${feishuChannel.connectionId}:${feishuChannel.connectionGeneration}`"
-        :workspace-id="activeWorkspaceId" :employee-id="employee.id" :app-id="feishuChannel.appId || ''"
-      />
-      <NButton v-if="realPlatform && canManage && packageProvider && savedPackageBinding" size="small" secondary
-        :loading="channelPackageBusy" @click="createChannelPackage">
-        {{ t('workforce.channels.createBusinessPackage', { platform: channelLabels[packageProvider] }) }}
-      </NButton>
       <div v-if="!currentChannel && !channelReadError" class="unconnected-channel-card">
         <div class="ucc-header-row">
           <div class="ucc-title-col">

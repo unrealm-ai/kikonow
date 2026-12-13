@@ -4,7 +4,7 @@ import "testing"
 
 func TestFeishuRegistrationProfileSnapshotAndRealScopeStates(t *testing.T) {
 	profile := FeishuProfile()
-	if profile.Version != "conversation-business-v7" || profile.ContactRange != "all" || len(profile.Groups) != 14 {
+	if profile.Version != "conversation-business-v8" || profile.ContactRange != "all" || len(profile.Groups) != 14 {
 		t.Fatal(profile)
 	}
 	seen := map[string]bool{}
@@ -13,6 +13,9 @@ func TestFeishuRegistrationProfileSnapshotAndRealScopeStates(t *testing.T) {
 			t.Fatal("duplicate", p.Scope)
 		}
 		seen[p.Scope] = true
+	}
+	if len(seen) != 144 {
+		t.Fatalf("expected 144 distinct application scopes, got %d", len(seen))
 	}
 	for _, scope := range []string{FeishuContactRangeScope, FeishuReceiptReactionScope, "approval:task", "minutes:minutes.transcript:export", "contact:user.employee_id:readonly"} {
 		if !seen[scope] {
@@ -51,7 +54,7 @@ func TestFeishuAppRegistrationRequestsAllChannelPluginScopes(t *testing.T) {
 		current[p.Scope] = p
 	}
 	for _, scope := range []string{
-		"space:document:retrieve", "drive:drive.metadata:readonly", "drive:file:upload", "drive:file:download", "space:folder:create",
+		"space:document:retrieve", "drive:drive.metadata:readonly", "search:docs:read", "drive:file:upload", "drive:file:download", "space:folder:create",
 		"docs:document.media:upload", "docs:document.media:download", "docs:document:import", "docs:document:export", "vc:room:readonly",
 		"im:chat:create", "im:chat:update", "im:chat.members:write_only", "im:chat.announcement:write_only",
 		"docs:document:copy", "space:document:move", "space:document:shortcut", "space:document:delete", "wiki:node:copy",

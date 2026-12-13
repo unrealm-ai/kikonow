@@ -56,7 +56,7 @@ func TestFeishuPermissionSupplementHTTPDoesNotReplaceBindingOrReapplyPending(t *
 		provider.scopes[p.Scope] = "granted"
 	}
 	delete(provider.scopes, service.FeishuContactRangeScope)
-	const absent, awaiting, uncertain = "wiki:wiki:readonly", "drive:file:upload", "docx:document:readonly"
+	const absent, awaiting, uncertain = "search:docs:read", "drive:file:upload", "docx:document:readonly"
 	delete(provider.scopes, absent)
 	provider.scopes[awaiting], provider.scopes[uncertain] = "awaiting", "unknown"
 	auth := &service.AuthService{Store: &AuthStore{DB: db}}

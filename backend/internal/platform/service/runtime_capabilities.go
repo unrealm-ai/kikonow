@@ -70,6 +70,7 @@ func (c *ExecutionCapabilities) PluginForAccount(id string) string {
 }
 
 type RuntimeAccountPin struct {
+	ChannelDefault   bool   `json:"channel_default,omitempty"`
 	ChannelBindingID string `json:"channel_binding_id,omitempty"`
 	Source           string `json:"source,omitempty"`
 	SourceRevision   int64  `json:"source_revision,omitempty"`
@@ -252,12 +253,34 @@ func (r RuntimeResources) hasPackageResource(pack CapabilityPackage) bool {
 	return false
 }
 
+func runtimePluginPins(packs []CapabilityPackage, snapshot *ExecutionCapabilities) map[string]PackagePlugin {
+	plugins := map[string]PackagePlugin{}
+	for _, pack := range packs {
+		for _, pin := range pack.Plugins {
+			if pack.ChannelProvider == "feishu" && IsFeishuBusinessPlugin(pin.PluginID) {
+				continue // Legacy channel tools have been retired; standalone grants are separate.
+			}
+			key := pin.PluginID + ":" + pin.VersionID
+			plugins[key] = pin
+		}
+	}
+	// Channel defaults are admitted as exact bot pins, not as synthetic or
+	// persisted capability packages. A standalone grant stays separate.
+	if snapshot != nil {
+		for _, a := range snapshot.Accounts {
+			if a.ChannelDefault && a.Source == ChannelPluginSource && !IsFeishuBusinessPlugin(a.PluginID) {
+				plugins[a.PluginID+":"+a.PluginVersionID] = PackagePlugin{PluginID: a.PluginID, VersionID: a.PluginVersionID}
+			}
+		}
+	}
+	return plugins
+}
+
 func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, packs []CapabilityPackage, probe, preferSaved bool) (RuntimeResources, error) {
 	out := RuntimeResources{Skills: []RuntimeSkill{}, Plugins: []RuntimePlugin{}, Problems: []string{}}
 	probeCtx, cancel := context.WithTimeout(ctx, 18*time.Second)
 	defer cancel()
 	skills := map[string]PackageSkill{}
-	plugins := map[string]PackagePlugin{}
 	for _, pack := range packs {
 		for _, pin := range pack.Skills {
 			if old, ok := skills[pin.SkillID]; ok && old.VersionID != pin.VersionID {
@@ -265,11 +288,8 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 			}
 			skills[pin.SkillID] = pin
 		}
-		for _, pin := range pack.Plugins {
-			key := pin.PluginID + ":" + pin.VersionID
-			plugins[key] = pin
-		}
 	}
+	plugins := runtimePluginPins(packs, snapshot)
 	ids := []string{}
 	for id := range skills {
 		ids = append(ids, id)
@@ -301,6 +321,9 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 		var account RuntimeAccountPin
 		if snapshot != nil {
 			for _, a := range snapshot.Accounts {
+				if a.Source == ChannelPluginSource && IsFeishuBusinessPlugin(a.PluginID) {
+					continue // This also rejects old, previously admitted Feishu bot MCP pins.
+				}
 				if a.PluginID == pin.PluginID && a.PluginVersionID == pin.VersionID {
 					account = a
 					break

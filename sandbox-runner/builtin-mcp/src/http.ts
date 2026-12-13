@@ -1,3 +1,4 @@
+import { feishuShellEnvironment, relayFeishuCLI } from './feishu-cli.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { chmod } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -22,6 +23,8 @@ interface Window {
   turn_id: string;
   open: boolean;
   access_token: string;
+  feishu_cli_grant?: string;
+  feishu_cli_app_id?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,7 +43,10 @@ function parseWindow(value: unknown): Window {
     throw new Error('invalid_window');
   const input = value as Record<string, unknown>;
   if (
-    Object.keys(input).length !== WINDOW_KEYS.length ||
+    Object.keys(input).some(
+      (key) =>
+        !WINDOW_KEYS.includes(key) && !['feishu_cli_grant', 'feishu_cli_app_id'].includes(key),
+    ) ||
     WINDOW_KEYS.some((key) => !(key in input))
   )
     throw new Error('invalid_window');
@@ -57,6 +63,16 @@ function parseWindow(value: unknown): Window {
     !/^[A-Za-z0-9_-]{32,256}$/.test(input.access_token)
   )
     throw new Error('invalid_window');
+  if (input.feishu_cli_grant !== undefined || input.feishu_cli_app_id !== undefined) {
+    if (
+      !input.open ||
+      typeof input.feishu_cli_grant !== 'string' ||
+      !/^[A-Za-z0-9_-]{32,1900}\.[A-Za-z0-9_-]{43}$/.test(input.feishu_cli_grant) ||
+      typeof input.feishu_cli_app_id !== 'string' ||
+      !/^cli_[A-Za-z0-9_]{1,100}$/.test(input.feishu_cli_app_id)
+    )
+      throw new Error('invalid_window');
+  }
   // All properties have been validated at this boundary.
   return input as unknown as Window;
 }
@@ -109,6 +125,7 @@ export async function startHttp(options: {
   port: number;
   allowedHosts: string[];
   discoveryToken: string;
+  feishuCLIBackend?: string;
 }) {
   const { config, processes, tools, guard, worker, log } = options;
   const source = config.activity_source;
@@ -146,11 +163,27 @@ export async function startHttp(options: {
   }
 
   async function mcp(request: IncomingMessage, response: ServerResponse) {
-    if (request.url !== '/mcp') return json(response, 404, { error: 'not_found' });
     const host = new URL('http://' + (request.headers.host ?? '')).hostname;
-    if (request.headers.origin || !options.allowedHosts.includes(host))
+    const sidecar = request.headers['x-lark-proxy-version'] !== undefined;
+    // Lark rewrites the connection URL to loopback but retains the vendor Host.
+    const vendorHost = sidecar && (host === 'open.feishu.cn' || host === 'mcp.feishu.cn');
+    if (request.headers.origin || (!options.allowedHosts.includes(host) && !vendorHost))
       return json(response, 403, { error: 'origin_or_host_denied' });
     const captured = window;
+    if (sidecar) {
+      if (closing || !options.feishuCLIBackend || !captured?.open || !captured.feishu_cli_grant)
+        return json(response, 403, { error: 'feishu_binding_unavailable' });
+      const payload = await body(request, 12 * 1024 * 1024);
+      if (window !== captured) return json(response, 403, { error: 'execution_window_closed' });
+      return relayFeishuCLI(
+        request,
+        response,
+        options.feishuCLIBackend,
+        captured.feishu_cli_grant,
+        payload,
+      );
+    }
+    if (request.url !== '/mcp') return json(response, 404, { error: 'not_found' });
     const token = captured?.access_token ?? options.discoveryToken;
     if (!authorized(request.headers.authorization, token))
       return json(response, 401, { error: 'unauthorized' });
@@ -353,6 +386,14 @@ export async function startHttp(options: {
     throw error;
   }
   const address = http.address();
+  if (options.feishuCLIBackend && typeof address === 'object' && address) {
+    const port = address.port;
+    processes.setWindowEnvironment((turn) =>
+      window?.open && window.turn_id === turn && window.feishu_cli_app_id && window.feishu_cli_grant
+        ? feishuShellEnvironment(port, window.feishu_cli_app_id, window.feishu_cli_grant)
+        : {},
+    );
+  }
   return {
     port: typeof address === 'object' && address ? address.port : options.port,
     socket,
