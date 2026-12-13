@@ -33,6 +33,14 @@ const shell = {
   'topbar.pendingApprovals': '待我确认',
   'topbar.pendingApprovalsAria': '待我确认 {count} 项',
 
+  // Workbench fullscreen pop-out
+  'workbench.expand': '弹出全屏工作台',
+  'workbench.expandShort': '全屏',
+  'workbench.exit': '退出全屏工作台',
+  'workbench.exitShort': '退出全屏',
+  'workbench.exitHint': '退出全屏工作台 (Esc)',
+  'workbench.fullscreenBarAria': '全屏工作台操作栏',
+
   // Global search
   'search.placeholder': '搜索员工、任务或对话…',
   'search.shortcutTitle': '快捷聚焦搜索 (Cmd/Ctrl + K)',
