@@ -132,6 +132,11 @@ func (s *FeishuSetupService) retry(ctx context.Context, w, a, agent, id string, 
 			}
 			return saveErr
 		}
+		if current.AllEmployees {
+			if _, err := t.QueueFeishuAvailability(finish, b, current.ActorID); err != nil {
+				return err
+			}
+		}
 		current.ConnectionID = b.ID
 		current.ConnectionGeneration = b.Generation
 		current.State = "connected"

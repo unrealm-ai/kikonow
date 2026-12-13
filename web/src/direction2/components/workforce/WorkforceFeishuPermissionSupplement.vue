@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue';
-import { NAlert, NButton, NModal } from 'naive-ui';
+import { NAlert, NButton, NCheckbox, NModal } from 'naive-ui';
 import { feishuPermissionManagementUrl, feishuSetupApi, feishuVerificationURL, type FeishuPermissionSupplement } from '../../api/feishu-setup';
 import { t } from '../../i18n';
 
@@ -11,6 +11,9 @@ const failed = ref(false);
 const result = ref<FeishuPermissionSupplement>();
 const requested = ref<string[]>([]);
 const checked = ref(false);
+const allEmployees = ref(false);
+const preparedAllEmployees = ref(false);
+const availabilityPending = computed(() => ['waiting_permission', 'applying'].includes(result.value?.availability_status || ''));
 const managementLink = computed(() => checked.value && result.value?.missing.length ? feishuPermissionManagementUrl(props.appId) : undefined);
 const now = ref(Date.now());
 let request: AbortController | undefined;
@@ -18,7 +21,7 @@ const tick = setInterval(() => { if (show.value) now.value = Date.now(); }, 1000
 const expired = computed(() => !!result.value?.expires_at && Date.parse(result.value.expires_at) <= now.value);
 const link = computed(() => {
   const url = feishuVerificationURL(result.value?.verification_url);
-  if (!url || expired.value) return '';
+  if (!url || expired.value || allEmployees.value !== preparedAllEmployees.value) return '';
   const parsed = new URL(url);
   return parsed.searchParams.get('clientID') === props.appId && parsed.searchParams.get('createOnly') !== 'true' ? url : '';
 });
@@ -39,6 +42,8 @@ function close(value: boolean) {
   reset();
   result.value = undefined;
   requested.value = [];
+  allEmployees.value = false;
+  preparedAllEmployees.value = false;
   checked.value = false;
   failed.value = false;
 }
@@ -54,12 +59,14 @@ async function load(prepare: boolean) {
   request = current;
   busy.value = true;
   try {
-    const state = await feishuSetupApi.supplement(props.workspaceId, props.employeeId, prepare, current.signal);
+    const selected = allEmployees.value;
+    const state = await feishuSetupApi.supplement(props.workspaceId, props.employeeId, prepare, current.signal, selected);
     if (request !== current || current.signal.aborted) return;
     result.value = state;
     checked.value = !prepare;
     now.value = Date.now();
     if (prepare) {
+      preparedAllEmployees.value = selected;
       requested.value = state.verification_url ? state.missing : [];
       failed.value = state.missing.length > 0 && !link.value;
     }
@@ -77,6 +84,15 @@ async function load(prepare: boolean) {
     style="width:min(600px,94vw)" @update:show="close">
     <div class="supplement">
       <p>{{ t('workforce.channels.permissionSupplementExplain') }}</p>
+      <NCheckbox v-model:checked="allEmployees" :disabled="busy">
+        {{ t('workforce.channels.feishuAllEmployees') }}
+      </NCheckbox>
+      <p v-if="allEmployees">{{ t('workforce.channels.feishuAllEmployeesNote') }}</p>
+      <NAlert v-if="availabilityPending" type="info">{{ t('workforce.channels.feishuAvailabilityPending') }}</NAlert>
+      <NAlert v-if="result?.availability_status === 'applied'" type="success">{{ t('workforce.channels.feishuAvailabilityApplied') }}</NAlert>
+      <NAlert v-if="result?.availability_status === 'failed' || result?.availability_status === 'uncertain'" type="warning">
+        {{ t('workforce.channels.feishuAvailabilityNotConfirmed') }}
+      </NAlert>
       <NAlert v-if="failed" type="error">{{ t('workforce.channels.permissionSupplementError') }}</NAlert>
       <template v-if="result">
         <NAlert v-if="granted" type="success">{{ t('workforce.channels.permissionSupplementGranted') }}</NAlert>
@@ -100,8 +116,8 @@ async function load(prepare: boolean) {
         <NButton v-if="link" tag="a" :href="link" target="_blank" rel="noopener noreferrer" type="primary">
           {{ t('workforce.channels.permissionSupplementGo') }}
         </NButton>
-        <NButton v-else-if="failed || result?.missing.length" secondary :loading="busy" @click="load(true)">
-          {{ t('workforce.channels.permissionSupplementRegenerate') }}
+        <NButton v-else-if="failed || result?.missing.length || (allEmployees && !availabilityPending)" secondary :loading="busy" @click="load(true)">
+          {{ t(allEmployees ? 'workforce.channels.feishuAvailabilityRequest' : 'workforce.channels.permissionSupplementRegenerate') }}
         </NButton>
         <NButton v-if="result" secondary :loading="busy" @click="load(false)">{{ t('workforce.channels.permissionSupplementCheck') }}</NButton>
       </div>

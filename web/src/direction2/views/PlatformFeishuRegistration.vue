@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { NAlert, NButton } from 'naive-ui';
+import { NAlert, NButton, NCheckbox } from 'naive-ui';
 import { D2ApiError } from '../api/client';
 import { feishuSetupApi, feishuRegistrationFailure, feishuVerificationURL, type FeishuSetupStatus, type FeishuDiagnostics } from '../api/feishu-setup';
 import FeishuRegistrationQr from '../components/FeishuRegistrationQr.vue';
 import { t } from '../i18n';
 
-const props = defineProps<{ workspace: string; employeeId: string; disabled: boolean; configured: boolean; autoCreate?: boolean; identity: string }>();
+const props = defineProps<{ workspace: string; employeeId: string; disabled: boolean; configured: boolean; identity: string }>();
 const emit = defineEmits<{ revoked: []; changed: [state: string]; busy: [value: boolean] }>();
 const data = ref<FeishuSetupStatus | null>(null), diagnostics = ref<FeishuDiagnostics | null>(null), loading = ref(false), error = ref(''), polling = ref(false), denied = ref(false), now = ref(Date.now());
 let generation = 0, controller = new AbortController(), createKey = '', nextStatusRead = 0;
 let replaceKey: { id: string; key: string } | undefined;
 const registration = computed(() => data.value?.registration);
+const allEmployees = ref(false);
 const terminal = new Set(['connected', 'cancelled', 'expired', 'denied', 'failed']);
 const labels = computed<Record<string, string>>(() => ({
   starting: t('channels.shared.preparingAuth'),
@@ -41,7 +42,7 @@ const checks = computed(() => diagnostics.value || registration.value?.diagnosti
 const permissions = computed(() => checks.value?.permissions || data.value?.permissions || []);
 const active = computed(() => !!registration.value && !terminal.has(registration.value.state));
 const failure = computed(() => feishuRegistrationFailure(registration.value));
-function reset() { ++generation; controller.abort(); controller = new AbortController(); data.value = null; diagnostics.value = null; error.value = ''; loading.value = false; denied.value = false; polling.value = false; createKey = ''; emit('busy', false); }
+function reset() { ++generation; controller.abort(); controller = new AbortController(); data.value = null; diagnostics.value = null; error.value = ''; loading.value = false; denied.value = false; polling.value = false; createKey = ''; allEmployees.value = false; emit('busy', false); }
 watch(() => [props.workspace, props.employeeId, props.identity], reset);
 watch(() => props.disabled, value => { if (value) reset(); });
 function apply(value: FeishuSetupStatus) { const previous = registration.value; data.value = value; if (value.registration?.credential_saved && (!previous?.credential_saved || (value.registration.state === 'connected' && previous.state !== 'connected'))) emit('changed', value.registration.state); }
@@ -59,7 +60,7 @@ async function run(action: 'get' | 'create' | 'replace' | 'retry' | 'diagnose') 
         if (replaceKey?.id !== id) replaceKey = {id, key:crypto.randomUUID()};
         result = await feishuSetupApi.create(props.workspace, props.employeeId, replaceKey.key, controller.signal, id);
       }
-      else if (action === 'create') { createKey ||= crypto.randomUUID(); result = await feishuSetupApi.create(props.workspace, props.employeeId, createKey, controller.signal); }
+      else if (action === 'create') { createKey ||= crypto.randomUUID(); result = await feishuSetupApi.create(props.workspace, props.employeeId, createKey, controller.signal, undefined, allEmployees.value || undefined); }
       else { if (!registration.value) return; result = await feishuSetupApi.action(props.workspace, props.employeeId, registration.value.id, action, controller.signal); }
       if (g !== generation) return;
       diagnostics.value = null;
@@ -76,12 +77,9 @@ async function run(action: 'get' | 'create' | 'replace' | 'retry' | 'diagnose') 
     if (e instanceof D2ApiError && [401, 403].includes(e.status)) { denied.value = true; data.value = null; diagnostics.value = null; emit('revoked'); }
   } finally { if (g === generation) { loading.value = false; emit('busy', false); } }
 }
-// Restore before creating; failed or uncertain attempts require an explicit action.
-onMounted(async () => {
-  if (props.configured || props.disabled) return;
-  const g = generation;
-  await run('get');
-  if (g === generation && !props.configured && !props.disabled && props.autoCreate !== false && data.value?.registration === null && !error.value) await run('create');
+// Restore existing QR sessions first. Show the consent choice before creating any new one.
+onMounted(() => {
+  if (!props.configured && !props.disabled) void run('get');
 });
 const timer = setInterval(() => {
   now.value = Date.now();
@@ -100,6 +98,13 @@ onUnmounted(() => { reset(); clearInterval(timer); });
       </div>
     </div>
 
+    <div v-if="!configured && !active && !denied" class="field-note">
+      <NCheckbox v-model:checked="allEmployees" :disabled="disabled || loading" @update:checked="createKey = ''">
+        {{ t('workforce.channels.feishuAllEmployees') }}
+      </NCheckbox>
+      <p v-if="allEmployees">{{ t('workforce.channels.feishuAllEmployeesNote') }}</p>
+    </div>
+    <p v-if="registration?.all_employees" class="field-note">{{ t('workforce.channels.feishuAllEmployeesNote') }}</p>
     <div class="setup-actions">
       <NButton size="small" secondary :disabled="disabled || loading || denied" @click="run('get')">{{ t('channels.feishuReg.readStatus') }}</NButton>
       <NButton v-if="!configured" size="small" type="primary" :disabled="disabled || loading || denied || active" @click="run('create')">{{ t('channels.feishuReg.createApp') }}</NButton>

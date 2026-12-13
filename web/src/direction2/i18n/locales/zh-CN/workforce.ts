@@ -681,6 +681,12 @@ const workforce = {
   'rules.doneAndClose': '完成并关闭',
 
   // WorkforceChannelsTab.vue
+  'channels.feishuAllEmployees': '设为企业全员可用',
+  'channels.feishuAllEmployeesNote': '飞书批准后，KIKO 会把这个应用设为企业全员可用。飞书禁用名单和 KIKO 员工使用范围保持不变。',
+  'channels.feishuAvailabilityRequest': '申请全员可用',
+  'channels.feishuAvailabilityPending': '全员可用待生效。飞书授权生效后，KIKO 会自动设置。',
+  'channels.feishuAvailabilityApplied': '飞书应用已设为全员可用。',
+  'channels.feishuAvailabilityNotConfirmed': '未能确认全员可用已设置。请到飞书核对应用可用范围。',
   'channels.permissionSupplementAction': '补权限',
   'channels.permissionSupplementTitle': '补充飞书应用权限',
   'channels.permissionSupplementExplain': '只为当前绑定的飞书应用补充权限，不会重绑。请使用有权管理该应用的飞书账号操作，返回这里复查是否生效。',

@@ -12,6 +12,7 @@ import (
 
 func (s *ChannelStore) ClaimFeishuPermissionCheck(ctx context.Context) (*service.FeishuPermissionClaim, error) {
 	token := service.NewID()
+	var status, actor string
 	b, err := scanChannel(s.DB.QueryRowContext(ctx, `WITH candidate AS (
 		SELECT c.binding_id FROM platform_feishu_permission_checks c JOIN platform_channel_bindings b ON b.id=c.binding_id
 		WHERE b.enabled AND c.connection_generation=b.connection_generation AND c.next_check_at<=now()
@@ -19,16 +20,18 @@ func (s *ChannelStore) ClaimFeishuPermissionCheck(ctx context.Context) (*service
 		ORDER BY c.next_check_at,c.binding_id LIMIT 1 FOR UPDATE OF c SKIP LOCKED
 	), claimed AS (
 		UPDATE platform_feishu_permission_checks c SET lease_token=$1,lease_until=now()+interval '90 seconds'
-		FROM candidate WHERE c.binding_id=candidate.binding_id RETURNING c.binding_id,c.connection_generation
+		FROM candidate WHERE c.binding_id=candidate.binding_id
+		RETURNING c.binding_id,c.connection_generation AS claimed_generation,c.availability_status,c.availability_requested_by
 	)
-	SELECT `+channelColumns+` FROM platform_channel_bindings WHERE (id,connection_generation) IN (SELECT binding_id,connection_generation FROM claimed)`, token))
+	SELECT `+channelColumns+`,c.availability_status,COALESCE(c.availability_requested_by::text,'')
+	FROM platform_channel_bindings JOIN claimed c ON id=c.binding_id AND connection_generation=c.claimed_generation`, token), &status, &actor)
 	if service.IsChannelMissing(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &service.FeishuPermissionClaim{Binding: b, Token: token}, nil
+	return &service.FeishuPermissionClaim{Binding: b, Token: token, Availability: status, AvailabilityActor: actor}, nil
 }
 
 func (s *ChannelStore) FinishFeishuPermissionCheck(ctx context.Context, claim service.FeishuPermissionClaim, d service.FeishuDiagnostics, delay time.Duration) error {
@@ -37,7 +40,7 @@ func (s *ChannelStore) FinishFeishuPermissionCheck(ctx context.Context, claim se
 		return err
 	}
 	_, err = s.DB.ExecContext(ctx, `WITH finished AS (
-		UPDATE platform_feishu_permission_checks c SET diagnostics=$4,next_check_at=now()+$5::bigint*interval '1 second',
+		UPDATE platform_feishu_permission_checks c SET diagnostics=$4,next_check_at=now()+(CASE WHEN c.availability_status='waiting_permission' THEN least($5::bigint,30) ELSE $5::bigint END)*interval '1 second',
 		lease_token=NULL,lease_until=NULL FROM platform_channel_bindings b
 		WHERE c.binding_id=$1 AND c.connection_generation=$2 AND c.lease_token=$3 AND c.lease_until>now()
 		AND b.id=c.binding_id AND b.enabled AND b.connection_generation=c.connection_generation

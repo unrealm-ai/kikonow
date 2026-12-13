@@ -141,10 +141,10 @@ func (s *FeishuSetupService) Start(ctx context.Context, w, a, agent, key string)
 }
 
 func (s *FeishuSetupService) StartWithContactRange(ctx context.Context, w, a, agent, key string, allContacts bool) (FeishuSetupStatus, error) {
-	return s.StartRegistration(ctx, w, a, agent, key, &allContacts, "")
+	return s.StartRegistration(ctx, w, a, agent, key, &allContacts, nil, "")
 }
 
-func (s *FeishuSetupService) StartRegistration(ctx context.Context, w, a, agent, key string, allContacts *bool, replaceID string) (FeishuSetupStatus, error) {
+func (s *FeishuSetupService) StartRegistration(ctx context.Context, w, a, agent, key string, allContacts, allEmployees *bool, replaceID string) (FeishuSetupStatus, error) {
 	if !setupKey.MatchString(key) {
 		return FeishuSetupStatus{}, Fail("invalid_idempotency_key", 400, "需要有效的 Idempotency-Key")
 	}
@@ -166,7 +166,7 @@ func (s *FeishuSetupService) StartRegistration(ctx context.Context, w, a, agent,
 			if previous.ActorID != a {
 				return Fail("feishu_registration_not_found", 404, "扫码登记不存在")
 			}
-			if previous.ReplacesRegistrationID != replaceID {
+			if previous.ReplacesRegistrationID != replaceID || (allEmployees != nil && previous.AllEmployees != *allEmployees) {
 				return Fail("feishu_registration_changed", 409, "该请求标识已用于其他扫码登记")
 			}
 			r = *previous
@@ -208,6 +208,7 @@ func (s *FeishuSetupService) StartRegistration(ctx context.Context, w, a, agent,
 				return Fail("feishu_registration_changed", 409, "接入状态已变化，请重新读取后再授权")
 			}
 			includeRange = old.Profile != nil && old.Profile.ContactRange == "all"
+			r.AllEmployees = old.AllEmployees
 			old.State, old.ErrorCode = "cancelled", "feishu_registration_replaced"
 			old.SecretCipher, old.DeviceCipher, old.VerificationURL = nil, nil, ""
 			old.CredentialSaved, old.AutoRetryBlocked = false, true
@@ -226,6 +227,15 @@ func (s *FeishuSetupService) StartRegistration(ctx context.Context, w, a, agent,
 			r.Profile.ContactRange = ""
 			// The range-management group is only requested when selected.
 			r.Profile.Groups = r.Profile.Groups[:len(r.Profile.Groups)-1]
+		}
+		if allEmployees != nil {
+			r.AllEmployees = *allEmployees
+		}
+		if r.AllEmployees {
+			r.Profile.Groups = append(r.Profile.Groups, FeishuPermissionGroup{
+				ID: "app-availability", Label: "应用可用范围（全员）", Identity: "tenant",
+				Scopes: []string{FeishuAppAvailabilityScope},
+			})
 		}
 		if e = t.InsertRegistration(ctx, r); e != nil {
 			return e

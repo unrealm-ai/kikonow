@@ -34,17 +34,18 @@ func (s *Server) feishuSetupHandler(action string) func(http.ResponseWriter, *ht
 		if e != nil {
 			return nil, 0, e
 		}
-		var allContacts *bool
+		var allContacts, allEmployees *bool
 		var replaceID string
 		if action == "start" {
 			var body struct {
 				AllContacts           *bool  `json:"all_contacts,omitempty"`
+				AllEmployees          *bool  `json:"all_employees,omitempty"`
 				ReplaceRegistrationID string `json:"replace_registration_id,omitempty"`
 			}
 			if e = decode(r, &body); e != nil {
 				return nil, 0, e
 			}
-			allContacts = body.AllContacts
+			allContacts, allEmployees = body.AllContacts, body.AllEmployees
 			replaceID = body.ReplaceRegistrationID
 		} else if action != "status" {
 			var body struct{}
@@ -63,7 +64,7 @@ func (s *Server) feishuSetupHandler(action string) func(http.ResponseWriter, *ht
 			if len(keys) != 1 {
 				return nil, 0, service.Fail("invalid_idempotency_key", 400, "需要唯一 Idempotency-Key")
 			}
-			out, e = s.FeishuSetup.StartRegistration(r.Context(), workspace, actor.ID, agent, keys[0], allContacts, replaceID)
+			out, e = s.FeishuSetup.StartRegistration(r.Context(), workspace, actor.ID, agent, keys[0], allContacts, allEmployees, replaceID)
 			status = 202
 		case "poll":
 			out, e = s.FeishuSetup.Poll(r.Context(), workspace, actor.ID, agent, id)
@@ -85,12 +86,14 @@ func (s *Server) feishuSupplementHandler(w http.ResponseWriter, r *http.Request)
 		return nil, 0, err
 	}
 	prepare := r.Method == http.MethodPost
+	var body struct {
+		AllEmployees bool `json:"all_employees,omitempty"`
+	}
 	if prepare {
-		var empty struct{}
-		if err = decode(r, &empty); err != nil {
+		if err = decode(r, &body); err != nil {
 			return nil, 0, err
 		}
 	}
-	out, err := s.FeishuSetup.PermissionSupplement(r.Context(), r.PathValue("workspace_id"), actor.ID, r.PathValue("agent_id"), prepare)
+	out, err := s.FeishuSetup.PermissionSupplement(r.Context(), r.PathValue("workspace_id"), actor.ID, r.PathValue("agent_id"), prepare, body.AllEmployees)
 	return out, http.StatusOK, err
 }

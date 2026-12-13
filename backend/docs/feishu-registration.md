@@ -10,7 +10,7 @@
 
 - `awaiting_confirmation` 按提供方间隔兑换；pending/slow_down 仍是同一次授权。
 - `credentials_saved` 密钥加密保存在登记中；基础检查成功才原子创建渠道绑定并清除登记密钥。
-- 基础接入仍待完成或全员通讯录设置仍待处理时，后台按持久化的 5、10、20、30、60 秒退避时间推进，浏览器只读进度。持久租约与登记版本防止多副本重复检查，进程退出后可接续。认证失败、绑定变化、应用已占用或发起管理员撤权会阻断登记复查。已绑定应用的只读权限更新由独立观测任务负责。
+- 基础接入仍待完成或全员通讯录设置仍待处理时，后台按持久化的 5、10、20、30、60 秒退避时间推进，浏览器只读进度。持久租约与登记版本防止多副本重复检查，进程退出后可接续。认证失败、绑定变化、应用已占用或发起管理员撤权会阻断登记复查。已绑定应用的常规权限状态由独立任务只读观测；只有明确申请全员可用时，获批后才执行可用范围写入。
 - `auto_check`、`next_check_at`、`check_attempts`、`auto_retry_blocked` 为可选字段。GET 不调用外部接口。
 - 关闭页面只退出查看，不取消后台等待。有效期内取消请求会被拒绝；到期仍保留历史登记，仅清理无用的临时授权。绑定及已保存的凭据不受扫码授权过期影响。
 - 诊断失败时，页面展示失败步骤和飞书返回的错误码、消息。旧登记只有本地错误码时，点击“重新检查”可更新诊断。自动检查已停止时页面停止轮询。
@@ -51,3 +51,18 @@ For existing bindings, request only scopes absent from the verified application 
 ## 验证边界
 
 合成 provider、隔离 PostgreSQL 状态机和 HTTP transport 测试覆盖并发、权限撤销、换绑、重启、范围未知不重放等；它们不替代真实租户扫码授权、权限审批和消息收发验收。
+
+
+## 飞书应用全员可用 / Organization-wide Feishu availability
+
+「全员通讯录」和「应用全员可用」是两项独立设置。首次扫码或已有绑定的「补权限」只有在明确选择「设为企业全员可用」时才申请 `admin:app.visibility`。其他补权限选项和已保存的旧绑定不会自动改变可用范围。
+
+飞书授权生效后，Backend 使用绑定的应用凭证调用飞书 `PATCH /open-apis/application/v6/applications/{app_id}/visibility`，只设置 `is_visible_to_all=true`，不重绑、不更改禁用名单，也不更改 KIKO 的员工使用范围。申请、应用中、已设置和未能确认结果通过「补权限」展示。待授权请求绑定到当时的应用和凭据代次；停用、换绑或更新凭证不继承旧请求。若外部写入结果无法确认，不自动重复写入。
+
+The app's availability and its directory scope are independent. Initial QR registration and permission supplements request `admin:app.visibility` only after the operator explicitly opts in to organization-wide availability. Ordinary supplements and existing bindings do not widen access automatically.
+
+Backend waits for Feishu to grant the permission and then sets only `is_visible_to_all=true` on the linked app. Existing Feishu exclusions and KIKO employee access rules are preserved. The permissions dialog distinguishes waiting, applying, applied, and unconfirmed outcomes. Changing credentials, disabling, or replacing a binding invalidates any old request. KIKO does not automatically replay an update when its outcome is unknown.
+
+部署时由 Event Hub 先应用迁移 162，再启动新版 Backend；不回填已有绑定的扩大范围请求。
+
+On deployment, Event Hub must apply migration 162 before starting the new Backend. Existing bindings are not backfilled with availability requests.

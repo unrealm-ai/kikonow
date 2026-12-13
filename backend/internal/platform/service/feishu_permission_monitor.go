@@ -6,17 +6,20 @@ import (
 )
 
 type FeishuPermissionClaim struct {
-	Binding ChannelBinding
-	Token   string
+	Binding           ChannelBinding
+	Token             string
+	Availability      string
+	AvailabilityActor string
 }
 
 type feishuPermissionStore interface {
 	ClaimFeishuPermissionCheck(context.Context) (*FeishuPermissionClaim, error)
 	FinishFeishuPermissionCheck(context.Context, FeishuPermissionClaim, FeishuDiagnostics, time.Duration) error
+	SetFeishuAvailability(context.Context, FeishuPermissionClaim, string, string) error
 }
 
 // CheckNextBinding records current permissions independently of how the
-// credentials were saved. It only reads the provider and never expands scope.
+// credentials were saved. Only an explicit request enables an availability write.
 func (s *FeishuSetupService) CheckNextBinding(ctx context.Context) (bool, error) {
 	store, ok := s.Channels.Store.(feishuPermissionStore)
 	if !ok {
@@ -37,9 +40,13 @@ func (s *FeishuSetupService) CheckNextBinding(ctx context.Context) (bool, error)
 	if !d.Ready {
 		delay = 30 * time.Second
 	}
+	availabilityErr := s.advanceFeishuAvailability(call, store, *claim, d.ErrorCode == "feishu_identity_mismatch")
 	finish, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer stop()
-	return true, store.FinishFeishuPermissionCheck(finish, *claim, d, delay)
+	if err := store.FinishFeishuPermissionCheck(finish, *claim, d, delay); err != nil {
+		return true, err
+	}
+	return true, availabilityErr
 }
 
 func (s *FeishuSetupService) diagnoseBinding(ctx context.Context, b ChannelBinding) (FeishuDiagnostics, error) {

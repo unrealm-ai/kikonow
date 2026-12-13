@@ -16,6 +16,7 @@ type FeishuPermissionSupplement struct {
 	Unconfirmed     []string   `json:"unconfirmed"`
 	VerificationURL string     `json:"verification_url,omitempty"`
 	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
+	Availability    string     `json:"availability_status,omitempty"`
 }
 
 type feishuSupplementProvider interface {
@@ -34,20 +35,24 @@ func feishuPermissionDelta(inventory FeishuScopeInventory) FeishuPermissionSuppl
 		if p.Scope == FeishuReceiptReactionScope && inventory["im:message"] == "granted" {
 			continue
 		}
-		state, exists := inventory[p.Scope]
-		switch {
-		case !exists:
-			out.Missing = append(out.Missing, p.Scope)
-		case state == "awaiting":
-			out.Awaiting = append(out.Awaiting, p.Scope)
-		case state != "granted":
-			out.Unconfirmed = append(out.Unconfirmed, p.Scope)
-		}
+		out.addScope(inventory, p.Scope)
 	}
 	return out
 }
 
-func (s *FeishuSetupService) PermissionSupplement(ctx context.Context, workspace, actor, agent string, prepare bool) (FeishuPermissionSupplement, error) {
+func (out *FeishuPermissionSupplement) addScope(inventory FeishuScopeInventory, scope string) {
+	state, exists := inventory[scope]
+	switch {
+	case !exists:
+		out.Missing = append(out.Missing, scope)
+	case state == "awaiting":
+		out.Awaiting = append(out.Awaiting, scope)
+	case state != "granted":
+		out.Unconfirmed = append(out.Unconfirmed, scope)
+	}
+}
+
+func (s *FeishuSetupService) PermissionSupplement(ctx context.Context, workspace, actor, agent string, prepare, allEmployees bool) (FeishuPermissionSupplement, error) {
 	var empty FeishuPermissionSupplement
 	p, ok := s.Provider.(feishuSupplementProvider)
 	if !ok {
@@ -72,6 +77,9 @@ func (s *FeishuSetupService) PermissionSupplement(ctx context.Context, workspace
 		return empty, Fail("feishu_supplement_inventory_unavailable", 502, "飞书未返回完整权限清单")
 	}
 	out := feishuPermissionDelta(inventory)
+	if prepare && allEmployees {
+		out.addScope(inventory, FeishuAppAvailabilityScope)
+	}
 	if prepare && len(out.Missing) > 0 {
 		if err = s.verifySupplementBinding(ctx, workspace, actor, agent, binding); err != nil {
 			return empty, err
@@ -90,8 +98,37 @@ func (s *FeishuSetupService) PermissionSupplement(ctx context.Context, workspace
 		expires := s.now().Add(time.Duration(link.ExpiresIn) * time.Second)
 		out.VerificationURL, out.ExpiresAt = uri.String(), &expires
 	}
-	if err = s.verifySupplementBinding(ctx, workspace, actor, agent, binding); err != nil {
-		return empty, err
+
+	if prepare && allEmployees {
+		err = s.with(ctx, workspace, actor, agent, func(t FeishuSetupTx) error {
+			live, err := t.Get(ctx, agent)
+			if err != nil {
+				return err
+			}
+			if !sameFeishuBinding(live, binding) {
+				return Fail("feishu_supplement_binding_changed", 409, "飞书绑定已变化，请刷新后再申请权限")
+			}
+			out.Availability, err = t.QueueFeishuAvailability(ctx, binding, actor)
+			return err
+		})
+		if err != nil {
+			return empty, err
+		}
+	} else {
+		if err = s.verifySupplementBinding(ctx, workspace, actor, agent, binding); err != nil {
+			return empty, err
+		}
+		if store, ok := s.Channels.Store.(interface {
+			FeishuAvailabilityStatus(context.Context, ChannelBinding) (string, error)
+		}); ok {
+			out.Availability, err = store.FeishuAvailabilityStatus(ctx, binding)
+			if err != nil {
+				return empty, err
+			}
+			if !prepare && out.Availability == "waiting_permission" {
+				out.addScope(inventory, FeishuAppAvailabilityScope)
+			}
+		}
 	}
 	return out, nil
 }
@@ -101,8 +138,7 @@ func (s *FeishuSetupService) verifySupplementBinding(ctx context.Context, worksp
 	if err != nil {
 		return err
 	}
-	if !live.Enabled || live.ID != prior.ID || live.AppID != prior.AppID ||
-		live.Generation != prior.Generation || live.IdentityEpoch != prior.IdentityEpoch {
+	if !sameFeishuBinding(live, prior) {
 		return Fail("feishu_supplement_binding_changed", 409, "飞书绑定已变化，请刷新后再申请权限")
 	}
 	return nil
