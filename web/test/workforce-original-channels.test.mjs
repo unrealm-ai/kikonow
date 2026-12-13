@@ -613,26 +613,14 @@ test('DingTalk shows only definite proactive-send permission evidence and leaves
 });
 
 for (const [platform, label] of [['feishu','飞书'], ['dingtalk','钉钉'], ['wecom','企业微信']]) {
-  test(`saved ${platform} binding can reopen its managed package`, async () => {
+  test(`saved ${platform} binding no longer offers channel package creation`, async () => {
     const m = await mount({platform, channels:[binding(platform)]});
-    const currentFetch = globalThis.fetch;
-    const requests = [];
-    globalThis.fetch = async (input, options) => {
-      const url = String(input);
-      if (!url.endsWith(`/channels/${platform}/capability-package`)) return currentFetch(input, options);
-      requests.push({method: options.method, body: options.body});
-      return new Response(JSON.stringify({id:'package',name:label,created:requests.length===1,empty:platform!=='feishu'}), {headers:{'Content-Type':'application/json'}});
-    };
     try {
-      for (let n=0;n<2;n++) {
-        const open = button(`创建${label}能力包`);
-        assert.ok(open);
-        open.click();
-        await pause();
-      }
-      assert.deepEqual(requests,[{method:'POST',body:undefined},{method:'POST',body:undefined}]);
+      assert.ok(document.querySelector('.channel-config-box'));
+      assert.equal(button(`创建${label}能力包`), undefined);
+      assert.doesNotMatch(document.body.textContent, /创建.*能力包/);
+      assert.equal(m.calls.length, 0);
     } finally {
-      globalThis.fetch = currentFetch;
       await m.cleanup();
     }
   });
