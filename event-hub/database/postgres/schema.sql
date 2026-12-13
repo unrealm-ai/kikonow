@@ -4642,7 +4642,10 @@ CREATE TABLE public.platform_feishu_permission_checks (
     diagnostics jsonb,
     next_check_at timestamp with time zone DEFAULT now() NOT NULL,
     lease_token uuid,
-    lease_until timestamp with time zone
+    lease_until timestamp with time zone,
+    availability_status text DEFAULT ''::text NOT NULL,
+    availability_requested_by uuid,
+    CONSTRAINT platform_feishu_permission_checks_availability_status_check CHECK ((availability_status = ANY (ARRAY[''::text, 'waiting_permission'::text, 'applying'::text, 'applied'::text, 'failed'::text, 'uncertain'::text])))
 );
 
 

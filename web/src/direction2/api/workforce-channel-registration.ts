@@ -33,6 +33,7 @@ export function registrationForWorkforce(workspaceId: string, employeeId: string
     qrPayload: verificationUrl, qrSvgDataUrl: '',
     verificationUrl, registrationState: state, registrationError: value.error_code,
     ...(failure ? {feishuFailure: failure} : {}),
+    ...(feishu?.all_employees ? {feishuAllEmployees: true} : {}),
     restartNeedsReview: state === 'interrupted' || (ended && state !== 'expired' && !!value.app_id && !value.credential_saved),
     ...(authorizationUrl ? {authorizationUrl} : {}),
     expiresInSeconds: Math.max(0, Math.ceil((expiresAt - now) / 1000)) || 0,
@@ -76,18 +77,18 @@ export function createWorkforceRegistrationTransport(options: {
       const value = await (provider === 'feishu' ? feishuSetupApi : dingTalkSetupApi).get(context.workspace, employee, signal());
       return {session: await project(context, value.registration)};
     },
-    async startChannelQrRegistration(employee: string, provider: PlatformType, workspace = options.workspace(), replaceId?: string) {
+    async startChannelQrRegistration(employee: string, provider: PlatformType, workspace = options.workspace(), replaceId?: string, allEmployees?: boolean) {
       providerOnly(provider); const context = { workspace: options.workspace(), employee, provider };
       if (workspace !== context.workspace) throw new Error(t('api.workforce.channel.workspaceChanged'));
       if (replaceId) {
         const old = contextFor(replaceId);
         if (provider !== 'feishu' || old.provider !== provider || old.employee !== employee) throw new Error(t('api.workforce.channel.qrRegistrationReplaced'));
       }
-      const scope = JSON.stringify([context.workspace,employee,provider,replaceId]);
+      const scope = JSON.stringify([context.workspace,employee,provider,replaceId,allEmployees]);
       let key = creationKeys.get(scope);
       if (!key) { key = crypto.randomUUID(); creationKeys.set(scope,key); }
       const value = provider === 'feishu'
-        ? await feishuSetupApi.create(context.workspace,employee,key,signal(),replaceId)
+        ? await feishuSetupApi.create(context.workspace,employee,key,signal(),replaceId,allEmployees)
         : await dingTalkSetupApi.create(context.workspace,employee,key,signal());
       const session = await project(context,value.registration);
       if (!session) throw new Error(t('api.workforce.channel.qrRegistrationMissingFromServer'));

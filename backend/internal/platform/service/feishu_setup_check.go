@@ -73,15 +73,7 @@ func (s *FeishuSetupService) retry(ctx context.Context, w, a, agent, id string, 
 		return s.registrationResult(r), nil
 	}
 	defer s.activeChecks.Delete(r.ID)
-	secret, e := s.openRegistration(r, "secret", r.SecretCipher)
-	var d FeishuDiagnostics
-	if e == nil {
-		d, e = s.Provider.Diagnose(ctx, r.AppID, secret)
-		if e == nil {
-			d = registrationDiagnostics(r.Profile, d)
-			e = s.ensureContactRange(ctx, &r, nil, secret, d)
-		}
-	}
+	secret, d, e := s.checkUnboundFeishuRegistration(ctx, &r)
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	return s.finish(finish, r, func(t FeishuSetupTx, current *FeishuRegistration) error {
@@ -132,6 +124,11 @@ func (s *FeishuSetupService) retry(ctx context.Context, w, a, agent, id string, 
 			}
 			return saveErr
 		}
+		if current.AllEmployees {
+			if _, err := t.QueueFeishuAvailability(finish, b, current.ActorID); err != nil {
+				return err
+			}
+		}
 		current.ConnectionID = b.ID
 		current.ConnectionGeneration = b.Generation
 		current.State = "connected"
@@ -145,6 +142,20 @@ func (s *FeishuSetupService) retry(ctx context.Context, w, a, agent, id string, 
 		return nil
 	})
 }
+func (s *FeishuSetupService) checkUnboundFeishuRegistration(ctx context.Context, r *FeishuRegistration) (string, FeishuDiagnostics, error) {
+	secret, err := s.openRegistration(*r, "secret", r.SecretCipher)
+	if err != nil {
+		return "", FeishuDiagnostics{}, err
+	}
+	d, err := s.Provider.Diagnose(ctx, r.AppID, secret)
+	if err != nil {
+		return secret, d, err
+	}
+	d = registrationDiagnostics(r.Profile, d)
+	err = s.ensureContactRange(ctx, r, nil, secret, d)
+	return secret, d, err
+}
+
 func (s *FeishuSetupService) Diagnose(ctx context.Context, w, a, agent string) (FeishuDiagnostics, error) {
 	var b ChannelBinding
 	e := s.with(ctx, w, a, agent, func(t FeishuSetupTx) error { var e error; b, e = t.Get(ctx, agent); return e })

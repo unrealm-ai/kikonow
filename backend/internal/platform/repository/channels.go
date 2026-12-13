@@ -51,10 +51,11 @@ func (t *channelTx) AgentExists(ctx context.Context, a string) error {
 
 const channelColumns = `id,workspace_id,agent_id,provider,connection_generation,rules_version,config_revision,enabled,app_id,external_tenant_id,bot_open_id,credential_ciphertext,trigger,history,access,applied_generation,applied_rules_version,applied_revision,applied_status,applied_error,identity_epoch,identity_verified_generation`
 
-func scanChannel(row scanner) (service.ChannelBinding, error) {
+func scanChannel(row scanner, extra ...any) (service.ChannelBinding, error) {
 	var b service.ChannelBinding
 	var tr, hi, ac []byte
-	e := row.Scan(&b.ID, &b.WorkspaceID, &b.AgentID, &b.Provider, &b.Generation, &b.RulesVersion, &b.Revision, &b.Enabled, &b.AppID, &b.TenantID, &b.BotID, &b.Ciphertext, &tr, &hi, &ac, &b.Applied.Generation, &b.Applied.RulesVersion, &b.Applied.Revision, &b.Applied.Status, &b.Applied.ErrorCode, &b.IdentityEpoch, &b.IdentityVerifiedGeneration)
+	fields := []any{&b.ID, &b.WorkspaceID, &b.AgentID, &b.Provider, &b.Generation, &b.RulesVersion, &b.Revision, &b.Enabled, &b.AppID, &b.TenantID, &b.BotID, &b.Ciphertext, &tr, &hi, &ac, &b.Applied.Generation, &b.Applied.RulesVersion, &b.Applied.Revision, &b.Applied.Status, &b.Applied.ErrorCode, &b.IdentityEpoch, &b.IdentityVerifiedGeneration}
+	e := row.Scan(append(fields, extra...)...)
 	if errors.Is(e, sql.ErrNoRows) {
 		return b, service.Fail("channel_not_configured", 404, "尚未配置飞书渠道")
 	}
@@ -142,7 +143,8 @@ func (t *channelTx) Save(ctx context.Context, b service.ChannelBinding, create b
 	if b.Provider == "feishu" {
 		if _, e = t.tx.ExecContext(ctx, `INSERT INTO platform_feishu_permission_checks(binding_id,connection_generation) VALUES($1,$2)
 			ON CONFLICT (binding_id) DO UPDATE SET connection_generation=EXCLUDED.connection_generation,
-			diagnostics=NULL,next_check_at=now(),lease_token=NULL,lease_until=NULL
+			diagnostics=NULL,next_check_at=now(),lease_token=NULL,lease_until=NULL,
+			availability_status='',availability_requested_by=NULL
 			WHERE platform_feishu_permission_checks.connection_generation<EXCLUDED.connection_generation`, b.ID, b.Generation); e != nil {
 			return e
 		}

@@ -683,6 +683,12 @@ const workforce: Record<keyof typeof zh, string> = {
   'rules.doneAndClose': 'Done & close',
 
   // WorkforceChannelsTab.vue
+  'channels.feishuAllEmployees': 'Make available to everyone in the organization',
+  'channels.feishuAllEmployeesNote': 'After Feishu grants permission, KIKO makes this app available to the whole organization. Feishu exclusions and KIKO employee access rules stay unchanged.',
+  'channels.feishuAvailabilityRequest': 'Request organization-wide availability',
+  'channels.feishuAvailabilityPending': 'Waiting to set organization-wide availability. KIKO will apply it after Feishu grants permission.',
+  'channels.feishuAvailabilityApplied': 'The Feishu app has been made available to the whole organization.',
+  'channels.feishuAvailabilityNotConfirmed': 'Could not confirm the change. Check the app\'s availability in Feishu.',
   'channels.permissionSupplementAction': 'Add missing permissions',
   'channels.permissionSupplementTitle': 'Add Feishu app permissions',
   'channels.permissionSupplementExplain': 'Only the currently linked Feishu app is updated. Use an account that can manage the app, then come back to check whether the permissions took effect.',

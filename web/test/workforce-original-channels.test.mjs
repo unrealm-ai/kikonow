@@ -50,6 +50,18 @@ test('A blocked Feishu registration shows the error and can be replaced with a f
   } finally { await m.cleanup(); }
 });
 
+test('Worker Feishu scanner carries an explicit availability selection', async () => {
+  const m = await mount({latest: null});
+  try {
+    document.querySelector('.unconnected-channel-card [role="checkbox"]').click();
+    await pause();
+    assert.equal(m.calls.length, 0);
+    button('创建智能机器人').click();
+    await pause();
+    assert.deepEqual(m.calls.find(call => call.name === 'startChannelQrRegistration')?.args, ['e', 'feishu', 'w', null, true]);
+  } finally { await m.cleanup(); }
+});
+
 test('Unbound UI has only two choices and creates an official QR only after explicit click', async () => {
   const m = await mount({latest: null});
   try {
@@ -61,7 +73,9 @@ test('Unbound UI has only two choices and creates an official QR only after expl
     assert.equal(m.calls.length, 0);
     const card = document.querySelector('.unconnected-channel-card');
     assert.equal(card.querySelectorAll('button').length, 2);
-    assert.equal(card.querySelector('[role="checkbox"], input[type="checkbox"]'), null);
+    const option = card.querySelector('[role="checkbox"]');
+    assert.ok(option?.textContent.includes('设为企业全员可用'));
+    assert.equal(option.getAttribute('aria-checked'), 'false');
 
     create.click();
     create.click();

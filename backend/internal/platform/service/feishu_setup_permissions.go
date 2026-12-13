@@ -20,6 +20,7 @@ type FeishuPermissionProfile struct {
 }
 
 const (
+	FeishuAppAvailabilityScope = "admin:app.visibility"
 	FeishuContactRangeScope    = "application:application.contacts_range:write"
 	FeishuReceiptReactionScope = "im:message.reactions:write_only"
 	feishuBusinessScopeNote    = "扫码时申请；最终是否获批及能否访问目标资源，由飞书的应用及资源权限决定。"
