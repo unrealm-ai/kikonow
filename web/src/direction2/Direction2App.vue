@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, watch, provide } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch, provide, nextTick } from 'vue';
 import {
   NConfigProvider, NMessageProvider, NDialogProvider, NButton,
   NInput, NPopover, NAlert, NModal, NSelect, NSkeleton, NTooltip,
@@ -30,6 +30,7 @@ import { activeWorkspaceId, pendingApprovalsCount, clearAuthToken, D2ApiError } 
 import { authApi, dashboardApi } from './api';
 import type { UserProfile, WorkspaceInfo, GlobalSearchResultItem, AuthSessionResponse } from './types';
 import LanguageSwitcher from './components/LanguageSwitcher.vue';
+import { provideWorkbenchFullscreen } from './composables/useWorkbenchFullscreen';
 import { useI18n } from './i18n';
 import { naiveLocale, naiveDateLocale } from './i18n/naive';
 import { d2ThemeOverrides } from './styles/theme-overrides';
@@ -261,6 +262,25 @@ function handleOnboardingCollapsed(result: MarketOnboardingCollapseResult) {
 const workspaces = ref<WorkspaceInfo[]>([]);
 const currentWorkspace = computed(() => workspaces.value.find(w => w.id === activeWorkspaceId.value) ?? workspaces.value[0] ?? null);
 const isLoggingOut = ref(false);
+const workbenchFullscreen = provideWorkbenchFullscreen(() => {
+  closeSearchPopover(false);
+  isMobileSidebarOpen.value = false;
+  showAccountPopover.value = false;
+});
+const isWorkbenchFullscreen = workbenchFullscreen.isFullscreen;
+const isWorkbenchPopoutPreview = workbenchFullscreen.isPreviewingPopout;
+const canPopoutWorkbench = computed(() => shellStatus.value === 'ready' && !!currentWorkspace.value);
+watch(canPopoutWorkbench, ready => {
+  if (!ready) {
+    workbenchFullscreen.setPreviewPopout(false);
+    if (isWorkbenchFullscreen.value) {
+      workbenchFullscreen.setFullscreen(false);
+    }
+  }
+});
+watch([currentView, activeWorkspaceId], () => {
+  workbenchFullscreen.setPreviewPopout(false);
+});
 
 function workspaceRoleLabel(role?: string) {
   if (!role) return t('common.role.member');
@@ -322,6 +342,14 @@ function closeSearchPopover(clearQuery = false) {
 function handleGlobalKeydown(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
+    if (isWorkbenchFullscreen.value) {
+      workbenchFullscreen.setFullscreen(false);
+      void nextTick(() => {
+        globalSearchInputRef.value?.focus();
+        if (!showSearchPopover.value && globalSearchInputRef.value) onSearchInput(globalSearchQuery.value);
+      });
+      return;
+    }
     globalSearchInputRef.value?.focus();
     if (!showSearchPopover.value && globalSearchInputRef.value) onSearchInput(globalSearchQuery.value);
   } else if (e.key === 'Escape') {
@@ -330,6 +358,17 @@ function handleGlobalKeydown(e: KeyboardEvent) {
       globalSearchInputRef.value?.blur();
     } else if (isMobileSidebarOpen.value) {
       isMobileSidebarOpen.value = false;
+    } else if (
+      isWorkbenchFullscreen.value &&
+      !e.defaultPrevented &&
+      !e.isComposing &&
+      !showWorkspaceMcp.value &&
+      !showCreateWorkspace.value &&
+      !showShellUnsavedModal.value &&
+      !localCodexOffer.value &&
+      !document.querySelector('.n-modal-mask, .n-drawer-mask, .task-detail-panel.is-fullscreen, .tasks.is-fullscreen')
+    ) {
+      workbenchFullscreen.setFullscreen(false);
     }
   }
 }
@@ -897,7 +936,7 @@ function openApproval(id: string) {
 <template>
   <NConfigProvider :locale="naiveLocale" :date-locale="naiveDateLocale" :theme-overrides="d2ThemeOverrides">
     <NDialogProvider>
-    <NMessageProvider placement="top-right" :container-style="{ top: '56px' }">
+    <NMessageProvider placement="top-right" :container-style="{ top: isWorkbenchFullscreen ? '14px' : '56px' }">
       <InvitationView v-if="realPlatform && invitationToken" :token="invitationToken" :user="currentUser" @authenticated="handleAuthenticated" @session-invalidated="invalidateLocalSession" @completed="invitationCompleted" @signout="performLogout" />
       <AuthView
         v-else-if="shellStatus === 'unauthenticated'"
@@ -905,7 +944,7 @@ function openApproval(id: string) {
         :referral-code="referralCode"
         @authenticated="handleAuthenticated"
       />
-      <div v-else class="d2-shell">
+      <div v-else class="d2-shell" :class="{ 'is-workbench-fullscreen': isWorkbenchFullscreen }">
         <!-- 1. 顶部栏 (Top Bar - 轻量全局导航：Logo、全域搜索、待人工确认) -->
         <header class="d2-topbar">
           <div class="topbar-left">
@@ -1027,6 +1066,30 @@ function openApproval(id: string) {
               <span v-if="pendingApprovalsCount > 0" class="badge-count tabular-num">{{ pendingApprovalsCount }}</span>
             </button>
             <LanguageSwitcher variant="pill" compact />
+            <NTooltip v-if="canPopoutWorkbench" placement="bottom-end" :delay="120" :duration="80">
+              <template #trigger>
+                <button
+                  type="button"
+                  class="workbench-popout-btn"
+                  :aria-label="t('shell.workbench.expand')"
+                  :aria-pressed="isWorkbenchFullscreen"
+                  data-testid="workbench-fullscreen-toggle"
+                  @mouseenter="workbenchFullscreen.setPreviewPopout(true)"
+                  @mouseleave="workbenchFullscreen.setPreviewPopout(false)"
+                  @focus="workbenchFullscreen.setPreviewPopout(true)"
+                  @blur="workbenchFullscreen.setPreviewPopout(false)"
+                  @click="workbenchFullscreen.toggle()"
+                >
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="15 3 21 3 21 9" />
+                    <polyline points="9 21 3 21 3 15" />
+                    <line x1="21" y1="3" x2="14" y2="10" />
+                    <line x1="3" y1="21" x2="10" y2="14" />
+                  </svg>
+                </button>
+              </template>
+              {{ t('shell.workbench.expand') }}
+            </NTooltip>
           </div>
         </header>
 
@@ -1224,8 +1287,44 @@ function openApproval(id: string) {
             </div>
           </aside>
 
-          <!-- 3. 内容区容器（中间立体突出白色画布） -->
-          <main class="d2-main-content" :class="{ 'is-chat-sheet': currentView === 'chat' && shellStatus === 'ready' && !!currentWorkspace }">
+          <!-- 3. 内容区容器（浅瓷白底壳上的极细描边悬浮工作台） -->
+          <main
+            class="d2-main-content"
+            :class="{
+              'is-chat-sheet': currentView === 'chat' && shellStatus === 'ready' && !!currentWorkspace,
+              'is-workbench-fullscreen': isWorkbenchFullscreen,
+              'is-popout-preview': isWorkbenchPopoutPreview && !isWorkbenchFullscreen
+            }"
+          >
+            <div
+              v-if="isWorkbenchFullscreen && currentView !== 'chat'"
+              class="workbench-fullscreen-bar"
+              role="region"
+              :aria-label="t('shell.workbench.fullscreenBarAria')"
+            >
+              <div class="workbench-fullscreen-meta">
+                <img src="/brand/mark.svg" class="workbench-fullscreen-mark" alt="" aria-hidden="true" />
+                <strong>{{ d2ViewTitleMap[currentView] || t('shell.title.console') }}</strong>
+                <span v-if="currentWorkspace" class="workbench-fullscreen-ws">{{ currentWorkspace.name }}</span>
+              </div>
+              <button
+                type="button"
+                class="workbench-exit-btn"
+                :aria-label="t('shell.workbench.exit')"
+                :title="t('shell.workbench.exitHint')"
+                data-testid="workbench-fullscreen-exit"
+                @click="workbenchFullscreen.setFullscreen(false)"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="4 14 10 14 10 20" />
+                  <polyline points="20 10 14 10 14 4" />
+                  <line x1="14" y1="10" x2="21" y2="3" />
+                  <line x1="3" y1="21" x2="10" y2="14" />
+                </svg>
+                <span>{{ t('shell.workbench.exitShort') }}</span>
+                <kbd class="workbench-exit-kbd" aria-hidden="true">Esc</kbd>
+              </button>
+            </div>
             <NAlert v-if="shellError && shellStatus === 'ready'" type="error">{{ shellError }}</NAlert>
             <div v-if="shellStatus === 'loading'" class="shell-loading-skeleton">
               <div class="shell-sk-header">
@@ -1612,7 +1711,7 @@ function openApproval(id: string) {
   border-radius: 999px;
   cursor: pointer;
   box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03);
-  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .reminder-pill-btn:hover {
   background: var(--id-bg-subtle);
@@ -1666,13 +1765,38 @@ function openApproval(id: string) {
 .tabular-num {
   font-variant-numeric: tabular-nums;
 }
+.workbench-popout-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid #DFDDD6;
+  background: var(--id-bg-surface);
+  color: var(--id-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03);
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.workbench-popout-btn:hover {
+  background: var(--id-bg-subtle);
+  border-color: var(--id-border-strong);
+  color: var(--id-text-primary);
+}
+.workbench-popout-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--id-focus-ring);
+}
 
 /* 主体与固定折叠左侧主导航 */
 .d2-body {
   display: flex;
   flex: 1;
   min-height: 0;
-  padding: 0 14px 14px 8px;
+  padding: 2px 16px 16px 8px;
   gap: 10px;
 }
 .d2-rail-nav {
@@ -1685,7 +1809,8 @@ function openApproval(id: string) {
   flex-shrink: 0;
   position: sticky;
   top: 58px;
-  height: calc(100vh - 72px);
+  height: calc(100vh - 76px);
+  height: calc(100dvh - 76px);
   align-self: flex-start;
   overflow: visible;
   z-index: 50;
@@ -1718,6 +1843,7 @@ function openApproval(id: string) {
   position: relative;
   cursor: pointer;
   padding: 0;
+  color: #065F46;
   transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 .rail-kiko-anchor:hover {
@@ -2124,27 +2250,43 @@ function openApproval(id: string) {
   color: var(--id-status-danger);
 }
 
-/* 右侧主视窗（中间立体突出白色画布）与骨架屏 */
+/* 右侧主视窗（原暖瓷白底壳上的极细 1px 利落描边 + 立体悬浮投影）与骨架屏 */
 .d2-main-content {
   flex: 1;
   min-width: 0;
   background: var(--id-bg-surface);
-  border: 1px solid #E4E2DC;
+  color: var(--id-text-primary);
+  border: 1px solid rgba(28, 25, 23, 0.13);
   border-radius: 16px;
-  box-shadow: 0 8px 28px rgba(28, 25, 23, 0.05), 0 1px 3px rgba(28, 25, 23, 0.03);
+  box-shadow:
+    0 18px 40px -12px rgba(28, 25, 23, 0.14),
+    0 6px 16px -4px rgba(28, 25, 23, 0.08),
+    0 1px 3px rgba(28, 25, 23, 0.06);
   padding: 22px 28px;
   overflow-x: hidden;
+  transition: box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .d2-main-content.is-chat-sheet {
   padding: 0;
-  height: calc(100vh - 72px);
+  height: calc(100vh - 76px);
+  height: calc(100dvh - 76px);
   min-height: 540px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  border: 1px solid rgba(28, 28, 28, 0.08);
+  border: 1px solid rgba(28, 25, 23, 0.13);
   border-radius: 16px;
-  box-shadow: 0 4px 20px rgba(28, 28, 28, 0.05), 0 1px 3px rgba(28, 28, 28, 0.03);
+  box-shadow:
+    0 18px 40px -12px rgba(28, 25, 23, 0.14),
+    0 6px 16px -4px rgba(28, 25, 23, 0.08),
+    0 1px 3px rgba(28, 25, 23, 0.06);
+}
+.d2-main-content.is-popout-preview:not(.is-workbench-fullscreen) {
+  border-color: rgba(16, 185, 129, 0.55);
+  box-shadow:
+    0 20px 44px -12px rgba(16, 185, 129, 0.18),
+    0 6px 16px -4px rgba(28, 25, 23, 0.08),
+    0 1px 3px rgba(16, 185, 129, 0.12);
 }
 .shell-loading-skeleton {
   display: flex;
@@ -2219,7 +2361,7 @@ function openApproval(id: string) {
     display: none;
   }
   .d2-body {
-    padding: 0 10px 10px;
+    padding: 2px 12px 12px;
     gap: 0;
   }
   .mobile-nav-backdrop {
@@ -2248,12 +2390,15 @@ function openApproval(id: string) {
   .d2-rail-nav.mobile-open {
     transform: translateX(0);
   }
+  .d2-rail-nav .rail-nav-scroll,
   .d2-rail-nav.collapsed .rail-nav-scroll {
     align-items: stretch;
   }
+  .d2-rail-nav .rail-kiko-wrap,
   .d2-rail-nav.collapsed .rail-kiko-wrap {
     justify-content: stretch;
   }
+  .d2-rail-nav .rail-kiko-anchor,
   .d2-rail-nav.collapsed .rail-kiko-anchor {
     width: 100%;
     height: auto;
@@ -2261,6 +2406,7 @@ function openApproval(id: string) {
     gap: 10px;
     justify-content: flex-start;
   }
+  .d2-rail-nav .rail-top-divider,
   .d2-rail-nav.collapsed .rail-top-divider {
     width: 100%;
   }
@@ -2302,11 +2448,12 @@ function openApproval(id: string) {
   }
   .d2-main-content {
     padding: 16px;
-    border-radius: 12px;
+    border-radius: 14px;
   }
   .d2-main-content.is-chat-sheet {
     padding: 0;
-    height: calc(100vh - 68px);
+    height: calc(100vh - 72px);
+    height: calc(100dvh - 72px);
   }
   .shell-sk-grid {
     grid-template-columns: 1fr;
@@ -2362,7 +2509,160 @@ function openApproval(id: string) {
   }
   .d2-main-content.is-chat-sheet {
     padding: 0;
-    height: calc(100vh - 108px);
+    height: calc(100vh - 152px);
+    height: calc(100dvh - 152px);
+    min-height: 440px;
+  }
+  .workbench-popout-btn {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+/* 工作台全屏弹出模式（置于响应式规则之后，确保各断点的圆角与高度均铺满整个视口） */
+.d2-shell.is-workbench-fullscreen {
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+}
+.d2-main-content.is-workbench-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 28px 22px;
+  animation: d2-workbench-popout 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.d2-main-content.is-chat-sheet.is-workbench-fullscreen {
+  padding: 0;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.workbench-fullscreen-bar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 -28px 18px;
+  padding: 10px 28px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--id-border-subtle);
+}
+.workbench-fullscreen-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.workbench-fullscreen-mark {
+  width: 18px;
+  height: 18px;
+  display: block;
+  flex-shrink: 0;
+}
+.workbench-fullscreen-meta strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--id-text-primary);
+  white-space: nowrap;
+}
+.workbench-fullscreen-ws {
+  font-size: 12px;
+  color: var(--id-text-muted);
+  background: var(--id-bg-muted);
+  padding: 2px 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workbench-exit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--id-border-subtle);
+  background: var(--id-bg-surface);
+  color: var(--id-text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.workbench-exit-btn:hover {
+  background: var(--id-bg-muted);
+  border-color: var(--id-border-strong);
+}
+.workbench-exit-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--id-focus-ring);
+}
+.workbench-exit-kbd {
+  font-family: var(--id-font-mono);
+  font-size: 10.5px;
+  line-height: 1;
+  color: var(--id-text-muted);
+  background: var(--id-bg-muted);
+  border: 1px solid var(--id-border-subtle);
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+@keyframes d2-workbench-popout {
+  from {
+    opacity: 0.92;
+    transform: scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (max-width: 960px) {
+  .d2-main-content.is-workbench-fullscreen:not(.is-chat-sheet) {
+    padding: 0 16px 16px;
+  }
+  .workbench-fullscreen-bar {
+    margin: 0 -16px 14px;
+    padding: 8px 16px;
+  }
+}
+@media (max-width: 760px) {
+  .d2-main-content.is-workbench-fullscreen:not(.is-chat-sheet) {
+    padding: 0 12px 14px;
+  }
+  .workbench-fullscreen-bar {
+    margin: 0 -12px 12px;
+    padding: 8px 12px;
+  }
+  .workbench-exit-kbd {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .d2-main-content,
+  .d2-main-content.is-workbench-fullscreen {
+    animation: none;
+    transition: none;
   }
 }
 </style>

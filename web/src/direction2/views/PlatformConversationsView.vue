@@ -12,6 +12,7 @@ import { assistantApi, type AssistantCard, type AssistantEntry } from '../api/as
 import ManagerSessionPanel from '../components/ManagerSessionPanel.vue';
 import SessionTaskInspector from '../components/SessionTaskInspector.vue';
 import { provideSubSessionActivity } from '../composables/useSubSessionActivity';
+import { useWorkbenchFullscreen } from '../composables/useWorkbenchFullscreen';
 import TaskDetailPanel from '../components/TaskDetailPanel.vue';
 import { activeWorkspaceId, D2ApiError } from '../api/client';
 import { agentsApi, type Agent } from '../api/agents';
@@ -20,6 +21,7 @@ import { taskApi, type TaskRecord } from '../api/tasks';
 import { useI18n, type MessageKey } from '../i18n';
 import { taskCardState, sessionStatus, workItemProgress, type TaskNavigationTarget } from '../utils/session-presentation';
 const { t } = useI18n();
+const workbenchFullscreen = useWorkbenchFullscreen();
 type ErrorState = { key: MessageKey } | { raw: string } | null;
 class LocalizedViewError extends Error {
   readonly key: MessageKey;
@@ -408,7 +410,22 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
       <div class="sidebar-top">
         <div class="sidebar-title-row">
           <h2>{{ t('chat.platform.sidebar.title') }} <span class="sidebar-count-pill">{{ sidebarAgents.length }}</span></h2>
-          <NButton v-if="agents.length" size="tiny" round secondary class="gb-new-chat-btn" @click="newChatOpen = true">{{ t('chat.platform.sidebar.newChat') }}</NButton>
+          <div class="sidebar-title-actions">
+            <button
+              v-if="workbenchFullscreen?.isFullscreen.value"
+              type="button"
+              class="drawer-icon-btn sidebar-fullscreen-exit-btn"
+              :aria-label="t('shell.workbench.exit')"
+              :title="t('shell.workbench.exitHint')"
+              @click="workbenchFullscreen.setFullscreen(false)"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
+                <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
+              </svg>
+            </button>
+            <NButton v-if="agents.length" size="tiny" round secondary class="gb-new-chat-btn" @click="newChatOpen = true">{{ t('chat.platform.sidebar.newChat') }}</NButton>
+          </div>
         </div>
         <NInput v-model:value="search" size="small" round clearable class="gb-sidebar-search" :placeholder="t('chat.platform.sidebar.searchPlaceholder')" />
       </div>
@@ -464,6 +481,31 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
                 <span>{{ t('chat.platform.drawer.toggleLabel') }}</span>
                 <span v-if="tasks.length" class="drawer-toggle-count">{{ t('chat.platform.drawer.taskCount', { count: `${tasks.length}${taskCursor ? '+' : ''}` }) }}</span>
+              </button>
+              <button
+                v-if="workbenchFullscreen"
+                type="button"
+                class="drawer-toggle-btn workbench-fullscreen-btn"
+                :class="{ active: workbenchFullscreen.isFullscreen.value, 'compact-with-drawer': rightDrawerOpen }"
+                :aria-label="workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exit') : t('shell.workbench.expand')"
+                :title="workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exitHint') : t('shell.workbench.expand')"
+                :aria-pressed="workbenchFullscreen.isFullscreen.value"
+                data-testid="chat-workbench-fullscreen-toggle"
+                @mouseenter="workbenchFullscreen.setPreviewPopout(true)"
+                @mouseleave="workbenchFullscreen.setPreviewPopout(false)"
+                @focus="workbenchFullscreen.setPreviewPopout(true)"
+                @blur="workbenchFullscreen.setPreviewPopout(false)"
+                @click="workbenchFullscreen.toggle()"
+              >
+                <svg v-if="!workbenchFullscreen.isFullscreen.value" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
+                  <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
+                </svg>
+                <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
+                  <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
+                </svg>
+                <span class="workbench-fullscreen-label">{{ workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exitShort') : t('shell.workbench.expandShort') }}</span>
               </button>
             </div>
           </header>
@@ -521,6 +563,31 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
                   <span>{{ t('chat.platform.drawer.toggleLabel') }}</span>
                   <span v-if="tasks.length" class="drawer-toggle-count">{{ t('chat.platform.drawer.taskCount', { count: `${tasks.length}${taskCursor ? '+' : ''}` }) }}</span>
+                </button>
+                <button
+                  v-if="workbenchFullscreen"
+                  type="button"
+                  class="drawer-toggle-btn workbench-fullscreen-btn"
+                  :class="{ active: workbenchFullscreen.isFullscreen.value, 'compact-with-drawer': rightDrawerOpen }"
+                  :aria-label="workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exit') : t('shell.workbench.expand')"
+                  :title="workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exitHint') : t('shell.workbench.expand')"
+                  :aria-pressed="workbenchFullscreen.isFullscreen.value"
+                  data-testid="chat-workbench-fullscreen-toggle"
+                  @mouseenter="workbenchFullscreen.setPreviewPopout(true)"
+                  @mouseleave="workbenchFullscreen.setPreviewPopout(false)"
+                  @focus="workbenchFullscreen.setPreviewPopout(true)"
+                  @blur="workbenchFullscreen.setPreviewPopout(false)"
+                  @click="workbenchFullscreen.toggle()"
+                >
+                  <svg v-if="!workbenchFullscreen.isFullscreen.value" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
+                    <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
+                  </svg>
+                  <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
+                    <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
+                  </svg>
+                  <span class="workbench-fullscreen-label">{{ workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exitShort') : t('shell.workbench.expandShort') }}</span>
                 </button>
               </template>
               <template #attachments>
@@ -595,6 +662,19 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
                 @click="tree?.refresh()"
               >
                 ↻
+              </button>
+              <button
+                v-if="workbenchFullscreen?.isFullscreen.value"
+                type="button"
+                class="drawer-icon-btn drawer-fullscreen-exit-btn"
+                :aria-label="t('shell.workbench.exit')"
+                :title="t('shell.workbench.exitHint')"
+                @click="workbenchFullscreen.setFullscreen(false)"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
+                  <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
+                </svg>
               </button>
               <button
                 type="button"
@@ -687,6 +767,12 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
   justify-content: space-between;
   gap: 8px;
   padding-inline: 2px;
+}
+.sidebar-title-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
 }
 h2 {
   font-size: 14.5px;
@@ -965,6 +1051,12 @@ h3 { font-size: 14px; margin: 0; }
   background: rgba(255, 255, 255, 0.18);
   color: var(--gb-text-on-primary);
 }
+.workbench-fullscreen-btn {
+  padding: 0 11px;
+}
+.workbench-fullscreen-btn.active:hover {
+  background: var(--gb-bg-primary-hover);
+}
 
 .archived-banner {
   margin: 8px 22px 0;
@@ -1232,6 +1324,10 @@ h3 { font-size: 14px; margin: 0; }
   color: var(--gb-text-primary);
 }
 .drawer-icon-btn:disabled { opacity: 0.4; cursor: default; }
+.drawer-icon-btn.sidebar-fullscreen-exit-btn,
+.drawer-icon-btn.drawer-fullscreen-exit-btn {
+  display: none;
+}
 
 .tasks {
   flex: 1;
@@ -1395,6 +1491,16 @@ h3 { font-size: 14px; margin: 0; }
 .back { display: none; }
 button:focus-visible { outline: 2px solid var(--gb-focus-ring); outline-offset: 2px; }
 
+@media (max-width: 1480px) {
+  .workbench-fullscreen-btn.compact-with-drawer {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  .workbench-fullscreen-btn.compact-with-drawer .workbench-fullscreen-label {
+    display: none;
+  }
+}
 @media (max-width: 1400px) {
   .employee-list { width: 224px; }
 }
@@ -1413,6 +1519,9 @@ button:focus-visible { outline: 2px solid var(--gb-focus-ring); outline-offset: 
   }
 }
 @media (max-width: 1200px) {
+  .drawer-icon-btn.drawer-fullscreen-exit-btn {
+    display: inline-flex;
+  }
   .task-detail :deep(.session-panel) { min-height: 0; }
   .collab-drawer {
     position: absolute;
@@ -1449,7 +1558,20 @@ button:focus-visible { outline: 2px solid var(--gb-focus-ring); outline-offset: 
     background: var(--gb-bg-quaternary);
   }
 }
+@media (max-width: 960px) {
+  .workbench-fullscreen-btn:not(.active) {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+  .workbench-fullscreen-btn:not(.active) .workbench-fullscreen-label {
+    display: none;
+  }
+}
 @media (max-width: 640px) {
+  .drawer-icon-btn.sidebar-fullscreen-exit-btn {
+    display: inline-flex;
+  }
   .conversation-workspace { height: 100%; min-height: 0; }
   .employee-list { width: 100%; border-right: 0; }
   .chat-area { display: none; }

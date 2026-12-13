@@ -35,6 +35,14 @@ const shell: Record<keyof typeof zh, string> = {
   'topbar.pendingApprovals': 'Pending Review',
   'topbar.pendingApprovalsAria': '{count} pending confirmations',
 
+  // Workbench fullscreen pop-out
+  'workbench.expand': 'Expand workbench to full screen',
+  'workbench.expandShort': 'Expand',
+  'workbench.exit': 'Exit full-screen workbench',
+  'workbench.exitShort': 'Exit',
+  'workbench.exitHint': 'Exit full screen (Esc)',
+  'workbench.fullscreenBarAria': 'Full-screen workbench controls',
+
   // Global search
   'search.placeholder': 'Search employees, tasks, or chats…',
   'search.shortcutTitle': 'Focus search (Cmd/Ctrl + K)',

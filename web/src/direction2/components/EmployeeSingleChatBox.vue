@@ -6,10 +6,12 @@ import D2ChannelLogo from './D2ChannelLogo.vue';
 import ConversationControlIcon from './ConversationControlIcon.vue';
 import { chatApi, getOrCreateActionIdempotencyKey, clearActionIdempotencyKey } from '../api';
 import { useI18n, type MessageKey } from '../i18n';
+import { useWorkbenchFullscreen } from '../composables/useWorkbenchFullscreen';
 import { getEmployeeStatusMeta, getExecutionEngineMeta, getTaskStatusMeta } from '../utils/presentation';
 import type { DigitalEmployee, EmployeeConversationSession } from '../types';
 
 const { t } = useI18n();
+const workbenchFullscreen = useWorkbenchFullscreen();
 
 const props = defineProps<{
   employee: DigitalEmployee;
@@ -480,6 +482,31 @@ const annotatedMessages = computed(() => {
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></svg>
             <span>{{ showInSessionTasks ? t('chat.platform.drawer.collapseTasksAria') : t('chat.platform.drawer.tasksTab', { count: session.sessionTasks.length }) }}</span>
+          </button>
+          <button
+            v-if="workbenchFullscreen"
+            type="button"
+            class="gb-tasks-toggle-btn gb-fullscreen-toggle-btn"
+            :class="{ active: workbenchFullscreen.isFullscreen.value }"
+            :aria-label="workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exit') : t('shell.workbench.expand')"
+            :title="workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exitHint') : t('shell.workbench.expand')"
+            :aria-pressed="workbenchFullscreen.isFullscreen.value"
+            data-testid="chat-workbench-fullscreen-toggle"
+            @mouseenter="workbenchFullscreen.setPreviewPopout(true)"
+            @mouseleave="workbenchFullscreen.setPreviewPopout(false)"
+            @focus="workbenchFullscreen.setPreviewPopout(true)"
+            @blur="workbenchFullscreen.setPreviewPopout(false)"
+            @click="workbenchFullscreen.toggle()"
+          >
+            <svg v-if="!workbenchFullscreen.isFullscreen.value" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
+              <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
+            </svg>
+            <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
+              <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
+            </svg>
+            <span>{{ workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exitShort') : t('shell.workbench.expandShort') }}</span>
           </button>
         </div>
       </div>

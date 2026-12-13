@@ -6,9 +6,11 @@ import D2ChannelLogo from '../components/D2ChannelLogo.vue';
 import EmployeeSingleChatBox from '../components/EmployeeSingleChatBox.vue';
 import { chatApi } from '../api';
 import { useI18n, type MessageKey } from '../i18n';
+import { useWorkbenchFullscreen } from '../composables/useWorkbenchFullscreen';
 import type { DigitalEmployee, EmployeeConversationSession, ChatEmployeeSummaryItem } from '../types';
 
 const { t } = useI18n();
+const workbenchFullscreen = useWorkbenchFullscreen();
 
 const props = defineProps<{
   selectedEmployeeId?: string | undefined;
@@ -161,17 +163,32 @@ function onTurnCompleted(updatedSession: EmployeeConversationSession) {
               <strong class="sh-title">{{ t('chat.platform.sidebar.title') }}</strong>
               <span class="sidebar-count-pill">{{ filteredEmployees.length }}</span>
             </div>
-            <NButton
-              v-if="selectedEmployee"
-              size="tiny"
-              round
-              secondary
-              class="gb-manage-btn"
-              :title="t('chat.conversations.manageCurrentEmployee')"
-              @click="emit('navigate', 'employees', 'overview', selectedEmployee?.id)"
-            >
-              {{ t('chat.conversations.manageShort') }}
-            </NButton>
+            <div class="sh-top-actions">
+              <button
+                v-if="workbenchFullscreen?.isFullscreen.value"
+                type="button"
+                class="sh-fullscreen-exit-btn"
+                :aria-label="t('shell.workbench.exit')"
+                :title="t('shell.workbench.exitHint')"
+                @click="workbenchFullscreen.setFullscreen(false)"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
+                  <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
+                </svg>
+              </button>
+              <NButton
+                v-if="selectedEmployee"
+                size="tiny"
+                round
+                secondary
+                class="gb-manage-btn"
+                :title="t('chat.conversations.manageCurrentEmployee')"
+                @click="emit('navigate', 'employees', 'overview', selectedEmployee?.id)"
+              >
+                {{ t('chat.conversations.manageShort') }}
+              </NButton>
+            </div>
           </div>
           <NInput
             v-model:value="searchQuery"
@@ -232,6 +249,9 @@ function onTurnCompleted(updatedSession: EmployeeConversationSession) {
             <template #extra>
               <NButton type="primary" round size="small" @click="emit('navigate', 'employees', 'create')">
                 {{ t('chat.conversations.createEmployee') }}
+              </NButton>
+              <NButton v-if="workbenchFullscreen?.isFullscreen.value" round size="small" style="margin-left: 8px;" @click="workbenchFullscreen.setFullscreen(false)">
+                {{ t('shell.workbench.exitShort') }}
               </NButton>
             </template>
           </NEmpty>
@@ -294,6 +314,27 @@ function onTurnCompleted(updatedSession: EmployeeConversationSession) {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+.sh-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.sh-fullscreen-exit-btn {
+  display: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--gb-text-tertiary);
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+}
+.sh-fullscreen-exit-btn:hover {
+  background: var(--gb-bg-hover);
+  color: var(--gb-text-primary);
 }
 .sh-title {
   font-size: 14.5px;
@@ -498,6 +539,9 @@ function onTurnCompleted(updatedSession: EmployeeConversationSession) {
 }
 
 @media (max-width: 960px) {
+  .sh-fullscreen-exit-btn {
+    display: inline-flex;
+  }
   .conversations-layout {
     flex-direction: column;
     height: 100%;

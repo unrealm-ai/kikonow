@@ -673,3 +673,93 @@ test('Top search opens on focus, uses the real workspace endpoint, and labels pa
   assert.doesNotMatch(document.body.textContent,/Report task/);
  } finally {app.unmount();host.remove();await pause()}
 });
+
+test('workbench fullscreen pop-out toggles from chat header and topbar, renders exit controls, and respects Escape guards', async () => {
+ const ws = { id: 'w', name: 'Workspace', role: 'owner', version: 1 };
+ globalThis.fetch = async url => {
+  if (url === '/api/v1/me') return Response.json({ user: { id: 'u', name: 'Owner', email: 'owner@example.test' } });
+  if (url.includes('/api/v1/workspaces?')) return Response.json({ items: [ws], total: 1 });
+  if (url === '/api/v1/workspaces/w') return Response.json(ws);
+  if (url === '/api/v1/workspaces/w/human-requests/summary?scope=mine') return Response.json({ pending: 0 });
+  if (url === '/api/v1/referrals/me') return Response.json({ enabled: false, code: '' });
+  if (url.includes('agent-templates') || url.includes('/agents?') || url.includes('/conversations?')) {
+   return Response.json({ items: [], total: 0, page: 1, page_size: 20, next_cursor: null });
+  }
+  return Response.json({ error: { code: 'not_found', message: '接口不存在' } }, { status: 404 });
+ };
+ window.history.replaceState(null, '', '/#/?ws=w&view=chat');
+ const host = document.createElement('div');
+ document.body.appendChild(host);
+ const app = createApp(RootApp);
+ app.mount(host);
+ try {
+  await pause(); await pause();
+  const shell = () => host.querySelector('.d2-shell');
+  const main = () => host.querySelector('.d2-main-content');
+  const topbarToggle = () => host.querySelector('[data-testid="workbench-fullscreen-toggle"]');
+  const chatToggle = () => host.querySelector('[data-testid="chat-workbench-fullscreen-toggle"]');
+
+  assert.ok(topbarToggle(), 'topbar popout button should render when authenticated');
+  assert.ok(chatToggle(), 'chat header popout button should render inside chat workbench');
+  assert.equal(shell()?.classList.contains('is-workbench-fullscreen'), false);
+  assert.equal(main()?.classList.contains('is-workbench-fullscreen'), false);
+  assert.equal(main()?.classList.contains('is-popout-preview'), false);
+
+  // Hovering pop-out button highlights the floating workbench frame before expanding
+  chatToggle().dispatchEvent(new window.MouseEvent('mouseenter'));
+  await pause();
+  assert.equal(main()?.classList.contains('is-popout-preview'), true);
+  chatToggle().dispatchEvent(new window.MouseEvent('mouseleave'));
+  await pause();
+  assert.equal(main()?.classList.contains('is-popout-preview'), false);
+
+  chatToggle().dispatchEvent(new window.MouseEvent('mouseenter'));
+  await pause();
+  chatToggle().click();
+  await pause();
+  assert.equal(shell()?.classList.contains('is-workbench-fullscreen'), true);
+  assert.equal(main()?.classList.contains('is-workbench-fullscreen'), true);
+  assert.equal(main()?.classList.contains('is-popout-preview'), false);
+  assert.equal(main()?.classList.contains('is-chat-sheet'), true);
+  assert.equal(host.querySelector('.workbench-fullscreen-bar'), null, 'chat view uses integrated header toggle instead of extra top strip');
+  assert.equal(chatToggle()?.getAttribute('aria-pressed'), 'true');
+  assert.match(chatToggle()?.textContent || '', /退出全屏/);
+
+  // Escape must not exit workbench fullscreen when a Naive UI modal mask is open
+  const mask = document.createElement('div');
+  mask.className = 'n-modal-mask';
+  document.body.appendChild(mask);
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await pause();
+  assert.equal(main()?.classList.contains('is-workbench-fullscreen'), true);
+  mask.remove();
+
+  // Escape exits workbench fullscreen once no overlay blocks it
+  window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await pause();
+  assert.equal(main()?.classList.contains('is-workbench-fullscreen'), false);
+
+  // Switching views while previewing pop-out clears the preview border cleanly
+  chatToggle().dispatchEvent(new window.MouseEvent('mouseenter'));
+  await pause();
+  assert.equal(main()?.classList.contains('is-popout-preview'), true);
+
+  // Non-chat view pops out via topbar toggle and shows slim fullscreen bar with exit button
+  host.querySelector('.brand-logo').click();
+  await pause();
+  assert.equal(main()?.classList.contains('is-popout-preview'), false);
+  assert.equal(main()?.classList.contains('is-chat-sheet'), false);
+  topbarToggle().click();
+  await pause();
+  assert.equal(main()?.classList.contains('is-workbench-fullscreen'), true);
+  const exitBtn = host.querySelector('[data-testid="workbench-fullscreen-exit"]');
+  assert.ok(exitBtn, 'non-chat fullscreen view should show exit bar button');
+  exitBtn.click();
+  await pause();
+  assert.equal(main()?.classList.contains('is-workbench-fullscreen'), false);
+ } finally {
+  app.unmount();
+  host.remove();
+  await pause();
+ }
+});
