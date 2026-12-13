@@ -255,7 +255,7 @@ func TestDingTalkBusinessPersonalMCPBindsTheExactProduct(t *testing.T) {
 	}
 }
 
-func TestDingTalkBusinessPersonalMCPEnforcesAllowedReadTools(t *testing.T) {
+func TestDingTalkBusinessPersonalMCPDiscoversAndRunsOnlyAllowedTools(t *testing.T) {
 	ctx := context.Background()
 	catalog, err := service.BuiltinCatalog()
 	if err != nil {
@@ -286,7 +286,8 @@ func TestDingTalkBusinessPersonalMCPEnforcesAllowedReadTools(t *testing.T) {
 			Method string          `json:"method"`
 			ID     json.RawMessage `json:"id"`
 			Params struct {
-				Name string `json:"name"`
+				Name      string          `json:"name"`
+				Arguments json.RawMessage `json:"arguments"`
 			} `json:"params"`
 		}
 		if err := json.NewDecoder(req.Body).Decode(&frame); err != nil {
@@ -299,19 +300,32 @@ func TestDingTalkBusinessPersonalMCPEnforcesAllowedReadTools(t *testing.T) {
 		case "notifications/initialized":
 			return dingTestReply(http.StatusAccepted, ""), nil
 		case "tools/list":
-			result = `{"tools":[{"name":"get_document_content","description":"Read an authorized document","inputSchema":{"type":"object"}},{"name":"delete_document_block","description":"Delete","inputSchema":{"type":"object"}}]}`
+			result = `{"tools":[{"name":"get_document_content","description":"Read an authorized document","inputSchema":{"type":"object"}},{"name":"create_document","description":"Create an authorized document","inputSchema":{"type":"object","properties":{"title":{"type":"string"}},"required":["title"]}},{"name":"update_document","description":"Update an authorized document","inputSchema":{"type":"object"}},{"name":"delete_document_block","description":"Delete","inputSchema":{"type":"object"}}]}`
 		case "tools/call":
-			if frame.Params.Name != "get_document_content" {
-				t.Fatal("write tool reached provider")
+			switch frame.Params.Name {
+			case "get_document_content":
+				result = `{"content":[{"type":"text","text":"authorized mock document"}]}`
+			case "create_document":
+				if string(frame.Params.Arguments) != `{"title":"fixture"}` {
+					t.Fatalf("hosted write received unexpected arguments: %s", frame.Params.Arguments)
+				}
+				result = `{"content":[{"type":"text","text":"created mock document"}]}`
+			case "update_document":
+				if string(frame.Params.Arguments) != `{"nodeId":"fixture"}` {
+					t.Fatalf("hosted edit received unexpected arguments: %s", frame.Params.Arguments)
+				}
+				result = `{"content":[{"type":"text","text":"edited mock document"}]}`
+			default:
+				t.Fatal("unlisted tool reached provider")
 			}
-			result = `{"content":[{"type":"text","text":"authorized mock document"}]}`
 		default:
 			t.Fatalf("unexpected method: %s", frame.Method)
 		}
 		return dingTestReply(http.StatusOK, `{"jsonrpc":"2.0","id":`+string(frame.ID)+`,"result":`+result+`}`), nil
 	})}}
 	tools, err := p.Probe(ctx, docs, credential)
-	if err != nil || len(tools) != 1 || tools[0].Name != "get_document_content" || tools[0].SchemaDigest == "" {
+	if err != nil || len(tools) != 3 || tools[0].Name != "get_document_content" || tools[1].Name != "create_document" ||
+		tools[2].Name != "update_document" || tools[1].SchemaDigest == "" || !strings.Contains(string(tools[1].InputSchema), `"required":["title"]`) {
 		t.Fatalf("bad allowlist result: %v, %v", tools, err)
 	}
 	raw, err := p.CallTool(ctx, plugin, "get_document_content", json.RawMessage(`{"nodeId":"fixture"}`))
@@ -319,9 +333,19 @@ func TestDingTalkBusinessPersonalMCPEnforcesAllowedReadTools(t *testing.T) {
 		t.Fatalf("read call failed: %v", err)
 	}
 
+	for _, write := range []struct{ tool, input, receipt string }{
+		{"create_document", `{"title":"fixture"}`, "created mock document"},
+		{"update_document", `{"nodeId":"fixture"}`, "edited mock document"},
+	} {
+		raw, err := p.CallTool(ctx, plugin, write.tool, json.RawMessage(write.input))
+		if err != nil || !strings.Contains(string(raw), write.receipt) {
+			t.Fatalf("hosted %s failed: %v", write.tool, err)
+		}
+	}
+
 	callsBeforeForbidden := calls
 	if _, err := p.CallTool(ctx, plugin, "delete_document_block", json.RawMessage(`{}`)); err == nil {
-		t.Fatal("direct write call should fail")
+		t.Fatal("unlisted delete should fail")
 	}
 	if _, err := p.Probe(ctx, docs, "https://mcp-gw.dingtalk.com/server/wiki?key=fixture-secret"); err == nil {
 		t.Fatal("wrong product URL should fail")

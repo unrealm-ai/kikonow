@@ -167,7 +167,7 @@ func loadPlatformMCPContracts(p *CatalogPlugin) error {
 	}
 	for _, name := range p.Tools {
 		if authored != nil && !authored(name) {
-			continue // The provider owns the contract for remaining read tools.
+			continue // The provider owns the contract for remaining remote tools.
 		}
 		tool, canonical, err := platformMCPContract(name, false)
 		if err != nil {

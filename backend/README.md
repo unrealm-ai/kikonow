@@ -189,6 +189,6 @@ Manager 在迁移 25 中持久化群/成员证据、核验租约和解散墓碑�
 
 ### 渠道绑定的业务工具 / Bound-channel business tools
 
-飞书、钉钉和企业微信绑定不再新建渠道能力包。服务按原默认私聊、群聊、触发器范围在受理时记录已验证机器人绑定及工具版本，调用时只使用对应绑定的凭证。旧包的启停和使用范围保持不变。需要另行授权的插件不自动启用，飞书在 CLI 未启用时继续提供原有机器人 MCP 工具。
+飞书、钉钉和企业微信绑定不再新建渠道能力包。服务按原默认私聊、群聊、触发器范围在受理时记录已验证机器人绑定及工具版本，调用时只使用对应绑定的凭证。旧包的启停和使用范围保持不变。钉钉仅使用原有消息与附件渠道链路，不自动挂载审批或会议工具；办公插件使用各产品单独授权的官方托管 MCP。飞书办公走托管 CLI，不自动回退到 MCP。
 
-Feishu, DingTalk, and WeCom bindings no longer create a capability package. Admission retains the original default private chat, group chat, and trigger scope and pins the verified bot binding and tool version. Calls use only that binding’s credentials. Existing package restrictions and separately authorized plugins are unchanged. Feishu business tools use the managed bot-only CLI in both process and Podman modes; there is no automatic MCP fallback.
+Feishu, DingTalk, and WeCom bindings no longer create a capability package. Admission retains the original default private chat, group chat, and trigger scope and pins the verified bot binding and tool version. Calls use only that binding’s credentials. Existing package restrictions remain in effect. DingTalk does not auto-mount approval or meeting tools; office plugins use separately authorized DingTalk-hosted MCP. Feishu business tools use the managed bot-only CLI in both process and Podman modes; there is no automatic MCP fallback.

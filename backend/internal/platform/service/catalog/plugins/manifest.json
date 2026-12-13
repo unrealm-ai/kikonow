@@ -213,13 +213,17 @@
   {
     "key": "dingtalk",
     "name": "钉钉待办",
-    "description": "从钉钉 MCP 广场复制待办专属服务 URL，按条件查询事项。",
+    "description": "查询、创建和编辑已授权的待办及子任务。",
     "endpoint": "https://mcp-gw.dingtalk.com/mserver",
     "auth": "api_key",
     "tools": [
       "get_user_todos_in_current_org",
       "get_todo_detail",
-      "list_sub_tasks"
+      "list_sub_tasks",
+      "create_personal_todo",
+      "create_personal_sub_todo",
+      "update_todo_task",
+      "update_todo_done_status"
     ],
     "header": "X-Kiko-Connection"
   },
@@ -466,7 +470,7 @@
   {
     "key": "dingtalk-docs",
     "name": "钉钉文档",
-    "description": "按已授权的个人账户检索、列举和读取文档。",
+    "description": "检索、读取、创建和编辑个人账号获准访问的文档。",
     "endpoint": "https://mcp-gw.dingtalk.com/mserver",
     "auth": "api_key",
     "header": "X-Kiko-Connection",
@@ -474,63 +478,83 @@
       "search_documents",
       "get_document_info",
       "get_document_content",
-      "list_nodes"
+      "list_nodes",
+      "create_document",
+      "update_document",
+      "insert_document_block",
+      "update_document_block",
+      "rename_document"
     ]
   },
   {
     "key": "dingtalk-sheets",
     "name": "钉钉表格",
-    "description": "查看工作簿子表和指定单元格范围。",
+    "description": "读取、创建工作簿和工作表，编辑表属性和单元格。",
     "endpoint": "https://mcp-gw.dingtalk.com/mserver",
     "auth": "api_key",
     "header": "X-Kiko-Connection",
     "tools": [
       "get_all_sheets",
-      "get_cell_infos"
+      "get_cell_infos",
+      "create_workspace_sheet",
+      "create_sheet",
+      "update_sheet",
+      "set_cell_range"
     ]
   },
   {
     "key": "dingtalk-aitable",
     "name": "钉钉 AI 表格",
-    "description": "读取数据表、字段和匹配记录。",
+    "description": "读取和编辑 AI 表格，创建数据表、字段和记录。",
     "endpoint": "https://mcp-gw.dingtalk.com/mserver",
     "auth": "api_key",
     "header": "X-Kiko-Connection",
     "tools": [
       "get_tables",
       "get_fields",
-      "query_records"
+      "query_records",
+      "create_base",
+      "update_base",
+      "create_table",
+      "update_table",
+      "create_fields",
+      "update_field",
+      "create_records",
+      "update_records"
     ]
   },
   {
     "key": "dingtalk-calendar",
     "name": "钉钉日程",
-    "description": "按个人授权查看日历、日程列表和详情。",
+    "description": "查看已授权的日历和日程，创建或编辑日程。",
     "endpoint": "https://mcp-gw.dingtalk.com/mserver",
     "auth": "api_key",
     "header": "X-Kiko-Connection",
     "tools": [
       "list_calendars",
       "list_calendar_events",
-      "get_calendar_detail"
+      "get_calendar_detail",
+      "create_calendar_event",
+      "update_calendar_event"
     ]
   },
   {
     "key": "dingtalk-wiki",
     "name": "钉钉知识库",
-    "description": "查询授权范围内的知识库空间。",
+    "description": "查询授权范围内的知识空间、创建空间。页面内容通过钉钉文档插件编辑。",
     "endpoint": "https://mcp-gw.dingtalk.com/mserver",
     "auth": "api_key",
     "header": "X-Kiko-Connection",
     "tools": [
       "search_wikiSpaces",
-      "get_wikiSpace"
+      "get_wikiSpace",
+      "create_wikiSpace"
     ]
   },
   {
     "key": "dingtalk-minutes",
     "name": "钉钉闪记",
-    "description": "查询被授权的闪记、纪要和转写。",
+    "description": "查询闪记、纪要和转写，编辑已授权闪记的标题、摘要和转写。",
     "endpoint": "https://mcp-gw.dingtalk.com/mserver",
     "auth": "api_key",
     "header": "X-Kiko-Connection",
@@ -538,7 +562,10 @@
       "list_by_keyword_and_time_range",
       "get_minutes_basic_info",
       "get_minutes_ai_summary",
-      "get_minutes_transcription"
+      "get_minutes_transcription",
+      "update_minutes_title",
+      "update_minutes_summary",
+      "replace_minutes_text"
     ]
   }
 ]

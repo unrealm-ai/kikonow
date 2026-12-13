@@ -21,8 +21,8 @@ KIKO 的 `event-hub` 组件通过各平台官方的长连接协议（飞书 WebS
 
 - **连接状态与诊断**：每个渠道卡片会分别显示「配置已保存」「凭据已认证」「连接在线」及最近一次真实收发时间。飞书扫码接入还会展示各项权限的诊断结果。
 - **附件与富文本边界**：三渠道的富文本和混合消息会按原顺序保留标题、文字、链接、@提及、代码块和文字引用；当前版本对渠道入站消息中的纯图片/语音资源仅作占位跳过，不会下载送入模型。Web 私聊和钉钉私聊支持文件附件上传并交由后台任务分析。
-- **飞书、钉钉与企微业务工具**：无需新建渠道能力包或再次填写凭证。连接身份确认后，员工在已获准的私聊、群聊和触发器中可使用该机器人获准的官方业务工具。飞书办公走机器人身份的 CLI，进程和 Podman 模式均可用，不回退为渠道 MCP。钉钉绑定支持审批状态、会议查询；其他需要单独授权的钉钉插件不自动启用。企微仅展示企业微信为该机器人开放的接口。旧包设置过的启停和使用范围仍然有效。普通消息和附件收发不走业务工具。
-  **EN:** Verified Feishu, DingTalk, and WeCom bindings provide eligible business tools without a new package or duplicate credentials. Feishu business tools use the bound bot’s CLI in both process and Podman modes, without automatic MCP fallback. Lookup tools for approvals and meetings are available for DingTalk; other plugins may need a separate connection. WeCom reveals only the tools that its publisher makes available to the bot. Existing package controls remain in effect. Message and attachment delivery are unchanged.
+- **渠道业务工具**：飞书和企微连接身份确认后，员工在已获准的私聊、群聊和触发器中可使用绑定提供的业务工具，无需新建渠道能力包。飞书办公走机器人身份的 CLI，进程和 Podman 模式均可用，不回退为渠道 MCP。钉钉不自动挂载审批或会议查询；文档、表格、知识库、日程、闪记和待办插件须单独配置钉钉官方托管 MCP 地址。企微仅展示企业微信为该机器人开放的接口。旧包设置过的启停和使用范围仍然有效。普通消息和附件收发不走业务工具。
+  **EN:** Verified Feishu and WeCom bindings provide eligible business tools without a new package or duplicate credentials. Feishu business tools use the bound bot’s CLI in both process and Podman modes, without automatic MCP fallback. DingTalk does not auto-mount approval or meeting lookup. Documents, spreadsheets, Wiki, Calendar, Minutes, and To-dos use separately authorized DingTalk-hosted MCP URLs. WeCom reveals only the tools that its publisher makes available to the bot. Existing package controls remain in effect. Message and attachment delivery are unchanged.
 - **换绑机器人保护**：更换已绑定的机器人凭据前，界面会列出受影响的身份映射、黑白名单和群共享规则；确认换绑后，旧机器人身份关联的名单条目会自动失效，防止跨租户越权。
 
 ## 2. 群历史隔离与跨群共享

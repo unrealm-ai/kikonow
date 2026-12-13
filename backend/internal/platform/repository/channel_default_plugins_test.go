@@ -61,12 +61,12 @@ func TestBoundChannelDefaultsDoNotCreatePackagesAndUseOnlyVerifiedBot(t *testing
 		reviewExec(t, db, `UPDATE platform_channel_bindings SET external_tenant_id=app_id,bot_open_id=app_id,identity_verified_generation=connection_generation WHERE id=$1`, b.ID)
 	}
 	snapshot := takeChannelDefaultSnapshot(t, db, ctx, w, actor, employee)
-	const want = 8 // Two DingTalk app plugins and six WeCom bot plugins.
+	const want = 6 // Only WeCom exposes bound-channel MCP plugins.
 	if len(snapshot.Accounts) != want || len(snapshot.Packages) != 1 || snapshot.Packages[0].ChannelProvider != "" {
 		t.Fatalf("channel defaults must not be capability packages: %+v", snapshot)
 	}
 	for _, a := range snapshot.Accounts {
-		if a.Source != service.ChannelPluginSource || !a.ChannelDefault || a.ChannelBindingID != ding.ID && a.ChannelBindingID != wecom.ID {
+		if a.Source != service.ChannelPluginSource || !a.ChannelDefault || a.ChannelBindingID != wecom.ID {
 			t.Fatalf("not an exact direct bound-channel pin: %+v", a)
 		}
 	}
@@ -91,8 +91,21 @@ func TestBoundChannelDefaultsDoNotCreatePackagesAndUseOnlyVerifiedBot(t *testing
 		}
 	}
 	if err != nil || wecomDoc == nil || len(wecomDoc.Tools) != 1 || wecomDoc.Tools[0].Name == "wecom_not_in_contract" ||
-		len(v.Plugins) != len(service.ChannelDefaultBusinessPlugins("dingtalk"))+1 || len(v.PackageSummaries) != 0 {
+		len(v.Plugins) != 1 || len(v.PackageSummaries) != 0 {
 		t.Fatalf("incorrect vendor-filtered tool catalogue: %v, %d plugins, %v", err, len(v.Plugins), v.Problems)
+	}
+	for _, key := range []string{"dingtalk-approvals", "dingtalk-meetings"} {
+		id := service.CatalogID("plugin", key)
+		var ver string
+		if err := db.QueryRowContext(ctx, `SELECT current_version_id FROM platform_plugins WHERE id=$1`, id).Scan(&ver); err != nil {
+			t.Fatal(err)
+		}
+		pin := service.ChannelPluginPin(ding.ID, ding.Generation, ding.IdentityEpoch, service.PackagePlugin{PluginID: id, VersionID: ver})
+		pin.ChannelDefault = true
+		past := service.ExecutionCapabilities{Accounts: []service.RuntimeAccountPin{pin}}
+		if v, err := rt.ResolveCatalog(ctx, w, actor, employee, &past, session.ID); err != nil || len(v.Plugins) != 0 {
+			t.Fatalf("old DingTalk binding pin remained available: %v %v", err, v.Problems)
+		}
 	}
 	if plugin, err := rt.Resolve(ctx, w, actor, employee, snapshot.ForPlugin(doc), session.ID, true); err != nil || len(plugin.Plugins) != 1 {
 		t.Fatalf("direct relay could not rediscover its pinned tool: %v %v", err, plugin.Problems)
@@ -106,7 +119,8 @@ func TestBoundChannelDefaultsDoNotCreatePackagesAndUseOnlyVerifiedBot(t *testing
 	}
 
 	// A previously disabled channel package must never be bypassed by fallback.
-	legacy := service.NewChannelBusinessPackage(ding)
+	reviewExec(t, db, `UPDATE platform_channel_bindings SET enabled=true WHERE id=$1`, wecom.ID)
+	legacy := service.NewChannelBusinessPackage(wecom)
 	legacy.Enabled, legacy.Version = false, 2
 	if err = rt.Packages.Store.WithWorkspace(ctx, w, func(tx service.PackageTx) error {
 		return tx.Save(ctx, legacy, true)
@@ -119,16 +133,16 @@ func TestBoundChannelDefaultsDoNotCreatePackagesAndUseOnlyVerifiedBot(t *testing
 	if denied, denyErr := rt.Resolve(ctx, w, service.NewID(), employee, &snapshot, session.ID, true); denyErr == nil && len(denied.Plugins) != 0 {
 		t.Fatal("unauthorized reader was granted a channel plugin")
 	}
-	newSecret := "bound-ding-replacement"
-	rebound, err := rt.Channels.PutProvider(ctx, w, actor, employee, "dingtalk", service.ChannelPut{
-		Version: ding.Revision, AppID: "ding_replacement_default", AppSecret: &newSecret,
+	newSecret := "bound-wecom-replacement"
+	rebound, err := rt.Channels.PutProvider(ctx, w, actor, employee, "wecom", service.ChannelPut{
+		Version: wecom.Revision, AppID: "ww_replacement_default", AppSecret: &newSecret,
 		Enabled: true, History: service.ChannelHistory{Limit: 20}, Access: service.ChannelAccess{Mode: "all"},
 	})
-	if err != nil || rebound.IdentityEpoch == ding.IdentityEpoch {
+	if err != nil || rebound.IdentityEpoch == wecom.IdentityEpoch {
 		t.Fatal("replacement binding did not establish a separate identity", err)
 	}
 	reviewExec(t, db, `UPDATE platform_channel_bindings SET external_tenant_id=app_id,bot_open_id=app_id,identity_verified_generation=connection_generation WHERE id=$1`, rebound.ID)
-	if got := takeChannelDefaultSnapshot(t, db, ctx, w, actor, employee); len(got.Accounts) != 2 || len(got.Packages) != 1 {
+	if got := takeChannelDefaultSnapshot(t, db, ctx, w, actor, employee); len(got.Accounts) != want || len(got.Packages) != 1 {
 		t.Fatalf("replacement created a package or did not pick up new default tools: %+v", got)
 	}
 	if old, err := rt.Resolve(ctx, w, actor, employee, &snapshot, session.ID, true); err != nil || len(old.Plugins) != 0 {
@@ -136,7 +150,7 @@ func TestBoundChannelDefaultsDoNotCreatePackagesAndUseOnlyVerifiedBot(t *testing
 	}
 }
 
-func TestBoundChannelDefaultsReuseTriggerAdmission(t *testing.T) {
+func TestVerifiedDingTalkTriggerDoesNotMountBusinessTools(t *testing.T) {
 	db, w, actor, employee, g := triggerRuntimeFixture(t)
 	ctx := t.Context()
 	rt := runtimeCapabilityServices(t, db)
@@ -157,8 +171,8 @@ func TestBoundChannelDefaultsReuseTriggerAdmission(t *testing.T) {
 	}
 	reviewExec(t, db, `UPDATE platform_channel_bindings SET external_tenant_id=app_id,bot_open_id=app_id,identity_verified_generation=connection_generation WHERE id=$1`, b.ID)
 	snap := takeChannelDefaultSnapshot(t, db, service.WithTriggerExecution(ctx, g), w, "", employee)
-	if len(snap.Accounts) != 2 || !snap.Accounts[0].ChannelDefault || !snap.Accounts[1].ChannelDefault {
-		t.Fatalf("authorized trigger did not get the direct binding: %+v", snap.Accounts)
+	if len(snap.Accounts) != 0 {
+		t.Fatalf("DingTalk trigger unexpectedly received business tools: %+v", snap.Accounts)
 	}
 }
 

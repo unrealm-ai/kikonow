@@ -48,10 +48,15 @@
 | 同花顺、智谱 | 同花顺 API Key、带联网搜索权益的智谱 Key | 同花顺用 `X-api-key`，智谱用 Bearer。 |
 | 飞书 | 自建应用 App ID 和 App Secret | 每次建立 MCP 会话时换取有效租户令牌，并随请求发送文档工具白名单。 |
 | 腾讯会议 | 个人 Token | 发送 `X-Tencent-Meeting-Token` 和协议包固定版本 `X-Skill-Version`。 |
-| 钉钉待办、高德地图 | 钉钉专属 URL、高德 Web 服务 Key | 仅向内置服务商目标发送签名 URL 或查询参数。 |
+| 钉钉办公插件 | 各产品独立授权的官方托管 MCP URL | 服务端以授权用户及组织连接钉钉；读写能力取决于钉钉返回的工具与当前授权。 |
+| 高德地图 | 高德 Web 服务 Key | 仅向内置服务商目标发送 Key。 |
 | 纷享销客 | 企业 MCP 地址、发行方、OAuth 客户端、租户授权的只读工具名 | 首次授权请求可携带 `tenant_oauth`。租户应用保存在本空间，共享及独享连接分别执行 PKCE。更换应用前需撤销其已授权连接。 |
 
 能力包内展示账号可见的全部工具。运行时核对会话工具快照、当前连接和业务来源。修改插件定义后，所选连接须对新定义版本有效。
+
+钉钉文档、普通表格、AI 表格、日程和待办可使用钉钉开放的创建、编辑工具；知识库插件创建空间，页面内容通过文档插件编辑；闪记插件编辑标题、摘要或转写，不处理新建录音和音频上传。既有能力包采用版本固定机制，使用写工具前按原流程为新插件版本验证连接并升级，不变更已有权限和聊天链路。
+
+DingTalk Documents, Sheets, AI Tables, Calendar, and To-dos can use creation and editing tools supported by DingTalk. Wiki can create spaces; use the Documents plugin to edit pages. The Minutes plugin can edit titles, summaries, and transcripts, but does not start recording or upload audio. Existing packages pin their plugin version. Validate the connection for the new version and upgrade the existing package to use write tools; permissions and chat delivery are unchanged.
 
 ### 配置 GitHub 连接
 
