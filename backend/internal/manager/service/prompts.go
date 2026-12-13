@@ -47,6 +47,17 @@ func ApplyHarnessPrompt(cfg *HarnessConfig) {
 			cfg.Configuration.Instruction += "\n\n" + block
 		}
 	}
+	if cfg.WecomCLIGrant != "" {
+		block := prompts.Text("turn/wecom-cli")
+		if cfg.Mode == "chat" && cfg.ChatTurnInstruction != nil {
+			if *cfg.ChatTurnInstruction != "" {
+				*cfg.ChatTurnInstruction += "\n\n"
+			}
+			*cfg.ChatTurnInstruction += block
+		} else {
+			cfg.Configuration.Instruction += "\n\n" + block
+		}
+	}
 }
 
 func employeeSection(task bool, employee EmployeePrompt) string {

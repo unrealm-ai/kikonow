@@ -291,6 +291,22 @@ func doWecomBusiness(ctx context.Context, client *http.Client, path, token strin
 	return out, nil
 }
 
+// The vendor endpoint is fixed. Do not apply the generic MCP private-address
+// policy to this ordinary HTTPS client or follow a redirect with credentials.
+var wecomCLIAuthClient = &http.Client{
+	Timeout: 12 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
+// IssueWecomCLIToken exchanges a verified binding's credentials without
+// returning its Bot ID or Secret to the CLI.
+func IssueWecomCLIToken(ctx context.Context, credential string) (string, error) {
+	token, _, err := wecomBusinessToken(ctx, wecomCLIAuthClient, credential)
+	return token, err
+}
+
 func wecomBusinessToken(ctx context.Context, client *http.Client, secret string) (string, wecomBotCredential, error) {
 	var in wecomBotCredential
 	if len(secret) > 8192 || !decodeWecomObject([]byte(secret), &in) || !wecomID.MatchString(in.ID) || !validWecomText(in.Secret, 4096) {

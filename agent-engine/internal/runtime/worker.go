@@ -423,7 +423,7 @@ func (w *Worker) execute(ctx context.Context, current repository.Work, turn repo
 		at := time.Now()
 		if bridge != nil && (cfg.FixedChatCatalog || !options.discoverBeforeTurn && current.Mode == "task" && runner != nil) && cfg.EmployeeResourcesAllowed() && !turn.Input.CorrectionOnly {
 			phase = w.newChatToolPhase(ctx, current, turn, runner, warmup)
-			phase.feishuCLI = cfg.CLIWindow()
+			phase.channelCLI = cfg.CLIWindow()
 			defer phase.cancel()
 			endpoint = integration.Endpoint{URL: bridge.url, Token: phase.bearer, LocalCatalog: true}
 			if options.discoverBeforeTurn {

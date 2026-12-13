@@ -22,6 +22,7 @@ type Assignment struct {
 	Generation   int64  `json:"generation,string"`
 }
 type HarnessConfig struct {
+	WecomCLIGrant              string                    `json:"wecom_cli_grant,omitempty"`
 	FeishuCLIGrant             string                    `json:"feishu_cli_grant,omitempty"`
 	FeishuCLIAppID             string                    `json:"feishu_cli_app_id,omitempty"`
 	FrozenTaskAdmission        bool                      `json:"-"`

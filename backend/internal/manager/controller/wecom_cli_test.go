@@ -1,0 +1,75 @@
+package controller
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+)
+
+func TestWecomCLIGrantRequiresAnAdmittedBinding(t *testing.T) {
+	key := strings.Repeat("a", 48)
+	pin := platform.ChannelPluginPin("bot-binding", 2, 4, platform.PackagePlugin{
+		PluginID:  platform.ChannelDefaultBusinessPlugins("wecom")[0],
+		VersionID: "version",
+	})
+	pin.ChannelDefault = true
+	inputID := "787b07f7-dba3-4db4-883c-f9a864a01c6b"
+	cfg := service.HarnessConfig{InputID: inputID, Mode: "chat", ChatExecution: true, Configuration: service.Configuration{
+		Capabilities: &platform.ExecutionCapabilities{Accounts: []platform.RuntimeAccountPin{pin}},
+	}}
+	s := Server{EngineToken: key, Runtime: &platform.RuntimeService{Channels: &platform.ChannelService{}}}
+	s.prepareWecomCLI(&cfg, service.DelegationIdentity{}, false)
+	if cfg.WecomCLIGrant != "" {
+		t.Fatal("grant issued to an engine without the CLI")
+	}
+	s.prepareWecomCLI(&cfg, service.DelegationIdentity{}, true)
+	found, ok := decodeFeishuGrant(key+":wecom-cli", cfg.WecomCLIGrant, time.Now())
+	if !ok || found.Identity.InputID != inputID || !matchesFeishuCLIPin(pin, found.Binding) || found.Binding.AppID != "" {
+		t.Fatal("WeCom grant did not pin the admitted input and binding without exposing Bot ID")
+	}
+	if _, ok := decodeFeishuGrant(key, cfg.WecomCLIGrant, time.Now()); ok {
+		t.Fatal("a WeCom grant must not authorize a Feishu relay")
+	}
+	stale := pin
+	stale.Version++
+	if matchesFeishuCLIPin(stale, found.Binding) {
+		t.Fatal("a rotated binding matched the previous grant")
+	}
+	for _, state := range []struct {
+		name  string
+		apply func(*service.HarnessConfig)
+	}{
+		{"unbound", func(c *service.HarnessConfig) { c.Configuration.Capabilities = nil }},
+		{"non-channel account", func(c *service.HarnessConfig) {
+			copy := pin
+			copy.Source = "account"
+			c.Configuration.Capabilities = &platform.ExecutionCapabilities{Accounts: []platform.RuntimeAccountPin{copy}}
+		}},
+		{"confirmation", func(c *service.HarnessConfig) { c.ConfirmationOnly = true }},
+		{"report", func(c *service.HarnessConfig) { c.ReportOnly = true }},
+		{"handoff", func(c *service.HarnessConfig) { c.Mode, c.WorkRole = "task", "assignee" }},
+	} {
+		t.Run(state.name, func(t *testing.T) {
+			candidate := cfg
+			candidate.WecomCLIGrant = ""
+			state.apply(&candidate)
+			s.prepareWecomCLI(&candidate, service.DelegationIdentity{}, true)
+			if candidate.WecomCLIGrant != "" {
+				t.Fatal("untrusted context received a grant")
+			}
+		})
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/internal/v1/wecom-cli/token", nil)
+	req.Header.Set("Authorization", "Bearer "+encodeFeishuGrant(key, found))
+	w := httptest.NewRecorder()
+	s.wecomCLIToken(w, req)
+	if w.Code != http.StatusUnauthorized || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("invalid token endpoint response", w.Code)
+	}
+}

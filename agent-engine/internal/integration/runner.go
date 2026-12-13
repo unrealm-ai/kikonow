@@ -89,18 +89,23 @@ func (r *Runner) Prepare(ctx context.Context, id string) (Endpoint, error) {
 	}
 	return v, err
 }
-func (r *Runner) Open(ctx context.Context, w repository.Work, turn, harness string, feishu ...FeishuCLIWindow) error {
+func (r *Runner) Open(ctx context.Context, w repository.Work, turn, harness string, cli ...ChannelCLIWindow) error {
 	in := map[string]string{"assignment_id": w.AssignmentID, "generation": strconv.FormatInt(w.Generation, 10), "turn_id": turn, "harness_instance_id": harness}
-	if len(feishu) == 1 && feishu[0].Grant != "" {
-		in["feishu_cli_grant"], in["feishu_cli_app_id"] = feishu[0].Grant, feishu[0].AppID
+	if len(cli) == 1 {
+		if cli[0].FeishuGrant != "" {
+			in["feishu_cli_grant"], in["feishu_cli_app_id"] = cli[0].FeishuGrant, cli[0].FeishuAppID
+		}
+		if cli[0].WecomGrant != "" {
+			in["wecom_cli_grant"] = cli[0].WecomGrant
+		}
 	}
 	return r.Call(ctx, "POST", "/sessions/"+w.SessionID+"/execution-window", in, nil)
 }
 
-type FeishuCLIWindow struct{ Grant, AppID string }
+type ChannelCLIWindow struct{ FeishuGrant, FeishuAppID, WecomGrant string }
 
-func (c HarnessConfig) CLIWindow() FeishuCLIWindow {
-	return FeishuCLIWindow{Grant: c.FeishuCLIGrant, AppID: c.FeishuCLIAppID}
+func (c HarnessConfig) CLIWindow() ChannelCLIWindow {
+	return ChannelCLIWindow{FeishuGrant: c.FeishuCLIGrant, FeishuAppID: c.FeishuCLIAppID, WecomGrant: c.WecomCLIGrant}
 }
 func (r *Runner) CloseWindow(ctx context.Context, id, turn string) error {
 	return r.Call(ctx, "POST", "/sessions/"+id+"/close-window", map[string]string{"turn_id": turn}, nil)

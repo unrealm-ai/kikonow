@@ -44,6 +44,13 @@ RUN npm run build && node dist/catalog.js --all >/tmp/generated-builtin-catalog.
     node -e "const f=require('node:fs'); if(!f.readFileSync('/tmp/generated-builtin-catalog.json').equals(f.readFileSync('/tmp/expected-builtin-catalog.json'))) process.exit(1)" && \
     npm prune --omit=dev --no-audit --no-fund
 
+FROM node:24.18.1-trixie-slim AS wecom-cli-build
+ARG WECOM_CLI_VERSION=1.3.5
+RUN npm install --prefix /opt/wecom --no-audit --no-fund --ignore-scripts "@wecom/cli@$WECOM_CLI_VERSION" \
+    && arch="$(node -p 'process.arch')" \
+    && mkdir -p /out \
+    && install -m 755 "/opt/wecom/node_modules/@wecom/cli-linux-$arch/bin/wecom-cli" /out/wecom-cli
+
 FROM node:24.18.1-trixie-slim AS sandbox
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash ca-certificates fd-find ffmpeg git procps python3 ripgrep \
@@ -66,7 +73,11 @@ WORKDIR /opt/kikoteam
 COPY --from=runner-build /out/sandbox-runner ./sandbox-runner/bin/sandbox-runner
 COPY --from=feishu-cli-build /out/cli /opt/kikoteam/bin/lark-cli-authsidecar
 COPY --chmod=755 sandbox-runner/bin-lark-cli.sh /usr/local/bin/lark-cli
-LABEL io.kikoteam.feishu-cli=authsidecar-v1
+COPY --from=wecom-cli-build /out/wecom-cli /opt/kikoteam/bin/wecom-cli-native
+COPY sandbox-runner/wecom-cli-wrapper.mjs /opt/kikoteam/bin/wecom-cli-wrapper.mjs
+COPY --chmod=755 sandbox-runner/bin-wecom-cli.sh /usr/local/bin/wecom-cli
+RUN wecom-cli --version
+LABEL io.kikoteam.feishu-cli=authsidecar-v1 io.kikoteam.wecom-cli=token-v1
 COPY --from=node-build /src/agent-engine/node_modules ./agent-engine/node_modules
 WORKDIR /opt/kikoteam/sandbox-runner/builtin-mcp
 COPY --from=node-build /src/sandbox-runner/builtin-mcp/package.json ./
