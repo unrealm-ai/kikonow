@@ -81,24 +81,10 @@ func (s *FeishuSetupService) PermissionSupplement(ctx context.Context, workspace
 		out.addScope(inventory, FeishuAppAvailabilityScope)
 	}
 	if prepare && len(out.Missing) > 0 {
-		if err = s.verifySupplementBinding(ctx, workspace, actor, agent, binding); err != nil {
+		if err = s.prepareFeishuSupplementLink(ctx, p, actor, binding, &out); err != nil {
 			return empty, err
 		}
-		link, err := p.BeginPermissionUpdate(ctx, binding.AppID, out.Missing)
-		if err != nil {
-			return empty, err
-		}
-		uri, err := url.Parse(link.URL)
-		if err != nil || uri.Scheme != "https" || uri.User != nil || uri.Port() != "" ||
-			(uri.Hostname() != "open.feishu.cn" && uri.Hostname() != "accounts.feishu.cn") ||
-			uri.Query().Get("clientID") != binding.AppID || uri.Query().Get("createOnly") == "true" || uri.Query().Get("user_code") == "" ||
-			link.ExpiresIn < 1 || link.ExpiresIn > 600 {
-			return empty, Fail("feishu_supplement_invalid_link", 502, "飞书未返回此应用的确认链接")
-		}
-		expires := s.now().Add(time.Duration(link.ExpiresIn) * time.Second)
-		out.VerificationURL, out.ExpiresAt = uri.String(), &expires
 	}
-
 	if prepare && allEmployees {
 		err = s.with(ctx, workspace, actor, agent, func(t FeishuSetupTx) error {
 			live, err := t.Get(ctx, agent)
@@ -131,6 +117,27 @@ func (s *FeishuSetupService) PermissionSupplement(ctx context.Context, workspace
 		}
 	}
 	return out, nil
+}
+
+// Preparing a link does not grant a scope or change application visibility.
+func (s *FeishuSetupService) prepareFeishuSupplementLink(ctx context.Context, p feishuSupplementProvider, actor string, binding ChannelBinding, out *FeishuPermissionSupplement) error {
+	if err := s.verifySupplementBinding(ctx, binding.WorkspaceID, actor, binding.AgentID, binding); err != nil {
+		return err
+	}
+	link, err := p.BeginPermissionUpdate(ctx, binding.AppID, out.Missing)
+	if err != nil {
+		return err
+	}
+	uri, err := url.Parse(link.URL)
+	if err != nil || uri.Scheme != "https" || uri.User != nil || uri.Port() != "" ||
+		(uri.Hostname() != "open.feishu.cn" && uri.Hostname() != "accounts.feishu.cn") ||
+		uri.Query().Get("clientID") != binding.AppID || uri.Query().Get("createOnly") == "true" || uri.Query().Get("user_code") == "" ||
+		link.ExpiresIn < 1 || link.ExpiresIn > 600 {
+		return Fail("feishu_supplement_invalid_link", 502, "飞书未返回此应用的确认链接")
+	}
+	expires := s.now().Add(time.Duration(link.ExpiresIn) * time.Second)
+	out.VerificationURL, out.ExpiresAt = uri.String(), &expires
+	return nil
 }
 
 func (s *FeishuSetupService) verifySupplementBinding(ctx context.Context, workspace, actor, agent string, prior ChannelBinding) error {

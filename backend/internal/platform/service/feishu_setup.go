@@ -144,6 +144,29 @@ func (s *FeishuSetupService) StartWithContactRange(ctx context.Context, w, a, ag
 	return s.StartRegistration(ctx, w, a, agent, key, &allContacts, nil, "")
 }
 
+func matchesFeishuRegistrationOptions(previous *FeishuRegistration, replaceID string, allEmployees *bool) bool {
+	return previous.ReplacesRegistrationID == replaceID && (allEmployees == nil || previous.AllEmployees == *allEmployees)
+}
+
+func setFeishuRegistrationRange(r *FeishuRegistration, includeContacts bool, allEmployees *bool) {
+	if includeContacts {
+		r.ContactRange = &FeishuContactRange{Status: "waiting_permission", UpdatedAt: r.UpdatedAt}
+	} else {
+		r.Profile.ContactRange = ""
+		// The range-management group is only requested when selected.
+		r.Profile.Groups = r.Profile.Groups[:len(r.Profile.Groups)-1]
+	}
+	if allEmployees != nil {
+		r.AllEmployees = *allEmployees
+	}
+	if r.AllEmployees {
+		r.Profile.Groups = append(r.Profile.Groups, FeishuPermissionGroup{
+			ID: "app-availability", Label: "应用可用范围（全员）", Identity: "tenant",
+			Scopes: []string{FeishuAppAvailabilityScope},
+		})
+	}
+}
+
 func (s *FeishuSetupService) StartRegistration(ctx context.Context, w, a, agent, key string, allContacts, allEmployees *bool, replaceID string) (FeishuSetupStatus, error) {
 	if !setupKey.MatchString(key) {
 		return FeishuSetupStatus{}, Fail("invalid_idempotency_key", 400, "需要有效的 Idempotency-Key")
@@ -166,7 +189,7 @@ func (s *FeishuSetupService) StartRegistration(ctx context.Context, w, a, agent,
 			if previous.ActorID != a {
 				return Fail("feishu_registration_not_found", 404, "扫码登记不存在")
 			}
-			if previous.ReplacesRegistrationID != replaceID || (allEmployees != nil && previous.AllEmployees != *allEmployees) {
+			if !matchesFeishuRegistrationOptions(previous, replaceID, allEmployees) {
 				return Fail("feishu_registration_changed", 409, "该请求标识已用于其他扫码登记")
 			}
 			r = *previous
@@ -221,22 +244,7 @@ func (s *FeishuSetupService) StartRegistration(ctx context.Context, w, a, agent,
 		if allContacts != nil {
 			includeRange = *allContacts
 		}
-		if includeRange {
-			r.ContactRange = &FeishuContactRange{Status: "waiting_permission", UpdatedAt: s.now()}
-		} else {
-			r.Profile.ContactRange = ""
-			// The range-management group is only requested when selected.
-			r.Profile.Groups = r.Profile.Groups[:len(r.Profile.Groups)-1]
-		}
-		if allEmployees != nil {
-			r.AllEmployees = *allEmployees
-		}
-		if r.AllEmployees {
-			r.Profile.Groups = append(r.Profile.Groups, FeishuPermissionGroup{
-				ID: "app-availability", Label: "应用可用范围（全员）", Identity: "tenant",
-				Scopes: []string{FeishuAppAvailabilityScope},
-			})
-		}
+		setFeishuRegistrationRange(&r, includeRange, allEmployees)
 		if e = t.InsertRegistration(ctx, r); e != nil {
 			return e
 		}

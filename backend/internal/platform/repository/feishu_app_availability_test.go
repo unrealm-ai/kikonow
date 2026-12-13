@@ -158,9 +158,10 @@ func testFeishuAvailability(t *testing.T, mode string) {
 	check()
 	check() // a completed or interrupted operation must not replay
 	wantStatus, wantWrites := "applied", 1
-	if mode == "rotated" {
+	switch mode {
+	case "rotated":
 		wantStatus, wantWrites = "", 0
-	} else if mode == "interrupted" {
+	case "interrupted":
 		wantStatus, wantWrites = "uncertain", 0
 	}
 	if status() != wantStatus || len(provider.applied) != wantWrites {
