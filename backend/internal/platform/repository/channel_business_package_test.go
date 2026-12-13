@@ -124,7 +124,7 @@ func TestFeishuChannelUsesBoundRobotForCLIOnly(t *testing.T) {
 		t.Fatalf("old bot MCP call still resolves: %v", err)
 	}
 	bound, credential, err := rt.Channels.FeishuCLIBinding(ctx, w, employee, nil)
-	if err != nil || credential != "" || !rt.FeishuCLIEligible(ctx, w, employee, bound) {
+	if err != nil || credential != "" || bound.ID != feishu.ID {
 		t.Fatalf("verified Feishu bot did not become eligible for CLI: %v", err)
 	}
 	if _, credential, err := rt.Channels.FeishuCLIBinding(ctx, w, employee, &bound); err != nil || credential != oldSecret {

@@ -1,9 +1,6 @@
 package service
 
-import (
-	"context"
-	"errors"
-)
+import "context"
 
 // FeishuCLIBinding identifies just the bot linked to the employee. The secret
 // is only returned on a live credential request inside Backend, never in a grant.
@@ -43,27 +40,4 @@ func (s *ChannelService) FeishuCLIBinding(ctx context.Context, workspace, employ
 		return err
 	})
 	return out, secret, err
-}
-
-// Do not replace intentionally narrowed or disabled legacy rules with the
-// broader default CLI grant.
-func (s *RuntimeService) FeishuCLIEligible(ctx context.Context, workspace, employee string, binding FeishuCLIBinding) bool {
-	if s == nil || s.Packages == nil || s.Packages.Store == nil {
-		return false
-	}
-	var allowed bool
-	err := s.Packages.Store.WithWorkspace(ctx, workspace, func(t PackageTx) error {
-		pack, err := t.Get(ctx, employee, ChannelPackageID(workspace, employee, "feishu", binding.Epoch))
-		if err != nil {
-			if !errors.Is(err, ErrWorkspaceMissing) {
-				return err
-			}
-			allowed = true
-			return nil
-		}
-		allowed = pack.ChannelBindingID == binding.ID && pack.ChannelProvider == "feishu" &&
-			pack.ChannelIdentityEpoch == binding.Epoch && !pack.ChannelRetired && pack.Enabled && pack.Version == 1
-		return nil
-	})
-	return allowed && err == nil
 }

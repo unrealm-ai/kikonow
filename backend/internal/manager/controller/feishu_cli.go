@@ -76,8 +76,7 @@ func (s *Server) prepareFeishuCLI(ctx context.Context, v *service.HarnessConfig,
 		return
 	}
 	binding, _, err := s.Runtime.Channels.FeishuCLIBinding(ctx, v.WorkspaceID, v.AgentID, nil)
-	if err != nil || !slices.ContainsFunc(pins, func(pin platform.RuntimeAccountPin) bool { return matchesFeishuCLIPin(pin, binding) }) ||
-		!s.Runtime.FeishuCLIEligible(ctx, v.WorkspaceID, v.AgentID, binding) {
+	if err != nil || !slices.ContainsFunc(pins, func(pin platform.RuntimeAccountPin) bool { return matchesFeishuCLIPin(pin, binding) }) {
 		return
 	}
 	id.InputID = v.InputID
@@ -94,8 +93,7 @@ func (s *Server) feishuCLICredential(ctx context.Context, grant feishuCLIGrant) 
 	}
 	id := grant.Identity
 	cfg, _, err := s.Engines.HarnessConfig(ctx, id.EngineID, id.SessionID, id.AssignmentID, id.Generation, id.InputID)
-	if err != nil || !slices.ContainsFunc(admittedFeishuCLIPins(cfg), func(pin platform.RuntimeAccountPin) bool { return matchesFeishuCLIPin(pin, grant.Binding) }) ||
-		!s.Runtime.FeishuCLIEligible(ctx, cfg.WorkspaceID, cfg.AgentID, grant.Binding) {
+	if err != nil || !slices.ContainsFunc(admittedFeishuCLIPins(cfg), func(pin platform.RuntimeAccountPin) bool { return matchesFeishuCLIPin(pin, grant.Binding) }) {
 		return "", false
 	}
 	_, secret, err := s.Runtime.Channels.FeishuCLIBinding(ctx, cfg.WorkspaceID, cfg.AgentID, &grant.Binding)
