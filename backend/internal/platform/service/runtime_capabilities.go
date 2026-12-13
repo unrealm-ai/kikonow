@@ -253,19 +253,9 @@ func (r RuntimeResources) hasPackageResource(pack CapabilityPackage) bool {
 	return false
 }
 
-func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, packs []CapabilityPackage, probe, preferSaved bool) (RuntimeResources, error) {
-	out := RuntimeResources{Skills: []RuntimeSkill{}, Plugins: []RuntimePlugin{}, Problems: []string{}}
-	probeCtx, cancel := context.WithTimeout(ctx, 18*time.Second)
-	defer cancel()
-	skills := map[string]PackageSkill{}
+func runtimePluginPins(packs []CapabilityPackage, snapshot *ExecutionCapabilities) map[string]PackagePlugin {
 	plugins := map[string]PackagePlugin{}
 	for _, pack := range packs {
-		for _, pin := range pack.Skills {
-			if old, ok := skills[pin.SkillID]; ok && old.VersionID != pin.VersionID {
-				return out, Fail("capability_version_conflict", 422, "同一技能绑定了不同版本")
-			}
-			skills[pin.SkillID] = pin
-		}
 		for _, pin := range pack.Plugins {
 			if pack.ChannelProvider == "feishu" && IsFeishuBusinessPlugin(pin.PluginID) {
 				continue // Legacy channel tools have been retired; standalone grants are separate.
@@ -283,6 +273,23 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 			}
 		}
 	}
+	return plugins
+}
+
+func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, packs []CapabilityPackage, probe, preferSaved bool) (RuntimeResources, error) {
+	out := RuntimeResources{Skills: []RuntimeSkill{}, Plugins: []RuntimePlugin{}, Problems: []string{}}
+	probeCtx, cancel := context.WithTimeout(ctx, 18*time.Second)
+	defer cancel()
+	skills := map[string]PackageSkill{}
+	for _, pack := range packs {
+		for _, pin := range pack.Skills {
+			if old, ok := skills[pin.SkillID]; ok && old.VersionID != pin.VersionID {
+				return out, Fail("capability_version_conflict", 422, "同一技能绑定了不同版本")
+			}
+			skills[pin.SkillID] = pin
+		}
+	}
+	plugins := runtimePluginPins(packs, snapshot)
 	ids := []string{}
 	for id := range skills {
 		ids = append(ids, id)

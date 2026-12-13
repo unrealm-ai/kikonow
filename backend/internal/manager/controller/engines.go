@@ -199,9 +199,7 @@ func (s *Server) harnessConfig(r *http.Request) (_ any, _ int, returned error) {
 		return v, 200, err
 	}
 	stage = "tool_credentials"
-	if q.Get("feishu_cli") == "1" {
-		s.prepareFeishuCLI(ctx, &v, id)
-	}
+	s.prepareFeishuCLI(ctx, &v, id, q.Get("feishu_cli") == "1")
 	if err == nil && v.EmployeeResourcesAllowed() {
 		err = s.signBusinessCredentials(ctx, &v, actor, id)
 	}

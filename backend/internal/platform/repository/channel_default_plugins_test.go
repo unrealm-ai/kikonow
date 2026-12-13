@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -167,7 +168,11 @@ func takeChannelDefaultSnapshot(t *testing.T, db *sql.DB, ctx context.Context, w
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() {
+		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+			t.Error(err)
+		}
+	}()
 	v, err := SnapshotCapabilities(ctx, tx, w, actor, employee)
 	if err != nil {
 		t.Fatal(err)

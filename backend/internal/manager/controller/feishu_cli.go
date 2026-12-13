@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -70,7 +71,10 @@ func matchesFeishuCLIPin(pin platform.RuntimeAccountPin, binding platform.Feishu
 	return pin.ChannelBindingID == binding.ID && pin.Version == binding.Generation && pin.SourceRevision == binding.Epoch
 }
 
-func (s *Server) prepareFeishuCLI(ctx context.Context, v *service.HarnessConfig, id service.DelegationIdentity) {
+func (s *Server) prepareFeishuCLI(ctx context.Context, v *service.HarnessConfig, id service.DelegationIdentity, supported bool) {
+	if !supported {
+		return
+	}
 	pins := admittedFeishuCLIPins(*v)
 	if len(pins) == 0 || len(s.EngineToken) < 32 || s.Runtime == nil || s.Runtime.Channels == nil {
 		return
@@ -168,7 +172,7 @@ func feishuCLIUpstream(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		feishuCLIError(w, 502, "Feishu did not return a confirmed response")
 		return
 	}
-	defer func() { _ = res.Body.Close() }()
+	defer res.Body.Close() //nolint:errcheck // The streamed read below reports response failures.
 	if res.StatusCode >= 300 && res.StatusCode < 400 {
 		feishuCLIError(w, 502, "Feishu redirect is not supported")
 		return
@@ -179,11 +183,15 @@ func feishuCLIUpstream(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		}
 	}
 	w.WriteHeader(res.StatusCode)
-	_, _ = io.Copy(w, io.LimitReader(res.Body, 24<<20))
+	if _, err := io.Copy(w, io.LimitReader(res.Body, 24<<20)); err != nil {
+		slog.Debug("Could not relay Feishu CLI response", "status", res.StatusCode)
+	}
 }
 
 func feishuCLIError(w http.ResponseWriter, status int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]any{"code": status, "msg": message})
+	if err := json.NewEncoder(w).Encode(map[string]any{"code": status, "msg": message}); err != nil {
+		slog.Debug("Could not send Feishu CLI error response", "status", status)
+	}
 }

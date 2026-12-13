@@ -39,7 +39,7 @@ func (p *Podman) resolvedImageID() string {
 }
 
 // FeishuCLIAvailable checks the selected sandbox image, not only the engine
-// version. A rolling upgrade with an older sandbox keeps its MCP fallback.
+// version. An older image does not advertise Feishu CLI support.
 func (p *Podman) FeishuCLIAvailable() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -112,11 +112,11 @@ func (p *Podman) Check(ctx context.Context) error {
 		if err := warmKeepIDLayer(ctx, id); err != nil {
 			return err
 		}
-		feature, _ := podmanTimeout(ctx, 5*time.Second, "image", "inspect", "--format", `{{index .Labels "io.kikoteam.feishu-cli"}}`, "--", id)
+		feature, featureErr := podmanTimeout(ctx, 5*time.Second, "image", "inspect", "--format", `{{index .Labels "io.kikoteam.feishu-cli"}}`, "--", id)
 		p.mu.Lock()
 		if p.imageID == "" {
 			p.imageID = id
-			p.feishuCLI = feature == "authsidecar-v1"
+			p.feishuCLI = featureErr == nil && feature == "authsidecar-v1"
 		}
 		p.mu.Unlock()
 	}

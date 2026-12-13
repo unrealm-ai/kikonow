@@ -86,7 +86,7 @@ func (t *packageTx) defaultChannelPluginPins(ctx context.Context, actor, employe
 	return nil
 }
 
-func (t *packageTx) addDefaultChannelPluginPins(ctx context.Context, b service.ChannelBinding, out *service.ExecutionCapabilities, managed map[string]bool) error {
+func (t *packageTx) addDefaultChannelPluginPins(ctx context.Context, b service.ChannelBinding, out *service.ExecutionCapabilities, managed map[string]bool) (returned error) {
 	ids := service.ChannelDefaultBusinessPlugins(b.Provider)
 	rows, err := t.model.tx.QueryContext(ctx, `SELECT p.id,p.current_version_id FROM platform_plugins p
  JOIN platform_plugin_versions v ON v.id=p.current_version_id
@@ -95,7 +95,11 @@ func (t *packageTx) addDefaultChannelPluginPins(ctx context.Context, b service.C
 	if err != nil {
 		return err
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() {
+		if err := rows.Close(); err != nil {
+			returned = errors.Join(returned, err)
+		}
+	}()
 	for rows.Next() {
 		var plugin service.PackagePlugin
 		if err = rows.Scan(&plugin.PluginID, &plugin.VersionID); err != nil {
