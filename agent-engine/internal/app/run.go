@@ -195,9 +195,7 @@ func Run(ctx context.Context, c Config, log *slog.Logger) error {
 		if binary, e := os.Stat(filepath.Join(c.RepoRoot, "bin/lark-cli-authsidecar")); e == nil && binary.Mode().IsRegular() && binary.Mode().Perm()&0111 != 0 {
 			backend.FeishuCLI = func() bool { return true }
 		}
-		if binary, e := os.Stat(filepath.Join(c.RepoRoot, "bin/wecom-cli-native")); e == nil && binary.Mode().IsRegular() && binary.Mode().Perm()&0111 != 0 {
-			backend.WecomCLI = func() bool { return true }
-		}
+		backend.WecomCLI = processWecomCLI(c.RepoRoot)
 		sandboxes.Lifetime, err = lockLifetime(c.Root, id)
 		if err != nil {
 			return &runtimeFailure{"lock_engine_lifetime", err}
@@ -279,6 +277,14 @@ func Run(ctx context.Context, c Config, log *slog.Logger) error {
 
 // Refuse CX tool execution when its bridge cannot start, without making
 // the Engine unavailable to Pi.
+func processWecomCLI(repoRoot string) func() bool {
+	binary, err := os.Stat(filepath.Join(repoRoot, "bin/wecom-cli-native"))
+	if err != nil || !binary.Mode().IsRegular() || binary.Mode().Perm()&0111 == 0 {
+		return nil
+	}
+	return func() bool { return true }
+}
+
 func optionalCodexBridge(ctx context.Context, backend string, log *slog.Logger) (*codexlab.MCPBridge, func()) {
 	disabled := func() {}
 	addr := os.Getenv("KIKO_CODEX_MCP_BRIDGE_LISTEN")
