@@ -295,7 +295,7 @@ func (p *MCPProber) Probe(ctx context.Context, plugin service.Plugin, secret str
 			return nil, mcpProtocolError()
 		}
 		for _, t := range list.Tools {
-			if known && !allowedRemoteBusinessTool(adapter, t) {
+			if known && (!adapter.AllowsTool(t.Name) || adapter.AuthoredTool(t.Name)) {
 				continue
 			}
 			if plugin.IsOfficialGitHub() && service.IsGitHubWriteTool(t.Name) {
@@ -333,11 +333,6 @@ func (p *MCPProber) Probe(ctx context.Context, plugin service.Plugin, secret str
 	}
 	return nil, mcpProtocolError()
 }
-func allowedRemoteBusinessTool(adapter service.ChannelBusinessAdapter, t mcpWireTool) bool {
-	return adapter.AllowsTool(t.Name) && !adapter.AuthoredTool(t.Name) &&
-		(adapter.Provider != "dingtalk" || !t.Annotations.Destructive)
-}
-
 func (c *mcpConversation) initialize(ctx context.Context) (bool, error) {
 	raw, e := c.call(ctx, "initialize", map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{}, "clientInfo": map[string]string{"name": "kiko", "version": "1"}}, false)
 	if e != nil {

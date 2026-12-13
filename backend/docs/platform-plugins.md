@@ -54,9 +54,9 @@
 
 能力包内展示账号可见的全部工具。运行时核对会话工具快照、当前连接和业务来源。修改插件定义后，所选连接须对新定义版本有效。
 
-钉钉文档、普通表格、AI 表格、日程和待办可使用钉钉开放的创建、编辑工具；知识库插件创建空间，页面内容通过文档插件编辑；闪记插件编辑标题、摘要或转写，不处理新建录音和音频上传。既有能力包采用版本固定机制，使用写工具前按原流程为新插件版本验证连接并升级，不变更已有权限和聊天链路。
+钉钉的文档、普通表格、AI 表格、知识库、日程、闪记和待办，都是可独立安装的平台官方插件。先在钉钉开通相应服务，然后在 KIKO 配置该产品的授权地址，再将插件加入员工的能力包。KIKO 不维护工具名白名单，直接使用钉钉为当前连接返回的工具描述和参数 Schema；钉钉仍决定授权范围。正在运行的会话不会补入新发现的工具。钉钉渠道回复、附件及审批会议的默认挂载规则不变。
 
-DingTalk Documents, Sheets, AI Tables, Calendar, and To-dos can use creation and editing tools supported by DingTalk. Wiki can create spaces; use the Documents plugin to edit pages. The Minutes plugin can edit titles, summaries, and transcripts, but does not start recording or upload audio. Existing packages pin their plugin version. Validate the connection for the new version and upgrade the existing package to use write tools; permissions and chat delivery are unchanged.
+DingTalk Documents, Sheets, AI Tables, Wiki, Calendar, Minutes, and To-dos are separately installed first-party plugins. Enable each chosen service in DingTalk, configure its authorized URL in KIKO, and add the plugin to an employee’s capability package. KIKO uses the descriptions and schemas DingTalk returns without filtering by tool name. DingTalk still controls permissions, and tool snapshots for work already in progress remain unchanged. Channel messages and attachments, and default mounting of approvals and meetings, are unaffected.
 
 ### 配置 GitHub 连接
 

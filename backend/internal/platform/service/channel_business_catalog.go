@@ -29,13 +29,6 @@ var channelBusinessAdapters = []ChannelBusinessAdapter{
 	{"wecom-calendar", "wecom", "https://qyapi.weixin.qq.com/cli", "X-Kiko-Wecom-Bot", true, false, []string{"wecom_list_calendar_events", "wecom_create_calendar_event", "wecom_update_calendar_event"}},
 	{"dingtalk-approvals", "dingtalk", "https://api.dingtalk.com", "X-Kiko-DingTalk-App", true, false, []string{"dingtalk_get_approval_status"}},
 	{"dingtalk-meetings", "dingtalk", "https://api.dingtalk.com", "X-Kiko-DingTalk-App", true, false, []string{"dingtalk_get_meeting"}},
-	{"dingtalk", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"get_user_todos_in_current_org", "get_todo_detail", "list_sub_tasks", "create_personal_todo", "create_personal_sub_todo", "update_todo_task", "update_todo_done_status"}},
-	{"dingtalk-docs", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"search_documents", "get_document_info", "get_document_content", "list_nodes", "create_document", "update_document", "insert_document_block", "update_document_block", "rename_document"}},
-	{"dingtalk-sheets", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"get_all_sheets", "get_cell_infos", "create_workspace_sheet", "create_sheet", "update_sheet", "set_cell_range"}},
-	{"dingtalk-aitable", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"get_tables", "get_fields", "query_records", "create_base", "update_base", "create_table", "update_table", "create_fields", "update_field", "create_records", "update_records"}},
-	{"dingtalk-calendar", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"list_calendars", "list_calendar_events", "get_calendar_detail", "create_calendar_event", "update_calendar_event"}},
-	{"dingtalk-wiki", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"search_wikiSpaces", "get_wikiSpace", "create_wikiSpace"}},
-	{"dingtalk-minutes", "dingtalk", "https://mcp-gw.dingtalk.com/mserver", "X-Kiko-Connection", false, false, []string{"list_by_keyword_and_time_range", "get_minutes_basic_info", "get_minutes_ai_summary", "get_minutes_transcription", "update_minutes_title", "update_minutes_summary", "replace_minutes_text"}},
 }
 
 func BusinessAdapter(pluginID string) (ChannelBusinessAdapter, bool) {

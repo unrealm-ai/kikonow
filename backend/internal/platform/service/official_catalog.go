@@ -203,7 +203,9 @@ func loadResources(c *TemplateCatalog) (map[string]TemplateResource, error) {
 		}
 		r := p.Ref()
 		d := p.Definition()
-		if refs[r.Key].ID != "" || !templateKey.MatchString(r.Key) || len(p.Tools) == 0 {
+		// Authenticated remote plugins may discover their entire tool catalogue
+		// from the connected account rather than ship static tool names.
+		if refs[r.Key].ID != "" || !templateKey.MatchString(r.Key) || p.Auth == "none" && len(p.Tools) == 0 {
 			return nil, fmt.Errorf("invalid catalog plugin %q", p.Key)
 		}
 		if p.Auth == "none" && len(p.PublicTools) != len(p.Tools) {

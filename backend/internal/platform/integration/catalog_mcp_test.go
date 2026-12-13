@@ -47,6 +47,13 @@ func TestCatalogMCPAdapters(t *testing.T) {
 			ctx := context.Background()
 			plugin := resource.Definition()
 			key := "fixture-key"
+			toolName := "upstream_fixture_tool"
+			if len(resource.Tools) != 0 {
+				toolName = resource.Tools[0]
+			}
+			if product, hosted := dingPersonalMCPServices[resource.Key]; hosted {
+				key = "https://mcp-gw.dingtalk.com/server/" + product + "?key=fixture"
+			}
 			if resource.Key == "feishu" {
 				key = `{"app_id":"app","app_secret":"test"}`
 			}
@@ -98,7 +105,7 @@ func TestCatalogMCPAdapters(t *testing.T) {
 				case "initialize":
 					result = map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{"tools": map[string]any{}}}
 				case "tools/list":
-					available := []any{map[string]any{"name": resource.Tools[0], "inputSchema": map[string]any{"type": "object"}}}
+					available := []any{map[string]any{"name": toolName, "inputSchema": map[string]any{"type": "object"}}}
 					if resource.Key == "feishu" {
 						available = append(available,
 							map[string]any{"name": "list-docs", "inputSchema": map[string]any{"type": "object"}},
@@ -133,7 +140,7 @@ func TestCatalogMCPAdapters(t *testing.T) {
 			} else if len(tools) != 1 {
 				t.Fatalf("unexpected catalogue size: %d", len(tools))
 			}
-			if _, e := api.CallTool(ctx, service.RuntimePlugin{PluginID: plugin.ID, Endpoint: plugin.Endpoint, Headers: connectionHeaders(plugin, key)}, resource.Tools[0], json.RawMessage("{}")); e != nil {
+			if _, e := api.CallTool(ctx, service.RuntimePlugin{PluginID: plugin.ID, Endpoint: plugin.Endpoint, Headers: connectionHeaders(plugin, key)}, toolName, json.RawMessage("{}")); e != nil {
 				t.Fatal(e)
 			}
 			if resource.Key == "hithink" && api.VerifyConnection(ctx, plugin, key) == nil {

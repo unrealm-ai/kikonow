@@ -244,10 +244,12 @@ func dingBusinessContent(failed bool, body string) (json.RawMessage, error) {
 }
 
 const dingPersonalCatalogEndpoint = "https://mcp-gw.dingtalk.com/mserver"
+const dingTodoProduct = "0f51140eddcd913106c5821a4d0cd577b2d1a0b6cb452dd0e51ab41facf3a83c"
 
 // Public official product IDs, not credential-bearing URLs. Pinned from
 // DingTalk Workspace CLI v1.0.72, internal/syncdata/endpoints.go.
 var dingPersonalMCPServices = map[string]string{
+	"dingtalk":          dingTodoProduct,
 	"dingtalk-docs":     "91e17caf44f6ca1ed9c6ce614221a518ac93300ece63ca8d7e9b133f912e0607",
 	"dingtalk-sheets":   "f7340bef5170f3baf97815989fc2bff68f4c293be82b2106c5d3e9cbbb14a17f",
 	"dingtalk-aitable":  "5f0d121611f14e878f7d42c3e32bf6c4a790d433066adae38c062a657c397047",
@@ -260,7 +262,7 @@ var dingPersonalMCPServices = map[string]string{
 // catalogue ID, not the model or a client-supplied host/path. The personal key
 // is sent only as part of the verified DingTalk URL. For recognized plugins,
 // the bool remains true for malformed input so callers cannot fall back to an
-// unvalidated generic MCP transport. The original to-do plugin is untouched.
+// unvalidated generic MCP transport.
 func dingPersonalMCPDestination(pluginID, endpoint, credential string) (string, bool, error) {
 	for key, product := range dingPersonalMCPServices {
 		if pluginID != service.CatalogID("plugin", key) {
@@ -286,7 +288,8 @@ func dingPersonalURL(product, credential string) (string, bool, error) {
 	if err != nil || u.Scheme != "https" || u.Host != "mcp-gw.dingtalk.com" || u.User != nil || u.Opaque != "" || u.RawPath != "" {
 		return invalid()
 	}
-	if u.Path != "/server/"+product && u.Path != "/mserver/"+product {
+	legacyTodo := product == dingTodoProduct && (u.Path == "/server/todo" || u.Path == "/mserver/todo")
+	if !legacyTodo && u.Path != "/server/"+product && u.Path != "/mserver/"+product {
 		return invalid()
 	}
 	query, err := url.ParseQuery(u.RawQuery)

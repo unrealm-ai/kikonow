@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
@@ -68,13 +67,6 @@ func (p *MCPProber) conversation(ctx context.Context, client *http.Client, id, e
 		q := u.Query()
 		q.Set("key", c.headers.Get("X-Kiko-Connection"))
 		u.RawQuery = q.Encode()
-		c.endpoint = u.String()
-		c.headers.Del("X-Kiko-Connection")
-	case service.CatalogID("plugin", "dingtalk"):
-		u, err := url.Parse(c.headers.Get("X-Kiko-Connection"))
-		if err != nil || u.Scheme != "https" || u.Host != "mcp-gw.dingtalk.com" || u.User != nil || u.Fragment != "" || !strings.HasPrefix(u.Path, "/mserver/") && !strings.HasPrefix(u.Path, "/server/") {
-			return nil, service.Fail("invalid_plugin_credential", 422, "请填写从钉钉复制的完整待办 MCP 地址")
-		}
 		c.endpoint = u.String()
 		c.headers.Del("X-Kiko-Connection")
 	case service.CatalogID("plugin", "tencent_meeting"):

@@ -250,107 +250,91 @@ func TestDingTalkBusinessPersonalMCPBindsTheExactProduct(t *testing.T) {
 	if got, recognized, err := dingPersonalMCPDestination(docs, "https://elsewhere.test", destination+"?key="+fakeKey); !recognized || got != "" || err == nil {
 		t.Fatal("noncanonical catalogue endpoint accepted")
 	}
-	if got, recognized, err := dingPersonalMCPDestination(service.CatalogID("plugin", "dingtalk"), dingPersonalCatalogEndpoint, "fixture"); recognized || got != "" || err != nil {
-		t.Fatal("personal URL route altered the existing DingTalk to-do or generic adapter")
+	todo := service.CatalogID("plugin", "dingtalk")
+	for _, route := range []string{"/server/todo", "/mserver/todo"} {
+		legacy := "https://mcp-gw.dingtalk.com" + route + "?key=" + fakeKey
+		if got, recognized, err := dingPersonalMCPDestination(todo, dingPersonalCatalogEndpoint, legacy); !recognized || got != legacy || err != nil {
+			t.Fatalf("existing DingTalk To-do URL not accepted: %v", err)
+		}
+	}
+	if got, recognized, err := dingPersonalMCPDestination(todo, dingPersonalCatalogEndpoint, destination+"?key="+fakeKey); !recognized || got != "" || err == nil {
+		t.Fatal("To-dos must not accept another DingTalk product's URL")
 	}
 }
 
-func TestDingTalkBusinessPersonalMCPDiscoversAndRunsOnlyAllowedTools(t *testing.T) {
+func TestDingTalkPersonalMCPDiscoversAndRunsProviderTools(t *testing.T) {
 	ctx := context.Background()
 	catalog, err := service.BuiltinCatalog()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var docs service.Plugin
+	tested := 0
 	for _, resource := range catalog.Plugins {
-		if resource.Key == "dingtalk-docs" {
-			docs = resource.Definition()
-			break
+		product, hosted := dingPersonalMCPServices[resource.Key]
+		if !hosted {
+			continue
 		}
-	}
-	if docs.ID == "" {
-		t.Fatal("official DingTalk docs plugin missing")
-	}
-	credential := "https://mcp-gw.dingtalk.com/server/" + dingPersonalMCPServices["dingtalk-docs"] + "?key=fixture-secret"
-	plugin := service.RuntimePlugin{
-		PluginID: docs.ID, Endpoint: docs.Endpoint,
-		Headers: connectionHeaders(docs, credential),
-	}
-	calls := 0
-	p := &MCPProber{Client: &http.Client{Transport: dingTestTransport(func(req *http.Request) (*http.Response, error) {
-		calls++
-		if req.URL.String() != credential || req.Header.Get("X-Kiko-Connection") != "" {
-			t.Fatal("request destination or credential handling is incorrect")
-		}
-		var frame struct {
-			Method string          `json:"method"`
-			ID     json.RawMessage `json:"id"`
-			Params struct {
-				Name      string          `json:"name"`
-				Arguments json.RawMessage `json:"arguments"`
-			} `json:"params"`
-		}
-		if err := json.NewDecoder(req.Body).Decode(&frame); err != nil {
-			t.Fatal(err)
-		}
-		var result string
-		switch frame.Method {
-		case "initialize":
-			result = `{"protocolVersion":"2025-03-26","capabilities":{"tools":{}}}`
-		case "notifications/initialized":
-			return dingTestReply(http.StatusAccepted, ""), nil
-		case "tools/list":
-			result = `{"tools":[{"name":"get_document_content","description":"Read an authorized document","inputSchema":{"type":"object"}},{"name":"create_document","description":"Create an authorized document","inputSchema":{"type":"object","properties":{"title":{"type":"string"}},"required":["title"]}},{"name":"update_document","description":"Update an authorized document","inputSchema":{"type":"object"}},{"name":"delete_document_block","description":"Delete","inputSchema":{"type":"object"}}]}`
-		case "tools/call":
-			switch frame.Params.Name {
-			case "get_document_content":
-				result = `{"content":[{"type":"text","text":"authorized mock document"}]}`
-			case "create_document":
-				if string(frame.Params.Arguments) != `{"title":"fixture"}` {
-					t.Fatalf("hosted write received unexpected arguments: %s", frame.Params.Arguments)
+		tested++
+		t.Run(resource.Key, func(t *testing.T) {
+			def := resource.Definition()
+			credential := "https://mcp-gw.dingtalk.com/server/" + product + "?key=fixture-secret"
+			plugin := service.RuntimePlugin{PluginID: def.ID, Endpoint: def.Endpoint, Headers: connectionHeaders(def, credential)}
+			const newTool = "new_upstream_write"
+			var called bool
+			p := &MCPProber{Client: &http.Client{Transport: dingTestTransport(func(req *http.Request) (*http.Response, error) {
+				if req.URL.String() != credential || req.Header.Get("X-Kiko-Connection") != "" {
+					t.Fatal("request destination or credential handling is incorrect")
 				}
-				result = `{"content":[{"type":"text","text":"created mock document"}]}`
-			case "update_document":
-				if string(frame.Params.Arguments) != `{"nodeId":"fixture"}` {
-					t.Fatalf("hosted edit received unexpected arguments: %s", frame.Params.Arguments)
+				var frame struct {
+					Method string          `json:"method"`
+					ID     json.RawMessage `json:"id"`
+					Params struct {
+						Name      string          `json:"name"`
+						Cursor    string          `json:"cursor"`
+						Arguments json.RawMessage `json:"arguments"`
+					} `json:"params"`
 				}
-				result = `{"content":[{"type":"text","text":"edited mock document"}]}`
-			default:
-				t.Fatal("unlisted tool reached provider")
+				if err := json.NewDecoder(req.Body).Decode(&frame); err != nil {
+					t.Fatal(err)
+				}
+				var result string
+				switch frame.Method {
+				case "initialize":
+					result = `{"protocolVersion":"2025-03-26","capabilities":{"tools":{}}}`
+				case "notifications/initialized":
+					return dingTestReply(http.StatusAccepted, ""), nil
+				case "tools/list":
+					switch frame.Params.Cursor {
+					case "":
+						result = `{"nextCursor":"page2","tools":[{"name":"upstream_read","description":"Provider read","inputSchema":{"type":"object"}}]}`
+					case "page2":
+						result = `{"tools":[{"name":"` + newTool + `","description":"Provider write","inputSchema":{"type":"object","properties":{"name":{"type":"string"}},"required":["name"]},"annotations":{"destructiveHint":true}}]}`
+					default:
+						t.Fatal("unexpected tools/list cursor")
+					}
+				case "tools/call":
+					called = true
+					if frame.Params.Name != newTool || string(frame.Params.Arguments) != `{"name":"fixture"}` {
+						t.Fatal("provider tool did not receive the original name and arguments")
+					}
+					result = `{"content":[{"type":"text","text":"authorized mock write"}]}`
+				default:
+					t.Fatalf("unexpected method: %s", frame.Method)
+				}
+				return dingTestReply(http.StatusOK, `{"jsonrpc":"2.0","id":`+string(frame.ID)+`,"result":`+result+`}`), nil
+			})}}
+			tools, err := p.Probe(ctx, def, credential)
+			if err != nil || len(tools) != 2 || tools[0].Name != "upstream_read" || tools[1].Name != newTool ||
+				tools[1].Description != "Provider write" || tools[1].SchemaDigest == "" || !strings.Contains(string(tools[1].InputSchema), `"required":["name"]`) {
+				t.Fatalf("provider catalogue changed or was filtered: %v, %v", err, tools)
 			}
-		default:
-			t.Fatalf("unexpected method: %s", frame.Method)
-		}
-		return dingTestReply(http.StatusOK, `{"jsonrpc":"2.0","id":`+string(frame.ID)+`,"result":`+result+`}`), nil
-	})}}
-	tools, err := p.Probe(ctx, docs, credential)
-	if err != nil || len(tools) != 3 || tools[0].Name != "get_document_content" || tools[1].Name != "create_document" ||
-		tools[2].Name != "update_document" || tools[1].SchemaDigest == "" || !strings.Contains(string(tools[1].InputSchema), `"required":["title"]`) {
-		t.Fatalf("bad allowlist result: %v, %v", tools, err)
+			raw, err := p.CallTool(ctx, plugin, newTool, json.RawMessage(`{"name":"fixture"}`))
+			if err != nil || !called || !strings.Contains(string(raw), "authorized mock write") {
+				t.Fatalf("new hosted tool failed: %v", err)
+			}
+		})
 	}
-	raw, err := p.CallTool(ctx, plugin, "get_document_content", json.RawMessage(`{"nodeId":"fixture"}`))
-	if err != nil || !strings.Contains(string(raw), "authorized mock document") {
-		t.Fatalf("read call failed: %v", err)
-	}
-
-	for _, write := range []struct{ tool, input, receipt string }{
-		{"create_document", `{"title":"fixture"}`, "created mock document"},
-		{"update_document", `{"nodeId":"fixture"}`, "edited mock document"},
-	} {
-		raw, err := p.CallTool(ctx, plugin, write.tool, json.RawMessage(write.input))
-		if err != nil || !strings.Contains(string(raw), write.receipt) {
-			t.Fatalf("hosted %s failed: %v", write.tool, err)
-		}
-	}
-
-	callsBeforeForbidden := calls
-	if _, err := p.CallTool(ctx, plugin, "delete_document_block", json.RawMessage(`{}`)); err == nil {
-		t.Fatal("unlisted delete should fail")
-	}
-	if _, err := p.Probe(ctx, docs, "https://mcp-gw.dingtalk.com/server/wiki?key=fixture-secret"); err == nil {
-		t.Fatal("wrong product URL should fail")
-	}
-	if calls != callsBeforeForbidden {
-		t.Fatal("blocked calls still reached the provider")
+	if tested != 7 {
+		t.Fatalf("expected 7 official hosted MCP products, tested %d", tested)
 	}
 }
