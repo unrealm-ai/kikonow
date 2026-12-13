@@ -52,6 +52,17 @@
 - **飞书/Lark CLI**：原生设备授权可兜底；企业托管优先核验目标版本提供的外部凭据扩展或环境变量提供方（含 App ID 和对应的用户/应用令牌），按命令确认身份与 scope，不能把用户令牌与应用令牌混用。[官方嵌入扩展](https://github.com/larksuite/cli/blob/main/extension/README.md) · [凭据提供方](https://github.com/larksuite/cli/blob/main/extension/credential/env/env.go)
 - **其他参考**：[Vault CLI](https://developer.hashicorp.com/vault/docs/auth/jwt) 使用本机回调，[AWS CLI SSO](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-sso.html) 同时提供同设备 PKCE 和设备码，[gcloud CLI](https://docs.cloud.google.com/sdk/gcloud/reference/auth/login) 提供官方远程交接。这些仅用于验证分类，不代表 KIKO 承诺支持。
 
+### 企微 CLI Sidecar（后续，不随短 token 版实施）
+
+当前渠道绑定版见[渠道默认业务能力](../../backend/docs/channel-configuration.md#渠道默认业务能力)：Backend 保管机器人 Bot ID 和 Secret，仅把短时 token 交给 CLI 子进程，不落盘。子进程注入和命令黑名单不是凭证隔离；如果以后必须保证沙箱拿不到企微 token、历史消息查询不能绕过，才推进以下方案。
+
+- **沙箱内保留原 CLI。** 优先给官方企微 CLI 加一种受管传输模式，复用 Rust 客户端可注入的传输层，不复刻业务子命令、参数或 `--help`。CLI 用现有 Bash 和会话工作目录读写文件，向受信代理发送请求及短期执行票据。上传过边界的是字节，不是沙箱文件路径；下载仍由 CLI 写入沙箱。
+- **Backend 在出站时加凭证。** 复用飞书的 Runner → Backend 分工，但不套用飞书的协议。Backend 按当前执行轮和已绑定机器人校验票据，自己换取及使用企微 token；只转发固定企微服务的获准请求，在实际接口和动作层拒绝历史消息查询。代理不可用时直接报错，不回退到沙箱取 token。正常聊天消息、聊天附件及已授权历史查询继续走原来的系统链路。
+- **最小验收。** 用同一机器人跑通普通业务读取、上传工作目录文件、下载回工作目录，核对上传、下载、轮询等路径上所有需鉴权的请求均经代理。验证沙箱环境、配置、日志和结果没有企微凭证；无绑定、旧绑定和历史查询请求均被拒绝。通过前保留当前交付和兼容的 MCP，不新增能力包、通用 CLI 管理系统或外部 CLI 执行容器。
+- **替代方案。** 如果只需要少数固定业务动作，让 Backend 直接调企微 API 即可，CLI 不必完整保留。若以后采用外部 CLI 执行，须另做会话目录的受控共享或文件传输；单靠转发命令和路径不能访问沙箱文件。
+
+参考：[官方 Rust 客户端构建器](https://github.com/WecomTeam/wecom-cli/blob/a4f7071/crates/wecom/src/client/builder.rs) · [企微官方鉴权传输层](https://github.com/WecomTeam/wecom-cli/blob/a4f7071/crates/wecom-cli/src/transport/backend.rs) · [飞书 Sidecar 协议](https://pkg.go.dev/github.com/larksuite/cli@v1.0.101/sidecar)。
+
 ### 给执行 Agent 的契约
 
 建议新增 CLI 资源类型，复用能力包授权和固定版本机制，连接与资源定义分开管理：
