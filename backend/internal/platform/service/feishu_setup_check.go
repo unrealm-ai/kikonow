@@ -124,7 +124,7 @@ func (s *FeishuSetupService) retry(ctx context.Context, w, a, agent, id string, 
 			}
 			return saveErr
 		}
-		if current.AllEmployees {
+		if requestsAppAvailability(current.Profile) {
 			if _, err := t.QueueFeishuAvailability(finish, b, current.ActorID); err != nil {
 				return err
 			}

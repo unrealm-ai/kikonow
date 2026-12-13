@@ -130,7 +130,7 @@ func TestFeishuSetupDurableLifecycleAndHTTP(t *testing.T) {
 	if e := json.Unmarshal(r.Body.Bytes(), &out); e != nil {
 		t.Fatal(e)
 	}
-	if out.Registration.Profile == nil || out.Registration.Profile.Version != "conversation-business-v8" {
+	if out.Registration.Profile == nil || out.Registration.Profile.Version != "conversation-business-v9" {
 		t.Fatalf("new registration did not snapshot the office scope profile: %+v", out.Registration.Profile)
 	}
 	requested := make(map[string]service.FeishuPermission, len(out.Permissions))
@@ -574,7 +574,7 @@ func TestFeishuReplaceFailedRegistration(t *testing.T) {
 	}
 	id := old.Registration.ID
 	replace := func(key string) (service.FeishuSetupStatus, error) {
-		return setup.StartRegistration(ctx, w, actor, agent, key, nil, nil, id)
+		return setup.StartRegistration(ctx, w, actor, agent, key, nil, id)
 	}
 	if _, err = replace("early"); err == nil {
 		t.Fatal("replaced an active challenge")
@@ -610,7 +610,7 @@ func TestFeishuReplaceFailedRegistration(t *testing.T) {
 	if err != nil || state.Registration.ID != fresh.Registration.ID || state.Registration.State != "connected" || state.Registration.AppID != "cli_new" {
 		t.Fatal(state, err)
 	}
-	if _, err = setup.StartRegistration(ctx, w, actor, agent, "after-connect", nil, nil, state.Registration.ID); err == nil {
+	if _, err = setup.StartRegistration(ctx, w, actor, agent, "after-connect", nil, state.Registration.ID); err == nil {
 		t.Fatal("replaced connected registration")
 	}
 }

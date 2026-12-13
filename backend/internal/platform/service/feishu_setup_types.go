@@ -53,7 +53,6 @@ type FeishuRegistration struct {
 	Profile                *FeishuPermissionProfile `json:"profile,omitempty"`
 	PermissionGroups       []FeishuPermissionGroup  `json:"permission_groups,omitempty"`
 	ContactRange           *FeishuContactRange      `json:"contact_range,omitempty"`
-	AllEmployees           bool                     `json:"all_employees,omitempty"`
 	ConnectionID           string                   `json:"connection_id,omitempty"`
 	ConnectionGeneration   int64                    `json:"connection_generation,omitempty"`
 	ExtensionChecking      bool                     `json:"extension_checking,omitempty"`

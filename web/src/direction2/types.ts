@@ -1050,7 +1050,6 @@ export interface ChannelQrRegistrationSession {
   verificationUrl?: string;
   registrationState?: string;
   registrationError?: string;
-  feishuAllEmployees?: boolean;
   feishuFailure?: { reason: string; detail: string; automaticRetry: boolean; canReauthorize: boolean };
   restartNeedsReview?: boolean;
   sessionId: string;

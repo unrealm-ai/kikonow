@@ -453,7 +453,7 @@ export const workforceApi = {
     apiRequest<DigitalEmployee>(`${wsBase(wsId)}/entities/${encodeURIComponent(id)}/channels/group-sharing/refresh-status`, { method: 'POST', body: JSON.stringify({ platform }) }),
   testFeishuRules: (sampleText: string, rules: FeishuTriggerRule[], wsId = activeWorkspaceId.value, _employeeId?: string) =>
     apiRequest<{ matchedCount: number; matched: { ruleId: string; ruleName: string; type: string; matchedText: string }[] }>(`${wsBase(wsId)}/channels/feishu/test-rules`, { method: 'POST', body: JSON.stringify({ sampleText, rules }) }),
-  startChannelQrRegistration: (id: string, platform: PlatformType, wsId = activeWorkspaceId.value, _replaceId?: string, _allEmployees?: boolean) =>
+  startChannelQrRegistration: (id: string, platform: PlatformType, wsId = activeWorkspaceId.value, _replaceId?: string) =>
     apiRequest<ChannelQrRegistrationSession>(`${wsBase(wsId)}/entities/${encodeURIComponent(id)}/channels/${platform}/qr-registration`, { method: 'POST' }),
   getLatestChannelQrRegistration: (id: string, platform: PlatformType, wsId = activeWorkspaceId.value) =>
     apiRequest<{ session: ChannelQrRegistrationSession | null }>(`${wsBase(wsId)}/entities/${encodeURIComponent(id)}/channels/${platform}/qr-registration/latest`),

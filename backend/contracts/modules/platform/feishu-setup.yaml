@@ -204,9 +204,6 @@
                             "format": "date-time"
                           }
                         }
-                      },
-                      "all_employees": {
-                        "type": "boolean"
                       }
                     },
                     "description": "Never includes device codes or application secrets. Canceling local setup does not delete an external app. connected means validated configuration persisted; Event Hub connection status remains separate."
@@ -276,7 +273,7 @@
           "sessionCookie": []
         }
       ],
-      "description": "Workspace owner/admin and registration owner only. Cache-Control: no-store. Provider operations use fixed official endpoints. Read operations return the existing registration without polling, creating, or interrupting apps. Background polling uses a persisted lease and the original device code across Backend processes. Uncertain results are never treated as proof that a new application is needed.",
+      "description": "Workspace owner/admin and registration owner only. Cache-Control: no-store. Provider operations use fixed official endpoints. Read operations return the existing registration without polling, creating, or interrupting apps. Background polling uses a persisted lease and the original device code across Backend processes. Uncertain results are never treated as proof that a new application is needed. Newly issued QR registrations request admin:app.visibility by default. After Feishu grants it, Backend sets the app available to the whole organization.",
       "responses": {
         "202": {
           "description": "Setup state or current saved-binding diagnostics",
@@ -453,9 +450,6 @@
                             "format": "date-time"
                           }
                         }
-                      },
-                      "all_employees": {
-                        "type": "boolean"
                       }
                     },
                     "description": "Never includes device codes or application secrets. Canceling local setup does not delete an external app. connected means validated configuration persisted; Event Hub connection status remains separate."
@@ -554,10 +548,6 @@
                   "type": "string",
                   "format": "uuid",
                   "description": "Explicitly replace this administrator’s failed, unbound registration. Retirement and creation are atomic. Reuse the same idempotency key to replay this request."
-                },
-                "all_employees": {
-                  "type": "boolean",
-                  "description": "Explicit opt-in to setting this Feishu application available to all employees after the provider grants admin:app.visibility. Does not change Feishu exclusions or KIKO employee access."
                 }
               }
             }
@@ -780,9 +770,6 @@
                             "format": "date-time"
                           }
                         }
-                      },
-                      "all_employees": {
-                        "type": "boolean"
                       }
                     },
                     "description": "Never includes device codes or application secrets. Canceling local setup does not delete an external app. connected means validated configuration persisted; Event Hub connection status remains separate."
@@ -1082,9 +1069,6 @@
                             "format": "date-time"
                           }
                         }
-                      },
-                      "all_employees": {
-                        "type": "boolean"
                       }
                     },
                     "description": "Never includes device codes or application secrets. Canceling local setup does not delete an external app. connected means validated configuration persisted; Event Hub connection status remains separate."
@@ -1384,9 +1368,6 @@
                             "format": "date-time"
                           }
                         }
-                      },
-                      "all_employees": {
-                        "type": "boolean"
                       }
                     },
                     "description": "Never includes device codes or application secrets. Canceling local setup does not delete an external app. connected means validated configuration persisted; Event Hub connection status remains separate."
@@ -1756,7 +1737,7 @@
           "sessionCookie": []
         }
       ],
-      "description": "Generate a Feishu confirmation URL for missing scopes on the active bound app. When explicitly requested, persist the intent to set the app available to all employees once Feishu grants the management permission. No provider scope or availability write is made by this request. Cache-Control: no-store.",
+      "description": "Generate a Feishu confirmation URL for missing scopes on the active bound app. Only when that request includes admin:app.visibility does Backend schedule organization-wide availability after Feishu grants it. This request does not write Feishu scopes or availability. Cache-Control: no-store.",
       "parameters": [
         {
           "name": "X-CSRF-Protection",
@@ -1776,13 +1757,7 @@
           "application/json": {
             "schema": {
               "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "all_employees": {
-                  "type": "boolean",
-                  "description": "Explicit opt-in to setting this Feishu application available to all employees after the provider grants admin:app.visibility. Does not change Feishu exclusions or KIKO employee access."
-                }
-              }
+              "additionalProperties": false
             }
           }
         }

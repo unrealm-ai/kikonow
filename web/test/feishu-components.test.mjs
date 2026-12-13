@@ -38,9 +38,9 @@ function directoryGet(url,{status=directoryReady,items=[directoryPerson],next_cu
 const unconfiguredGet=url=>url.endsWith('/registration')?Response.json({registration:null,permissions:[]}):Response.json({error:{code:'channel_not_configured'}},{status:404});
 const setupPermission={scope:'im:message:send_as_bot',required:true,status:'unknown'};
 const setupRegistration={id:'reg-1',state:'awaiting_confirmation',app_id:'',verification_url:'https://accounts.feishu.cn/open-apis/authen/v1/device?user_code=test-only',expires_at:new Date(Date.now()+600000).toISOString(),next_poll_at:new Date(Date.now()+60000).toISOString(),updated_at:new Date().toISOString(),credential_saved:false,error_code:''};
-test('Official registration renders real QR and starts with an idempotency key without exposing secrets',async()=>{const m=await mount({get:unconfiguredGet,write:()=>Response.json({registration:setupRegistration,permissions:[setupPermission]})});try{assert.equal(m.calls.filter(c=>c.init.method==='POST').length,0);button('扫码创建飞书应用').click();await pause();assert.match(document.body.textContent,/等待飞书管理员确认/);assert.ok(document.querySelector('.setup-qr svg'));const link=document.querySelector('.setup-qr a');assert.equal(link.href,setupRegistration.verification_url);assert.equal(link.rel,'noopener noreferrer');const call=m.calls.find(c=>c.init.method==='POST');assert.match(call.url,/\/registration$/);assert.ok(call.init.headers.get('Idempotency-Key'));assert.equal(call.init.headers.get('X-CSRF-Protection'),'1');assert.deepEqual(call.body,{});assert.equal(button('扫码创建飞书应用').disabled,true);assert.doesNotMatch(document.body.textContent,/device_code|app_secret/);}finally{await m.cleanup()}});
-test('Registration never renders a non-official verification URL',async()=>{const m=await mount({get:unconfiguredGet,write:()=>Response.json({registration:{...setupRegistration,verification_url:'https://accounts.feishu.cn.evil.example/scan'},permissions:[]})});try{assert.equal(m.calls.filter(c=>c.init.method==='POST').length,0);button('扫码创建飞书应用').click();await pause();assert.equal(document.querySelector('.setup-qr a'),null);assert.equal(document.querySelector('.setup-qr svg'),null);assert.match(document.body.textContent,/授权链接不可用/);}finally{await m.cleanup()}});
-test('Registration create retry retains its idempotency key and never auto-retries failed request',async()=>{const m=await mount({get:unconfiguredGet,write:()=>Response.json({error:{code:'upstream_timeout',message:'上游超时'}},{status:504})});try{assert.equal(m.calls.filter(c=>c.init.method==='POST').length,0);button('扫码创建飞书应用').click();await pause();assert.match(document.body.textContent,/请求结果尚未确认/);assert.equal(m.calls.filter(c=>c.init.method==='POST').length,1);button('扫码创建飞书应用').click();await pause();const calls=m.calls.filter(c=>c.init.method==='POST');assert.equal(calls.length,2);assert.equal(calls[0].init.headers.get('Idempotency-Key'),calls[1].init.headers.get('Idempotency-Key'));}finally{await m.cleanup()}});
+test('Official registration renders real QR and starts with an idempotency key without exposing secrets',async()=>{const m=await mount({get:unconfiguredGet,write:()=>Response.json({registration:setupRegistration,permissions:[setupPermission]})});try{assert.equal(m.calls.filter(c=>c.init.method==='POST').length,1);assert.equal(document.querySelector('.feishu-registration [role=checkbox]'),null);assert.match(document.body.textContent,/等待飞书管理员确认/);assert.ok(document.querySelector('.setup-qr svg'));const link=document.querySelector('.setup-qr a');assert.equal(link.href,setupRegistration.verification_url);assert.equal(link.rel,'noopener noreferrer');const call=m.calls.find(c=>c.init.method==='POST');assert.match(call.url,/\/registration$/);assert.ok(call.init.headers.get('Idempotency-Key'));assert.equal(call.init.headers.get('X-CSRF-Protection'),'1');assert.deepEqual(call.body,{});assert.equal(button('扫码创建飞书应用').disabled,true);assert.doesNotMatch(document.body.textContent,/device_code|app_secret/);}finally{await m.cleanup()}});
+test('Registration never renders a non-official verification URL',async()=>{const m=await mount({get:unconfiguredGet,write:()=>Response.json({registration:{...setupRegistration,verification_url:'https://accounts.feishu.cn.evil.example/scan'},permissions:[]})});try{assert.equal(m.calls.filter(c=>c.init.method==='POST').length,1);assert.equal(document.querySelector('.setup-qr a'),null);assert.equal(document.querySelector('.setup-qr svg'),null);assert.match(document.body.textContent,/授权链接不可用/);}finally{await m.cleanup()}});
+test('Registration create retry retains its idempotency key and never auto-retries failed request',async()=>{const m=await mount({get:unconfiguredGet,write:()=>Response.json({error:{code:'upstream_timeout',message:'上游超时'}},{status:504})});try{assert.match(document.body.textContent,/请求结果尚未确认/);assert.equal(m.calls.filter(c=>c.init.method==='POST').length,1);button('扫码创建飞书应用').click();await pause();const calls=m.calls.filter(c=>c.init.method==='POST');assert.equal(calls.length,2);assert.equal(calls[0].init.headers.get('Idempotency-Key'),calls[1].init.headers.get('Idempotency-Key'));}finally{await m.cleanup()}});
 test('Application diagnostics shows each real check and does not imply message verification',async()=>{const m=await mount({write:()=>Response.json({checked_at:new Date().toISOString(),credential_status:'pass',bot_status:'pass',directory_status:'failed',scope_status:'unknown',permissions:[{...setupPermission,status:'missing'}],ready:false,error_code:'directory_permission_missing'})});try{button('检查已保存应用权限').click();await pause();assert.match(document.body.textContent,/基础接入检查未通过/);assert.match(document.body.textContent,/通讯录访问：失败/);assert.match(document.body.textContent,/不等于真实收发验收/);assert.match(document.body.textContent,/缺少权限/);assert.ok(m.calls.some(c=>c.url.endsWith('/diagnostics')&&c.init.method==='POST'));}finally{await m.cleanup()}});
 test('Unsaved credentials disable setup actions and diagnosis rather than checking a different identity',async()=>{const m=await mount();try{input('密钥仅写入，不回显','unsaved-secret');await pause();assert.equal(button('扫码创建飞书应用'),undefined);assert.equal(button('检查已保存应用权限').disabled,true);assert.equal(m.calls.length,1);}finally{await m.cleanup()}});
 test('Feishu registration verifies server-side progress using GET only', async () => {
@@ -50,7 +50,6 @@ test('Feishu registration verifies server-side progress using GET only', async (
    write: () => { state=setupRegistration; return Response.json({registration:state,permissions:[]}); }
  });
  try {
-   button('扫码创建飞书应用').click();
    await pause();
    state={...setupRegistration,state:'connected',credential_saved:true,app_id:'cli_created'};
    await new Promise(r=>setTimeout(r,4250));
@@ -194,7 +193,7 @@ test('WeCom cancel rejects a late credential callback without binding the employ
 
 test('Completed scan refreshes binding without starting another registration when readback is empty',async()=>{
  const m=await mount({get:unconfiguredGet,write:()=>Response.json({registration:{...setupRegistration,state:'connected',credential_saved:true,app_id:'cli_created'},permissions:[]})});
- try{button('扫码创建飞书应用').click();await pause();await pause();assert.equal(m.calls.filter(c=>c.init.method==='POST').length,1);assert.ok(m.calls.filter(c=>c.url.endsWith('/channels/feishu')).length>=2);assert.match(document.body.textContent,/尚未读取到渠道配置/);assert.doesNotMatch(document.body.textContent,/配置已刷新/);}finally{await m.cleanup()}
+ try{await pause();assert.equal(m.calls.filter(c=>c.init.method==='POST').length,1);assert.ok(m.calls.filter(c=>c.url.endsWith('/channels/feishu')).length>=2);assert.match(document.body.textContent,/尚未读取到渠道配置/);assert.doesNotMatch(document.body.textContent,/配置已刷新/);}finally{await m.cleanup()}
 });
 
 test('DingTalk uncertain auto-save is not repeated by reads or remount; explicit fallback rechecks first',async()=>{
@@ -299,26 +298,15 @@ test('Feishu supplement does not display a verification link for another app', a
   }
 });
 
-test('Feishu QR includes the explicit whole-organization option only when selected',async()=>{
-  const m=await mount({get:unconfiguredGet,write:()=>Response.json({registration:{...setupRegistration,all_employees:true},permissions:[]})});
-  try {
-    assert.equal(m.calls.filter(c=>c.init.method).length,0);
-    const opt=[...document.querySelectorAll('[role=checkbox]')].find(x=>x.textContent.includes('设为企业全员可用'));
-    assert.ok(opt); opt.click(); await pause();
-    assert.match(document.body.textContent,/禁用名单.*保持不变/);
-    button('扫码创建飞书应用').click(); await pause();
-    assert.deepEqual(m.calls.find(c=>c.init.method==='POST').body,{all_employees:true});
-  } finally { await m.cleanup(); }
-});
-
-test('Feishu supplement requests availability only on the explicit action and shows when applied',async()=>{
+test('Feishu supplement uses the existing action without a separate availability confirmation',async()=>{
  const sent=[];
  const link='https://open.feishu.cn/page/launcher?clientID=cli_existing&user_code=fixture';
  globalThis.fetch=async (_url,init={})=>{
-  const body=init.body&&JSON.parse(init.body);
-  if (init.method==='POST') sent.push(body);
-  return Response.json(body?.all_employees?{missing:['admin:app.visibility'],awaiting:[],unconfirmed:[],verification_url:link,availability_status:'waiting_permission'}:
-  {missing:[],awaiting:[],unconfirmed:[],...(init.method?{}:{availability_status:'applied'})});
+  if (init.method==='POST') {
+   sent.push(JSON.parse(init.body));
+   return Response.json({missing:['admin:app.visibility'],awaiting:[],unconfirmed:[],verification_url:link,availability_status:'waiting_permission'});
+  }
+  return Response.json({missing:[],awaiting:[],unconfirmed:[],availability_status:'applied'});
  };
  const host=document.body.appendChild(document.createElement('div'));
  const app=createApp({render:()=>h(FeishuSupplement,{workspaceId:'w',employeeId:'a',appId:'cli_existing'})});
@@ -326,13 +314,12 @@ test('Feishu supplement requests availability only on the explicit action and sh
  try {
   button('补权限').click(); await pause();
   assert.deepEqual(sent,[{}]);
-  [...document.querySelectorAll('[role=checkbox]')].find(x=>x.textContent.includes('设为企业全员可用')).click(); await pause();
-  assert.deepEqual(sent,[{}]);
-  button('申请全员可用').click(); await pause();
-  assert.deepEqual(sent,[{},{all_employees:true}]);
+  assert.equal(document.querySelector('.supplement [role=checkbox]'),null);
+  assert.equal(button('申请全员可用'),undefined);
+  assert.equal(document.querySelector('.supplement-actions a').href,link);
   assert.match(document.body.textContent,/全员可用待生效/);
   button('复查授权结果').click(); await pause();
   assert.match(document.body.textContent,/已设为全员可用/);
-  assert.equal(sent.length,2);
+  assert.equal(sent.length,1);
  } finally {app.unmount();host.remove(); await pause();}
 });

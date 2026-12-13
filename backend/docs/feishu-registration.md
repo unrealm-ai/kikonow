@@ -10,7 +10,7 @@
 
 - `awaiting_confirmation` 按提供方间隔兑换；pending/slow_down 仍是同一次授权。
 - `credentials_saved` 密钥加密保存在登记中；基础检查成功才原子创建渠道绑定并清除登记密钥。
-- 基础接入仍待完成或全员通讯录设置仍待处理时，后台按持久化的 5、10、20、30、60 秒退避时间推进，浏览器只读进度。持久租约与登记版本防止多副本重复检查，进程退出后可接续。认证失败、绑定变化、应用已占用或发起管理员撤权会阻断登记复查。已绑定应用的常规权限状态由独立任务只读观测；只有明确申请全员可用时，获批后才执行可用范围写入。
+- 基础接入仍待完成或全员通讯录设置仍待处理时，后台按持久化的 5、10、20、30、60 秒退避时间推进，浏览器只读进度。持久租约与登记版本防止多副本重复检查，进程退出后可接续。认证失败、绑定变化、应用已占用或发起管理员撤权会阻断登记复查。已绑定应用的常规权限状态由独立任务只读观测；只有扫码或补权限实际申请了可用范围权限时，获批后才执行可用范围写入。
 - `auto_check`、`next_check_at`、`check_attempts`、`auto_retry_blocked` 为可选字段。GET 不调用外部接口。
 - 关闭页面只退出查看，不取消后台等待。有效期内取消请求会被拒绝；到期仍保留历史登记，仅清理无用的临时授权。绑定及已保存的凭据不受扫码授权过期影响。
 - 诊断失败时，页面展示失败步骤和飞书返回的错误码、消息。旧登记只有本地错误码时，点击“重新检查”可更新诊断。自动检查已停止时页面停止轮询。
@@ -21,7 +21,7 @@
 
 飞书个人版可以只返回非空的 `user_ids`。接入检查和通讯录同步都接受仅有用户或仅有部门的授权范围。未披露范围、无法解析或仅包含不支持的用户组时，检查仍会报告错误。
 
-新登记快照保存 `conversation-business-v8` profile。基础聊天/通讯录决定能否完成接入；消息群、[接收反应](../../docs/spec/channel-receipt-reactions.md)、组织、文档、云空间、电子表格、多维表格、知识库、日程与会议室、待办、会议妙记、审批等扩展权限默认与基础权限一起提交给飞书。扩展未获批不阻断基础接入。全部使用应用身份（tenant），不包含个人 OAuth，不代表已有对应工具或任意资源访问权。
+新登记快照保存 `conversation-business-v9` profile。基础聊天/通讯录决定能否完成接入；消息群、[接收反应](../../docs/spec/channel-receipt-reactions.md)、组织、文档、云空间、电子表格、多维表格、知识库、日程与会议室、待办、会议妙记、审批等扩展权限默认与基础权限一起提交给飞书。扩展未获批不阻断基础接入。全部使用应用身份（tenant），不包含个人 OAuth，不代表已有对应工具或任意资源访问权。
 
 v6 在原清单上增加细粒度权限：云空间列目录、读取文件元信息、建文件夹、上传和下载文件；文档图片及附件上传下载、指定文档导入导出；会议室信息只读。未扩大飞书审批操作、共享权限或文件删除范围。不会为在途登记、既有绑定或手动接入应用重新申请权限。
 
@@ -55,11 +55,11 @@ For existing bindings, request only scopes absent from the verified application 
 
 ## 飞书应用全员可用 / Organization-wide Feishu availability
 
-「全员通讯录」和「应用全员可用」是两项独立设置。首次扫码或已有绑定的「补权限」只有在明确选择「设为企业全员可用」时才申请 `admin:app.visibility`。其他补权限选项和已保存的旧绑定不会自动改变可用范围。
+「全员通讯录」和「应用全员可用」是两项独立设置。新发出的扫码登记默认申请 `admin:app.visibility`。已有绑定点「补权限」时，只有授权单包含这项权限才安排后续设置；已授予、已申请待审批或未列入本次申请时，不再发起设置。不增加 KIKO 侧勾选或二次确认；飞书自己的授权及审批流程保持不变。已发出的二维码保留原权限清单，不批量更新已有绑定。
 
 飞书授权生效后，Backend 使用绑定的应用凭证调用飞书 `PATCH /open-apis/application/v6/applications/{app_id}/visibility`，只设置 `is_visible_to_all=true`，不重绑、不更改禁用名单，也不更改 KIKO 的员工使用范围。申请、应用中、已设置和未能确认结果通过「补权限」展示。待授权请求绑定到当时的应用和凭据代次；停用、换绑或更新凭证不继承旧请求。若外部写入结果无法确认，不自动重复写入。
 
-The app's availability and its directory scope are independent. Initial QR registration and permission supplements request `admin:app.visibility` only after the operator explicitly opts in to organization-wide availability. Ordinary supplements and existing bindings do not widen access automatically.
+The app's availability and its directory scope are independent. New QR registrations request `admin:app.visibility` by default. A supplement schedules the availability update only if the current request actually includes that scope, not if it is already granted, already pending, or absent from this request. KIKO adds no checkbox or extra confirmation; Feishu’s authorization and approval still apply. Previously issued QR codes keep their original scopes, and existing bindings are not changed in bulk.
 
 Backend waits for Feishu to grant the permission and then sets only `is_visible_to_all=true` on the linked app. Existing Feishu exclusions and KIKO employee access rules are preserved. The permissions dialog distinguishes waiting, applying, applied, and unconfirmed outcomes. Changing credentials, disabling, or replacing a binding invalidates any old request. KIKO does not automatically replay an update when its outcome is unknown.
 

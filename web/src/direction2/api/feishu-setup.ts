@@ -23,7 +23,7 @@ export function feishuAuthorizationUrl(appId: string, scope?: string) {
   return `${baseUrl}?${new URLSearchParams({q:scope,op_from:'openapi'})}`;
 }
 export interface FeishuRegistration {
-  connection_id?:string; permission_groups?:FeishuPermissionGroup[]; all_employees?: boolean;
+  connection_id?:string; permission_groups?:FeishuPermissionGroup[];
   next_check_at?: string; auto_retry_blocked?: boolean; auto_check?: {eligible:boolean;in_progress:boolean;next_check_at?:string};
   id: string; state: string; app_id: string; verification_url?: string; expires_at: string; next_poll_at: string;
   updated_at: string; credential_saved: boolean; error_code: string; diagnostics?: FeishuDiagnostics;
@@ -53,12 +53,12 @@ export interface FeishuPermissionSupplement {
 const base = (w: string, a: string) => `/workspaces/${encodeURIComponent(w)}/agents/${encodeURIComponent(a)}/channels/feishu`;
 const bounded = (signal: AbortSignal, timeout = 25000) => AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
 export const feishuSetupApi = {
-  supplement: (w: string, a: string, prepare: boolean, signal: AbortSignal, allEmployees = false) =>
+  supplement: (w: string, a: string, prepare: boolean, signal: AbortSignal) =>
     platformRequest<FeishuPermissionSupplement>(`${base(w,a)}/permission-supplement`, {
-      ...(prepare ? {method:'POST',body:JSON.stringify(allEmployees ? {all_employees:true} : {})} : {}), signal:bounded(signal,45000)
+      ...(prepare ? {method:'POST',body:'{}'} : {}), signal:bounded(signal,45000)
     }),
   get: (w: string, a: string, signal: AbortSignal) => platformRequest<FeishuSetupStatus>(`${base(w,a)}/registration`, {signal:bounded(signal)}),
-  create: (w: string, a: string, key: string, signal: AbortSignal, replaceRegistrationId?: string, allEmployees?: boolean) => platformRequest<FeishuSetupStatus>(`${base(w,a)}/registration`, {method:'POST',body:JSON.stringify({replace_registration_id:replaceRegistrationId, all_employees:allEmployees}),headers:{'Idempotency-Key':key},signal:bounded(signal)}),
+  create: (w: string, a: string, key: string, signal: AbortSignal, replaceRegistrationId?: string) => platformRequest<FeishuSetupStatus>(`${base(w,a)}/registration`, {method:'POST',body:JSON.stringify({replace_registration_id:replaceRegistrationId}),headers:{'Idempotency-Key':key},signal:bounded(signal)}),
   action: (w: string, a: string, id: string, action: 'poll' | 'retry' | 'cancel', signal: AbortSignal) => platformRequest<FeishuSetupStatus>(`${base(w,a)}/registration/${encodeURIComponent(id)}/${action}`, {method:'POST',body:'{}',signal:bounded(signal, action === 'retry' ? 70000 : 25000)}),
   diagnose: (w: string, a: string, signal: AbortSignal) => platformRequest<FeishuDiagnostics>(`${base(w,a)}/diagnostics`, {method:'POST',body:'{}',signal:bounded(signal,70000)})
 };
