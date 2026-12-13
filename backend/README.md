@@ -191,4 +191,4 @@ Manager 在迁移 25 中持久化群/成员证据、核验租约和解散墓碑�
 
 飞书、钉钉和企业微信绑定不再新建渠道能力包。服务按原默认私聊、群聊、触发器范围在受理时记录已验证机器人绑定及工具版本，调用时只使用对应绑定的凭证。旧包的启停和使用范围保持不变。需要另行授权的插件不自动启用，飞书在 CLI 未启用时继续提供原有机器人 MCP 工具。
 
-Feishu, DingTalk, and WeCom bindings no longer create a capability package. Admission retains the original default private chat, group chat, and trigger scope and pins the verified bot binding and tool version. Calls use only that binding’s credentials. Existing package restrictions and separately authorized plugins are unchanged. Feishu retains its existing bot MCP tools where CLI is unavailable.
+Feishu, DingTalk, and WeCom bindings no longer create a capability package. Admission retains the original default private chat, group chat, and trigger scope and pins the verified bot binding and tool version. Calls use only that binding’s credentials. Existing package restrictions and separately authorized plugins are unchanged. Feishu business tools use the managed bot-only CLI in both process and Podman modes; there is no automatic MCP fallback.

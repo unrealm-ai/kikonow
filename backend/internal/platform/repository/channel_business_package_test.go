@@ -23,7 +23,7 @@ func (p channelPluginProbe) Probe(_ context.Context, def service.Plugin, credent
 	return p(def, credential), nil
 }
 
-func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
+func TestFeishuChannelUsesBoundRobotForCLIOnly(t *testing.T) {
 	db, _, _, w, actor, employee, _ := managerFixture(t)
 	ctx := t.Context()
 	rt := runtimeCapabilityServices(t, db)
@@ -72,17 +72,9 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	seen := 0
-	rt.Plugins.Probe = channelPluginProbe(func(def service.Plugin, credential string) []service.MCPTool {
-		seen++
-		var parsed map[string]string
-		if err := json.Unmarshal([]byte(credential), &parsed); err != nil || parsed["app_id"] != app["feishu"] || parsed["app_secret"] != secret || def.ID != service.CatalogID("plugin", "feishu") {
-			t.Fatal("connector did not receive the pinned binding's synthetic credentials")
-		}
-		return append([]service.MCPTool{
-			{Name: "fetch-doc", InputSchema: json.RawMessage(`{"type":"object"}`), SchemaDigest: "read-synthetic"},
-			{Name: "delete-doc", InputSchema: json.RawMessage(`{"type":"object"}`), SchemaDigest: "not-allowed"},
-		}, def.ChannelBusinessTools...)
+	rt.Plugins.Probe = channelPluginProbe(func(service.Plugin, string) []service.MCPTool {
+		t.Fatal("retired Feishu bot MCP must not be probed")
+		return nil
 	})
 	store := &managerrepo.Store{DB: db, SnapshotCapabilities: SnapshotCapabilities}
 	managerSvc := &manager.Service{Store: store}
@@ -125,17 +117,18 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 	if slices.ContainsFunc(pristine.Packages, func(p service.CapabilityPackage) bool { return p.ID == legacy.ID }) {
 		t.Fatal("pristine Feishu package did not become a direct default")
 	}
-	got, err := rt.ResolveCatalog(ctx, w, actor, employee, snapshot, original)
-	doc := slices.IndexFunc(got.Plugins, func(v service.RuntimePlugin) bool { return v.PluginID == documentPlugin })
-	if err != nil || len(got.Plugins) != len(service.ChannelBusinessPlugins("feishu")) || doc < 0 || seen != 1 {
-		t.Fatalf("eligible binding failed to load the document plugin: %d %v", seen, err)
+	if got, err := rt.ResolveCatalog(ctx, w, actor, employee, snapshot, original); err != nil || len(got.Plugins) != 0 {
+		t.Fatalf("default Feishu bot still entered the MCP catalogue: %v", err)
 	}
-	assertChannelDocumentTools(t, got.Plugins[doc].Tools)
-	if _, err = rt.ResolveCatalog(ctx, w, actor, employee, snapshot, original); err != nil || seen != 1 {
-		t.Fatalf("unchanged channel catalogue triggered a second upstream probe: %d %v", seen, err)
+	if got, err := rt.Resolve(ctx, w, actor, employee, snapshot.ForPlugin(documentPlugin), original, true); err != nil || len(got.Plugins) != 0 {
+		t.Fatalf("old bot MCP call still resolves: %v", err)
 	}
-	if _, err = rt.Resolve(ctx, w, actor, employee, snapshot.ForPlugin(documentPlugin), original, true); err != nil || seen != 2 {
-		t.Fatalf("relay failed to verify tool before sending: %d %v", seen, err)
+	bound, credential, err := rt.Channels.FeishuCLIBinding(ctx, w, employee, nil)
+	if err != nil || credential != "" || !rt.FeishuCLIEligible(ctx, w, employee, bound) {
+		t.Fatalf("verified Feishu bot did not become eligible for CLI: %v", err)
+	}
+	if _, credential, err := rt.Channels.FeishuCLIBinding(ctx, w, employee, &bound); err != nil || credential != oldSecret {
+		t.Fatal("CLI relay did not resolve the original bot", err)
 	}
 	secret = "synthetic-rotated-robot"
 	updated, err := rt.Channels.Put(ctx, w, actor, employee, service.ChannelPut{
@@ -144,14 +137,16 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err = rt.Resolve(ctx, w, actor, employee, snapshot, original, true)
-	if err != nil || len(got.Plugins) != 0 || seen != 2 {
-		t.Fatalf("old capability used rotated credentials: %d %v", seen, err)
+	if _, _, err = rt.Channels.FeishuCLIBinding(ctx, w, employee, &bound); err == nil {
+		t.Fatal("old CLI binding used rotated credentials")
 	}
-	next, pinned := open()
-	got, err = rt.ResolveCatalog(ctx, w, actor, employee, pinned, next)
-	if err != nil || len(got.Plugins) != len(service.ChannelBusinessPlugins("feishu")) || seen != 3 {
-		t.Fatalf("new capability did not use current credentials: %d %v", seen, err)
+	_, pinned := open()
+	next, _, err := rt.Channels.FeishuCLIBinding(ctx, w, employee, nil)
+	if err != nil || next.Generation == bound.Generation {
+		t.Fatal("rotation did not invalidate the previous CLI generation", err)
+	}
+	if _, credential, err := rt.Channels.FeishuCLIBinding(ctx, w, employee, &next); err != nil || credential != secret {
+		t.Fatal("new CLI authorization did not use the current credentials", err)
 	}
 	_, err = rt.Channels.Put(ctx, w, actor, employee, service.ChannelPut{
 		Version: updated.Revision, AppID: updated.AppID, Enabled: false, History: service.ChannelHistory{Limit: 20}, Access: service.ChannelAccess{Mode: "all"},
@@ -159,9 +154,8 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err = rt.Resolve(ctx, w, actor, employee, pinned, next, true)
-	if err != nil || len(got.Plugins) != 0 || seen != 3 {
-		t.Fatalf("disabled robot remained usable: %d %v", seen, err)
+	if _, _, err = rt.Channels.FeishuCLIBinding(ctx, w, employee, &next); err == nil {
+		t.Fatal("disabled robot remained usable")
 	}
 	current, err := rt.Channels.Get(ctx, w, actor, employee)
 	if err != nil {
@@ -206,27 +200,13 @@ func TestChannelBusinessPackagesUseBoundRobot(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	got, err = rt.Resolve(ctx, w, actor, employee, pinned, next, true)
-	if err != nil || len(got.Plugins) != 0 || seen != 3 {
-		t.Fatal("old execution silently switched to the replacement robot", err)
+	if _, _, err = rt.Channels.FeishuCLIBinding(ctx, w, employee, &next); err == nil {
+		t.Fatal("old CLI request silently switched to a replacement robot")
 	}
-
-}
-
-func assertChannelDocumentTools(t *testing.T, tools []service.MCPTool) {
-	t.Helper()
-	want := []string{
-		"fetch-doc", "feishu_create_document", "feishu_get_document_metadata",
-		"feishu_list_document_blocks", "feishu_append_document_text", "feishu_update_document_text",
-	}
-	seen := make([]string, 0, len(tools))
-	for _, tool := range tools {
-		seen = append(seen, tool.Name)
-	}
-	slices.Sort(seen)
-	slices.Sort(want)
-	if !slices.Equal(seen, want) {
-		t.Fatalf("expected only the allowed remote and pinned authored tools, got %v", seen)
+	for _, pin := range pinned.Accounts {
+		if pin.SourceRevision == newBinding.IdentityEpoch {
+			t.Fatal("old snapshot acquired a new bot")
+		}
 	}
 }
 

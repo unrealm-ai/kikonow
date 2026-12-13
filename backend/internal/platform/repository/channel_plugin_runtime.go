@@ -15,7 +15,7 @@ import (
 func channelPluginPins(ctx context.Context, tx *sql.Tx, w, employee string, out *service.ExecutionCapabilities, managed map[string]bool) error {
 	for _, pack := range out.Packages {
 		provider := pack.ChannelProvider
-		if provider == "" || pack.ChannelRetired || pack.ChannelBindingID == "" || pack.ChannelIdentityEpoch < 1 {
+		if provider == "" || provider == "feishu" || pack.ChannelRetired || pack.ChannelBindingID == "" || pack.ChannelIdentityEpoch < 1 {
 			continue
 		}
 		for _, plugin := range pack.Plugins {
@@ -104,7 +104,9 @@ func (t *packageTx) addDefaultChannelPluginPins(ctx context.Context, b service.C
 		pin := service.ChannelPluginPin(b.ID, b.Generation, b.IdentityEpoch, plugin)
 		pin.ChannelDefault = true
 		out.Accounts = append(out.Accounts, pin)
-		managed[plugin.PluginID] = true
+		if b.Provider != "feishu" {
+			managed[plugin.PluginID] = true
+		} // Feishu pins authorize the CLI, not a second MCP account.
 	}
 	return rows.Err()
 }

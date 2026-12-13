@@ -86,12 +86,6 @@ func (s *Server) prepareFeishuCLI(ctx context.Context, v *service.HarnessConfig,
 		return
 	}
 	v.FeishuCLIAppID, v.FeishuCLIGrant = binding.AppID, grant
-	// Never suppress a separately authorized plugin or customized legacy package.
-	v.Resources.Plugins = slices.DeleteFunc(v.Resources.Plugins, func(p platform.RuntimePlugin) bool {
-		return p.Source == platform.ChannelPluginSource && slices.ContainsFunc(pins, func(pin platform.RuntimeAccountPin) bool {
-			return matchesFeishuCLIPin(pin, binding) && pin.ID == p.AccountID && pin.PluginVersionID == p.VersionID
-		})
-	})
 }
 
 func (s *Server) feishuCLICredential(ctx context.Context, grant feishuCLIGrant) (string, bool) {

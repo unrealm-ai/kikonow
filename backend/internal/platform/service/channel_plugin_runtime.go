@@ -37,7 +37,7 @@ func (s *RuntimeService) channelPlugin(ctx context.Context, w, actor, employee s
 	var def Plugin
 	adapter, enabled := BusinessAdapter(pin.PluginID)
 	if s.Channels == nil || s.Channels.Store == nil || s.Plugins == nil || s.Plugins.Store == nil ||
-		!enabled || !adapter.SupportsChannelBinding() || (pin.ChannelDefault && !adapter.DefaultOnBinding()) ||
+		!enabled || adapter.Provider == "feishu" || !adapter.SupportsChannelBinding() || (pin.ChannelDefault && !adapter.DefaultOnBinding()) ||
 		(!pin.ChannelDefault && !adapter.BotDefault) ||
 		pin.ID != channelPluginConnection(pin.ChannelBindingID, pin.PluginID) {
 		return out, def, Fail("channel_plugin_forbidden", 403, "渠道插件无可用机器人授权")

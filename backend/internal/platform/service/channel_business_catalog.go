@@ -46,6 +46,11 @@ func BusinessAdapter(pluginID string) (ChannelBusinessAdapter, bool) {
 	return ChannelBusinessAdapter{}, false
 }
 
+func IsFeishuBusinessPlugin(id string) bool {
+	adapter, exists := BusinessAdapter(id)
+	return exists && adapter.Provider == "feishu"
+}
+
 func (a ChannelBusinessAdapter) AllowsTool(name string) bool {
 	return slices.Contains(a.Tools, name)
 }

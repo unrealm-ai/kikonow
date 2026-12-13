@@ -105,9 +105,7 @@ func (s *server) startBuiltin(ctx context.Context, id string, timing *builtinTim
 	}
 	path := filepath.Join(socketDir, "launch.json")
 	config := map[string]any{"host": "127.0.0.1", "port": 0, "allowed_hosts": []string{"127.0.0.1"}, "discovery_token": string(data), "launch_args": args}
-	if s.config.Mode == environment.Podman {
-		config["feishu_cli_backend"] = s.config.BackendURL
-	}
+	config["feishu_cli_backend"] = s.config.BackendURL
 	if err = writePrivate(path, config); err != nil {
 		return nil, err
 	}

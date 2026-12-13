@@ -267,6 +267,9 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 			skills[pin.SkillID] = pin
 		}
 		for _, pin := range pack.Plugins {
+			if pack.ChannelProvider == "feishu" && IsFeishuBusinessPlugin(pin.PluginID) {
+				continue // Legacy channel tools have been retired; standalone grants are separate.
+			}
 			key := pin.PluginID + ":" + pin.VersionID
 			plugins[key] = pin
 		}
@@ -275,7 +278,7 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 	// persisted capability packages. A standalone grant stays separate.
 	if snapshot != nil {
 		for _, a := range snapshot.Accounts {
-			if a.ChannelDefault && a.Source == ChannelPluginSource {
+			if a.ChannelDefault && a.Source == ChannelPluginSource && !IsFeishuBusinessPlugin(a.PluginID) {
 				plugins[a.PluginID+":"+a.PluginVersionID] = PackagePlugin{PluginID: a.PluginID, VersionID: a.PluginVersionID}
 			}
 		}
@@ -311,6 +314,9 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 		var account RuntimeAccountPin
 		if snapshot != nil {
 			for _, a := range snapshot.Accounts {
+				if a.Source == ChannelPluginSource && IsFeishuBusinessPlugin(a.PluginID) {
+					continue // This also rejects old, previously admitted Feishu bot MCP pins.
+				}
 				if a.PluginID == pin.PluginID && a.PluginVersionID == pin.VersionID {
 					account = a
 					break

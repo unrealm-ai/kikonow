@@ -313,9 +313,6 @@ func (s *server) open(r *http.Request) (_ any, resultErr error) {
 	if cfg.Lifecycle != "active" || !allowed {
 		return nil, errors.New("execution no longer admitted")
 	}
-	if s.config.Mode != environment.Podman {
-		in.FeishuCLIGrant, in.FeishuCLIAppID = "", ""
-	}
 	old := b.window
 	if !old.Open || old.AssignmentID != in.AssignmentID || old.Generation != in.Generation || old.HarnessID != in.HarnessID || old.TurnID != in.TurnID {
 		b.window = window{Revision: old.Revision + 1, AssignmentID: in.AssignmentID, Generation: in.Generation, HarnessID: in.HarnessID, TurnID: in.TurnID, Open: true, Token: b.token, FeishuCLIGrant: in.FeishuCLIGrant, FeishuCLIAppID: in.FeishuCLIAppID}

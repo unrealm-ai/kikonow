@@ -73,6 +73,9 @@ func SnapshotCapabilities(ctx context.Context, tx *sql.Tx, w, actor, employee st
 			continue // A channel package never falls back to a different identity.
 		}
 		for _, pack := range out.Packages {
+			if pack.ChannelProvider == "feishu" && service.IsFeishuBusinessPlugin(p.PluginID) {
+				continue
+			}
 			found := false
 			for _, plugin := range pack.Plugins {
 				if plugin.PluginID == p.PluginID && plugin.VersionID == p.PluginVersionID {

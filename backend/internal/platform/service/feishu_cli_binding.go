@@ -45,8 +45,8 @@ func (s *ChannelService) FeishuCLIBinding(ctx context.Context, workspace, employ
 	return out, secret, err
 }
 
-// Keep manually edited legacy packs on their existing grant path. In
-// particular, a disabled pack is not an invitation to grant the broader CLI.
+// Do not replace intentionally narrowed or disabled legacy rules with the
+// broader default CLI grant.
 func (s *RuntimeService) FeishuCLIEligible(ctx context.Context, workspace, employee string, binding FeishuCLIBinding) bool {
 	if s == nil || s.Packages == nil || s.Packages.Store == nil {
 		return false
