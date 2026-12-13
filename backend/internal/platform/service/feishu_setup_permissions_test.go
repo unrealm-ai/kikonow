@@ -4,7 +4,7 @@ import "testing"
 
 func TestFeishuRegistrationProfileSnapshotAndRealScopeStates(t *testing.T) {
 	profile := FeishuProfile()
-	if profile.Version != "conversation-business-v8" || profile.ContactRange != "all" || len(profile.Groups) != 14 {
+	if profile.Version != "conversation-business-v9" || profile.ContactRange != "all" || len(profile.Groups) != 15 {
 		t.Fatal(profile)
 	}
 	seen := map[string]bool{}
@@ -14,10 +14,10 @@ func TestFeishuRegistrationProfileSnapshotAndRealScopeStates(t *testing.T) {
 		}
 		seen[p.Scope] = true
 	}
-	if len(seen) != 144 {
-		t.Fatalf("expected 144 distinct application scopes, got %d", len(seen))
+	if len(seen) != 145 {
+		t.Fatalf("expected 145 distinct application scopes, got %d", len(seen))
 	}
-	for _, scope := range []string{FeishuContactRangeScope, FeishuReceiptReactionScope, "approval:task", "minutes:minutes.transcript:export", "contact:user.employee_id:readonly"} {
+	for _, scope := range []string{FeishuContactRangeScope, FeishuAppAvailabilityScope, FeishuReceiptReactionScope, "approval:task", "minutes:minutes.transcript:export", "contact:user.employee_id:readonly"} {
 		if !seen[scope] {
 			t.Fatal(scope)
 		}
@@ -86,6 +86,9 @@ func TestFeishuAppRegistrationRequestsAllChannelPluginScopes(t *testing.T) {
 		if _, ok := current[scope]; ok {
 			t.Errorf("unrelated broad or user-identity scope in the default application profile: %q", scope)
 		}
+	}
+	if requestsAppAvailability(old) {
+		t.Fatal("already-issued QR gained the new scope")
 	}
 	if got := profilePermissions(old); len(got) != 1 || got[0].Scope != "task:task:write" {
 		t.Fatalf("old profile changed: %+v", got)

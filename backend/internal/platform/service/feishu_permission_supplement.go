@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"net/url"
+	"slices"
 	"time"
 )
 
@@ -52,7 +53,7 @@ func (out *FeishuPermissionSupplement) addScope(inventory FeishuScopeInventory, 
 	}
 }
 
-func (s *FeishuSetupService) PermissionSupplement(ctx context.Context, workspace, actor, agent string, prepare, allEmployees bool) (FeishuPermissionSupplement, error) {
+func (s *FeishuSetupService) PermissionSupplement(ctx context.Context, workspace, actor, agent string, prepare bool) (FeishuPermissionSupplement, error) {
 	var empty FeishuPermissionSupplement
 	p, ok := s.Provider.(feishuSupplementProvider)
 	if !ok {
@@ -77,15 +78,12 @@ func (s *FeishuSetupService) PermissionSupplement(ctx context.Context, workspace
 		return empty, Fail("feishu_supplement_inventory_unavailable", 502, "飞书未返回完整权限清单")
 	}
 	out := feishuPermissionDelta(inventory)
-	if prepare && allEmployees {
-		out.addScope(inventory, FeishuAppAvailabilityScope)
-	}
 	if prepare && len(out.Missing) > 0 {
 		if err = s.prepareFeishuSupplementLink(ctx, p, actor, binding, &out); err != nil {
 			return empty, err
 		}
 	}
-	if prepare && allEmployees {
+	if out.VerificationURL != "" && slices.Contains(out.Missing, FeishuAppAvailabilityScope) {
 		err = s.with(ctx, workspace, actor, agent, func(t FeishuSetupTx) error {
 			live, err := t.Get(ctx, agent)
 			if err != nil {
@@ -110,9 +108,6 @@ func (s *FeishuSetupService) PermissionSupplement(ctx context.Context, workspace
 			out.Availability, err = store.FeishuAvailabilityStatus(ctx, binding)
 			if err != nil {
 				return empty, err
-			}
-			if !prepare && out.Availability == "waiting_permission" {
-				out.addScope(inventory, FeishuAppAvailabilityScope)
 			}
 		}
 	}

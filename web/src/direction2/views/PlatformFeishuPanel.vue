@@ -150,6 +150,7 @@ defineExpose({ close });
         :employee-id="employeeId"
         :identity="saved ? `${saved.id}:${saved.connection_generation}` : 'new'"
         :configured="!!saved"
+        :auto-create="autoCreateRegistration"
         :disabled="dirty || busy || loading || denied || !canManage"
         @busy="connectionBusy = $event"
         @changed="registrationChanged"

@@ -3,11 +3,18 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 )
 
 type feishuAppAvailabilityProvider interface {
 	ExpandAppAvailability(context.Context, string, string, func() error) error
+}
+
+func requestsAppAvailability(profile *FeishuPermissionProfile) bool {
+	return profile != nil && slices.ContainsFunc(profile.Groups, func(group FeishuPermissionGroup) bool {
+		return slices.Contains(group.Scopes, FeishuAppAvailabilityScope)
+	})
 }
 
 func sameFeishuBinding(live, prior ChannelBinding) bool {

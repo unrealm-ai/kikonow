@@ -36,7 +36,7 @@ func (p *availabilityProvider) ExpandAppAvailability(_ context.Context, app, sec
 }
 
 func TestFeishuWholeOrganizationAvailability(t *testing.T) {
-	for _, mode := range []string{"qr", "supplement", "rotated", "interrupted", "already_granted"} {
+	for _, mode := range []string{"qr", "supplement", "rotated", "interrupted", "already_granted", "already_requested"} {
 		t.Run(mode, func(t *testing.T) {
 			testFeishuAvailability(t, mode)
 		})
@@ -55,7 +55,9 @@ func testFeishuAvailability(t *testing.T, mode string) {
 		scopes:        service.FeishuScopeInventory{},
 	}}
 	for _, scope := range service.FeishuPermissions() {
-		provider.scopes[scope.Scope] = "granted"
+		if scope.Scope != service.FeishuAppAvailabilityScope {
+			provider.scopes[scope.Scope] = "granted"
+		}
 	}
 	serviceFor := func() *service.FeishuSetupService {
 		return &service.FeishuSetupService{Store: &FeishuSetupStore{DB: db}, Channels: channels, Provider: provider, Now: func() time.Time { return now }}
@@ -76,19 +78,25 @@ func testFeishuAvailability(t *testing.T, mode string) {
 		}
 		return out
 	}
-	body := `{"all_contacts":false}`
+	var binding service.ChannelBinding
+	var err error
 	if mode == "qr" {
-		body = `{"all_contacts":false,"all_employees":true}`
+		post("/registration", `{"all_contacts":false}`, 202)
+		if !slices.ContainsFunc(provider.qrScopes, func(p service.FeishuPermission) bool {
+			return p.Scope == service.FeishuAppAvailabilityScope && !p.Required
+		}) {
+			t.Fatal("new QR did not request availability by default")
+		}
+		now = now.Add(6 * time.Second)
+		setup.AdvanceBackground(ctx, func(err error) { t.Error(err) })
+		binding, err = channels.Get(ctx, workshop, actor, employee)
+	} else {
+		secret := "fixture-secret"
+		binding, err = channels.PutProvider(ctx, workshop, actor, employee, "feishu", service.ChannelPut{
+			AppID: "cli_supplement", AppSecret: &secret, Enabled: true,
+			History: service.ChannelHistory{Limit: 100}, Access: service.ChannelAccess{Mode: "all"},
+		})
 	}
-	post("/registration", body, 202)
-	if slices.ContainsFunc(provider.qrScopes, func(p service.FeishuPermission) bool {
-		return p.Scope == service.FeishuAppAvailabilityScope && !p.Required
-	}) != (mode == "qr") {
-		t.Fatal("QR didn't reflect explicit choice")
-	}
-	now = now.Add(6 * time.Second)
-	setup.AdvanceBackground(ctx, func(err error) { t.Error(err) })
-	binding, err := channels.Get(ctx, workshop, actor, employee)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,38 +108,47 @@ func testFeishuAvailability(t *testing.T, mode string) {
 		}
 		return v
 	}
+	skipWrite := mode == "already_granted" || mode == "already_requested"
 	if mode != "qr" {
-		post("/permission-supplement", "{}", 200)
-		if status() != "" || slices.Contains(provider.prepared, service.FeishuAppAvailabilityScope) {
-			t.Fatal("ordinary supplement changed app availability")
-		}
-		if mode == "already_granted" {
+		switch mode {
+		case "already_granted":
 			provider.scopes[service.FeishuAppAvailabilityScope] = "granted"
+		case "already_requested":
+			provider.scopes[service.FeishuAppAvailabilityScope] = "awaiting"
 		}
-		out := post("/permission-supplement", `{"all_employees":true}`, 200)
+		delete(provider.scopes, "search:docs:read") // supplement an unrelated scope in every case
+		preview := httptest.NewRequest(http.MethodGet, base+"/permission-supplement", nil)
+		preview.Header.Set("Cookie", cookie)
+		previewOut := httptest.NewRecorder()
+		server.ServeHTTP(previewOut, preview)
+		if previewOut.Code != 200 || status() != "" || len(provider.prepared) != 0 {
+			t.Fatal("read-only preview started a permission request", previewOut.Code)
+		}
+
+		out := post("/permission-supplement", "{}", 200)
 		var got service.FeishuPermissionSupplement
 		if err := json.Unmarshal(out.Body.Bytes(), &got); err != nil {
 			t.Fatal(err)
 		}
-		wantURL := mode != "already_granted"
-		if got.Availability != "waiting_permission" || (got.VerificationURL != "") != wantURL ||
-			slices.Contains(provider.prepared, service.FeishuAppAvailabilityScope) != wantURL {
-			t.Fatal("supplement not scoped to the explicit request", got)
+		if got.VerificationURL == "" || !slices.Contains(provider.prepared, "search:docs:read") {
+			t.Fatal("missing supplement link or unrelated scope", got)
+		}
+		if slices.Contains(provider.prepared, service.FeishuAppAvailabilityScope) == skipWrite {
+			t.Fatal("supplement didn't match actual missing scopes", got, provider.prepared)
 		}
 	}
-	if status() != "waiting_permission" || len(provider.applied) != 0 {
-		t.Fatal("did not persist the request without a provider write", status(), provider.applied)
+	wantBeforeGrant := "waiting_permission"
+	if skipWrite {
+		wantBeforeGrant = ""
 	}
-
-	if mode != "already_granted" {
-		// The first pass observes the missing provider grant. No browser
-		// action is consulted by the worker after the provider grants it.
-		checkFeishuAvailability(t, serviceFor())
-		if status() != "waiting_permission" || len(provider.applied) != 0 {
-			t.Fatal("attempted write before provider authorization")
-		}
-		provider.scopes[service.FeishuAppAvailabilityScope] = "granted"
+	if status() != wantBeforeGrant || len(provider.applied) != 0 {
+		t.Fatal("unexpected queued availability before any provider write", status(), provider.applied)
 	}
+	checkFeishuAvailability(t, serviceFor())
+	if status() != wantBeforeGrant || len(provider.applied) != 0 {
+		t.Fatal("attempted write before a qualifying provider authorization")
+	}
+	provider.scopes[service.FeishuAppAvailabilityScope] = "granted"
 	if mode == "rotated" {
 		secret := "new-fixture-secret"
 		rotated, err := channels.PutProvider(ctx, workshop, actor, employee, "feishu", service.ChannelPut{
@@ -159,13 +176,19 @@ func testFeishuAvailability(t *testing.T, mode string) {
 	check() // a completed or interrupted operation must not replay
 	wantStatus, wantWrites := "applied", 1
 	switch mode {
-	case "rotated":
+	case "rotated", "already_granted", "already_requested":
 		wantStatus, wantWrites = "", 0
 	case "interrupted":
 		wantStatus, wantWrites = "uncertain", 0
 	}
 	if status() != wantStatus || len(provider.applied) != wantWrites {
 		t.Fatal("wrong durable availability outcome", mode, status(), provider.applied)
+	}
+	if !skipWrite && mode != "rotated" && mode != "interrupted" {
+		out := post("/permission-supplement", "{}", 200)
+		if status() != "applied" || len(provider.applied) != 1 {
+			t.Fatal("supplement requeued an already-granted availability scope", out.Body)
+		}
 	}
 }
 

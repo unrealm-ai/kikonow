@@ -266,7 +266,6 @@ const channelOnboardingMode = ref<Record<PlatformType, 'choice' | 'qrcode' | 'ex
   dingtalk: 'choice'
 });
 
-const feishuAllEmployees = ref(false);
 const qrSession = ref<ChannelQrRegistrationSession | null>(null);
 const qrSecondsLeft = ref(0);
 const activeQrSessionId = ref<string | null>(null);
@@ -454,10 +453,7 @@ async function loadQrCodeForPlatform(platform: PlatformType, forceNew = false, r
     }
 
     if (!sess) {
-      const allEmployees = platform === 'feishu' && !replaceId
-        ? (qrSession.value?.feishuAllEmployees || feishuAllEmployees.value || undefined) : undefined;
-      if (allEmployees) sess = await workforceApi.startChannelQrRegistration(empId, platform, wsId, replaceId, true);
-      else if (replaceId) sess = await workforceApi.startChannelQrRegistration(empId, platform, wsId, replaceId);
+      if (replaceId) sess = await workforceApi.startChannelQrRegistration(empId, platform, wsId, replaceId);
       else sess = await workforceApi.startChannelQrRegistration(empId, platform, wsId);
     }
     if (seq !== qrLoadSeq || !isQrContextStillActive(wsId, empId, platform)) return;
@@ -556,7 +552,6 @@ async function retryQrCheck() {
 // Navigation never initiates registration.
 watch([activeWorkspaceId, () => props.employee.id, () => props.isActiveTab, currentPlatform], () => {
   channelOnboardingMode.value = {feishu: 'choice', wecom: 'choice', dingtalk: 'choice'};
-  feishuAllEmployees.value = false;
   resetQrState();
   onAppBindFieldChange();
 }, {flush: 'sync'});
@@ -1355,10 +1350,6 @@ defineExpose({ resetQrState, stopQrTimers });
         </div>
 
         <div v-if="channelOnboardingMode[currentPlatform] === 'choice'" class="onboarding-choice-actions">
-          <div v-if="realPlatform && currentPlatform === 'feishu' && canManage !== false" class="feishu-availability-choice">
-            <NCheckbox v-model:checked="feishuAllEmployees">{{ t('workforce.channels.feishuAllEmployees') }}</NCheckbox>
-            <p v-if="feishuAllEmployees">{{ t('workforce.channels.feishuAllEmployeesNote') }}</p>
-          </div>
           <NButton type="primary" :disabled="canManage === false" @click="chooseCreateRobot">{{ t('workforce.channels.createSmartRobot') }}</NButton>
           <NButton secondary :disabled="canManage === false" @click="chooseExistingRobot">{{ t('workforce.channels.bindExistingRobot') }}</NButton>
         </div>
@@ -1393,7 +1384,6 @@ defineExpose({ resetQrState, stopQrTimers });
             </div>
             <div class="qr-details">
               <p>{{ onboardingMeta.qrGuide }}</p>
-              <p v-if="qrSession?.feishuAllEmployees">{{ t('workforce.channels.feishuAllEmployeesNote') }}</p>
               <a v-if="qrLink" class="onboarding-link" :href="qrLink" target="_blank" rel="noopener noreferrer">
                 {{ onboardingMeta.scanLinkLabel }} <span aria-hidden="true">↗</span>
               </a>
@@ -1958,16 +1948,6 @@ defineExpose({ resetQrState, stopQrTimers });
   display: flex;
   gap: 10px;
   flex-wrap: wrap;
-}
-
-.feishu-availability-choice {
-  flex-basis: 100%;
-}
-
-.feishu-availability-choice p {
-  margin: 4px 0 0;
-  font-size: 12px;
-  color: var(--id-text-secondary);
 }
 
 .onboarding-qr-pane {

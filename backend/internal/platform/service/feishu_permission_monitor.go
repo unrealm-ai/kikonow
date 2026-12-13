@@ -19,7 +19,7 @@ type feishuPermissionStore interface {
 }
 
 // CheckNextBinding records current permissions independently of how the
-// credentials were saved. Only an explicit request enables an availability write.
+// credentials were saved. Availability writes are queued only when requested in Feishu.
 func (s *FeishuSetupService) CheckNextBinding(ctx context.Context) (bool, error) {
 	store, ok := s.Channels.Store.(feishuPermissionStore)
 	if !ok {
