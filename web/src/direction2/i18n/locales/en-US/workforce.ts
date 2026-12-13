@@ -686,7 +686,7 @@ const workforce: Record<keyof typeof zh, string> = {
   'channels.feishuAvailabilityPending': 'Waiting to set organization-wide availability. KIKO will apply it after Feishu grants permission.',
   'channels.feishuAvailabilityApplied': 'The Feishu app has been made available to the whole organization.',
   'channels.feishuAvailabilityNotConfirmed': 'Could not confirm the change. Check the app\'s availability in Feishu.',
-  'channels.permissionSupplementAction': 'Add missing permissions',
+  'channels.permissionSupplementAction': 'Add permissions',
   'channels.permissionSupplementTitle': 'Add Feishu app permissions',
   'channels.permissionSupplementExplain': 'Only the currently linked Feishu app is updated. Use an account that can manage the app, then come back to check whether the permissions took effect.',
   'channels.permissionSupplementMissing': 'Missing scopes ({count})',

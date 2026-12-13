@@ -1151,6 +1151,8 @@ async function testFeishuRulesMatch() {
   }
 }
 
+const wecomBotManagementURL = 'https://work.weixin.qq.com/wework_admin/frame#/aiHelper/list?from=manage_tools&tab=manage';
+
 const channelOnboarding = computed(() => ({
   wecom: {
     title: t('workforce.channels.onboardingWecomTitle'),
@@ -1234,13 +1236,13 @@ defineExpose({ resetQrState, stopQrTimers });
             <span class="clb-appid">App ID: <code>{{ feishuChannel.appId }}</code></span>
           </div>
           <div class="clb-actions">
-            <NButton v-if="!realPlatform" size="tiny" secondary @click="retestChannel(feishuChannel)">{{ t('workforce.channels.checkConnAction') }}</NButton>
-            <NButton size="tiny" secondary :disabled="feishuChannel.configurationChanged === true" @click="openRebindModal('feishu')">{{ t('workforce.channels.updateCredsRebindAction') }}</NButton>
             <WorkforceFeishuPermissionSupplement
               v-if="realPlatform && canManage && isActiveTab && feishuChannel.connectionId && feishuChannel.status !== 'disabled' && !feishuChannel.configurationChanged"
               :key="`${activeWorkspaceId}:${employee.id}:${feishuChannel.connectionId}:${feishuChannel.connectionGeneration}`"
               :workspace-id="activeWorkspaceId" :employee-id="employee.id" :app-id="feishuChannel.appId || ''"
             />
+            <NButton v-if="!realPlatform" size="tiny" secondary @click="retestChannel(feishuChannel)">{{ t('workforce.channels.checkConnAction') }}</NButton>
+            <NButton size="tiny" secondary :disabled="feishuChannel.configurationChanged === true" @click="openRebindModal('feishu')">{{ t('workforce.channels.updateCredsRebindAction') }}</NButton>
             <NButton size="tiny" :type="feishuChannel.status === 'disabled' ? 'success' : 'default'" secondary :disabled="feishuChannel.configurationChanged === true" @click="toggleChannelStatus(feishuChannel)">
               {{ feishuChannel.status === 'disabled' ? t('common.action.enable') : t('common.action.disable') }}
             </NButton>
@@ -1266,6 +1268,10 @@ defineExpose({ resetQrState, stopQrTimers });
             <span class="clb-appid">BotID: <code>{{ wecomChannel.botId || t('workforce.channels.unsetValue') }}</code></span>
           </div>
           <div class="clb-actions">
+            <NButton v-if="realPlatform && canManage && isActiveTab" tag="a" size="tiny" secondary
+              :href="wecomBotManagementURL" target="_blank" rel="noopener noreferrer">
+              {{ t('workforce.channels.permissionSupplementAction') }}
+            </NButton>
             <NButton v-if="!realPlatform" size="tiny" secondary @click="retestChannel(wecomChannel)">{{ t('workforce.channels.checkConnAction') }}</NButton>
             <NButton size="tiny" secondary :disabled="wecomChannel.configurationChanged === true" @click="openRebindModal('wecom')">{{ t('workforce.channels.updateCredsRebindAction') }}</NButton>
             <NButton size="tiny" :type="wecomChannel.status === 'disabled' ? 'success' : 'default'" secondary :disabled="wecomChannel.configurationChanged === true" @click="toggleChannelStatus(wecomChannel)">

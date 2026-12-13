@@ -684,7 +684,7 @@ const workforce = {
   'channels.feishuAvailabilityPending': '全员可用待生效。飞书授权生效后，KIKO 会自动设置。',
   'channels.feishuAvailabilityApplied': '飞书应用已设为全员可用。',
   'channels.feishuAvailabilityNotConfirmed': '未能确认全员可用已设置。请到飞书核对应用可用范围。',
-  'channels.permissionSupplementAction': '补权限',
+  'channels.permissionSupplementAction': '补授权',
   'channels.permissionSupplementTitle': '补充飞书应用权限',
   'channels.permissionSupplementExplain': '只为当前绑定的飞书应用补充权限，不会重绑。请使用有权管理该应用的飞书账号操作，返回这里复查是否生效。',
   'channels.permissionSupplementMissing': '待补申请（{count} 项）',

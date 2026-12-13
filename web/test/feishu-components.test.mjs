@@ -223,7 +223,7 @@ test('Feishu supplement prepares once, lists exact missing scopes, then verifies
   const app = createApp({render: () => h(FeishuSupplement,{workspaceId:'w',employeeId:'a',appId:'cli_existing'})});
   app.mount(host);
   try {
-    button('补权限').click();
+    button('补授权').click();
     await pause();
     assert.match(document.body.textContent,/wiki:wiki:readonly/);
     assert.match(document.body.textContent,/已配置、尚未生效/);
@@ -261,7 +261,7 @@ test('Feishu supplement offers app permissions after a readback still reports mi
   app.mount(host);
   try {
     const manage = () => [...document.querySelectorAll('a')].find(x => x.textContent.trim() === '打开权限管理');
-    button('补权限').click();
+    button('补授权').click();
     await pause();
     assert.equal(manage(), undefined);
     button('复查授权结果').click();
@@ -287,7 +287,7 @@ test('Feishu supplement does not display a verification link for another app', a
   const app = createApp({render: () => h(FeishuSupplement,{workspaceId:'w',employeeId:'a',appId:'cli_existing'})});
   app.mount(host);
   try {
-    button('补权限').click();
+    button('补授权').click();
     await pause();
     assert.match(document.body.textContent,/暂时无法读取或申请补充权限/);
     assert.equal(document.querySelector('a[href*="cli_other"]'),null);
@@ -312,7 +312,7 @@ test('Feishu supplement uses the existing action without a separate availability
  const app=createApp({render:()=>h(FeishuSupplement,{workspaceId:'w',employeeId:'a',appId:'cli_existing'})});
  app.mount(host);
  try {
-  button('补权限').click(); await pause();
+  button('补授权').click(); await pause();
   assert.deepEqual(sent,[{}]);
   assert.equal(document.querySelector('.supplement [role=checkbox]'),null);
   assert.equal(button('申请全员可用'),undefined);

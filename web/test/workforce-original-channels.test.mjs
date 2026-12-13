@@ -181,26 +181,33 @@ test('Bound channel sections follow the requested order when optional modules ar
   }
 });
 
-test('The Feishu permission action sits between the credential and disable actions', async () => {
+test('Bound Feishu and WeCom show supplement authorization first with provider-specific behavior', async () => {
   const m = await mount({channels: [binding('feishu'), binding('wecom'), binding('dingtalk')]});
+  const actions = () => document.querySelector('.channel-lifecycle-bar .clb-actions');
+  const controls = () => [...actions().querySelectorAll('button, a')];
+  const labels = () => controls().map(action => action.textContent.trim());
   try {
-    const actions = document.querySelector('.channel-lifecycle-bar .clb-actions');
-    const labels = [...actions.querySelectorAll('button')].map(action => action.textContent.trim());
-    assert.deepEqual(labels, ['更新凭据 / 换绑', '补权限', '停用']);
-    assert.equal(actions.querySelectorAll('.n-button--tiny-type').length, 3);
-    assert.equal(button('补权限').parentElement, actions);
+    assert.deepEqual(labels(), ['补授权', '更新凭据 / 换绑', '停用']);
+    assert.equal(actions().querySelectorAll('.n-button--tiny-type').length, 3);
+    assert.equal(controls()[0], button('补授权'));
 
     m.state.employee.channels.find(channel => channel.platform === 'feishu').status = 'disabled';
     await pause();
-    assert.equal(button('补权限'), undefined);
+    assert.equal(button('补授权'), undefined);
     assert.ok(button('启用'));
 
-    for (const platform of ['wecom', 'dingtalk']) {
-      m.state.platform = platform;
-      await pause();
-      assert.equal(button('补权限'), undefined, platform);
-      assert.ok(button('更新凭据 / 换绑'), platform);
-    }
+    m.state.platform = 'wecom';
+    await pause();
+    assert.deepEqual(labels(), ['补授权', '更新凭据 / 换绑', '停用']);
+    const link = controls()[0];
+    assert.equal(link.tagName, 'A');
+    assert.equal(link.href, 'https://work.weixin.qq.com/wework_admin/frame#/aiHelper/list?from=manage_tools&tab=manage');
+    assert.equal(link.target, '_blank');
+    assert.equal(link.rel, 'noopener noreferrer');
+
+    m.state.platform = 'dingtalk';
+    await pause();
+    assert.deepEqual(labels(), ['更新凭据 / 换绑', '停用']);
   } finally {
     await m.cleanup();
   }
