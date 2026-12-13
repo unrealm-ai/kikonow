@@ -18,9 +18,11 @@ import (
 type Backend struct {
 	URL, Token, EngineID string
 	FeishuCLI            func() bool
+	WecomCLI             func() bool
 	HTTP                 *http.Client
 }
 type HarnessConfig struct {
+	WecomCLIGrant              string       `json:"wecom_cli_grant,omitempty"`
 	FeishuCLIGrant             string       `json:"feishu_cli_grant,omitempty"`
 	FeishuCLIAppID             string       `json:"feishu_cli_app_id,omitempty"`
 	ChatCatalogGroup           bool         `json:"chat_catalog_group,omitempty"`
@@ -138,6 +140,9 @@ func (b *Backend) Config(ctx context.Context, w repository.Work, input string) (
 	q.Set("fixed_chat_catalog", "1")
 	if b.FeishuCLI != nil && b.FeishuCLI() {
 		q.Set("feishu_cli", "1")
+	}
+	if b.WecomCLI != nil && b.WecomCLI() {
+		q.Set("wecom_cli", "1")
 	}
 	if w.Mode == "chat" {
 		q.Set("chat_prompt_sections", "1")

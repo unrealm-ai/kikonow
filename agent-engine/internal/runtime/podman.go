@@ -30,6 +30,7 @@ type Podman struct {
 	mu                sync.Mutex
 	imageID           string // Resolved once before the Engine registers.
 	feishuCLI         bool
+	wecomCLI          bool
 }
 
 func (p *Podman) resolvedImageID() string {
@@ -40,6 +41,12 @@ func (p *Podman) resolvedImageID() string {
 
 // FeishuCLIAvailable checks the selected sandbox image, not only the engine
 // version. An older image does not advertise Feishu CLI support.
+func (p *Podman) WecomCLIAvailable() bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.wecomCLI
+}
+
 func (p *Podman) FeishuCLIAvailable() bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -113,10 +120,12 @@ func (p *Podman) Check(ctx context.Context) error {
 			return err
 		}
 		feature, featureErr := podmanTimeout(ctx, 5*time.Second, "image", "inspect", "--format", `{{index .Labels "io.kikoteam.feishu-cli"}}`, "--", id)
+		wecom, wecomErr := podmanTimeout(ctx, 5*time.Second, "image", "inspect", "--format", `{{index .Labels "io.kikoteam.wecom-cli"}}`, "--", id)
 		p.mu.Lock()
 		if p.imageID == "" {
 			p.imageID = id
 			p.feishuCLI = featureErr == nil && feature == "authsidecar-v1"
+			p.wecomCLI = wecomErr == nil && wecom == "token-v1"
 		}
 		p.mu.Unlock()
 	}

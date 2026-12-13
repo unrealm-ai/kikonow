@@ -103,6 +103,9 @@ try {
       ...(typeof fields.feishu_cli_backend === 'string'
         ? { feishuCLIBackend: fields.feishu_cli_backend.replace(/\/$/, '') }
         : {}),
+      ...(typeof fields.wecom_cli_backend === 'string'
+        ? { wecomCLIBackend: fields.wecom_cli_backend.replace(/\/$/, '') }
+        : {}),
     });
     process.once('SIGTERM', stop);
     process.once('SIGINT', stop);

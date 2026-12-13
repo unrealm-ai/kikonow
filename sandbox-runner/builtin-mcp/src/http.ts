@@ -1,4 +1,5 @@
 import { feishuCLIRequestBodyLimit, feishuShellEnvironment, relayFeishuCLI } from './feishu-cli.js';
+import { relayWecomToken, wecomShellEnvironment } from './wecom-cli.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { chmod } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -23,6 +24,7 @@ interface Window {
   turn_id: string;
   open: boolean;
   access_token: string;
+  wecom_cli_grant?: string;
   feishu_cli_grant?: string;
   feishu_cli_app_id?: string;
 }
@@ -45,7 +47,8 @@ function parseWindow(value: unknown): Window {
   if (
     Object.keys(input).some(
       (key) =>
-        !WINDOW_KEYS.includes(key) && !['feishu_cli_grant', 'feishu_cli_app_id'].includes(key),
+        !WINDOW_KEYS.includes(key) &&
+        !['feishu_cli_grant', 'feishu_cli_app_id', 'wecom_cli_grant'].includes(key),
     ) ||
     WINDOW_KEYS.some((key) => !(key in input))
   )
@@ -73,6 +76,13 @@ function parseWindow(value: unknown): Window {
     )
       throw new Error('invalid_window');
   }
+  if (
+    input.wecom_cli_grant !== undefined &&
+    (!input.open ||
+      typeof input.wecom_cli_grant !== 'string' ||
+      !/^[A-Za-z0-9_-]{32,1900}\.[A-Za-z0-9_-]{43}$/.test(input.wecom_cli_grant))
+  )
+    throw new Error('invalid_window');
   // All properties have been validated at this boundary.
   return input as unknown as Window;
 }
@@ -126,6 +136,7 @@ export async function startHttp(options: {
   allowedHosts: string[];
   discoveryToken: string;
   feishuCLIBackend?: string;
+  wecomCLIBackend?: string;
 }) {
   const { config, processes, tools, guard, worker, log } = options;
   const source = config.activity_source;
@@ -181,6 +192,22 @@ export async function startHttp(options: {
         options.feishuCLIBackend,
         captured.feishu_cli_grant,
         payload,
+      );
+    }
+    if (request.method === 'POST' && request.url === '/wecom-cli/token') {
+      if (
+        closing ||
+        !options.wecomCLIBackend ||
+        !captured?.open ||
+        !captured.wecom_cli_grant ||
+        !authorized(request.headers.authorization, captured.wecom_cli_grant)
+      )
+        return json(response, 403, { error: 'wecom_binding_unavailable' });
+      return relayWecomToken(
+        response,
+        options.wecomCLIBackend,
+        captured.wecom_cli_grant,
+        () => !closing && window === captured,
       );
     }
     if (request.url !== '/mcp') return json(response, 404, { error: 'not_found' });
@@ -386,13 +413,23 @@ export async function startHttp(options: {
     throw error;
   }
   const address = http.address();
-  if (options.feishuCLIBackend && typeof address === 'object' && address) {
+  if (
+    (options.feishuCLIBackend || options.wecomCLIBackend) &&
+    typeof address === 'object' &&
+    address
+  ) {
     const port = address.port;
-    processes.setWindowEnvironment((turn) =>
-      window?.open && window.turn_id === turn && window.feishu_cli_app_id && window.feishu_cli_grant
-        ? feishuShellEnvironment(port, window.feishu_cli_app_id, window.feishu_cli_grant)
-        : {},
-    );
+    processes.setWindowEnvironment((turn) => {
+      if (!window?.open || window.turn_id !== turn) return {};
+      return {
+        ...(options.feishuCLIBackend && window.feishu_cli_app_id && window.feishu_cli_grant
+          ? feishuShellEnvironment(port, window.feishu_cli_app_id, window.feishu_cli_grant)
+          : {}),
+        ...(options.wecomCLIBackend && window.wecom_cli_grant
+          ? wecomShellEnvironment(port, window.wecom_cli_grant)
+          : {}),
+      };
+    });
   }
   return {
     port: typeof address === 'object' && address ? address.port : options.port,
