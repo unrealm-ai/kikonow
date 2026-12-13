@@ -1236,6 +1236,11 @@ defineExpose({ resetQrState, stopQrTimers });
           <div class="clb-actions">
             <NButton v-if="!realPlatform" size="tiny" secondary @click="retestChannel(feishuChannel)">{{ t('workforce.channels.checkConnAction') }}</NButton>
             <NButton size="tiny" secondary :disabled="feishuChannel.configurationChanged === true" @click="openRebindModal('feishu')">{{ t('workforce.channels.updateCredsRebindAction') }}</NButton>
+            <WorkforceFeishuPermissionSupplement
+              v-if="realPlatform && canManage && isActiveTab && feishuChannel.connectionId && feishuChannel.status !== 'disabled' && !feishuChannel.configurationChanged"
+              :key="`${activeWorkspaceId}:${employee.id}:${feishuChannel.connectionId}:${feishuChannel.connectionGeneration}`"
+              :workspace-id="activeWorkspaceId" :employee-id="employee.id" :app-id="feishuChannel.appId || ''"
+            />
             <NButton size="tiny" :type="feishuChannel.status === 'disabled' ? 'success' : 'default'" secondary :disabled="feishuChannel.configurationChanged === true" @click="toggleChannelStatus(feishuChannel)">
               {{ feishuChannel.status === 'disabled' ? t('common.action.enable') : t('common.action.disable') }}
             </NButton>
@@ -1326,11 +1331,6 @@ defineExpose({ resetQrState, stopQrTimers });
         >{{ t('workforce.channels.retryReadAction') }}</NButton>
       </NAlert>
 
-      <WorkforceFeishuPermissionSupplement
-        v-if="realPlatform && canManage && isActiveTab && currentPlatform === 'feishu' && feishuChannel?.connectionId && feishuChannel.status !== 'disabled' && !feishuChannel.configurationChanged"
-        :key="`${activeWorkspaceId}:${employee.id}:${feishuChannel.connectionId}:${feishuChannel.connectionGeneration}`"
-        :workspace-id="activeWorkspaceId" :employee-id="employee.id" :app-id="feishuChannel.appId || ''"
-      />
       <div v-if="!currentChannel && !channelReadError" class="unconnected-channel-card">
         <div class="ucc-header-row">
           <div class="ucc-title-col">

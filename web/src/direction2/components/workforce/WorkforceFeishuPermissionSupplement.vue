@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue';
 import { NAlert, NButton, NModal } from 'naive-ui';
-import { feishuSetupApi, feishuVerificationURL, type FeishuPermissionSupplement } from '../../api/feishu-setup';
+import { feishuPermissionManagementUrl, feishuSetupApi, feishuVerificationURL, type FeishuPermissionSupplement } from '../../api/feishu-setup';
 import { t } from '../../i18n';
 
 const props = defineProps<{workspaceId: string; employeeId: string; appId: string}>();
@@ -10,6 +10,8 @@ const busy = ref(false);
 const failed = ref(false);
 const result = ref<FeishuPermissionSupplement>();
 const requested = ref<string[]>([]);
+const checked = ref(false);
+const managementLink = computed(() => checked.value && result.value?.missing.length ? feishuPermissionManagementUrl(props.appId) : undefined);
 const now = ref(Date.now());
 let request: AbortController | undefined;
 const tick = setInterval(() => { if (show.value) now.value = Date.now(); }, 1000);
@@ -37,12 +39,16 @@ function close(value: boolean) {
   reset();
   result.value = undefined;
   requested.value = [];
+  checked.value = false;
   failed.value = false;
 }
 async function load(prepare: boolean) {
   if (busy.value || !props.workspaceId || !props.appId) return;
   show.value = true;
-  if (prepare) result.value = undefined;
+  if (prepare) {
+    result.value = undefined;
+    checked.value = false;
+  }
   failed.value = false;
   const current = new AbortController();
   request = current;
@@ -51,6 +57,7 @@ async function load(prepare: boolean) {
     const state = await feishuSetupApi.supplement(props.workspaceId, props.employeeId, prepare, current.signal);
     if (request !== current || current.signal.aborted) return;
     result.value = state;
+    checked.value = !prepare;
     now.value = Date.now();
     if (prepare) {
       requested.value = state.verification_url ? state.missing : [];
@@ -65,7 +72,7 @@ async function load(prepare: boolean) {
 </script>
 
 <template>
-  <NButton size="small" secondary :loading="busy" @click="load(true)">{{ t('workforce.channels.permissionSupplementAction') }}</NButton>
+  <NButton size="tiny" secondary :loading="busy" @click="load(true)">{{ t('workforce.channels.permissionSupplementAction') }}</NButton>
   <NModal :show="show" preset="card" :title="t('workforce.channels.permissionSupplementTitle')"
     style="width:min(600px,94vw)" @update:show="close">
     <div class="supplement">
@@ -76,6 +83,10 @@ async function load(prepare: boolean) {
         <template v-if="result.missing.length">
           <strong>{{ t('workforce.channels.permissionSupplementMissing', {count: result.missing.length}) }}</strong>
           <ul><li v-for="scope in result.missing" :key="scope"><code>{{ scope }}</code></li></ul>
+          <p v-if="managementLink">
+            {{ t('workforce.channels.permissionSupplementStillMissing') }}
+            <a :href="managementLink" target="_blank" rel="noopener noreferrer">{{ t('workforce.channels.permissionSupplementManage') }}</a>
+          </p>
         </template>
         <p v-else-if="!granted">{{ t('workforce.channels.permissionSupplementNoMissing') }}</p>
         <details v-if="result.awaiting.length">

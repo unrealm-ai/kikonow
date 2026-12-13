@@ -14,9 +14,13 @@ export function feishuPermissionReadiness(d?:FeishuDiagnostics):boolean|undefine
   if(d?.ready === true && d.scope_status !== 'unknown')return true;
   return undefined;
 }
+export function feishuPermissionManagementUrl(appId: string) {
+  return /^cli_[A-Za-z0-9_-]+$/.test(appId) ? `https://open.feishu.cn/app/${appId}/auth` : undefined;
+}
 export function feishuAuthorizationUrl(appId: string, scope?: string) {
-  if (!scope || !/^cli_[A-Za-z0-9_-]+$/.test(appId)) return undefined;
-  return `https://open.feishu.cn/app/${appId}/auth?${new URLSearchParams({q:scope,op_from:'openapi'})}`;
+  const baseUrl = feishuPermissionManagementUrl(appId);
+  if (!scope || !baseUrl) return undefined;
+  return `${baseUrl}?${new URLSearchParams({q:scope,op_from:'openapi'})}`;
 }
 export interface FeishuRegistration {
   connection_id?:string; permission_groups?:FeishuPermissionGroup[];

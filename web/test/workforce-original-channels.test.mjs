@@ -181,6 +181,31 @@ test('Bound channel sections follow the requested order when optional modules ar
   }
 });
 
+test('The Feishu permission action sits between the credential and disable actions', async () => {
+  const m = await mount({channels: [binding('feishu'), binding('wecom'), binding('dingtalk')]});
+  try {
+    const actions = document.querySelector('.channel-lifecycle-bar .clb-actions');
+    const labels = [...actions.querySelectorAll('button')].map(action => action.textContent.trim());
+    assert.deepEqual(labels, ['更新凭据 / 换绑', '补权限', '停用']);
+    assert.equal(actions.querySelectorAll('.n-button--tiny-type').length, 3);
+    assert.equal(button('补权限').parentElement, actions);
+
+    m.state.employee.channels.find(channel => channel.platform === 'feishu').status = 'disabled';
+    await pause();
+    assert.equal(button('补权限'), undefined);
+    assert.ok(button('启用'));
+
+    for (const platform of ['wecom', 'dingtalk']) {
+      m.state.platform = platform;
+      await pause();
+      assert.equal(button('补权限'), undefined, platform);
+      assert.ok(button('更新凭据 / 换绑'), platform);
+    }
+  } finally {
+    await m.cleanup();
+  }
+});
+
 test('Create and manual modes keep the same header and use different official links for each provider', async () => {
   const consoles = {
     feishu: 'https://open.feishu.cn/app',

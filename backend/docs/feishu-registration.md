@@ -44,7 +44,7 @@ New QR registrations request the full application-scope profile in one confirmat
 
 已连接的飞书渠道可从员工页点击「补权限」。Backend 从当前绑定读取飞书实时的应用身份权限，在当前统一清单中排除已开通、已配置未生效和无法判断的权限，只把确实缺少的项附加到飞书官方确认链接。全员通讯录范围配置是新应用接入选项，不纳入此补权。个人 OAuth 和具体文档、知识库的资源共享仍是独立授权。
 
-页面列出差异后前往飞书确认，不代点确认或审批。短期链接只指向当前 App ID，不存储新的凭据，不修改渠道和能力包。管理员确认后用「复查授权结果」读取实际生效状态；停用或换绑不会继续返回针对旧应用的链接。
+页面列出差异后前往飞书，不代点确认或审批。短期链接只指向当前 App ID，不存储新的凭据，不修改渠道和能力包。飞书页面显示「配置成功」不等于权限生效；以「复查授权结果」读取的实际状态为准。若复查仍有待补项，可直接打开当前应用的权限管理。停用或换绑不会继续返回针对旧应用的链接。
 
 For existing bindings, request only scopes absent from the verified application inventory. Feishu confirmation and any required approval remain mandatory. The flow never replaces the app or credentials, changes resource sharing, or applies the onboarding-only organization-wide directory setting.
 
