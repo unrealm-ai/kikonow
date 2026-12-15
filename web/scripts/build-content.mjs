@@ -673,7 +673,7 @@ async function loadAllContent(webRoot, config, templateCatalog = { templates: []
   }
 
   const validTargets = new Set([
-    '/', '/en/', '/login', '/register',
+    '/', '/about/', '/en/', '/login', '/register',
     '/angel/', '/en/angel/',
     '/docs/', '/blog/', '/templates/',
     '/en/docs/', '/en/blog/', '/en/templates/',
@@ -1281,10 +1281,12 @@ function renderTemplateMarkdownMirror(config, locale, tpl, catalog) {
 function generateSitemapXml(config, pages, translationMap, templateCatalog, hasEnLanding, hasZhAngel, hasEnAngel) {
   const latest = pages.reduce((max, p) => (p.updatedAt > max ? p.updatedAt : max), '2026-12-06');
   const rootAlternates = hasEnLanding ? { zh: '/', en: '/en/' } : null;
+  const aboutAlternates = hasEnLanding ? { zh: '/about/', en: '/en/' } : null;
   const angelAlternates = hasZhAngel && hasEnAngel ? { zh: '/angel/', en: '/en/angel/' } : null;
   const entries = [
     { loc: `${config.origin}/`, lastmod: latest, changefreq: 'weekly', priority: '1.0', alternates: rootAlternates },
-    ...(hasEnLanding ? [{ loc: `${config.origin}/en/`, lastmod: latest, changefreq: 'weekly', priority: '0.95', alternates: { zh: '/', en: '/en/' } }] : []),
+    { loc: `${config.origin}/about/`, lastmod: latest, changefreq: 'weekly', priority: '0.95', alternates: aboutAlternates },
+    ...(hasEnLanding ? [{ loc: `${config.origin}/en/`, lastmod: latest, changefreq: 'weekly', priority: '0.95', alternates: aboutAlternates }] : []),
     ...(hasZhAngel ? [{ loc: `${config.origin}/angel/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: angelAlternates }] : []),
     ...(hasEnAngel ? [{ loc: `${config.origin}/en/angel/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: angelAlternates }] : []),
     { loc: `${config.origin}/docs/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: { zh: '/docs/', en: '/en/docs/' } },
@@ -1572,8 +1574,8 @@ export async function buildContent({
     written.push('content-assets/site.css', 'content-assets/site.js');
 
     if (hasZhLanding) {
-      await writeFileEnsured(path.join(outDir, '_landing', 'index.html'), zhLandingHtml);
-      written.push('_landing/index.html');
+      await writeFileEnsured(path.join(outDir, 'about', 'index.html'), zhLandingHtml);
+      written.push('about/index.html');
     }
 
     if (hasEnLanding) {

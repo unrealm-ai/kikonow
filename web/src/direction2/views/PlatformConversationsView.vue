@@ -49,6 +49,8 @@ const listError = computed(() => !listErrorState.value ? '' : 'key' in listError
 const newChatOpen = ref(false), modalSearch = ref('');
 const conversation = ref<Conversation | null>(null), chatID = ref(''), taskID = ref(''), tasks = ref<TaskRecord[]>([]), taskCursor = ref<string | null>(null);
 const errorState = ref<ErrorState>(null), tasksErrorState = ref<ErrorState>(null), firstText = ref(''), sending = ref(false), opening = ref(false);
+// A draft staged from the homepage prefills the composer once, whether or not the chat already started.
+const sessionDraft = ref('');
 const error = computed(() => !errorState.value ? '' : 'key' in errorState.value ? t(errorState.value.key) : errorState.value.raw);
 const tasksError = computed(() => !tasksErrorState.value ? '' : 'key' in tasksErrorState.value ? t(tasksErrorState.value.key) : tasksErrorState.value.raw);
 const showFiles=ref(false),treeMounted=ref(false),tree=ref<InstanceType<typeof ProjectFileTree>>(),dragDepth=ref(0),chatSending=ref(false);
@@ -296,12 +298,12 @@ async function open() {
   const g = ++generation; controller.abort(); controller = new AbortController();
   clearTimeout(taskRefreshTimer); taskRefreshTimer = undefined; refreshAfterRequest = false;
   autoSelect=true; followNewCards=true; inspectDetails.value=false; detailTaskID.value=''; conversation.value = null; chatID.value = ''; taskID.value = ''; taskFullscreen.value = false; tasks.value = []; taskCursor.value = null; taskBusy = false; lastTaskRefresh = 0; loadedTaskPages = 1; cardTargets=[]; olderCards.value=[];
-  opening.value = false; firstText.value = ''; firstRequest = null; errorState.value = null; tasksErrorState.value = null; sending.value = false;
+  opening.value = false; firstText.value = ''; sessionDraft.value = ''; firstRequest = null; errorState.value = null; tasksErrorState.value = null; sending.value = false;
   if (!selected.value || !activeWorkspaceId.value) return;
   opening.value = true;
   const trialKey='kiko:template-trial:'+activeWorkspaceId.value+':'+selected.value;
   firstText.value=typeof sessionStorage==='undefined'?'':sessionStorage.getItem(trialKey)||'';
-  try { const c = props.selectedConversationId && selected.value === props.selectedEmployeeId ? await managerApi.conversation(activeWorkspaceId.value, props.selectedConversationId, controller.signal) : await managerApi.direct(activeWorkspaceId.value, selected.value, controller.signal); if (g !== generation) return; if (c.agent_id !== selected.value) throw new LocalizedViewError('chat.platform.error.conversationAgentMismatch'); conversation.value = c; chatID.value = c.chat_session_id || ''; if (c.chat_session_id) markStarted(c.agent_id); if(!chatID.value&&typeof sessionStorage!=='undefined')sessionStorage.removeItem(trialKey); void refreshTasks(); }
+  try { const c = props.selectedConversationId && selected.value === props.selectedEmployeeId ? await managerApi.conversation(activeWorkspaceId.value, props.selectedConversationId, controller.signal) : await managerApi.direct(activeWorkspaceId.value, selected.value, controller.signal); if (g !== generation) return; if (c.agent_id !== selected.value) throw new LocalizedViewError('chat.platform.error.conversationAgentMismatch'); conversation.value = c; chatID.value = c.chat_session_id || ''; if (c.chat_session_id) { markStarted(c.agent_id); sessionDraft.value = firstText.value; firstText.value = ''; } if(typeof sessionStorage!=='undefined')sessionStorage.removeItem(trialKey); void refreshTasks(); }
   catch (e) { if (g === generation) errorState.value = toErrorState(e, 'chat.platform.error.loadConversationFailed'); }
   finally { if (g === generation) opening.value = false; }
 }
@@ -523,6 +525,7 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
               :key="chatID"
               :workspace="activeWorkspaceId"
               :session-id="chatID"
+              :composer-draft="sessionDraft"
               :read-only="conversation.lifecycle !== 'active'"
               :title="employee?.name || t('chat.platform.header.defaultChatTitle')"
               :subtitle="employee?.role || t('chat.platform.header.defaultSubtitle')"

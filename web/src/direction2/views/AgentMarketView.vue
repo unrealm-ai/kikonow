@@ -27,7 +27,7 @@ import AssistantDemoCards from '../components/AssistantDemoCards.vue';
 import { assistantApi, type AssistantCard, type MarketOnboardingCollapseResult } from '../api/assistant';
 import TemplateIdentity from '../components/TemplateIdentity.vue';
 import {useI18n} from '../i18n';
-const props=defineProps<{platformAdmin:boolean;initialTab?:string | undefined;assistantAgentId?:string | undefined;assistantCards?:AssistantCard[] | undefined;onboardingCollapsed?:boolean | undefined;onboardingResetVersion?:number | undefined}>();
+const props=defineProps<{platformAdmin:boolean;initialTab?:string | undefined;assistantAgentId?:string | undefined;assistantCards?:AssistantCard[] | undefined;onboardingCollapsed?:boolean | undefined;onboardingResetVersion?:number | undefined;launch?:{templateId:string;official:boolean;action:'detail'|'create';key:string} | undefined}>();
 const emit=defineEmits<{navigate:[target:string,param?:string,targetId?:string]; assistantDemo:[card:AssistantCard]; openAssistant:[]; onboardingCollapsed:[result:MarketOnboardingCollapseResult]}>();
 const message=useMessage();
 const {locale,t,compareLocaleText,listSeparator}=useI18n();
@@ -445,6 +445,21 @@ watch(()=>[props.onboardingCollapsed,props.onboardingResetVersion] as const,([co
  }
 });
 watch(canManage,allowed=>{if(!allowed&&status.value!=='published')status.value='published';});
+// A template picked on the homepage opens here once the workspace role is known.
+let handledLaunch='';
+async function applyLaunch(){
+ const launch=props.launch;
+ if(!launch||launch.key===handledLaunch||!role.value)return;
+ handledLaunch=launch.key;
+ const ws=activeWorkspaceId.value;
+ try{
+  const tpl=await templatesApi.get(ws,launch.official,launch.templateId);
+  if(ws!==activeWorkspaceId.value)return;
+  if(launch.action==='create'&&tpl.is_listed&&tpl.template_version_id&&canCreate.value)await start(tpl);
+  else detail(tpl);
+ }catch(e){if(ws===activeWorkspaceId.value)formError.value=e instanceof Error?e.message:t('market.error.loadFailed')}
+}
+watch([()=>props.launch?.key,role],()=>void applyLaunch(),{immediate:true});
 onUnmounted(()=>{++epoch;++collapseEpoch;abort?.abort();collapseAbort?.abort();guard?.unregister(draft)});
 </script>
 <template>

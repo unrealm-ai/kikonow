@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "rows": [
+    [
+      { "id": "night", "type": "image", "src": "/home-media/night.webp", "label": { "zh-CN": "让 AI 员工加入你的团队", "en-US": "Bring AI employees onto your team" }, "action": { "type": "section", "target": "templates" } },
+      { "id": "boss", "type": "image", "src": "/home-media/boss.webp", "label": { "zh-CN": "凌晨告警自愈", "en-US": "2 a.m. incident recovery" }, "action": { "type": "scenario", "target": "incident" } },
+      { "id": "chip", "type": "image", "src": "/home-media/chip.webp", "label": { "zh-CN": "岗位 + Skill + MCP", "en-US": "Role + Skills + MCP" }, "action": { "type": "section", "target": "templates" } },
+      { "id": "court", "type": "image", "src": "/home-media/court.webp", "label": { "zh-CN": "研发交付助理", "en-US": "Release Assistant" }, "action": { "type": "template", "target": "release-assistant" } },
+      { "id": "launch", "type": "image", "src": "/home-media/launch.webp", "label": { "zh-CN": "云端与开源自托管同源", "en-US": "Cloud and self-hosted, same code" }, "action": { "type": "section", "target": "selfhost" } },
+      { "id": "wuxian", "type": "image", "src": "/home-media/wuxian.webp", "label": { "zh-CN": "经营数据分析师", "en-US": "Business Data Analyst" }, "action": { "type": "template", "target": "business-analyst" } },
+      { "id": "quiz", "type": "image", "src": "/home-media/quiz.webp", "label": { "zh-CN": "用户反馈分析师", "en-US": "User Feedback Analyst" }, "action": { "type": "template", "target": "feedback-analyst" } }
+    ],
+    [
+      { "id": "friday", "type": "image", "src": "/home-media/friday.webp", "label": { "zh-CN": "会后自动追责", "en-US": "Meeting follow-through" }, "action": { "type": "scenario", "target": "meeting" } },
+      { "id": "release", "type": "image", "src": "/home-media/release.webp", "label": { "zh-CN": "官方岗位开箱即用", "en-US": "Official roles, ready to use" }, "action": { "type": "section", "target": "templates" } },
+      { "id": "rpg", "type": "image", "src": "/home-media/rpg.webp", "label": { "zh-CN": "双单并行不卡对话", "en-US": "Two cases in parallel" }, "action": { "type": "scenario", "target": "complaints" } },
+      { "id": "weekly", "type": "image", "src": "/home-media/weekly.webp", "label": { "zh-CN": "会议跟进专员", "en-US": "Meeting Coordinator" }, "action": { "type": "template", "target": "meeting-coordinator" } },
+      { "id": "heihua", "type": "image", "src": "/home-media/heihua.webp", "label": { "zh-CN": "内容运营编辑", "en-US": "Content Editor" }, "action": { "type": "template", "target": "content-editor" } },
+      { "id": "reply", "type": "image", "src": "/home-media/reply.webp", "label": { "zh-CN": "客户跟进助理", "en-US": "Customer Follow-up Assistant" }, "action": { "type": "template", "target": "customer-followup" } },
+      { "id": "opus", "type": "image", "src": "/home-media/opus.webp", "label": { "zh-CN": "行情简报员", "en-US": "Market Reporter" }, "action": { "type": "template", "target": "market-reporter" } },
+      { "id": "day1", "type": "image", "src": "/home-media/day1.webp", "label": { "zh-CN": "AI 员工交付的作品", "en-US": "Work delivered by AI employees" }, "action": { "type": "section", "target": "gallery" } }
+    ]
+  ],
+  "gallery": [
+    { "id": "g-boss", "src": "/home-media/boss.webp", "title": { "zh-CN": "凌晨两点，这个 @ 我没发", "en-US": "2 a.m. and nobody sent that @" }, "caption": { "zh-CN": "短视频封面", "en-US": "Short video cover" }, "template": "content-editor" },
+    { "id": "g-friday", "src": "/home-media/friday.webp", "title": { "zh-CN": "都上地铁了，还得翻群？", "en-US": "On the subway, still scrolling chats?" }, "caption": { "zh-CN": "短视频封面", "en-US": "Short video cover" }, "template": "content-editor" },
+    { "id": "g-court", "src": "/home-media/court.webp", "title": { "zh-CN": "谁把线上搞崩了？", "en-US": "Who broke production?" }, "caption": { "zh-CN": "剧情漫画封面", "en-US": "Comic cover" }, "template": "content-editor" },
+    { "id": "g-rpg", "src": "/home-media/rpg.webp", "title": { "zh-CN": "周五 17:58 的临时需求", "en-US": "A Friday 5:58 p.m. request" }, "caption": { "zh-CN": "像素风海报", "en-US": "Pixel-art poster" }, "template": "content-editor" },
+    { "id": "g-wuxian", "src": "/home-media/wuxian.webp", "title": { "zh-CN": "群里招了个 AI 员工", "en-US": "We hired an AI employee in the group chat" }, "caption": { "zh-CN": "对比海报", "en-US": "Comparison poster" }, "template": "content-editor" },
+    { "id": "g-heihua", "src": "/home-media/heihua.webp", "title": { "zh-CN": "我装了个黑话翻译器", "en-US": "I installed a jargon translator" }, "caption": { "zh-CN": "系列封面", "en-US": "Series cover" }, "template": "content-editor" },
+    { "id": "g-weekly", "src": "/home-media/weekly.webp", "title": { "zh-CN": "周报写成流水账？", "en-US": "Weekly report reads like a diary?" }, "caption": { "zh-CN": "教程封面", "en-US": "Tutorial cover" }, "template": "content-editor" },
+    { "id": "g-reply", "src": "/home-media/reply.webp", "title": { "zh-CN": "老板说随便弄弄", "en-US": "When the boss says \"just wing it\"" }, "caption": { "zh-CN": "教程封面", "en-US": "Tutorial cover" }, "template": "content-editor" },
+    { "id": "g-opus", "src": "/home-media/opus.webp", "title": { "zh-CN": "招员工 vs 招 AI 员工", "en-US": "Hiring a person vs an AI employee" }, "caption": { "zh-CN": "对比海报", "en-US": "Comparison poster" }, "template": "content-editor" },
+    { "id": "g-day1", "src": "/home-media/day1.webp", "title": { "zh-CN": "AI 入职第一天", "en-US": "An AI employee's first day" }, "caption": { "zh-CN": "系列封面", "en-US": "Series cover" }, "template": "content-editor" },
+    { "id": "g-quiz", "src": "/home-media/quiz.webp", "title": { "zh-CN": "哪句是 AI 瞎编的？", "en-US": "Which line did the AI make up?" }, "caption": { "zh-CN": "互动封面", "en-US": "Interactive cover" }, "template": "content-editor" }
+  ]
+}
