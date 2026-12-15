@@ -50,25 +50,25 @@ function activate(tile: HomeMediaTile) {
 @keyframes home-mq-right { from { transform: translateX(-50%); } to { transform: translateX(0); } }
 .mq-tile {
   position: relative; flex: none; height: var(--home-tile-h, 250px); padding: 0; border: 0;
-  border-radius: 18px; overflow: hidden; background: #111; color: inherit; font: inherit;
+  border-radius: 18px; overflow: hidden; background: var(--home-media-bg, #111); color: inherit; font: inherit;
 }
 button.mq-tile { cursor: pointer; }
 .mq-tile img, .mq-tile video {
   display: block; height: 100%; width: auto;
-  filter: brightness(0.5) saturate(0.9);
+  filter: var(--home-tile-filter, brightness(0.5) saturate(0.9));
   transition: filter 260ms var(--home-ease), transform 400ms var(--home-ease);
 }
 .mq-tile:hover img, .mq-tile:hover video, .mq-tile:focus-visible img, .mq-tile:focus-visible video { filter: none; transform: scale(1.03); }
 .mq-tile:focus-visible { outline: 2px solid var(--home-mint); outline-offset: 2px; }
 .mq-label {
   position: absolute; left: 12px; bottom: 12px; padding: 5px 11px; border-radius: 999px;
-  background: rgba(10, 10, 10, 0.55); border: 1px solid rgba(255, 255, 255, 0.16);
+  background: var(--home-tile-label-bg); border: 1px solid var(--home-tile-label-line);
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  font-size: 13px; font-weight: 600; color: #fff; white-space: nowrap;
+  font-size: 13px; font-weight: 600; color: var(--home-tile-label-text); white-space: nowrap;
   transition: opacity 200ms var(--home-ease), background-color 200ms var(--home-ease), color 200ms var(--home-ease);
 }
 .mq-row[data-row="1"] .mq-label { opacity: 0; }
-.mq-tile:hover .mq-label, .mq-tile:focus-visible .mq-label { opacity: 1; background: var(--home-mint); color: #06120e; border-color: transparent; }
+.mq-tile:hover .mq-label, .mq-tile:focus-visible .mq-label { opacity: 1; background: var(--home-mint); color: var(--home-on-mint); border-color: transparent; }
 @media (max-width: 767px) { .mq-label { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .mq-track.is-left, .mq-track.is-right { animation: none; }

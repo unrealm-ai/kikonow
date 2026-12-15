@@ -3,9 +3,9 @@ import { computed, ref, watch } from 'vue';
 import D2EmployeeAvatar from '../../components/D2EmployeeAvatar.vue';
 import { useI18n } from '../../i18n';
 import { getIndustryDef } from '../../constants/market-taxonomy';
-import type { HomeTemplate } from '../../api/home';
+import type { HomeTemplate, HomeTheme } from '../../api/home';
 
-const props = defineProps<{ template: HomeTemplate | null; guest: boolean; cover: string; canCreate: boolean }>();
+const props = defineProps<{ template: HomeTemplate | null; guest: boolean; cover: string; canCreate: boolean; theme: HomeTheme }>();
 const emit = defineEmits<{ close: []; create: [template: HomeTemplate]; try: [template: HomeTemplate, prompt: string] }>();
 const { t } = useI18n();
 
@@ -15,12 +15,12 @@ const industry = computed(() => {
   const def = getIndustryDef(props.template?.industry, props.template?.category);
   return def ? t(def.labelKey) : '';
 });
-const coverStyle = computed(() => props.cover ? { backgroundImage: `linear-gradient(180deg, rgba(17,17,17,0.15) 0%, #111 100%), url("${props.cover}")` } : {});
+const coverStyle = computed(() => props.cover ? { backgroundImage: `linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0.1) 0%, var(--home-surface) 100%), url("${props.cover}")` } : {});
 </script>
 
 <template>
   <Teleport to="body">
-    <div class="home-drawer-root" :class="{ open: !!template }">
+    <div class="home-drawer-root" :class="{ open: !!template }" :data-theme="theme">
       <div class="backdrop" @click="emit('close')" />
       <aside class="drawer" role="dialog" aria-modal="true" :aria-label="t('home.drawer.aria')" :aria-hidden="template ? undefined : 'true'" @keydown.esc="emit('close')">
         <template v-if="template">
@@ -83,43 +83,43 @@ const coverStyle = computed(() => props.cover ? { backgroundImage: `linear-gradi
 </template>
 
 <style scoped>
-.home-drawer-root { position: fixed; inset: 0; z-index: 1900; pointer-events: none; font-family: var(--home-font); color: #fff; }
+.home-drawer-root { position: fixed; inset: 0; z-index: 1900; pointer-events: none; font-family: var(--home-font); color: var(--home-text); }
 .home-drawer-root.open { pointer-events: auto; }
-.backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.6); opacity: 0; transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+.backdrop { position: absolute; inset: 0; background: var(--home-backdrop); opacity: 0; transition: opacity 200ms cubic-bezier(0.22, 1, 0.36, 1); }
 .open .backdrop { opacity: 1; }
-.drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(620px, 100vw); display: flex; flex-direction: column; background: #111; border-left: 1px solid #262626; transform: translateX(100%); transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }
+.drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(620px, 100vw); display: flex; flex-direction: column; background: var(--home-surface); border-left: 1px solid var(--home-line); box-shadow: -30px 0 80px -40px var(--home-shadow); transform: translateX(100%); transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }
 .open .drawer { transform: none; }
-.cover { position: relative; height: 160px; flex: none; background: #181818 center / cover no-repeat; }
+.cover { position: relative; height: 160px; flex: none; background: var(--home-media-bg) center / cover no-repeat; }
 .close { position: absolute; right: 16px; top: 16px; width: 36px; height: 36px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 14px; }
 .identity { display: flex; align-items: flex-end; gap: 16px; padding: 0 24px; margin-top: -40px; position: relative; flex: none; }
-.avatar { box-shadow: 0 0 0 4px #111; border-radius: 16px; }
+.avatar { box-shadow: 0 0 0 4px var(--home-surface); border-radius: 16px; }
 .identity-text { min-width: 0; padding-bottom: 4px; }
 .identity-text h3 { margin: 0; font-size: 20px; font-weight: 700; }
-.identity-text p { margin: 2px 0 0; color: #9a9a9a; font-size: 13px; }
+.identity-text p { margin: 2px 0 0; color: var(--home-muted); font-size: 13px; }
 .body { flex: 1; overflow-y: auto; padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 24px; }
-.role { margin: 0; color: #d4d4d4; font-size: 15px; line-height: 1.65; }
+.role { margin: 0; color: var(--home-text-2); font-size: 15px; line-height: 1.65; }
 .facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 14px; }
-.facts dt { color: #9a9a9a; }
-.facts dd { margin: 0; color: #e5e5e5; }
+.facts dt { color: var(--home-muted); }
+.facts dd { margin: 0; color: var(--home-text-1); }
 .block h4 { margin: 0 0 10px; font-size: 14px; font-weight: 700; }
-.example { border-radius: 16px; background: #171717; border: 1px solid #262626; padding: 16px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.example { border-radius: 16px; background: var(--home-surface-2); border: 1px solid var(--home-line); padding: 16px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .example + .example { margin-top: 10px; }
-.example .label { color: #9a9a9a; font-size: 13px; margin-top: 4px; }
-.example p { margin: 0; color: #e5e5e5; line-height: 1.65; white-space: pre-wrap; }
-.example .output { padding: 10px 12px; border-radius: 12px; background: #0d0d0d; border: 1px solid #222; }
-.try { border-radius: 16px; background: #171717; border: 1px solid #2e2e2e; padding: 14px; }
-.try:focus-within { border-color: rgba(43, 207, 153, 0.6); }
-.try textarea { width: 100%; resize: none; border: 0; background: transparent; color: #fff; font: inherit; font-size: 14px; line-height: 1.6; outline: none; }
-.try-foot { margin-top: 10px; padding-top: 10px; border-top: 1px solid #262626; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: #9a9a9a; }
-.packages { margin: 0; padding: 0; list-style: none; border-top: 1px solid #222; }
-.packages li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid #222; font-size: 14px; }
-.packages p { margin: 2px 0 0; color: #9a9a9a; font-size: 13px; }
+.example .label { color: var(--home-muted); font-size: 13px; margin-top: 4px; }
+.example p { margin: 0; color: var(--home-text-1); line-height: 1.65; white-space: pre-wrap; }
+.example .output { padding: 10px 12px; border-radius: 12px; background: var(--home-inset); border: 1px solid var(--home-divider); }
+.try { border-radius: 16px; background: var(--home-surface-2); border: 1px solid var(--home-line-2); padding: 14px; }
+.try:focus-within { border-color: var(--home-mint-line); }
+.try textarea { width: 100%; resize: none; border: 0; background: transparent; color: var(--home-text); font: inherit; font-size: 14px; line-height: 1.6; outline: none; }
+.try-foot { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--home-line); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--home-muted); }
+.packages { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--home-divider); }
+.packages li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--home-divider); font-size: 14px; }
+.packages p { margin: 2px 0 0; color: var(--home-muted); font-size: 13px; }
 .packages span { flex: none; font-size: 13px; font-weight: 600; }
-.mint { color: var(--home-mint, #2bcf99); }
-.muted { color: #9a9a9a; }
-.foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-top: 1px solid #222; background: #0d0d0d; font-size: 13px; color: #9a9a9a; }
-.btn-mint { height: 40px; padding: 0 18px; border-radius: 999px; background: #2bcf99; color: #06120e; font-weight: 700; font-size: 14px; flex: none; transition: background-color 160ms ease; }
-.btn-mint:hover:not(:disabled) { background: #4fe0b0; }
+.mint { color: var(--home-accent-text); }
+.muted { color: var(--home-muted); }
+.foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px; border-top: 1px solid var(--home-divider); background: var(--home-inset); font-size: 13px; color: var(--home-muted); }
+.btn-mint { height: 40px; padding: 0 18px; border-radius: 999px; background: var(--home-mint); color: var(--home-on-mint); font-weight: 700; font-size: 14px; flex: none; transition: background-color 160ms ease; }
+.btn-mint:hover:not(:disabled) { background: var(--home-mint-hover); }
 .btn-mint:disabled { opacity: 0.45; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) { .backdrop, .drawer { transition: none; } }
 </style>

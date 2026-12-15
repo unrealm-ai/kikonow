@@ -14,6 +14,8 @@ const home = {
   'nav.settings': '设置',
   'nav.platformAdmin': '平台管理',
   'nav.logout': '退出登录',
+  'theme.toLight': '切换到亮色主题',
+  'theme.toDark': '切换到暗色主题',
   'nav.workspaceMenu': '切换工作区',
   'nav.accountMenu': '账号菜单',
   'nav.login': '登录',

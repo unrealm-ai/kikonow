@@ -233,3 +233,44 @@ test('homepage copy switches to English without reloading', async () => {
     await m.cleanup();
   }
 });
+
+test('homepage switches between dark and light themes and remembers the choice', async () => {
+  window.history.replaceState(null, '', '/');
+  sessionStorage.setItem('kiko:home-perk-dismissed', '1');
+  localStorage.removeItem('kiko:home-theme');
+  setLocale('zh-CN', { persist: false });
+  const guestFetch = async url => {
+    if (String(url).endsWith('/me')) return Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (String(url) === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({});
+  };
+  let m = await mount(guestFetch);
+  try {
+    const page = () => m.host.querySelector('.kiko-home');
+    const toggle = () => m.host.querySelector('.theme-toggle');
+    assert.equal(page().dataset.theme, 'dark', 'dark is the default brand look');
+    assert.equal(toggle().getAttribute('aria-label'), '切换到亮色主题');
+    toggle().click();
+    await wait();
+    assert.equal(page().dataset.theme, 'light');
+    assert.equal(toggle().getAttribute('aria-label'), '切换到暗色主题');
+    assert.equal(localStorage.getItem('kiko:home-theme'), 'light');
+
+    // The teleported template drawer follows the page theme.
+    m.host.querySelector('.dl-card').click();
+    await wait();
+    assert.equal(document.querySelector('.home-drawer-root')?.dataset.theme, 'light');
+
+    // A fresh visit restores the saved theme.
+    await m.cleanup();
+    m = await mount(guestFetch);
+    assert.equal(page().dataset.theme, 'light');
+    toggle().click();
+    await wait();
+    assert.equal(page().dataset.theme, 'dark');
+    assert.equal(localStorage.getItem('kiko:home-theme'), 'dark');
+  } finally {
+    localStorage.removeItem('kiko:home-theme');
+    await m.cleanup();
+  }
+});

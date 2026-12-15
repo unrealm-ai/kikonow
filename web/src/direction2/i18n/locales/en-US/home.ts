@@ -16,6 +16,8 @@ const home: Record<keyof typeof zhHome, string> = {
   'nav.settings': 'Settings',
   'nav.platformAdmin': 'Platform Admin',
   'nav.logout': 'Sign out',
+  'theme.toLight': 'Switch to light theme',
+  'theme.toDark': 'Switch to dark theme',
   'nav.workspaceMenu': 'Switch workspace',
   'nav.accountMenu': 'Account menu',
   'nav.login': 'Sign in',
