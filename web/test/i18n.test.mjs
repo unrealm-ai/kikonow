@@ -211,7 +211,7 @@ test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation,
   assert.equal(document.documentElement.lang, 'zh-CN');
   assert.equal(naiveLocale.value, zhCN);
   assert.equal(listSeparator(), '、');
-  assert.equal(landingUrl(), '/about/');
+  assert.equal(landingUrl(), '/');
   assert.equal(docsUrl('quickstart/'), '/docs/quickstart/');
   assert.equal(blogUrl(), '/blog/');
   assert.equal(templatesUrl('business-analyst/'), '/templates/business-analyst/');

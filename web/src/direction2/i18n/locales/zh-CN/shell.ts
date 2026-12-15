@@ -8,7 +8,6 @@ const shell = {
 
   // Navigation & view titles
   'nav.home': '首页',
-  'nav.templates': '模板市场',
   'nav.employees': 'AI 员工',
   'nav.chat': '对话',
   'nav.tasks': '任务',

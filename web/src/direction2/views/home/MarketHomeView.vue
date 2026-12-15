@@ -360,7 +360,7 @@ const channels = computed(() => [
             <button type="button" @click="go('chat')">{{ t('home.nav.chat') }}</button>
             <button type="button" @click="go('tasks')">{{ t('home.nav.tasks') }}</button>
             <button type="button" @click="go('resources')">{{ t('home.nav.resources') }}</button>
-            <button type="button" @click="go('templates')">{{ t('home.nav.templateAdmin') }}</button>
+            <button type="button" @click="go('market')">{{ t('home.nav.templateAdmin') }}</button>
           </nav>
         </div>
         <div class="header-right">
@@ -395,7 +395,7 @@ const channels = computed(() => [
                   <button type="button" @click="go('tasks')">{{ t('home.nav.tasks') }}</button>
                   <button type="button" @click="go('tasks', 'approvals')">{{ t('home.nav.pending') }} {{ pendingApprovals ?? 0 }}</button>
                   <button type="button" @click="go('resources')">{{ t('home.nav.resources') }}</button>
-                  <button type="button" @click="go('templates')">{{ t('home.nav.templateAdmin') }}</button>
+                  <button type="button" @click="go('market')">{{ t('home.nav.templateAdmin') }}</button>
                   <hr />
                 </div>
                 <button type="button" @click="go('settings')">{{ t('home.nav.settings') }}</button>
@@ -539,7 +539,7 @@ const channels = computed(() => [
               <h2>{{ t('home.market.title') }}</h2>
               <p class="section-sub">{{ t('home.market.sub') }}</p>
             </div>
-            <button v-if="!guest" type="button" class="btn-ghost" @click="go('templates')">{{ t('home.market.manage') }}</button>
+            <button v-if="!guest" type="button" class="btn-ghost" @click="go('market')">{{ t('home.market.manage') }}</button>
           </div>
           <div class="filter-bar">
             <div class="pill-row">
@@ -581,7 +581,7 @@ const channels = computed(() => [
             </article>
           </div>
           <p v-if="!guest && scope === 'official' && officialTotal > official.length" class="state-line">
-            <button type="button" class="link-mint" @click="go('templates')">{{ t('home.market.viewAll') }}</button>
+            <button type="button" class="link-mint" @click="go('market')">{{ t('home.market.viewAll') }}</button>
           </p>
         </section>
 

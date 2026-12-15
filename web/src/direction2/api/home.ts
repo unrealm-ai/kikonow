@@ -246,6 +246,29 @@ export function stageChatDraft(workspace: string, agentId: string, text: string)
 
 export const SELF_HOST_COMMAND = 'git clone https://github.com/unrealm-ai/kikoteam.git && cd kikoteam && ./start.sh';
 
+/** Remembers that sign-in started from the /new preview so authentication returns there instead of /. */
+const RETURN_KEY = 'kiko:home-return';
+
+export function markHomePreviewReturn(): void {
+  try { sessionStore()?.setItem(RETURN_KEY, '1'); } catch { /* storage unavailable */ }
+}
+
+export function takeHomePreviewReturn(): boolean {
+  const store = sessionStore();
+  if (!store) return false;
+  try {
+    const flagged = store.getItem(RETURN_KEY) === '1';
+    store.removeItem(RETURN_KEY);
+    return flagged;
+  } catch {
+    return false;
+  }
+}
+
+export function clearHomePreviewReturn(): void {
+  try { sessionStore()?.removeItem(RETURN_KEY); } catch { /* storage unavailable */ }
+}
+
 /** Homepage colour theme. Light is the default; an explicit choice is remembered on this device. */
 export type HomeTheme = 'dark' | 'light';
 const THEME_KEY = 'kiko:home-theme';

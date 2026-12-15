@@ -10,22 +10,13 @@
     <xhtml:link rel="alternate" hreflang="x-default" href="https://www.kikoteam.com/" />
   </url>
   <url>
-    <loc>https://www.kikoteam.com/about/</loc>
-    <lastmod>2026-12-12</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.95</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/about/" />
-    <xhtml:link rel="alternate" hreflang="en" href="https://www.kikoteam.com/en/" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.kikoteam.com/about/" />
-  </url>
-  <url>
     <loc>https://www.kikoteam.com/en/</loc>
     <lastmod>2026-12-12</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
-    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/about/" />
+    <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/" />
     <xhtml:link rel="alternate" hreflang="en" href="https://www.kikoteam.com/en/" />
-    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.kikoteam.com/about/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://www.kikoteam.com/" />
   </url>
   <url>
     <loc>https://www.kikoteam.com/angel/</loc>

@@ -64,7 +64,7 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
       'content-assets/media/cover-rpa-vs-ai.webp',
       'content-assets/media/cover-team-shift.webp',
       'content-assets/media/cover-openclaw-cloud.webp',
-      'about/index.html',
+      '_landing/index.html',
       'angel/index.html',
       'docs/index.html',
       'docs/index.md',
@@ -118,12 +118,11 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
       }
     }
     await walk(tmpOut);
-    // 4 docs/blog indexes + 2 template indexes + 2*templates detail pages + about/index.html + en/index.html + angel/index.html + en/angel/index.html + all articles
+    // 4 docs/blog indexes + 2 template indexes + 2*templates detail pages + _landing/index.html + en/index.html + angel/index.html + en/angel/index.html + all articles
     const expectedHtmlCount = res.pagesCount + 4 + 2 + res.counts.templates * 2 + 4;
     assert.equal(htmlFiles.length, expectedHtmlCount);
 
-    const zhLandingPath = path.join(tmpOut, 'about', 'index.html');
-    await assert.rejects(fs.access(path.join(tmpOut, '_landing', 'index.html')), 'the zh marketing page moved to /about/ and must not be written to _landing');
+    const zhLandingPath = path.join(tmpOut, '_landing', 'index.html');
     const enLandingPath = path.join(tmpOut, 'en', 'index.html');
     const zhAngelPath = path.join(tmpOut, 'angel', 'index.html');
     const enAngelPath = path.join(tmpOut, 'en', 'angel', 'index.html');
@@ -141,15 +140,14 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
       assert.ok(Array.isArray(parsed['@graph']) && parsed['@graph'].length >= 3, file);
       if (file === zhLandingPath) {
         assert.match(html, /<html lang="zh-CN">/, file);
-        assert.match(html, /<link rel="canonical" href="https:\/\/www\.kikoteam\.com\/about\/"\s*\/?>/, file);
-        assert.match(html, /hreflang="zh-CN" href="https:\/\/www\.kikoteam\.com\/about\/"/, file);
+        assert.match(html, /<link rel="canonical" href="https:\/\/www\.kikoteam\.com\/"\s*\/?>/, file);
+        assert.match(html, /hreflang="zh-CN" href="https:\/\/www\.kikoteam\.com\/"/, file);
         assert.match(html, /hreflang="en" href="https:\/\/www\.kikoteam\.com\/en\/"/, file);
         assert.match(html, /href="\/login"/, file);
         assert.match(html, /href="\/en\/"/, file);
       } else if (file === enLandingPath) {
         assert.match(html, /<html lang="en">/, file);
-        assert.match(html, /hreflang="zh-CN" href="https:\/\/www\.kikoteam\.com\/about\/"/, file);
-        assert.match(html, /href="\/about\/" hreflang="zh-CN"/, file);
+        assert.match(html, /hreflang="zh-CN" href="https:\/\/www\.kikoteam\.com\/"/, file);
         assert.match(html, /hreflang="en" href="https:\/\/www\.kikoteam\.com\/en\/"/, file);
         assert.match(html, /href="\/login\?lang=en"/, file);
         assert.match(html, /href="\/en\/angel\/"/, file);
@@ -221,9 +219,8 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
     // Verify sitemap.xml contains expected count & xhtml:link alternates.
     const sitemap = await fs.readFile(path.join(tmpOut, 'sitemap.xml'), 'utf8');
     const locCount = (sitemap.match(/<loc>/g) || []).length;
-    assert.equal(locCount, res.pagesCount + 9 + 2 + res.counts.templates * 2); // /, /about/, /en/, /angel/, /en/angel/, 4 docs/blog indexes, 2 template indexes, 14 template details, all articles
+    assert.equal(locCount, res.pagesCount + 8 + 2 + res.counts.templates * 2); // /, /en/, /angel/, /en/angel/, 4 docs/blog indexes, 2 template indexes, 14 template details, all articles
     assert.match(sitemap, /xmlns:xhtml="http:\/\/www\.w3\.org\/1999\/xhtml"/);
-    assert.match(sitemap, /<loc>https:\/\/www\.kikoteam\.com\/about\/<\/loc>/);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/en\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/angel\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/en\/angel\//);

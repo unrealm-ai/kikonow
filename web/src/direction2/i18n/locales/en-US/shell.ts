@@ -10,7 +10,6 @@ const shell: Record<keyof typeof zh, string> = {
 
   // Navigation & view titles
   'nav.home': 'Home',
-  'nav.templates': 'Templates',
   'nav.employees': 'AI Employees',
   'nav.chat': 'Chat',
   'nav.tasks': 'Tasks',

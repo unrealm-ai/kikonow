@@ -128,18 +128,43 @@ test('pre-sign-in intent is read once, validated, and expires', () => {
   assert.equal(home.takeHomeIntent(now), undefined);
 });
 
-test('signed-out visitors land on the shared homepage and keep their choice through sign-up', async () => {
+test('signed-out visitors on /new see the shared homepage, keep their choice through sign-up, and return to /new', async () => {
   window.history.replaceState(null, '', '/');
   sessionStorage.clear();
   setLocale('zh-CN', { persist: false });
+  let signedIn = false;
+  const ws = { id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 };
+  const user = { id: 'u1', name: '王总', email: 'boss@example.test', is_platform_admin: false, email_verified: true };
   const requested = [];
-  const m = await mount(async url => {
-    requested.push(String(url));
-    if (String(url).endsWith('/me')) return Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
-    if (String(url).endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
-    if (String(url) === '/home-media/manifest.json') return Response.json(manifest);
-    throw new Error('Unexpected fetch: ' + url);
-  });
+  const fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    requested.push(u);
+    if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
+    if (u.endsWith('/auth/registrations') && init.method === 'POST') { signedIn = true; return Response.json({ user, workspaces: [ws] }); }
+    if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/official-agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
+    if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
+    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
+    if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
+    if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({ items: [], total: 0 });
+  };
+
+  // Live "/" stays on the existing auth view when unauthenticated.
+  let m = await mount(fetchImpl);
+  try {
+    await wait();
+    assert.equal(m.host.querySelector('.kiko-home'), null, 'live "/" does not mount the /new preview');
+    assert.ok(m.host.querySelector('form'), 'live "/" keeps the existing auth flow');
+  } finally {
+    await m.cleanup();
+  }
+
+  requested.length = 0;
+  window.history.replaceState(null, '', '/new');
+  m = await mount(fetchImpl);
   try {
     await wait();
     assert.match(m.host.textContent, /把最耗你的工作，交给专属 AI 员工/);
@@ -156,7 +181,7 @@ test('signed-out visitors land on the shared homepage and keep their choice thro
     assert.match(m.host.textContent, /已按授权续跑完成/);
     assert.equal(requested.length, before);
 
-    // Hiring is gated behind sign-up and the choice survives the redirect.
+    // Hiring is gated behind sign-up, preserves the choice, and returns to /new after registration.
     const card = [...m.host.querySelectorAll('.dl-card')].find(el => el.textContent.includes('经营数据分析师'));
     const hireButton = button(card, '登录后上岗');
     assert.ok(hireButton, 'card exposes a gated hire action');
@@ -164,14 +189,25 @@ test('signed-out visitors land on the shared homepage and keep their choice thro
     await wait();
     assert.equal(window.location.pathname, '/register');
     assert.match(m.host.textContent, /创建账号/);
-    assert.deepEqual(home.takeHomeIntent(), { kind: 'hire', templateKey: 'business-analyst' });
+    assert.equal(sessionStorage.getItem('kiko:home-return'), '1');
+
+    const form = m.host.querySelector('form input[autocomplete=name]').closest('form');
+    const set = (sel, val) => { const el = form.querySelector(sel); assert.ok(el, sel); el.value = val; el.dispatchEvent(new window.Event('input', { bubbles: true })); };
+    set('input[autocomplete=name]', '王总');
+    set('input[type=email]', 'boss@example.test');
+    set('input[type=password]', 'StrongPass123!');
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait(160);
+    assert.equal(window.location.pathname, '/new', 'registration from /new returns to /new');
+    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'), 'signed-in member lands on the /new homepage');
+    assert.equal(sessionStorage.getItem('kiko:home-return'), null);
   } finally {
     await m.cleanup();
   }
 });
 
-test('signed-in members get the same homepage with workspace data and restored work', async () => {
-  window.history.replaceState(null, '', '/#/?ws=ws1&view=market');
+test('signed-in members on /new get workspace data and restored work while / keeps the live market', async () => {
+  window.history.replaceState(null, '', '/new#/?ws=ws1&view=market');
   sessionStorage.clear();
   setLocale('zh-CN', { persist: false });
   home.saveHomeIntent({ kind: 'task', prompt: '把这周的工单整理成周报' });
@@ -182,39 +218,62 @@ test('signed-in members get the same homepage with workspace data and restored w
       audience: '研发负责人', deliverables: '变更摘要、发布周报', model_requirements: '', instruction_template: '', parameters: [], packages: [], resource_refs: [],
       examples: [{ key: 'first', title: '首次试用', text: '整理本周周报', output: '待验证：大表导出', package_keys: [] }] },
   };
-  const m = await mount(async url => {
+  let signedIn = true;
+  const fetchImpl = async (url, init = {}) => {
     const u = String(url);
-    if (u.endsWith('/me')) return Response.json({ user: { id: 'u1', name: '王总', email: 'boss@example.test', is_platform_admin: false, email_verified: true }, workspaces: [{ id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 }] });
+    if (u.endsWith('/auth/logout') || (u.endsWith('/auth/sessions/current') && init.method === 'DELETE')) { signedIn = false; return Response.json({ ok: true }); }
+    if (u.endsWith('/me')) return signedIn
+      ? Response.json({ user: { id: 'u1', name: '王总', email: 'boss@example.test', is_platform_admin: false, email_verified: true }, workspaces: [{ id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 }] })
+      : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
     if (u.includes('/workspaces?')) return Response.json({ items: [{ id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 }], total: 1, page: 1, page_size: 50 });
     if (u.includes('/official-agent-templates')) return Response.json({ items: [official], total: 1, page: 1, page_size: 50 });
     if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
     if (u.includes('/agents?')) return Response.json({ items: [{ id: 'a1', name: '周报助手', role: '整理周报', avatar: 'cn-v2-07', enabled: true, card_resources: { channels: [], package_count: 0, trigger_count: 0 } }], total: 1, page: 1, page_size: 20, status_counts: { enabled: 1, disabled: 0 } });
     if (u === '/home-media/manifest.json') return Response.json(manifest);
     if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
-    if (u.includes('/human-requests/summary')) return Response.json({ pending_count: 2 });
+    if (u.includes('/human-requests/summary')) return Response.json({ pending: 2 });
     if (u.includes('/referral-settings')) return Response.json({ enabled: false, version: 0 });
     return Response.json({ items: [], total: 0 });
-  });
+  };
+  const m = await mount(fetchImpl);
   try {
     await wait(120);
     assert.match(m.host.textContent, /王总，今天把哪件工作交给 AI 团队？/);
     assert.match(m.host.textContent, /研发交付助理/);
     assert.match(m.host.textContent, /周报助手/);
-    assert.ok(m.host.querySelector('.d2-main-content.is-immersive-home'), 'homepage takes over the shell');
+    assert.ok(m.host.querySelector('.d2-main-content.is-immersive-home'), 'homepage takes over the shell on /new');
     assert.equal(m.host.querySelector('textarea').value, '把这周的工单整理成周报', 'work typed before sign-in is restored');
     assert.match(m.host.textContent, /推荐的 AI 员工/);
 
+    // Leaving /new for template management switches to live "/" view=market (AgentMarketView).
     button(m.host, '模板管理').click();
-    await wait();
-    assert.match(window.location.hash, /view=templates/);
+    await wait(100);
+    assert.equal(window.location.pathname, '/');
+    assert.match(window.location.hash, /view=market/);
     assert.equal(m.host.querySelector('.d2-main-content.is-immersive-home'), null);
+    assert.equal(m.host.querySelector('.kiko-home'), null);
+    assert.equal(m.host.querySelector('.market-section-title')?.textContent, 'AI 员工市场');
+
+    // Browser Back returns to /new.
+    window.history.replaceState(null, '', '/new#/?ws=ws1&view=market');
+    window.dispatchEvent(new window.Event('popstate'));
+    await wait(100);
+    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'));
+
+    // Signing out from /new stays on /new as a guest.
+    m.host.querySelector('.avatar-btn').click();
+    await wait();
+    button(m.host, '退出登录').click();
+    await wait(100);
+    assert.equal(window.location.pathname, '/new');
+    assert.ok(m.host.querySelector('.kiko-home.is-guest'));
   } finally {
     await m.cleanup();
   }
 });
 
 test('homepage copy switches to English without reloading', async () => {
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(null, '', '/new');
   sessionStorage.setItem('kiko:home-perk-dismissed', '1');
   setLocale('zh-CN', { persist: false });
   const m = await mount(async url => {
@@ -235,7 +294,7 @@ test('homepage copy switches to English without reloading', async () => {
 });
 
 test('homepage defaults to the light theme, switches to dark, and remembers the choice', async () => {
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(null, '', '/new');
   sessionStorage.setItem('kiko:home-perk-dismissed', '1');
   localStorage.removeItem('kiko:home-theme');
   setLocale('zh-CN', { persist: false });

@@ -53,7 +53,7 @@ async function saveAs() {
     await templatesApi.fromAgent(activeWorkspaceId.value, props.agent);
     if (current !== epoch) return;
     message.success(t('market.setup.savedAsDraft'));
-    busy.value = false; emit('busy', false); emit('navigate', 'templates', 'workspace-drafts');
+    busy.value = false; emit('busy', false); emit('navigate', 'market', 'workspace-drafts');
   } catch (e) { if (current === epoch) error.value = e instanceof Error ? e.message : t('market.setup.saveFailed'); }
   finally { if(current === epoch) busy.value = false; }
 }

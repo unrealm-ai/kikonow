@@ -128,7 +128,7 @@ test('saving an existing employee lands directly in the workspace draft list', a
  const m=await mount('owner',undefined,fixture,{}, {fromEmployee:true});
  try {
   button('另存为工作区模板').click();await pause();await pause();
-  assert.deepEqual(m.navigations[0],['templates','workspace-drafts']);
+  assert.deepEqual(m.navigations[0],['market','workspace-drafts']);
   assert.equal(button('工作区模板').getAttribute('aria-pressed'),'true');
   assert.match(document.querySelector('.template-card').textContent,/另存的员工.*未发布/s);
   assert.ok(button('编辑模板'));
