@@ -20,7 +20,7 @@
 
 **AI 员工市场（2026-11-18，已实现）**　新增入口统一命名为「AI 员工市场」，提供官方精选与工作区模板。真实模式下，主导航首项和无指定视图的入口均为「AI 员工市场」；品牌标识也回到市场。隐藏「首页」导航入口，但保留原页面与显式 `view=home` 链接。未接入市场的本地 Mock 默认打开 AI 员工名录，仍不请求市场接口。工作能力由模板完整预设，从模板创建时只读展示，无需再次勾选；向导为「岗位设定、模型与接入、确认创建」。模板详情、创建后的账号接入与首次试用见[专项设计](../docs/product/digital-employee-market.md)。
 
-**统一首页（2026-12-15，已实现）**　`view=market` 改为访客与成员共用的沉浸式首页（`views/home/MarketHomeView.vue`）：深色全屏、自有顶栏、不显示左侧导航；主按钮为 KIKO 薄荷绿 `#2BCF99`。顶栏可在暗色（默认）与亮色主题间切换，选择记在本机 localStorage `kiko:home-theme`；颜色统一由 `MarketHomeView.vue` 全局样式中的 `--home-*` 变量提供，抽屉随页面主题切换。首屏为意图派活输入框 + 拍板剧场（静态演示），其下为 AI 员工成果卡片墙、热门岗位、官方/工作区模板与案例画廊。访客读取打包的 `content/templates.json`（须与 backend 官方目录同步），不能真实试跑；派活、雇佣或试用会先保存意图（sessionStorage `kiko:home-intent`，30 分钟有效）再进入登录/注册，登录后恢复。原模板市场移至 `view=templates`（导航「模板市场」）。媒体墙素材由 `public/home-media/manifest.json` 配置，只允许本站绝对路径，替换规则见 `public/home-media/SOURCES.md`，不得引用第三方站点资源。文案位于 `i18n/locales/{zh-CN,en-US}/home.ts`；验收：`node --test test/home-page.test.mjs`。
+**统一首页（2026-12-15，已实现）**　`view=market` 改为访客与成员共用的沉浸式首页（`views/home/MarketHomeView.vue`）：全屏、自有顶栏、不显示左侧导航；主按钮为 KIKO 薄荷绿 `#2BCF99`。顶栏可在亮色（默认）与暗色主题间切换，选择记在本机 localStorage `kiko:home-theme`；颜色统一由 `MarketHomeView.vue` 全局样式中的 `--home-*` 变量提供，抽屉随页面主题切换。首屏为意图派活输入框 + 拍板剧场（静态演示），其下为 AI 员工成果卡片墙、热门岗位、官方/工作区模板与案例画廊。访客读取打包的 `content/templates.json`（须与 backend 官方目录同步），不能真实试跑；派活、雇佣或试用会先保存意图（sessionStorage `kiko:home-intent`，30 分钟有效）再进入登录/注册，登录后恢复。原模板市场移至 `view=templates`（导航「模板市场」）。媒体墙素材由 `public/home-media/manifest.json` 配置，只允许本站绝对路径，替换规则见 `public/home-media/SOURCES.md`，不得引用第三方站点资源。文案位于 `i18n/locales/{zh-CN,en-US}/home.ts`；验收：`node --test test/home-page.test.mjs`。
 
 本轮简化复核：模板保存和上下架复用 PATCH，来源与使用范围复用员工 GET/PATCH；创建不自动重试，岗位预览在本地计算，接入状态只读查询。真实试用沿现有任务界面，不增加满意度反馈或“已验证”徽章，详见[技术设计](../backend/docs/agent-template-market.md)。
 

@@ -234,7 +234,7 @@ test('homepage copy switches to English without reloading', async () => {
   }
 });
 
-test('homepage switches between dark and light themes and remembers the choice', async () => {
+test('homepage defaults to the light theme, switches to dark, and remembers the choice', async () => {
   window.history.replaceState(null, '', '/');
   sessionStorage.setItem('kiko:home-perk-dismissed', '1');
   localStorage.removeItem('kiko:home-theme');
@@ -248,27 +248,27 @@ test('homepage switches between dark and light themes and remembers the choice',
   try {
     const page = () => m.host.querySelector('.kiko-home');
     const toggle = () => m.host.querySelector('.theme-toggle');
-    assert.equal(page().dataset.theme, 'dark', 'dark is the default brand look');
-    assert.equal(toggle().getAttribute('aria-label'), '切换到亮色主题');
+    assert.equal(page().dataset.theme, 'light', 'light is the default look');
+    assert.equal(toggle().getAttribute('aria-label'), '切换到暗色主题');
     toggle().click();
     await wait();
-    assert.equal(page().dataset.theme, 'light');
-    assert.equal(toggle().getAttribute('aria-label'), '切换到暗色主题');
-    assert.equal(localStorage.getItem('kiko:home-theme'), 'light');
+    assert.equal(page().dataset.theme, 'dark');
+    assert.equal(toggle().getAttribute('aria-label'), '切换到亮色主题');
+    assert.equal(localStorage.getItem('kiko:home-theme'), 'dark');
 
     // The teleported template drawer follows the page theme.
     m.host.querySelector('.dl-card').click();
     await wait();
-    assert.equal(document.querySelector('.home-drawer-root')?.dataset.theme, 'light');
+    assert.equal(document.querySelector('.home-drawer-root')?.dataset.theme, 'dark');
 
     // A fresh visit restores the saved theme.
     await m.cleanup();
     m = await mount(guestFetch);
-    assert.equal(page().dataset.theme, 'light');
+    assert.equal(page().dataset.theme, 'dark');
     toggle().click();
     await wait();
-    assert.equal(page().dataset.theme, 'dark');
-    assert.equal(localStorage.getItem('kiko:home-theme'), 'dark');
+    assert.equal(page().dataset.theme, 'light');
+    assert.equal(localStorage.getItem('kiko:home-theme'), 'light');
   } finally {
     localStorage.removeItem('kiko:home-theme');
     await m.cleanup();

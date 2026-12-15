@@ -246,12 +246,12 @@ export function stageChatDraft(workspace: string, agentId: string, text: string)
 
 export const SELF_HOST_COMMAND = 'git clone https://github.com/unrealm-ai/kikoteam.git && cd kikoteam && ./start.sh';
 
-/** Homepage colour theme. Dark is the brand default; an explicit choice is remembered on this device. */
+/** Homepage colour theme. Light is the default; an explicit choice is remembered on this device. */
 export type HomeTheme = 'dark' | 'light';
 const THEME_KEY = 'kiko:home-theme';
 
 export function readHomeTheme(): HomeTheme {
-  try { return typeof localStorage !== 'undefined' && localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch { return 'dark'; }
+  try { return typeof localStorage !== 'undefined' && localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'; } catch { return 'light'; }
 }
 
 export function saveHomeTheme(theme: HomeTheme): void {

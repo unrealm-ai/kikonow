@@ -898,7 +898,8 @@ const channels = computed(() => [
 
 <style>
 /*
- * Homepage colour tokens. Dark is the default brand look; [data-theme='light'] swaps in a warm paper palette.
+ * Homepage colour tokens. The page always sets data-theme (light by default); the base block holds the dark palette
+ * and [data-theme='light'] swaps in a warm paper palette.
  * The drawer is teleported to <body>, so it carries the same root class contract (.home-drawer-root + data-theme).
  * KIKO mint (#2BCF99) stays the primary action colour in both themes; text-sized mint uses --home-accent-text for contrast.
  */

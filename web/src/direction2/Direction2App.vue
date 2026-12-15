@@ -2596,7 +2596,7 @@ function openApproval(id: string) {
   }
 }
 
-/* 统一首页：沉浸式全屏，深色页面自带顶栏，隐藏工作台外壳 */
+/* 统一首页：沉浸式全屏，页面自带顶栏，隐藏工作台外壳 */
 .d2-main-content.is-immersive-home {
   position: fixed;
   inset: 0;
@@ -2609,13 +2609,13 @@ function openApproval(id: string) {
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  background: #0a0a0a;
+  background: #f6f6f3;
   overflow-y: auto;
   overflow-x: hidden;
 }
-/* 亮色首页时，滚动容器的回弹底色随主题切换 */
-.d2-main-content.is-immersive-home:has(.kiko-home[data-theme='light']) {
-  background: #f6f6f3;
+/* 暗色首页时，滚动容器的回弹底色随主题切换（默认亮色） */
+.d2-main-content.is-immersive-home:has(.kiko-home[data-theme='dark']) {
+  background: #0a0a0a;
 }
 
 /* 工作台全屏弹出模式（置于响应式规则之后，确保各断点的圆角与高度均铺满整个视口） */
