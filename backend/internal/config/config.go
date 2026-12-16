@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -33,11 +32,10 @@ type Config struct {
 	Auth struct {
 		Secret Reference `json:"secret"`
 	} `json:"auth"`
-	MCPPrivateCIDRs   []netip.Prefix `json:"-"`
-	ModelProxyOrigin  string         `json:"-"`
-	AllowHTTPIPOrigin bool           `json:"-"`
-	DSN               string         `json:"-"`
-	AuthSecret        string         `json:"-"`
+	ModelProxyOrigin  string `json:"-"`
+	AllowHTTPIPOrigin bool   `json:"-"`
+	DSN               string `json:"-"`
+	AuthSecret        string `json:"-"`
 }
 
 // Load reads process configuration; explicit deployment environment values override file values.
@@ -102,16 +100,6 @@ func Load() (Config, error) {
 		return c, err
 	}
 
-	for _, raw := range strings.Split(os.Getenv("KIKO_MCP_PRIVATE_CIDRS"), ",") {
-		if strings.TrimSpace(raw) == "" {
-			continue
-		}
-		prefix, parseErr := netip.ParsePrefix(strings.TrimSpace(raw))
-		if parseErr != nil {
-			return c, fmt.Errorf("KIKO_MCP_PRIVATE_CIDRS contains an invalid CIDR")
-		}
-		c.MCPPrivateCIDRs = append(c.MCPPrivateCIDRs, prefix.Masked())
-	}
 	return c, nil
 }
 

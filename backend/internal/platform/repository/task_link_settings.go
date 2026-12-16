@@ -49,3 +49,24 @@ func (s *TaskLinkSettingsStore) SaveAdmin(ctx context.Context, actor string, ver
 	}
 	return out, tx.Commit()
 }
+
+// PublicOrigin is the fixed installation address, independent of task delivery.
+func (s *TaskLinkSettingsStore) PublicOrigin(ctx context.Context) (string, error) {
+	var origin string
+	err := s.DB.QueryRowContext(ctx, `SELECT origin FROM platform_task_link_settings WHERE singleton`).Scan(&origin)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return origin, err
+}
+
+// OAuthRedirectURI reads the fixed platform address without consulting the
+// request or the independent task-link delivery switch.
+func (s *TaskLinkSettingsStore) OAuthRedirectURI(ctx context.Context, legacy string) (string, error) {
+	var origin string
+	err := s.DB.QueryRowContext(ctx, `SELECT origin FROM platform_task_link_settings WHERE singleton`).Scan(&origin)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	return service.PluginOAuthRedirectURI(origin, err == nil, legacy), nil
+}

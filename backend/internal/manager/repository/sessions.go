@@ -298,10 +298,9 @@ func (t *sessionTx) modelConfiguration(mode string) (service.Configuration, erro
 	v := service.Configuration{Harness: "pi", Skills: []string{}, Plugins: []string{}}
 	var model, official string
 	var assistant, follow bool
-	if err := t.tx.QueryRowContext(t.ctx, `SELECT a.config_version,a.instruction,coalesce(COALESCE(a.model_profile_id,d.model_profile_id)::text,''),
- coalesce(COALESCE(a.platform_model_id,d.platform_model_id)::text,''),w.assistant_agent_id IS NOT DISTINCT FROM a.id,a.follows_default_model,a.harness
+	if err := t.tx.QueryRowContext(t.ctx, `SELECT a.config_version,a.instruction,coalesce(a.model_profile_id::text,''),
+ coalesce(a.platform_model_id::text,''),w.assistant_agent_id IS NOT DISTINCT FROM a.id,a.follows_default_model,a.harness
  FROM platform_agents a JOIN platform_workspaces w ON w.id=a.workspace_id
- LEFT JOIN LATERAL platform_assistant_default_model(a.workspace_id) d ON a.follows_default_model AND w.assistant_agent_id=a.id
  WHERE a.id=$1`, t.state.AgentID).Scan(&v.AgentVersion, &v.Instruction, &model, &official, &assistant, &follow, &v.Harness); err != nil {
 		return v, err
 	}
@@ -313,7 +312,7 @@ func (t *sessionTx) modelConfiguration(mode string) (service.Configuration, erro
 	if official == "" {
 		err = t.tx.QueryRowContext(t.ctx, query, t.target.Workspace, model, platform.HarnessProtocols(v.Harness)).Scan(&v.ModelProfileID, &v.ModelVersion, &v.Protocol, &v.BaseURL, &v.ModelID)
 	} else {
-		v, err = t.officialConfiguration(v, official, assistant && follow)
+		v, err = t.officialConfiguration(v, official, assistant)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		if assistant && follow && mode == "chat" {

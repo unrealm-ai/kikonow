@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"strings"
 )
 
@@ -38,14 +39,24 @@ func (s *ModelService) DiscoverLocalCodex(ctx context.Context, workspace, actor 
 		return nil, err
 	}
 	catalog, ok := s.LocalCodex.(LocalCodexCatalog)
-	if !ok || !allowed {
+	if !allowed {
 		return []LocalCodexModel{}, nil
+	}
+	if !ok {
+		return nil, Fail("local_codex_unavailable", 503, "部署未连接本机 Codex")
 	}
 	if err := s.Store.AllowProbe(ctx, workspace, actor); err != nil {
 		return nil, err
 	}
 	list, err := catalog.Models(ctx)
-	if err != nil || len(list) == 0 {
+	if err != nil {
+		var typed *Error
+		if errors.As(err, &typed) {
+			return nil, typed
+		}
+		return nil, Fail("local_codex_unavailable", 503, "无法读取本机 Codex 模型目录")
+	}
+	if len(list) == 0 {
 		return []LocalCodexModel{}, nil
 	}
 	return list, nil

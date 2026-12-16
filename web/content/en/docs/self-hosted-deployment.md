@@ -109,7 +109,7 @@ server {
 | `KIKO_STORAGE_LOCAL_ROOT` | `backend` / `agent-engine` | No | Root directory for persistent storage (container default: `/mnt/kikoteam`) |
 | `KIKO_STORAGE_S3_*` | `backend` / `agent-engine` | No | Setting any variable enables S3-compatible storage; incomplete config fails fast on startup (no silent fallback to local disk) |
 | `KIKO_TRUSTED_PROXY_CIDRS` | `backend` | No | Trusted reverse-proxy subnets (comma-separated CIDRs) |
-| `KIKO_MCP_PRIVATE_CIDRS` | `backend` | No | Private-subnet allowlist for remote HTTP MCP servers (loopback and link-local are never permitted) |
+| `KIKO_MCP_PRIVATE_CIDRS` | `backend` | No | Legacy import only. Once initialized, manage private MCP access in Platform Administration → Integrations; no restart is required. |
 | `KIKO_ALLOW_HTTP_IP_ORIGIN` | `backend` | No | Set explicitly to `true` only for plain HTTP + IP access on trusted private networks |
 
 ## 4. Three Essential Assets to Back Up (DR & Upgrades)

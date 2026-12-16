@@ -1,10 +1,4 @@
 const shell = {
-  'localFirstRun.title': '让 KIKO 助手使用本机 Codex？',
-  'localFirstRun.body': '确认后，KIKO 助手会用所选模型处理请求，用量计入你已登录的 Codex 账号。',
-  'localFirstRun.model': '模型',
-  'localFirstRun.accept': '确认使用',
-  'localFirstRun.decline': '暂不使用',
-  'localFirstRun.failed': '暂未完成设置。你可以重试，或选择暂不使用。',
 
   // Navigation & view titles
   'nav.home': '首页',

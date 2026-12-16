@@ -13,7 +13,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 # Older macOS versions do not reliably provide C.UTF-8.
 UTF8_LOCALE = "en_US.UTF-8" if sys.platform == "darwin" else "C.UTF-8"
-TOOLS = """sh awk basename cat chmod chown cmp cut date dd dirname env expr grep
+TOOLS = """sh awk basename cat chmod chown cmp cp cut date dd dirname env expr grep
 head id ln ls mkdir mkfifo mktemp mv od openssl ps pwd readlink realpath rm rmdir sed
 sha256sum shasum sleep sort stat tail tee timeout touch tr uname wc xargs""".split()
 
@@ -30,7 +30,7 @@ class Launcher(unittest.TestCase):
         self.bin.mkdir()
         self.trace = self.root / "trace"
         for name in ("start.sh", ".env.example", "compose.yaml",
-                     "tools/local-launcher.sh", "tools/docker-support.sh",
+                     "tools/local-launcher.sh", "tools/docker-support.sh", "tools/local-release.sh",
                      "deploy/local/compose.podman.yaml",
                      "deploy/local/compose.xiaohongshu-backend.yaml",
                      "deploy/local/compose.xiaohongshu.yaml"):
@@ -53,6 +53,8 @@ class Launcher(unittest.TestCase):
                     self.stub(tool, f'exec "{source}" "$@"')
                 else:
                     (self.bin / tool).symlink_to(source)
+        # Polling fake subprocesses need not consume production wall-clock seconds.
+        self.stub("sleep", '[ "$1" != 1 ] || set -- 0.08; exec /bin/sleep "$@"')
         self.stub("docker", r"""
 printf '%s\n' "$*" >> "$TRACE"
 case "$*" in
@@ -71,15 +73,38 @@ case "$*" in
       printf '%s\n' 'event-hub|abcdef012345|die|1796940001|1|'
     fi
     exit 0 ;;
+  'info --format '*) printf '%s\n' "${DOCKER_ARCH:-aarch64}"; exit 0 ;;
+  'buildx imagetools inspect --format '*)
+    [ "${FAIL_RELEASE:-}" != yes ] || exit 1
+    sha=1234567890abcdef1234567890abcdef12345678
+    version=${FIXTURE_VERSION:-$sha}
+    digest1=$(printf '%064d' "${IMAGE_SERIES:-1}")
+    digest2=$(printf '%064d' 2)
+    digest3=$(printf '%064d' 3)
+    digest4=$(printf '%064d' 4)
+    digest5=$(printf '%064d' 5)
+    printf '%s %s %s sha256:%s sha256:%s sha256:%s sha256:%s sha256:%s' "$version" "$sha" "${FIXTURE_ARCHES:-amd64 arm64}" "$digest1" "$digest2" "$digest3" "$digest4" "$digest5"
+    exit 0 ;;
+  'image inspect --format '*'/kikoteam/'*)
+    [ "${CACHED_RELEASE:-}" = yes ] && printf 'linux/arm64\n'
+    exit 0 ;;
+  'pull --platform '*'/kikoteam/'*)
+    case "$*" in */event-hub@*) [ "${FAIL_IMAGE:-}" != yes ] || exit 1 ;; esac
+    exit 0 ;;
   'volume ls'*) [ "${OLD_VOLUME:-}" != yes ] || printf '%s\n' kikoteam-local-postgres-data; exit 0 ;;
   'volume inspect '*) [ "${OLD_VOLUME:-}" = yes ]; exit $? ;;
   *' build backend event-hub agent-engine'*) [ "${FAIL_BUILD:-}" != yes ]; exit $? ;;
   *' up -d --no-build --wait --wait-timeout 180 backend event-hub')
+    printf 'bind=%s\nport=%s\norigin=%s\nsandbox=%s\n' "${KIKO_LOCAL_BIND:-}" "${KIKO_LOCAL_PORT:-}" "${KIKO_PUBLIC_ORIGIN:-}" "${KIKO_SANDBOX_MODE:-}" > home/observed-network
     case "$*" in
       *compose.xiaohongshu-backend.yaml*) sed -n 's/^KIKO_XHS_RUNTIME_TOKEN=//p' .env > home/xhs-backend-token ;;
     esac
     exit 0 ;;
+  *'podman run --rm --pull=never'*) [ "${FAIL_SANDBOX:-}" != yes ]; exit $? ;;
+  *' exec -T backend /app/backend host-install-init'*)
+    [ "${KIKO_HOST_INSTALL:-}" = 1 ] && [ "${KIKO_LOCAL_FIRST_RUN:-}" = 0 ]; exit $? ;;
   *' exec -T backend /app/backend local-first-run'*)
+    printf '%s\n' "${KIKO_BOOTSTRAP_PASSWORD:-}" > home/observed-bootstrap-password
     [ "${FIRST_RUN_TOKEN:-}" = "" ] || printf '%s\n' "$FIRST_RUN_TOKEN"
     exit 0 ;;
   *' exec -T backend sh -ec '*)
@@ -148,14 +173,104 @@ exit 0
         self.assertTrue(self.commands()[-1].endswith(" logs --tail 100"))
         self.assertIn("ps -aq --filter label=com.docker.compose.project=kikoteam-local", self.commands())
 
+    def test_pinned_version_addresses_the_accepted_manifest(self):
+        self.launch("--version", "v1.2.3", FIXTURE_VERSION="v1.2.3")
+        key = hashlib.sha256(b"v1.2.3").hexdigest()
+        self.assertTrue(any(line.endswith("backend:accepted-" + key) for line in self.commands()))
+        self.assertEqual((self.runtime.parent / "release").read_text().split()[0], "v1.2.3")
+        self.trace.unlink()
+        self.launch("--version", "v2.0.0", FIXTURE_VERSION="v1.2.3", success=False)
+        self.assertFalse(any(" stop " in line for line in self.commands()))
+
+    def test_partial_pull_cannot_stop_the_old_stack_without_a_cached_batch(self):
+        self.launch(FAIL_IMAGE="yes", success=False)
+        self.assertFalse((self.runtime.parent / "release").exists())
+        self.assertFalse(any(" stop " in line for line in self.commands()))
+
+    def test_missing_latest_keeps_last_fully_cached_batch(self):
+        self.launch()
+        active = self.runtime.parent / "release"
+        before = active.read_bytes()
+        self.trace.unlink()
+        result = self.launch(FAIL_RELEASE="yes", CACHED_RELEASE="yes")
+        self.assertIn("使用上次成功的完整版本", result.stderr)
+        self.assertEqual(active.read_bytes(), before)
+        self.assertFalse(any(line.startswith("pull --platform") for line in self.commands()))
+
+    def test_old_amd64_batch_uses_emulation_when_host_is_arm(self):
+        self.launch(FIXTURE_ARCHES="amd64")
+        self.assertTrue(any(line.startswith("pull --platform linux/amd64") for line in self.commands()))
+
+    def test_host_defaults_to_direct_ip_and_the_release_podman_sandbox(self):
+        result = self.launch("--host", FIRST_RUN_TOKEN="d" * 64)
+        self.assertIn("http://<服务器IP>:18080", result.stdout)
+        observed = (self.root / "home/observed-network").read_text()
+        self.assertEqual(observed, "bind=0.0.0.0\nport=18080\norigin=\nsandbox=podman\n")
+        self.assertIn("KIKO_PUBLIC_ORIGIN=\n", self.cfg.read_text())
+        self.assertIn("KIKO_SANDBOX_MODE=\n", self.cfg.read_text())
+        commands = self.commands()
+        self.assertTrue(any("compose.podman.yaml" in c for c in commands))
+        self.assertTrue(any(c.startswith("tag ") and "/sandbox@sha256:" in c for c in commands))
+        self.assertTrue(any("podman run --rm --pull=never" in c for c in commands))
+        self.assertFalse(any(" build " in c or "local-first-run" in c for c in commands))
+
+    def test_host_podman_exec_failure_does_not_stop_the_old_stack(self):
+        result = self.launch("--host", FAIL_SANDBOX="yes", success=False)
+        self.assertIn("现有服务未停止", result.stderr)
+        self.assertFalse(any(" stop " in c for c in self.commands()))
+        self.assertFalse(any("host-install-init" in c for c in self.commands()))
+
+    def test_host_preserves_legacy_explicit_sandbox_and_env(self):
+        self.launch("init")
+        self.cfg.write_text(self.cfg.read_text().replace(
+            "KIKO_SANDBOX_MODE=\n", "KIKO_SANDBOX_MODE=process\n").replace(
+            "KIKO_PUBLIC_ORIGIN=\n", "KIKO_PUBLIC_ORIGIN=http://localhost:18080\n"))
+        before = self.cfg.read_bytes()
+        self.launch("--host")
+        self.assertEqual(self.cfg.read_bytes(), before)
+        self.assertEqual((self.root / "home/observed-network").read_text(),
+                         "bind=0.0.0.0\nport=18080\norigin=\nsandbox=process\n")
+
+    def test_local_defaults_to_loopback_process_and_optional_port_does_not_rewrite_env(self):
+        self.launch("--port", "19080")
+        self.assertIn("KIKO_LOCAL_PORT=18080\n", self.cfg.read_text())
+        self.assertEqual((self.root / "home/observed-network").read_text(),
+                         "bind=127.0.0.1\nport=19080\norigin=http://localhost:19080\nsandbox=process\n")
+
+    def test_server_mode_has_no_automatic_account_and_persists_on_restart(self):
+        self.launch("--host", "--origin", "https://kiko.example.org", FIRST_RUN_TOKEN="f" * 64)
+        self.assertIn("KIKO_PUBLIC_ORIGIN=https://kiko.example.org", self.cfg.read_text())
+        commands = self.commands()
+        self.assertTrue(any(" /app/backend host-install-init" in c for c in commands))
+        self.assertFalse(any(" /app/backend local-first-run" in c for c in commands))
+        self.assertFalse(list(self.runtime.parent.glob("first-login.*")))
+        self.trace.unlink()
+        self.launch()
+        self.assertTrue(any(" /app/backend host-install-init" in c for c in self.commands()))
+        self.assertFalse(any(" /app/backend local-first-run" in c for c in self.commands()))
+
+    def test_headless_public_origin_initializes_without_leaking_login(self):
+        self.launch("init")
+        self.cfg.write_text(self.cfg.read_text().replace(
+            "KIKO_PUBLIC_ORIGIN=\n", "KIKO_PUBLIC_ORIGIN=https://kiko.example.org\n"))
+        self.stub("uname", 'if [ "${1:-}" = -s ]; then echo Linux; else echo x86_64; fi')
+        token = "c" * 64
+        result = self.launch(FIRST_RUN_TOKEN=token)
+        link, = self.runtime.parent.glob("first-login.*")
+        self.assertEqual(link.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(link.read_text(), "https://kiko.example.org/login#local-first-run=" + token + "\n")
+        self.assertNotIn(token, result.stdout + result.stderr)
+
     def test_no_python_default_up_and_compose_order(self):
         (self.root / ".git").mkdir()
         self.assertIsNone(shutil.which("python3", path=str(self.bin)))
         self.launch()
         commands = self.commands()
         self.assertFalse(any(line.startswith("git pull") for line in commands))
+        self.assertFalse(any(" build " in line for line in commands))
+        self.assertEqual(sum(line.startswith("pull --platform ") for line in commands), 5)
         actions = (
-            "build backend event-hub agent-engine", "stop --timeout 90 agent-engine",
+             "stop --timeout 90 agent-engine",
             "stop --timeout 25 event-hub",
             "up -d --no-build --wait --wait-timeout 180 backend event-hub",
             "run --pull never --rm --no-deps template-catalog",
@@ -187,6 +302,7 @@ exit 0
             time.sleep(0.02)
         self.assertEqual(opened.read_text(), f"http://localhost:18080/login#local-first-run={token}\n")
         self.assertNotIn(token, result.stdout + result.stderr)
+        self.assertEqual((self.root / "home/observed-bootstrap-password").read_text(), "kiko\n")
         opened.unlink()
         self.launch(OLD_VOLUME="yes", DISPLAY="fixture:0")
         self.assertFalse(opened.exists())
@@ -247,7 +363,7 @@ exit 0
         self.assertEqual(connection.stat().st_mode & 0o777, 0o700)
         self.assertEqual(list(connection.iterdir()), [])
         self.assertEqual((home / ".kiko-codex/cwd").stat().st_mode & 0o777, 0o700)
-        engine_config = next(c for c in self.commands() if "build backend event-hub agent-engine" in c)
+        engine_config = next(c for c in self.commands() if c.endswith("stop --timeout 90 agent-engine"))
         self.assertLess(engine_config.index("compose.codex.yaml"), engine_config.index("compose.codex-managed.yaml"))
         self.assertLess(engine_config.index("compose.codex-managed.yaml"), engine_config.index("compose.codex-activation.yaml"))
         self.assertIn("compose.codex-cwd.yaml", engine_config)
@@ -296,7 +412,7 @@ exit 0
         self.assertEqual((root / "linux-bind.ip").read_text(), "172.28.244.1\n")
         self.assertEqual((root / "linux-bind.ip").stat().st_mode & 0o777, 0o600)
         self.assertEqual(list((root / "connection").iterdir()), [])
-        config = next(c for c in self.commands() if "build backend event-hub agent-engine" in c)
+        config = next(c for c in self.commands() if c.endswith("stop --timeout 90 agent-engine"))
         self.assertLess(config.index("compose.codex-activation.yaml"), config.index("compose.codex-linux.yaml"))
         self.assertNotIn("codex-invoked", self.commands())
 
@@ -311,12 +427,12 @@ exit 0
 
     def test_dirty_checkout_keeps_revision_diagnostic_in_utf8_locale(self):
         (self.root / ".git").mkdir()
-        result = self.launch("up", LC_ALL=UTF8_LOCALE, DIRTY_GIT="yes")
-        self.assertIn("Git abcdef0（含本地改动）", result.stdout)
+        result = self.launch("up", "--build", LC_ALL=UTF8_LOCALE, DIRTY_GIT="yes")
+        self.assertIn("版本 abcdef0（含本地改动）", result.stdout)
 
     def test_podman_mode_adds_nested_compose_overlay_and_rejects_invalid(self):
         self.launch("init")
-        self.cfg.write_text(self.cfg.read_text().replace("KIKO_SANDBOX_MODE=process", "KIKO_SANDBOX_MODE=podman"))
+        self.cfg.write_text(self.cfg.read_text().replace("KIKO_SANDBOX_MODE=\n", "KIKO_SANDBOX_MODE=podman\n"))
         self.launch("status")
         self.assertIn("deploy/local/compose.podman.yaml", self.trace.read_text())
         self.cfg.write_text(self.cfg.read_text().replace("KIKO_SANDBOX_MODE=podman", "KIKO_SANDBOX_MODE=invalid"))
@@ -359,10 +475,10 @@ exit 0
         self.assertIn("主服务未重启", failed.stderr)
         self.launch("xhs", NEW_XHS_RESOURCES="yes")
         composition = [line for line in self.commands() if line.startswith("compose --project-name")]
-        self.assertEqual(len(composition), 6)
-        for check, build, up in (composition[:3], composition[3:]):
+        self.assertEqual(len(composition), 4)
+        for check, up in (composition[:2], composition[2:]):
             self.assertIn(" exec -T backend sh -ec ", check)
-            self.assertTrue(build.endswith(" build xhs-runtime"))
+            self.assertIn("compose.release-xhs.yaml", up)
             self.assertTrue(up.endswith(" up -d --no-build --no-deps --wait --wait-timeout 60 xhs-runtime"))
         self.assertIn("network create kikoteam-local-xhs-instances", self.commands())
         self.assertNotIn(token, self.trace.read_text())
@@ -416,7 +532,7 @@ esac
 exit 0
 """)
         blocked = self.root / "blocked"
-        proc = subprocess.Popen(["./start.sh", "up"], cwd=self.root, stdin=subprocess.DEVNULL,
+        proc = subprocess.Popen(["./start.sh", "up", "--build"], cwd=self.root, stdin=subprocess.DEVNULL,
                                 text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                 env={"PATH": str(self.bin), "HOME": str(self.root / "home"),
                                      "TRACE": str(self.trace), "BLOCKED": str(blocked), "LC_ALL": "C"})
@@ -480,7 +596,7 @@ exec /bin/ln "$@"
         self.assertFalse(self.cfg.exists())
 
     def test_build_failure_never_stops_old_stack(self):
-        self.launch("up", success=False, FAIL_BUILD="yes")
+        self.launch("up", "--build", success=False, FAIL_BUILD="yes")
         self.assertTrue(any(" build " in line for line in self.commands()))
         self.assertFalse(any(" stop " in line for line in self.commands()))
 
@@ -508,14 +624,14 @@ exit 0
                                      "TRACE": str(self.trace), "LC_ALL": "C"})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.commands()[0], "legacy update")
-        self.assertTrue(any(" build backend " in line for line in self.commands()))
+        self.assertTrue(any("verified-deploy" in line for line in self.commands()))
 
     def test_update_failure_and_success(self):
         (self.root / ".git").mkdir()
-        self.launch("--update", success=False, FAIL_PULL="yes")
+        self.launch("--update", "--build", success=False, FAIL_PULL="yes")
         self.assertEqual(self.commands(), ["git pull --ff-only --no-rebase"])
         self.trace.unlink()
-        self.launch("restart")
+        self.launch("restart", "--build")
         self.assertEqual(self.commands()[0], "git pull --ff-only --no-rebase")
 
     def test_state_without_env_and_credential_rotation_are_rejected(self):
@@ -586,7 +702,7 @@ exit 0
         self.assertFalse((self.root / "should-not-exist").exists())
 
     def test_flags_and_docker_not_ready_are_safe(self):
-        for invalid in (("down", "--update"), ("--unknown",), ("--update",)):
+        for invalid in (("down", "--update"), ("--unknown",), ("--origin",), ("--version",)):
             self.launch(*invalid, success=False)
         self.assertEqual(self.commands(), [])
         self.stub("docker", 'exit 1')
@@ -605,7 +721,7 @@ exit 0
             (text + "KEY=a\tb\n", 0o600),
             (text + "KEY='a'b'\n", 0o600),
             (text + "invalid\n", 0o600),
-            (text.replace("http://localhost:18080", "https://public.example.com"), 0o600),
+            (text.replace("KIKO_PUBLIC_ORIGIN=\n", "KIKO_PUBLIC_ORIGIN=https://public.example.com/login#bad\n"), 0o600),
             (text, 0o644),
         ):
             with self.subTest(content=content[-30:], mode=mode):

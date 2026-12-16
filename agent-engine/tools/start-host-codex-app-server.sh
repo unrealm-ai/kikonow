@@ -21,14 +21,7 @@ esac
 
 auth_unavailable() { printf '%s\n' "$1" >&2; exit 22; }
 native_auth_file() {
-  # Codex 0.174 resolves auth.json symlinks for atomic writes and shares
-  # the target's auth.json.lock; older implementations can split identity.
-  local version info home source
-  version=$(codex --version) || auth_unavailable 'Could not determine the host Codex version.'
-  [[ "$version" =~ ^codex-cli\ ([0-9]{1,3})\.([0-9]{1,4})\.[0-9]{1,4}$ ]] ||
-    auth_unavailable 'Use Codex CLI 0.174 or newer to reuse the native login.'
-  (( 10#${BASH_REMATCH[1]} > 0 || 10#${BASH_REMATCH[2]} >= 174 )) ||
-    auth_unavailable 'Use Codex CLI 0.174 or newer to reuse the native login.'
+  local home source
   [[ "$native_home" == /* ]] && home=$(cd -- "$native_home" && pwd -P) &&
     [[ "$home" != / && -O "$home" ]] ||
     auth_unavailable 'The native Codex home is not an owner-controlled absolute directory.'

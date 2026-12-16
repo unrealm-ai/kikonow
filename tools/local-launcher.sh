@@ -5,6 +5,7 @@ umask 077
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$root"
 . "$root/tools/docker-support.sh"
+. "$root/tools/local-release.sh"
 
 state=$root/.kiko-local
 lock=$state/start.lock.d
@@ -18,13 +19,20 @@ owns_lock=no
 command=up
 command_seen=no
 update=no
+source_build=no
+host_mode=no
+requested_origin=
+requested_port=
+release_version=
+release_compose=
 compose_include_xhs=no
 
 usage() {
-    printf '%s\n' '用法：./start.sh [init|up|restart|down|status|logs|xhs] [--update]' \
+    printf '%s\n' '用法：./start.sh [init|up|restart|down|status|logs|xhs] [--host [--origin URL]] [--port PORT] [--version VERSION | --update | --build]' \
+        '本地模式自动初始化账号；--host 不建账号，部署者自行注册。' \
         '小红书和本地 Codex 按需自动启动；xhs、codex start 仅用于排障。' \
         '宿主机 Codex 未登录或失效时，在终端运行 codex login。' \
-        '默认执行 up，使用当前本地源码。restart 或 --update 先快进更新再启动。'
+        '默认拉取 GHCR 最新完整镜像批次。--version 指定正式标签或完整 SHA；--build 从当前源码构建。'
 }
 
 cleanup() {
@@ -114,13 +122,18 @@ parse_env() {
         }' "$env_path"
 }
 
+valid_origin() {
+    printf '%s\n' "$1" | LC_ALL=C grep -Eq '^https?://(\[[0-9a-fA-F:]+\]|[A-Za-z0-9][A-Za-z0-9.-]*)(:[0-9]{1,5})?$'
+}
+
 load_config() {
     parse_env "$config" '.env' > "$scratch/config" || exit 1
     db= db_user= db_password= auth= origin= storage= xhs_token=
+    bind=${KIKO_LOCAL_BIND:-} bootstrap_password=${KIKO_BOOTSTRAP_PASSWORD:-}
     codex_ws_url=${KIKO_LOCAL_CODEX_WS_URL:-}
     codex_ws_token=${KIKO_LOCAL_CODEX_WS_TOKEN:-}
     codex_bridge_port=${KIKO_CODEX_MCP_HOST_PORT:-4188}
-    port=18080 sandbox_mode=${KIKO_SANDBOX_MODE:-process} sandbox_image=${KIKO_SANDBOX_IMAGE:-}
+    port=18080 sandbox_mode=${KIKO_SANDBOX_MODE:-} sandbox_image=${KIKO_SANDBOX_IMAGE:-}
     while IFS= read -r item; do
         value=${item#*=}
         case ${item%%=*} in
@@ -130,15 +143,25 @@ load_config() {
             KIKO_AUTH_SECRET) auth=$value ;;
             KIKO_LOCAL_PORT) port=$value ;;
             KIKO_PUBLIC_ORIGIN) origin=$value ;;
+            KIKO_LOCAL_BIND) bind=$value ;;
+            KIKO_BOOTSTRAP_PASSWORD) bootstrap_password=$value ;;
             KIKO_STORAGE_LOCAL_ROOT) storage=$value ;;
             KIKO_XHS_RUNTIME_TOKEN) xhs_token=$value ;;
             KIKO_LOCAL_CODEX_WS_URL) codex_ws_url=$value ;;
             KIKO_LOCAL_CODEX_WS_TOKEN) codex_ws_token=$value ;;
             KIKO_CODEX_MCP_HOST_PORT) codex_bridge_port=${value:-4188} ;;
-            KIKO_SANDBOX_MODE) sandbox_mode=${value:-process} ;;
+            KIKO_SANDBOX_MODE) sandbox_mode=$value ;;
             KIKO_SANDBOX_IMAGE) sandbox_image=$value ;;
         esac
     done < "$scratch/config"
+    if [ "$host_mode" = yes ]; then
+        sandbox_mode=${sandbox_mode:-podman}
+        bind=${bind:-0.0.0.0}
+    else
+        sandbox_mode=${sandbox_mode:-process}
+        bind=${bind:-127.0.0.1}
+    fi
+    port=${requested_port:-$port}
     case $sandbox_mode in process|podman) ;; *) die 'KIKO_SANDBOX_MODE must be process or podman' ;; esac
     if [ -n "$xhs_token" ]; then
         case $xhs_token in *[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-]*)
@@ -166,10 +189,21 @@ load_config() {
     [ -n "$numeric_port" ] && [ "${#numeric_port}" -le 5 ] &&
         [ "$numeric_port" -ge 1024 ] && [ "$numeric_port" -le 65535 ] ||
         die 'KIKO_LOCAL_PORT must be 1024..65535'
-    case $origin in
-        "http://localhost:$port"|"http://127.0.0.1:$port") ;;
-        *) die 'local launcher only accepts localhost/127.0.0.1 origin matching its port' ;;
-    esac
+    [ -z "$origin" ] || valid_origin "$origin" || die 'KIKO_PUBLIC_ORIGIN 必须是 HTTP(S) 访问地址，不带路径。'
+    [ -z "$requested_origin" ] || [ "$origin" = "$requested_origin" ] ||
+        die '已有 .env 的 KIKO_PUBLIC_ORIGIN 不同，请编辑配置后再启动。'
+    if [ "$host_mode" = yes ] && [ -z "$requested_origin" ]; then
+        # The old generated localhost origin is not an explicit public address.
+        case $origin in http://localhost:18080|http://127.0.0.1:18080) origin= ;; esac
+    elif [ "$host_mode" = no ] && [ -z "$origin" ]; then
+        origin="http://localhost:$port"
+    fi
+    if [ "$host_mode" = no ] && [ -z "$bootstrap_password" ]; then
+        case $origin in
+            "http://localhost:$port"|"http://127.0.0.1:$port"|"http://[::1]:$port")
+                case $bind in 127.0.0.1|::1|'[::1]') bootstrap_password=kiko ;; esac ;;
+        esac
+    fi
 }
 
 random_hex() {
@@ -223,6 +257,7 @@ initialize_config() {
             die '无法生成安全的本地凭据。'
         while IFS= read -r line || [ -n "$line" ]; do
             case $line in
+                KIKO_PUBLIC_ORIGIN=*) [ -z "$requested_origin" ] || line="KIKO_PUBLIC_ORIGIN=$requested_origin" ;;
                 POSTGRES_PASSWORD=) line="POSTGRES_PASSWORD=$new_password" ;;
                 KIKO_AUTH_SECRET=) line="KIKO_AUTH_SECRET=$new_auth" ;;
                 KIKO_XHS_RUNTIME_TOKEN=) line="KIKO_XHS_RUNTIME_TOKEN=$new_xhs" ;;
@@ -444,12 +479,23 @@ compose_exec() {
         fi
         set -- -f "$root/deploy/local/compose.xiaohongshu-backend.yaml" "$@"
     fi
+    if [ -n "$release_compose" ]; then
+        set -- -f "$release_compose" "$@"
+        if [ "$compose_include_xhs" = yes ] && [ -n "$xhs_token" ]; then
+            set -- -f "$release_xhs_compose" "$@"
+        fi
+        if [ -s "$scratch/release-sandbox" ]; then # Match the image used for preloading, regardless of the overlay's local default.
+            KIKO_SANDBOX_IMAGE=$release_sandbox_tag
+            export KIKO_SANDBOX_IMAGE
+            set -- -f "$scratch/release-sandbox" "$@"; fi
+    fi
     set -- "$DOCKER" compose --project-name kikoteam-local --project-directory "$root" \
         --env-file "$config" -f "$root/compose.yaml" "$@"
     while IFS= read -r item; do
         key=${item%%=*}
         case $key in
-            KIKO_LOCAL_STORAGE_HOST_ROOT|KIKO_LOCAL_UID|KIKO_LOCAL_GID|KIKO_HUB_TOKEN|KIKO_ENGINE_TOKEN|KIKO_LOCAL_FIRST_RUN) ;;
+            KIKO_LOCAL_STORAGE_HOST_ROOT|KIKO_LOCAL_UID|KIKO_LOCAL_GID|KIKO_HUB_TOKEN|KIKO_ENGINE_TOKEN|KIKO_LOCAL_FIRST_RUN|KIKO_BOOTSTRAP_PASSWORD|KIKO_HOST_INSTALL|KIKO_LOCAL_BIND|KIKO_LOCAL_PORT|KIKO_PUBLIC_ORIGIN|KIKO_SANDBOX_MODE) ;;
+            KIKO_SANDBOX_IMAGE) if [ ! -s "$scratch/release-sandbox" ]; then set -- -u "$key" "$@"; fi ;;
             KIKO_XHS_ACTIVATION_HOST_DIR)
                 if [ -z "$xhs_activation_dir" ]; then set -- -u "$key" "$@"; fi ;;
             KIKO_LOCAL_CODEX_DATA_ROOT|KIKO_LOCAL_CODEX_CONNECTION_HOST_DIR|KIKO_LOCAL_CODEX_CWD_HOST_ROOT|KIKO_CODEX_MCP_HOST_PORT)
@@ -464,13 +510,27 @@ compose_exec() {
     KIKO_LOCAL_STORAGE_HOST_ROOT=$storage
     KIKO_LOCAL_UID=$local_uid
     KIKO_LOCAL_GID=$local_gid
+    KIKO_LOCAL_BIND=$bind
+    KIKO_LOCAL_PORT=$port
+    KIKO_PUBLIC_ORIGIN=$origin
+    KIKO_SANDBOX_MODE=$sandbox_mode
     export KIKO_LOCAL_STORAGE_HOST_ROOT KIKO_LOCAL_UID KIKO_LOCAL_GID
-    unset KIKO_HUB_TOKEN KIKO_ENGINE_TOKEN KIKO_LOCAL_FIRST_RUN
+    export KIKO_LOCAL_BIND KIKO_LOCAL_PORT KIKO_PUBLIC_ORIGIN KIKO_SANDBOX_MODE
+    unset KIKO_HUB_TOKEN KIKO_ENGINE_TOKEN KIKO_LOCAL_FIRST_RUN KIKO_BOOTSTRAP_PASSWORD KIKO_HOST_INSTALL
     if [ "$command" = up ]; then
         KIKO_HUB_TOKEN=$hub_token
         KIKO_ENGINE_TOKEN=$engine_token
-        KIKO_LOCAL_FIRST_RUN=1
-        export KIKO_HUB_TOKEN KIKO_ENGINE_TOKEN KIKO_LOCAL_FIRST_RUN
+        export KIKO_HUB_TOKEN KIKO_ENGINE_TOKEN
+        if [ "$host_mode" = no ]; then
+            KIKO_LOCAL_FIRST_RUN=1
+            KIKO_BOOTSTRAP_PASSWORD=$bootstrap_password
+            export KIKO_LOCAL_FIRST_RUN KIKO_BOOTSTRAP_PASSWORD
+        else
+            KIKO_LOCAL_FIRST_RUN=0
+            KIKO_BOOTSTRAP_PASSWORD=
+            KIKO_HOST_INSTALL=1
+            export KIKO_LOCAL_FIRST_RUN KIKO_BOOTSTRAP_PASSWORD KIKO_HOST_INSTALL
+        fi
     fi
     exec env "$@"
 }
@@ -553,7 +613,9 @@ start_xhs_runtime() {
     if ! run_step '检查小红书连接器镜像' 15 "$DOCKER" image inspect "$xhs_image" >/dev/null; then
         run_step '下载锁定版本的小红书连接器' 240 "$DOCKER" pull "$xhs_image" || return $?
     fi
-    run_step '构建小红书连接管理服务' 900 compose_xhs_exec build xhs-runtime || return $?
+    if [ -z "$release_compose" ]; then
+        run_step '构建小红书连接管理服务' 900 compose_xhs_exec build xhs-runtime || return $?
+    fi
     run_step '启动小红书连接管理服务' 80 compose_xhs_exec up -d --no-build --no-deps --wait --wait-timeout 60 xhs-runtime
 }
 
@@ -581,12 +643,20 @@ local_first_run() {
         printf '%s\n' '本地首次初始化未完成，可正常打开工作台注册或登录。' >&2
         return 0
     fi
-    IFS= read -r login < "$scratch/first-run" || return 0
+    {
+        IFS= read -r login || return 0
+        IFS= read -r initial_password || initial_password=
+    } < "$scratch/first-run"
     case $login in ''|*[!0123456789abcdef]*) return 0 ;; esac
     [ "${#login}" -eq 64 ] || return 0
     launch="$origin/login#local-first-run=$login"
+    if [ -n "$initial_password" ]; then
+        password_file=$(mktemp "$state/initial-password.XXXXXXXX") || die '无法保存首次登录密码。'
+        printf '%s\n' "$initial_password" > "$password_file"
+        printf '初始密码保存在仅部署者可读的文件：%s\n' "$password_file"
+    fi
     # Only a successful empty-database bootstrap emits a short-lived link.
-    # On headless hosts the administrator can sign in normally instead.
+    # On headless hosts keep the token out of unattended service logs.
     case $(uname -s) in
         Darwin) open "$launch" >/dev/null 2>&1 && return 0 ;;
         Linux)
@@ -594,19 +664,22 @@ local_first_run() {
                 xdg-open "$launch" >/dev/null 2>&1 & return 0
             fi ;;
     esac
-    printf '%s\n' '无法自动打开浏览器。请打开工作台，用 kiko@localhost 和本地初始密码登录。' >&2
+    link_file=$(mktemp "$state/first-login.XXXXXXXX") || die '无法保存首次登录链接。'
+    printf '%s\n' "$launch" > "$link_file"
+    printf '首次登录链接已保存到仅部署者可读的文件：%s\n' "$link_file"
 }
 
 warm_podman_sandbox_keepid() (
     compose_exec run --rm -T --no-deps --entrypoint sh agent-engine -ec '
         mkdir -p -- "${XDG_RUNTIME_DIR:-/tmp/kiko-podman}"
-        cid=$(podman create --rm --pull=never --userns=keep-id:uid=1000,gid=1000 --user=1000:1000 "$1" --help)
-        podman rm --force --ignore -- "$cid" >/dev/null
+        # Creation alone does not prove the host can actually exec a process.
+        podman run --rm --pull=never --network=none --userns=keep-id:uid=1000,gid=1000 --user=1000:1000 \
+            --entrypoint /bin/sh "$1" -ec "test -w /tmp"
     ' sh "$1"
 )
 
 load_local_podman_sandbox() (
-    ref=localhost/kikoteam/sandbox:local
+    ref=${1:-localhost/kikoteam/sandbox:local}
     desired=$("$DOCKER" image inspect --format '{{.Id}}' "$ref" 2>/dev/null || :)
     loaded=$(compose_exec run --rm -T --no-deps --entrypoint sh agent-engine -ec '
         mkdir -p -- "${XDG_RUNTIME_DIR:-/tmp/kiko-podman}"
@@ -622,23 +695,67 @@ load_local_podman_sandbox() (
 )
 
 prepare_podman_sandbox_image() {
+    if [ -n "${release_sandbox_ref:-}" ]; then
+        run_step '标记已下载的沙箱镜像' 20 "$DOCKER" tag "$release_sandbox_ref" "$release_sandbox_tag" ||
+            die '无法准备已发布的沙箱镜像。'
+        run_step '装载并预热 Podman 沙箱镜像' 300 load_local_podman_sandbox "$release_sandbox_tag" ||
+            die '无法装载或运行 Podman 沙箱；检查上方 Docker/Podman 错误，现有服务未停止。'
+        return
+    fi
     if [ -z "$sandbox_image" ] || [ "$sandbox_image" = localhost/kikoteam/sandbox:local ]; then
         run_step '构建 Podman 沙箱镜像' 600 "$DOCKER" build --target sandbox \
             -f "$root/agent-engine/Dockerfile" -t localhost/kikoteam/sandbox:local "$root" ||
             die 'Podman 沙箱镜像构建失败。'
         run_step '装载并预热 Podman 沙箱镜像' 300 load_local_podman_sandbox ||
-            die 'Podman 沙箱镜像装载失败。'
+            die '无法装载或运行 Podman 沙箱；检查上方 Docker/Podman 错误，现有服务未停止。'
         return 0
     fi
     run_step '准备并预热 Podman 沙箱镜像' 300 compose_exec run --rm -T --no-deps --entrypoint sh agent-engine -ec '
         mkdir -p -- "${XDG_RUNTIME_DIR:-/tmp/kiko-podman}"
         podman image exists "$1" || podman pull --quiet "$1"
-        cid=$(podman create --rm --pull=never --userns=keep-id:uid=1000,gid=1000 --user=1000:1000 "$1" --help)
-        podman rm --force --ignore -- "$cid" >/dev/null
-    ' sh "$sandbox_image" || die 'Podman 沙箱镜像准备失败。'
+        # Creation alone does not prove the host can actually exec a process.
+        podman run --rm --pull=never --network=none --userns=keep-id:uid=1000,gid=1000 --user=1000:1000 \
+            --entrypoint /bin/sh "$1" -ec "test -w /tmp"
+    ' sh "$sandbox_image" || die '无法启动 Podman 沙箱；检查上方 Docker/Podman 错误，现有服务未停止。'
 }
 
 start_services() {
+    if [ "$source_build" = no ]; then
+        select_release
+        revision=$selected_version
+    else
+        build_source_images
+    fi
+    if [ "$sandbox_mode" = podman ]; then
+        prepare_podman_sandbox_image
+    fi
+    compose_step '等待旧 Engine 停稳' 110 stop --timeout 90 agent-engine
+    compose_step '等待旧 Event Hub 退出' 45 stop --timeout 25 event-hub
+    compose_step '启动 Backend、Event Hub 并等待迁移' 360 up -d --no-build --wait --wait-timeout 180 backend event-hub
+    if [ "$host_mode" = yes ]; then
+        compose_step '初始化服务器默认设置（不创建账号）' 45 exec -T backend /app/backend host-install-init
+    fi
+    compose_step '同步官方资源和员工模板' 90 run --pull never --rm --no-deps template-catalog
+    compose_step '启动 Engine 并等待注册' 210 up -d --no-build --wait --wait-timeout 180 --no-deps agent-engine
+    if [ "$source_build" = no ]; then
+        # Scratch lives on the same filesystem. Keep XHS on the same batch.
+        cp "$scratch/selected-release" "$scratch/active-release" &&
+            mv "$scratch/active-release" "$state/release" || die '无法记录当前镜像批次。'
+    else
+        rm -f "$state/release"
+    fi
+    start_xhs_watcher
+    start_codex_watcher
+    address=${origin:-http://<服务器IP>:$port}
+    printf '已就绪 %s · 版本 %s\n' "$address" "$revision"
+    if [ "$host_mode" = yes ]; then
+        printf '%s\n' '服务器模式不开设默认账号，请通过工作台注册首个管理员。'
+    else
+        local_first_run
+    fi
+}
+
+build_source_images() {
     revision='源码归档'
     if exists "$root/.git"; then
         run_step '确认构建版本' 10 git rev-parse --short HEAD > "$scratch/revision" ||
@@ -649,18 +766,7 @@ start_services() {
         if [ -s "$scratch/git-status" ]; then revision="${revision}（含本地改动）"; fi
     fi
     compose_step '构建 Web、Backend、Event Hub 和 Engine' 1800 build backend event-hub agent-engine
-    if [ "$sandbox_mode" = podman ]; then
-        prepare_podman_sandbox_image
-    fi
-    compose_step '等待旧 Engine 停稳' 110 stop --timeout 90 agent-engine
-    compose_step '等待旧 Event Hub 退出' 45 stop --timeout 25 event-hub
-    compose_step '启动 Backend、Event Hub 并等待迁移' 360 up -d --no-build --wait --wait-timeout 180 backend event-hub
-    compose_step '同步官方资源和员工模板' 90 run --pull never --rm --no-deps template-catalog
-    compose_step '启动 Engine 并等待注册' 210 up -d --no-build --wait --wait-timeout 180 --no-deps agent-engine
-    start_xhs_watcher
-    start_codex_watcher
-    printf '已就绪 %s · Git %s\n' "$origin" "$revision"
-    local_first_run
+
 }
 
 argument_error() {
@@ -670,10 +776,36 @@ argument_error() {
 }
 
 options=yes
+expect_version=no
+expect_origin=no
+expect_port=no
 for argument do
+    if [ "$expect_port" = yes ]; then
+        case $argument in ''|*[!0123456789]*) argument_error '--port 需要数字端口' ;; esac
+        requested_port=$argument
+        expect_port=no
+        continue
+    fi
+    if [ "$expect_origin" = yes ]; then
+        valid_origin "$argument" || argument_error "--origin 需要完整 HTTP(S) 地址，不带路径"
+        requested_origin=$argument
+        expect_origin=no
+        continue
+    fi
+    if [ "$expect_version" = yes ]; then
+        release_version=$argument
+        valid_release_version "$release_version" || argument_error "版本须为 vX.Y.Z 或完整的 Git SHA"
+        expect_version=no
+        continue
+    fi
     case $options:$argument in
         yes:-h|yes:--help) usage; exit 0 ;;
         yes:--update) update=yes; continue ;;
+        yes:--build) source_build=yes; continue ;;
+        yes:--host) host_mode=yes; continue ;;
+        yes:--origin) expect_origin=yes; continue ;;
+        yes:--port) expect_port=yes; continue ;;
+        yes:--version) expect_version=yes; continue ;;
         yes:--) options=no; continue ;;
     esac
     case $argument in
@@ -685,16 +817,33 @@ for argument do
     esac
 done
 
+[ "$expect_port" = no ] || argument_error '--port 缺少端口'
+[ "$expect_origin" = no ] || argument_error '--origin 缺少地址'
+if [ -n "$requested_origin" ]; then
+    [ "$host_mode" = yes ] || argument_error '--origin 需与 --host 同用'
+    case $command in init|up|restart) ;; *) argument_error '--origin 只适用于 init、up 或 restart' ;; esac
+fi
+[ "$expect_version" = no ] || argument_error '--version 缺少版本'
+[ -z "$release_version" ] || { [ "$source_build" = no ] && [ "$update" = no ]; } ||
+    argument_error '--version 不能与 --build 或 --update 同用'
 case $command in
     up|restart) ;;
-    *) [ "$update" = no ] || argument_error '--update 仅适用于 up 和 restart' ;;
+    *) [ "$update" = no ] && [ "$source_build" = no ] && [ -z "$release_version" ] ||
+        argument_error '版本选项仅适用于 up 和 restart' ;;
 esac
 
 case $command in
     init|up|down|restart|xhs) acquire_lock ;;
 esac
+if exists "$state/host-mode"; then
+    [ -f "$state/host-mode" ] && [ ! -L "$state/host-mode" ] && owner_only "$state/host-mode" ||
+        die '服务器模式标记不是有效的私有文件。'
+    host_mode=yes
+elif [ "$host_mode" = yes ]; then
+    case $command in init|up|restart) printf '%s\n' host > "$state/host-mode" ;; esac
+fi
 
-if [ "$update" = yes ] || [ "$command" = restart ]; then
+if [ "$source_build" = yes ] && { [ "$update" = yes ] || [ "$command" = restart ]; }; then
     if exists "$root/.git"; then
         run_step '拉取当前分支' 120 git pull --ff-only --no-rebase ||
             die '拉取代码失败，当前服务未被停止。可运行 ./start.sh 构建当前工作区。'
@@ -702,12 +851,18 @@ if [ "$update" = yes ] || [ "$command" = restart ]; then
         # owner-only lock record before adopting it.
         KIKO_LOCAL_UPDATE_LOCK_PID=$$
         export KIKO_LOCAL_UPDATE_LOCK_PID
-        exec "$root/start.sh" up
+        set -- up --build
+        [ "$host_mode" = no ] || set -- "$@" --host
+        [ -z "$requested_origin" ] || set -- "$@" --origin "$requested_origin"
+        [ -z "$requested_port" ] || set -- "$@" --port "$requested_port"
+        exec "$root/start.sh" "$@"
     elif [ "$update" = yes ]; then
         die '--update 需要 Git 工作区。可运行 ./start.sh 构建当前源码。'
     fi
     command=up
 fi
+
+[ "$command" != restart ] || command=up
 
 case $command in
     init|up) ensure_docker 1 ;;
@@ -734,7 +889,12 @@ prepare_local_codex
 prepare_xhs_activation
 case $command in
     up) start_services ;;
-    xhs) retry_xhs_runtime ;;
+    xhs)
+        if [ -f "$state/release" ]; then
+            validate_release "$state/release" || die "已记录的镜像批次无效。"
+            configure_release "$state/release"
+        fi
+        retry_xhs_runtime ;;
     down)
         if [ -d "$state/xhs-activation" ] && [ ! -L "$state/xhs-activation" ]; then
             rmdir "$state/xhs-activation/enabled" 2>/dev/null || :

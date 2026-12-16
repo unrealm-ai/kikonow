@@ -24,9 +24,9 @@ import (
 // MCPProber performs only initialize and tools/list, never tools/call.
 // Private CIDRs are an operator-controlled allowlist, not client input.
 type MCPProber struct {
-	WechatSettings func(context.Context) (service.WechatDraftSettings, error)
-	PrivateCIDRs   []netip.Prefix
-	Client         *http.Client
+	WechatSettings   func(context.Context) (service.WechatDraftSettings, error)
+	LoadPrivateCIDRs func(context.Context) ([]netip.Prefix, error)
+	Client           *http.Client
 }
 
 func mcpAddressAllowed(ip net.IP, allow []netip.Prefix) bool {
@@ -60,11 +60,15 @@ func (p *MCPProber) client() *http.Client {
 		c.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("MCP redirects disabled") }
 		return &c
 	}
-	return PublicHTTPClient(p.PrivateCIDRs, 10*time.Second, 15*time.Second)
+	return protectedHTTPClient(p.LoadPrivateCIDRs, 10*time.Second, 15*time.Second)
 }
 
 // PublicHTTPClient pins an approved DNS answer and never follows redirects or environment proxies.
 func PublicHTTPClient(allowed []netip.Prefix, headerTimeout, timeout time.Duration) *http.Client {
+	return protectedHTTPClient(func(context.Context) ([]netip.Prefix, error) { return allowed, nil }, headerTimeout, timeout)
+}
+
+func protectedHTTPClient(load func(context.Context) ([]netip.Prefix, error), headerTimeout, timeout time.Duration) *http.Client {
 	dialer := &net.Dialer{Timeout: 5 * time.Second}
 	tr := &http.Transport{TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: headerTimeout}
 	tr.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
@@ -76,7 +80,16 @@ func PublicHTTPClient(allowed []netip.Prefix, headerTimeout, timeout time.Durati
 		if e != nil || len(ips) == 0 {
 			return nil, errors.New("MCP DNS resolution failed")
 		}
+		var allowed []netip.Prefix
+		loaded := false
 		for _, ip := range ips {
+			if ip.IP.IsPrivate() && load != nil && !loaded {
+				allowed, e = load(ctx)
+				if e != nil {
+					return nil, errors.New("MCP network policy unavailable")
+				}
+				loaded = true
+			}
 			if !mcpAddressAllowed(ip.IP, allowed) {
 				return nil, errors.New("MCP target denied")
 			}

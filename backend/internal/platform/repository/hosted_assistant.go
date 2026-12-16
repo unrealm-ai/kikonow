@@ -23,7 +23,7 @@ func (s *HostedAssistantStore) ProvisionNext(ctx context.Context) (bool, error) 
 	err = tx.QueryRowContext(ctx, `SELECT workspace_id FROM platform_assistant_provisioning WHERE status='pending'
  AND next_attempt_at<=now() ORDER BY next_attempt_at,workspace_id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&w)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return s.bindWaitingAssistant(ctx, tx)
 	}
 	if err != nil {
 		return false, err
@@ -50,11 +50,10 @@ func (s *HostedAssistantStore) ProvisionNext(ctx context.Context) (bool, error) 
 }
 
 func (s *HostedAssistantStore) provision(ctx context.Context, tx *sql.Tx, w string) (string, error) {
-	return s.provisionWithModel(ctx, tx, w, "")
+	return s.provisionWorkspaceAssistant(ctx, tx, w)
 }
 
-// The local first-run assistant chooses its harness at creation, just like any other employee.
-func (s *HostedAssistantStore) provisionWithModel(ctx context.Context, tx *sql.Tx, w, profile string) (string, error) {
+func (s *HostedAssistantStore) provisionWorkspaceAssistant(ctx context.Context, tx *sql.Tx, w string) (string, error) {
 	var existing, owner string
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(assistant_agent_id::text,'') FROM platform_workspaces
  WHERE id=$1 FOR UPDATE`, w).Scan(&existing); err != nil || existing != "" {
@@ -70,8 +69,8 @@ func (s *HostedAssistantStore) provisionWithModel(ctx context.Context, tx *sql.T
 	a := service.Agent{ID: service.NewID(), Name: "KIKO 助手", Role: "体验 AI 员工工作方式，帮你配置自己的 AI 员工。",
 		Instruction: "你是 KIKO 助手。根据用户需要推进任务；样例工具不代表真实业务操作。", IsAssistant: true,
 		Enabled: true, Version: 1, ConfigVersion: 1, AdmissionEpoch: 1}
-	if profile != "" {
-		a.ModelProfileID, a.Harness = profile, "codex"
+	if err = selectAssistantModel(ctx, tx, w, &a); err != nil {
+		return "", err
 	}
 	if err = at.Create(ctx, a, owner); err != nil {
 		return "", err
@@ -82,6 +81,70 @@ func (s *HostedAssistantStore) provisionWithModel(ctx context.Context, tx *sql.T
 
 	_, err = tx.ExecContext(ctx, "UPDATE platform_workspaces SET assistant_agent_id=$2 WHERE id=$1", w, a.ID)
 	return "provisioned", err
+}
+
+// An assistant without a binding must not run against a changing implicit default.
+// Pick the platform default first, otherwise the first usable workspace model.
+const assistantModelCandidates = `SELECT local_id, official_id, protocol FROM (
+ SELECT '' AS local_id,id::text AS official_id,protocol,0 AS priority,created_at
+ FROM platform_proxy_models WHERE enabled AND validated AND is_default
+ UNION ALL SELECT id::text,'',protocol,1,created_at FROM platform_model_profiles
+ WHERE workspace_id=w.id AND enabled AND validated AND (protocol<>'codex_local' OR
+ EXISTS (SELECT FROM platform_developer_mode_settings WHERE singleton AND enabled))
+ ) candidates ORDER BY priority,created_at,COALESCE(NULLIF(local_id,''),official_id) LIMIT 1`
+
+func selectAssistantModel(ctx context.Context, tx *sql.Tx, w string, a *service.Agent) error {
+	var protocol string
+	err := tx.QueryRowContext(ctx, `SELECT c.* FROM platform_workspaces w CROSS JOIN LATERAL (`+assistantModelCandidates+`) c WHERE w.id=$1`, w).
+		Scan(&a.ModelProfileID, &a.PlatformModelID, &protocol)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err == nil {
+		a.Harness, err = service.NormalizeEmployeeHarness("", protocol)
+	}
+	return err
+}
+
+func (s *HostedAssistantStore) bindWaitingAssistant(ctx context.Context, tx *sql.Tx) (bool, error) {
+	var w string
+	err := tx.QueryRowContext(ctx, `SELECT w.id FROM platform_workspaces w JOIN platform_agents a ON a.id=w.assistant_agent_id
+ CROSS JOIN LATERAL (`+assistantModelCandidates+`) c WHERE a.follows_default_model
+ ORDER BY w.id LIMIT 1 FOR UPDATE OF w SKIP LOCKED`).Scan(&w)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if err = (&modelTx{tx: tx, workspace: w}).bindUnconfiguredAssistant(ctx); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
+// Caller holds the workspace row lock, shared by model saves and provisioning.
+func (t *modelTx) bindUnconfiguredAssistant(ctx context.Context) error {
+	a := service.Agent{IsAssistant: true}
+	if err := selectAssistantModel(ctx, t.tx, t.workspace, &a); err != nil {
+		return err
+	}
+	if a.ModelProfileID == "" && a.PlatformModelID == "" {
+		return nil
+	}
+	err := t.tx.QueryRowContext(ctx, `UPDATE platform_agents SET
+ model_profile_id=NULLIF($2,'')::uuid,platform_model_id=NULLIF($3,'')::uuid,harness=$4,follows_default_model=false,
+ version=version+1,config_version=config_version+1,updated_at=now()
+ WHERE workspace_id=$1 AND id=(SELECT assistant_agent_id FROM platform_workspaces WHERE id=$1) AND follows_default_model
+ RETURNING id,name,role,avatar,instruction,config_version`, t.workspace, a.ModelProfileID, a.PlatformModelID, a.Harness).
+		Scan(&a.ID, &a.Name, &a.Role, &a.Avatar, &a.Instruction, &a.ConfigVersion)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return (&agentTx{model: t}).saveVersion(ctx, a)
 }
 
 func (s *HostedAssistantStore) Entry(ctx context.Context, workspace, actor string) (service.AssistantEntry, error) {

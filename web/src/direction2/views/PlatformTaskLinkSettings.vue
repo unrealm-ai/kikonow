@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { NAlert, NButton, NCheckbox, NForm, NFormItem, NInput } from 'naive-ui';
 import { platformSettings, type TaskLinkSettings } from '../api/platform-settings';
 import { useVersionedPlatformSettings } from '../composables/useVersionedPlatformSettings';
 import { t } from '../i18n';
+import { copyText } from '../utils/clipboard';
 
 type Draft = Pick<TaskLinkSettings, 'origin' | 'enabled'>;
 
@@ -28,6 +29,18 @@ const { snapshot, draft, busy, error, notice, conflict, dirty, edit, load, save,
   });
 function editOrigin(origin: string) { edit({ origin }); }
 function editEnabled(enabled: boolean) { edit({ enabled }); }
+const copyState = ref<'' | 'copied' | 'failed'>('');
+watch(() => snapshot.value?.oauth_redirect_uri, () => { copyState.value = ''; });
+async function copyCallback() {
+  const uri = snapshot.value?.oauth_redirect_uri;
+  if (!uri) return;
+  try {
+    await copyText(uri, document.querySelector<HTMLInputElement>('#platform-public-oauth-callback'));
+    copyState.value = 'copied';
+  } catch {
+    copyState.value = 'failed';
+  }
+}
 onMounted(() => void load());
 defineExpose({ dirty, save, discard });
 </script>
@@ -65,6 +78,14 @@ defineExpose({ dirty, save, discard });
           <NInput :value="draft?.origin || ''" :input-props="{ id: 'platform-task-origin' }" :placeholder="t('settings.taskLinks.originPlaceholder')"
             @update:value="editOrigin" />
         </NFormItem>
+        <NFormItem :label="t('settings.github.redirectUriLabel')" for="platform-public-oauth-callback">
+          <div class="inline-input-copy">
+            <NInput readonly :value="snapshot?.oauth_redirect_uri || ''" :input-props="{id:'platform-public-oauth-callback'}" />
+            <NButton size="small" secondary :disabled="!snapshot?.oauth_redirect_uri" @click="copyCallback">{{ t('settings.github.copyRedirectUri') }}</NButton>
+          </div>
+        </NFormItem>
+        <p v-if="copyState === 'copied'" class="copy-feedback copy-feedback--ok">{{ t('settings.github.copySuccess') }}</p>
+        <p v-else-if="copyState === 'failed'" class="copy-feedback copy-feedback--err">{{ t('settings.github.copyFailed') }}</p>
         <div class="setting-toggle-box">
           <NCheckbox :checked="draft?.enabled" :disabled="!draft?.origin.trim()" :aria-disabled="!draft?.origin.trim()" aria-describedby="task-link-help"
             @update:checked="editEnabled">{{ t('settings.taskLinks.enableLabel') }}</NCheckbox>

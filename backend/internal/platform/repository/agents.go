@@ -74,9 +74,8 @@ func (t *agentTx) EnsureModelKey(ctx context.Context, id string) error {
 	return t.ensureKey(ctx, t.model.tx, t.model.workspace, id)
 }
 
-const agentModelJoins = ` LEFT JOIN LATERAL platform_assistant_default_model(a.workspace_id) d ON a.follows_default_model
- LEFT JOIN platform_model_profiles m ON m.id=COALESCE(a.model_profile_id,d.model_profile_id) AND m.workspace_id=a.workspace_id
- LEFT JOIN platform_proxy_models o ON o.id=COALESCE(a.platform_model_id,d.platform_model_id) LEFT JOIN platform_agent_model_keys k ON k.agent_id=a.id
+const agentModelJoins = ` LEFT JOIN platform_model_profiles m ON m.id=a.model_profile_id AND m.workspace_id=a.workspace_id
+ LEFT JOIN platform_proxy_models o ON o.id=a.platform_model_id LEFT JOIN platform_agent_model_keys k ON k.agent_id=a.id
  LEFT JOIN platform_accounts p ON p.id=k.payer_account_id`
 
 func agentColumns() string {

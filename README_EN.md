@@ -254,17 +254,23 @@ cd kikoteam
 ./start.sh
 ```
 
-On the first run, `./start.sh` initializes `.env` and random secrets, starts the services, migrates the database, and syncs the official catalog. Only on a loopback deployment with no accounts does it create the `kiko` administrator and first workspace, open the browser, and sign in automatically. If no browser opens, visit **`http://localhost:18080`** and sign in as `kiko@localhost` with the initial password `kikoadmin`. That initial password is for local deployments only.
+By default, `./start.sh` pulls the newest complete, verified image set from GHCR without building locally. A failed build does not advance the pointer. For private images, run `docker login ghcr.io` first. With no accessible complete release, a fresh install stops rather than mixing independent `latest` tags.
 
-If local Codex is signed in and available, the workbench asks whether KIKO Assistant should use it. Confirming adds the model to the workspace and binds it to the assistant; declining adds nothing. You can also add and test a model under **Resources → Models**, then create an employee in the **AI Employee Market**. If the database already has an account, `./start.sh` does not create an account, sign in automatically, or discover local Codex.
+On an empty database, `./start.sh` creates the first workspace and the `kiko@localhost` administrator, then opens a one-time login link. On a default loopback installation the initial password is `kiko` for local use only. A configured external origin instead gets a randomly generated password saved in an installer-only file. Existing accounts are preserved.
+
+Use `./start.sh --host` for a server: it does not create an account or sign anyone in. Register the first administrator manually. Developer Mode is off by default on a fresh host database. Server mode listens on all IPv4 interfaces at port 18080 and defaults to Podman. Local mode listens on loopback and defaults to the process sandbox. Direct IP access does not require an origin setting. Platform Administration provides one public address for task links and plugin OAuth.
+
+Existing accounts are untouched. There is no first-run Codex popup. When Developer Mode is enabled, select **Resource Library → Models → Add model → Local Codex** to check the deployment host and pick from its account catalog. Each workspace has a KIKO Assistant. An unbound assistant uses the available platform default first, otherwise the first available workspace model; an existing binding is preserved.
 
 <details>
 <summary>Common management commands (<code>./start.sh</code>)</summary>
 
 | Command | Description |
 | --- | --- |
-| `./start.sh` / `./start.sh up` | Build and start using the local repository |
-| `./start.sh --update` | Fast-forward pull upstream changes on the current branch, then rebuild and start |
+| `./start.sh` / `./start.sh up` | Pull and start the latest complete release |
+| `./start.sh --version v1.2.3` | Select an exact published version or full Git SHA |
+| `./start.sh --host` | Start in server mode without creating an account |
+| `./start.sh up --build` | Explicitly build the local checkout for development |
 | `./start.sh status` | Show container status and health checks |
 | `./start.sh logs` | Show this project’s container exit codes, OOM state, restart counts, current error categories, recent stop events, and service logs |
 | `./start.sh down` | Stop containers (preserves database volume and `~/.kiko` workspace directory) |
@@ -293,7 +299,7 @@ docker pull ghcr.io/unrealm-ai/kikoteam/backend:latest
 
 - After verification passes, images are published under both the full SHA and 7-character short SHA; `main` HEAD also updates `latest` and `backend:verified-deploy`.
 - For pinned releases, push a Git tag (e.g. `v1.2.3`) on a commit merged into `main` to publish immutable versioned images.
-- Running `./start.sh` on macOS builds native local images from source by default; see the [Tagged Multi-Arch Release Spec](docs/spec/tagged-multiarch-release.md).
+- `./start.sh` prefers published images for the Docker host architecture; see the [Tagged Multi-Arch Release Spec](docs/spec/tagged-multiarch-release.md).
 
 </details>
 

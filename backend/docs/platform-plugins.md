@@ -32,7 +32,7 @@
 
 静态凭据需由管理员更换。OAuth access token 临近到期时，Backend 在单份连接的数据库行锁下使用 refresh token 续期。正常续期只增加凭据修订号。换账号、权限变化、撤销或切换账号来源会阻止旧快照继续使用。明确失效的 refresh token 需要重新连接。撤销先在平台生效，再按服务商支持情况撤销上游 token。
 
-生产探测仅允许 HTTPS，禁止 URL 用户信息、query 与 fragment；拒绝重定向，不使用环境代理。DNS 结果全部通过地址检查，再绑定解析后的地址连接，避免 DNS rebinding。回环、链路本地、云 metadata/CGNAT 等特殊地址拒绝访问。私网地址默认拒绝；管理员可通过部署配置 `KIKO_MCP_PRIVATE_CIDRS` 显式放行必要的私网网段，这不会解除 metadata/回环禁令。
+生产探测仅允许 HTTPS，禁止 URL 用户信息、query 与 fragment；拒绝重定向，不使用环境代理。DNS 结果全部通过地址检查，再绑定解析后的地址连接，避免 DNS rebinding。回环、链路本地、云 metadata/CGNAT 等特殊地址拒绝访问。私网地址默认拒绝；平台管理员可在「插件集成」的 MCP 私网访问设置显式放行必要的私网网段，无需重启，这不会解除 metadata/回环禁令。
 
 保存账号时执行初始化和工具列举。内置同花顺、GitHub 与智谱连接还会分别执行单股行情快照、读取登录身份和一次限量搜索来验证实际业务权限。单次探测整体超时 18 秒，每个响应最多 2 MiB，最多 20 页、500 个工具。工具 schema 保存内容摘要，后续包授权与运行时须同时验证工具名和 schema 漂移。
 
@@ -68,7 +68,7 @@ DingTalk Documents, Sheets, AI Tables, Wiki, Calendar, Minutes, and To-dos are s
 
 启用网页授权需要为本部署注册一个 GitHub App。
 
-1. 部署管理员注册 GitHub App，在 Callback URL 填入 `${KIKO_PUBLIC_ORIGIN}/api/v1/auth/callbacks/plugin-oauth`，其中 Origin 使用浏览器访问平台的实际地址。只查询时为 Contents、Issues、Pull requests 选择 Read-only；需要写入时仅提高相关的 Issues、Pull requests 或 Contents 权限，并重新完成授权。将应用安装到需要访问的仓库。
+1. 部署管理员注册 GitHub App，先在「平台管理 → 任务分享与附件」保存对外访问地址，然后复制完整的插件 OAuth 回调地址填入 Callback URL。该地址也用于任务详情链接，发送任务卡片的开关不影响 OAuth。没有保存过此设置的旧部署，OAuth 仍可沿用原部署地址。已经保存的地址以数据库为准；如果之前保存了空地址、但 OAuth 用的是旧环境变量，升级后在此处保存原来的地址即可。发起 OAuth 时，须通过此对外地址登录 KIKO，以便回调携带同一会话。只查询时为 Contents、Issues、Pull requests 选择 Read-only；需要写入时仅提高相关的 Issues、Pull requests 或 Contents 权限，并重新完成授权。将应用安装到需要访问的仓库。
 2. 平台管理员在「设置 → 平台管理 → 插件集成」保存 GitHub 插件 OAuth 的 Client ID、Client Secret 并启用。每套部署配置一次。只读取数据库配置，缺少或禁用时仍可用 PAT。
 3. 空间管理员在 GitHub 插件连接中点「前往 GitHub 授权」。Backend 请求 `offline_access` 用于续期，通过只读端点读取登录身份后保存连接。实际可读仓库取决于应用安装范围和授权用户的权限。[GitHub App 用户授权文档](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
 
