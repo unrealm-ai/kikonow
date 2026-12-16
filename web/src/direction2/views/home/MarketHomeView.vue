@@ -14,7 +14,7 @@ import type { AssistantCard } from '../../api/assistant';
 import type { UserProfile, WorkspaceInfo } from '../../types';
 import {
   SELF_HOST_COMMAND, fromAgentTemplate, loadHomeMedia, matchTemplates, officialCatalogCounts, officialCatalogTemplates,
-  pickText, readHomeTheme, saveHomeTheme, takeHomeIntent, templateCover,
+  pickText, readHomeTheme, saveHomeTheme, takeHomeIntent,
   type HomeIntent, type HomeMedia, type HomeMediaAction, type HomeTemplate, type HomeTemplateLaunch, type HomeTheme, type ScenarioKey,
 } from '../../api/home';
 
@@ -108,7 +108,6 @@ const industryLabel = (item: HomeTemplate) => {
   const def = getIndustryDef(item.industry, item.category);
   return def ? t(def.labelKey) : '';
 };
-const coverFor = (item: HomeTemplate) => templateCover(media.value, item);
 const firstOutput = (item: HomeTemplate) => item.examples.find(e => e.output)?.output ?? '';
 
 async function loadSignedInData(workspaceId: string) {
@@ -423,9 +422,9 @@ const channels = computed(() => [
     <main>
       <!-- ================= hero ================= -->
       <section id="home-top" class="hero">
-        <HomeMediaWall v-if="media.rows.length" :rows="media.rows" @action="onMediaAction" />
+        <HomeMediaWall @action="onMediaAction" />
         <div class="hero-fade" aria-hidden="true" />
-        <div class="hero-content" :class="{ 'no-wall': !media.rows.length }">
+        <div class="hero-content">
           <div class="wordmark" aria-hidden="true"><img src="/brand/mark.svg" alt="" /><span>KIKO</span></div>
           <h1>{{ headline }}</h1>
           <p class="hero-sub">{{ t('home.hero.sub') }}</p>
@@ -563,7 +562,11 @@ const channels = computed(() => [
           </div>
           <div v-else class="grid">
             <article v-for="item in visibleTemplates" :key="item.id" class="dl-card" @click="onCardClick($event, item)">
-              <div class="dl-stage" :style="coverFor(item) ? { backgroundImage: `linear-gradient(180deg, rgba(10,10,10,0.6) 0%, rgba(10,10,10,0.9) 100%), url('${coverFor(item)}')` } : undefined">
+              <div class="dl-stage">
+                <div class="dl-stage-bar">
+                  <span v-if="industryLabel(item)" class="dl-stage-ind">{{ industryLabel(item) }}</span>
+                  <span v-for="tag in item.tags.slice(0, 2)" :key="tag" class="dl-stage-tag">{{ tag }}</span>
+                </div>
                 <div class="dl-doc">
                   <div class="dl-doc-head"><span>{{ t('home.market.deliverables') }}</span><span class="mint">{{ t('home.market.sample') }}</span></div>
                   <strong>{{ item.deliverables || item.role }}</strong>
@@ -651,7 +654,7 @@ const channels = computed(() => [
     <button v-if="scrolledPastHero" type="button" class="to-top" :aria-label="t('home.backToTop')" @click="scrollToSection('home-top')">↑</button>
 
     <HomeTemplateDrawer
-      :template="drawerTemplate" :guest="guest" :cover="drawerTemplate ? coverFor(drawerTemplate) : ''" :theme="theme"
+      :template="drawerTemplate" :guest="guest" :theme="theme"
       :can-create="!guest && Boolean(drawerTemplate?.template)"
       @close="closeDrawer" @create="hire" @try="tryTemplate"
     />
@@ -660,7 +663,8 @@ const channels = computed(() => [
 
 <style scoped>
 .kiko-home {
-  --home-tile-h: 250px;
+  --home-tile-w: 330px;
+  --home-tile-h: 206px;
   min-height: 100vh;
   min-height: 100dvh;
   background: var(--home-bg);
@@ -738,10 +742,9 @@ const channels = computed(() => [
 .perk-grid span { font-size: 12px; color: var(--home-muted); }
 
 /* hero */
-.hero { position: relative; padding: 16px 0 40px; overflow: hidden; }
-.hero-fade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(60% 50% at 50% 78%, rgb(var(--home-bg-rgb) / 0.85) 0%, rgb(var(--home-bg-rgb) / 0) 70%), linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0) 0%, rgb(var(--home-bg-rgb) / 0) 38%, rgb(var(--home-bg-rgb) / 0.82) 66%, var(--home-bg) 92%); }
-.hero-content { position: relative; z-index: 2; max-width: 860px; margin: -210px auto 0; padding: 0 20px; text-align: center; }
-.hero-content.no-wall { margin-top: 64px; }
+.hero { position: relative; padding: 14px 0 40px; overflow: hidden; }
+.hero-fade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(62% 52% at 50% 62%, rgb(var(--home-bg-rgb) / 0.96) 0%, rgb(var(--home-bg-rgb) / 0.84) 48%, rgb(var(--home-bg-rgb) / 0) 82%), linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0) 0%, rgb(var(--home-bg-rgb) / 0) 36%, rgb(var(--home-bg-rgb) / 0.86) 66%, var(--home-bg) 92%); }
+.hero-content { position: relative; z-index: 2; max-width: 860px; margin: -182px auto 0; padding: 0 20px; text-align: center; }
 .wordmark { display: flex; align-items: center; justify-content: center; gap: 16px; font-size: clamp(44px, 6.4vw, 84px); font-weight: 800; letter-spacing: 0.05em; line-height: 1; }
 .wordmark img { width: clamp(46px, 6vw, 78px); height: auto; }
 .hero h1 { margin: 16px 0 0; font-size: clamp(20px, 2.2vw, 26px); font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
@@ -823,9 +826,20 @@ const channels = computed(() => [
 .search:focus { border-color: var(--home-mint); }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 24px; }
 .dl-card { cursor: pointer; min-width: 0; }
-.dl-stage { aspect-ratio: 16 / 10; border-radius: 18px; border: 1px solid var(--home-line); background: radial-gradient(120% 90% at 0% 0%, var(--home-surface-2) 0%, var(--home-surface) 60%) center / cover no-repeat; display: flex; align-items: center; justify-content: center; padding: 22px; transition: border-color 220ms var(--home-ease), transform 220ms var(--home-ease); }
+.dl-stage {
+  aspect-ratio: 16 / 10; border-radius: 18px; border: 1px solid var(--home-line);
+  background:
+    radial-gradient(95% 85% at 100% 0%, var(--home-glow) 0%, transparent 58%),
+    radial-gradient(var(--home-stage-dot) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--home-stage-bg);
+  display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 14px 16px 16px;
+  transition: border-color 220ms var(--home-ease), transform 220ms var(--home-ease);
+}
 .dl-card:hover .dl-stage { border-color: var(--home-mint-line); transform: translateY(-3px); }
-.dl-doc { width: 100%; max-width: 92%; padding: 14px 16px; border-radius: 14px; background: var(--home-panel-bg); border: 1px solid var(--home-line-2); box-shadow: 0 12px 30px -18px var(--home-shadow); display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.dl-stage-bar { display: flex; align-items: center; gap: 6px; overflow: hidden; flex: none; }
+.dl-stage-ind { padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--home-mint-soft); color: var(--home-accent-text); white-space: nowrap; }
+.dl-stage-tag { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; background: var(--home-surface); border: 1px solid var(--home-line); color: var(--home-muted); white-space: nowrap; }
+.dl-doc { flex: 1; width: 100%; padding: 13px 15px; border-radius: 13px; background: var(--home-surface); border: 1px solid var(--home-line-2); box-shadow: 0 10px 26px -18px var(--home-shadow); display: flex; flex-direction: column; gap: 6px; font-size: 12px; overflow: hidden; }
 .dl-doc-head { display: flex; justify-content: space-between; color: var(--home-muted); }
 .dl-doc strong { font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .dl-doc p { margin: 0; color: var(--home-text-2); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
@@ -863,7 +877,7 @@ const channels = computed(() => [
   .trust { grid-template-columns: 1fr; }
 }
 @media (max-width: 767px) {
-  .kiko-home { --home-tile-h: 150px; }
+  .kiko-home { --home-tile-w: 256px; --home-tile-h: 158px; }
   .container, .header-inner { padding: 0 16px; }
   .header-nav, .chip:not(.chip-amber) { display: none; }
   .menu-mobile { display: flex; }
@@ -871,8 +885,8 @@ const channels = computed(() => [
   .header-left { gap: 12px; }
   .header-right { gap: 8px; }
   .header-right .btn-mint { padding: 0 12px; }
-  .hero-content { margin-top: -110px; }
-  .hero-fade { background: linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0) 0%, rgb(var(--home-bg-rgb) / 0.35) 30%, rgb(var(--home-bg-rgb) / 0.9) 55%, var(--home-bg) 75%); }
+  .hero-content { margin-top: -128px; }
+  .hero-fade { background: radial-gradient(90% 56% at 50% 60%, rgb(var(--home-bg-rgb) / 0.96) 0%, rgb(var(--home-bg-rgb) / 0.78) 54%, rgb(var(--home-bg-rgb) / 0) 90%), linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0) 0%, rgb(var(--home-bg-rgb) / 0.25) 30%, rgb(var(--home-bg-rgb) / 0.92) 58%, var(--home-bg) 78%); }
   .composer-hint { display: none; }
   .composer-foot { justify-content: flex-end; }
   .filter-bar { flex-direction: column; align-items: stretch; margin: 0 -16px 16px; padding: 10px 16px; }
@@ -959,10 +973,14 @@ const channels = computed(() => [
   --home-danger-grid: #4a2222;
   --home-danger-label: #b96868;
   --home-done-bg: #0c1a14;
-  --home-tile-filter: brightness(0.5) saturate(0.9);
-  --home-tile-label-bg: rgba(10, 10, 10, 0.55);
-  --home-tile-label-line: rgba(255, 255, 255, 0.16);
-  --home-tile-label-text: #fff;
+  --home-wall-card-bg: #131315;
+  --home-wall-card-line: #252529;
+  --home-wall-card-sub: #1a1a1e;
+  --home-wall-card-opacity: 0.8;
+  --home-stage-bg: #121415;
+  --home-stage-dot: rgba(255, 255, 255, 0.08);
+  --home-status-run-bg: rgba(59, 130, 246, 0.16);
+  --home-status-run-text: #7cb5ff;
   --home-promo: linear-gradient(100deg, #0e2a1f 0%, #1c1b3a 50%, #3a1630 100%);
   --home-term-bg: rgba(0, 0, 0, 0.4);
   --home-glow: rgba(43, 207, 153, 0.18);
@@ -1019,16 +1037,20 @@ const channels = computed(() => [
   --home-danger-grid: #f1c9c9;
   --home-danger-label: #c25555;
   --home-done-bg: #eefaf5;
-  --home-tile-filter: saturate(0.9) opacity(0.5);
-  --home-tile-label-bg: rgba(255, 255, 255, 0.82);
-  --home-tile-label-line: rgba(10, 10, 10, 0.08);
-  --home-tile-label-text: #0a0a0a;
+  --home-wall-card-bg: #ffffff;
+  --home-wall-card-line: #e2e2da;
+  --home-wall-card-sub: #f7f7f4;
+  --home-wall-card-opacity: 0.9;
+  --home-stage-bg: #efefe9;
+  --home-stage-dot: rgba(10, 10, 10, 0.08);
+  --home-status-run-bg: #ebf3ff;
+  --home-status-run-text: #1d5fd1;
   --home-promo: linear-gradient(100deg, #dbf6ea 0%, #e8e7ff 52%, #fde5f0 100%);
   --home-term-bg: #111815;
   --home-glow: rgba(43, 207, 153, 0.2);
   --home-backdrop: rgba(10, 10, 10, 0.32);
 }
 
-/* Zero-specificity button reset for the homepage and its child components, so every component's own button rules win. */
-:where(.kiko-home) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+/* Zero-specificity button reset for the homepage and its teleported drawer, so every component's own button rules win. */
+:where(.kiko-home, .home-drawer-root) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 </style>

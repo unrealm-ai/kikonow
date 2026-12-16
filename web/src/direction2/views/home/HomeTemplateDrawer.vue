@@ -5,7 +5,7 @@ import { useI18n } from '../../i18n';
 import { getIndustryDef } from '../../constants/market-taxonomy';
 import type { HomeTemplate, HomeTheme } from '../../api/home';
 
-const props = defineProps<{ template: HomeTemplate | null; guest: boolean; cover: string; canCreate: boolean; theme: HomeTheme }>();
+const props = defineProps<{ template: HomeTemplate | null; guest: boolean; canCreate: boolean; theme: HomeTheme }>();
 const emit = defineEmits<{ close: []; create: [template: HomeTemplate]; try: [template: HomeTemplate, prompt: string] }>();
 const { t } = useI18n();
 
@@ -15,7 +15,6 @@ const industry = computed(() => {
   const def = getIndustryDef(props.template?.industry, props.template?.category);
   return def ? t(def.labelKey) : '';
 });
-const coverStyle = computed(() => props.cover ? { backgroundImage: `linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0.1) 0%, var(--home-surface) 100%), url("${props.cover}")` } : {});
 </script>
 
 <template>
@@ -24,7 +23,7 @@ const coverStyle = computed(() => props.cover ? { backgroundImage: `linear-gradi
       <div class="backdrop" @click="emit('close')" />
       <aside class="drawer" role="dialog" aria-modal="true" :aria-label="t('home.drawer.aria')" :aria-hidden="template ? undefined : 'true'" @keydown.esc="emit('close')">
         <template v-if="template">
-          <div class="cover" :style="coverStyle">
+          <div class="cover">
             <button type="button" class="close" :aria-label="t('home.drawer.close')" @click="emit('close')">✕</button>
           </div>
           <div class="identity">
@@ -89,8 +88,15 @@ const coverStyle = computed(() => props.cover ? { backgroundImage: `linear-gradi
 .open .backdrop { opacity: 1; }
 .drawer { position: absolute; top: 0; right: 0; bottom: 0; width: min(620px, 100vw); display: flex; flex-direction: column; background: var(--home-surface); border-left: 1px solid var(--home-line); box-shadow: -30px 0 80px -40px var(--home-shadow); transform: translateX(100%); transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1); }
 .open .drawer { transform: none; }
-.cover { position: relative; height: 160px; flex: none; background: var(--home-media-bg) center / cover no-repeat; }
-.close { position: absolute; right: 16px; top: 16px; width: 36px; height: 36px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: 14px; }
+.cover {
+  position: relative; height: 112px; flex: none; border-bottom: 1px solid var(--home-divider);
+  background:
+    radial-gradient(85% 130% at 100% 0%, var(--home-glow) 0%, transparent 62%),
+    radial-gradient(var(--home-stage-dot) 1px, transparent 1px) 0 0 / 16px 16px,
+    var(--home-stage-bg);
+}
+.close { position: absolute; right: 16px; top: 16px; width: 34px; height: 34px; border-radius: 999px; background: var(--home-surface); border: 1px solid var(--home-line-2); color: var(--home-text-2); font-size: 13px; }
+.close:hover { background: var(--home-surface-2); color: var(--home-text); }
 .identity { display: flex; align-items: flex-end; gap: 16px; padding: 0 24px; margin-top: -40px; position: relative; flex: none; }
 .avatar { box-shadow: 0 0 0 4px var(--home-surface); border-radius: 16px; }
 .identity-text { min-width: 0; padding-bottom: 4px; }
