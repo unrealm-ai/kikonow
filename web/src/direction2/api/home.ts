@@ -246,22 +246,34 @@ export function stageChatDraft(workspace: string, agentId: string, text: string)
 
 export const SELF_HOST_COMMAND = 'git clone https://github.com/unrealm-ai/kikoteam.git && cd kikoteam && ./start.sh';
 
-/** Remembers that sign-in started from the /new preview so authentication returns there instead of /. */
-const RETURN_KEY = 'kiko:home-return';
+/** Side-by-side preview routes for the redesigned homepage alongside live "/". */
+export type HomePreviewRoute = '/new' | '/new1';
+export type HomeHeroVariant = 'wall' | 'backdrop';
 
-export function markHomePreviewReturn(): void {
-  try { sessionStore()?.setItem(RETURN_KEY, '1'); } catch { /* storage unavailable */ }
+export function parseHomePreviewRoute(path: string): HomePreviewRoute | '' {
+  if (/^\/new\/?$/.test(path)) return '/new';
+  if (/^\/new1\/?$/.test(path)) return '/new1';
+  return '';
 }
 
-export function takeHomePreviewReturn(): boolean {
+/** Remembers which preview route started sign-in so authentication returns there instead of /. */
+const RETURN_KEY = 'kiko:home-return';
+
+export function markHomePreviewReturn(route: HomePreviewRoute = '/new'): void {
+  try { sessionStore()?.setItem(RETURN_KEY, route); } catch { /* storage unavailable */ }
+}
+
+export function takeHomePreviewReturn(): HomePreviewRoute | '' {
   const store = sessionStore();
-  if (!store) return false;
+  if (!store) return '';
   try {
-    const flagged = store.getItem(RETURN_KEY) === '1';
+    const value = store.getItem(RETURN_KEY);
     store.removeItem(RETURN_KEY);
-    return flagged;
+    if (value === '/new1') return '/new1';
+    if (value === '/new' || value === '1') return '/new';
+    return '';
   } catch {
-    return false;
+    return '';
   }
 }
 

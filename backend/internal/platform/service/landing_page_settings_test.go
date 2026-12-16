@@ -69,6 +69,8 @@ func TestNormalizeLandingPageSuffix(t *testing.T) {
 		{"home-media/promo", "reserved_landing_page_suffix"},
 		{"new", "reserved_landing_page_suffix"},
 		{"new/promo", "reserved_landing_page_suffix"},
+		{"new1", "reserved_landing_page_suffix"},
+		{"new1/promo", "reserved_landing_page_suffix"},
 		{"readyz", "reserved_landing_page_suffix"},
 		{"livez", "reserved_landing_page_suffix"},
 		{"status", "reserved_landing_page_suffix"},

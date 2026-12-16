@@ -15,11 +15,12 @@ import type { UserProfile, WorkspaceInfo } from '../../types';
 import {
   SELF_HOST_COMMAND, fromAgentTemplate, loadHomeMedia, matchTemplates, officialCatalogCounts, officialCatalogTemplates,
   pickText, readHomeTheme, saveHomeTheme, takeHomeIntent,
-  type HomeIntent, type HomeMedia, type HomeMediaAction, type HomeTemplate, type HomeTemplateLaunch, type HomeTheme, type ScenarioKey,
+  type HomeHeroVariant, type HomeIntent, type HomeMedia, type HomeMediaAction, type HomeTemplate, type HomeTemplateLaunch, type HomeTheme, type ScenarioKey,
 } from '../../api/home';
 
 const props = defineProps<{
   guest: boolean;
+  heroVariant?: HomeHeroVariant | undefined;
   user?: UserProfile | null | undefined;
   workspaces?: WorkspaceInfo[] | undefined;
   currentWorkspace?: WorkspaceInfo | null | undefined;
@@ -421,10 +422,20 @@ const channels = computed(() => [
 
     <main>
       <!-- ================= hero ================= -->
-      <section id="home-top" class="hero">
-        <HomeMediaWall @action="onMediaAction" />
-        <div class="hero-fade" aria-hidden="true" />
+      <section id="home-top" class="hero" :class="{ 'is-backdrop': heroVariant === 'backdrop' }">
+        <div v-if="heroVariant === 'backdrop'" class="hero-backdrop" aria-hidden="true">
+          <div class="hero-backdrop-art" />
+          <div class="hero-backdrop-grid" />
+          <div class="hero-backdrop-fade" />
+        </div>
+        <template v-else>
+          <HomeMediaWall @action="onMediaAction" />
+          <div class="hero-fade" aria-hidden="true" />
+        </template>
         <div class="hero-content">
+          <p v-if="heroVariant === 'backdrop'" class="hero-eyebrow">
+            <span class="eyebrow-dot" aria-hidden="true" />{{ t('home.hero.eyebrow') }}
+          </p>
           <div class="wordmark" aria-hidden="true"><img src="/brand/mark.svg" alt="" /><span>KIKO</span></div>
           <h1>{{ headline }}</h1>
           <p class="hero-sub">{{ t('home.hero.sub') }}</p>
@@ -745,10 +756,60 @@ const channels = computed(() => [
 .hero { position: relative; padding: 14px 0 40px; overflow: hidden; }
 .hero-fade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(62% 52% at 50% 62%, rgb(var(--home-bg-rgb) / 0.96) 0%, rgb(var(--home-bg-rgb) / 0.84) 48%, rgb(var(--home-bg-rgb) / 0) 82%), linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0) 0%, rgb(var(--home-bg-rgb) / 0) 36%, rgb(var(--home-bg-rgb) / 0.86) 66%, var(--home-bg) 92%); }
 .hero-content { position: relative; z-index: 2; max-width: 860px; margin: -182px auto 0; padding: 0 20px; text-align: center; }
+
+/* editorial backdrop hero (/new1) */
+.hero.is-backdrop {
+  padding: 0; min-height: clamp(580px, 76vh, 720px);
+  display: flex; align-items: center; justify-content: center;
+}
+.hero-backdrop { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.hero-backdrop-art {
+  position: absolute; inset: -16px 0 0;
+  background-image: var(--home-hero-backdrop);
+  background-size: cover; background-position: center 42%; background-repeat: no-repeat;
+  transition: opacity 280ms var(--home-ease);
+}
+.hero-backdrop-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(to right, var(--home-hero-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--home-hero-grid) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(56% 52% at 50% 44%, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 88%);
+  mask-image: radial-gradient(56% 52% at 50% 44%, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 88%);
+}
+.hero-backdrop-fade {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(52% 46% at 50% 48%, rgb(var(--home-bg-rgb) / 0.56) 0%, rgb(var(--home-bg-rgb) / 0.14) 60%, rgb(var(--home-bg-rgb) / 0) 100%),
+    linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0.32) 0%, rgb(var(--home-bg-rgb) / 0) 18%, rgb(var(--home-bg-rgb) / 0) 68%, rgb(var(--home-bg-rgb) / 0.72) 86%, var(--home-bg) 100%);
+}
+.hero.is-backdrop .hero-content {
+  width: 100%; max-width: 820px; margin: 0 auto; padding: 60px 20px 68px;
+}
+.hero-eyebrow {
+  display: inline-flex; align-items: center; gap: 8px;
+  margin: 0 auto 22px; padding: 6px 14px; border-radius: 999px;
+  background: var(--home-glass-soft); border: 1px solid var(--home-glass-soft-line);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  font-size: 13px; font-weight: 600; color: var(--home-text-2); letter-spacing: 0.01em;
+}
+.eyebrow-dot {
+  width: 7px; height: 7px; border-radius: 999px; background: var(--home-mint);
+  box-shadow: 0 0 0 3px var(--home-mint-soft); flex: none;
+}
+.hero.is-backdrop .wordmark { font-size: clamp(46px, 5.8vw, 76px); }
+.hero.is-backdrop h1 { margin-top: 18px; font-size: clamp(23px, 2.6vw, 32px); letter-spacing: -0.025em; }
+.hero.is-backdrop .hero-sub { margin-top: 10px; font-size: 16px; color: var(--home-text-3); }
+.hero.is-backdrop .composer {
+  margin-top: 28px; padding: 16px 18px;
+  box-shadow: 0 28px 72px -26px var(--home-shadow), inset 0 1px 0 var(--home-composer-rim);
+}
+.hero.is-backdrop .quick { margin-top: 16px; }
 .wordmark { display: flex; align-items: center; justify-content: center; gap: 16px; font-size: clamp(44px, 6.4vw, 84px); font-weight: 800; letter-spacing: 0.05em; line-height: 1; }
 .wordmark img { width: clamp(46px, 6vw, 78px); height: auto; }
 .hero h1 { margin: 16px 0 0; font-size: clamp(20px, 2.2vw, 26px); font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
-.hero-sub { margin: 6px 0 0; color: var(--home-muted); font-size: 15px; }
+.hero-sub { margin: 6px 0 0; color: var(--home-muted); font-size: 15px; text-wrap: balance; }
 .composer { margin-top: 24px; padding: 14px 16px; border-radius: 24px; text-align: left; background: var(--home-glass-bg); border: 1px solid var(--home-glass-line); backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); box-shadow: 0 30px 80px -30px var(--home-shadow); transition: border-color 180ms var(--home-ease), box-shadow 180ms var(--home-ease); }
 .composer:focus-within { border-color: var(--home-mint-line); box-shadow: 0 0 0 4px var(--home-mint-soft), 0 30px 80px -30px var(--home-shadow); }
 .composer textarea { width: 100%; resize: none; border: 0; background: transparent; color: var(--home-text); font: inherit; font-size: 16px; line-height: 1.55; outline: none !important; padding: 4px 6px; }
@@ -886,6 +947,15 @@ const channels = computed(() => [
   .header-right { gap: 8px; }
   .header-right .btn-mint { padding: 0 12px; }
   .hero-content { margin-top: -128px; }
+  .hero.is-backdrop { min-height: 0; }
+  .hero.is-backdrop .hero-content { margin-top: 0; padding: 48px 16px 44px; }
+  .hero.is-backdrop .hero-backdrop-art { background-position: center 20%; }
+  .hero.is-backdrop .hero-backdrop-fade {
+    background:
+      radial-gradient(88% 58% at 50% 46%, rgb(var(--home-bg-rgb) / 0.72) 0%, rgb(var(--home-bg-rgb) / 0.25) 62%, rgb(var(--home-bg-rgb) / 0) 100%),
+      linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0.35) 0%, rgb(var(--home-bg-rgb) / 0) 20%, rgb(var(--home-bg-rgb) / 0.82) 82%, var(--home-bg) 100%);
+  }
+  .hero-eyebrow { margin-bottom: 16px; font-size: 12px; }
   .hero-fade { background: radial-gradient(90% 56% at 50% 60%, rgb(var(--home-bg-rgb) / 0.96) 0%, rgb(var(--home-bg-rgb) / 0.78) 54%, rgb(var(--home-bg-rgb) / 0) 90%), linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0) 0%, rgb(var(--home-bg-rgb) / 0.25) 30%, rgb(var(--home-bg-rgb) / 0.92) 58%, var(--home-bg) 78%); }
   .composer-hint { display: none; }
   .composer-foot { justify-content: flex-end; }
@@ -981,6 +1051,9 @@ const channels = computed(() => [
   --home-stage-dot: rgba(255, 255, 255, 0.08);
   --home-status-run-bg: rgba(59, 130, 246, 0.16);
   --home-status-run-text: #7cb5ff;
+  --home-hero-backdrop: url('/home-media/hero-backdrop-dark.webp');
+  --home-hero-grid: rgba(255, 255, 255, 0.045);
+  --home-composer-rim: rgba(255, 255, 255, 0.14);
   --home-promo: linear-gradient(100deg, #0e2a1f 0%, #1c1b3a 50%, #3a1630 100%);
   --home-term-bg: rgba(0, 0, 0, 0.4);
   --home-glow: rgba(43, 207, 153, 0.18);
@@ -1045,6 +1118,9 @@ const channels = computed(() => [
   --home-stage-dot: rgba(10, 10, 10, 0.08);
   --home-status-run-bg: #ebf3ff;
   --home-status-run-text: #1d5fd1;
+  --home-hero-backdrop: url('/home-media/hero-backdrop-light.webp');
+  --home-hero-grid: rgba(10, 10, 10, 0.04);
+  --home-composer-rim: rgba(255, 255, 255, 0.9);
   --home-promo: linear-gradient(100deg, #dbf6ea 0%, #e8e7ff 52%, #fde5f0 100%);
   --home-term-bg: #111815;
   --home-glow: rgba(43, 207, 153, 0.2);

@@ -189,7 +189,7 @@ test('signed-out visitors on /new see the shared homepage, keep their choice thr
     await wait();
     assert.equal(window.location.pathname, '/register');
     assert.match(m.host.textContent, /创建账号/);
-    assert.equal(sessionStorage.getItem('kiko:home-return'), '1');
+    assert.equal(sessionStorage.getItem('kiko:home-return'), '/new');
 
     const form = m.host.querySelector('form input[autocomplete=name]').closest('form');
     const set = (sel, val) => { const el = form.querySelector(sel); assert.ok(el, sel); el.value = val; el.dispatchEvent(new window.Event('input', { bubbles: true })); };
@@ -330,6 +330,54 @@ test('homepage defaults to the light theme, switches to dark, and remembers the 
     assert.equal(localStorage.getItem('kiko:home-theme'), 'light');
   } finally {
     localStorage.removeItem('kiko:home-theme');
+    await m.cleanup();
+  }
+});
+
+test('/new1 renders the editorial backdrop hero without flowing cards and returns to /new1 after sign-up', async () => {
+  window.history.replaceState(null, '', '/new1');
+  sessionStorage.clear();
+  sessionStorage.setItem('kiko:home-perk-dismissed', '1');
+  setLocale('zh-CN', { persist: false });
+  let signedIn = false;
+  const ws = { id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 };
+  const user = { id: 'u1', name: '王总', email: 'boss@example.test', is_platform_admin: false, email_verified: true };
+  const m = await mount(async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
+    if (u.endsWith('/auth/registrations') && init.method === 'POST') { signedIn = true; return Response.json({ user, workspaces: [ws] }); }
+    if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/official-agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
+    if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
+    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
+    if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
+    if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({ items: [], total: 0 });
+  });
+  try {
+    await wait();
+    assert.ok(m.host.querySelector('.hero.is-backdrop'), '/new1 mounts the backdrop hero');
+    assert.ok(m.host.querySelector('.hero-backdrop'), '/new1 renders the visual backdrop layer');
+    assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, '/new1 removes the flowing marquee cards');
+    assert.match(m.host.textContent, /企业级 AI 员工云平台 · 开源可自托管/);
+
+    button(m.host, '免费开启团队').click();
+    await wait();
+    assert.equal(window.location.pathname, '/register');
+    assert.equal(sessionStorage.getItem('kiko:home-return'), '/new1');
+
+    const form = m.host.querySelector('form input[autocomplete=name]').closest('form');
+    const set = (sel, val) => { const el = form.querySelector(sel); assert.ok(el, sel); el.value = val; el.dispatchEvent(new window.Event('input', { bubbles: true })); };
+    set('input[autocomplete=name]', '王总');
+    set('input[type=email]', 'boss@example.test');
+    set('input[type=password]', 'StrongPass123!');
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait(160);
+    assert.equal(window.location.pathname, '/new1', 'registration from /new1 returns to /new1');
+    assert.ok(m.host.querySelector('.hero.is-backdrop'), 'signed-in /new1 keeps the backdrop hero');
+  } finally {
     await m.cleanup();
   }
 });

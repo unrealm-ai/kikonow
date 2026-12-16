@@ -126,6 +126,7 @@ var reservedLandingPageSegments = map[string]struct{}{
 	"mcp":              {},
 	"model-proxy":      {},
 	"new":              {},
+	"new1":             {},
 	"r":                {},
 	"readyz":           {},
 	"register":         {},

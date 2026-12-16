@@ -19,3 +19,4 @@
 | night.webp、chip.webp | `docs/assets/bd-deck/` | KIKO 自有 |
 | launch.webp、release.webp | `docs/assets/kiko-launch-cover.jpg`、`kiko-product-release-poster.jpg` | KIKO 自有 |
 | boss、friday、court、rpg、wuxian、weekly、heihua、reply、day1、quiz、opus（.webp） | `docs/assets/*-cover.jpg` | KIKO 自有 |
+| hero-backdrop-light.webp、hero-backdrop-dark.webp | 为 `/new1` 定制生成的亮/暗色极简建筑光影背景图（WebP） | KIKO 自有 |

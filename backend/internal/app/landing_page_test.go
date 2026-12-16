@@ -706,9 +706,9 @@ func TestNewHomePreviewServesSPAAlongsideLiveRoot(t *testing.T) {
 	}
 	handler := webFilesWithLanding(dir, resolver, nil, nil)
 
-	// /new and /new/ serve the SPA shell without hitting custom landing lookup,
-	// while staying noindex so search engines keep indexing /.
-	for _, previewPath := range []string{"/new", "/new/"} {
+	// /new, /new/, /new1, and /new1/ serve the SPA shell without hitting custom
+	// landing lookup, while staying noindex so search engines keep indexing /.
+	for _, previewPath := range []string{"/new", "/new/", "/new1", "/new1/"} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, previewPath, nil))
 		if w.Code != http.StatusOK || w.Body.String() != spaShell {
@@ -735,7 +735,7 @@ func TestNewHomePreviewServesSPAAlongsideLiveRoot(t *testing.T) {
 	if w.Code != http.StatusOK || w.Body.String() != `{"rows":[]}` {
 		t.Fatalf("GET /home-media/manifest.json = %d %q", w.Code, w.Body.String())
 	}
-	for _, reserved := range []string{"new", "home-media"} {
+	for _, reserved := range []string{"new", "new1", "home-media"} {
 		if !service.IsReservedLandingPageSegment(reserved) {
 			t.Fatalf("expected %q to be a reserved landing page segment", reserved)
 		}
