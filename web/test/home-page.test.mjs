@@ -171,7 +171,12 @@ test('signed-out visitors on /new see the shared homepage, keep their choice thr
     assert.match(m.host.textContent, /按交付物挑选 AI 员工/);
     assert.match(m.host.textContent, /经营数据分析师/);
     assert.match(m.host.textContent, /先当一次老板/);
-    assert.equal(m.host.querySelectorAll('.mq-tile').length > 0, true, 'media wall renders from the manifest');
+    assert.ok(m.host.querySelector('.hero.is-orbit'), '/new renders the orbital employee hero');
+    assert.equal(m.host.querySelector('.hero-sub'), null, 'hero keeps the subtitle line removed');
+    const orbitCards = [...m.host.querySelectorAll('.orbit-card')];
+    assert.equal(orbitCards.length, 12, 'orbital ring shows 12 distinct AI employee cards');
+    assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, 'horizontal scrolling marquee is replaced');
+    assert.ok(orbitCards.every(card => button(card, '招聘我')), 'every employee card exposes a 招聘我 button below it');
     assert.ok(!requested.some(url => url.includes('agent-templates')), 'guests must not call authenticated template APIs');
 
     // The static demo approves locally without any request.
@@ -181,10 +186,10 @@ test('signed-out visitors on /new see the shared homepage, keep their choice thr
     assert.match(m.host.textContent, /已按授权续跑完成/);
     assert.equal(requested.length, before);
 
-    // Hiring is gated behind sign-up, preserves the choice, and returns to /new after registration.
-    const card = [...m.host.querySelectorAll('.dl-card')].find(el => el.textContent.includes('经营数据分析师'));
-    const hireButton = button(card, '登录后上岗');
-    assert.ok(hireButton, 'card exposes a gated hire action');
+    // Clicking 招聘我 on an orbital employee card gates behind sign-up, preserves the choice, and returns to /new.
+    const orbitCard = orbitCards.find(el => el.textContent.includes('经营数据分析师'));
+    const hireButton = button(orbitCard, '招聘我');
+    assert.ok(hireButton, 'orbital employee card exposes a 招聘我 button');
     hireButton.click();
     await wait();
     assert.equal(window.location.pathname, '/register');
@@ -286,6 +291,7 @@ test('homepage copy switches to English without reloading', async () => {
     await wait();
     assert.match(m.host.textContent, /Hand your most draining work to a dedicated AI employee/);
     assert.match(m.host.textContent, /Business Data Analyst/);
+    assert.ok([...m.host.querySelectorAll('.orbit-card')].every(card => button(card, 'Hire me')), 'orbital hire buttons switch to English');
     assert.equal(/把最耗你的工作/.test(m.host.textContent), false);
   } finally {
     setLocale('zh-CN', { persist: false });
@@ -360,7 +366,8 @@ test('/new1 renders the editorial backdrop hero without flowing cards and return
     await wait();
     assert.ok(m.host.querySelector('.hero.is-backdrop'), '/new1 mounts the backdrop hero');
     assert.ok(m.host.querySelector('.hero-backdrop'), '/new1 renders the visual backdrop layer');
-    assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, '/new1 removes the flowing marquee cards');
+    assert.equal(m.host.querySelectorAll('.orbit-card').length, 0, '/new1 keeps the hero free of orbital employee cards');
+    assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, '/new1 has no marquee cards');
     assert.equal(m.host.querySelector('.hero-eyebrow'), null, '/new1 keeps the hero free of eyebrow pills');
     assert.match(m.host.textContent, /把最耗你的工作，交给专属 AI 员工/);
 

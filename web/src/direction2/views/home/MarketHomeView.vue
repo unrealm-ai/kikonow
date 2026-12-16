@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import D2EmployeeAvatar from '../../components/D2EmployeeAvatar.vue';
 import LanguageSwitcher from '../../components/LanguageSwitcher.vue';
-import HomeMediaWall from './HomeMediaWall.vue';
+import HomeEmployeeOrbit, { type HeroOrbitEmployee } from './HomeEmployeeOrbit.vue';
 import HomeMissionTheater from './HomeMissionTheater.vue';
 import HomeTemplateDrawer from './HomeTemplateDrawer.vue';
 import { blogUrl, docsUrl, landingUrl, useI18n } from '../../i18n';
@@ -15,7 +15,7 @@ import type { UserProfile, WorkspaceInfo } from '../../types';
 import {
   SELF_HOST_COMMAND, fromAgentTemplate, loadHomeMedia, matchTemplates, officialCatalogCounts, officialCatalogTemplates,
   pickText, readHomeTheme, saveHomeTheme, takeHomeIntent,
-  type HomeHeroVariant, type HomeIntent, type HomeMedia, type HomeMediaAction, type HomeTemplate, type HomeTemplateLaunch, type HomeTheme, type ScenarioKey,
+  type HomeHeroVariant, type HomeIntent, type HomeMedia, type HomeTemplate, type HomeTemplateLaunch, type HomeTheme, type ScenarioKey,
 } from '../../api/home';
 
 const props = defineProps<{
@@ -200,13 +200,18 @@ function focusScenario(key: ScenarioKey) {
   theater.value?.focusScenario(key);
   scrollToSection('home-theater');
 }
-function onMediaAction(action: HomeMediaAction) {
-  if (action.type === 'section') scrollToSection(`home-${action.target}`);
-  else if (action.type === 'scenario') focusScenario(action.target);
-  else {
-    const item = templateByKey(action.target);
-    if (item) openDrawer(item); else scrollToSection('home-templates');
+function onOrbitPreview(employee: HeroOrbitEmployee) {
+  if (employee.template) { openDrawer(employee.template); return; }
+  if (employee.scenario) { focusScenario(employee.scenario); return; }
+  if (employee.hirePrompt) {
+    prompt.value = employee.hirePrompt;
+    composerInput.value?.focus();
   }
+}
+function onOrbitHire(employee: HeroOrbitEmployee) {
+  if (employee.template) { hire(employee.template); return; }
+  if (employee.hirePrompt) { toAssistant(employee.hirePrompt); return; }
+  scrollToSection('home-templates');
 }
 function runReal(key: ScenarioKey) {
   if (props.guest) { emit('requestAuth', { kind: 'scenario', scenario: key }, 'register'); return; }
@@ -408,8 +413,8 @@ const channels = computed(() => [
       </div>
     </header>
 
-    <!-- guest perk -->
-    <aside v-if="guest && perkOpen && !scrolledPastHero" class="perk" :aria-label="t('home.perk.aria')">
+    <!-- guest perk (backdrop variant only so the floating card never covers the orbiting employees) -->
+    <aside v-if="guest && heroVariant === 'backdrop' && perkOpen && !scrolledPastHero" class="perk" :aria-label="t('home.perk.aria')">
       <button type="button" class="perk-close" :aria-label="t('home.perk.close')" @click="dismissPerk">✕</button>
       <p class="perk-title">{{ t('home.perk.title') }}</p>
       <div class="perk-grid">
@@ -422,20 +427,15 @@ const channels = computed(() => [
 
     <main>
       <!-- ================= hero ================= -->
-      <section id="home-top" class="hero" :class="{ 'is-backdrop': heroVariant === 'backdrop' }">
+      <section id="home-top" class="hero" :class="heroVariant === 'backdrop' ? 'is-backdrop' : 'is-orbit'">
         <div v-if="heroVariant === 'backdrop'" class="hero-backdrop" aria-hidden="true">
           <div class="hero-backdrop-art" />
           <div class="hero-backdrop-grid" />
           <div class="hero-backdrop-fade" />
         </div>
-        <template v-else>
-          <HomeMediaWall @action="onMediaAction" />
-          <div class="hero-fade" aria-hidden="true" />
-        </template>
         <div class="hero-content">
           <div class="wordmark" aria-hidden="true"><img src="/brand/mark.svg" alt="" /><span>KIKO</span></div>
           <h1>{{ headline }}</h1>
-          <p class="hero-sub">{{ t('home.hero.sub') }}</p>
 
           <div class="composer">
             <textarea
@@ -474,6 +474,13 @@ const channels = computed(() => [
             </div>
           </div>
         </div>
+        <HomeEmployeeOrbit
+          v-if="heroVariant !== 'backdrop'"
+          :templates="allTemplates"
+          :paused="matchOpen"
+          @preview="onOrbitPreview"
+          @hire="onOrbitHire"
+        />
       </section>
 
       <div class="container">
@@ -671,8 +678,6 @@ const channels = computed(() => [
 
 <style scoped>
 .kiko-home {
-  --home-tile-w: 330px;
-  --home-tile-h: 206px;
   min-height: 100vh;
   min-height: 100dvh;
   background: var(--home-bg);
@@ -750,9 +755,77 @@ const channels = computed(() => [
 .perk-grid span { font-size: 12px; color: var(--home-muted); }
 
 /* hero */
-.hero { position: relative; padding: 14px 0 40px; overflow: hidden; }
-.hero-fade { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(62% 52% at 50% 62%, rgb(var(--home-bg-rgb) / 0.96) 0%, rgb(var(--home-bg-rgb) / 0.84) 48%, rgb(var(--home-bg-rgb) / 0) 82%), linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0) 0%, rgb(var(--home-bg-rgb) / 0) 36%, rgb(var(--home-bg-rgb) / 0.86) 66%, var(--home-bg) 92%); }
-.hero-content { position: relative; z-index: 2; max-width: 860px; margin: -182px auto 0; padding: 0 20px; text-align: center; }
+.hero { position: relative; overflow: hidden; }
+.hero-content { position: relative; z-index: 6; width: 100%; max-width: 820px; margin: 0 auto; padding: 0 20px; text-align: center; }
+
+/* 3D floating employee hero (/new) */
+.hero.is-orbit {
+  min-height: clamp(740px, calc(100dvh - 64px), 860px);
+  padding: 20px 0 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.hero.is-orbit .hero-content {
+  max-width: 656px;
+  margin-top: clamp(160px, 21vh, 212px);
+  padding: 8px 16px 24px;
+}
+.hero.is-orbit .wordmark { font-size: clamp(38px, 4vw, 50px); gap: 11px; }
+.hero.is-orbit .wordmark img { width: clamp(38px, 3.8vw, 48px); }
+.hero.is-orbit h1 { margin-top: 10px; font-size: clamp(19px, 1.85vw, 24px); line-height: 1.28; letter-spacing: -0.02em; }
+.hero.is-orbit .composer {
+  position: relative;
+  margin-top: 30px;
+  padding: 13px 16px;
+  border-radius: 22px;
+  background: var(--home-composer-float-bg);
+  border-color: var(--home-composer-float-line);
+  backdrop-filter: blur(28px) saturate(165%);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  box-shadow: var(--home-composer-float-shadow);
+  animation: home-composer-float 6.4s ease-in-out infinite;
+  transition: transform 280ms var(--home-ease), border-color 200ms var(--home-ease), box-shadow 280ms var(--home-ease);
+}
+.hero.is-orbit .composer::after {
+  content: '';
+  position: absolute;
+  left: 9%;
+  right: 9%;
+  bottom: -24px;
+  height: 22px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: var(--home-composer-underglow);
+  filter: blur(12px);
+  opacity: 0.9;
+  animation: home-composer-shadow 6.4s ease-in-out infinite;
+}
+.hero.is-orbit .composer:hover,
+.hero.is-orbit .composer:focus-within {
+  animation-play-state: paused;
+  transform: translateY(-4px);
+}
+.hero.is-orbit .composer:hover::after,
+.hero.is-orbit .composer:focus-within::after {
+  animation-play-state: paused;
+}
+.hero.is-orbit .composer:focus-within {
+  border-color: var(--home-mint-line);
+  box-shadow: 0 0 0 4px var(--home-mint-soft), var(--home-composer-float-shadow-focus);
+}
+@keyframes home-composer-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes home-composer-shadow {
+  0%, 100% { transform: scaleX(1); opacity: 0.92; }
+  50% { transform: scaleX(0.92); opacity: 0.56; }
+}
+.hero.is-orbit .composer textarea { font-size: 14.5px; line-height: 1.5; }
+.hero.is-orbit .quick { margin-top: 16px; gap: 7px; }
+.hero.is-orbit .chip-glass { padding: 5px 12px !important; font-size: 12px; box-shadow: 0 8px 20px -12px var(--home-shadow); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 
 /* editorial backdrop hero (/new1) */
 .hero.is-backdrop {
@@ -786,7 +859,6 @@ const channels = computed(() => [
 }
 .hero.is-backdrop .wordmark { font-size: clamp(46px, 5.8vw, 76px); }
 .hero.is-backdrop h1 { margin-top: 18px; font-size: clamp(23px, 2.6vw, 32px); letter-spacing: -0.025em; }
-.hero.is-backdrop .hero-sub { margin-top: 10px; font-size: 16px; color: var(--home-text-3); }
 .hero.is-backdrop .composer {
   margin-top: 28px; padding: 16px 18px;
   box-shadow: 0 28px 72px -26px var(--home-shadow), inset 0 1px 0 var(--home-composer-rim);
@@ -795,7 +867,6 @@ const channels = computed(() => [
 .wordmark { display: flex; align-items: center; justify-content: center; gap: 16px; font-size: clamp(44px, 6.4vw, 84px); font-weight: 800; letter-spacing: 0.05em; line-height: 1; }
 .wordmark img { width: clamp(46px, 6vw, 78px); height: auto; }
 .hero h1 { margin: 16px 0 0; font-size: clamp(20px, 2.2vw, 26px); font-weight: 700; letter-spacing: -0.01em; text-wrap: balance; }
-.hero-sub { margin: 6px 0 0; color: var(--home-muted); font-size: 15px; text-wrap: balance; }
 .composer { margin-top: 24px; padding: 14px 16px; border-radius: 24px; text-align: left; background: var(--home-glass-bg); border: 1px solid var(--home-glass-line); backdrop-filter: blur(22px) saturate(140%); -webkit-backdrop-filter: blur(22px) saturate(140%); box-shadow: 0 30px 80px -30px var(--home-shadow); transition: border-color 180ms var(--home-ease), box-shadow 180ms var(--home-ease); }
 .composer:focus-within { border-color: var(--home-mint-line); box-shadow: 0 0 0 4px var(--home-mint-soft), 0 30px 80px -30px var(--home-shadow); }
 .composer textarea { width: 100%; resize: none; border: 0; background: transparent; color: var(--home-text); font: inherit; font-size: 16px; line-height: 1.55; outline: none !important; padding: 4px 6px; }
@@ -918,13 +989,17 @@ const channels = computed(() => [
 .to-top { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: 48px; height: 48px; border-radius: 999px; background: var(--home-surface-1) !important; border: 1px solid var(--home-line-2) !important; box-shadow: 0 10px 30px -12px var(--home-shadow); font-size: 18px; }
 .to-top:hover { background: var(--home-surface-2) !important; }
 
+@media (max-width: 1119px) {
+  .hero.is-orbit { min-height: 0; padding: 48px 0 36px; }
+  .hero.is-orbit .hero-content { max-width: 680px; margin-top: 0; padding: 0 20px; }
+  .hero.is-orbit .composer, .hero.is-orbit .composer::after { animation: none; }
+}
 @media (max-width: 1100px) {
   .header-nav > button:nth-child(n + 4), .header-nav > a { display: none; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .trust { grid-template-columns: 1fr; }
 }
 @media (max-width: 767px) {
-  .kiko-home { --home-tile-w: 256px; --home-tile-h: 158px; }
   .container, .header-inner { padding: 0 16px; }
   .header-nav, .chip:not(.chip-amber) { display: none; }
   .menu-mobile { display: flex; }
@@ -932,7 +1007,8 @@ const channels = computed(() => [
   .header-left { gap: 12px; }
   .header-right { gap: 8px; }
   .header-right .btn-mint { padding: 0 12px; }
-  .hero-content { margin-top: -128px; }
+  .hero.is-orbit { padding: 36px 0 28px; }
+  .hero.is-orbit .hero-content { padding: 0 16px; }
   .hero.is-backdrop { min-height: 0; }
   .hero.is-backdrop .hero-content { margin-top: 0; padding: 48px 16px 44px; }
   .hero.is-backdrop .hero-backdrop-art { background-position: center 20%; }
@@ -941,7 +1017,6 @@ const channels = computed(() => [
       radial-gradient(88% 58% at 50% 46%, rgb(var(--home-bg-rgb) / 0.72) 0%, rgb(var(--home-bg-rgb) / 0.25) 62%, rgb(var(--home-bg-rgb) / 0) 100%),
       linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0.35) 0%, rgb(var(--home-bg-rgb) / 0) 20%, rgb(var(--home-bg-rgb) / 0.82) 82%, var(--home-bg) 100%);
   }
-  .hero-fade { background: radial-gradient(90% 56% at 50% 60%, rgb(var(--home-bg-rgb) / 0.96) 0%, rgb(var(--home-bg-rgb) / 0.78) 54%, rgb(var(--home-bg-rgb) / 0) 90%), linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0) 0%, rgb(var(--home-bg-rgb) / 0.25) 30%, rgb(var(--home-bg-rgb) / 0.92) 58%, var(--home-bg) 78%); }
   .composer-hint { display: none; }
   .composer-foot { justify-content: flex-end; }
   .filter-bar { flex-direction: column; align-items: stretch; margin: 0 -16px 16px; padding: 10px 16px; }
@@ -960,7 +1035,7 @@ const channels = computed(() => [
   .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .perk, .pulse { animation: none; }
+  .perk, .pulse, .hero.is-orbit .composer, .hero.is-orbit .composer::after { animation: none; }
   .dl-stage, .portrait-avatar, .work-image img, .portrait-overlay { transition: none; }
 }
 </style>
@@ -1028,10 +1103,19 @@ const channels = computed(() => [
   --home-danger-grid: #4a2222;
   --home-danger-label: #b96868;
   --home-done-bg: #0c1a14;
-  --home-wall-card-bg: #131315;
-  --home-wall-card-line: #252529;
-  --home-wall-card-sub: #1a1a1e;
-  --home-wall-card-opacity: 0.8;
+  --home-orbit-halo: radial-gradient(48% 42% at 50% 56%, rgba(43, 207, 153, 0.12) 0%, rgba(43, 207, 153, 0.025) 48%, transparent 74%);
+  --home-orbit-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 12px 28px -8px rgba(0, 0, 0, 0.72);
+  --home-orbit-shadow-near: 0 6px 14px rgba(0, 0, 0, 0.56), 0 22px 44px -12px rgba(0, 0, 0, 0.86);
+  --home-orbit-shadow-hover: 0 6px 14px rgba(0, 0, 0, 0.55), 0 18px 36px -10px rgba(43, 207, 153, 0.28);
+  --home-orbit-frame-line: rgba(255, 255, 255, 0.14);
+  --home-orbit-cta-bg: rgba(43, 207, 153, 0.12);
+  --home-orbit-cta-text: #2bcf99;
+  --home-orbit-cta-line: rgba(43, 207, 153, 0.36);
+  --home-composer-float-bg: rgba(26, 28, 30, 0.76);
+  --home-composer-float-line: rgba(255, 255, 255, 0.16);
+  --home-composer-float-shadow: 0 14px 32px -14px rgba(0, 0, 0, 0.82), 0 36px 84px -24px rgba(0, 0, 0, 0.94), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --home-composer-float-shadow-focus: 0 18px 40px -14px rgba(0, 0, 0, 0.85), 0 42px 92px -24px rgba(43, 207, 153, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  --home-composer-underglow: radial-gradient(ellipse at center, rgba(43, 207, 153, 0.22) 0%, rgba(0, 0, 0, 0.6) 52%, transparent 78%);
   --home-stage-bg: #121415;
   --home-stage-dot: rgba(255, 255, 255, 0.08);
   --home-status-run-bg: rgba(59, 130, 246, 0.16);
@@ -1095,10 +1179,19 @@ const channels = computed(() => [
   --home-danger-grid: #f1c9c9;
   --home-danger-label: #c25555;
   --home-done-bg: #eefaf5;
-  --home-wall-card-bg: #ffffff;
-  --home-wall-card-line: #e2e2da;
-  --home-wall-card-sub: #f7f7f4;
-  --home-wall-card-opacity: 0.9;
+  --home-orbit-halo: radial-gradient(50% 44% at 50% 56%, rgba(43, 207, 153, 0.11) 0%, rgba(43, 207, 153, 0.02) 50%, transparent 74%);
+  --home-orbit-shadow: 0 1px 2px rgba(38, 37, 35, 0.08), 0 8px 22px -6px rgba(38, 37, 35, 0.14);
+  --home-orbit-shadow-near: 0 4px 10px rgba(38, 37, 35, 0.1), 0 20px 42px -12px rgba(24, 40, 32, 0.22);
+  --home-orbit-shadow-hover: 0 4px 10px rgba(38, 37, 35, 0.12), 0 16px 32px -8px rgba(18, 160, 115, 0.24);
+  --home-orbit-frame-line: rgba(38, 37, 35, 0.08);
+  --home-orbit-cta-bg: #ffffff;
+  --home-orbit-cta-text: #087a56;
+  --home-orbit-cta-line: rgba(11, 143, 102, 0.38);
+  --home-composer-float-bg: rgba(255, 255, 255, 0.88);
+  --home-composer-float-line: rgba(255, 255, 255, 0.92);
+  --home-composer-float-shadow: 0 12px 28px -12px rgba(24, 40, 32, 0.16), 0 34px 72px -22px rgba(24, 40, 32, 0.22), 0 0 0 1px rgba(10, 10, 10, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.96);
+  --home-composer-float-shadow-focus: 0 16px 34px -12px rgba(24, 40, 32, 0.18), 0 40px 84px -22px rgba(18, 160, 115, 0.22), inset 0 1px 0 rgba(255, 255, 255, 1);
+  --home-composer-underglow: radial-gradient(ellipse at center, rgba(24, 40, 32, 0.16) 0%, rgba(43, 207, 153, 0.14) 42%, transparent 76%);
   --home-stage-bg: #efefe9;
   --home-stage-dot: rgba(10, 10, 10, 0.08);
   --home-status-run-bg: #ebf3ff;
