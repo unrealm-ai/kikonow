@@ -433,9 +433,6 @@ const channels = computed(() => [
           <div class="hero-fade" aria-hidden="true" />
         </template>
         <div class="hero-content">
-          <p v-if="heroVariant === 'backdrop'" class="hero-eyebrow">
-            <span class="eyebrow-dot" aria-hidden="true" />{{ t('home.hero.eyebrow') }}
-          </p>
           <div class="wordmark" aria-hidden="true"><img src="/brand/mark.svg" alt="" /><span>KIKO</span></div>
           <h1>{{ headline }}</h1>
           <p class="hero-sub">{{ t('home.hero.sub') }}</p>
@@ -787,17 +784,6 @@ const channels = computed(() => [
 .hero.is-backdrop .hero-content {
   width: 100%; max-width: 820px; margin: 0 auto; padding: 60px 20px 68px;
 }
-.hero-eyebrow {
-  display: inline-flex; align-items: center; gap: 8px;
-  margin: 0 auto 22px; padding: 6px 14px; border-radius: 999px;
-  background: var(--home-glass-soft); border: 1px solid var(--home-glass-soft-line);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  font-size: 13px; font-weight: 600; color: var(--home-text-2); letter-spacing: 0.01em;
-}
-.eyebrow-dot {
-  width: 7px; height: 7px; border-radius: 999px; background: var(--home-mint);
-  box-shadow: 0 0 0 3px var(--home-mint-soft); flex: none;
-}
 .hero.is-backdrop .wordmark { font-size: clamp(46px, 5.8vw, 76px); }
 .hero.is-backdrop h1 { margin-top: 18px; font-size: clamp(23px, 2.6vw, 32px); letter-spacing: -0.025em; }
 .hero.is-backdrop .hero-sub { margin-top: 10px; font-size: 16px; color: var(--home-text-3); }
@@ -955,7 +941,6 @@ const channels = computed(() => [
       radial-gradient(88% 58% at 50% 46%, rgb(var(--home-bg-rgb) / 0.72) 0%, rgb(var(--home-bg-rgb) / 0.25) 62%, rgb(var(--home-bg-rgb) / 0) 100%),
       linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0.35) 0%, rgb(var(--home-bg-rgb) / 0) 20%, rgb(var(--home-bg-rgb) / 0.82) 82%, var(--home-bg) 100%);
   }
-  .hero-eyebrow { margin-bottom: 16px; font-size: 12px; }
   .hero-fade { background: radial-gradient(90% 56% at 50% 60%, rgb(var(--home-bg-rgb) / 0.96) 0%, rgb(var(--home-bg-rgb) / 0.78) 54%, rgb(var(--home-bg-rgb) / 0) 90%), linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0) 0%, rgb(var(--home-bg-rgb) / 0.25) 30%, rgb(var(--home-bg-rgb) / 0.92) 58%, var(--home-bg) 78%); }
   .composer-hint { display: none; }
   .composer-foot { justify-content: flex-end; }

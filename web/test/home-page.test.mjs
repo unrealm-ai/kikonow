@@ -361,7 +361,8 @@ test('/new1 renders the editorial backdrop hero without flowing cards and return
     assert.ok(m.host.querySelector('.hero.is-backdrop'), '/new1 mounts the backdrop hero');
     assert.ok(m.host.querySelector('.hero-backdrop'), '/new1 renders the visual backdrop layer');
     assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, '/new1 removes the flowing marquee cards');
-    assert.match(m.host.textContent, /企业级 AI 员工云平台 · 开源可自托管/);
+    assert.equal(m.host.querySelector('.hero-eyebrow'), null, '/new1 keeps the hero free of eyebrow pills');
+    assert.match(m.host.textContent, /把最耗你的工作，交给专属 AI 员工/);
 
     button(m.host, '免费开启团队').click();
     await wait();

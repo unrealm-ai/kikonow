@@ -34,7 +34,6 @@ const home = {
   'perk.cta': '立即注册开启团队',
   'perk.close': '关闭',
 
-  'hero.eyebrow': '企业级 AI 员工云平台 · 开源可自托管',
   'hero.headlineGuest': '把最耗你的工作，交给专属 AI 员工',
   'hero.headlineAuth': '{name}，今天把哪件工作交给 AI 团队？',
   'hero.sub': '后台并行推进、交付真实文件，关键操作先找你拍板',

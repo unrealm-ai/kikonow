@@ -36,7 +36,6 @@ const home: Record<keyof typeof zhHome, string> = {
   'perk.cta': 'Sign up and start your team',
   'perk.close': 'Close',
 
-  'hero.eyebrow': 'Enterprise AI Workforce · Open Source & Self-Hostable',
   'hero.headlineGuest': 'Hand your most draining work to a dedicated AI employee',
   'hero.headlineAuth': '{name}, what should your AI team take on today?',
   'hero.sub': 'Work runs in parallel in the background, delivers real files, and checks with you before key actions',
