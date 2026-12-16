@@ -141,9 +141,18 @@ func redirectPermanentWithQuery(w http.ResponseWriter, r *http.Request, target s
 	http.Redirect(w, r, target, http.StatusMovedPermanently)
 }
 
+// homePreviewPath and homeBackdropPreviewPath serve the new unified homepage
+// variants to guests and members alike, side by side with the live "/" flow.
+const (
+	homePreviewPath         = "/new"
+	homeBackdropPreviewPath = "/new1"
+)
+
 func isSPAEntryPath(reqPath string) bool {
 	switch reqPath {
-	case "/", "/login", "/login/", "/register", "/register/":
+	case "/", "/login", "/login/", "/register", "/register/",
+		homePreviewPath, homePreviewPath + "/",
+		homeBackdropPreviewPath, homeBackdropPreviewPath + "/":
 		return true
 	default:
 		return strings.HasPrefix(reqPath, "/invite/") && len(reqPath) > len("/invite/")

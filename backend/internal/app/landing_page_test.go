@@ -680,3 +680,64 @@ func TestDefaultRootLandingPageRoutesBySessionAndCustomOverride(t *testing.T) {
 		t.Fatalf("webFiles GET / = %d %q", w.Code, w.Body.String())
 	}
 }
+
+func TestNewHomePreviewServesSPAAlongsideLiveRoot(t *testing.T) {
+	dir := t.TempDir()
+	const spaShell = "<!doctype html><div id=app>spa</div>"
+	const defaultLanding = "<!doctype html><h1>live landing</h1>"
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(spaShell), 0o600); err != nil {
+		t.Fatalf("write index.html: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "_landing"), 0o750); err != nil {
+		t.Fatalf("mkdir _landing: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "_landing", "index.html"), []byte(defaultLanding), 0o600); err != nil {
+		t.Fatalf("write _landing/index.html: %v", err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "home-media"), 0o750); err != nil {
+		t.Fatalf("mkdir home-media: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "home-media", "manifest.json"), []byte(`{"rows":[]}`), 0o600); err != nil {
+		t.Fatalf("write home-media/manifest.json: %v", err)
+	}
+
+	resolver := &stubLandingResolver{
+		page: service.PublicLandingPage{HTML: "<!doctype html><h1>custom</h1>"},
+	}
+	handler := webFilesWithLanding(dir, resolver, nil, nil)
+
+	// /new, /new/, /new1, and /new1/ serve the SPA shell without hitting custom
+	// landing lookup, while staying noindex so search engines keep indexing /.
+	for _, previewPath := range []string{"/new", "/new/", "/new1", "/new1/"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, previewPath, nil))
+		if w.Code != http.StatusOK || w.Body.String() != spaShell {
+			t.Fatalf("GET %s = %d %q, want SPA shell", previewPath, w.Code, w.Body.String())
+		}
+		if w.Header().Get("Cache-Control") != "no-cache" || w.Header().Get("X-Robots-Tag") != "noindex, nofollow" {
+			t.Fatalf("GET %s headers = %v", previewPath, w.Header())
+		}
+	}
+	if len(resolver.calls) != 0 {
+		t.Fatalf("preview paths unexpectedly queried ResolvePublic: %v", resolver.calls)
+	}
+
+	// Live / continues serving the built-in landing page for guests.
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
+	if w.Code != http.StatusOK || w.Body.String() != defaultLanding {
+		t.Fatalf("GET / = %d %q, want default landing", w.Code, w.Body.String())
+	}
+
+	// Media wall assets under /home-media/ are served directly and reserved from custom landing pages.
+	w = httptest.NewRecorder()
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/home-media/manifest.json", nil))
+	if w.Code != http.StatusOK || w.Body.String() != `{"rows":[]}` {
+		t.Fatalf("GET /home-media/manifest.json = %d %q", w.Code, w.Body.String())
+	}
+	for _, reserved := range []string{"new", "new1", "home-media"} {
+		if !service.IsReservedLandingPageSegment(reserved) {
+			t.Fatalf("expected %q to be a reserved landing page segment", reserved)
+		}
+	}
+}

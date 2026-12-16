@@ -19,6 +19,7 @@ import zhTriggers from './locales/zh-CN/triggers';
 import zhResources from './locales/zh-CN/resources';
 import zhSettings from './locales/zh-CN/settings';
 import zhApi from './locales/zh-CN/api';
+import zhHome from './locales/zh-CN/home';
 
 import enCommon from './locales/en-US/common';
 import enShell from './locales/en-US/shell';
@@ -31,6 +32,7 @@ import enTriggers from './locales/en-US/triggers';
 import enResources from './locales/en-US/resources';
 import enSettings from './locales/en-US/settings';
 import enApi from './locales/en-US/api';
+import enHome from './locales/en-US/home';
 
 export type {
   BuiltinLocale,
@@ -55,7 +57,8 @@ export type MessageKey =
   | PrefixedKeys<'triggers', typeof zhTriggers>
   | PrefixedKeys<'resources', typeof zhResources>
   | PrefixedKeys<'settings', typeof zhSettings>
-  | PrefixedKeys<'api', typeof zhApi>;
+  | PrefixedKeys<'api', typeof zhApi>
+  | PrefixedKeys<'home', typeof zhHome>;
 
 export const DEFAULT_LOCALE: BuiltinLocale = 'zh-CN';
 export const FALLBACK_LOCALE: BuiltinLocale = 'en-US';
@@ -105,6 +108,7 @@ const messageRegistry: Record<string, MessageDictionary> = {
     resources: zhResources,
     settings: zhSettings,
     api: zhApi,
+    home: zhHome,
   }),
   'en-US': buildBundle({
     common: enCommon,
@@ -118,6 +122,7 @@ const messageRegistry: Record<string, MessageDictionary> = {
     resources: enResources,
     settings: enSettings,
     api: enApi,
+    home: enHome,
   }),
 };
 
