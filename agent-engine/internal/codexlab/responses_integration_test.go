@@ -56,17 +56,34 @@ func TestAppServerResponsesProvider(t *testing.T) {
 			return
 		}
 		var req struct {
+			Tools        []struct{ Name string }
 			Model        string
 			Instructions string
 			Input        []struct {
 				Role    string
+				Type    string
+				CallID  string `json:"call_id"`
+				Output  json.RawMessage
 				Content []struct{ Text string }
 			}
 		}
-		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Model != "gpt-6.2-sol" {
+		if json.NewDecoder(r.Body).Decode(&req) != nil || req.Model != "gpt-5.4" {
 			http.Error(w, "unexpected model", 400)
 			return
 		}
+		planCount := 0
+		for _, tool := range req.Tools {
+			if tool.Name == "update_plan" {
+				planCount++
+			}
+			if tool.Name == "exec_command" || tool.Name == "write_stdin" {
+				t.Errorf("unexpected native shell tool %s", tool.Name)
+			}
+		}
+		if planCount != 1 {
+			t.Errorf("native update_plan count = %d, want 1", planCount)
+		}
+		request := requests.Add(1)
 		var userText, sceneText int
 		reminderCount := strings.Count(req.Instructions, fixtureReminder)
 		for _, item := range req.Input {
@@ -91,16 +108,37 @@ func TestAppServerResponsesProvider(t *testing.T) {
 				}
 			}
 		}
-		if userText != 1 || sceneText != 1 {
+		if request == 1 && (userText != 1 || sceneText != 1) {
 			t.Errorf("Responses wire contained %d copies of ordinary input and %d copies of fixed provenance", userText, sceneText)
 		}
-		if reminderCount != 1 {
+		if request == 1 && reminderCount != 1 {
 			t.Errorf("Responses wire contained %d copies of the rendered reminder", reminderCount)
 		}
-		requests.Add(1)
 		w.Header().Set("Content-Type", "text/event-stream")
+		if request == 1 {
+			call := `{"type":"function_call","id":"fc_kiko_plan","call_id":"call_kiko_plan","name":"update_plan","arguments":"{\"plan\":[{\"step\":\"Verify fixture\",\"status\":\"in_progress\"}]}","status":"completed"}`
+			for _, m := range []string{
+				`{"type":"response.created","response":{"id":"resp_kiko_plan","model":"gpt-5.4","status":"in_progress","object":"response","output":[]}}`,
+				`{"type":"response.output_item.added","output_index":0,"item":{"type":"function_call","id":"fc_kiko_plan","call_id":"call_kiko_plan","name":"update_plan","arguments":"","status":"in_progress"}}`,
+				`{"type":"response.output_item.done","output_index":0,"item":` + call + `}`,
+				`{"type":"response.completed","response":{"id":"resp_kiko_plan","status":"completed","output":[` + call + `],"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}}}`,
+			} {
+				_, _ = fmt.Fprintf(w, "data: %s\n\n", m)
+			}
+			return
+		}
+		found := false
+		for _, item := range req.Input {
+			if item.Type == "function_call_output" && item.CallID == "call_kiko_plan" &&
+				strings.Contains(string(item.Output), "Plan updated") {
+				found = true
+			}
+		}
+		if !found {
+			t.Error("Codex did not return a successful native plan update")
+		}
 		messages := []string{
-			`{"type":"response.created","response":{"id":"resp_kiko","model":"gpt-6.2-sol","status":"in_progress","object":"response","output":[]}}`,
+			`{"type":"response.created","response":{"id":"resp_kiko","model":"gpt-5.4","status":"in_progress","object":"response","output":[]}}`,
 			`{"type":"response.output_item.added","output_index":0,"item":{"type":"message","id":"msg_kiko","role":"assistant","status":"in_progress","content":[]}}`,
 			`{"type":"response.output_text.delta","item_id":"msg_kiko","output_index":0,"content_index":0,"delta":"KIKO_RESPONSES_OK"}`,
 			`{"type":"response.output_item.done","output_index":0,"item":{"type":"message","id":"msg_kiko","role":"assistant","status":"completed","content":[{"type":"output_text","text":"KIKO_RESPONSES_OK","annotations":[]}]}}`,
@@ -117,7 +155,7 @@ func TestAppServerResponsesProvider(t *testing.T) {
 	if err := os.Mkdir(workDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	c, err := Start(ctx, "gpt-6.2-sol", workDir, fixtureSystem, nativeID, nil, Provider{Protocol: "openai_responses", BaseURL: upstream.URL + "/v1", APIKey: "synthetic-cx-fixture", TrustedCompletion: fixtureProvenance})
+	c, err := Start(ctx, "gpt-5.4", workDir, fixtureSystem, nativeID, nil, Provider{Protocol: "openai_responses", BaseURL: upstream.URL + "/v1", APIKey: "synthetic-cx-fixture", AllowPlanUpdates: true, TrustedCompletion: fixtureProvenance})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +170,7 @@ func TestAppServerResponsesProvider(t *testing.T) {
 			output.WriteString(u.Text)
 		}
 	})
-	if err != nil || requests.Load() != 1 || !strings.Contains(output.String(), "KIKO_RESPONSES_OK") {
+	if err != nil || requests.Load() != 2 || !strings.Contains(output.String(), "KIKO_RESPONSES_OK") {
 		t.Fatalf("Responses turn: requests=%d output=%q err=%v", requests.Load(), output.String(), err)
 	}
 	var state struct{ Thread struct{ Cwd string } }

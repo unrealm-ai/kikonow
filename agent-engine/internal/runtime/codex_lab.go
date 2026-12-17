@@ -303,6 +303,7 @@ func (w *Worker) startCodex(ctx context.Context, current repository.Work, input 
 	provider := codexlab.Provider{
 		Protocol: protocol, BaseURL: cfg.Configuration.BaseURL, APIKey: cfg.APIKey, Effort: cfg.ReasoningEffort,
 		Ephemeral:         lane.isolated && !lane.persistent,
+		AllowPlanUpdates:  cfg.EmployeeResourcesAllowed() && !cfg.ReportOnly && !cfg.ConfirmationOnly && !input.CorrectionOnly,
 		TrustedCompletion: trustedSceneInstruction(input),
 	}
 	c, err := target.Start(ctx, cfg.Configuration.ModelID, dirs.work, instruction, nativeID, servers, provider)

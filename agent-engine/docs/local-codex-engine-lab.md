@@ -18,6 +18,8 @@ Pi 仍是默认执行引擎。同一个 Engine 可以同时运行 Pi 和 Codex �
 - `local-codex-workspace-e2e.cjs`：Chrome 工作区模型配置和真实主聊、任务卡、后台回告、附件和 Bash 完成回执。与上一个脚本使用相同的 `KIKO_LAB_DIR`、`KIKO_LAB_BASE`、`KIKO_PLAYWRIGHT`；可用 `KIKO_LAB_EXTENDED=1` 运行上传、续办和触发器扩展用例。用 `KIKO_LAB_CASE=bash-steer` 验证在 Bash 回告进行中发送附件，当前轮须成功读取文件，不可等到另起一轮才成功。用 `KIKO_LAB_CASE=employee-engine-choice` 验证创建员工的选择、锁定及重启后的绑定；`KIKO_LAB_API_PROVIDER` 指向支持 Chat Completions 与 Responses 探测的回环测试服务。
 - Codex 主聊与 Pi 使用相同的静态 Runner 目录和获准的 Manager 业务工具；只有真的调用 Runner 工具才等沙箱并打开当前轮的窗口。Bash 完成照常走系统回执，不因需要唤醒原任务而提前依赖 Runner 就绪。只有 Engine 核验了触发来源，才通过 App Server 写入只适用于紧接输入的固定来源说明；回执正文及批次内其他内容只作为普通输入传一次。恢复原 thread 时仍按当前输入装配，用户写出的同名标签不能改变来源或权限。
 
+- **原生执行计划 / Native execution plan**：内置与本地 Codex 在普通执行轮启用原生 `update_plan`，供 Codex 记录自己的步骤，不创建 KIKO 任务卡，不经过 Runner，也不改变能力包。 / Both Codex modes enable native `update_plan` on ordinary execution turns. It tracks Codex execution steps, not KIKO task cards, Runner actions, or capability grants.
+
 针对 Responses，可用独立、无登录的 Codex App Server（配置 `KIKO_RESPONSES_CODEX_WS_URL/TOKEN`）运行 `go test ./internal/codexlab -run TestAppServerResponsesProvider -v`，它只请求本机模拟服务器，不调用真实提供商。MCP 仍限定当前已授权的本机目录；旧事项的跨员工经办/验收仍不开放。测试脚本此处只用于本地验证，不可用来部署。
 
 ## 镜像中的 API Codex
