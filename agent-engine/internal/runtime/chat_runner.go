@@ -93,22 +93,22 @@ func (w *Worker) newChatToolPhase(ctx context.Context, work repository.Work, tur
 }
 
 type chatToolPhase struct {
-	mu         sync.Mutex
-	ctx        context.Context
-	cancel     context.CancelFunc
-	work       repository.Work
-	turn       repository.Turn
-	harness    string
-	channelCLI integration.ChannelCLIWindow
-	bearer     string
-	codex      bool
-	onFailure  func(error)
-	waitRunner func(context.Context) (*integration.Runner, error)
-	check      func(context.Context) error
-	verify     func(context.Context, *integration.Runner) error
-	runner     *integration.Runner
-	opened     integration.Endpoint
-	openErr    error
+	mu          sync.Mutex
+	ctx         context.Context
+	cancel      context.CancelFunc
+	work        repository.Work
+	turn        repository.Turn
+	harness     string
+	channelCLI  integration.ChannelCLIWindow
+	bearer      string
+	fileProfile string
+	onFailure   func(error)
+	waitRunner  func(context.Context) (*integration.Runner, error)
+	check       func(context.Context) error
+	verify      func(context.Context, *integration.Runner) error
+	runner      *integration.Runner
+	opened      integration.Endpoint
+	openErr     error
 }
 
 func (p *chatToolPhase) endpoint(ctx context.Context) (integration.Endpoint, error) {
@@ -224,7 +224,7 @@ func (b *chatToolBridge) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	switch rpc.Method {
 	case "initialize":
 		version := rpc.Params.ProtocolVersion
-		if p.codex {
+		if p.fileProfile != "" {
 			version = codexRunnerWireVersion
 		}
 		writeChatToolResult(w, rpc.ID, map[string]any{
@@ -233,7 +233,9 @@ func (b *chatToolBridge) serveHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 	case "tools/list":
 		catalog := builtin.Catalog
-		if p.codex {
+		if p.fileProfile == "claude" {
+			catalog = builtin.ClaudeCatalog()
+		} else if p.fileProfile != "" {
 			catalog = builtin.CodexCatalog()
 		}
 		writeChatToolResult(w, rpc.ID, catalog)
@@ -246,7 +248,7 @@ func (b *chatToolBridge) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	case "resources/templates/list":
 		writeChatToolResult(w, rpc.ID, map[string]any{"resourceTemplates": []any{}})
 	case "tools/call":
-		if !slices.Contains(runnerToolNames(p.codex), rpc.Params.Name) || len(rpc.ID) == 0 {
+		if !slices.Contains(p.runnerToolNames(), rpc.Params.Name) || len(rpc.ID) == 0 {
 			writeChatToolError(w, rpc.ID, "工具不在内置目录中")
 			return
 		}
@@ -288,11 +290,11 @@ func forwardChatTool(w http.ResponseWriter, r *http.Request, p *chatToolPhase, b
 	for _, name := range []string{"Content-Type", "Accept", "MCP-Protocol-Version"} {
 		req.Header.Set(name, r.Header.Get(name))
 	}
-	if p.codex {
+	if p.fileProfile != "" {
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json, text/event-stream")
 		req.Header.Set("MCP-Protocol-Version", codexRunnerWireVersion)
-		req.Header.Set(runnerProfileHeader, "codex")
+		req.Header.Set(runnerProfileHeader, p.fileProfile)
 	}
 	req.Header.Set("Authorization", "Bearer "+ep.Token)
 	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -333,8 +335,13 @@ const (
 
 var codexBuiltinNames = []string{"read", "write", "apply_patch", "ls", "find", "grep", "bash_start", "bash_list", "bash_poll", "bash_write", "bash_terminate"}
 
-func runnerToolNames(codex bool) []string {
-	if codex {
+var claudeBuiltinNames = append(builtin.ClaudeFileNames(), "bash_start", "bash_list", "bash_poll", "bash_write", "bash_terminate")
+
+func (p *chatToolPhase) runnerToolNames() []string {
+	if p.fileProfile == "claude" {
+		return claudeBuiltinNames
+	}
+	if p.fileProfile != "" {
 		return codexBuiltinNames
 	}
 	return chatBuiltinNames

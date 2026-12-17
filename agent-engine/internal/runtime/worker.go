@@ -428,7 +428,10 @@ func (w *Worker) execute(ctx context.Context, current repository.Work, turn repo
 			endpoint = integration.Endpoint{URL: bridge.url, Token: phase.bearer, LocalCatalog: true}
 			if options.discoverBeforeTurn {
 				endpoint.URL += "/" // The round-scoped MCP reverse proxy pins this exact path.
-				phase.codex = true
+				phase.fileProfile = "codex"
+				if cfg.Configuration.Harness == claudeCodeHarness {
+					phase.fileProfile = "claude"
+				}
 				if w.Log != nil {
 					phase.onFailure = func(err error) {
 						w.Log.Warn("Codex Runner tool failed", "event", "codex.runner_tool_failed", "session_id", current.SessionID, "turn_id", turn.ID, "error", err)

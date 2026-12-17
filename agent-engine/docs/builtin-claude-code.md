@@ -86,7 +86,30 @@ commercial authorization before offering that billing arrangement publicly.
 | State and handoff / 状态和交接 | CC adds its own persistent Session subtree and restores its native session ID across an Engine restart. The two CXs continue to use their respective App Servers and state directories. New task-card handoffs evaluate the receiver's configured model and engine. / CC 增加自己的持久目录，重启后按原生会话 ID 恢复；两种 CX 不合并各自状态。新任务卡交接按接收员工的引擎和模型判断。 |
 | Packaging / 打包 | The unmodified pinned CC binary is built for amd64 and arm64 in the Engine image, not the standalone Runner sandbox. / 未修改的固定版本随 Engine 打包，不放进独立 Runner 沙箱镜像。 |
 
+## Runner tool contract / Runner 工具契约
+
+- CC sees `mcp__builtin__Read`, `Write`, `Edit`, `Glob`, and `Grep` with the same
+  prefix and native-style schemas. The Runner, not Claude Code's own tools,
+  performs the operation. `Edit` makes literal replacements and requires a
+  unique match unless `replace_all` is set. / CC 使用上述五个带前缀的文件与搜索工具；
+  由 Runner 执行，不开启原生文件工具。编辑默认精确替换唯一匹配，可显式替换全部。
+- CC does not mount `apply_patch`; the two CX modes retain it and Pi retains
+  its existing tools. All share the five existing Runner Bash tools unchanged.
+  / CC 不挂载 `apply_patch`；两种 CX 仍使用 Patch，Pi 保留原工具。五个 Bash
+  工具的名称、参数、回执和任务句柄不区分引擎。
+- Read retains Runner's existing supported image formats, input limits and PDF
+  limitation. The Skill catalogue points CC at `Read` with `file_path`, using
+  the same scoped Skill path grants. / 沿用 Runner 的图像格式、大小限制和 PDF
+  限制。Skill 指引使用 `Read.file_path`，沿用同一套路径授权。
+
 ## Verification / 验收记录
+
+- **CC file projection / CC 文件工具**：固定版 CC 2.1.341 对真实 Runner 调用
+  Read、Write、Edit、Glob、Grep，核验模型侧名称和结果，并确认没有 Patch 或原生
+  文件工具。Runner HTTP 回归比较 Pi/CX/CC 的 Bash 定义，检查偏移读、单次与全量
+  替换、重名匹配拒绝、并发编辑及搜索输出；Go 回归核对 Skill 路径授权。
+  / Native CC and Runner HTTP exercised the new tools with a synthetic Messages
+  endpoint. Shared Bash schema and existing Pi/CX profiles were compared.
 
 - **Actual Engine and harness processes / 真实 Engine 与引擎进程**：隔离栈使用 Pi、内置 CX（0.175.0）和 CC（2.1.341），分别从真实对话入口回复、通过 MCP 写入 Runner 项目文件；重启 Engine 后三个引擎均继续原会话。模型端为本地协议测试服务，不是线上模型。 / All three replied, wrote a Runner artifact through MCP, and resumed after restart; upstream models were fixtures.
 - **Messages and credits / Messages 协议与积分**：`TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart` 使用真实 PostgreSQL、Backend HTTP、原生 Pi 和 CC。CC 用平台 Messages 模型完成回复，核对流水实际扣工作区所有者而非建员工的管理员；工作区 Messages 模型完成回复但不走积分代理，且能重启续聊。平台 Chat Completions 模型不能选 CC。 / Verified the owner ledger charge, no proxy usage for the workspace model, restart continuity and rejection of an incompatible protocol.

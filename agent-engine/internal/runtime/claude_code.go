@@ -58,6 +58,7 @@ func (w *Worker) planClaudeCode(current repository.Work, turn repository.Turn, c
 	if turn.Input.CorrectionOnly {
 		servers = map[string]codexlab.MCPServer{}
 	}
+	configureClaudeRunner(servers)
 	configureCodexBoundaries(servers, cfg, turn, w.Backend.URL)
 	configureNativeAssistantServers(servers, cfg, turn, w.Backend.URL)
 	cfg.Resources.Skills = config.Skills
@@ -208,4 +209,14 @@ func prepareClaudeCodeDirectories(root string, work repository.Work, runtimeDir,
 		id = NewID()
 	}
 	return
+}
+
+// The Runner executes the same managed Bash tools for every harness. Only the
+// file/search contract differs; the existing bridge and scope are unchanged.
+func configureClaudeRunner(servers map[string]codexlab.MCPServer) {
+	if runner, ok := servers[runnerMCPServer]; ok {
+		runner.Headers[runnerProfileHeader] = "claude"
+		runner.Tools, runner.RequiredTool = claudeBuiltinNames, "Read"
+		servers[runnerMCPServer] = runner
+	}
 }

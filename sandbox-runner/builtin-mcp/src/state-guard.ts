@@ -85,6 +85,15 @@ export class StateGuard {
 
   async arguments(tool: string, args: Record<string, unknown>): Promise<void> {
     await this.refresh();
+    if (['Read', 'Write', 'Edit', 'Glob', 'Grep'].includes(tool)) {
+      const raw = args.file_path ?? args.path;
+      const path = typeof raw === 'string' ? raw : this.cwd;
+      await this.path(
+        path.startsWith('file://') ? fileURLToPath(path) : resolve(this.cwd, path),
+        tool === 'Glob' || tool === 'Grep',
+      );
+      return;
+    }
     let path = typeof args.path === 'string' ? args.path : this.cwd;
     if (tool === 'read') {
       await this.path(path.startsWith('file://') ? fileURLToPath(path) : resolve(this.cwd, path));

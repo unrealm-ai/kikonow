@@ -52,7 +52,7 @@ if (body) {
 		want := ""
 		if len(expected) != 0 {
 			catalogue := prompts.Fill("turn/skill-catalogue", map[string]string{"skill_entries_xml": string(expected), "skill_path_guide": "\n" + prompts.Text("turn/skill-absolute-path")})
-			want = prompts.Fill("turn/skill-usage", map[string]string{"skill_catalog": catalogue, "skill_access": prompts.Text("turn/skill-runner-read")})
+			want = prompts.Fill("turn/skill-usage", map[string]string{"skill_catalog": catalogue, "skill_access": prompts.Fill("turn/skill-runner-read", map[string]string{"read_tool": "read"})})
 		}
 		if actual != want {
 			t.Fatalf("Localized Skill prompt differs from the pinned Pi entries.\nEngine: %q\nPi: %q", actual, want)

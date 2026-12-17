@@ -32,7 +32,7 @@ func TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart(t *testing.T) {
 		if body["max_tokens"] == nil {
 			return false // default fixture handles OpenAI Chat Completions.
 		}
-		if claudeDelegationFixture(t, w, body) || claudeBoundaryFixture(t, w, body, boundaryReceiver.Load().(string)) {
+		if claudeFilesFixture(t, w, body) || claudeDelegationFixture(t, w, body) || claudeBoundaryFixture(t, w, body, boundaryReceiver.Load().(string)) {
 			return true
 		}
 		return claudeMessagesFixture(t, w, body, func() {
@@ -121,6 +121,7 @@ func TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart(t *testing.T) {
 	}
 	submit(pi, "HARNESS_PI_START", "MESSAGES_PI_OK")
 	submit(cc, "HARNESS_CC_START", "MESSAGES_CC_OK")
+	submit(cc, "HARNESS_CC_FILES", "CC_FILES_OK")
 	submit(officialCC, "HARNESS_CC_PLATFORM", "MESSAGES_CC_PLATFORM_OK")
 	var payer, billedModel string
 	var charged int64
@@ -295,5 +296,60 @@ func claudeMessagesFixture(t *testing.T, w http.ResponseWriter, body map[string]
 	sse("content_block_stop", map[string]any{"index": 0})
 	sse("message_delta", map[string]any{"delta": map[string]any{"stop_reason": stop, "stop_sequence": nil}, "usage": map[string]int{"output_tokens": 2}})
 	sse("message_stop", map[string]any{})
+	return true
+}
+
+func claudeFilesFixture(t *testing.T, w http.ResponseWriter, body map[string]any) bool {
+	t.Helper()
+	if !strings.Contains(claudeLastUserText(body), "HARNESS_CC_FILES") {
+		return false
+	}
+	const file = "cc-native-parity.txt"
+	steps := []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{"Write", map[string]any{"file_path": file, "content": "header\nold marker\n"}, "Wrote " + file},
+		{"Edit", map[string]any{"file_path": file, "old_string": "old marker", "new_string": "new marker"}, "Updated " + file},
+		{"Read", map[string]any{"file_path": file, "offset": 2, "limit": 1}, "2\tnew marker"},
+		{"Glob", map[string]any{"pattern": "**/" + file}, file},
+		{"Grep", map[string]any{"path": file, "pattern": "new marker", "output_mode": "count"}, file + ":1"},
+	}
+	catalog := map[string]map[string]any{}
+	tools, _ := body["tools"].([]any)
+	for _, raw := range tools {
+		tool, _ := raw.(map[string]any)
+		name, _ := tool["name"].(string)
+		catalog[name] = tool
+	}
+	for _, step := range steps {
+		if _, ok := catalog["mcp__builtin__"+step.name]; !ok {
+			t.Errorf("Claude request missing Runner %s", step.name)
+		}
+	}
+	for _, name := range []string{"mcp__builtin__apply_patch", "mcp__builtin__read", "Edit", "Bash"} {
+		if _, ok := catalog[name]; ok {
+			t.Errorf("Claude request unexpectedly exposes %s", name)
+		}
+	}
+	for _, name := range []string{"start", "list", "poll", "write", "terminate"} {
+		if _, ok := catalog["mcp__builtin__bash_"+name]; !ok {
+			t.Errorf("Claude request missing shared Bash tool %s", name)
+		}
+	}
+	results := claudeToolTexts(body)
+	for i, step := range steps {
+		if len(results) == i {
+			ccBoundaryStream(t, w, body["model"], "mcp__builtin__"+step.name, step.args, "")
+			return true
+		}
+		if !strings.Contains(results[i], step.want) {
+			t.Errorf("Claude Runner %s returned %q; want %q", step.name, results[i], step.want)
+			ccBoundaryStream(t, w, body["model"], "", nil, "CC_FILES_FAILED")
+			return true
+		}
+	}
+	ccBoundaryStream(t, w, body["model"], "", nil, "CC_FILES_OK")
 	return true
 }
