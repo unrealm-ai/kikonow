@@ -176,11 +176,8 @@ func (e *eventWriter) privateWorkTool(name string, update harness.Event, state *
 	if tool, ok := strings.CutPrefix(name, "mcp__kiko_card_boundary__"); ok {
 		name, mcp, server = tool, true, "kiko_card_boundary"
 	}
-	if tool, ok := strings.CutPrefix(name, "mcp__task_delegation__"); ok && (tool == "work_item_get_current" || tool == "work_item_amend_requirements") {
-		name, mcp, server = tool, true, "task_delegation"
-	}
 	switch name {
-	case "work_item_handoff", "work_item_submit_result", "task_card_handoff":
+	case "task_card_handoff":
 		raw, _ := update.Tool.Result.(map[string]any)
 		details, _ := raw["details"].(map[string]any)
 		if id, ok := details["work_boundary_id"].(string); ok && id != "" && state.Status == "completed" {
@@ -189,7 +186,6 @@ func (e *eventWriter) privateWorkTool(name string, update harness.Event, state *
 		if unresolved, _ := details["work_boundary_unresolved"].(bool); unresolved {
 			e.workUnresolved = true
 		}
-	case "work_item_list_handoff_employees", "work_item_get_current", "work_item_read_file", "work_item_accept", "work_item_amend_requirements":
 	default:
 		return false
 	}

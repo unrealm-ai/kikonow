@@ -30,11 +30,6 @@ type HumanToolsConfig struct {
 	AssistantMCPBaseURL        string `json:"assistant_mcp_base_url,omitempty"`
 	AssistantDemoToken         string `json:"assistant_demo_token,omitempty"`
 	EmployeeManagementToken    string `json:"employee_management_token,omitempty"`
-	WorkMCPURL                 string `json:"work_mcp_url,omitempty"`
-	WorkMCPToken               string `json:"work_mcp_token,omitempty"`
-	WorkURL                    string `json:"work_url,omitempty"`
-	WorkToken                  string `json:"work_token,omitempty"`
-	WorkRole                   string `json:"work_role,omitempty"`
 	URL                        string `json:"url"`
 	Token                      string `json:"token"`
 	Input                      string `json:"input"`
@@ -52,7 +47,6 @@ func (h HumanToolsConfig) validForPlan(enabled bool) bool {
 	return h.ReapprovalOnly && !h.FixedChatCatalog && h.CapabilityToken == "" && h.Mode == "task" && h.TurnContext == (harness.TurnContext{}) && h.URL != "" && h.Token != "" && h.Input != "" && !h.RecipientsMCP &&
 		h.RecipientsMCPURL == "" && h.RecipientsMCPToken == "" &&
 		h.TaskSpaceHistoryURL == "" && h.TaskSpaceHistoryToken == "" &&
-		h.WorkMCPURL == "" && h.WorkMCPToken == "" && h.WorkURL == "" && h.WorkToken == "" && h.WorkRole == "" &&
 		h.AssistantMCPBaseURL == "" && h.AssistantDemoToken == "" && h.EmployeeManagementToken == ""
 }
 

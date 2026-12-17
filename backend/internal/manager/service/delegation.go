@@ -37,8 +37,6 @@ type DelegationStore interface {
 	LatestTurn(context.Context, string, string, string) (*Turn, error)
 	DelegatedTurnSupplements(context.Context, DelegationScope, string, string) (TurnSupplements, error)
 	ChatTriggerTaskResults(context.Context, DelegationScope, TriggerTaskResultFilter) ([]TriggerTaskResult, error)
-	ChatWorkItem(context.Context, DelegationScope, string) (*ChatWorkItemView, error)
-	AmendChatWorkItem(context.Context, DelegationScope, string, string, string, string, int64) (any, error)
 }
 
 func SignDelegation(secret string, v DelegationIdentity) (string, error) {
@@ -90,7 +88,6 @@ type DelegationArgs struct {
 	Cancel            bool              `json:"cancel,omitempty"`
 	SourceFilesUnused bool              `json:"source_files_unused,omitempty"`
 
-	AmendmentBasis   string    `json:"amendment_basis,omitempty"`
 	Files            []FileRef `json:"files,omitempty"`
 	ArtifactIDs      []string  `json:"artifact_ids,omitempty"`
 	TaskID           string    `json:"task_id,omitempty"`
@@ -195,8 +192,6 @@ func (d *Delegation) callAuthorized(ctx context.Context, scope DelegationScope, 
 			return nil, Fail("artifacts_unavailable", 503, "产物存储不可用")
 		}
 		return artifacts.SelectArtifacts(ctx, scope, args.ArtifactIDs)
-	case "work_item_get_current", "work_item_amend_requirements":
-		return d.callWorkItem(ctx, scope, name, args)
 	case "create_scheduled_task", "list_scheduled_tasks", "update_scheduled_task":
 		return d.chatSchedule(ctx, scope, name, args)
 	case "create_todo":
@@ -312,20 +307,6 @@ func (d *Delegation) supplementTask(ctx context.Context, scope DelegationScope, 
 		}
 	}
 	return input, e
-}
-
-func (d *Delegation) callWorkItem(ctx context.Context, scope DelegationScope, name string, args DelegationArgs) (any, error) {
-	if name == "work_item_get_current" {
-		if !ValidID(args.TaskID) {
-			return nil, Fail("invalid_argument", 400, "task_id 无效")
-		}
-		return d.readChatWorkItem(ctx, scope, args.TaskID)
-	}
-	content := strings.TrimSpace(args.Content)
-	if !workText(content, 4000) || strings.ContainsRune(content, 0) {
-		return nil, Fail("invalid_work_arguments", 400, "事项补充内容无效")
-	}
-	return d.writeChatWorkItem(ctx, scope, args.AmendmentBasis, content)
 }
 
 func (d *Delegation) createTask(ctx context.Context, scope DelegationScope, args DelegationArgs) (map[string]any, error) {

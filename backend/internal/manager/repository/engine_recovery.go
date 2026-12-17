@@ -101,7 +101,7 @@ func (t *sessionTx) needsAssignment() (bool, error) {
 		return false, nil
 	}
 	var runnable bool
-	err := t.tx.QueryRowContext(t.ctx, `SELECT EXISTS(SELECT 1 FROM manager_inputs WHERE session_id=$1 AND status='queued' AND trigger_agent_loop AND (work_submission_id IS NULL OR manager_work_review_ready(session_id)) AND ($2 OR confirmation_request_id IS NOT NULL OR human_request_id IS NOT NULL OR work_submission_id IS NOT NULL))`, session.ID, len(session.Execution.RequiredActions) == 0).Scan(&runnable)
+	err := t.tx.QueryRowContext(t.ctx, `SELECT EXISTS(SELECT 1 FROM manager_inputs WHERE session_id=$1 AND status='queued' AND trigger_agent_loop AND work_assignment_id IS NULL AND work_submission_id IS NULL AND ($2 OR confirmation_request_id IS NOT NULL OR human_request_id IS NOT NULL))`, session.ID, len(session.Execution.RequiredActions) == 0).Scan(&runnable)
 	return runnable, err
 }
 

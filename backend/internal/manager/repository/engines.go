@@ -77,7 +77,7 @@ func (s *Store) DispatchObserved(ctx context.Context, onAssigned func(DispatchOb
 		AND ((old.sandbox_mode='process' AND old.last_seen_at<=now()-interval '15 seconds') OR `+unassignedRecovery+` OR (s.lifecycle='active' AND COALESCE(c.lifecycle,p.lifecycle)='active'
 		AND ((`+expiredConfirmation+`) OR (s.engine_id IS NULL AND EXISTS (
 			SELECT 1 FROM manager_inputs i WHERE i.session_id=s.id AND i.status='queued' AND i.trigger_agent_loop AND
-			(i.work_submission_id IS NULL OR manager_work_review_ready(i.session_id)) AND (s.required_actions='[]' OR i.confirmation_request_id IS NOT NULL OR i.human_request_id IS NOT NULL OR i.work_submission_id IS NOT NULL))))))
+			i.work_assignment_id IS NULL AND i.work_submission_id IS NULL AND (s.required_actions='[]' OR i.confirmation_request_id IS NOT NULL OR i.human_request_id IS NOT NULL))))))
 		ORDER BY (s.created_at,s.id)<=($1::timestamptz,$2::uuid),s.created_at,s.id LIMIT 100`, afterTime, afterID)
 	if err != nil {
 		return err
@@ -313,6 +313,9 @@ func (s *Store) HarnessConfig(ctx context.Context, engine, session, assignment s
 	}
 	if err == nil {
 		err = s.workHarness(ctx, &cfg)
+	}
+	if err == nil && (cfg.WorkRole == "assignee" || cfg.WorkRole == "review") {
+		return cfg, "", service.Fail("legacy_work_retired", 422, "旧事项已停用，请使用任务卡交接")
 	}
 	if err == nil && !cfg.ReportOnly && !cfg.ConfirmationOnly {
 		cfg.CardEnabled = cfg.ChatExecution && (cfg.ChatCatalogPrivate || cfg.ChatCatalogChannel)

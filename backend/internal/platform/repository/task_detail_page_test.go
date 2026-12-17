@@ -323,7 +323,7 @@ func TestTaskDetailSSEReconnectAndRevoke(t *testing.T) {
 }
 
 func TestTaskDetailHandoffProgressUsesCurrentAssignment(t *testing.T) {
-	f := newAmendmentConflictFixture(t)
+	f := seedLegacyWorkHistory(t)
 	ctx := t.Context()
 	current := func() manager.TaskDetail {
 		t.Helper()
@@ -364,7 +364,7 @@ func TestTaskDetailHandoffProgressUsesCurrentAssignment(t *testing.T) {
 }
 
 func TestWorkSubmissionShowsOnlyCommittedArtifactVersions(t *testing.T) {
-	f := newAmendmentConflictFixture(t)
+	f := seedLegacyWorkHistory(t)
 	var session, input, task string
 	f.check(f.db.QueryRow(`SELECT s.id,s.initial_input_id,s.task_id FROM manager_work_assignments a JOIN manager_sessions s ON s.id=a.session_id WHERE a.work_item_id=$1`, f.item).Scan(&session, &input, &task))
 	turn := reviewStartTurn(t, f.db, f.workspace, session, input, manager.NewID(), 1)

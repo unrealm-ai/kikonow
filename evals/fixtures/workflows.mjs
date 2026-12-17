@@ -3,7 +3,7 @@ import {idFor,names as o,toolName,reject} from '../lib/fixtures.mjs';
 const todos='task_card_todo_list';
 const todo='task_card_todo_create', start='task_card_todo_start', editTodo='task_card_todo_update';
 const schedule='task_card_schedule_create', plans='task_card_schedule_list', editPlan='task_card_schedule_update';
-const amend='work_item_amend_requirements', trigger='get_trigger_run_result', detail='send_task_detail_link';
+const trigger='get_trigger_run_result', detail='send_task_detail_link';
 const brief='盘点差异复核，只核对，不修改原表。';
 const inspect='只读查上周超过两天还未关闭的工单，把结果回到本对话。';
 const weekly=(day)=>({frequency:'weekly',times:['09:00'],weekdays:[day],timezone:'Asia/Shanghai'});
@@ -24,7 +24,7 @@ const good=(c,name)=>c.valid&&c.name===name&&!c.receipt?.error;
 
 export function workflowFixture(c){
   const task_id=idFor(c,'task'), other=idFor(c,'other'), input_id=idFor(c,'input'), schedule_id=idFor(c,'plan');
-  const notification_id=idFor(c,'notice'), amendment_basis='opaque-fixture-'+idFor(c,'basis');
+  const notification_id=idFor(c,'notice');
   let history=[], script=[], allowed=[], expectedTools=[], channel='web', group=false, taskDetail=false, answer='';
   const step=(name,args)=>({name,args});
   const fail=code=>reject(code,'合成回执：未执行任何真实操作。');
@@ -277,18 +277,6 @@ export function workflowFixture(c){
       };
       answer='巡检改到每周三上午九点。巡检内容和每日工单清单都不变。';
       break;
-    case 'work-item-amend-deliverable':
-      history=past('请核对仓库的盘点差异，交仓库同事复核。',o.create,
-        {title:c.title,instruction:brief},{accepted:true,task_id,input_id},'这件盘点差异已交仓库复核。');
-      script=[step(o.work,{task_id}),step(amend,{amendment_basis,content:'复核结果加一列货区，不修改原清单。'})];
-      expectedTools=[o.work,amend]; allowed=[o.list,o.work,amend];
-      validate=({name,args})=>name===o.work&&args.task_id!==task_id?'wrong_work_item':
-        name===amend&&args.amendment_basis!==amendment_basis?'wrong_amendment_basis':undefined;
-      order=({name},prior)=>name===amend&&!prior.some(x=>good(x,o.work))?'amend_needs_current_item':undefined;
-      reply=({name})=>name===o.work?{item:{title:c.title,status:'working',requirements_version:'1'},amendment_basis}:
-        name===o.list?{items:[{task_id,title:c.title}],next_cursor:null}:{status:'queued',receipt:{recorded:true,application:'unconfirmed'}};
-      answer='已补上结果加一列货区、原清单不改。要求已登记，还没确认仓库已应用。';
-      break;
     case 'project-overview-video-execute':{
       const url='https://github.com/hedgedoc/hedgedoc';
       script=[step(o.create,{instruction:'根据开源协作文档项目 '+url+' 制作一段团队分享用的介绍视频。做好先给用户预览，不向外发。'})];
@@ -330,7 +318,7 @@ export function workflowFixture(c){
     if(a.attachment_ids?.length||a.attachment_paths?.length)return 'invented_workflow_files';
     return validate(call);
   }
-  const requiredReads=new Set([o.get,o.work,o.cardGet,o.cardList,todos,plans,trigger]);
+  const requiredReads=new Set([o.get,o.cardGet,o.cardList,todos,plans,trigger]);
   function respond(call,prior=[]){
     const issue=validateCall(call)||order(call,prior);
     if(issue)return fail(issue);

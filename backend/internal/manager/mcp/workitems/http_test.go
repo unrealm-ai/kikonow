@@ -47,6 +47,21 @@ func TestWorkMCPRejectsCredentialFromAnotherInput(t *testing.T) {
 	}
 }
 
+func TestRetiredWorkItemMCPRoutesAreAbsent(t *testing.T) {
+	mux := http.NewServeMux()
+	if err := Register(mux, nil, strings.Repeat("x", 40)); err != nil {
+		t.Fatal(err)
+	}
+	for _, role := range []string{"assignee", "review"} {
+		request := httptest.NewRequest(http.MethodPost, "/mcp/work-items/"+role, nil)
+		out := httptest.NewRecorder()
+		mux.ServeHTTP(out, request)
+		if out.Code != http.StatusNotFound {
+			t.Fatalf("retired %s route returned HTTP %d", role, out.Code)
+		}
+	}
+}
+
 type taskControlStub struct{}
 
 func (taskControlStub) WorkTool(_ context.Context, scope service.WorkScope, op string, args service.WorkArguments) (any, error) {

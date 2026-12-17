@@ -667,7 +667,7 @@ func (w *Worker) prompt(ctx context.Context, work repository.Work, turn reposito
 		return "canceled", "", ""
 	}
 	promptCtx, cancel := context.WithCancelCause(ctx)
-	executionDeadline := time.Now().Add(executionBudget(work.Mode, confirmationOnly || turn.Input.CorrectionOnly || turn.Input.WorkSubmissionID != nil))
+	executionDeadline := time.Now().Add(executionBudget(work.Mode, confirmationOnly || turn.Input.CorrectionOnly))
 	defer cancel(nil)
 	steeringState := &steering{}
 	root := turn.Input
@@ -854,7 +854,7 @@ func promptSetupFailure(u hruntime.Event) error {
 	if u.Kind != hruntime.SetupFailed {
 		return nil
 	}
-	for _, err := range [...]promptSetupError{"work_mcp_unavailable", "assistant_mcp_unavailable", "human_mcp_unavailable", "task_space_history_mcp_unavailable"} {
+	for _, err := range [...]promptSetupError{"assistant_mcp_unavailable", "human_mcp_unavailable", "task_space_history_mcp_unavailable"} {
 		if u.Text == err.Error() {
 			return err
 		}

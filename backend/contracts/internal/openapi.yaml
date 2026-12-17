@@ -88,57 +88,6 @@ paths:
         '202': {description: Notification accepted}
         '401': {description: Invalid relay credential}
         '403': {description: Task no longer authorized}
-  /api/internal/v1/sessions/{session_id}/work-item-tools:
-    parameters:
-      - $ref: '#/components/parameters/session'
-      - {name: X-Kiko-Work-Input, in: header, required: true, schema: {type: string, format: uuid}}
-    post:
-      operationId: callRuntimeWorkItemTool
-      description: Register a handoff or result submission for the active Turn, or check its Engine fence. Reuse operation_id and the same payload after delivery uncertainty. A preparing receipt confirms intent acceptance.
-      security: [{workToolBearer: []}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [operation, arguments]
-              properties:
-                operation: {enum: [handoff, submit, fenced]}
-                arguments:
-                  type: object
-                  additionalProperties: false
-                  properties:
-                    operation_id: {type: string, minLength: 1, maxLength: 200}
-                    boundary_id: {type: string, format: uuid}
-                    target_employee_id: {type: string, format: uuid}
-                    expected_assignment_id: {type: string, format: uuid}
-                    submission_id: {type: string, format: uuid}
-                    expected_version: {type: string, pattern: '^[1-9][0-9]*$'}
-                    title: {type: string, minLength: 1, maxLength: 200}
-                    goal: {type: string, minLength: 1, maxLength: 4000}
-                    criteria: {type: string, minLength: 1, maxLength: 4000}
-                    summary: {type: string, minLength: 1, maxLength: 4000}
-                    result: {type: string, minLength: 1, maxLength: 10000}
-                    completion_evidence: {type: string, minLength: 1, maxLength: 4000}
-      responses:
-        '200':
-          description: Prepared intent receipt or fence state.
-          content:
-            application/json:
-              schema:
-                oneOf:
-                  - type: object
-                    required: [id, status]
-                    properties:
-                      id: {type: string, format: uuid}
-                      status: {const: preparing}
-                  - type: object
-                    required: [fenced]
-                    properties:
-                      fenced: {type: boolean}
-        default: {$ref: '#/components/responses/Error'}
   /api/internal/v1/sessions/{session_id}/human-tools:
     parameters:
       - $ref: '#/components/parameters/session'
@@ -514,7 +463,6 @@ paths:
                       body: {type: string, contentEncoding: base64}
                   human_tools_token: {type: string, description: Sensitive credential for the current Input only.}
                   work_role: {enum: [ordinary, assignee, review], description: Trusted role for the current Task Input.}
-                  work_local_token: {type: string, description: Sensitive credential for local work-item boundary calls.}
                   work_mcp_token: {type: string, description: Sensitive work-item MCP credential bound to the Input and role.}
                   human_mcp_token: {type: string, description: Sensitive human confirmation MCP credential bound to the current Input and Session role.}
                   capability_token: {type: string, description: Sensitive assignment-bound policy credential, additionally bound to the Input for chat. Not an Engine deployment or third-party credential.}
@@ -611,7 +559,6 @@ components:
   securitySchemes:
     videoToolBearer: {type: http, scheme: bearer, description: Task scoped video tool credential.}
     imageToolBearer: {type: http, scheme: bearer, description: Input and assignment scoped platform image tool credential.}
-    workToolBearer: {type: http, scheme: bearer, description: Local work-item credential scoped to the active Input and Engine assignment.}
     humanToolBearer: {type: http, scheme: bearer, description: Scoped to one trusted Engine assignment and active Input.}
     hubBearer: {type: http, scheme: bearer, description: Dedicated KIKO_HUB_TOKEN. Never accepts browser cookies or Engine credentials.}
     capabilityBearer: {type: http, scheme: bearer, description: Purpose-bound Pi policy credential; never accepts browser/Engine/Runner/PluginAuth tokens.}

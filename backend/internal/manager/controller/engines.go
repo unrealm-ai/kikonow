@@ -235,7 +235,7 @@ func (s *Server) harnessConfig(r *http.Request) (_ any, _ int, returned error) {
 			v.CardBoundaryMCPToken, err = service.SignCardBoundaryMCP(s.EngineToken, profile, v.InputID, id)
 		}
 	}
-	if err == nil && v.WorkRole != "" {
+	if err == nil && v.WorkRole == "ordinary" {
 		err = s.signWorkCredentials(&v, id)
 	}
 	if err == nil && !v.ReportOnly && !v.ConfirmationOnly {
@@ -354,11 +354,7 @@ func (s *Server) signContextCredentials(v *service.HarnessConfig, id service.Del
 
 func (s *Server) signWorkCredentials(v *service.HarnessConfig, id service.DelegationIdentity) error {
 	var err error
-	v.WorkLocalToken, err = service.SignWorkTool(s.EngineToken, "local", v.InputID, id)
-	if err != nil {
-		return err
-	}
-	v.WorkMCPToken, err = service.SignWorkTool(s.EngineToken, "mcp-"+v.WorkRole, v.InputID, id)
+	v.WorkMCPToken, err = service.SignWorkTool(s.EngineToken, "mcp-ordinary", v.InputID, id)
 	return err
 }
 

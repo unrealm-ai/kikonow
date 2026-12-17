@@ -2,7 +2,6 @@ package workitems
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -10,7 +9,6 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	contract "github.com/unrealm-ai/kikoteam/backend/contracts/workitems"
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	toolcontract "github.com/unrealm-ai/kikoteam/contracts/mcp"
 )
@@ -36,10 +34,6 @@ func Register(mux *http.ServeMux, store service.WorkToolStore, secret string) er
 }
 
 func RegisterWithLogger(mux *http.ServeMux, store service.WorkToolStore, secret string, log *slog.Logger) error {
-	var specs map[string]*sdk.Tool
-	if err := json.Unmarshal(contract.Tools, &specs); err != nil {
-		return err
-	}
 	artifacts := sdk.NewServer(&sdk.Implementation{Name: "artifacts", Version: "1.0.0"}, nil)
 	artifacts.AddReceivingMiddleware(acceptOldSaveToolName)
 	chatSave, err := loadCardTool(saveToolName, false)
@@ -65,20 +59,7 @@ func RegisterWithLogger(mux *http.ServeMux, store service.WorkToolStore, secret 
 		}
 		chat.ServeHTTP(w, r)
 	})
-	for _, role := range []string{"ordinary", "assignee", "review"} {
-		server := sdk.NewServer(&sdk.Implementation{Name: "work_items", Version: "1.0.0"}, nil)
-		server.AddReceivingMiddleware(acceptOldSaveToolName)
-		addTool(server, chatSave, store, "artifact_publish")
-		if role != "ordinary" {
-			addTool(server, specs["work_item_list_handoff_employees"], store, "employees")
-			addTool(server, specs["work_item_get_current"], store, "get")
-			addTool(server, specs["work_item_read_file"], store, "file")
-		}
-		if role == "review" {
-			addTool(server, specs["work_item_accept"], store, "accept")
-		}
-		mux.Handle("/mcp/work-items/"+role, handler(server, secret, role))
-	}
+	mux.Handle("/mcp/work-items/ordinary", handler(artifacts, secret, "ordinary"))
 	return nil
 }
 

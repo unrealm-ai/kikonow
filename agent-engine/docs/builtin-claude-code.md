@@ -146,7 +146,7 @@ built-in CX `TestCXUserFacingWorkflowMatrix`、`TestCodexResponsesWorkspaceAndPl
 `TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart`。
 
 本轮 Pi 的长套件在已验证核心委派、回告后，后续扩展阶段触及测试原有 4 分钟总时限；
-两条旧图片交接脚本仍引用已不公开的 `work_item_handoff`，不计作新任务卡交接用例。
+旧事项接手／验收执行链已移除，剩余旧数据仅供历史读取；新任务卡交接与人工确认不受影响。 / Legacy work-item execution is retired; historical reads and current task-card workflows remain available.
 The extended Pi suite exceeded its budget after the required delegation/report
 assertions. The old image fixtures still expect a hidden legacy tool and are
 separate from the passing task-card handoff.

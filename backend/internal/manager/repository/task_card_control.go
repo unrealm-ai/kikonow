@@ -445,3 +445,14 @@ func cardSupplementFiles(ctx context.Context, tx *sql.Tx, src workSource, t *ses
 	}
 	return files, nil
 }
+
+func workInputEvent(st *sessionTx, id string) error {
+	input, err := st.Input(id)
+	if err != nil {
+		return err
+	}
+	if err = st.Event("input.updated", &id, nil, service.InputFields(input)); err != nil {
+		return err
+	}
+	return st.SnapshotEvent()
+}
