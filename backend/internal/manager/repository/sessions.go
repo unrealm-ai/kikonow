@@ -530,11 +530,7 @@ func (t *sessionTx) InsertInput(v service.Input) (service.Input, error) {
 	var channelActor any
 	var generation any
 	var receipt any = "pending"
-	if t.state.Session.Configuration.Harness == "claude_code" {
-		// CC only consumes additional input in a new native turn. Record
-		// the actual delivery behavior for every source, including channels.
-		v.DeliveryMode = "queue"
-	} else if v.DeliveryMode == "" {
+	if v.DeliveryMode == "" {
 		v.DeliveryMode = "steer"
 	}
 	if v.SourceKind == "" {

@@ -406,7 +406,6 @@ const chat = {
   'session.placeholder.continue': '填写新一轮的要求',
   'session.placeholder.task': '给此任务补充要求，按顺序接续执行...',
   'session.placeholder.chat': '发送消息，任务执行期间仍可继续对话',
-  'session.queueNextTurn': '当前正在处理，新消息将在下一轮处理',
   'session.composerHint': 'Enter 发送 · Shift + Enter 换行',
   'session.copyMessage': '复制消息',
   'session.copiedMessage': '已复制消息',

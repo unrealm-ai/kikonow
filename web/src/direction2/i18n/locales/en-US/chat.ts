@@ -408,7 +408,6 @@ const chat: Record<keyof typeof zh, string> = {
   'session.placeholder.continue': 'Enter instructions for the new turn',
   'session.placeholder.task': 'Add follow-up instructions to run in sequence...',
   'session.placeholder.chat': 'Send a message — you can keep chatting while tasks run',
-  'session.queueNextTurn': 'New messages are handled in the next turn.',
   'session.composerHint': 'Enter to send · Shift + Enter for new line',
   'session.copyMessage': 'Copy message',
   'session.copiedMessage': 'Message copied',

@@ -17,11 +17,13 @@ type content struct {
 }
 
 type packet struct {
-	Type, Subtype  string
-	Result         json.RawMessage
-	SessionID      string `json:"session_id"`
-	IsError        bool   `json:"is_error"`
-	Message, Event json.RawMessage
+	Type, Subtype, State string
+	CommandUUID          string `json:"command_uuid"`
+	Result               json.RawMessage
+	SessionID            string `json:"session_id"`
+	IsError              bool   `json:"is_error"`
+	Message, Event       json.RawMessage
+	UserMessageUUIDs     []string `json:"user_message_uuids"`
 }
 
 type modelEvent struct {
@@ -40,6 +42,9 @@ type turnReader struct {
 	emit               func(harness.Event)
 	admitted, result   bool
 	terminalErr        error
+	stream             *streamInput
+	onResult           func(packet)
+	resultSeen         bool
 }
 
 func newTurnReader(id, prompt string, accepted func(), emit func(harness.Event)) *turnReader {
@@ -69,7 +74,14 @@ func (r *turnReader) event(raw []byte) error {
 	if p.SessionID != "" && p.SessionID != r.id {
 		return errors.New("Claude Code native session identity mismatch")
 	}
+	if r.resultSeen && p.Type != "command_lifecycle" {
+		return nil
+	}
 	switch p.Type {
+	case "command_lifecycle":
+		if r.stream != nil {
+			r.stream.lifecycle(p)
+		}
 	case "stream_event":
 		var stream modelEvent
 		if err := json.Unmarshal(p.Event, &stream); err != nil {
@@ -77,6 +89,9 @@ func (r *turnReader) event(raw []byte) error {
 		}
 		if stream.Type == "message_start" {
 			r.admit()
+			if r.stream != nil {
+				r.stream.admit(r.emit)
+			}
 		}
 		if stream.Type == "content_block_delta" && stream.Delta.Type == "text_delta" {
 			r.admit()
@@ -97,6 +112,10 @@ func (r *turnReader) event(raw []byte) error {
 			r.toolResults(items)
 		}
 	case "result":
+		r.resultSeen = true
+		if r.onResult != nil {
+			r.onResult(p)
+		}
 		if p.IsError || p.Subtype != "success" {
 			r.terminalErr = harness.ErrModelFailed
 			if p.Subtype == "error_max_turns" {

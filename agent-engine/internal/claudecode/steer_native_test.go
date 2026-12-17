@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -192,6 +193,50 @@ func TestPinnedClaudeStreamingInputBoundaries(t *testing.T) {
 				strings.Contains(string(second), "PROBE_TOOL_RESULT") != toolBusy ||
 				strings.Contains(string(second), "while you were working") != toolBusy {
 				t.Fatal("unexpected location of the steering input in the provider transcript")
+			}
+		})
+	}
+}
+
+func TestClaudeSteerReceiptRequiresNativeUUIDAndProviderAdmission(t *testing.T) {
+	s := &streamInput{next: &nativeSteer{id: "target", text: "identical text", ack: make(chan struct{}, 1)}}
+	emitted := 0
+	record := func(e harness.Event) {
+		if e.Kind != harness.UserMessage || !e.UserTextKnown || e.Text != "identical text" {
+			t.Errorf("unexpected event %#v", e)
+		}
+		emitted++
+	}
+	s.lifecycle(packet{CommandUUID: "other", State: "started"})
+	s.admit(record)
+	s.lifecycle(packet{CommandUUID: "target", State: "queued"})
+	s.admit(record)
+	if emitted != 0 {
+		t.Fatal("queue or wrong UUID incorrectly committed input")
+	}
+	s.lifecycle(packet{CommandUUID: "target", State: "started"})
+	s.admit(record)
+	s.admit(record)
+	if emitted != 1 {
+		t.Fatalf("admission receipt emitted %d times", emitted)
+	}
+}
+
+func TestClaudeSteerFallbackRequiresExplicitEvidence(t *testing.T) {
+	for _, p := range []struct {
+		name         string
+		initial      *nativeSteer
+		result, want bool
+	}{
+		{"not started with healthy first-result ledger", &nativeSteer{text: "unstarted"}, true, true},
+		{"started but no model receipt", &nativeSteer{text: "unknown", started: true}, true, false},
+		{"missing root ledger", &nativeSteer{text: "unknown"}, false, false},
+	} {
+		t.Run(p.name, func(t *testing.T) {
+			s := &streamInput{next: p.initial, resultHasReceipts: p.result}
+			s.collectUnstarted()
+			if (len(s.removed) == 1) != p.want {
+				t.Fatalf("unexpected requeue proof %#v", s.removed)
 			}
 		})
 	}

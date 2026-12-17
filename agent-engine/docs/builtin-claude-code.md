@@ -39,23 +39,22 @@ load ordinary history. Pi and Codex state are unchanged. Project assets remain
 in the Runner's project directory rather than the harness cwd.
 
 CC starts a fresh headless process and renews tool routes at each turn;
-subsequent turns resume the recorded native Session. In-flight follow-up is
-queued, not reported as immediate steering. The KIKO stop and task-card
-confirmation/settlement paths are still used. Pinned CLI tests found that a
-streamed follow-up can reach the active query at an MCP tool-result boundary,
-but text-only generation queues it until after the first result. Native
-streaming does not give KIKO a way to guarantee that boundary at acceptance,
-so the branch keeps explicit next-turn queueing instead of cancelling or
-replaying work to imitate Pi.
+subsequent turns resume the recorded native Session. During ordinary MCP tool
+execution, it can incorporate compatible follow-up input into the current
+turn at the tool-result boundary. During text-only generation, or after that
+window closes, input waits in the normal KIKO queue. The existing input
+authorization applies, and the adapter records steering only when native
+events prove the model started processing it. It does not cancel or replay
+tools. Stop and task-card confirmation still follow the KIKO paths.
 
 Engine 继续按 Session 分配节点临时 cwd。CC 原生配置和历史位于持久 Session
 目录的 `cc/` 下，群聊按授权分片；受限轮次和不可恢复轮次不加载普通历史。Pi、
 CX 目录不变。业务项目文件仍在 Runner，由现有的项目范围决定共享。
 
 CC 每轮启动无交互模式并重新挂载本轮的授权工具，后续轮次恢复原生 Session。
-执行中追加消息按队列处理。固定版本实测：等待 MCP 工具回执时，追加输入可以随
-回执进入同一轮；纯文本生成中则要等第一轮结束。KIKO 无法在接收消息时保证
-落在工具边界，本分支不为模仿 Pi 而中断或重跑工作。停止和任务卡确认沿用原链路。
+等普通 MCP 工具结果时，同一授权范围的插话可以随回执进入当前轮；纯文本生成或
+错过工具边界时，走 KIKO 原有队列。以原生活动和后续模型调用确认是否进入当前
+轮，不中断、重跑工具。停止和任务卡确认继续沿用 KIKO 链路。
 
 ## Release review / 发布检查
 
@@ -92,6 +91,31 @@ commercial authorization before offering that billing arrangement publicly.
 - **Actual Engine and harness processes / 真实 Engine 与引擎进程**：隔离栈使用 Pi、内置 CX（0.175.0）和 CC（2.1.341），分别从真实对话入口回复、通过 MCP 写入 Runner 项目文件；重启 Engine 后三个引擎均继续原会话。模型端为本地协议测试服务，不是线上模型。 / All three replied, wrote a Runner artifact through MCP, and resumed after restart; upstream models were fixtures.
 - **Messages and credits / Messages 协议与积分**：`TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart` 使用真实 PostgreSQL、Backend HTTP、原生 Pi 和 CC。CC 用平台 Messages 模型完成回复，核对流水实际扣工作区所有者而非建员工的管理员；工作区 Messages 模型完成回复但不走积分代理，且能重启续聊。平台 Chat Completions 模型不能选 CC。 / Verified the owner ledger charge, no proxy usage for the workspace model, restart continuity and rejection of an incompatible protocol.
 - **Tool grants and handoff / 工具授权与交接**：桥接测试覆盖 JSON / SSE 发现及未授权调用拒绝，CC 原生测试覆盖显式 MCP 以及排除环境中的额外 MCP。真实 PG 回归覆盖接收员工的模型可用性和目标引擎配置；不是人工端到端交接。 / Covers scoped tool discovery and invocation, ambient MCP exclusion, and database-backed receiver readiness.
-- **In-flight input / 插话**：`TestPinnedClaudeStreamingInputBoundaries` 用 macOS 和 Linux amd64 的真实固定版本 CC 与本地 Messages、MCP 测试服务，以输入 UUID 关联原生事件。等待工具回执时追加内容随回执进入原轮；纯生成时第一轮先完成，新输入才开始。KIKO 仍用稳定的队列行为，不停止工具或重跑原轮。 / Native same-turn input was observed at a tool boundary only; production retains queue semantics.
-- **Build and contract checks / 构建与契约**：Engine amd64 打包、arm64 构建阶段，以及原生包版本检查已运行；模型选择前端回归和 OpenAPI/MCP 生成一致性单独验证。 / Engine packaging and contract checks are separate from released-image acceptance.
-- **Not covered / 未覆盖**：本地登录 CX 的真实订阅账号、线上飞书/企微、人工确认端到端、真实第三方模型计费、公开 GHCR 镜像发布。 / Live logged-in local CX, live channels and human confirmation, live provider billing, and public image promotion were not tested.
+- **In-flight input / 插话**：macOS 和 Linux amd64 的固定版本 CC 原生回归覆盖两种边界。另用真实 KIKO HTTP、PostgreSQL、Engine 和 Runner Bash 实测：插话和 Bash 回执同传给模型，两条输入落在同一个 KIKO Turn；纯生成中追加的输入在另一 Turn 被处理。 / Verified native timing and actual KIKO turn attribution with both tool-boundary steering and next-turn fallback.
+- **Build and contract checks / 构建与契约**：Engine amd64 打包、arm64 构建阶段，以及原生包版本检查已运行；模型选择前端回归、Vue 类型检查和 OpenAPI/MCP 生成一致性单独验证。 / Engine packaging and contract checks are separate from released-image acceptance.
+### Workflow matrix / 工作流回归
+
+Test accounts, the database, model endpoints and Runner state were isolated.
+The tool calls, employee handoff, Human Request API and harness processes
+were real. / 测试账号、数据库、模型接口和 Runner 状态均隔离；工具调用、
+员工交接、确认接口和引擎进程走真实 KIKO 链路。
+
+| 引擎 / Engine | 主对话 / Chat | 委派 / Delegation | 交接 / Handoff | 人工确认 / Approval |
+| --- | --- | --- | --- | --- |
+| Pi | 原生回复、重启续聊 / Native reply and resume | 建卡、启动后台、执行并回告 / Card, background task and report | 原卡转到另一 Pi 员工，读取要求并提交结果 / Same card received and delivered | 指定确认人收到请求，提交决定后继续 / Recipient decides and task resumes |
+| 内置 CX / Built-in CX | 原生 App Server 回复 / Native App Server reply | 建卡、启动后台、子会话回复 / Card and background run | 同一卡交给另一内置 CX 员工并实际续跑 / Same card received and run | 任务等待、Web API 批准、原任务继续 / Pending, approved and resumed |
+| CC | 原生 CLI 回复；Engine 重启续聊 / Native CLI reply and resume | 建卡、启动后台、子会话完成 / Card and background run | 原卡转给另一 CC 员工并实际续跑 / Same card received and run | 任务等待、Web API 批准、原任务继续 / Pending, approved and resumed |
+
+回归入口 / Test entry points: Pi `TestManagerRuntimeChatEndToEnd`
+（主对话与委派阶段 / chat and delegation stages）、
+`TestPiTaskCardHandoffEndToEnd`、`TestManagerRuntimeHumanRequestsEndToEnd`、`TestManagerRuntimeTaskCardConfirmationEndToEnd`；
+built-in CX `TestCXUserFacingWorkflowMatrix`、`TestCodexResponsesWorkspaceAndPlatformEndToEnd`（同引擎换模型及平台扣分 / model switch and credits）；CC
+`TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart`。
+
+本轮 Pi 的长套件在已验证核心委派、回告后，后续扩展阶段触及测试原有 4 分钟总时限；
+两条旧图片交接脚本仍引用已不公开的 `work_item_handoff`，不计作新任务卡交接用例。
+The extended Pi suite exceeded its budget after the required delegation/report
+assertions. The old image fixtures still expect a hidden legacy tool and are
+separate from the passing task-card handoff.
+
+- **Not covered / 未覆盖**：本地登录 CX 的真实订阅账号、线上飞书/企微、真实人员在浏览器或 IM 中点选确认、真实第三方模型计费、公开 GHCR 镜像发布。 / Live logged-in local CX, live channels, a human clicking approval in a browser or IM, live provider billing, and public image promotion were not tested.

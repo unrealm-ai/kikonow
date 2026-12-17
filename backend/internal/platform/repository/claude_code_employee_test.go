@@ -34,7 +34,7 @@ func TestClaudeCodeEmployeeWorkspaceModelAndProtocolProtection(t *testing.T) {
 		t.Fatalf("same Messages model must default to Pi: %v %v", pi.Harness, err)
 	}
 	chatService := &manager.Service{Store: &managerrepo.Store{DB: db}}
-	for _, pair := range []struct{ employee, expected string }{{cc.ID, "queue"}, {pi.ID, "steer"}} {
+	for _, pair := range []struct{ employee, expected string }{{cc.ID, "steer"}, {pi.ID, "steer"}} {
 		conversation, err := chatService.ResolveWebConversation(ctx, workspace, actor, pair.employee)
 		if err != nil {
 			t.Fatal(err)

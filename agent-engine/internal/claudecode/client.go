@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -30,6 +31,8 @@ type Config struct {
 	Resume, Ephemeral                    bool
 	Servers                              map[string]Server
 	Tools                                []string
+	ToolSteering                         ToolSteering
+	RevokeTools                          func()
 }
 
 type Client struct {
@@ -38,6 +41,7 @@ type Client struct {
 	closed bool
 	cancel context.CancelFunc
 	done   chan struct{}
+	stream *streamInput
 }
 
 func New(cfg Config) *Client        { return &Client{cfg: cfg} }
@@ -49,11 +53,10 @@ func (c *Client) Alive() bool {
 }
 func (c *Client) GetState(context.Context) (harness.State, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
-	return harness.State{SessionID: c.cfg.ID, IsStreaming: c.done != nil}, nil
+	active := c.done != nil
+	c.mu.Unlock()
+	return harness.State{SessionID: c.cfg.ID, IsStreaming: active && c.cfg.ToolSteering != nil && c.cfg.ToolSteering.Available()}, nil
 }
-func (*Client) Steer(context.Context, string) (string, error) { return "", harness.ErrSteerNotAdmitted }
-func (*Client) TakeQueue(context.Context) ([]string, error)   { return nil, nil }
 func (*Client) Confirm(context.Context, string, bool) error {
 	return errors.New("Claude Code does not expose native confirmation; use KIKO confirmation tools")
 }
@@ -95,7 +98,28 @@ func (c *Client) RunTurn(ctx context.Context, prompt string, accepted func(), em
 		return "", errors.Join(harness.ErrInputRejected, err)
 	}
 	cmd := exec.CommandContext(ctx, c.cfg.Command, args...)
-	cmd.Dir, cmd.Stdin, cmd.Env = c.cfg.Work, strings.NewReader(prompt), c.environment()
+	cmd.Dir, cmd.Env = c.cfg.Work, c.environment()
+	var rootID string
+	var stream *streamInput
+	var childInput *os.File
+	if c.cfg.ToolSteering != nil {
+		cmd.Args = append(cmd.Args, "--input-format", "stream-json", "--replay-user-messages")
+		rootID, err = commandID()
+		if err != nil {
+			return "", errors.Join(harness.ErrInputRejected, err)
+		}
+		readPipe, writePipe, e := os.Pipe()
+		if e != nil {
+			return "", errors.Join(harness.ErrInputRejected, e)
+		}
+		childInput = readPipe
+		cmd.Stdin = childInput
+		defer readPipe.Close()
+		stream = &streamInput{file: writePipe, session: c.cfg.ID}
+		defer stream.file.Close()
+	} else {
+		cmd.Stdin = strings.NewReader(prompt)
+	}
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.StdoutPipe()
@@ -107,6 +131,45 @@ func (c *Client) RunTurn(ctx context.Context, prompt string, accepted func(), em
 	}
 
 	read := newTurnReader(c.cfg.ID, prompt, accepted, emit)
+	if stream != nil {
+		_ = childInput.Close() // child already owns its read end
+		if _, e := stream.write(rootID, prompt, time.Now().Add(2*time.Second)); e != nil {
+			cancel()
+			_ = out.Close()
+			_ = cmd.Wait()
+			return "", harness.ErrModelFailed
+		}
+		c.mu.Lock()
+		c.stream = stream
+		c.mu.Unlock()
+		read.stream = stream
+		read.onResult = func(p packet) {
+			stream.mu.Lock()
+			stream.resultHasReceipts = !p.IsError && p.Subtype == "success" && slices.Contains(p.UserMessageUUIDs, rootID)
+			var confirmed *nativeSteer
+			if stream.next != nil && slices.Contains(p.UserMessageUUIDs, stream.next.id) {
+				stream.next.started = true
+				if stream.resultHasReceipts {
+					confirmed, stream.next = stream.next, nil
+				}
+			}
+			stream.stopped = true
+			unresolved := stream.next != nil
+			stream.mu.Unlock()
+			if c.cfg.RevokeTools != nil {
+				c.cfg.RevokeTools()
+			}
+			_ = stream.file.Close()
+			if confirmed != nil {
+				read.emit(harness.Event{Kind: harness.UserMessage, Text: confirmed.text, UserTextKnown: true})
+			}
+			if unresolved {
+				// Never let an unconsumed input launch a separate native
+				// execution after this KIKO turn's tool window has closed.
+				_ = cmd.Process.Signal(syscall.SIGTERM)
+			}
+		}
+	}
 	scan := bufio.NewScanner(out)
 	scan.Buffer(make([]byte, 64<<10), 16<<20)
 	for scan.Scan() {
@@ -122,12 +185,15 @@ func (c *Client) RunTurn(ctx context.Context, prompt string, accepted func(), em
 		_ = out.Close()
 	}
 	waitErr := cmd.Wait()
+	if stream != nil && scan.Err() == nil && ctx.Err() == nil {
+		stream.collectUnstarted()
+	}
 	switch {
 	case ctx.Err() != nil:
 		return "", harness.ErrTurnAborted
 	case read.terminalErr != nil:
 		return "", read.terminalErr
-	case scan.Err() != nil || waitErr != nil || !read.result:
+	case scan.Err() != nil || !read.result || (waitErr != nil && stream == nil):
 		return "", harness.ErrModelFailed
 	default:
 		return read.answer, nil
@@ -140,7 +206,7 @@ func (c *Client) begin(cancel context.CancelFunc) bool {
 	if c.closed || c.done != nil {
 		return false
 	}
-	c.cancel, c.done = cancel, make(chan struct{})
+	c.cancel, c.done, c.stream = cancel, make(chan struct{}), nil
 	return true
 }
 

@@ -782,7 +782,7 @@ func (w *Worker) prompt(ctx context.Context, work repository.Work, turn reposito
 				// A confirmation tool grant does not change how an ordinary turn
 				// receives input. ClaimSteering isolates the confirmation-only
 				// channel scope and separately prioritizes native popup answers.
-				if steerErr := w.steerHarnessOrExpire(promptCtx, latest, turn, client, steeringState, executionDeadline); steerErr != nil {
+				if steerErr := w.steerOrExpire(promptCtx, latest, turn, client, steeringState, executionDeadline); steerErr != nil {
 					cancel(steerErr)
 				}
 			}

@@ -53,6 +53,14 @@ func (b *MCPBridge) Register(servers map[string]MCPServer, onHost bool) (map[str
 }
 
 func (b *MCPBridge) RegisterTurn(servers map[string]MCPServer, onHost bool) (map[string]MCPServer, *TurnGate, func(), error) {
+	return b.registerTurn(servers, onHost, nil)
+}
+
+func (b *MCPBridge) RegisterSteerableTurn(servers map[string]MCPServer, window *ToolSteeringWindow) (map[string]MCPServer, *TurnGate, func(), error) {
+	return b.registerTurn(servers, false, window)
+}
+
+func (b *MCPBridge) registerTurn(servers map[string]MCPServer, onHost bool, window *ToolSteeringWindow) (map[string]MCPServer, *TurnGate, func(), error) {
 	origin := b.inner
 	if onHost {
 		origin = b.host
@@ -83,7 +91,7 @@ func (b *MCPBridge) RegisterTurn(servers map[string]MCPServer, onHost bool) (map
 		}
 		path := "/kiko-codex-mcp/" + hex.EncodeToString(entropy[:])
 		b.mu.Lock()
-		b.routes[path] = limitMCPTools(handler, server.Tools, gate, name, time.Duration(server.ToolTimeoutSeconds)*time.Second, server.FilterCall)
+		b.routes[path] = limitMCPTools(handler, server.Tools, gate, name, time.Duration(server.ToolTimeoutSeconds)*time.Second, server.FilterCall, window)
 		b.mu.Unlock()
 		paths = append(paths, path)
 		server.URL, server.Headers, server.FilterCall = origin+path, nil, nil
@@ -177,7 +185,7 @@ func (b *MCPBridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // Preserve the narrowed catalogue even if a client sends tools/call directly.
-func limitMCPTools(next http.Handler, allowed []string, gate *TurnGate, server string, callBudget time.Duration, filter func(context.Context, string, json.RawMessage) bool) http.Handler {
+func limitMCPTools(next http.Handler, allowed []string, gate *TurnGate, server string, callBudget time.Duration, filter func(context.Context, string, json.RawMessage) bool, windows ...*ToolSteeringWindow) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		budget := mcpHeaderBudget
 		if r.Method == http.MethodPost {
@@ -227,6 +235,11 @@ func limitMCPTools(next http.Handler, allowed []string, gate *TurnGate, server s
 						"isError": true, "content": []map[string]string{{"type": "text", "text": "当前轮未获准读取该技能或文件。"}},
 					}})
 					return
+				}
+				if len(windows) != 0 && windows[0] != nil && server != "kiko_card_boundary" {
+					out, finish := windows[0].wrap(w)
+					defer finish()
+					w = out
 				}
 				if boundary != nil {
 					r = r.WithContext(context.WithValue(r.Context(), boundaryContextKey{}, boundary))

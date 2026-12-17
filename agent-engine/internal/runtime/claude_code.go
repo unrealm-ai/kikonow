@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"time"
 
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/claudecode"
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/codexlab"
@@ -29,8 +28,6 @@ func (c *bridgedClaudeCode) Close() error {
 	c.cleanup()
 	return c.Client.Close()
 }
-
-func (*bridgedClaudeCode) queueOnly() {}
 
 func (c *bridgedClaudeCode) persistNativeReference() error {
 	return writeCodexSessionRecord(c.recordDirectory, c.SessionID(), claudeCodeHarness)
@@ -130,7 +127,8 @@ func (w *Worker) startClaudeCode(ctx context.Context, current repository.Work, c
 	if err != nil {
 		return nil, err
 	}
-	routes, gate, cleanup, err := w.CodexMCP.RegisterTurn(servers, false)
+	window := &codexlab.ToolSteeringWindow{}
+	routes, gate, cleanup, err := w.CodexMCP.RegisterSteerableTurn(servers, window)
 	if err != nil {
 		return nil, err
 	}
@@ -147,7 +145,7 @@ func (w *Worker) startClaudeCode(ctx context.Context, current repository.Work, c
 		Command: command, Work: work, Home: home, State: state, Scratch: runtimeDir,
 		Model: cfg.Configuration.ModelID, BaseURL: cfg.Configuration.BaseURL, Key: cfg.APIKey,
 		ID: nativeID, Instruction: instruction, Resume: resume, Ephemeral: ephemeral,
-		Servers: mcp, Tools: tools,
+		Servers: mcp, Tools: tools, ToolSteering: window, RevokeTools: gate.CloseAdmission,
 	})
 	return &bridgedClaudeCode{Client: client, cleanup: cleanup, gate: gate, recordDirectory: record}, nil
 }
@@ -210,13 +208,4 @@ func prepareClaudeCodeDirectories(root string, work repository.Work, runtimeDir,
 		id = NewID()
 	}
 	return
-}
-
-// A queued-only engine still obeys the ordinary execution deadline, but
-// never claims a steer that it cannot prove the model received this turn.
-func (w *Worker) steerHarnessOrExpire(ctx context.Context, work repository.Work, turn repository.Turn, client harnessClient, state *steering, deadline time.Time) error {
-	if _, queueOnly := client.(interface{ queueOnly() }); queueOnly {
-		work.SteeringQueued = false
-	}
-	return w.steerOrExpire(ctx, work, turn, client, state, deadline)
 }

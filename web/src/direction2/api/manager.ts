@@ -1,10 +1,9 @@
 import { t } from '../i18n';
-import type { EmployeeHarness } from './models';
 import { platformRequest, post } from './platform';
 export interface Conversation { workspace_mcp?: boolean; title?: string|null; created_at?: string; web_user_id?: string | null; id: string; agent_id: string; lifecycle: string; chat_session_id: string | null; cleanup_pending: boolean; last_message_at?: string | null }
 export interface RequiredAction { type: 'confirmation' | 'human_confirmation' | 'work_item'; request_id: string; title: string; message: string; turn_id: string; expires_at?: string }
 export interface Execution { required_actions?: RequiredAction[]; state: string; active_turn_id: string | null; queued_input_count: number; background_process_count: number | null; block_reason: string | null }
-export interface ManagerSession { configuration?: { harness?: EmployeeHarness }; id: string; created_at?: string; conversation_id: string; task_id: string | null; mode: 'chat' | 'task'; title: string | null; lifecycle: string; accepts_input: boolean; input_block_reason: string | null; execution: Execution }
+export interface ManagerSession { id: string; created_at?: string; conversation_id: string; task_id: string | null; mode: 'chat' | 'task'; title: string | null; lifecycle: string; accepts_input: boolean; input_block_reason: string | null; execution: Execution }
 export interface SessionEvent { task_id?: string; published_artifacts?: import("./tasks").PublishedArtifact[]; attachments?: import("./project-files").SessionAttachment[]; action?: RequiredAction; required_actions?: RequiredAction[]; type: string; session_id: string; seq: string; occurred_at: string; message_id?: string; tool_use_id?: string; turn_id?: string; status?: string; content?: { type: string; text: string }[]; name?: string; summary?: string; input?: unknown; output?: unknown; input_state?: string; output_state?: string; execution?: Execution; lifecycle?: string; error?: { message?: string }; message?: string; [key: string]: unknown }
 export interface Page<T> { items: T[]; next_cursor: string | null }
 export interface EventPage extends Page<SessionEvent> { resume_cursor: string | null }

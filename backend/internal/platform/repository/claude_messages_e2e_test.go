@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -24,11 +25,24 @@ func TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	fixture := modelProxyFixture(t)
+	var boundaryReceiver atomic.Value
+	boundaryReceiver.Store("")
+	plainGenerating, finishPlain := make(chan struct{}, 1), make(chan struct{}, 1)
 	fixture.fixtureModel = func(w http.ResponseWriter, body map[string]any) bool {
 		if body["max_tokens"] == nil {
 			return false // default fixture handles OpenAI Chat Completions.
 		}
-		return claudeMessagesFixture(t, w, body)
+		if claudeDelegationFixture(t, w, body) || claudeBoundaryFixture(t, w, body, boundaryReceiver.Load().(string)) {
+			return true
+		}
+		return claudeMessagesFixture(t, w, body, func() {
+			plainGenerating <- struct{}{}
+			select {
+			case <-finishPlain:
+			case <-time.After(15 * time.Second):
+				t.Error("plain generation was never released")
+			}
+		})
 	}
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -47,7 +61,7 @@ func TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin, storage := filepath.Join(t.TempDir(), "engine"), filepath.Join(t.TempDir(), "storage")
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Minute)
 	defer cancel()
 	build := exec.CommandContext(ctx, "go", "build", "-o", bin, "./cmd/agent-engine")
 	build.Dir = filepath.Join(root, "agent-engine")
@@ -133,12 +147,102 @@ func TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart(t *testing.T) {
 	if err := fixture.db.QueryRowContext(ctx, "SELECT native_session_id FROM manager_sessions WHERE id=$1", cc).Scan(&after); err != nil || after != native {
 		t.Fatalf("CC native identity changed after restart: %v", err)
 	}
+	steer, _ := createEmployee("CC Tool Boundary Steering", "claude_code", "model_profile_id", modelID)
+	assertClaudeSteering(t, fixture, client, base, steer, nil, nil)
+	plain, _ := createEmployee("CC Plain Generation Steering", "claude_code", "model_profile_id", modelID)
+	assertClaudeSteering(t, fixture, client, base, plain, plainGenerating, finishPlain)
+	delegation, _ := createEmployee("CC Delegation", "claude_code", "model_profile_id", modelID)
+	assertClaudeDelegation(t, fixture, client, base, delegation)
+	_, source := createEmployee("CC Approval and Handoff Source", "claude_code", "model_profile_id", modelID)
+	_, receiver := createEmployee("CC Handoff Receiver", "claude_code", "model_profile_id", modelID)
+	boundaryReceiver.Store(receiver)
+	assertClaudeBoundaries(t, fixture, client, base, ownerID, source, receiver)
 }
 
-func claudeMessagesFixture(t *testing.T, w http.ResponseWriter, body map[string]any) bool {
+func assertClaudeSteering(t *testing.T, fixture *proxyFixture, client *http.Client, base, session string, plainGenerating <-chan struct{}, finishPlain chan<- struct{}) {
+	t.Helper()
+	path := base + "/sessions/" + session
+	post := func(text string) string {
+		t.Helper()
+		input := fixture.api(t, client, "POST", path+"/inputs", map[string]string{"text": text, "delivery_mode": "steer"}, text, 201)
+		return input["id"].(string)
+	}
+	until := func(label, endpoint, marker string) {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		for time.Now().Before(deadline) {
+			resp := fixture.api(t, client, "GET", path+endpoint, nil, "", 200)
+			if strings.Contains(fmt.Sprint(resp["items"]), marker) {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatalf("%s not observed", label)
+	}
+	var root, steering string
+	wantSameTurn := plainGenerating == nil
+	if wantSameTurn {
+		root = post("HARNESS_CC_TOOL_STEER_ROOT")
+		until("active Runner Bash call", "/events?type=agent.tool_use", "bash_start")
+		steering = post("HARNESS_CC_STEER_INPUT")
+		until("tool result and steering together in the model request", "/events?type=agent.message", "CC_SAME_TURN_STEER_OK")
+	} else {
+		root = post("HARNESS_CC_PLAIN_ROOT")
+		select {
+		case <-plainGenerating:
+		case <-time.After(30 * time.Second):
+			t.Fatal("plain generation did not start")
+		}
+		steering = post("HARNESS_CC_PLAIN_INPUT")
+		finishPlain <- struct{}{}
+		until("queued fallback reply", "/events?type=agent.message", "CC_PLAIN_NEXT_TURN_OK")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	var rootTurn, steerTurn, contextState, status string
+	for time.Now().Before(deadline) {
+		err := fixture.db.QueryRowContext(t.Context(), `SELECT COALESCE(root.turn_id::text,''),COALESCE(steer.turn_id::text,''),COALESCE(steer.context_state,''),steer.status
+ FROM manager_inputs root JOIN manager_inputs steer ON steer.session_id=root.session_id
+ WHERE root.id=$1 AND steer.id=$2`, root, steering).Scan(&rootTurn, &steerTurn, &contextState, &status)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if status == "processed" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if rootTurn == "" || steerTurn == "" || (rootTurn == steerTurn) != wantSameTurn || contextState != "committed" || status != "processed" {
+		t.Fatalf("steering placement: root=%q steer=%q want same turn=%t context=%q status=%q", rootTurn, steerTurn, wantSameTurn, contextState, status)
+	}
+}
+
+func claudeMessagesFixture(t *testing.T, w http.ResponseWriter, body map[string]any, pausePlain func()) bool {
 	t.Helper()
 	input := fmt.Sprint(body["messages"])
 	answer := "OK" // Model-profile text proof.
+	if strings.Contains(input, ccDelegationChild) {
+		answer = "CC_DELEGATION_CHILD_OK"
+		if strings.Contains(input, ccDelegationRoot) {
+			answer = "CC_DELEGATION_PARENT_OK"
+		}
+	}
+	steeringRoot := strings.Contains(input, "HARNESS_CC_TOOL_STEER_ROOT")
+	// The command argument also contains the marker, so require a tool result.
+	hasToolResult := strings.Contains(input, "type:tool_result")
+	toolReturned := strings.Contains(input, "CC_PROBE_TOOL_RETURNED") && hasToolResult
+	toolCall := steeringRoot && !hasToolResult
+	if steeringRoot && toolReturned {
+		answer = "CC_TOOL_RESULT_WITHOUT_STEERING"
+		if strings.Contains(input, "HARNESS_CC_STEER_INPUT") {
+			answer = "CC_SAME_TURN_STEER_OK"
+		}
+	}
+	plainRoot := strings.Contains(input, "HARNESS_CC_PLAIN_ROOT") && !strings.Contains(input, "HARNESS_CC_PLAIN_INPUT")
+	if plainRoot {
+		answer = "CC_PLAIN_FIRST_TURN_OK"
+	} else if strings.Contains(input, "HARNESS_CC_PLAIN_INPUT") {
+		answer = "CC_PLAIN_NEXT_TURN_OK"
+	}
 	if strings.Contains(input, "HARNESS_CC_RESUME") {
 		answer = "HISTORY_MISSING"
 		if strings.Contains(input, "MESSAGES_CC_OK") {
@@ -173,10 +277,23 @@ func claudeMessagesFixture(t *testing.T, w http.ResponseWriter, body map[string]
 	}
 	msg["content"], msg["stop_reason"], msg["usage"] = []any{}, nil, map[string]int{"input_tokens": 12, "output_tokens": 0}
 	sse("message_start", map[string]any{"message": msg})
-	sse("content_block_start", map[string]any{"index": 0, "content_block": map[string]string{"type": "text", "text": ""}})
-	sse("content_block_delta", map[string]any{"index": 0, "delta": map[string]string{"type": "text_delta", "text": answer}})
+	stop := "end_turn"
+	if toolCall {
+		stop = "tool_use"
+		sse("content_block_start", map[string]any{"index": 0, "content_block": map[string]any{"type": "tool_use", "id": "toolu_steering_e2e", "name": "mcp__builtin__bash_start", "input": map[string]any{}}})
+		sse("content_block_delta", map[string]any{"index": 0, "delta": map[string]string{"type": "input_json_delta", "partial_json": `{"command":"sleep 7; printf CC_PROBE_TOOL_RETURNED","yield_time_ms":10000}`}})
+	} else {
+		sse("content_block_start", map[string]any{"index": 0, "content_block": map[string]string{"type": "text", "text": ""}})
+		sse("content_block_delta", map[string]any{"index": 0, "delta": map[string]string{"type": "text_delta", "text": answer}})
+	}
+	if plainRoot {
+		if err := http.NewResponseController(w).Flush(); err != nil {
+			t.Error(err)
+		}
+		pausePlain()
+	}
 	sse("content_block_stop", map[string]any{"index": 0})
-	sse("message_delta", map[string]any{"delta": map[string]any{"stop_reason": "end_turn", "stop_sequence": nil}, "usage": map[string]int{"output_tokens": 2}})
+	sse("message_delta", map[string]any{"delta": map[string]any{"stop_reason": stop, "stop_sequence": nil}, "usage": map[string]int{"output_tokens": 2}})
 	sse("message_stop", map[string]any{})
 	return true
 }
