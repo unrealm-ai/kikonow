@@ -178,6 +178,12 @@ func TestMCPManagementContract(t *testing.T) {
 		if len(f.pkg.Skills) != 0 {
 			t.Fatal(f.pkg.Skills)
 		}
+		for _, disallowed := range []string{"avatar", "model"} {
+			r, err := client.CallTool(ctx, &sdk.CallToolParams{Name: "update_employee", Arguments: map[string]any{"config_key": disallowed, "version": 1}})
+			if err != nil || r == nil || !r.IsError || r.StructuredContent != nil {
+				t.Fatalf("update_employee schema must reject disallowed config_key %q: r=%#v err=%v", disallowed, r, err)
+			}
+		}
 		_ = client.Close()
 		_ = s.Close()
 	}

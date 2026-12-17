@@ -1,5 +1,5 @@
 {
-  "description": "用获授权的小红书账号评论指定笔记。首次传 account_id、包含分享参数的 note_url、最终 text；多个账号须由用户明确选定。首次传内容只生成提案，不发送。按本轮 Skill 和用户要求决定是否用现有人工确认流程；不要求确认时可直接提交原提案。提交只传 proposal_id。提案不表示已发送，结果不确定不要新建提案重发。",
+  "description": "用获授权的小红书账号评论指定笔记。分两阶段：首次传 account_id、note_url 和最终 text 生成提案（不发送）；按本轮 Skill 与用户要求决定是否先走人工确认，无需确认时可直接提交；提交仅传 proposal_id。多账号须由用户明确选定；提案不表示已发送，结果不确定不要新建提案重发。",
   "source": {
     "registration": "backend/internal/manager/controller/xiaohongshu_actions.go",
     "implementation": "backend/internal/manager/controller/xiaohongshu_actions.go"
@@ -8,16 +8,20 @@
     "type": "object",
     "properties": {
       "account_id": {
-        "type": "string"
+        "type": "string",
+        "description": "生成提案时填写，来自 list_accounts 的授权账号 ID；多账号须由用户选定。提交提案时省略。"
       },
       "note_url": {
-        "type": "string"
+        "type": "string",
+        "description": "生成提案时必填，包含分享参数的完整小红书笔记链接。提交提案时省略。"
       },
       "text": {
-        "type": "string"
+        "type": "string",
+        "description": "生成提案时必填，最终要发布的评论正文。提交提案时省略。"
       },
       "proposal_id": {
-        "type": "string"
+        "type": "string",
+        "description": "提交已生成的评论提案时必填，仅传本字段，不同时传其他内容字段。"
       }
     },
     "additionalProperties": false

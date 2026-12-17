@@ -16,10 +16,39 @@ import (
 
 func requireXiaohongshuWireSchema[T any](t *testing.T, tool *sdk.Tool) {
 	t.Helper()
-	// Before the migration the MCP SDK inferred this exact input from T.
+	// Verify structural wire compatibility against the Go input struct while
+	// allowing authored field descriptions and cross-model non-null array types.
 	schema, err := jsonschema.For[T](&jsonschema.ForOptions{})
 	if err != nil {
 		t.Fatal(err)
+	}
+	var normalize func(any) any
+	normalize = func(v any) any {
+		switch x := v.(type) {
+		case map[string]any:
+			out := make(map[string]any, len(x))
+			for k, val := range x {
+				if k == "description" {
+					continue
+				}
+				if k == "type" {
+					if arr, ok := val.([]any); ok && len(arr) == 2 && arr[0] == "null" {
+						out[k] = arr[1]
+						continue
+					}
+				}
+				out[k] = normalize(val)
+			}
+			return out
+		case []any:
+			out := make([]any, len(x))
+			for i, val := range x {
+				out[i] = normalize(val)
+			}
+			return out
+		default:
+			return v
+		}
 	}
 	decode := func(v any) any {
 		t.Helper()
@@ -31,7 +60,7 @@ func requireXiaohongshuWireSchema[T any](t *testing.T, tool *sdk.Tool) {
 		if err := json.Unmarshal(raw, &decoded); err != nil {
 			t.Fatal(err)
 		}
-		return decoded
+		return normalize(decoded)
 	}
 	if got, want := decode(tool.InputSchema), decode(schema); !reflect.DeepEqual(got, want) {
 		t.Fatalf("%s input changed: got %v, want %v", tool.Name, got, want)
