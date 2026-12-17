@@ -16,7 +16,7 @@ type launchOptions struct {
 }
 
 func harnessOptions(name string) launchOptions {
-	if name == "codex" {
+	if name == "codex" || name == claudeCodeHarness {
 		return launchOptions{discoverBeforeTurn: true, perTurnConnection: true, persistGroupNative: true}
 	}
 	return launchOptions{}
@@ -42,6 +42,10 @@ func validateHarness(cfg integration.HarnessConfig) error {
 		if cfg.Configuration.Protocol != "codex_local" && cfg.Configuration.Protocol != "openai_responses" {
 			return errors.New("model protocol incompatible with Codex")
 		}
+	case claudeCodeHarness:
+		if cfg.Configuration.Protocol != "anthropic_messages" {
+			return errors.New("model protocol incompatible with Claude Code")
+		}
 	case "", "pi": // Empty value is compatible with legacy Pi configuration.
 		if cfg.Configuration.Protocol == "codex_local" {
 			return errors.New("local Codex model cannot execute in Pi")
@@ -56,6 +60,9 @@ func (w *Worker) planHarness(current repository.Work, turn repository.Turn, cfg 
 	config preparedSession, signature string, lane groupNativeLane) (turnLaunch, error) {
 	if cfg.Configuration.Harness == "codex" {
 		return w.planCodex(current, turn, cfg, endpoint, config.SessionConfig, config.TurnContext, config.TaskSpaceHistory, config.RuntimeDirectory, lane)
+	}
+	if cfg.Configuration.Harness == claudeCodeHarness {
+		return w.planClaudeCode(current, turn, cfg, endpoint, config, lane)
 	}
 	return planPi(config.piConfig(), signature, lane), nil
 }

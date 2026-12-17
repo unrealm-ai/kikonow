@@ -1,3 +1,5 @@
+ARG KIKO_CLAUDE_CODE_VERSION=2.1.341
+
 FROM --platform=$BUILDPLATFORM golang:1.27.2-bookworm AS go-base
 ARG TARGETOS
 ARG TARGETARCH
@@ -51,6 +53,25 @@ RUN npm install --prefix /opt/wecom --no-audit --no-fund --ignore-scripts "@weco
     && mkdir -p /out \
     && install -m 755 "/opt/wecom/node_modules/@wecom/cli-linux-$arch/bin/wecom-cli" /out/wecom-cli
 
+# Keep the unmodified native Claude Code binary and its upstream notices in
+# a separate, pinned Engine-only layer. No package lifecycle scripts run.
+FROM --platform=$BUILDPLATFORM node:24.18.1-trixie-slim AS claude-code-build
+ARG TARGETARCH
+ARG KIKO_CLAUDE_CODE_VERSION
+WORKDIR /tmp/claude-code
+RUN --mount=type=cache,target=/root/.npm case "$TARGETARCH" in \
+      amd64) arch=x64; checksum=fd1172ecca607e3f91343afcbbc14021832f0bfbad0009891c9e5fbcc222ea590eafb59157b8be0276ea0a14afa968517c2da4be8edefe73c8297c7568307acd ;; \
+      arm64) arch=arm64; checksum=34f4c0f456b5fb3feecf773ce7dc6fcf0a3e7cf2b208d8e5faf7a3c46d78134d7204b5c0b11852eb33d35d21f5b580c3fabd5df2e9a9f760340ffd0ec8c87020 ;; \
+      *) echo "Unsupported Claude Code target: $TARGETARCH" >&2; exit 1 ;; \
+    esac \
+    && archive="$(npm pack --registry=https://registry.npmjs.org --ignore-scripts --silent "@anthropic-ai/claude-code-linux-$arch@$KIKO_CLAUDE_CODE_VERSION")" \
+    && printf '%s  %s\n' "$checksum" "$archive" | sha512sum -c - \
+    && tar -xzf "$archive" package/claude package/LICENSE.md package/README.md \
+    && install -D -m 0755 package/claude /out/bin/claude \
+    && install -D -m 0644 package/LICENSE.md /out/claude-code/LICENSE.md \
+    && install -D -m 0644 package/README.md /out/claude-code/README.md \
+    && rm -rf package "$archive"
+
 FROM node:24.18.1-trixie-slim AS sandbox
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash ca-certificates fd-find ffmpeg git procps python3 ripgrep \
@@ -95,6 +116,11 @@ ARG KIKO_CODEX_CLI_VERSION=0.175.0
 RUN npm install --global --no-audit --no-fund "@openai/codex@$KIKO_CODEX_CLI_VERSION" \
     && test "$(codex --version)" = "codex-cli $KIKO_CODEX_CLI_VERSION" \
     && npm cache clean --force
+COPY --link --from=claude-code-build /out/bin/claude /usr/local/bin/claude
+COPY --link --from=claude-code-build /out/claude-code/ /usr/local/share/doc/claude-code/
+ARG KIKO_CLAUDE_CODE_VERSION
+LABEL io.kikoteam.claude-code.version="$KIKO_CLAUDE_CODE_VERSION"
+RUN test "$(claude --version)" = "$KIKO_CLAUDE_CODE_VERSION (Claude Code)"
 COPY --from=go-build /out/agent-engine ./agent-engine/bin/agent-engine
 COPY agent-engine/scripts/pi.sh agent-engine/scripts/with-codex.sh agent-engine/scripts/codex-app-server.toml ./agent-engine/scripts/
 COPY agent-engine/extensions/capability-policy.mjs agent-engine/extensions/human-tools.mjs agent-engine/extensions/turn-mcp-transport.mjs agent-engine/extensions/chat-context.mjs agent-engine/extensions/chat-compaction.mjs ./agent-engine/extensions/

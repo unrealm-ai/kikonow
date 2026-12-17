@@ -196,6 +196,26 @@ jobs:
             grep -q "^node:100000:65536$" /etc/subuid
             grep -q "^node:100000:65536$" /etc/subgid
           '
+      - name: Verify Claude Code is native, Engine-only and runnable without credentials
+        env:
+          SANDBOX_IMAGE_ID: ${{ steps.images.outputs.sandbox }}
+          ENGINE_IMAGE_ID: ${{ steps.images.outputs.agent_engine }}
+        run: |
+          set -euo pipefail
+          # Manual dispatch can recheck a release from before Claude Code was packaged.
+          if ! grep -q ' AS claude-code-build$' agent-engine/Dockerfile; then exit 0; fi
+          version=$(docker image inspect --format '{{index .Config.Labels "io.kikoteam.claude-code.version"}}' "$ENGINE_IMAGE_ID")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$version" = "$(sed -n 's/^ARG KIKO_CLAUDE_CODE_VERSION=//p' agent-engine/Dockerfile)"
+          docker run --rm --network none --entrypoint /bin/bash "$ENGINE_IMAGE_ID" -euo pipefail -c '
+            test "$(command -v claude)" = /usr/local/bin/claude
+            test "$(claude --version)" = "$1 (Claude Code)"
+            test -s /usr/local/share/doc/claude-code/LICENSE.md
+          ' -- "$version"
+          docker run --rm --network none --entrypoint /bin/bash "$SANDBOX_IMAGE_ID" -euo pipefail -c '
+            if command -v claude >/dev/null; then exit 1; fi
+            test ! -e /usr/local/share/doc/claude-code
+          '
       - name: Verify single-host release deployment and recovery
         run: python3 deploy/auto/test_deploy.py -v
       - name: Compile the deterministic runtime acceptance test

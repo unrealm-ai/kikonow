@@ -464,6 +464,9 @@ func (w *Worker) execute(ctx context.Context, current repository.Work, turn repo
 		}
 		if err == nil {
 			plan, err = w.planHarness(current, turn, cfg, &endpoint, prepared, signature, lane)
+			if err == nil && cfg.Configuration.Harness == claudeCodeHarness && lane.isolated && !lane.persistent && !restricted {
+				temporaryDir = filepath.Dir(plan.nativeRuntimeDirectory)
+			}
 		}
 	}
 	starting := err == nil && (client == nil || !client.Alive() || prior != plan.signature)
@@ -779,7 +782,7 @@ func (w *Worker) prompt(ctx context.Context, work repository.Work, turn reposito
 				// A confirmation tool grant does not change how an ordinary turn
 				// receives input. ClaimSteering isolates the confirmation-only
 				// channel scope and separately prioritizes native popup answers.
-				if steerErr := w.steerOrExpire(promptCtx, latest, turn, client, steeringState, executionDeadline); steerErr != nil {
+				if steerErr := w.steerHarnessOrExpire(promptCtx, latest, turn, client, steeringState, executionDeadline); steerErr != nil {
 					cancel(steerErr)
 				}
 			}

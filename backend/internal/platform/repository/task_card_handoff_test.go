@@ -19,7 +19,7 @@ import (
 )
 
 func TestTaskCardCrossEmployeeHandoff(t *testing.T) {
-	for _, source := range []string{"chat", "codex", "pi-to-local-codex", "pi-to-workspace-codex", "pi-to-official-codex", "api-codex-handoff-blocked", "pi-handoff-blocked", "local-codex-handoff-blocked", "channel", "background", "trigger", "trigger-control", "chat-control", "attachment-control", "awaiting-files", "migration-137"} {
+	for _, source := range []string{"chat", "codex", "pi-to-local-codex", "pi-to-workspace-codex", "pi-to-workspace-claude-code", "pi-to-official-codex", "api-codex-handoff-blocked", "pi-handoff-blocked", "local-codex-handoff-blocked", "channel", "background", "trigger", "trigger-control", "chat-control", "attachment-control", "awaiting-files", "migration-137"} {
 		t.Run(source, func(t *testing.T) { testTaskCardCrossEmployeeHandoff(t, source) })
 	}
 }
@@ -74,18 +74,23 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 	check(db.QueryRow(`SELECT model_profile_id FROM platform_agents WHERE id=$1`, first).Scan(&profile))
 	agents := &service.AgentService{Store: NewAgentStore(db)}
 	receiver := service.AgentCreate{Name: "复核员工 B", ModelProfileID: profile}
-	workspaceAPI := source == "pi-to-workspace-codex" || source == "api-codex-handoff-blocked"
+	claudeCode := source == "pi-to-workspace-claude-code"
+	workspaceAPI := source == "pi-to-workspace-codex" || source == "api-codex-handoff-blocked" || claudeCode
 	officialAPI := source == "pi-to-official-codex"
+	apiHarness, apiProtocol := "codex", "openai_responses"
+	if claudeCode {
+		apiHarness, apiProtocol = "claude_code", "anthropic_messages"
+	}
 	if workspaceAPI {
 		models := &service.ModelService{Store: NewModelStore(db), Secret: []byte(strings.Repeat("x", 40)), Prober: modelProbeStub{},
 			NormalizeEndpoint: func(_, endpoint string) (string, error) { return endpoint, nil }}
 		cfg := configForTest()
-		cfg.Name, cfg.Protocol = "Workspace CX handoff", "openai_responses"
+		cfg.Name, cfg.Protocol = "Workspace API handoff", apiProtocol
 		receipt, err := models.Test(ctx, workspace, owner, service.ModelTestRequest{ModelConfig: cfg})
 		check(err)
 		saved, err := models.Save(ctx, workspace, owner, "", service.ModelSaveRequest{ModelConfig: cfg, TestReceipt: receipt.Receipt})
 		check(err)
-		receiver.ModelProfileID, receiver.Harness = saved.ID, "codex"
+		receiver.ModelProfileID, receiver.Harness = saved.ID, apiHarness
 	}
 	if officialAPI {
 		receiver.Harness, receiver.PlatformModelID, receiver.ModelProfileID = "codex", service.NewID(), ""
@@ -403,7 +408,7 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 		check(err)
 		for _, item := range out.(map[string]any)["items"].([]map[string]string) {
 			if item["id"] == b.ID {
-				t.Fatal("recipient with disabled Responses configuration was listed")
+				t.Fatal("recipient with disabled model configuration was listed")
 			}
 		}
 		_, err = store.CardHandoffTool(ctx, sourceScope, "card_handoff_prepare", manager.WorkArguments{
@@ -411,7 +416,7 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 		})
 		var denied *manager.Error
 		if !errors.As(err, &denied) || denied.Code != "card_handoff_unavailable" {
-			t.Fatalf("disabled Responses receiver was not rejected: %v", err)
+			t.Fatalf("disabled API receiver was not rejected: %v", err)
 		}
 		setAvailable(true)
 	}
@@ -424,10 +429,10 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 		var raw []byte
 		check(db.QueryRow(`SELECT agent_id,task_id,configuration FROM manager_sessions WHERE id=$1`, second).Scan(&actual.Agent, &actual.Task, &raw))
 		check(json.Unmarshal(raw, &actual.Config))
-		if actual.Agent != b.ID || actual.Task != card.ID || actual.Config.Harness != "codex" ||
-			actual.Config.Protocol != "openai_responses" || actual.Config.PlatformModelID != receiver.PlatformModelID ||
+		if actual.Agent != b.ID || actual.Task != card.ID || actual.Config.Harness != apiHarness ||
+			actual.Config.Protocol != apiProtocol || actual.Config.PlatformModelID != receiver.PlatformModelID ||
 			actual.Config.ModelProfileID != receiver.ModelProfileID {
-			t.Fatalf("recipient did not keep the same card and configured API CX engine: %+v", actual)
+			t.Fatalf("recipient did not keep the same card and configured API engine: %+v", actual)
 		}
 	}
 	if strings.HasSuffix(source, "-handoff-blocked") {

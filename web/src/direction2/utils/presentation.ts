@@ -28,8 +28,8 @@ const EXECUTION_ENGINE_SPECS: Record<ExecutionEngine, ExecutionEngineSpec> = {
     requiredProtocolLabel: 'Chat Completions / Responses / Anthropic Messages',
     protocolHintKey: 'tasks.presentation.engine.pi.protocolHint',
   },
-  claudecode: {
-    value: 'claudecode',
+  claude_code: {
+    value: 'claude_code',
     labelKey: 'tasks.presentation.engine.claudecode.label',
     shortLabel: 'Claude Code',
     supportedProtocols: ['anthropic_messages'],
@@ -48,12 +48,13 @@ const EXECUTION_ENGINE_SPECS: Record<ExecutionEngine, ExecutionEngineSpec> = {
 
 export const EXECUTION_ENGINE_OPTIONS: Array<{ label: string; value: ExecutionEngine }> = [
   { get label() { return t(EXECUTION_ENGINE_SPECS.pi.labelKey); }, value: 'pi' },
-  { get label() { return t(EXECUTION_ENGINE_SPECS.claudecode.labelKey); }, value: 'claudecode' },
+  { get label() { return t(EXECUTION_ENGINE_SPECS.claude_code.labelKey); }, value: 'claude_code' },
   { get label() { return t(EXECUTION_ENGINE_SPECS.codex.labelKey); }, value: 'codex' },
 ];
 
 export function normalizeExecutionEngine(engine?: string | null): ExecutionEngine {
-  if (engine === 'codex' || engine === 'claudecode' || engine === 'pi') {
+  if (engine === 'claudecode') return 'claude_code';
+  if (engine === 'codex' || engine === 'claude_code' || engine === 'pi') {
     return engine;
   }
   return 'pi';

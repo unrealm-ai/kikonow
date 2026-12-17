@@ -31,6 +31,7 @@ const flow = useSessionEvents(toRef(props, 'workspace'), toRef(props, 'sessionId
   emit('changed');
 }, toRef(props, 'turnId'));
 const { session } = flow;
+const queueOnlyHarness = computed(() => session.value?.configuration?.harness === 'claude_code');
 const loading = computed(() => props.publicDetail?.loading.value ?? flow.loading.value);
 const loadingOlder = computed(() => props.publicDetail?.loadingOlder.value ?? flow.loadingOlder.value);
 const olderCursor = computed(() => props.publicDetail ? props.publicDetail.olderCursor.value : flow.olderCursor.value);
@@ -344,7 +345,7 @@ async function send() {
   const w = props.workspace, id = props.sessionId;
   if (!pending || pending.text !== text.value || JSON.stringify(pending.focus)!==JSON.stringify(focus.value?.target) || JSON.stringify(pending.paths)!==JSON.stringify(props.attachmentPaths||[]) || JSON.stringify(pending.ids)!==JSON.stringify(props.attachmentIds||[])) pending = { ...(focus.value ? {focus:focus.value.target} : {}),paths:[...(props.attachmentPaths||[])],ids:[...(props.attachmentIds||[])],text: text.value, key: crypto.randomUUID() };
   const request = pending; submitting.value = true; emit('sending',true); actionErrorState.value = null; noticeKey.value = '';
-  try { await managerApi.input(w, id, request.text, request.key, undefined, 'steer',request.paths,request.ids,request.focus); if (id !== props.sessionId || w !== props.workspace) return; text.value = ''; focus.value=null; pending = null; emit('sent'); await flow.refresh(); }
+  try { await managerApi.input(w, id, request.text, request.key, undefined, queueOnlyHarness.value ? 'queue' : 'steer',request.paths,request.ids,request.focus); if (id !== props.sessionId || w !== props.workspace) return; text.value = ''; focus.value=null; pending = null; emit('sent'); await flow.refresh(); }
   catch (e) {
     if (id === props.sessionId && w === props.workspace) {
       if (e instanceof D2ApiError && e.code === 'assistant_model_required') emit('assistantModelRequired');
@@ -755,7 +756,7 @@ watch(scrollSignature, async () => {
           <div class="actions">
             <div v-if="$slots.attachments" class="composer-attachments"><slot name="attachments" /></div>
             <div class="composer-right-controls">
-              <span class="composer-hint">{{ t('chat.session.composerHint') }}</span>
+              <span class="composer-hint">{{ t(queueOnlyHarness && isActiveExecution ? 'chat.session.queueNextTurn' : 'chat.session.composerHint') }}</span>
               <NButton v-if="!hideStop && (!publicDetail || shared?.can_stop)" size="small" circle :secondary="!isActiveExecution" :type="isActiveExecution ? 'error' : 'default'" class="stop-exec-btn" :class="{ quiet: !isActiveExecution, 'is-running': isActiveExecution }" :loading="controlBusy" :disabled="stopUnavailable" :title="stopLabel" :aria-label="stopLabel" @click="stop">
                 <template #icon><ConversationControlIcon kind="stop" /></template>
               </NButton>

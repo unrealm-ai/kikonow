@@ -8,7 +8,7 @@ import EmployeeCreateModal from './EmployeeCreateModal.vue';
 import type { AgentStatusCounts } from '../../api/agents';
 import { realPlatform } from '../../api/platform';
 import { getEmployeeStatusMeta, getExecutionEngineMeta } from '../../utils/presentation';
-import type { DigitalEmployee, ModelItem } from '../../types';
+import type { DigitalEmployee, EmployeeModelOption } from '../../types';
 import { t } from '../../i18n';
 
 const props = withDefaults(defineProps<{
@@ -18,7 +18,7 @@ const props = withDefaults(defineProps<{
   filteredEmployees: DigitalEmployee[];
   searchQuery: string;
   selectedFilter: string;
-  modelsCatalog: Pick<ModelItem,'id'|'name'|'enabled'|'isDefault'|'protocol'>[];
+  modelsCatalog: EmployeeModelOption[];
   showCreateModal: boolean;
 }>(), {canManage:true});
 

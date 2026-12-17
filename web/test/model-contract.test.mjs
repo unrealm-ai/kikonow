@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import esbuild from 'esbuild';
 const code = esbuild.buildSync({entryPoints:['src/direction2/api/models.ts'],bundle:true,write:false,platform:'node',format:'esm',define:{'import.meta.env.VITE_PLATFORM_REAL':'true'}}).outputFiles[0].text;
-const {modelProfilesApi:api} = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+const {modelProfilesApi:api,employeeHarnessOptions,defaultEmployeeHarness,canRunModel,modelOptions} = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
 const config={name:'Model',description:'',protocol:'chat_completions',base_url:'https://model.example/v1',model_id:'m'};
 test('Model test uses cookie/CSRF, three protocol values and keeps omitted vs empty credentials distinct',async()=>{
  const calls=[];globalThis.fetch=async(url,init)=>{calls.push({url,init,body:JSON.parse(init.body)});return Response.json({receipt:'r',expires_at:'2030-01-01',text:{status:'passed'},image:{status:'unknown'}})};
@@ -27,4 +27,20 @@ test('Probe transport keeps 50-second budget rather than generic 20-second reque
  AbortSignal.timeout=milliseconds=>{budgets.push(milliseconds);return original(milliseconds)};
  globalThis.fetch=async()=>Response.json({});
  try{await api.test('w',config);assert.deepEqual(budgets,[50000]);}finally{AbortSignal.timeout=original;}
+});
+
+test('Built-in Claude Code is an employee choice for workspace Messages only',()=>{
+ const values=(protocol,source,hasKey=true)=>employeeHarnessOptions(protocol,source,hasKey).map(o=>o.value);
+ assert.deepEqual(values('anthropic_messages','workspace'),['pi','claude_code']);
+ assert.deepEqual(values('anthropic_messages','platform'),['pi']);
+ assert.deepEqual(values('anthropic_messages','workspace',false),['pi']);
+ assert.deepEqual(values('chat_completions','workspace'),['pi']);
+ assert.deepEqual(values('openai_responses','workspace'),['pi','codex']);
+ assert.deepEqual(values('codex_local','workspace'),['codex']);
+ assert.equal(defaultEmployeeHarness('anthropic_messages'),'pi');
+ const messages={id:'messages',name:'Messages',enabled:true,validated:true,has_key:true,protocol:'anthropic_messages'};
+ assert.equal(canRunModel(messages,'claude_code'),true);
+ assert.equal(canRunModel({...messages,has_key:false},'claude_code'),false);
+ assert.equal(canRunModel({...messages,source:'platform'},'claude_code'),false);
+ assert.deepEqual(modelOptions([messages,{...messages,id:'official',source:'platform'},{...messages,id:'chat',protocol:'chat_completions'}],'claude_code').flatMap(g=>g.children.map(m=>m.value)),['workspace:messages']);
 });

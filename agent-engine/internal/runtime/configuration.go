@@ -58,7 +58,7 @@ func (w *Worker) prepareConfiguration(ctx context.Context, current repository.Wo
 	if restrictedChatConfirmation(cfg) {
 		return w.prepareRestrictedConfirmation(out, turn.Input.ID, cfg)
 	}
-	if lane := groupLane(current, cfg, turn.Input); lane.isolated && cfg.Configuration.Harness != "codex" {
+	if lane := groupLane(current, cfg, turn.Input); lane.isolated && !harnessOptions(cfg.Configuration.Harness).persistGroupNative {
 		if lane.persistent {
 			if err := os.MkdirAll(filepath.Dir(native), 0700); err != nil {
 				return out, "", err
@@ -84,7 +84,7 @@ func (w *Worker) prepareConfiguration(ctx context.Context, current repository.Wo
 		out.PlanOnly = true
 		// Pi takes the common instruction in its system prompt. Codex applies
 		// it once at the current turn, even if native history is resumed.
-		if cfg.Configuration.Harness != "codex" {
+		if !harnessOptions(cfg.Configuration.Harness).persistGroupNative {
 			out.Instruction += prompts.Text("turn/task-plan-only")
 		}
 		if cfg.HumanToolsToken != "" {
@@ -394,6 +394,9 @@ func (w *Worker) configureFixedChatWorkCatalogue(out *preparedSession, cfg integ
 	}
 }
 
+// Community publishing stays conversation-scoped in both native adapters.
+var nativeXiaohongshuTools = []string{"list_accounts", "post_comment", "publish_note"}
+
 func (w *Worker) configureBusinessTools(out *preparedSession, cfg integration.HarnessConfig) {
 	if cfg.CardToken != "" && !cfg.FixedChatCatalog {
 		w.configureCardTools(out, cfg)
@@ -406,9 +409,11 @@ func (w *Worker) configureBusinessTools(out *preparedSession, cfg integration.Ha
 	w.configureVideoTool(out, cfg.VideoGenerationToken)
 	if cfg.XiaohongshuToken != "" && !cfg.ReportOnly {
 		out.HumanToolsExtension = w.humanToolsExtension()
-		exposure := map[string]string{"list_accounts": "direct", "post_comment": "direct"}
-		if cfg.ConversationID != "" {
-			exposure["publish_note"] = "direct"
+		exposure := map[string]string{}
+		for _, name := range nativeXiaohongshuTools {
+			if name != "publish_note" || cfg.ConversationID != "" {
+				exposure[name] = "direct"
+			}
 		}
 		configureBusinessRelay(out, "xiaohongshu", w.Backend.URL+"/mcp/platform-plugins/xiaohongshu", cfg.XiaohongshuToken, 465, exposure)
 	}

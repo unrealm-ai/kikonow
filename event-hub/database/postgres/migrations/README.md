@@ -11,3 +11,5 @@
 `000104_workspace_owner_model_payer.sql` 将现有员工代理 Key 的付款人更新为所在工作区有效所有者，补齐必要的钱包，不修改 Key 内容、历史流水或已准入请求的付款快照。迁移前停止旧 Backend 接收新请求或写入员工配置，迁移后启用新版。
 
 `000109_password_login_verification.sql` 为现有验证码表增加独立的登录补验证用途，不修改账号或既有验证码。回滚只删除这类临时挑战。
+
+`000166_builtin_claude_code_harness.sql` 将 `claude_code` 加入员工引擎约束，不修改已有员工或模型。若已经创建 CC 员工，不可直接回退该约束；回退不会擅自转换或删除员工。

@@ -18,11 +18,11 @@ import {
   getExecutionEngineMeta,
   resolveCompatibleModelId
 } from '../../utils/presentation';
-import { PORTRAIT_AVATAR_PRESETS, type DigitalEmployee, type ExecutionEngine, type ModelItem } from '../../types';
+import { PORTRAIT_AVATAR_PRESETS, type DigitalEmployee, type ExecutionEngine, type EmployeeModelOption } from '../../types';
 
 const props = defineProps<{
   canManage: boolean;
-  modelsCatalog: Pick<ModelItem, 'id' | 'name' | 'enabled' | 'isDefault' | 'protocol'>[];
+  modelsCatalog: EmployeeModelOption[];
   showCreateModal: boolean;
 }>();
 
@@ -96,7 +96,8 @@ const createEngineMeta = computed(() =>
   getExecutionEngineMeta(createForm.value.executionEngine)
 );
 
-const selectedProtocol = computed(()=>props.modelsCatalog.find(m=>m.id===createForm.value.modelId)?.protocol);
+const selectedModel = computed(()=>props.modelsCatalog.find(m=>m.id===createForm.value.modelId));
+const selectedProtocol = computed(()=>selectedModel.value?.protocol);
 function setCreateModel(id: string) {
   createForm.value.modelId = id;
   if (realPlatform) createForm.value.executionEngine = defaultEmployeeHarness(selectedProtocol.value);
@@ -298,7 +299,7 @@ function close() {
         </div>
       </NFormItem>
       <NFormItem v-if="realPlatform && selectedProtocol" :label="t('workforce.employees.engineLabel')">
-        <EmployeeHarnessField :protocol="selectedProtocol" :value="createForm.executionEngine === 'codex' ? 'codex' : 'pi'" @update:value="engine=>createForm.executionEngine=engine" />
+        <EmployeeHarnessField :has-key="!!selectedModel?.apiKeyMasked" :platform-model="createForm.modelId.startsWith('platform:')" :protocol="selectedProtocol" :value="createForm.executionEngine" @update:value="engine=>createForm.executionEngine=engine" />
       </NFormItem>
     </NForm>
     <template #footer>

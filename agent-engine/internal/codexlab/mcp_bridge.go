@@ -119,7 +119,8 @@ func (b *MCPBridge) proxy(name string, server MCPServer) (http.Handler, error) {
 					r.Out.Header.Del(key)
 				}
 			}
-			if name == "kiko_card_boundary" {
+			catalogue, _ := r.In.Context().Value(mcpCatalogueKey{}).(bool)
+			if name == "kiko_card_boundary" || catalogue {
 				r.Out.Header.Set("Accept-Encoding", "identity")
 			}
 			for key, value := range server.Headers {
@@ -133,8 +134,14 @@ func (b *MCPBridge) proxy(name string, server MCPServer) (http.Handler, error) {
 		},
 		FlushInterval: -1,
 	}
-	if name == "kiko_card_boundary" {
-		proxy.ModifyResponse = consumeBoundary
+	proxy.ModifyResponse = func(res *http.Response) error {
+		if _, catalogue := res.Request.Context().Value(mcpCatalogueKey{}).(bool); catalogue {
+			return filterMCPToolCatalogue(res, server.Tools)
+		}
+		if name == "kiko_card_boundary" {
+			return consumeBoundary(res)
+		}
+		return nil
 	}
 	return proxy, nil
 }
@@ -192,7 +199,9 @@ func limitMCPTools(next http.Handler, allowed []string, gate *TurnGate, server s
 				return
 			}
 			switch call.Method {
-			case "initialize", "notifications/initialized", "notifications/cancelled", "ping", "tools/list":
+			case "initialize", "notifications/initialized", "notifications/cancelled", "ping":
+			case "tools/list":
+				r = r.WithContext(context.WithValue(r.Context(), mcpCatalogueKey{}, true))
 			case "tools/call":
 				budget = callBudget
 				permitted := false

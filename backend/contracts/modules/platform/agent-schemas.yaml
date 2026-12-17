@@ -41,8 +41,8 @@ Agent:
       type: string
     harness:
       type: string
-      enum: [pi, codex]
-      description: Immutable execution engine inherited from the model at employee creation.
+      enum: [pi, codex, claude_code]
+      description: Immutable execution engine selected at employee creation; compatibility is determined by the model protocol.
     created_at:
       type: string
       format: date-time
@@ -86,7 +86,7 @@ AgentCreate:
   type: object
   additionalProperties: false
   properties:
-    harness: {type: string, enum: [pi, codex], description: Employee execution engine. Defaults to Pi for API models and is fixed to Codex for local Codex. Immutable after creation.}
+    harness: {type: string, enum: [pi, codex, claude_code], description: Employee execution engine. Defaults to Pi for API models and is fixed to Codex for local Codex. Claude Code requires a workspace Anthropic Messages model with an API key. Immutable after creation.}
     default_human_recipient_id: {type: string, format: uuid, description: Eligible workspace member for human confirmations. Workspace MCP defaults to the owner.}
     name:
       type: string

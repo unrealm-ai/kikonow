@@ -1,10 +1,10 @@
 import { t } from '../i18n';
 import { platformRequest, post } from './platform';
-import type { ModelProtocol } from '../types';
+import type { ExecutionEngine, ModelProtocol } from '../types';
 
-export type EmployeeHarness = 'pi' | 'codex';
-const harnessOptions = [{label:"Pi",value:"pi"},{label:"Codex",value:"codex"}] as const;
-export const harnessLabel = (h?: EmployeeHarness) => h === "codex" ? "Codex" : "Pi";
+export type EmployeeHarness = ExecutionEngine;
+const harnessOptions = [{label:"Pi",value:"pi"},{label:"Codex",value:"codex"},{label:"Claude Code",value:"claude_code"}] as const;
+export const harnessLabel = (h?: EmployeeHarness) => harnessOptions.find(o => o.value === h)?.label ?? "Pi";
 
 export interface CodexReasoning {options: string[]; default: string; configured_default?: string}
 export const effectiveCodexDefault = (catalog: CodexReasoning) => catalog.configured_default || catalog.default;
@@ -35,11 +35,12 @@ export const modelProtocols = [
 export const modelProtocolLabel = (protocol: ModelProtocol) => modelProtocols.find(p => p.value === protocol)?.label ?? protocol;
 export const defaultEmployeeHarness = (protocol?: ModelProtocol): EmployeeHarness => protocol === 'codex_local' ? 'codex' : 'pi';
 export function supportsEmployeeHarness(protocol: ModelProtocol, harness: string): boolean {
+  if (harness === 'claude_code') return protocol === 'anthropic_messages';
   return protocol === 'openai_responses' ? harness === 'pi' || harness === 'codex' : harness === defaultEmployeeHarness(protocol);
 }
-export const employeeHarnessOptions = (protocol: ModelProtocol) => harnessOptions.filter(o=>supportsEmployeeHarness(protocol,o.value));
+export const employeeHarnessOptions = (protocol: ModelProtocol, source?: ModelChoice["source"], hasKey = false) => harnessOptions.filter(o=>supportsEmployeeHarness(protocol,o.value) && (o.value !== "claude_code" || source !== "platform" && hasKey));
 export const canRunModel = (m: ModelChoice, harness?: EmployeeHarness) =>
-  m.enabled && !!m.validated && (!harness || supportsEmployeeHarness(m.protocol,harness));
+  m.enabled && !!m.validated && (!harness || employeeHarnessOptions(m.protocol, m.source, m.source !== "platform" && m.has_key).some(o => o.value === harness));
 export const isPiEmployeeModel = (m: { protocol: ModelProtocol }) => supportsEmployeeHarness(m.protocol,'pi');
 export function preferredPiModel(models: ModelChoice[]): ModelChoice | undefined {
   const eligible = models.filter(m => isPiEmployeeModel(m) && canRunModel(m));
@@ -52,7 +53,7 @@ export function modelSelection(value: string) {
 }
 export function modelOptions(models: ModelChoice[], harness?: EmployeeHarness) {
   return (['platform', 'workspace'] as const).flatMap(source => {
-    const children = models.filter(m => (m.source ?? 'workspace') === source && (!harness || supportsEmployeeHarness(m.protocol,harness))).map(m => ({
+    const children = models.filter(m => (m.source ?? 'workspace') === source && (!harness || employeeHarnessOptions(m.protocol,m.source,m.source !== "platform" && m.has_key).some(o => o.value === harness))).map(m => ({
       label: `${m.name}${m.protocol === 'codex_local' ? t('api.models.localCodexSuffix') : ''}${m.is_default ? t('api.models.defaultSuffix') : ''}${m.prices && m.protocol !== 'codex_local' ? t('api.models.priceSuffix', { input: m.prices.input, output: m.prices.output }) : ''}`,
       value: choiceValue(m), disabled: !canRunModel(m)
     }));

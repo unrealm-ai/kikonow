@@ -4261,7 +4261,7 @@ CREATE TABLE public.platform_agents (
     CONSTRAINT platform_agents_check CHECK (((source_agent_template_version_id IS NOT NULL) OR (template_parameters = '{}'::jsonb))),
     CONSTRAINT platform_agents_check1 CHECK (((reasoning_effort = ''::text) OR ((harness = 'codex'::text) AND (model_profile_id IS NOT NULL) AND (reasoning_effort ~ '^[a-z][a-z0-9_-]{0,31}$'::text)))),
     CONSTRAINT platform_agents_config_version_check CHECK ((config_version > 0)),
-    CONSTRAINT platform_agents_harness_check CHECK ((harness = ANY (ARRAY['pi'::text, 'codex'::text]))),
+    CONSTRAINT platform_agents_harness_check CHECK ((harness = ANY (ARRAY['pi'::text, 'codex'::text, 'claude_code'::text]))),
     CONSTRAINT platform_agents_instruction_check CHECK ((length(instruction) <= 8000)),
     CONSTRAINT platform_agents_maintainers_version_check CHECK ((maintainers_version > 0)),
     CONSTRAINT platform_agents_model_selection_check CHECK ((num_nonnulls(model_profile_id, platform_model_id) =

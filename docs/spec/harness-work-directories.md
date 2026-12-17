@@ -1,4 +1,4 @@
-# Pi 和 CX 的会话目录
+# Pi、CX 和 CC 的会话目录
 
 内置引擎的持久根沿用 `KIKO_STORAGE_LOCAL_ROOT`（容器默认 `/mnt/kikoteam`，Mac 上直接运行 Engine 默认 `~/.kiko`）；本机 CX 使用独立的宿主机数据根 `KIKO_LOCAL_CODEX_DATA_ROOT`（标准启动在 macOS/Linux 使用 `~/.kiko-codex/checkouts/<checkout-key>/`）。两个根不能相同或相互嵌套，都采用同样的相对目录名。KIKO 始终按工作区 ID 和执行 Session ID 分目录，不以业务会话、员工名称或原生 thread ID 替代。
 
@@ -6,9 +6,10 @@
 | --- | --- |
 | Pi 会话记录与 JSONL | `<数据根>/workspaces/<workspace_id>/sessions/<session_id>/pi/`，保持不变 |
 | CX 会话对应记录 | 各自数据根下与 Pi 同样层级的 `cx/session.json`，只记协议和原生 thread ID；数据库仍为权威，不用此文件恢复线程 |
+| 内置 CC 的原生状态 | 同一执行 Session 下的 `cc/` 为其私有 `CLAUDE_CONFIG_DIR`，包含原生 `projects/` 历史和会话关联记录。需隔离群授权时使用各自分片；仅确认等受限轮次使用临时目录，不读取普通历史。 |
 | 内置 API CX 的原生状态 | `<Engine 数据根>/codex/`（其托管 App Server 的 `CODEX_HOME`） |
 | 本机 CX 的原生状态 | `<本地 CX 数据根>/codex/`（宿主机 App Server 的 `CODEX_HOME`）；App Server 照常按自己的格式组织 `sessions/` |
-| 当前目录 | 内置 Pi 和 API CX 都用 Engine 节点临时根的 `<session_id>/work`；标准启动的本机 CX 用宿主机 `~/.kiko-codex/cwd/<workspace_id>/<session_id>/work/` |
+| 当前目录 | 内置 Pi、API CX 和 CC 都用 Engine 节点临时根的 `<session_id>/work`；标准启动的本机 CX 用宿主机 `~/.kiko-codex/cwd/<workspace_id>/<session_id>/work/` |
 
 新建 `work/` 只提供当前目录，不复制 Runner 文件，也不写入 `.agents`。项目文件和命令仍走 Runner MCP。目录分开不代表同 UID 下的系统级文件隔离。
 

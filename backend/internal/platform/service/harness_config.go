@@ -9,7 +9,7 @@ var harnessConfig = []struct {
 }{
 	{"pi", true, []string{"chat_completions", "openai_responses", "anthropic_messages"}},
 	{"codex", true, []string{"openai_responses", LocalCodexProtocol}},
-	{"claude_code", false, []string{"anthropic_messages"}},
+	{"claude_code", true, []string{"anthropic_messages"}},
 }
 
 func HarnessProtocols(id string) []string {

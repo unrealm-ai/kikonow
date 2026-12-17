@@ -67,7 +67,7 @@ import {
   type ExecutionEngine,
   type FeishuRegexTemplateItem,
   type McpServerEndpoint,
-  type ModelItem,
+  type EmployeeModelOption,
   type PlatformType,
   type PrincipalRef,
   type WorkspaceSkill
@@ -142,7 +142,7 @@ const feishuRegexTemplates = ref<FeishuRegexTemplateItem[]>([]);
 const workspaceCapabilityPackagesCatalog = ref<CapabilityPackageBinding[]>([]);
 const workspaceSkillsCatalog = ref<WorkspaceSkill[]>([]);
 const workspaceMcpCatalog = ref<McpServerEndpoint[]>([]);
-const modelsCatalog = ref<Pick<ModelItem,'id'|'name'|'enabled'|'isDefault'|'protocol'>[]>([]);
+const modelsCatalog = ref<EmployeeModelOption[]>([]);
 
 const selectedFilter = ref('all');
 const confirmPlatformBilling = ref(false);
@@ -417,7 +417,7 @@ const personaEngineMeta = computed(() =>
 
 const personaCompatibleModels = computed(() =>
   realPlatform
-    ? modelsCatalog.value.filter(m => m.enabled && supportsEmployeeHarness(m.protocol,personaExecutionEngine.value) && m.protocol !== 'codex_local')
+    ? modelsCatalog.value.filter(m => m.enabled && supportsEmployeeHarness(m.protocol,personaExecutionEngine.value) && m.protocol !== 'codex_local' && (personaExecutionEngine.value !== 'claude_code' || (!m.id.startsWith('platform:') && !!m.apiKeyMasked)))
     : filterModelsByEngine(modelsCatalog.value, personaExecutionEngine.value)
 );
 

@@ -304,13 +304,13 @@ func (t *sessionTx) modelConfiguration(mode string) (service.Configuration, erro
  WHERE a.id=$1`, t.state.AgentID).Scan(&v.AgentVersion, &v.Instruction, &model, &official, &assistant, &follow, &v.Harness); err != nil {
 		return v, err
 	}
-	query := `SELECT id,version,protocol,base_url,model_id FROM platform_model_profiles WHERE workspace_id=$1 AND enabled AND validated AND protocol=ANY($3::text[]) AND id=NULLIF($2,'')::uuid`
+	query := `SELECT id,version,protocol,base_url,model_id FROM platform_model_profiles WHERE workspace_id=$1 AND enabled AND validated AND protocol=ANY($3::text[]) AND id=NULLIF($2,'')::uuid AND (NOT $4::boolean OR has_key)`
 	if mode == "chat" {
 		v.Instruction = service.PlatformChatInstruction
 	}
 	var err error
 	if official == "" {
-		err = t.tx.QueryRowContext(t.ctx, query, t.target.Workspace, model, platform.HarnessProtocols(v.Harness)).Scan(&v.ModelProfileID, &v.ModelVersion, &v.Protocol, &v.BaseURL, &v.ModelID)
+		err = t.tx.QueryRowContext(t.ctx, query, t.target.Workspace, model, platform.HarnessProtocols(v.Harness), v.Harness == "claude_code").Scan(&v.ModelProfileID, &v.ModelVersion, &v.Protocol, &v.BaseURL, &v.ModelID)
 	} else {
 		v, err = t.officialConfiguration(v, official, assistant)
 	}
@@ -389,6 +389,9 @@ func (t *sessionTx) Configuration(mode string) (service.Configuration, error) {
 	return v, nil
 }
 func (t *sessionTx) officialConfiguration(v service.Configuration, id string, autoBind bool) (service.Configuration, error) {
+	if v.Harness == "claude_code" {
+		return v, service.Fail("configuration_unusable", 422, "Claude Code 需要使用工作区配置的 Anthropic Messages 模型")
+	}
 	q := `SELECT id,version,protocol,upstream_model_id FROM platform_proxy_models WHERE enabled AND validated AND protocol<>'codex_local' AND protocol=ANY($2::text[]) AND id=NULLIF($1,'')::uuid FOR SHARE`
 	if e := t.tx.QueryRowContext(t.ctx, q, id, platform.HarnessProtocols(v.Harness)).Scan(&v.PlatformModelID, &v.ModelVersion, &v.Protocol, &v.ModelID); e != nil {
 		return v, e
@@ -530,7 +533,11 @@ func (t *sessionTx) InsertInput(v service.Input) (service.Input, error) {
 	var channelActor any
 	var generation any
 	var receipt any = "pending"
-	if v.DeliveryMode == "" {
+	if t.state.Session.Configuration.Harness == "claude_code" {
+		// CC only consumes additional input in a new native turn. Record
+		// the actual delivery behavior for every source, including channels.
+		v.DeliveryMode = "queue"
+	} else if v.DeliveryMode == "" {
 		v.DeliveryMode = "steer"
 	}
 	if v.SourceKind == "" {

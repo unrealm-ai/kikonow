@@ -320,7 +320,7 @@ async function firstSend() {
       if (g !== generation) return;
       if (!(e instanceof D2ApiError) || e.code !== 'chat_session_exists') throw e;
       const c = await managerApi.conversation(w, cid, signal); if (g !== generation) return; if (!c.chat_session_id) throw new LocalizedViewError('chat.platform.error.chatNotReadable');
-      await managerApi.input(w, c.chat_session_id, request.text, request.inputKey, signal,'steer',request.paths,request.ids);
+      await managerApi.input(w, c.chat_session_id, request.text, request.inputKey, signal, employee.value?.harness === 'claude_code' ? 'queue' : 'steer',request.paths,request.ids);
       if (g !== generation) return;
       session = await managerApi.session(w, c.chat_session_id, signal);
     }

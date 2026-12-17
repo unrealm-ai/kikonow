@@ -89,7 +89,8 @@ done
 if ! start_managed_codex; then
   printf 'Optional Responses Codex App Server could not be configured; Engine remains available\n' >&2
 fi
-if [ -n "${KIKO_RESPONSES_CODEX_WS_URL:-}" ]; then
+# CC uses the same Engine-local MCP bridge even when no CX App Server is running.
+if [ -n "${KIKO_RESPONSES_CODEX_WS_URL:-}" ] || command -v claude >/dev/null 2>&1; then
   export KIKO_CODEX_MCP_BRIDGE_LISTEN=${KIKO_CODEX_MCP_BRIDGE_LISTEN:-127.0.0.1:4188}
   export KIKO_CODEX_MCP_BRIDGE_INNER_ORIGIN=${KIKO_CODEX_MCP_BRIDGE_INNER_ORIGIN:-http://127.0.0.1:4188}
 fi

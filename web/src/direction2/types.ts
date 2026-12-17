@@ -12,7 +12,7 @@ export function resolveD2AvatarPreset(preset: string | null | undefined, identit
 export type PlatformType = 'feishu' | 'dingtalk' | 'wecom';
 export type MemberProviderType = 'web' | 'feishu' | 'dingtalk' | 'wecom';
 export type ModelProtocol = 'chat_completions' | 'openai_responses' | 'anthropic_messages' | 'codex_local';
-export type ExecutionEngine = 'pi' | 'codex' | 'claudecode';
+export type ExecutionEngine = 'pi' | 'codex' | 'claude_code';
 
 export interface PrincipalRef {
   targetType: 'user' | 'department';
@@ -905,6 +905,8 @@ export interface GoogleOAuthStartResponse {
   provider: 'google';
   isMock?: boolean | undefined;
 }
+
+export type EmployeeModelOption = Pick<ModelItem, 'id' | 'name' | 'enabled' | 'isDefault' | 'protocol'> & { apiKeyMasked?: string | null };
 
 export interface ModelItem {
   id: string;

@@ -24,21 +24,6 @@ import (
 func labServers(c harness.SessionConfig, taskSpaceHistory harness.AuthorizedRoute, endpoint integration.Endpoint, backend string, allowStart bool) map[string]codexlab.MCPServer {
 	out := map[string]codexlab.MCPServer{}
 	base, _ := url.Parse(backend)
-	permit := map[string]bool{}
-	for _, n := range []string{
-		"task_card_create", "task_card_get", "task_card_list", "task_card_update_progress",
-		"task_card_supplement", "task_card_stop", "task_card_submit_result",
-		"file_materialize", "save_artifact_to_task_card", "reply_with_files", "send_task_detail_link", "get_trigger_run_result",
-		"task_card_confirmation_list", "task_card_confirmation_answer", "task_card_confirmation_receipt",
-		"task_card_todo_create", "task_card_todo_list", "task_card_todo_start", "task_card_todo_update", "task_card_todo_cancel",
-		"task_card_schedule_create", "task_card_schedule_list", "task_card_schedule_update", "task_card_schedule_cancel",
-		"generate_image", "edit_image", "generate_video",
-	} {
-		permit[n] = true
-	}
-	if allowStart {
-		permit["task_card_start_sub_session"] = true
-	}
 	spaceHistoryTools := toolcontract.TaskSpaceHistoryTools()
 	add := func(name, endpoint string, headers map[string]string, tools []string, timeout int) {
 		switch name {
@@ -61,12 +46,14 @@ func labServers(c harness.SessionConfig, taskSpaceHistory harness.AuthorizedRout
 		set := map[string]bool{}
 		var selected []string
 		for _, t := range tools {
-			allowed := permit[t]
+			// The shared configuration already selected the tools for this
+			// signed system route. Do not keep a separate CC/CX catalogue.
+			allowed := t != "task_card_start_sub_session" || allowStart && name == "task_delegation"
 			switch name {
-			case "xiaohongshu":
-				allowed = t == "list_accounts" || t == "post_comment" || t == "publish_note"
 			case "task_space_history":
 				allowed = slices.Contains(spaceHistoryTools, t)
+			case "xiaohongshu":
+				allowed = slices.Contains(nativeXiaohongshuTools, t)
 			}
 			if allowed && !set[t] {
 				selected = append(selected, t)
@@ -246,6 +233,7 @@ func (w *Worker) planCodex(current repository.Work, turn repository.Turn, cfg in
 		servers = map[string]codexlab.MCPServer{}
 	}
 	configureCodexBoundaries(servers, cfg, turn, w.Backend.URL)
+	configureNativeAssistantServers(servers, cfg, turn, w.Backend.URL)
 	instruction := codexTurnInstructions(config, turnContext, servers)
 	// The initial resource selection is common; this adapter projects it
 	// into the native Runner read path and the Codex MCP allowlist.
