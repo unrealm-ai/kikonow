@@ -417,7 +417,7 @@ const personaEngineMeta = computed(() =>
 
 const personaCompatibleModels = computed(() =>
   realPlatform
-    ? modelsCatalog.value.filter(m => m.enabled && supportsEmployeeHarness(m.protocol,personaExecutionEngine.value) && m.protocol !== 'codex_local' && (personaExecutionEngine.value !== 'claude_code' || (!m.id.startsWith('platform:') && !!m.apiKeyMasked)))
+    ? modelsCatalog.value.filter(m => m.enabled && supportsEmployeeHarness(m.protocol,personaExecutionEngine.value) && m.protocol !== 'codex_local' && (personaExecutionEngine.value !== 'claude_code' || (m.id.startsWith('platform:') || !!m.apiKeyMasked)))
     : filterModelsByEngine(modelsCatalog.value, personaExecutionEngine.value)
 );
 

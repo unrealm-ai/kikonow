@@ -38,7 +38,7 @@ export function supportsEmployeeHarness(protocol: ModelProtocol, harness: string
   if (harness === 'claude_code') return protocol === 'anthropic_messages';
   return protocol === 'openai_responses' ? harness === 'pi' || harness === 'codex' : harness === defaultEmployeeHarness(protocol);
 }
-export const employeeHarnessOptions = (protocol: ModelProtocol, source?: ModelChoice["source"], hasKey = false) => harnessOptions.filter(o=>supportsEmployeeHarness(protocol,o.value) && (o.value !== "claude_code" || source !== "platform" && hasKey));
+export const employeeHarnessOptions = (protocol: ModelProtocol, source?: ModelChoice["source"], hasKey = false) => harnessOptions.filter(o=>supportsEmployeeHarness(protocol,o.value) && (o.value !== "claude_code" || (source === "platform" || hasKey)));
 export const canRunModel = (m: ModelChoice, harness?: EmployeeHarness) =>
   m.enabled && !!m.validated && (!harness || employeeHarnessOptions(m.protocol, m.source, m.source !== "platform" && m.has_key).some(o => o.value === harness));
 export const isPiEmployeeModel = (m: { protocol: ModelProtocol }) => supportsEmployeeHarness(m.protocol,'pi');

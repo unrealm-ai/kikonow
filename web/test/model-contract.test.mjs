@@ -29,10 +29,10 @@ test('Probe transport keeps 50-second budget rather than generic 20-second reque
  try{await api.test('w',config);assert.deepEqual(budgets,[50000]);}finally{AbortSignal.timeout=original;}
 });
 
-test('Built-in Claude Code is an employee choice for workspace Messages only',()=>{
+test('Built-in Claude Code is an employee choice for Messages from either model source',()=>{
  const values=(protocol,source,hasKey=true)=>employeeHarnessOptions(protocol,source,hasKey).map(o=>o.value);
  assert.deepEqual(values('anthropic_messages','workspace'),['pi','claude_code']);
- assert.deepEqual(values('anthropic_messages','platform'),['pi']);
+ assert.deepEqual(values('anthropic_messages','platform',false),['pi','claude_code']);
  assert.deepEqual(values('anthropic_messages','workspace',false),['pi']);
  assert.deepEqual(values('chat_completions','workspace'),['pi']);
  assert.deepEqual(values('openai_responses','workspace'),['pi','codex']);
@@ -41,6 +41,6 @@ test('Built-in Claude Code is an employee choice for workspace Messages only',()
  const messages={id:'messages',name:'Messages',enabled:true,validated:true,has_key:true,protocol:'anthropic_messages'};
  assert.equal(canRunModel(messages,'claude_code'),true);
  assert.equal(canRunModel({...messages,has_key:false},'claude_code'),false);
- assert.equal(canRunModel({...messages,source:'platform'},'claude_code'),false);
- assert.deepEqual(modelOptions([messages,{...messages,id:'official',source:'platform'},{...messages,id:'chat',protocol:'chat_completions'}],'claude_code').flatMap(g=>g.children.map(m=>m.value)),['workspace:messages']);
+ assert.equal(canRunModel({...messages,source:'platform',has_key:false},'claude_code'),true);
+ assert.deepEqual(modelOptions([messages,{...messages,id:'official',source:'platform'},{...messages,id:'chat',protocol:'chat_completions'}],'claude_code').flatMap(g=>g.children.map(m=>m.value)),['platform:official','workspace:messages']);
 });

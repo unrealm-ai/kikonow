@@ -25,6 +25,9 @@ func TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart(t *testing.T) {
 	}
 	fixture := modelProxyFixture(t)
 	fixture.fixtureModel = func(w http.ResponseWriter, body map[string]any) bool {
+		if body["max_tokens"] == nil {
+			return false // default fixture handles OpenAI Chat Completions.
+		}
 		return claudeMessagesFixture(t, w, body)
 	}
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -53,23 +56,32 @@ func TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart(t *testing.T) {
 	}
 
 	client := proxyBrowserClient(t)
-	_, wid := fixture.register(t, client, "cc-messages-e2e@example.test")
+	admin := proxyBrowserClient(t)
+	adminID, _ := fixture.register(t, admin, "cc-platform-admin@example.test")
+	ownerID, wid := fixture.register(t, client, "cc-messages-e2e@example.test")
+	reviewExec(t, fixture.db, `INSERT INTO platform_members(workspace_id,user_id,role) VALUES($1,$2,'admin')`, wid, adminID)
+	officialID := fixture.createModel(t, admin, "anthropic_messages", false)
+	fixture.api(t, admin, "POST", "/accounts/"+ownerID+"/credit-grants", map[string]string{"amount": "100", "reason": "CC billing test"}, "cc-billing", 201)
 	base := "/workspaces/" + wid
 	model := map[string]any{"name": "Synthetic Messages", "protocol": "anthropic_messages", "base_url": fixture.provider.URL + "/v1", "model_id": "actual", "api_key": "supplier-only"}
 	proof := fixture.api(t, client, "POST", base+"/model-profiles/test", model, "", 200)
 	model["test_receipt"] = proof["receipt"]
 	modelID := fixture.api(t, client, "POST", base+"/model-profiles", model, "", 201)["id"]
-	createEmployee := func(name, harness string) string {
+	createEmployee := func(name, harness, modelField string, id any) (string, string) {
 		t.Helper()
-		employee := fixture.api(t, client, "POST", base+"/agents", map[string]any{"name": name, "harness": harness, "model_profile_id": modelID}, "", 201)
+		employee := fixture.api(t, admin, "POST", base+"/agents", map[string]any{"name": name, "harness": harness, modelField: id}, "", 201)
 		if employee["harness"] != harness {
 			t.Fatalf("wrong harness %v", employee["harness"])
 		}
 		conv := fixture.api(t, client, "POST", base+"/conversations/web-direct", map[string]any{"agent_id": employee["id"]}, "", 200)
 		session := fixture.api(t, client, "POST", base+"/sessions", map[string]any{"conversation_id": conv["id"], "mode": "chat"}, "", 201)
-		return session["id"].(string)
+		return session["id"].(string), employee["id"].(string)
 	}
-	pi, cc := createEmployee("Pi Messages E2E", "pi"), createEmployee("CC Messages E2E", "claude_code")
+	pi, _ := createEmployee("Pi Messages E2E", "pi", "model_profile_id", modelID)
+	cc, workspaceEmployee := createEmployee("CC Messages E2E", "claude_code", "model_profile_id", modelID)
+	officialCC, officialEmployee := createEmployee("CC Platform Messages", "claude_code", "platform_model_id", officialID)
+	chatModel := fixture.createModel(t, admin, "chat_completions", false)
+	fixture.api(t, admin, "POST", base+"/agents", map[string]any{"name": "Incompatible", "harness": "claude_code", "platform_model_id": chatModel}, "", 409)
 	stop := fixture.startEngineBinary(t, ctx, root, bin, storage)
 	defer func() {
 		if stop != nil {
@@ -95,6 +107,20 @@ func TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart(t *testing.T) {
 	}
 	submit(pi, "HARNESS_PI_START", "MESSAGES_PI_OK")
 	submit(cc, "HARNESS_CC_START", "MESSAGES_CC_OK")
+	submit(officialCC, "HARNESS_CC_PLATFORM", "MESSAGES_CC_PLATFORM_OK")
+	var payer, billedModel string
+	var charged int64
+	err = fixture.db.QueryRowContext(ctx, `SELECT l.account_id,u.model_id,l.amount_units
+ FROM platform_credit_ledger l JOIN platform_model_usage u ON u.id=l.usage_id
+ WHERE u.agent_id=$1 AND l.kind='model_charge'`, officialEmployee).Scan(&payer, &billedModel, &charged)
+	if err != nil || payer != ownerID || billedModel != officialID || charged != -14000000 {
+		t.Fatalf("CC platform charge: payer=%q model=%q amount=%d err=%v", payer, billedModel, charged, err)
+	}
+	var directUsage int
+	err = fixture.db.QueryRowContext(ctx, `SELECT count(*) FROM platform_model_usage WHERE agent_id=$1`, workspaceEmployee).Scan(&directUsage)
+	if err != nil || directUsage != 0 {
+		t.Fatalf("workspace CC should not use the credit proxy: usage=%d err=%v", directUsage, err)
+	}
 	var native string
 	if err := fixture.db.QueryRowContext(ctx, "SELECT native_session_id FROM manager_sessions WHERE id=$1", cc).Scan(&native); err != nil || native == "" {
 		t.Fatalf("CC native identity: %v", err)
@@ -118,6 +144,8 @@ func claudeMessagesFixture(t *testing.T, w http.ResponseWriter, body map[string]
 		if strings.Contains(input, "MESSAGES_CC_OK") {
 			answer = "MESSAGES_CC_RESUME_OK"
 		}
+	} else if strings.Contains(input, "HARNESS_CC_PLATFORM") {
+		answer = "MESSAGES_CC_PLATFORM_OK"
 	} else if strings.Contains(input, "HARNESS_CC_START") {
 		answer = "MESSAGES_CC_OK"
 	} else if strings.Contains(input, "HARNESS_PI_START") {

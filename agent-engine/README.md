@@ -41,6 +41,8 @@ Engine 通过 `KIKO_SANDBOX_MODE=process|podman` 选择运行方式，默认 `pr
 
 检查入口：`npm ci` 安装固定依赖；`make check build` 运行格式/契约/lint、扩展测试、实际 Pi/MCP race 回归和构建。需要先安装 Runner builtin 依赖并构建，契约校验器按 Event Hub 的开发依赖安装。
 
+内置 CC、CX/Pi 对齐和回归范围见[内置 Claude Code](docs/builtin-claude-code.md)。
+
 详细方案见[Session 运行时与 Pi RPC 接入](docs/session-runtime.md)，分配协议见[backend 注册与调度](../backend/docs/engine-dispatch.md)，环境控制见[Runner 设计](../sandbox-runner/docs/runtime-and-mcp.md)。builtin MCP 保留 TS，包含六个 Pi 文件工具和五个 Bash 工具，复用与 HTTP 接入方案见[内置工具设计](../sandbox-runner/docs/builtin-mcp.md)；它仍在 Sandbox 中运行。
 
 **数据库启动行为**　PostgreSQL 迁移由 [event-hub](../event-hub/README.md#启动与数据库迁移) 统一执行。Engine 不执行迁移、不检查结构版本、不等待迁移才启动；受影响的注册、请求或任务暂时失败，结构补齐后后续访问可恢复，不形成永久失效的初始化状态。

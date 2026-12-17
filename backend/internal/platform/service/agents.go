@@ -259,9 +259,6 @@ func validateAgentModel(ctx context.Context, t AgentTx, v *Agent, changing, newB
 	var m ModelProfile
 	var e error
 	if v.PlatformModelID != "" {
-		if v.Harness == "claude_code" {
-			return Fail("agent_harness_model_mismatch", 409, "Claude Code 需要使用工作区配置的 Anthropic Messages 模型")
-		}
 		m, e = t.OfficialModel(ctx, v.PlatformModelID)
 	} else {
 		m, e = t.Model(ctx, v.ModelProfileID)
@@ -280,7 +277,7 @@ func validateAgentModel(ctx context.Context, t AgentTx, v *Agent, changing, newB
 		return err
 	}
 	v.Harness = harness
-	if harness == "claude_code" && !m.HasKey {
+	if harness == "claude_code" && v.PlatformModelID == "" && !m.HasKey {
 		return Fail("agent_harness_model_mismatch", 409, "Claude Code 需要配置工作区模型的 API Key")
 	}
 	if !m.Enabled || !m.Validated {

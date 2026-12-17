@@ -236,9 +236,10 @@ func cardHandoffReceiverReady(piProtocols, codexProtocols, claudeCodeProtocols s
  EXISTS(SELECT FROM platform_model_profiles p WHERE p.id=a.model_profile_id AND p.workspace_id=a.workspace_id AND p.enabled AND p.validated AND p.protocol=ANY(` + codexProtocols + `::text[])
  AND (p.protocol<>'codex_local' OR COALESCE((SELECT enabled FROM platform_developer_mode_settings WHERE singleton),false)))
  OR EXISTS(SELECT FROM platform_proxy_models p JOIN platform_agent_model_keys k ON k.agent_id=a.id WHERE p.id=a.platform_model_id AND p.enabled AND p.validated AND p.protocol<>'codex_local' AND p.protocol=ANY(` + codexProtocols + `::text[]))
- )) OR (a.enabled AND a.harness='claude_code' AND EXISTS(
- SELECT FROM platform_model_profiles p WHERE p.id=a.model_profile_id AND p.workspace_id=a.workspace_id
- AND p.enabled AND p.validated AND p.has_key AND p.protocol=ANY(` + claudeCodeProtocols + `::text[])
+ )) OR (a.enabled AND a.harness='claude_code' AND (
+ EXISTS(SELECT FROM platform_model_profiles p WHERE p.id=a.model_profile_id AND p.workspace_id=a.workspace_id
+ AND p.enabled AND p.validated AND p.has_key AND p.protocol=ANY(` + claudeCodeProtocols + `::text[]))
+ OR EXISTS(SELECT FROM platform_proxy_models p JOIN platform_agent_model_keys k ON k.agent_id=a.id WHERE p.id=a.platform_model_id AND p.enabled AND p.validated AND p.protocol=ANY(` + claudeCodeProtocols + `::text[]))
  )))`
 }
 

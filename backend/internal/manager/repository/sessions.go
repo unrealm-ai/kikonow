@@ -389,9 +389,6 @@ func (t *sessionTx) Configuration(mode string) (service.Configuration, error) {
 	return v, nil
 }
 func (t *sessionTx) officialConfiguration(v service.Configuration, id string, autoBind bool) (service.Configuration, error) {
-	if v.Harness == "claude_code" {
-		return v, service.Fail("configuration_unusable", 422, "Claude Code 需要使用工作区配置的 Anthropic Messages 模型")
-	}
 	q := `SELECT id,version,protocol,upstream_model_id FROM platform_proxy_models WHERE enabled AND validated AND protocol<>'codex_local' AND protocol=ANY($2::text[]) AND id=NULLIF($1,'')::uuid FOR SHARE`
 	if e := t.tx.QueryRowContext(t.ctx, q, id, platform.HarnessProtocols(v.Harness)).Scan(&v.PlatformModelID, &v.ModelVersion, &v.Protocol, &v.ModelID); e != nil {
 		return v, e

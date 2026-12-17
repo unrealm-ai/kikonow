@@ -67,8 +67,6 @@ func TestClaudeCodeEmployeeWorkspaceModelAndProtocolProtection(t *testing.T) {
 	}
 	_, err = employees.Create(ctx, workspace, actor, service.AgentCreate{Name: "Mismatched", ModelProfileID: chat.ID, Harness: "claude_code"})
 	assertMismatch(err)
-	_, err = employees.Create(ctx, workspace, actor, service.AgentCreate{Name: "Platform proxy", PlatformModelID: service.NewID(), Harness: "claude_code"})
-	assertMismatch(err)
 	keyless := c
 	keyless.Name, keyless.APIKey = "Keyless Messages", nil
 	proof, err = models.Test(ctx, workspace, actor, service.ModelTestRequest{ModelConfig: keyless})

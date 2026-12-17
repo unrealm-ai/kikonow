@@ -378,7 +378,7 @@ schemas:
         maxLength: 100
       model_profile_id: *id002
       platform_model_id: *id002
-      harness: {type: string, enum: [pi, codex, claude_code], description: Employee execution engine; defaults to Pi for API models and Codex for local Codex. Claude Code requires a workspace Anthropic Messages model with an API key.}
+      harness: {type: string, enum: [pi, codex, claude_code], description: Employee execution engine; defaults to Pi for API models and Codex for local Codex. Claude Code requires Anthropic Messages and can use either a platform model or a workspace model with an API key.}
       parameters:
         type: object
         additionalProperties: true

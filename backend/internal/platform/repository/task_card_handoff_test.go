@@ -19,7 +19,7 @@ import (
 )
 
 func TestTaskCardCrossEmployeeHandoff(t *testing.T) {
-	for _, source := range []string{"chat", "codex", "pi-to-local-codex", "pi-to-workspace-codex", "pi-to-workspace-claude-code", "pi-to-official-codex", "api-codex-handoff-blocked", "pi-handoff-blocked", "local-codex-handoff-blocked", "channel", "background", "trigger", "trigger-control", "chat-control", "attachment-control", "awaiting-files", "migration-137"} {
+	for _, source := range []string{"chat", "codex", "pi-to-local-codex", "pi-to-workspace-codex", "pi-to-workspace-claude-code", "pi-to-official-claude-code", "pi-to-official-codex", "api-codex-handoff-blocked", "pi-handoff-blocked", "local-codex-handoff-blocked", "channel", "background", "trigger", "trigger-control", "chat-control", "attachment-control", "awaiting-files", "migration-137"} {
 		t.Run(source, func(t *testing.T) { testTaskCardCrossEmployeeHandoff(t, source) })
 	}
 }
@@ -74,9 +74,9 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 	check(db.QueryRow(`SELECT model_profile_id FROM platform_agents WHERE id=$1`, first).Scan(&profile))
 	agents := &service.AgentService{Store: NewAgentStore(db)}
 	receiver := service.AgentCreate{Name: "复核员工 B", ModelProfileID: profile}
-	claudeCode := source == "pi-to-workspace-claude-code"
-	workspaceAPI := source == "pi-to-workspace-codex" || source == "api-codex-handoff-blocked" || claudeCode
-	officialAPI := source == "pi-to-official-codex"
+	claudeCode := source == "pi-to-workspace-claude-code" || source == "pi-to-official-claude-code"
+	workspaceAPI := source == "pi-to-workspace-codex" || source == "api-codex-handoff-blocked" || source == "pi-to-workspace-claude-code"
+	officialAPI := source == "pi-to-official-codex" || source == "pi-to-official-claude-code"
 	apiHarness, apiProtocol := "codex", "openai_responses"
 	if claudeCode {
 		apiHarness, apiProtocol = "claude_code", "anthropic_messages"
@@ -93,11 +93,11 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 		receiver.ModelProfileID, receiver.Harness = saved.ID, apiHarness
 	}
 	if officialAPI {
-		receiver.Harness, receiver.PlatformModelID, receiver.ModelProfileID = "codex", service.NewID(), ""
+		receiver.Harness, receiver.PlatformModelID, receiver.ModelProfileID = apiHarness, service.NewID(), ""
 		secrets := modelproxy.Secrets{Root: []byte(strings.Repeat("m", 40))}
 		agents.Store = &AgentStore{DB: db, EnsureKey: secrets.EnsureKey}
 		reviewExec(t, db, `INSERT INTO platform_proxy_models(id,name,protocol,base_url,upstream_model_id,input_price_units,output_price_units,enabled,validated,updated_by)
- VALUES($1,'Official CX handoff','openai_responses','https://models.example.test/v1','mock',1,1,true,true,$2)`, receiver.PlatformModelID, owner)
+ VALUES($1,'Official handoff',$3,'https://models.example.test/v1','mock',1,1,true,true,$2)`, receiver.PlatformModelID, owner, apiProtocol)
 	}
 	if source == "codex" || source == "pi-to-local-codex" || source == "local-codex-handoff-blocked" {
 		models := &service.ModelService{Store: NewModelStore(db), Secret: []byte(strings.Repeat("x", 40)), LocalCodex: localCodexFixture{}}
