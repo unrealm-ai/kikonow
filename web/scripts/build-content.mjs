@@ -2226,7 +2226,12 @@ export async function buildContent({
             const ind = l.templateIndustries?.[tpl.industry] || tpl.industry;
             const pkgCount = (copy.packages || []).length;
             const hay = `${copy.name} ${copy.role} ${copy.deliverables} ${copy.audience} ${(copy.tags || []).join(' ')} ${cat} ${ind}`;
-            const avatarSrc = tpl.avatar ? `/employee-avatars/${encodeURIComponent(tpl.avatar)}.webp` : config.logoMark;
+            const v3Match = /^v3-(\d{3})$/.exec(tpl.avatar || '');
+            const avatarSrc = v3Match
+              ? `/employee-avatars/v3/${v3Match[1]}/front.gif`
+              : tpl.avatar
+                ? `/employee-avatars/${encodeURIComponent(tpl.avatar)}.webp`
+                : config.logoMark;
             return `<a class="k-tpl-card" href="${escapeHtml(href)}" data-k-item data-k-category="${escapeHtml(tpl.industry)}" data-k-haystack="${escapeHtml(hay)}">
         <div>
           <div class="k-tpl-card-head">
@@ -2344,7 +2349,12 @@ export async function buildContent({
           const canonicalUrl = `${config.origin}${urlPath}`;
           const cat = tplCatLabel.get(tpl.category) || tpl.category;
           const ind = l.templateIndustries?.[tpl.industry] || tpl.industry;
-          const avatarSrc = tpl.avatar ? `/employee-avatars/${encodeURIComponent(tpl.avatar)}.webp` : config.logoMark;
+          const v3Match = /^v3-(\d{3})$/.exec(tpl.avatar || '');
+          const avatarSrc = v3Match
+            ? `/employee-avatars/v3/${v3Match[1]}/front.gif`
+            : tpl.avatar
+              ? `/employee-avatars/${encodeURIComponent(tpl.avatar)}.webp`
+              : config.logoMark;
 
           const pkgsHtml = (copy.packages || [])
             .map((pkg) => {

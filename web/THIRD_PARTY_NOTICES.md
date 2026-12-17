@@ -17,6 +17,7 @@ css-render 0.15.14 三个包的缺失许可由对应上游源码提交的原文�
 | 钉钉教程 JPG | 来自 `open-dingtalk/developerpedia`；保留 MIT 原文及版权，见 [渠道指南来源](public/channel-guides/SOURCES.md)、[MIT 文本](public/channel-guides/LICENSE.dingtalk.txt)与[目录指南来源](public/directory-guides/SOURCES.md) |
 | `thumbs-01.svg` 至 `thumbs-12.svg` | DiceBear Thumbs，CC0 1.0；见[头像许可](public/employee-avatars/LICENSE.md) |
 | `cn-v2-01.webp` 至 `cn-v2-27.webp` | 使用图像生成工具制作的预设，和 DiceBear 是不同资源；项目将可授权的权利按项目根目录 [LICENSE](LICENSE) 提供，来源与权利说明见 [CN-V2.md](public/employee-avatars/CN-V2.md) |
+| `employee-avatars/v3/001` 等编号子目录 | 使用图像生成工具与本地 `ffmpeg` 制作的 3D 多视角及循环 GIF 预设；项目将可授权的权利按项目根目录 [LICENSE](LICENSE) 提供，来源与说明见 [v3/README.md](public/employee-avatars/v3/README.md) |
 | 操作示意 SVG、自动化图标与品牌 SVG | 随项目提供；操作示意不是官方控制台截图。不据项目许可推定第三方商标权 |
 | 飞书、钉钉、企业微信图标 | 官方资源，仅用于标识对应集成，商标权归各自所有者；见[图标来源](public/channel-logos/SOURCES.md) |
 

@@ -257,8 +257,8 @@ func (t Tools) resources(ctx context.Context, c ps.EmployeeManagementCaller, i r
 	return t.Directory.Resources(ctx, c, target, i.Kind, i.ManagementQuery)
 }
 
-// Keep the preset range in sync with the portraits served under web/public/employee-avatars.
-const portraitPresetCount = 27
+// Keep the preset range in sync with the numbered v3 portraits served under web/public/employee-avatars/v3.
+const portraitPresetCount = 13
 
 func (t Tools) create(ctx context.Context, c ps.EmployeeManagementCaller, i createInput) (any, error) {
 	if c.Channel {
@@ -268,7 +268,7 @@ func (t Tools) create(ctx context.Context, c ps.EmployeeManagementCaller, i crea
 	if e != nil {
 		return nil, e
 	}
-	r := ps.AgentCreate{Name: i.Name, Role: i.Role, Avatar: fmt.Sprintf("cn-v2-%02d", rand.IntN(portraitPresetCount)+1), Instruction: i.Instruction}
+	r := ps.AgentCreate{Name: i.Name, Role: i.Role, Avatar: fmt.Sprintf("v3-%03d", rand.IntN(portraitPresetCount)+1), Instruction: i.Instruction}
 	switch source {
 	case "workspace":
 		r.ModelProfileID = id

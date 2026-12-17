@@ -21,7 +21,7 @@ const approved = reactive<Record<ScenarioKey, boolean>>({ complaints: false, mee
 const owner = ref<'A' | 'B'>('A');
 const ownerShort = computed(() => owner.value === 'A' ? t('home.theater.meeting.ownerA') : t('home.theater.meeting.ownerB'));
 const approveLabel = computed(() => current.value === 'incident' ? t('home.theater.incident.approve') : t('home.theater.complaints.approve'));
-const avatarFor: Record<ScenarioKey, string> = { complaints: 'cn-v2-18', meeting: 'cn-v2-02', incident: 'cn-v2-06' };
+const avatarFor: Record<ScenarioKey, string> = { complaints: 'v3-013', meeting: 'v3-003', incident: 'v3-006' };
 const done = computed(() => approved[current.value]);
 
 function approve(choice?: 'A' | 'B') {

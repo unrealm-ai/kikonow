@@ -1,12 +1,42 @@
 // Direction 2 shared domain contracts, API DTO types, and avatar preset utilities.
 
-export const PORTRAIT_AVATAR_PRESETS = Array.from({ length: 27 }, (_, i) => `cn-v2-${String(i + 1).padStart(2, '0')}`);
+export const V3_AVATAR_COUNT = 13;
+export const V3_AVATAR_PRESETS = Array.from({ length: V3_AVATAR_COUNT }, (_, i) => `v3-${String(i + 1).padStart(3, '0')}`);
+export const LEGACY_AVATAR_PRESETS = Array.from({ length: 27 }, (_, i) => `cn-v2-${String(i + 1).padStart(2, '0')}`);
+export const PORTRAIT_AVATAR_PRESETS = [...V3_AVATAR_PRESETS, ...LEGACY_AVATAR_PRESETS];
 export const ALL_AVATAR_PRESETS = [...PORTRAIT_AVATAR_PRESETS];
+
+const LEGACY_PEACH_AVATARS = new Set([
+  'cn-v2-01', 'cn-v2-03', 'cn-v2-05', 'cn-v2-07', 'cn-v2-09', 'cn-v2-10',
+  'cn-v2-12', 'cn-v2-14', 'cn-v2-16', 'cn-v2-18', 'cn-v2-19', 'cn-v2-25',
+]);
 
 export function resolveD2AvatarPreset(preset: string | null | undefined, identityKey = ''): string {
   if (preset && ALL_AVATAR_PRESETS.includes(preset)) return preset;
   const hash = Array.from(identityKey || 'emp').reduce((n, c) => ((n * 31) + (c.codePointAt(0) || 0)) >>> 0, 0);
-  return PORTRAIT_AVATAR_PRESETS[hash % PORTRAIT_AVATAR_PRESETS.length] || 'cn-v2-01';
+  return V3_AVATAR_PRESETS[hash % V3_AVATAR_PRESETS.length] || PORTRAIT_AVATAR_PRESETS[0] || 'v3-001';
+}
+
+export function resolveD2AvatarUrl(
+  preset: string,
+  options?: { animated?: boolean | undefined; angle?: 'front' | 'left' | 'right' | undefined }
+): string {
+  const match = /^v3-(\d{3})$/.exec(preset);
+  if (match) {
+    const id = match[1];
+    const angle = options?.angle ?? 'front';
+    if (angle === 'front' && options?.animated !== false) {
+      return `/employee-avatars/v3/${id}/front.gif`;
+    }
+    return `/employee-avatars/v3/${id}/${angle}.webp`;
+  }
+  return `/employee-avatars/${preset}.webp`;
+}
+
+export function isWarmPeachAvatar(preset: string): boolean {
+  const match = /^v3-(\d{3})$/.exec(preset);
+  if (match) return Number(match[1]) % 2 === 1;
+  return LEGACY_PEACH_AVATARS.has(preset);
 }
 
 export type PlatformType = 'feishu' | 'dingtalk' | 'wecom';
