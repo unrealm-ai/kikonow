@@ -64,7 +64,7 @@ type Event struct {
 	Confirmation      Confirmation
 }
 type ToolEvent struct {
-	ID, Name                                   string
+	ID, Name, SourceKind, SourceName           string
 	Failed, NameKnown                          bool
 	Args, Result, PartialResult                any
 	ArgsKnown, ResultKnown, PartialResultKnown bool

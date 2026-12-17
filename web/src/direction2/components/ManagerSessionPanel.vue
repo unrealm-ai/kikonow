@@ -226,8 +226,12 @@ async function showOrigin(taskID: string) {
 let pending: { paths:string[]; ids:string[]; text: string; key: string; focus?: CardFocus } | null = null;
 const sendLabel = computed(() => continuing.value ? t('chat.session.send.continue') : actionError.value && pending ? t('chat.session.send.retry') : t('common.action.send'));
 watch(() => props.sessionId, () => { text.value = ''; focus.value=null; pending = null; actionErrorState.value = null; noticeKey.value = ''; });
-const cardOperations = new Set(['task_card_supplement', 'revise_task', 'submit_task_result', 'start_sub_session', 'send_to_sub_session', 'stop_sub_session']);
-const cardQueries = new Set(['get_task', 'list_tasks', 'inspect_sub_session']);
+const cardOperations = new Set([
+  'task_card_supplement', 'revise_task', 'submit_task_result', 'task_card_submit_result',
+  'start_sub_session', 'task_card_start_sub_session', 'send_to_sub_session', 'task_card_send_to_sub_session',
+  'stop_sub_session', 'task_card_stop_sub_session', 'task_card_stop',
+]);
+const cardQueries = new Set(['get_task', 'task_card_get', 'list_tasks', 'task_card_list', 'inspect_sub_session', 'task_card_inspect_sub_session']);
 const handoffs = computed(() => {
   const receipts = new Map<string, { session: string; task: string }>();
   const seen = new Set<string>();

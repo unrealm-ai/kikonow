@@ -37,9 +37,17 @@ func TestNativeEventsAndToolResult(t *testing.T) {
 		}
 	}
 	if admitted != 1 || read.answer != "Done." || len(got) != 7 || !got[2].ContinuesWithTool ||
-		got[3].Kind != harness.ToolStarted || got[3].Tool.Name != "mcp__builtin__read" ||
-		got[4].Kind != harness.ToolFinished || got[4].Tool.ID != "call1" || got[6].Kind != harness.TurnSettled {
+		got[3].Kind != harness.ToolStarted || got[3].Tool.Name != "read" || got[3].Tool.SourceKind != "mcp" || got[3].Tool.SourceName != "builtin" ||
+		got[4].Kind != harness.ToolFinished || got[4].Tool.ID != "call1" || got[4].Tool.Name != "read" || got[4].Tool.SourceKind != "mcp" || got[4].Tool.SourceName != "builtin" || got[6].Kind != harness.TurnSettled {
 		t.Fatalf("unexpected admission/result/events: %d %s %+v", admitted, read.answer, got)
+	}
+	res, ok := got[4].Tool.Result.(map[string]any)
+	if !ok {
+		t.Fatalf("expected normalized tool result map, got %#v", got[4].Tool.Result)
+	}
+	details, _ := res["details"].(map[string]any)
+	if details["server"] != "builtin" || details["tool"] != "read" {
+		t.Fatalf("unexpected tool details: %#v", details)
 	}
 }
 
@@ -261,16 +269,22 @@ func TestNativeHeadlessUsesOnlyExplicitMCP(t *testing.T) {
 	c := New(cfg)
 	defer c.Close()
 	var started, finished bool
+	var finishedResult map[string]any
 	answer, err := c.RunTurn(ctx, "Call the test MCP read tool.", func() {}, func(e harness.Event) {
-		if e.Kind == harness.ToolStarted && e.Tool.Name == "mcp__builtin__read" {
+		if e.Kind == harness.ToolStarted && e.Tool.Name == "read" && e.Tool.SourceKind == "mcp" && e.Tool.SourceName == "builtin" {
 			started = true
 		}
-		if e.Kind == harness.ToolFinished && !e.Tool.Failed {
+		if e.Kind == harness.ToolFinished && !e.Tool.Failed && e.Tool.Name == "read" && e.Tool.SourceKind == "mcp" && e.Tool.SourceName == "builtin" {
 			finished = true
+			finishedResult, _ = e.Tool.Result.(map[string]any)
 		}
 	})
 	if err != nil || answer != "EXPLICIT_MCP_OK" || !started || !finished {
 		t.Fatalf("tool turn: %v %q started=%t finished=%t", err, answer, started, finished)
+	}
+	details, _ := finishedResult["details"].(map[string]any)
+	if details["server"] != "builtin" || details["tool"] != "read" {
+		t.Fatalf("unexpected normalized result details: %#v", finishedResult)
 	}
 	select {
 	case name := <-mcpCalls:
@@ -313,5 +327,285 @@ func TestEnvironmentDoesNotInheritProviderOrEngineCredentials(t *testing.T) {
 		if strings.Contains(all, deny) {
 			t.Errorf("inherited unsafe env %q", deny)
 		}
+	}
+}
+
+func TestToolEventsNormalizeStructuredContentErrorsAndOrigins(t *testing.T) {
+	var got []harness.Event
+	read := newTurnReader(sessionID, "inspect", func() {}, func(e harness.Event) { got = append(got, e) })
+	read.origins, read.servers = configuredToolOrigins(map[string]Server{
+		"builtin":         {Tools: []string{"Read", "bash_start"}},
+		"plugin__custom":  {Tools: []string{"nested__op"}},
+		"task_delegation": {Tools: []string{"task_card_start_sub_session", "send_task_detail_link"}},
+	})
+	for _, raw := range []string{
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t_read","name":"mcp__builtin__Read","input":{"file_path":"notes.txt"}}]},"tool_use_meta":[{"id":"t_read","server_display_name":"builtin","tool_name":"Read"}]}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t_read","content":[{"type":"text","text":"Error: literal file line"}]}]},"tool_use_result":[{"type":"text","text":"Error: literal file line"}]}`,
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t_bash_run","name":"mcp__builtin__bash_start","input":{"command":"sleep 30"}}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t_bash_run","content":"{\"state\":\"running\",\"process_id\":\"p1\"}"}]},"tool_use_result":{"content":"{\"state\":\"running\",\"process_id\":\"p1\"}","structuredContent":{"state":"running","process_id":"p1","chunks":[{"stream":"stdout","text":"running\n"}]}}}`,
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t_bash_err","name":"mcp__builtin__bash_start","input":{"command":"bad"}}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t_bash_err","content":"Unknown error","is_error":true}]},"tool_use_result":"Error: Unknown error"}`,
+		`{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t_plugin","name":"mcp__plugin__custom__nested__op","input":{}}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t_plugin","content":"ok"}]}}`,
+	} {
+		if err := read.event([]byte(raw)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	byID := map[string]map[harness.EventKind]harness.ToolEvent{}
+	for _, e := range got {
+		if e.Kind != harness.ToolStarted && e.Kind != harness.ToolFinished {
+			continue
+		}
+		if byID[e.Tool.ID] == nil {
+			byID[e.Tool.ID] = map[harness.EventKind]harness.ToolEvent{}
+		}
+		byID[e.Tool.ID][e.Kind] = e.Tool
+	}
+	// Read with literal "Error:" text must stay succeeded (never guess failure from text).
+	readEnd := byID["t_read"][harness.ToolFinished]
+	if readEnd.Failed || readEnd.Name != "Read" || readEnd.SourceKind != "mcp" || readEnd.SourceName != "builtin" {
+		t.Fatalf("unexpected Read finished: %+v", readEnd)
+	}
+	readRes := readEnd.Result.(map[string]any)
+	if _, hasErr := readRes["isError"]; hasErr {
+		t.Fatalf("plain text Error: must not set isError: %#v", readRes)
+	}
+	// Running bash keeps structuredContent and wraps string content as text block.
+	runEnd := byID["t_bash_run"][harness.ToolFinished]
+	runRes := runEnd.Result.(map[string]any)
+	sc, _ := runRes["structuredContent"].(map[string]any)
+	if runEnd.Failed || sc["state"] != "running" || sc["process_id"] != "p1" {
+		t.Fatalf("running bash lost structuredContent: %#v", runRes)
+	}
+	blocks, _ := runRes["content"].([]any)
+	if len(blocks) != 1 {
+		t.Fatalf("expected wrapped text block, got %#v", runRes["content"])
+	}
+	// MCP error preserves is_error flag.
+	errEnd := byID["t_bash_err"][harness.ToolFinished]
+	errRes := errEnd.Result.(map[string]any)
+	if !errEnd.Failed || errRes["isError"] != true {
+		t.Fatalf("expected MCP error flag: %+v %#v", errEnd, errRes)
+	}
+	// Double underscores in server and tool names resolve via configured origins.
+	pluginStart := byID["t_plugin"][harness.ToolStarted]
+	pluginEnd := byID["t_plugin"][harness.ToolFinished]
+	if pluginStart.Name != "nested__op" || pluginStart.SourceName != "plugin__custom" ||
+		pluginEnd.Name != "nested__op" || pluginEnd.SourceName != "plugin__custom" {
+		t.Fatalf("double-underscore origin mismatch: start=%+v end=%+v", pluginStart, pluginEnd)
+	}
+}
+
+func TestPinnedClaudeToolEventsPreserveBodyBashStateDelegationAndDelivery(t *testing.T) {
+	bin := os.Getenv("KIKO_TEST_CLAUDE")
+	if bin == "" {
+		t.Skip("set KIKO_TEST_CLAUDE to validate installed headless binary")
+	}
+
+	builtinSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				Name      string         `json:"name"`
+				Arguments map[string]any `json:"arguments"`
+			} `json:"params"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if req.Method == "notifications/initialized" {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		var result any
+		switch req.Method {
+		case "initialize":
+			result = map[string]any{"protocolVersion": "2025-11-25", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]string{"name": "builtin", "version": "1.0"}}
+		case "tools/list":
+			result = map[string]any{"tools": []any{
+				map[string]any{"name": "Read", "description": "Read file", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"file_path": map[string]any{"type": "string"}}}},
+				map[string]any{"name": "bash_start", "description": "Start bash", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"mode": map[string]any{"type": "string"}}}},
+			}}
+		case "tools/call":
+			switch req.Params.Name {
+			case "Read":
+				result = map[string]any{"content": []any{map[string]string{"type": "text", "text": "README_BODY_LINE_1"}}}
+			case "bash_start":
+				switch req.Params.Arguments["mode"] {
+				case "running":
+					result = map[string]any{"content": []any{}, "structuredContent": map[string]any{"state": "running", "process_id": "bg-1", "chunks": []any{map[string]any{"stream": "stdout", "text": "still going\n"}}}}
+				case "nonzero":
+					result = map[string]any{"content": []any{}, "structuredContent": map[string]any{"state": "exited", "exit_code": 2, "chunks": []any{map[string]any{"stream": "stderr", "text": "boom\n"}}}}
+				default:
+					result = map[string]any{"content": []any{map[string]string{"type": "text", "text": "spawn blocked"}}, "isError": true}
+				}
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+	}))
+	defer builtinSrv.Close()
+
+	delegationSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct{ Name string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		if req.Method == "notifications/initialized" {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		var result any
+		switch req.Method {
+		case "initialize":
+			result = map[string]any{"protocolVersion": "2025-11-25", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]string{"name": "task_delegation", "version": "1.0"}}
+		case "tools/list":
+			result = map[string]any{"tools": []any{
+				map[string]any{"name": "task_card_start_sub_session", "description": "Delegate", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
+				map[string]any{"name": "send_task_detail_link", "description": "Send link", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
+			}}
+		case "tools/call":
+			switch req.Params.Name {
+			case "task_card_start_sub_session":
+				sc := map[string]any{"accepted": true, "task_id": "22222222-2222-4222-8222-222222222222", "sub_session_id": "11111111-1111-4111-8111-111111111111"}
+				raw, _ := json.Marshal(sc)
+				result = map[string]any{"content": []any{map[string]string{"type": "text", "text": string(raw)}}, "structuredContent": sc}
+			case "send_task_detail_link":
+				sc := map[string]any{"status": "queued", "task_id": "22222222-2222-4222-8222-222222222222"}
+				raw, _ := json.Marshal(sc)
+				result = map[string]any{"content": []any{map[string]string{"type": "text", "text": string(raw)}}, "structuredContent": sc}
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+	}))
+	defer delegationSrv.Close()
+
+	calls := 0
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct{ Model string }
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		calls++
+		sse := func(name string, v any) {
+			b, _ := json.Marshal(v)
+			_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, b)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		sse("message_start", map[string]any{"type": "message_start", "message": map[string]any{"id": fmt.Sprintf("msg_%d", calls), "type": "message", "role": "assistant", "model": in.Model, "content": []any{}, "stop_reason": nil, "usage": map[string]int{"input_tokens": 10, "output_tokens": 0}}})
+		if calls == 1 {
+			invocations := []struct {
+				id, name, args string
+			}{
+				{"toolu_read", "mcp__builtin__Read", `{"file_path":"README.md"}`},
+				{"toolu_run", "mcp__builtin__bash_start", `{"mode":"running"}`},
+				{"toolu_nz", "mcp__builtin__bash_start", `{"mode":"nonzero"}`},
+				{"toolu_err", "mcp__builtin__bash_start", `{"mode":"error"}`},
+				{"toolu_del", "mcp__task_delegation__task_card_start_sub_session", `{}`},
+				{"toolu_link", "mcp__task_delegation__send_task_detail_link", `{}`},
+			}
+			for i, inv := range invocations {
+				sse("content_block_start", map[string]any{"type": "content_block_start", "index": i, "content_block": map[string]any{"type": "tool_use", "id": inv.id, "name": inv.name, "input": map[string]any{}}})
+				sse("content_block_delta", map[string]any{"type": "content_block_delta", "index": i, "delta": map[string]string{"type": "input_json_delta", "partial_json": inv.args}})
+				sse("content_block_stop", map[string]any{"type": "content_block_stop", "index": i})
+			}
+			sse("message_delta", map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": "tool_use"}, "usage": map[string]int{"output_tokens": 10}})
+			sse("message_stop", map[string]string{"type": "message_stop"})
+			return
+		}
+		sse("content_block_start", map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]string{"type": "text", "text": ""}})
+		sse("content_block_delta", map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]string{"type": "text_delta", "text": "ALL_EVENTS_OK"}})
+		sse("content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+		sse("message_delta", map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": "end_turn"}, "usage": map[string]int{"output_tokens": 2}})
+		sse("message_stop", map[string]string{"type": "message_stop"})
+	}))
+	defer upstream.Close()
+
+	d := t.TempDir()
+	cfg := Config{
+		Command: bin, Work: d, Home: d, State: d, Scratch: d,
+		BaseURL: upstream.URL, Key: "local-smoke-key", ID: sessionID, Model: "claude-sonnet-4-6",
+		Instruction: "Synthetic tool event test.",
+		Servers: map[string]Server{
+			"builtin":         {Type: "http", URL: builtinSrv.URL, Tools: []string{"Read", "bash_start"}, Required: []string{"Read"}},
+			"task_delegation": {Type: "http", URL: delegationSrv.URL, Tools: []string{"task_card_start_sub_session", "send_task_detail_link"}},
+		},
+		Tools: []string{
+			"mcp__builtin__Read", "mcp__builtin__bash_start",
+			"mcp__task_delegation__task_card_start_sub_session", "mcp__task_delegation__send_task_detail_link",
+		},
+	}
+	c := New(cfg)
+	defer c.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	starts := map[string]harness.ToolEvent{}
+	finishes := map[string]harness.ToolEvent{}
+	answer, err := c.RunTurn(ctx, "run synthetic tools", nil, func(e harness.Event) {
+		switch e.Kind {
+		case harness.ToolStarted:
+			starts[e.Tool.ID] = e.Tool
+		case harness.ToolFinished:
+			finishes[e.Tool.ID] = e.Tool
+		}
+	})
+	if err != nil || answer != "ALL_EVENTS_OK" {
+		t.Fatalf("pinned CC turn failed: answer=%q err=%v", answer, err)
+	}
+
+	expectOrigin := func(id, server, tool string) {
+		t.Helper()
+		s, ok := starts[id]
+		if !ok || s.Name != tool || s.SourceKind != "mcp" || s.SourceName != server {
+			t.Fatalf("%s ToolStarted mismatch: %+v", id, s)
+		}
+		f, ok := finishes[id]
+		if !ok || f.Name != tool || f.SourceKind != "mcp" || f.SourceName != server {
+			t.Fatalf("%s ToolFinished mismatch: %+v", id, f)
+		}
+		res, _ := f.Result.(map[string]any)
+		details, _ := res["details"].(map[string]any)
+		if details["server"] != server || details["tool"] != tool {
+			t.Fatalf("%s details mismatch: %#v", id, res)
+		}
+	}
+
+	expectOrigin("toolu_read", "builtin", "Read")
+	readRes := finishes["toolu_read"].Result.(map[string]any)
+	if raw, _ := json.Marshal(readRes["content"]); !strings.Contains(string(raw), "README_BODY_LINE_1") {
+		t.Fatalf("Read missing body: %#v", readRes)
+	}
+
+	expectOrigin("toolu_run", "builtin", "bash_start")
+	if sc, _ := finishes["toolu_run"].Result.(map[string]any)["structuredContent"].(map[string]any); finishes["toolu_run"].Failed || sc["state"] != "running" {
+		t.Fatalf("running bash mismatch: %+v", finishes["toolu_run"])
+	}
+
+	expectOrigin("toolu_nz", "builtin", "bash_start")
+	if sc, _ := finishes["toolu_nz"].Result.(map[string]any)["structuredContent"].(map[string]any); finishes["toolu_nz"].Failed || sc["exit_code"] != float64(2) {
+		t.Fatalf("non-zero bash mismatch: %+v", finishes["toolu_nz"])
+	}
+
+	expectOrigin("toolu_err", "builtin", "bash_start")
+	if !finishes["toolu_err"].Failed || finishes["toolu_err"].Result.(map[string]any)["isError"] != true {
+		t.Fatalf("error bash mismatch: %+v", finishes["toolu_err"])
+	}
+
+	expectOrigin("toolu_del", "task_delegation", "task_card_start_sub_session")
+	if sc, _ := finishes["toolu_del"].Result.(map[string]any)["structuredContent"].(map[string]any); sc["accepted"] != true || sc["task_id"] != "22222222-2222-4222-8222-222222222222" {
+		t.Fatalf("delegation structuredContent mismatch: %+v", finishes["toolu_del"])
+	}
+
+	expectOrigin("toolu_link", "task_delegation", "send_task_detail_link")
+	if sc, _ := finishes["toolu_link"].Result.(map[string]any)["structuredContent"].(map[string]any); sc["status"] != "queued" {
+		t.Fatalf("delivery link structuredContent mismatch: %+v", finishes["toolu_link"])
 	}
 }

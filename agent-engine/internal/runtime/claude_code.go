@@ -145,7 +145,7 @@ func (w *Worker) startClaudeCode(ctx context.Context, current repository.Work, c
 				required = append(required, tool)
 			}
 		}
-		mcp[name] = claudecode.Server{Type: "http", URL: route.URL, Required: required}
+		mcp[name] = claudecode.Server{Type: "http", URL: route.URL, Tools: route.Tools, Required: required}
 		for _, tool := range route.Tools {
 			tools = append(tools, "mcp__"+name+"__"+tool)
 		}

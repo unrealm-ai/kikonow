@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/codexlab"
+	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
 )
@@ -198,5 +199,92 @@ func TestStartClaudeCodePreFlightMCPReadinessAndLazyRunner(t *testing.T) {
 	}
 	if modelHits.Load() != 0 {
 		t.Fatalf("model received %d requests during pre-flight failures", modelHits.Load())
+	}
+}
+
+type recordedEvent struct {
+	kind   string
+	fields map[string]any
+}
+
+type memoryEventSink struct {
+	events []recordedEvent
+}
+
+func (m *memoryEventSink) Event(_ context.Context, _ repository.Work, _ repository.Turn, kind string, fields map[string]any) error {
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	var copied map[string]any
+	if err := json.Unmarshal(raw, &copied); err != nil {
+		return err
+	}
+	m.events = append(m.events, recordedEvent{kind: kind, fields: copied})
+	return nil
+}
+
+func TestEventWriterNormalizesClaudeCodeToolsAndRedactsPrivateReceipts(t *testing.T) {
+	sink := &memoryEventSink{}
+	w := &eventWriter{ctx: t.Context(), store: sink, tools: map[string]*toolState{}}
+
+	// 1. Public Read event has unprefixed name + mcp/builtin source from ToolStarted.
+	w.update(harness.Event{Kind: harness.ToolStarted, Tool: harness.ToolEvent{
+		ID: "call-read", Name: "Read", NameKnown: true, SourceKind: "mcp", SourceName: "builtin",
+		Args: map[string]any{"file_path": "brief.txt"}, ArgsKnown: true,
+	}})
+	w.update(harness.Event{Kind: harness.ToolFinished, Tool: harness.ToolEvent{
+		ID: "call-read", Name: "Read", NameKnown: true, SourceKind: "mcp", SourceName: "builtin",
+		Result: map[string]any{
+			"content": []any{map[string]any{"type": "text", "text": "HELLO_BODY"}},
+			"details": map[string]any{"server": "builtin", "tool": "Read"},
+		},
+		ResultKnown: true,
+	}})
+
+	// 2. Private confirmation and handoff tools keep normalized name/source and redact all input/output.
+	for _, priv := range []struct {
+		id, name string
+		secret   string
+	}{
+		{"call-confirm", "task_card_confirmation_request", "SECRET_CONFIRM_RECEIPT"},
+		{"call-handoff", "task_card_handoff", "SECRET_HANDOFF_RECEIPT"},
+	} {
+		w.update(harness.Event{Kind: harness.ToolStarted, Tool: harness.ToolEvent{
+			ID: priv.id, Name: priv.name, NameKnown: true, SourceKind: "mcp", SourceName: "kiko_card_boundary",
+			Args: map[string]any{"secret_arg": priv.secret}, ArgsKnown: true,
+		}})
+		w.update(harness.Event{Kind: harness.ToolFinished, Tool: harness.ToolEvent{
+			ID: priv.id, Name: priv.name, NameKnown: true, SourceKind: "mcp", SourceName: "kiko_card_boundary",
+			Result: map[string]any{
+				"content":           []any{map[string]any{"type": "text", "text": priv.secret}},
+				"structuredContent": map[string]any{"private_token": priv.secret},
+				"details":           map[string]any{"server": "kiko_card_boundary", "tool": priv.name},
+			},
+			ResultKnown: true,
+		}})
+	}
+
+	if len(sink.events) != 6 {
+		t.Fatalf("expected 6 published events, got %d", len(sink.events))
+	}
+	readStart := sink.events[0]
+	readSrc, _ := readStart.fields["source"].(map[string]any)
+	if readStart.kind != "agent.tool_use" || readStart.fields["name"] != "Read" || readSrc["kind"] != "mcp" || readSrc["name"] != "builtin" {
+		t.Fatalf("Read ToolStarted was not normalized from start: %#v", readStart.fields)
+	}
+	for i := 2; i < 6; i++ {
+		ev := sink.events[i]
+		src, _ := ev.fields["source"].(map[string]any)
+		if src["kind"] != "mcp" || src["name"] != "kiko_card_boundary" {
+			t.Fatalf("private tool %d lost mcp source: %#v", i, ev.fields)
+		}
+		if ev.fields["input_state"] != "unavailable" || ev.fields["output_state"] != "unavailable" || ev.fields["input"] != nil || ev.fields["output"] != nil {
+			t.Fatalf("private tool %d leaked input/output: %#v", i, ev.fields)
+		}
+		raw, _ := json.Marshal(ev.fields)
+		if strings.Contains(string(raw), "SECRET_") {
+			t.Fatalf("private secret appeared in public event %d: %s", i, raw)
+		}
 	}
 }

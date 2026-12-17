@@ -35,13 +35,17 @@ type toolState struct {
 	InputKnown, OutputKnown, Terminal bool
 	StartedAt, FinishedAt             *time.Time
 }
+type eventSink interface {
+	Event(context.Context, repository.Work, repository.Turn, string, map[string]any) error
+}
+
 type eventWriter struct {
 	workBoundary          string
 	workUnresolved        bool
 	humanRequest          string
 	humanUnresolved       bool
 	ctx                   context.Context
-	store                 *repository.Store
+	store                 eventSink
 	work                  repository.Work
 	turn                  repository.Turn
 	text                  strings.Builder
@@ -86,6 +90,12 @@ func (e *eventWriter) update(u harness.Event) {
 	}
 	if name := u.Tool.Name; u.Tool.NameKnown {
 		state.Name, state.Title = &name, &name
+	}
+	if u.Tool.SourceKind != "" {
+		state.SourceKind = u.Tool.SourceKind
+	}
+	if sourceName := u.Tool.SourceName; sourceName != "" {
+		state.SourceName = &sourceName
 	}
 	state.Status = "running"
 	if kind == harness.ToolFinished {
