@@ -36,7 +36,7 @@ func (s *TemplateStore) LoadCreation(ctx context.Context, w, a string, r service
 		if v.PublishedAt == nil {
 			return service.ErrWorkspaceMissing
 		}
-		if e := service.ValidateAgentModel(ctx, &agentTx{model: t.model}, &service.Agent{ModelProfileID: r.ModelProfileID, PlatformModelID: r.PlatformModelID}); e != nil {
+		if e := service.ValidateAgentModel(ctx, &agentTx{model: t.model}, &service.Agent{ModelProfileID: r.ModelProfileID, PlatformModelID: r.PlatformModelID, Harness: r.Harness}); e != nil {
 			return e
 		}
 		var total int64

@@ -8,7 +8,8 @@ import (
 	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
-// CX reads Skill content in Engine rather than via the Pi filesystem mount.
+// Native CX and CC authorize Skill reads through the Engine bridge rather
+// than via the Pi filesystem mount.
 // An earlier catalogue grant doesn't authorize this read after stop, revoke
 // or an Input change. Never open caller-provided paths on Backend.
 func (s *Server) checkRuntimeSkill(r *http.Request, store service.CapabilityStore, identity service.DelegationIdentity, signedInput, skillID, versionID string) (any, int, error) {
@@ -23,7 +24,7 @@ func (s *Server) checkRuntimeSkill(r *http.Request, store service.CapabilityStor
 	if err != nil {
 		return nil, 0, err
 	}
-	if signedInput != activeInput || cfg.Configuration.Harness != "codex" || !cfg.EmployeeResourcesAllowed() || cfg.ReportOnly || cfg.ConfirmationOnly || cfg.CardBoundaryCorrection || cfg.WorkRole == "assignee" || cfg.WorkRole == "review" {
+	if signedInput != activeInput || !nativeTurnScopedHarness(cfg.Configuration.Harness) || !cfg.EmployeeResourcesAllowed() || cfg.ReportOnly || cfg.ConfirmationOnly || cfg.CardBoundaryCorrection || cfg.WorkRole == "assignee" || cfg.WorkRole == "review" {
 		return nil, http.StatusForbidden, denied
 	}
 	ctx := cfg.ExecutionContext(r.Context())

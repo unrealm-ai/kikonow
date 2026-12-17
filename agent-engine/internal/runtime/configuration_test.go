@@ -23,7 +23,7 @@ func TestTaskMCPInputCredentialsDoNotReplacePi(t *testing.T) {
 		SessionID: current.SessionID, WorkspaceID: current.WorkspaceID,
 		AgentID: current.AgentID, Mode: current.Mode,
 		TaskID: current.TaskID, ConversationID: current.ConversationID,
-		WorkRole: "ordinary", WorkMCPToken: "test-first", WorkLocalToken: "test-first-local",
+		WorkRole: "ordinary", WorkMCPToken: "test-first",
 		HumanMCPToken: "human-first", HumanToolsToken: "ask-first", CardToken: "card",
 	}
 	cfg.Resources.Plugins = []integration.Plugin{{PluginID: "test", AccountID: "account", Endpoint: "/mcp/plugin-connections/account",
@@ -34,7 +34,7 @@ func TestTaskMCPInputCredentialsDoNotReplacePi(t *testing.T) {
 		t.Fatal(err)
 	}
 	turn.Input.ID = "second"
-	cfg.WorkMCPToken, cfg.WorkLocalToken = "test-second", "test-second-local"
+	cfg.WorkMCPToken = "test-second"
 	cfg.HumanMCPToken, cfg.HumanToolsToken = "human-second", "ask-second"
 	cfg.Resources.Plugins[0].Headers = map[string]string{"Authorization": "Bearer relay-second"}
 	second, secondSignature, err := w.prepareConfiguration(t.Context(), current, turn, cfg, integration.Endpoint{})
@@ -52,7 +52,7 @@ func TestTaskMCPInputCredentialsDoNotReplacePi(t *testing.T) {
 		second.RelayServers["plugin_test"].ToolExposure["lookup"] != "direct" {
 		t.Fatal("signed plugin relay must use the current grant and retain its tool allowlist")
 	}
-	if first.HumanTools.Input == second.HumanTools.Input || second.HumanTools.WorkMCPToken != "" || second.HumanTools.WorkToken != "" {
+	if first.HumanTools.Input == second.HumanTools.Input {
 		t.Fatal("task-card grants changed or legacy Work tools still mounted")
 	}
 	cfg.WorkRole = "review"
@@ -71,15 +71,14 @@ func TestCorrectionConfigurationOnlyCarriesHumanReviewTools(t *testing.T) {
 	current := repository.Work{Assignment: repository.Assignment{SessionID: NewID()}, WorkspaceID: "workspace", AgentID: "employee", Mode: "task", TaskID: "task", ConversationID: "conversation"}
 	for _, role := range []string{"ordinary", "assignee", "review"} {
 		cfg := integration.HarnessConfig{SessionID: current.SessionID, WorkspaceID: current.WorkspaceID, AgentID: current.AgentID, Mode: current.Mode, TaskID: current.TaskID, ConversationID: current.ConversationID,
-			HumanMCPToken: "human-mcp", HumanToolsToken: "human-local", WorkRole: role, WorkMCPToken: "work-mcp", WorkLocalToken: "work-local", GroupHistoryToken: "history", CapabilityToken: "capability"}
+			HumanMCPToken: "human-mcp", HumanToolsToken: "human-local", WorkRole: role, WorkMCPToken: "work-mcp", GroupHistoryToken: "history", CapabilityToken: "capability"}
 		turn := repository.Turn{Input: repository.Input{ID: "correction", CorrectionOnly: true}}
 		out, signature, e := w.prepareConfiguration(t.Context(), current, turn, cfg, integration.Endpoint{URL: "http://runner.invalid", Token: "builtin"})
-		if e != nil || signature == "" || !out.PlanOnly || len(out.MCP) != 0 || len(out.Skills) != 0 || out.PolicyExtension != "" || out.HumanToolsExtension == "" || out.WorkMCPRole != "" {
+		if e != nil || signature == "" || !out.PlanOnly || len(out.MCP) != 0 || len(out.Skills) != 0 || out.PolicyExtension != "" || out.HumanToolsExtension == "" {
 			t.Fatalf("role %s exposed unneeded capabilities: err=%v", role, e)
 		}
 		if out.HumanTools.Token != cfg.HumanToolsToken || out.HumanTools.Input != turn.Input.ID ||
-			out.HumanTools.Mode != "task" || !out.HumanTools.ReapprovalOnly || out.HumanTools.RecipientsMCP ||
-			out.HumanTools.WorkToken != "" || out.HumanTools.WorkMCPToken != "" {
+			out.HumanTools.Mode != "task" || !out.HumanTools.ReapprovalOnly || out.HumanTools.RecipientsMCP {
 			t.Fatalf("role %s did not use only input-scoped review tools", role)
 		}
 	}
@@ -499,7 +498,6 @@ func TestTaskSignatureSeparatesRoundGrantsFromStartupModes(t *testing.T) {
 	for _, input := range []string{"first", "next"} {
 		cfg.HumanToolsToken = "ask-" + input
 		cfg.HumanMCPToken = "recipients-" + input
-		cfg.WorkLocalToken = "local-" + input
 		cfg.WorkMCPToken = "work-" + input
 		cfg.TaskProgressToken = "progress-" + input
 		cfg.TaskSpaceHistoryToken = "history-" + input
@@ -508,7 +506,7 @@ func TestTaskSignatureSeparatesRoundGrantsFromStartupModes(t *testing.T) {
 			t.Fatalf("per-turn task grants changed the startup signature: %v", err)
 		}
 		if out.HumanTools.Input != input || out.HumanTools.RecipientsMCPToken != cfg.HumanMCPToken ||
-			out.HumanTools.WorkMCPToken != "" || out.HumanTools.TaskSpaceHistoryToken != cfg.TaskSpaceHistoryToken ||
+			out.HumanTools.TaskSpaceHistoryToken != cfg.TaskSpaceHistoryToken ||
 			out.RelayHeaders["task_progress"]["Authorization"] != "Bearer "+cfg.TaskProgressToken {
 			t.Fatal("task snapshot did not carry this Turn's grants")
 		}

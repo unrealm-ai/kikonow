@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/unrealm-ai/kikoteam/backend/internal/requestorigin"
 	"io"
 	"log/slog"
 	"net/http"
@@ -32,6 +33,8 @@ type Server struct {
 	Service              *service.Service
 	Authenticate         func(context.Context, string) (string, error)
 	Origin               string
+	DynamicIPOrigin      bool
+	PublicOriginLookup   requestorigin.Lookup
 	Logger               *slog.Logger
 	Engines              service.EngineStore
 	EngineToken          string
@@ -53,7 +56,6 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	}
 	s.WebGroupRoutes(mux)
 	s.humanRoutes(mux)
-	s.workRoutes(mux)
 	s.workBoardRoutes(mux)
 	s.taskSpaceRoutes(mux)
 	s.triggerRoutes(mux)
@@ -243,7 +245,7 @@ func (s *Server) authorize(r *http.Request) (string, error) {
 	if r.Header.Get("Authorization") != "" {
 		return "", service.Fail("unsupported_credentials", 401, "此入口使用登录会话")
 	}
-	if r.Method != "GET" && (r.Header.Get("X-CSRF-Protection") != "1" || r.Header.Get("Origin") != "" && r.Header.Get("Origin") != s.Origin) {
+	if r.Method != "GET" && !requestorigin.ValidWrite(r, s.Origin, s.DynamicIPOrigin, s.TrustedProxies, s.PublicOriginLookup) {
 		return "", service.Fail("csrf_rejected", 403, "请求来源验证失败")
 	}
 	actor, err := s.requestActor(r)

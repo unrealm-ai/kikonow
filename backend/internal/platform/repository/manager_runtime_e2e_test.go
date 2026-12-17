@@ -88,20 +88,13 @@ func TestManagerRuntimeTaskCardConfirmationEndToEnd(t *testing.T) {
 	t.Run("background", func(t *testing.T) { testManagerRuntime(t, "card-human-background") })
 }
 
-func TestManagerRuntimeWorkItemsEndToEnd(t *testing.T) { testManagerRuntime(t, "work") }
-
-func TestManagerRuntimeWorkAmendmentsEndToEnd(t *testing.T) { testManagerRuntime(t, "work-amendment") }
-
 func TestManagerRuntimeCrashTakeover(t *testing.T) { testManagerRuntime(t, "crash") }
 
 func testManagerRuntime(t *testing.T, mode string) {
 	t.Helper()
 	containerFault := mode == "container-loss" || mode == "container-unresponsive"
 	crashMode := mode == "crash" || mode == "crash-to-process" || containerFault
-	workMode := mode == "work" || mode == "work-amendment"
-	editMode := mode == "handoff-image-edit"
-	imageHandoff := mode == "handoff-images" || editMode
-	imageMode := mode == "images" || imageHandoff
+	imageMode := mode == "images"
 	videoGenMode := mode == "video-generation"
 	cardBrowser := os.Getenv("KIKO_TEST_CARD_CONFIRMATION_BROWSER")
 	if !strings.HasPrefix(mode, "card-human") {
@@ -120,9 +113,6 @@ func testManagerRuntime(t *testing.T, mode string) {
 	}
 	var requestsMu sync.Mutex
 	requests := 0
-	var work workRuntimeFixture
-	var amendments *workAmendmentRuntime
-	var workMu sync.RWMutex
 	askReady, releaseAsk := make(chan struct{}, 1), make(chan struct{})
 	crashRequest := make(chan struct{}, 1)
 	releaseSteer := make(chan struct{})
@@ -148,10 +138,6 @@ func testManagerRuntime(t *testing.T, mode string) {
 			return
 		}
 		if imageMode {
-			if imageHandoff {
-				handoffImageReply(t, w, body, editMode)
-				return
-			}
 			imageRuntimeReply(t, w, body)
 			return
 		}
@@ -202,18 +188,6 @@ func testManagerRuntime(t *testing.T, mode string) {
 		}
 		if confirmationModelReply(t, w, body) || runtimeCapabilityReply(t, w, body) {
 			return
-		}
-		if workMode {
-			workMu.RLock()
-			fixture := work
-			amendmentFixture := amendments
-			workMu.RUnlock()
-			if amendmentFixture != nil && amendmentFixture.reply(t, w, r, body) {
-				return
-			}
-			if fixture.reply(t, w, r, body) {
-				return
-			}
 		}
 		if strings.HasPrefix(mode, "card-human") && runtimeCardHumanReply(t, w, body) {
 			return
@@ -331,7 +305,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 		// restarts and the final channel round trip, under one budget.
 		budget = 4 * time.Minute
 	}
-	if workMode || liveEventModel {
+	if liveEventModel {
 		budget = 5 * time.Minute
 	}
 	if imageMode || videoGenMode {
@@ -380,22 +354,6 @@ func testManagerRuntime(t *testing.T, mode string) {
 	}
 	agents := &service.AgentService{Store: NewAgentStore(db)}
 	employeeInput := service.AgentCreate{Name: "Runtime", ModelProfileID: model.ID}
-	if imageHandoff {
-		employeeInput.Name = "KIKO 助手"
-	}
-	if workMode {
-		cfg := modelConfig
-		cfg.Name = "Original reviewer model"
-		receipt, e := models.Test(ctx, workspace, actor, service.ModelTestRequest{ModelConfig: cfg})
-		if e != nil {
-			t.Fatal(e)
-		}
-		pinned, e := models.Save(ctx, workspace, actor, "", service.ModelSaveRequest{ModelConfig: cfg, TestReceipt: receipt.Receipt})
-		if e != nil {
-			t.Fatal(e)
-		}
-		employeeInput.ModelProfileID = pinned.ID
-	}
 	if mode == "prompts" {
 		employeeInput.Role = "Fixture reports"
 		employeeInput.Instruction = "Fixture employee rules"
@@ -403,35 +361,6 @@ func testManagerRuntime(t *testing.T, mode string) {
 	agent, err := agents.Create(ctx, workspace, actor, employeeInput)
 	if err != nil {
 		t.Fatal(err)
-	}
-	imageEmployee := agent
-	if imageHandoff {
-		reviewExec(t, db, "UPDATE platform_workspaces SET assistant_agent_id=$2 WHERE id=$1", workspace, agent.ID)
-		imageEmployee, err = agents.Create(ctx, workspace, actor, service.AgentCreate{Name: "电商设计师", ModelProfileID: model.ID})
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	if workMode {
-		b, e := (&service.AgentService{Store: NewAgentStore(db)}).Create(ctx, workspace, actor, service.AgentCreate{Name: "Handoff B", ModelProfileID: model.ID})
-		if e != nil {
-			t.Fatal(e)
-		}
-		c, e := (&service.AgentService{Store: NewAgentStore(db)}).Create(ctx, workspace, actor, service.AgentCreate{Name: "Handoff C", ModelProfileID: model.ID})
-		if e != nil {
-			t.Fatal(e)
-		}
-		workMu.Lock()
-		work = workRuntimeFixture{b: b.ID, c: c.ID, markUnknown: func() {
-			_, err := db.ExecContext(ctx, `UPDATE manager_turns SET has_unknown_tool_results=true WHERE id IN (SELECT s.active_turn_id FROM manager_sessions s JOIN manager_work_assignments a ON a.session_id=s.id WHERE a.summary='WORK-UNKNOWN')`)
-			if err != nil {
-				t.Error(err)
-			}
-		}, firstResult: make(chan struct{}, 1), releaseResult: make(chan struct{})}
-		if mode == "work-amendment" {
-			amendments = newWorkAmendmentRuntime(b.ID)
-		}
-		workMu.Unlock()
 	}
 
 	token := "runtime-http-session"
@@ -450,7 +379,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 	if mode == "events" {
 		eventCommitTool = installEventTestPlugin(t, ctx, db, capabilities, workspace, actor, agent.ID, eventRepo)
 	}
-	if workMode || mode == "files" || mode == "video" || mode == "workspace-mcp" || mode == "bash-completion" {
+	if mode == "files" || mode == "video" || mode == "workspace-mcp" || mode == "bash-completion" {
 		assets, e := skillasset.NewStore(ctx, skillasset.Config{LocalRoot: store.RuntimeRoot})
 		if e != nil {
 			t.Fatal(e)
@@ -498,7 +427,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 	if videoGenMode {
 		videoFixture.setup(t, db, capabilities, store, mux, auth, actor, origin)
 	}
-	imageFixture := imageRuntimeFixture{edit: editMode}
+	imageFixture := imageRuntimeFixture{}
 	if imageMode {
 		imageFixture.setup(t, db, capabilities, store, mux, auth, actor, origin)
 	}
@@ -528,7 +457,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 	if err := workitems.Register(mux, store, engineToken); err != nil {
 		t.Fatal(err)
 	}
-	if workMode || mode == "events" || mode == "debug" || imageHandoff {
+	if mode == "events" || mode == "debug" {
 		if err := taskspacehistory.Register(mux, &manager.TaskSpaceHistory{Store: store, CursorSecret: svc.CursorSecret}, engineToken, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -548,9 +477,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 		defer tick.Stop()
 		for {
 			if err := errors.Join(
-				store.ReconcileWorkItems(dispatchCtx),
 				store.Dispatch(dispatchCtx),
-				store.ReconcileWorkProgress(dispatchCtx),
 				store.ReconcileProcessCompletions(dispatchCtx),
 			); err != nil && dispatchCtx.Err() == nil {
 				t.Error(err)
@@ -723,7 +650,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 		until := deadline
 		if mode != "chat" {
 			timeout := 25 * time.Second
-			if podmanMode || mode == "switch" || workMode || liveEventModel || mode == "video" || mode == "workspace-mcp" || mode == "human" || strings.HasPrefix(mode, "card-human") {
+			if podmanMode || mode == "switch" || liveEventModel || mode == "video" || mode == "workspace-mcp" || mode == "human" || strings.HasPrefix(mode, "card-human") {
 				timeout = 100 * time.Second
 			}
 			until = time.Now().Add(timeout)
@@ -777,7 +704,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 		return
 	}
 	if imageMode {
-		imageFixture.verify(t, call, backend.URL, token, workspace, actor, imageEmployee, agent)
+		imageFixture.verify(t, call, backend.URL, token, workspace, actor, agent)
 		return
 	}
 	if mode == "workspace-mcp" {
@@ -934,14 +861,6 @@ func testManagerRuntime(t *testing.T, mode string) {
 	if mode == "files" {
 		testRuntimeProjectFiles(t, ctx, db, base, workspace, agent.ID, svc.ProjectRoot, backend.URL, token, call, wait)
 		testRuntimeAsyncAttachment(t, ctx, db, base, agent.ID, backend.URL, token, call, wait)
-		return
-	}
-	if mode == "work" {
-		testRuntimeWorkItems(t, ctx, db, store, base, workspace, actor, agent.ID, conversation, temp, call, wait, work)
-		return
-	}
-	if mode == "work-amendment" {
-		testRuntimeWorkAmendments(t, ctx, db, sessionPath, call, wait, amendments)
 		return
 	}
 	if strings.HasPrefix(mode, "card-human") {

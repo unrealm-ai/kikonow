@@ -7,6 +7,7 @@ import type { FileTool } from './files.js';
 import { describeTool } from './definitions.js';
 import { CALL_CONTEXT_KEY } from './context.js';
 import { isDeepStrictEqual } from 'node:util';
+import { createClaudeFileTools } from './claude-files.js';
 import { createApplyPatchTool } from './apply-patch.js';
 
 export class FileWorker {
@@ -60,7 +61,12 @@ export class FileWorker {
     await this.client.connect(this.transport, { timeout: 10000 });
     const connected = performance.now();
     const actual = (await this.client.listTools()).tools;
-    if (!isDeepStrictEqual(actual, [...tools, createApplyPatchTool(cwd)].map(describeTool)))
+    if (
+      !isDeepStrictEqual(
+        actual,
+        [...tools, createApplyPatchTool(cwd), ...createClaudeFileTools(cwd)].map(describeTool),
+      )
+    )
       throw new Error('File worker catalog differs from pinned factories.');
     return {
       connectMs: Math.round(connected - started),

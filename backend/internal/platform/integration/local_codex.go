@@ -53,23 +53,6 @@ func (p ManagedLocalCodexProbe) Verify(ctx context.Context, modelID string) (*pl
 	return result, nil
 }
 
-// DefaultModel only reads the authenticated account's published catalog.
-func (p ManagedLocalCodexProbe) DefaultModel(ctx context.Context) (string, error) {
-	if p.ActivationDirectory == "" {
-		return "", nil // Only the standard local launcher may auto-discover.
-	}
-	models, err := p.Models(ctx)
-	if err != nil || len(models) == 0 {
-		return "", err
-	}
-	for _, m := range models {
-		if m.IsDefault {
-			return m.ID, nil
-		}
-	}
-	return models[0].ID, nil
-}
-
 func (p ManagedLocalCodexProbe) Models(ctx context.Context) ([]platform.LocalCodexModel, error) {
 	probe, _, err := p.connect(ctx)
 	if err != nil {
@@ -131,13 +114,13 @@ func (p ManagedLocalCodexProbe) connect(ctx context.Context) (*LocalCodexProbe, 
 	}
 	switch {
 	case errors.Is(err, localcodex.ErrLoginRequired):
-		return nil, connection, errors.New("宿主机的 Codex 尚未登录。请在宿主机终端运行 codex login，然后重新测试 / Run codex login in the host terminal, then retry")
+		return nil, connection, platform.Fail("local_codex_login_required", 503, "宿主机的 Codex 尚未登录。请在宿主机终端运行 codex login，然后重新测试 / Run codex login in the host terminal, then retry")
 	case errors.Is(err, localcodex.ErrAuthNotShareable):
-		return nil, connection, errors.New("宿主机 Codex 已登录，但当前登录存储不能安全复用，无需再次登录。请检查宿主机启动日志 / Host Codex is signed in, but its credential store cannot be reused safely. Check the host launcher log")
+		return nil, connection, platform.Fail("local_codex_auth_unshareable", 503, "宿主机 Codex 已登录，但当前登录存储不能安全复用，无需再次登录。请检查宿主机启动日志 / Host Codex is signed in, but its credential store cannot be reused safely. Check the host launcher log")
 	case errors.Is(err, localcodex.ErrCLIMissing):
-		return nil, connection, errors.New("请先在宿主机安装 Codex CLI，然后重新测试 / Install the Codex CLI on the host, then retry")
+		return nil, connection, platform.Fail("local_codex_cli_missing", 503, "请先在宿主机安装 Codex CLI，然后重新测试 / Install the Codex CLI on the host, then retry")
 	case errors.Is(err, localcodex.ErrStartFailed):
-		return nil, connection, errors.New("宿主机 Codex 启动失败，请检查本地启动日志 / Codex could not start; check the host launcher log")
+		return nil, connection, platform.Fail("local_codex_unavailable", 503, "宿主机 Codex 启动失败，请检查本地启动日志 / Codex could not start; check the host launcher log")
 	case err != nil:
 		return nil, connection, errors.New("本机 Codex 启动器尚未提供可用连接，请检查本机服务后重新测试")
 	}
@@ -247,9 +230,11 @@ func (p *LocalCodexProbe) withRPC(parent context.Context, timeout time.Duration,
 		return errors.New("本机 Codex 握手失败")
 	}
 	var account struct{ Account struct{ Type string } }
-	if rpc.call("account/read", map[string]bool{"refreshToken": false}, &account) != nil ||
-		account.Account.Type != "chatgpt" {
-		return errors.New("请先在本机 Codex 登录 ChatGPT")
+	if err := rpc.call("account/read", map[string]bool{"refreshToken": false}, &account); err != nil {
+		return platform.Fail("local_codex_unavailable", 503, "无法读取本机 Codex 登录状态")
+	}
+	if account.Account.Type != "chatgpt" {
+		return platform.Fail("local_codex_login_required", 503, "请先在本机 Codex 登录 ChatGPT")
 	}
 	return run(&rpc)
 }

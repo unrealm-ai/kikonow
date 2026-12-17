@@ -20,7 +20,7 @@ faq:
   - q: "Why does KIKO enforce Referrer-Policy: no-referrer globally by default?"
     a: "Anonymous task detail links (/tasks/<token>) and workspace invite links (/invite/<token>) can carry sensitive bearer tokens. Keeping Referrer-Policy: no-referrer, Cache-Control: no-store, and X-Robots-Tag: noindex, nofollow, noarchive prevents tokens from leaking through outbound Referer headers or search engine indexing."
   - q: "How do enterprises prevent internal MCP configurations from being abused for SSRF port scanning?"
-    a: "Self-hosted deployments block private-network addresses by default. Operators can permit specific trusted private subnets via KIKO_MCP_PRIVATE_CIDRS, while loopback and link-local addresses are permanently blocked and never permitted."
+    a: "Self-hosted deployments block private-network addresses by default. Operators can permit specific trusted private subnets in the MCP private network settings, while loopback and link-local addresses are permanently blocked and never permitted."
 ---
 
 Built for production enterprise teams, **KIKO (Kikoteam, `kikoteam.com`)** enforces four security engineering principles: **default deny, least privilege, server-side enforcement, and honest status reporting**. The frontend renders only actions permitted by server responses, while `backend` enforces all authentication, authorization, and boundary checks before execution.
@@ -61,5 +61,5 @@ Every cross-channel tool invocation in KIKO must clear **4 independent gates**:
 | `/tasks/<token>` task share links | `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow, noarchive` | Disable raw URI logging for this path in Nginx/CDN/WAF (see [Self-Hosted Deployment Guide](/en/docs/self-hosted-deployment/)) |
 | `/invite/<token>` workspace invites | Stripped from the address bar immediately on read, kept in page memory only, never written to Storage or logs, plus the security headers above | Avoid logging full invite URLs in reverse-proxy access logs |
 | Internal collaboration & internal MCP paths | Accepts only internal `KIKO_ENGINE_TOKEN` / `KIKO_HUB_TOKEN` requests | Return HTTP `403` at the public reverse proxy for `/api/internal/v1/` and all 6 internal `/mcp/*` prefixes |
-| Remote MCP outbound requests | Blocks private networks by default; permanently denies loopback and link-local addresses | To reach internal corporate MCP servers, list exact CIDRs in `KIKO_MCP_PRIVATE_CIDRS` |
+| Remote MCP outbound requests | Blocks private networks by default; permanently denies loopback and link-local addresses | To reach internal corporate MCP servers, list exact CIDRs in Platform Administration → Integrations |
 | Markdown rendering | Disables raw HTML in both chat and static docs, blocks `javascript:` and `data:` URIs, isolates external links in new tabs | — |

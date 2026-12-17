@@ -1,0 +1,79 @@
+{
+  "description": "Search file contents with a ripgrep regular expression. By default return paths with matches; select content to show matching lines or count to show numbers of matches.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "pattern": {
+        "type": "string",
+        "description": "Regular expression to search for."
+      },
+      "path": {
+        "type": "string",
+        "description": "File or directory to search. Defaults to the Runner working directory."
+      },
+      "glob": {
+        "type": "string",
+        "description": "Glob filter for file paths, e.g. **/*.ts."
+      },
+      "type": {
+        "type": "string",
+        "description": "Ripgrep file type filter, e.g. js or py."
+      },
+      "output_mode": {
+        "type": "string",
+        "description": "Output format; defaults to files_with_matches.",
+        "enum": [
+          "content",
+          "files_with_matches",
+          "count"
+        ]
+      },
+      "head_limit": {
+        "type": "integer",
+        "description": "Maximum output lines; 0 removes the row limit, subject to the Runner output limit.",
+        "minimum": 0
+      },
+      "offset": {
+        "type": "integer",
+        "description": "Skip this many output lines before applying head_limit.",
+        "minimum": 0
+      },
+      "multiline": {
+        "type": "boolean",
+        "description": "Allow a match to span lines."
+      },
+      "context": {
+        "type": "integer",
+        "description": "Context lines before and after matches.",
+        "minimum": 0
+      },
+      "-A": {
+        "type": "integer",
+        "description": "Context lines after a match.",
+        "minimum": 0
+      },
+      "-B": {
+        "type": "integer",
+        "description": "Context lines before a match.",
+        "minimum": 0
+      },
+      "-C": {
+        "type": "integer",
+        "description": "Context lines around a match.",
+        "minimum": 0
+      },
+      "-i": {
+        "type": "boolean",
+        "description": "Search case-insensitively."
+      },
+      "-n": {
+        "type": "boolean",
+        "description": "Show line numbers in content mode; defaults to true."
+      }
+    },
+    "required": [
+      "pattern"
+    ],
+    "additionalProperties": false
+  }
+}

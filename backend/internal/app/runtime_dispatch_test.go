@@ -21,11 +21,11 @@ func TestRuntimeDispatchWakeDoesNotWaitForRepair(t *testing.T) {
 	repairDone, dispatchDone := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(repairDone)
-		runRuntimeRepairs(ctx, log, func(ctx context.Context) error {
+		runRuntimeLane(ctx, nil, time.Second, "fixture.repair", func(ctx context.Context) error {
 			close(repairStarted)
 			<-ctx.Done()
 			return ctx.Err()
-		}, nopRuntimeStage)
+		}, log)
 	}()
 	go func() {
 		defer close(dispatchDone)
@@ -58,7 +58,6 @@ func TestRuntimeLaneReconcilesWithoutAnyWake(t *testing.T) {
 	waitRuntimeTestSignal(t, ctx, scanned, "durable queue is not reconciled without a notification")
 }
 
-func nopRuntimeStage(context.Context) error { return nil }
 func waitRuntimeTestSignal(t *testing.T, ctx context.Context, signal <-chan struct{}, reason string) {
 	t.Helper()
 	select {

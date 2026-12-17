@@ -6,6 +6,7 @@ import {
 } from 'naive-ui';
 import { activeWorkspaceId } from '../api/client';
 import { platformRequest } from '../api/platform';
+import { D2ApiError } from '../api/client';
 import { modelProfilesApi, modelProtocolLabel, modelProtocols, effectiveCodexDefault, type ModelProfile, type ModelConfiguration, type ModelTestResult, type ModelCaseResult, type LocalCodexModel } from '../api/models';
 import { formatDateTime, t } from '../i18n';
 
@@ -35,12 +36,20 @@ let testEpoch = 0;
 let loadController: AbortController | undefined;
 let testController: AbortController | undefined;
 let discoveryController: AbortController | undefined;
+const discoveryMessages = {
+  loading: 'resources.models.codex.discovery.loading',
+  install: 'resources.models.codex.discovery.install',
+  login: 'resources.models.codex.discovery.login',
+  authUnshareable: 'resources.models.codex.discovery.authUnshareable',
+  unavailable: 'resources.models.codex.discovery.unavailable',
+} as const;
+const discoveryStatus = ref<keyof typeof discoveryMessages | ''>('');
 const createTab = ref<'api' | 'local'>('api');
 const discoveredModels = ref<LocalCodexModel[]>([]);
 const selectedCodex = ref<string | null>(null);
 const selectedReasoning = computed(() => discoveredModels.value.find(m => m.id === selectedCodex.value)?.reasoning);
-const newLocalCodex = computed(() => !existing.value && createTab.value === 'local' && developerMode.value && discoveredModels.value.length > 0);
-const showModelTabs = computed(() => !existing.value && developerMode.value && discoveredModels.value.length > 0);
+const newLocalCodex = computed(() => !existing.value && createTab.value === 'local' && developerMode.value);
+const showModelTabs = computed(() => !existing.value && developerMode.value && canManage.value);
 const clock = setInterval(() => { now.value = Date.now(); }, 1000);
 const localCodex = computed(() => newLocalCodex.value || form.value.protocol === 'codex_local');
 const allowedProtocols = computed(() => existing.value
@@ -63,6 +72,8 @@ function changeCreateTab(value: 'api' | 'local') {
   if (saving.value || value === createTab.value) return;
   invalidate();
   createTab.value = value;
+  discoveryController?.abort();
+  if (value === 'local') void discoverLocalCodex();
 }
 function invalidate() {
   ++testEpoch;
@@ -76,14 +87,25 @@ watch(show, value => { if (!value) { invalidate(); discoveryController?.abort();
 watch(selectedCodex, () => { if (!existing.value) { testError.value = ''; defaultEffort.value = ''; } });
 async function discoverLocalCodex() {
   const workspace = activeWorkspaceId.value;
+  discoveryController?.abort();
   const controller = new AbortController();
   discoveryController = controller;
+  discoveryStatus.value = 'loading';
+  discoveredModels.value = [];
+  selectedCodex.value = null;
   try {
     const data = await modelProfilesApi.discoverLocalCodex(workspace, controller.signal);
     if (controller.signal.aborted || workspace !== activeWorkspaceId.value || !show.value || !developerMode.value) return;
+    discoveryStatus.value = data.items.length ? '' : 'unavailable';
     discoveredModels.value = data.items;
     selectedCodex.value = data.items.find(model => model.is_default)?.id ?? data.items[0]?.id ?? null;
-  } catch { /* Missing or temporarily unavailable Codex leaves the API form unchanged. */ }
+  } catch (err) {
+    if (controller.signal.aborted || workspace !== activeWorkspaceId.value || !show.value || !developerMode.value) return;
+    const code = err instanceof D2ApiError ? err.code : '';
+    discoveryStatus.value = code === 'local_codex_cli_missing' ? 'install'
+      : code === 'local_codex_login_required' ? 'login'
+      : code === 'local_codex_auth_unshareable' ? 'authUnshareable' : 'unavailable';
+  }
 }
 function open(profile?: ModelProfile) {
   invalidate();
@@ -96,7 +118,6 @@ function open(profile?: ModelProfile) {
   form.value = profile ? { name: profile.name, description: profile.description || '', protocol: profile.protocol, base_url: profile.base_url, model_id: profile.model_id } : fresh();
   key.value = '';
   show.value = true;
-  if (!profile && developerMode.value) void discoverLocalCodex();
 }
 function config(): ModelConfiguration {
   const f = form.value;
@@ -122,7 +143,7 @@ async function load() {
     developerMode.value = list.developer_mode_enabled === true;
     if (!developerMode.value && show.value && localCodex.value) {
       invalidate();
-      if (!existing.value) form.value.protocol = 'chat_completions';
+      if (!existing.value) { createTab.value = 'api'; discoveryController?.abort(); form.value.protocol = 'chat_completions'; }
     }
   } catch (err) {
     if (current === epoch) error.value = err instanceof Error ? err.message : t('resources.models.error.loadFailed');
@@ -333,7 +354,13 @@ onUnmounted(() => { ++epoch; invalidate(); discoveryController?.abort(); loadCon
           <NTab name="local" role="tab" tabindex="0" :aria-selected="createTab === 'local'" :disabled="saving"
             @keydown.enter.prevent="changeCreateTab('local')" @keydown.space.prevent="changeCreateTab('local')">{{ t('resources.models.codex.localTab') }}</NTab>
         </NTabs>
-        <NForm label-placement="top" :disabled="saving">
+        <NAlert v-if="newLocalCodex && discoveryStatus" :type="discoveryStatus === 'loading' ? 'info' : 'warning'">
+          {{ t(discoveryMessages[discoveryStatus]) }}
+          <div v-if="discoveryStatus === 'install'"><code>npm install -g @openai/codex</code></div>
+          <div v-if="discoveryStatus === 'login'"><code>codex login</code></div>
+          <NButton v-if="discoveryStatus !== 'loading'" size="small" @click="discoverLocalCodex">{{ t('resources.models.codex.discovery.retry') }}</NButton>
+        </NAlert>
+        <NForm v-else label-placement="top" :disabled="saving">
           <NFormItem :label="t('resources.models.form.name')" label-for="workspace-model-name"><NInput :input-props="{ id: 'workspace-model-name' }" v-model:value="form.name" :maxlength="100" :placeholder="newLocalCodex && selectedCodex ? selectedCodex : t('resources.models.form.namePlaceholder')" /></NFormItem>
           <NFormItem :label="t('resources.common.description')"><NInput v-model:value="form.description" :maxlength="2000" :placeholder="t('resources.models.form.descPlaceholder')" /></NFormItem>
           <NFormItem v-if="localCodex" :label="t('workforce.employees.engineLabel')"><span>{{ t('workforce.employees.codexFixed') }}</span></NFormItem>

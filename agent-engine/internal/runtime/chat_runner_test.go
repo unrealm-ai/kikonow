@@ -160,7 +160,7 @@ func TestCodexChatRunnerNegotiatesAndForwardsStatelessWire(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	bridge := &chatToolBridge{active: &chatToolPhase{
-		ctx: ctx, cancel: cancel, bearer: "fixture", codex: true,
+		ctx: ctx, cancel: cancel, bearer: "fixture", fileProfile: "codex",
 		check:  func(context.Context) error { return nil },
 		opened: integration.Endpoint{URL: target.URL, Token: "runner-bound"},
 	}}

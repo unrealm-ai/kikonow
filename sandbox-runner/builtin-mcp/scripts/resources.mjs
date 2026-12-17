@@ -56,3 +56,15 @@ if (process.platform === 'darwin') {
   await copyFile(join(dirname(loaded), 'spawn-helper'), helper);
   await chmod(helper, 0o755);
 }
+
+// Claude Code gets a separate file/search projection. The execution worker
+// and Engine bridge do not change the shared Bash contracts.
+const claudeTools = await Promise.all(
+  ['Read', 'Write', 'Edit', 'Glob', 'Grep'].map(async (name) => {
+    const { description, inputSchema } = JSON.parse(
+      await readFile(new URL('claude_' + name + '.json', inputs), 'utf8'),
+    );
+    return { name, description, inputSchema };
+  }),
+);
+await writeFile(new URL('claude-tools.json', output), JSON.stringify(claudeTools) + '\n');

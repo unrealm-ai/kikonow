@@ -4,8 +4,6 @@
   "task_card_send_to_sub_session",
   "task_card_stop_sub_session",
   "send_task_detail_link",
-  "work_item_get_current",
-  "work_item_amend_requirements",
   "task_delegation_create_session",
   "task_delegation_list_sessions",
   "task_delegation_get_session",

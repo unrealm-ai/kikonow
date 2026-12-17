@@ -222,7 +222,7 @@ func (s *Server) harnessConfig(r *http.Request) (_ any, _ int, returned error) {
 	if err == nil && v.CardToken != "" && v.HumanToolsToken == "" {
 		v.HumanToolsToken, err = service.SignHumanRuntime(s.EngineToken, v.InputID, id)
 	}
-	if err == nil && v.Configuration.Harness == "codex" && !v.ReportOnly && !v.ConfirmationOnly &&
+	if err == nil && nativeTurnScopedHarness(v.Configuration.Harness) && !v.ReportOnly && !v.ConfirmationOnly &&
 		(v.CardToken != "" || v.CardBoundaryCorrection) {
 		profile := v.Mode
 		if v.CardBoundaryCorrection {
@@ -235,7 +235,7 @@ func (s *Server) harnessConfig(r *http.Request) (_ any, _ int, returned error) {
 			v.CardBoundaryMCPToken, err = service.SignCardBoundaryMCP(s.EngineToken, profile, v.InputID, id)
 		}
 	}
-	if err == nil && v.WorkRole != "" {
+	if err == nil && v.WorkRole == "ordinary" {
 		err = s.signWorkCredentials(&v, id)
 	}
 	if err == nil && !v.ReportOnly && !v.ConfirmationOnly {
@@ -253,6 +253,10 @@ func (s *Server) harnessConfig(r *http.Request) (_ any, _ int, returned error) {
 	return v, 200, err
 }
 
+func nativeTurnScopedHarness(harness string) bool {
+	return harness == "codex" || harness == "claude_code"
+}
+
 func (s *Server) signResourceCredentials(v *service.HarnessConfig, id service.DelegationIdentity) error {
 	if v.ConversationID == "" {
 		v.Resources.Plugins = slices.DeleteFunc(v.Resources.Plugins, func(p platform.RuntimePlugin) bool { return platform.IsWechatDraftPlugin(p.PluginID) })
@@ -267,7 +271,7 @@ func (s *Server) signResourceCredentials(v *service.HarnessConfig, id service.De
 		p.Headers = map[string]string{"Authorization": "Bearer " + token}
 	}
 	var err error
-	if v.Mode == "chat" || v.Configuration.Harness == "codex" {
+	if v.Mode == "chat" || nativeTurnScopedHarness(v.Configuration.Harness) {
 		if len(v.Resources.Plugins)+len(v.Resources.Skills) == 0 {
 			return nil
 		}
@@ -350,11 +354,7 @@ func (s *Server) signContextCredentials(v *service.HarnessConfig, id service.Del
 
 func (s *Server) signWorkCredentials(v *service.HarnessConfig, id service.DelegationIdentity) error {
 	var err error
-	v.WorkLocalToken, err = service.SignWorkTool(s.EngineToken, "local", v.InputID, id)
-	if err != nil {
-		return err
-	}
-	v.WorkMCPToken, err = service.SignWorkTool(s.EngineToken, "mcp-"+v.WorkRole, v.InputID, id)
+	v.WorkMCPToken, err = service.SignWorkTool(s.EngineToken, "mcp-ordinary", v.InputID, id)
 	return err
 }
 

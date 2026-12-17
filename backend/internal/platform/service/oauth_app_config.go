@@ -45,9 +45,10 @@ type OAuthAppRepository interface {
 }
 
 type OAuthAppService struct {
-	Store       OAuthAppRepository
-	Secret      []byte
-	RedirectURI string
+	Store              OAuthAppRepository
+	Secret             []byte
+	RedirectURI        string
+	ResolveRedirectURI func(context.Context) (string, error)
 }
 
 func (s *OAuthAppService) GitHubStatus(ctx context.Context, actor string) (OAuthAppStatus, error) {
@@ -55,16 +56,24 @@ func (s *OAuthAppService) GitHubStatus(ctx context.Context, actor string) (OAuth
 	if err != nil {
 		return OAuthAppStatus{}, err
 	}
-	return s.status(c), nil
+	return s.status(ctx, c)
 }
 
-func (s *OAuthAppService) status(c OAuthAppConfig) OAuthAppStatus {
+func (s *OAuthAppService) status(ctx context.Context, c OAuthAppConfig) (OAuthAppStatus, error) {
+	redirectURI := s.RedirectURI
+	if s.ResolveRedirectURI != nil {
+		var err error
+		redirectURI, err = s.ResolveRedirectURI(ctx)
+		if err != nil {
+			return OAuthAppStatus{}, err
+		}
+	}
 	out := OAuthAppStatus{Provider: "github", Purpose: "plugin", Version: c.Version, Enabled: c.Enabled,
-		ClientID: c.ClientID, HasClientSecret: len(c.Ciphertext) > 0, Source: "database", RedirectURI: s.RedirectURI}
+		ClientID: c.ClientID, HasClientSecret: len(c.Ciphertext) > 0, Source: "database", RedirectURI: redirectURI}
 	if c.Version == 0 {
 		out.Source = "unset"
 	}
-	return out
+	return out, nil
 }
 
 func (s *OAuthAppService) UpdateGitHub(ctx context.Context, actor string, p OAuthAppPatch) (OAuthAppStatus, error) {
@@ -74,7 +83,7 @@ func (s *OAuthAppService) UpdateGitHub(ctx context.Context, actor string, p OAut
 	if err != nil {
 		return OAuthAppStatus{}, err
 	}
-	return s.status(c), nil
+	return s.status(ctx, c)
 }
 
 func (s *OAuthAppService) applyGitHubPatch(c OAuthAppConfig, p OAuthAppPatch) (OAuthAppConfig, error) {

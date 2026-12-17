@@ -14,11 +14,11 @@ const pause=async()=>{await new Promise(r=>setTimeout(r,40));await nextTick()};
 const profile={id:'p',name:'Existing',description:'',protocol:'chat_completions',base_url:'https://model.example/v1',model_id:'m',version:3,has_key:true,vision_status:'unknown',enabled:true,is_default:false};
 const result=(text='passed',image='unknown')=>({receipt:text==='passed'?'receipt':'',expires_at:new Date(Date.now()+60000).toISOString(),text:{status:text,output:'ACTUAL TEXT OUTPUT',duration_ms:4},image:{status:image,output:'ACTUAL IMAGE OUTPUT',issue:image==='unknown'?'timeout':'',duration_ms:8}});
 const button=(text)=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
-async function mount({role='owner',items=[profile],testResponse=result(),testHandler,saveHandler,developerMode=true,codexModels=[]}={}){
+async function mount({role='owner',items=[profile],testResponse=result(),testHandler,saveHandler,developerMode=true,codexModels=[],codexHandler}={}){
  const calls=[];
  globalThis.fetch=async(url,init={})=>{
   calls.push({url,init,body:init.body?JSON.parse(init.body):null});
-  if(url.endsWith('/local-codex/discover'))return Response.json({items:codexModels});
+  if(url.endsWith('/local-codex/discover'))return codexHandler?codexHandler():Response.json({items:codexModels});
   if(url.endsWith('/test'))return testHandler?testHandler():Response.json(testResponse);
   if(init.method==='PATCH'||init.method==='POST')return saveHandler?saveHandler():Response.json(profile);
   if(url.includes('/model-profiles'))return Response.json({items,total:items.length,page:1,page_size:20,developer_mode_enabled:developerMode});
@@ -137,19 +137,39 @@ test('Catalog discovery on add gives API-only and local Codex tabs; catalog save
     name:'', description:'', model_id:'gpt-6-astra', codex_default_effort:'ultra',
   });
   button('+ 添加模型配置').click(); await pause();
+  assert.equal(m.calls.filter(c=>c.url.endsWith('/local-codex/discover')).length,1);
+  await chooseLocalCodex();
   assert.equal(m.calls.filter(c=>c.url.endsWith('/local-codex/discover')).length,2);
  } finally { await m.cleanup(); }
 });
 
-test('Unavailable local Codex leaves the API form unchanged without switching tabs',async()=>{
+test('Codex Tab probes on selection and shows a retry on an empty catalog',async()=>{
  const m=await mount({items:[],codexModels:[]});
  try {
   button('+ 添加模型配置').click(); await pause();
-  assert.equal(document.querySelector('[role="tab"]'),null);
+  assert.equal(document.querySelectorAll('[role="tab"]').length,2);
   assert.ok(document.getElementById('workspace-model-id'));
   assert.ok(document.querySelector('input[type=password]'));
   assert.ok(button('测试连接'));
+  assert.equal(m.calls.filter(c=>c.url.endsWith('/local-codex/discover')).length,0);
+  await chooseLocalCodex();
+  assert.ok(button('重新检测'));
+  assert.equal(button('保存配置').disabled,true);
   assert.equal(m.calls.filter(c=>c.url.endsWith('/local-codex/discover')).length,1);
+ } finally { await m.cleanup(); }
+});
+test('Codex commands match missing CLI and login errors and can be rechecked',async()=>{
+ let code='local_codex_cli_missing';
+ const m=await mount({items:[],codexHandler:()=>Response.json({error:{code}},{status:503})});
+ try {
+  button('+ 添加模型配置').click(); await pause(); await chooseLocalCodex();
+  assert.match(document.body.textContent,/npm install -g @openai\/codex/);
+  code='local_codex_login_required';
+  button('重新检测').click(); await pause();
+  assert.match(document.body.textContent,/codex login/);
+  code='local_codex_unavailable';
+  button('重新检测').click(); await pause();
+  assert.doesNotMatch(document.body.textContent,/codex login/);
  } finally { await m.cleanup(); }
 });
 

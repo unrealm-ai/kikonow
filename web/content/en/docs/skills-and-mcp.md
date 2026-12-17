@@ -16,7 +16,7 @@ related:
   - /en/docs/security-governance/
 faq:
   - q: "Can KIKO connect to our internal, custom-built MCP servers?"
-    a: "Yes. Open Resources -> Plugins, click Add Plugin, and provide the remote HTTP/HTTPS MCP endpoint and authentication method. On self-hosted deployments, explicitly allow private-network subnets via KIKO_MCP_PRIVATE_CIDRS; loopback and link-local addresses are permanently blocked."
+    a: "Yes. Open Resources -> Plugins, click Add Plugin, and provide the remote HTTP/HTTPS MCP endpoint and authentication method. On self-hosted deployments, explicitly allow private-network subnets in Platform Administration → Integrations; loopback and link-local addresses are permanently blocked."
   - q: "If I update a Skill, will running tasks suddenly change behavior?"
     a: "No. Publishing a Skill always produces an immutable version directory. Attached CapabilityPackages remain pinned to their bound version, so historical and in-flight sessions keep their original snapshot. New versions take effect for future tasks only after an admin explicitly upgrades and saves the package."
   - q: "Can MCP plugin credentials be shared across a workspace or isolated per AI employee?"

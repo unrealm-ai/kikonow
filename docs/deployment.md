@@ -156,7 +156,7 @@ server {
 | `KIKO_MODEL_PROXY_ORIGIN` | 否 | 同 `KIKO_PUBLIC_ORIGIN` | Engine 访问 Backend 官方模型代理的内部地址（容器内通常设为 `http://backend:8080`） |
 | `KIKO_TRUSTED_PROXY_CIDRS` | 否 | 空 | 可信反向代理网段（逗号分隔 CIDR），用于安全解析 `X-Forwarded-For` |
 | `KIKO_ALLOW_HTTP_IP_ORIGIN` | 否 | `false` | 内网使用纯 HTTP + IP 地址（如 `http://192.168.1.10:18080`）访问时需显式设为 `true` |
-| `KIKO_MCP_PRIVATE_CIDRS` | 否 | 空 | 允许远程 HTTP MCP 访问的私网网段白名单（逗号分隔 CIDR）；永不允许环回与链路本地地址 |
+| `KIKO_MCP_PRIVATE_CIDRS` | 否 | 空 | 仅用于首次升级导入旧白名单。之后由平台管理员在「插件集成」的 MCP 私网访问设置管理，保存在数据库且无需重启 |
 
 ### 3.2 平台业务配置
 

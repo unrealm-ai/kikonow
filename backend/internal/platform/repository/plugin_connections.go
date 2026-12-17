@@ -130,12 +130,12 @@ func (t *pluginTx) SaveAttempt(ctx context.Context, a service.OAuthAttempt) erro
 	if _, e := t.model.tx.ExecContext(ctx, `DELETE FROM platform_plugin_oauth_attempts WHERE expires_at<now()`); e != nil {
 		return e
 	}
-	_, e := t.model.tx.ExecContext(ctx, `INSERT INTO platform_plugin_oauth_attempts(state_hash,workspace_id,actor_id,session_hash,agent_id,plugin_id,plugin_version_id,account_version,source_revision,name,issuer,verifier,tenant_client_id,github_app_pin,expires_at) VALUES($1,$2,$3,$4,NULLIF($5,'')::uuid,$6,$7,$8,$9,$10,$11,$12,NULLIF($13,'')::uuid,$14,now()+interval '10 minutes')`, a.StateHash, t.model.workspace, a.Actor, a.SessionHash, a.Agent, a.Plugin, a.PluginVersion, a.AccountVersion, a.SourceRevision, a.Name, a.Issuer, a.Verifier, a.TenantClientID, a.GitHubAppPin)
+	_, e := t.model.tx.ExecContext(ctx, `INSERT INTO platform_plugin_oauth_attempts(state_hash,workspace_id,actor_id,session_hash,agent_id,plugin_id,plugin_version_id,account_version,source_revision,name,issuer,verifier,tenant_client_id,github_app_pin,redirect_uri,expires_at) VALUES($1,$2,$3,$4,NULLIF($5,'')::uuid,$6,$7,$8,$9,$10,$11,$12,NULLIF($13,'')::uuid,$14,$15,now()+interval '10 minutes')`, a.StateHash, t.model.workspace, a.Actor, a.SessionHash, a.Agent, a.Plugin, a.PluginVersion, a.AccountVersion, a.SourceRevision, a.Name, a.Issuer, a.Verifier, a.TenantClientID, a.GitHubAppPin, a.RedirectURI)
 	return e
 }
 func (t *pluginTx) TakeAttempt(ctx context.Context, state, actor, session string) (service.OAuthAttempt, error) {
 	a := service.OAuthAttempt{Workspace: t.model.workspace, StateHash: state, Actor: actor, SessionHash: session}
-	e := t.model.tx.QueryRowContext(ctx, `DELETE FROM platform_plugin_oauth_attempts WHERE workspace_id=$1 AND state_hash=$2 AND actor_id=$3 AND session_hash=$4 AND expires_at>now() RETURNING COALESCE(agent_id::text,''),plugin_id,plugin_version_id,account_version,source_revision,name,issuer,verifier,coalesce(tenant_client_id::text,''),github_app_pin`, t.model.workspace, state, actor, session).Scan(&a.Agent, &a.Plugin, &a.PluginVersion, &a.AccountVersion, &a.SourceRevision, &a.Name, &a.Issuer, &a.Verifier, &a.TenantClientID, &a.GitHubAppPin)
+	e := t.model.tx.QueryRowContext(ctx, `DELETE FROM platform_plugin_oauth_attempts WHERE workspace_id=$1 AND state_hash=$2 AND actor_id=$3 AND session_hash=$4 AND expires_at>now() RETURNING COALESCE(agent_id::text,''),plugin_id,plugin_version_id,account_version,source_revision,name,issuer,verifier,coalesce(tenant_client_id::text,''),github_app_pin,redirect_uri`, t.model.workspace, state, actor, session).Scan(&a.Agent, &a.Plugin, &a.PluginVersion, &a.AccountVersion, &a.SourceRevision, &a.Name, &a.Issuer, &a.Verifier, &a.TenantClientID, &a.GitHubAppPin, &a.RedirectURI)
 	return a, workspaceDBError(e)
 }
 func (t *pluginTx) RefreshAccount(ctx context.Context, p service.PluginAccount) error {

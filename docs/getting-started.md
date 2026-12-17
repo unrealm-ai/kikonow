@@ -27,7 +27,7 @@ cd kikoteam
 首次运行 `./start.sh` 时，启动器会依次完成以下工作：
 
 1. **生成本地配置**：在根目录生成权限为 `0600` 的 `.env`（包含随机生成的数据库密码与 `KIKO_AUTH_SECRET`）和 `.kiko-local/runtime.env`（内部 `KIKO_HUB_TOKEN` 与 `KIKO_ENGINE_TOKEN`），并在 `~/.kiko` 初始化持久资产与沙箱工作目录。
-2. **构建应用镜像**：在容器内编译 `web`、`backend`、`event-hub`、`agent-engine` 与 `sandbox-runner`。
+2. **下载应用镜像**：从 GHCR 拉取最新完整批次，不在本机编译。开发时可用 `./start.sh up --build`。
 3. **启动与自动迁移**：
    - 启动 `postgres:16.6` 与 `backend`；
    - 启动 `event-hub`，通过 PostgreSQL Advisory Lock 自动执行数据库 schema 迁移；
@@ -41,7 +41,7 @@ cd kikoteam
 首次启动会准备小红书令牌和本地 Codex 连接，但不启动这两个服务。产品内首次使用时按需启动，不重启 KIKO：
 
 - 小红书：点「扫码添加账号」或使用已绑定的小红书账号时，启动器会自动准备服务。只浏览插件列表不启动。
-- 本地 Codex（macOS 或 Linux 原生 Docker）：在模型页填写 Model ID 并点「测试连接」，或使用已验证的本地 Codex 员工时，启动器会自动拉起 App Server。默认复用宿主机 Codex CLI 已保存的文件登录，不重复登录。只有宿主机 Codex 未登录或登录失效，才在终端运行 `codex login`。Linux 宿主机还需 `iproute2` 和 `lsof`；内置 API Codex 不受影响。
+- 本地 Codex（macOS 或 Linux 原生 Docker）：在「资源库 → 模型 → 新建模型」选「本地 Codex」，或使用已绑定本地 Codex 的员工时，启动器会自动拉起 App Server。默认复用宿主机 Codex CLI 已保存的文件登录，不重复登录。只有宿主机 Codex 未登录或登录失效，才在终端运行 `codex login`。Linux 宿主机还需 `iproute2` 和 `lsof`；内置 API Codex 不受影响。
 
 `./start.sh xhs` 和 `./start.sh codex` 只留作排障。
 
@@ -49,14 +49,14 @@ cd kikoteam
 
 The first startup prepares credentials but leaves both optional services stopped.
 Start Xiaohongshu by requesting a QR code or using an already bound account.
-On macOS and Linux with native Docker, testing a local Codex model or using an employee with a verified local
+On macOS and Linux with native Docker, opening the Local Codex tab or using an employee with a verified local
 Codex model starts the App Server. KIKO reuses the host Codex CLI’s existing file-based login. Run `codex login` in the host terminal only if the CLI is signed out or the login has expired. Linux host Codex requires `iproute2` and `lsof`; hosted/API Codex does not.
 `./start.sh xhs` and `./start.sh codex` are troubleshooting commands, not setup steps.
 These actions do not restart KIKO or affect hosted/API Codex. An existing local installation
 that was not configured for an optional service needs its initial wiring on a
 planned upgrade before that service can be started on demand.
 
-当终端输出访问地址与 Git 版本号后，在浏览器打开：
+当终端输出访问地址与镜像批次版本后，在浏览器打开：
 
 ```text
 http://localhost:18080
@@ -142,3 +142,5 @@ AI 员工需要绑定模型配置才能对话和执行任务：
 - 想自定义员工岗位指令、导入自有 Skill 或接入内部 MCP 服务？阅读 **[AI 员工、能力包、Skill 与 MCP 插件指南](guides/employees-and-capabilities.md)**。
 - 想把 AI 员工拉进飞书、钉钉、企业微信群，或设置每天定时跑周报？阅读 **[渠道接入、自动化触发与人机协同指南](guides/channels-and-collaboration.md)**。
 - 准备部署到团队服务器？阅读 **[部署与配置指南](deployment.md)** 与 **[安全说明](../SECURITY.md)**。
+
+**服务器 / Server:** `./start.sh --host` 使用同一批镜像，默认监听 `IP:18080`，使用 Podman 沙箱。不自动建号或登录，新库关闭开发者模式；直接访问 IP 后注册首个管理员，不需要设置 Origin。 Server mode uses the same release, listens on port 18080, and defaults to Podman. Register the first administrator yourself. Direct IP access works without an origin setting.

@@ -108,9 +108,9 @@ func (t *packageTx) addDefaultChannelPluginPins(ctx context.Context, b service.C
 		pin := service.ChannelPluginPin(b.ID, b.Generation, b.IdentityEpoch, plugin)
 		pin.ChannelDefault = true
 		out.Accounts = append(out.Accounts, pin)
-		if b.Provider != "feishu" {
+		if !service.IsManagedChannelCLIPlugin(plugin.PluginID) {
 			managed[plugin.PluginID] = true
-		} // Feishu pins authorize the CLI, not a second MCP account.
+		} // CLI-only pins must not suppress a separately authorized MCP.
 	}
 	return rows.Err()
 }

@@ -85,6 +85,11 @@ func TestConfiguredEffortSentOnEveryTurn(t *testing.T) {
 				result["thread"] = map[string]any{"id": "local-thread", "status": map[string]string{"type": "idle"}}
 			case "thread/start", "thread/resume":
 				config := req.Params["config"].(map[string]any)
+				tools, _ := config["tools"].(map[string]any)
+				plan, _ := tools["update_plan"].(map[string]any)
+				if plan["enabled"] != true || len(tools) != 1 {
+					t.Errorf("expected only native plan updates, got %v", tools)
+				}
 				servers := config["mcp_servers"].(map[string]any)
 				for _, name := range []string{"bridged", "empty_headers"} {
 					if headers, exists := servers[name].(map[string]any)["http_headers"]; exists {
@@ -133,7 +138,7 @@ func TestConfiguredEffortSentOnEveryTurn(t *testing.T) {
 		"direct":        {URL: "http://127.0.0.1:7003/mcp", Tools: []string{"read"}, Headers: map[string]string{"X-Kiko-Fixture": "fixture"}},
 	}
 	for _, native := range []string{"", "local-thread"} {
-		c, err := Start(t.Context(), "fixture-sol", t.TempDir(), "", native, servers, Provider{Protocol: "codex_local", Effort: "ultra", TrustedCompletion: "Synthetic verified receipt"})
+		c, err := Start(t.Context(), "fixture-sol", t.TempDir(), "", native, servers, Provider{Protocol: "codex_local", Effort: "ultra", AllowPlanUpdates: true, TrustedCompletion: "Synthetic verified receipt"})
 		if err != nil {
 			t.Fatal(err)
 		}

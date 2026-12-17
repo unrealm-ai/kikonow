@@ -2032,7 +2032,14 @@ CREATE FUNCTION public.platform_lock_employee_harness() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
- IF NEW.harness IS DISTINCT FROM OLD.harness THEN
+ IF NEW.harness IS DISTINCT FROM OLD.harness AND NOT (
+  OLD.follows_default_model AND NOT NEW.follows_default_model
+  AND EXISTS (SELECT FROM platform_workspaces WHERE id=OLD.workspace_id AND assistant_agent_id=OLD.id)
+  AND NEW.harness='codex' AND EXISTS (
+   SELECT FROM platform_model_profiles WHERE workspace_id=OLD.workspace_id
+    AND id=NEW.model_profile_id AND protocol='codex_local' AND enabled AND validated
+  )
+ ) THEN
   RAISE EXCEPTION 'employee harness is immutable' USING ERRCODE='23514';
  END IF;
  RETURN NEW;
@@ -4254,7 +4261,7 @@ CREATE TABLE public.platform_agents (
     CONSTRAINT platform_agents_check CHECK (((source_agent_template_version_id IS NOT NULL) OR (template_parameters = '{}'::jsonb))),
     CONSTRAINT platform_agents_check1 CHECK (((reasoning_effort = ''::text) OR ((harness = 'codex'::text) AND (model_profile_id IS NOT NULL) AND (reasoning_effort ~ '^[a-z][a-z0-9_-]{0,31}$'::text)))),
     CONSTRAINT platform_agents_config_version_check CHECK ((config_version > 0)),
-    CONSTRAINT platform_agents_harness_check CHECK ((harness = ANY (ARRAY['pi'::text, 'codex'::text]))),
+    CONSTRAINT platform_agents_harness_check CHECK ((harness = ANY (ARRAY['pi'::text, 'codex'::text, 'claude_code'::text]))),
     CONSTRAINT platform_agents_instruction_check CHECK ((length(instruction) <= 8000)),
     CONSTRAINT platform_agents_maintainers_version_check CHECK ((maintainers_version > 0)),
     CONSTRAINT platform_agents_model_selection_check CHECK ((num_nonnulls(model_profile_id, platform_model_id) =
@@ -4979,6 +4986,21 @@ CREATE TABLE public.platform_market_onboarding_settings (
 
 
 --
+-- Name: platform_mcp_network_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_mcp_network_settings (
+    singleton boolean DEFAULT true NOT NULL,
+    version bigint DEFAULT 1 NOT NULL,
+    private_cidrs text NOT NULL,
+    updated_by uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT platform_mcp_network_settings_singleton_check CHECK (singleton),
+    CONSTRAINT platform_mcp_network_settings_version_check CHECK ((version > 0))
+);
+
+
+--
 -- Name: platform_members; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5202,6 +5224,7 @@ CREATE TABLE public.platform_plugin_oauth_attempts (
     expires_at timestamp with time zone NOT NULL,
     tenant_client_id uuid,
     github_app_pin text DEFAULT ''::text NOT NULL,
+    redirect_uri text DEFAULT ''::text NOT NULL,
     CONSTRAINT platform_plugin_oauth_attempts_github_app_pin_check CHECK (((github_app_pin = ''::text) OR (github_app_pin ~ '^[0-9a-f]{64}$'::text)))
 );
 
@@ -7716,6 +7739,14 @@ ALTER TABLE ONLY public.platform_mail_settings
 
 ALTER TABLE ONLY public.platform_market_onboarding_settings
     ADD CONSTRAINT platform_market_onboarding_settings_pkey PRIMARY KEY (singleton);
+
+
+--
+-- Name: platform_mcp_network_settings platform_mcp_network_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_mcp_network_settings
+    ADD CONSTRAINT platform_mcp_network_settings_pkey PRIMARY KEY (singleton);
 
 
 --
@@ -12399,6 +12430,14 @@ ALTER TABLE ONLY public.platform_mail_settings
 
 ALTER TABLE ONLY public.platform_market_onboarding_settings
     ADD CONSTRAINT platform_market_onboarding_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.platform_accounts(id) ON DELETE SET NULL;
+
+
+--
+-- Name: platform_mcp_network_settings platform_mcp_network_settings_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_mcp_network_settings
+    ADD CONSTRAINT platform_mcp_network_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.platform_accounts(id) ON DELETE SET NULL;
 
 
 --

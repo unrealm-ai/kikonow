@@ -52,3 +52,22 @@ func TestImportedLegacyGitHubGrantSurvivesEnvironmentRemoval(t *testing.T) {
 		t.Fatal("rotated active app reused grants associated with an older app")
 	}
 }
+
+func TestPluginOAuthRedirectURIUsesOnlyFixedOrigins(t *testing.T) {
+	const legacy = "https://old.example"
+	for _, tc := range []struct {
+		origin     string
+		configured bool
+		want       string
+	}{
+		{"", false, legacy + PluginOAuthCallbackPath},
+		{"", true, ""},
+		{"https://New.example:443/", true, "https://new.example" + PluginOAuthCallbackPath},
+		{"https://user@new.example/", true, ""},
+		{"https://new.example/path", true, ""},
+	} {
+		if got := PluginOAuthRedirectURI(tc.origin, tc.configured, legacy); got != tc.want {
+			t.Errorf("origin %q configured %t: got %q, want %q", tc.origin, tc.configured, got, tc.want)
+		}
+	}
+}

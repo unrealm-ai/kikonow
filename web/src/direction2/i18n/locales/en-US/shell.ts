@@ -1,12 +1,6 @@
 import type zh from '../zh-CN/shell';
 
 const shell: Record<keyof typeof zh, string> = {
-  'localFirstRun.title': 'Use local Codex for KIKO Assistant?',
-  'localFirstRun.body': 'KIKO Assistant will use the selected model to handle requests. Usage counts toward the Codex account you’re signed in to.',
-  'localFirstRun.model': 'Model',
-  'localFirstRun.accept': 'Confirm',
-  'localFirstRun.decline': 'Not now',
-  'localFirstRun.failed': 'Setup could not be completed. Try again or choose Not now.',
 
   // Navigation & view titles
   'nav.home': 'Home',

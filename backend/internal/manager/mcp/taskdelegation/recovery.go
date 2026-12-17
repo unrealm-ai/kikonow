@@ -52,8 +52,6 @@ func recoveryForTask(op, code string, args manager.DelegationArgs, err error, ca
 	switch op {
 	case "create_session", "create_todo", "create_scheduled_task":
 		return recoveryForCreation(op, code, catalog)
-	case "work_item_get_current", "work_item_amend_requirements":
-		return recoveryForWorkItem(op, code)
 	}
 	if op == "send_task_detail_link" && catalog.report && (code == "resource_not_found" || code == "invalid_argument" || code == "dependency_unavailable") {
 		return &recoveryHint{Action: "reply_text", Instructions: "照常回告可确认的业务结果。链接发送未确认，不重发，不声称已发送。"}
@@ -138,31 +136,6 @@ func recoveryForCreation(op, code string, catalog recoveryCatalog) *recoveryHint
 			Instructions: "本次请求未受理。核对用户明确要求；关键信息不明确时先澄清，不自行补全或另建任务。"}
 	}
 	return deniedWriteRecovery(code)
-}
-
-func recoveryForWorkItem(op, code string) *recoveryHint {
-	if hint := deniedWriteRecovery(code); hint != nil {
-		return hint
-	}
-	switch code {
-	case "dependency_unavailable", "outcome_unknown":
-		if op == "work_item_get_current" {
-			return &recoveryHint{Action: "reply_text", Instructions: "暂时查不到事项，不等于事项不存在。不要猜测状态、版本或继续提交变更。"}
-		}
-		return &recoveryHint{Action: "query", Outcome: "unknown", Tool: "work_item_get_current",
-			Instructions: "事项补充结果尚未确认。只用本次提交前已核实的同一 task_id 查最新补充回执；查不到不等于未写入。不能确认时如实说明，不重发、不改走普通补充或新建任务。"}
-	case "work_version_changed", "work_amendment_basis_invalid":
-		if op != "work_item_amend_requirements" {
-			return nil
-		}
-		return &recoveryHint{Action: "query", Outcome: "not_applied", Tool: "work_item_get_current",
-			Instructions: "只用已经核实的同一 task_id 重读事项和当前版本。不要自动替换依据后重发；核对原要求是否仍适用，冲突时先澄清。"}
-	case "resource_not_found", "invalid_argument", "invalid_work_arguments":
-		return &recoveryHint{Action: "clarify", Instructions: "核对当前会话内用户指的是哪个事项。找不到或有多个匹配时先澄清，不猜目标、不改走其他写入。"}
-	case "work_amendment_closed", "work_receiver_unavailable", "work_amendment_source_unavailable", "idempotency_conflict":
-		return &recoveryHint{Action: "stop", Outcome: "not_applied", Instructions: "本次补充未受理，不重试，不改走普通补充或新建任务。说明当前阻塞。"}
-	}
-	return nil
 }
 
 func deniedWriteRecovery(code string) *recoveryHint {

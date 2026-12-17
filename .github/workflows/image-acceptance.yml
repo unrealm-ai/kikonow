@@ -91,9 +91,19 @@ jobs:
           printf 'sha=%s\ndigests=%s\n' "$sha" "$digests" >> "$GITHUB_OUTPUT"
 
   verify:
-    name: Verify linux/amd64
+    name: Verify linux/${{ matrix.arch }}
     needs: resolve
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            uname: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            uname: aarch64
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     services:
       postgres:
@@ -119,36 +129,38 @@ jobs:
         env:
           SOURCE_SHA: ${{ needs.resolve.outputs.sha }}
           DIGESTS: ${{ needs.resolve.outputs.digests }}
+          ARCH: ${{ matrix.arch }}
+          NATIVE: ${{ matrix.uname }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
-          test "$(uname -m)" = x86_64
+          test "$(uname -m)" = "$NATIVE"
           base="ghcr.io/${GITHUB_REPOSITORY,,}"
           for app in backend event-hub agent-engine sandbox xhs-runtime; do
             repo="$base/$app"
             index=$(jq -er --arg app "$app" '.[$app]' <<< "$DIGESTS")
             docker buildx imagetools inspect --raw "$repo@$index" > "$RUNNER_TEMP/index.json"
-            platform_digest=$(jq -er '
+            platform_digest=$(jq -er --arg arch "$ARCH" '
               .manifests
-              | map(select(.platform.os == "linux" and .platform.architecture == "amd64"))
+              | map(select(.platform.os == "linux" and .platform.architecture == $arch))
               | if length == 1 and (.[0].mediaType == "application/vnd.oci.image.manifest.v1+json"
                                     or .[0].mediaType == "application/vnd.docker.distribution.manifest.v2+json")
                 then .[0].digest
-                else error("Expected exactly one linux/amd64 image")
+                else error("Expected exactly one runnable image for the requested architecture")
                 end
               | select(test("^sha256:[0-9a-f]{64}$"))
             ' "$RUNNER_TEMP/index.json")
             ref="$repo@$platform_digest"
-            docker pull --platform linux/amd64 "$ref"
+            docker pull --platform "linux/$ARCH" "$ref"
             id=$(docker image inspect --format '{{.Id}}' "$ref")
-            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$id")" = linux/amd64
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$id")" = "linux/$ARCH"
             revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$id")
             [[ "$id" =~ ^sha256:[0-9a-f]{64}$ && "$revision" == "$SOURCE_SHA" ]] || {
-              echo "Unexpected revision for $app on linux/amd64"
+              echo "Unexpected revision for $app on linux/$ARCH"
               exit 1
             }
             printf '%s=%s\n' "${app//-/_}" "$id" >> "$GITHUB_OUTPUT"
-            printf 'Verified `%s` for `linux/amd64` at `%s`.\n' "$app" "$platform_digest" >> "$GITHUB_STEP_SUMMARY"
+            printf 'Verified `%s` for `linux/%s` at `%s`.\n' "$app" "$ARCH" "$platform_digest" >> "$GITHUB_STEP_SUMMARY"
           done
       - uses: actions/setup-go@v6
         with:
@@ -184,6 +196,26 @@ jobs:
             grep -q "^node:100000:65536$" /etc/subuid
             grep -q "^node:100000:65536$" /etc/subgid
           '
+      - name: Verify Claude Code is native, Engine-only and runnable without credentials
+        env:
+          SANDBOX_IMAGE_ID: ${{ steps.images.outputs.sandbox }}
+          ENGINE_IMAGE_ID: ${{ steps.images.outputs.agent_engine }}
+        run: |
+          set -euo pipefail
+          # Manual dispatch can recheck a release from before Claude Code was packaged.
+          if ! grep -q ' AS claude-code-build$' agent-engine/Dockerfile; then exit 0; fi
+          version=$(docker image inspect --format '{{index .Config.Labels "io.kikoteam.claude-code.version"}}' "$ENGINE_IMAGE_ID")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$version" = "$(sed -n 's/^ARG KIKO_CLAUDE_CODE_VERSION=//p' agent-engine/Dockerfile)"
+          docker run --rm --network none --entrypoint /bin/bash "$ENGINE_IMAGE_ID" -euo pipefail -c '
+            test "$(command -v claude)" = /usr/local/bin/claude
+            test "$(claude --version)" = "$1 (Claude Code)"
+            test -s /usr/local/share/doc/claude-code/LICENSE.md
+          ' -- "$version"
+          docker run --rm --network none --entrypoint /bin/bash "$SANDBOX_IMAGE_ID" -euo pipefail -c '
+            if command -v claude >/dev/null; then exit 1; fi
+            test ! -e /usr/local/share/doc/claude-code
+          '
       - name: Verify single-host release deployment and recovery
         run: python3 deploy/auto/test_deploy.py -v
       - name: Compile the deterministic runtime acceptance test
@@ -200,3 +232,28 @@ jobs:
             -v "$PWD/event-hub/database/postgres/migrations:/opt/kikoteam/event-hub/database/postgres/migrations:ro" \
             -w /opt/kikoteam/backend/internal/platform/repository --entrypoint /runtime.test "$IMAGE_ID" \
             -test.run '^TestManagerRuntime(Chat|HumanRequests|BashCompletion)EndToEnd$' -test.v -test.timeout 6m
+      - name: Run one file task inside the published rootless Podman sandbox
+        env:
+          ENGINE_IMAGE_ID: ${{ steps.images.outputs.agent_engine }}
+          SANDBOX_IMAGE_ID: ${{ steps.images.outputs.sandbox }}
+        run: |
+          set -euo pipefail
+          [[ -c /dev/net/tun ]] || sudo modprobe tun
+          [[ -c /dev/fuse ]] || sudo modprobe fuse
+          # Use the same OCI image and Docker device/security settings as Host.
+          # No host Podman install and no rebuilding either candidate.
+          sandbox=localhost/kikoteam/sandbox:acceptance
+          docker tag "$SANDBOX_IMAGE_ID" "$sandbox"
+          docker save "$sandbox" | docker run --rm -i --init --network host \
+            --device /dev/net/tun --device /dev/fuse \
+            --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
+            -e BACKEND_TEST_DATABASE_URL='postgres://postgres:test-only-password@127.0.0.1:5432/postgres?sslmode=disable' \
+            -e KIKO_RUNTIME_E2E=1 -e KIKO_TEST_ENGINE_BINARY=/opt/kikoteam/agent-engine/bin/agent-engine \
+            -e "KIKO_TEST_PODMAN_IMAGE=$sandbox" \
+            -v "$RUNNER_TEMP/runtime.test:/runtime.test:ro" \
+            -v "$PWD/event-hub/database/postgres/migrations:/opt/kikoteam/event-hub/database/postgres/migrations:ro" \
+            -w /opt/kikoteam/backend/internal/platform/repository --entrypoint /bin/bash "$ENGINE_IMAGE_ID" -euo pipefail -c '
+              mkdir -p -- "$XDG_RUNTIME_DIR"
+              podman load -q
+              /runtime.test -test.run "^TestManagerRuntimePodman$/^files$" -test.v -test.timeout 6m
+            '

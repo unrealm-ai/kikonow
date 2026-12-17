@@ -9,6 +9,32 @@ import (
 
 type DeveloperModeStore struct{ DB *sql.DB }
 
+// InitializeHostDeveloperMode changes only the initial default of a pristine host database.
+func (s *DeveloperModeStore) InitializeHostDeveloperMode(ctx context.Context) error {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // Commit owns successful completion.
+	if err := lockAdminInitialization(ctx, tx); err != nil {
+		return err
+	}
+	if err := initializeHostDeveloperMode(ctx, tx); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Caller holds the same database lock as first administrator registration.
+func initializeHostDeveloperMode(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `UPDATE platform_developer_mode_settings
+ SET enabled=false,updated_at=clock_timestamp()
+ WHERE singleton AND enabled AND version=0 AND updated_by IS NULL
+   AND NOT EXISTS (SELECT FROM platform_accounts)
+   AND NOT EXISTS (SELECT FROM platform_admin_state WHERE singleton AND initialized_at IS NOT NULL)`)
+	return err
+}
+
 const developerModeRow = `SELECT version,enabled FROM platform_developer_mode_settings WHERE singleton`
 
 func (s *DeveloperModeStore) ReadAdmin(ctx context.Context, actor string) (out service.DeveloperModeSettings, err error) {

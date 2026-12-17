@@ -11,9 +11,10 @@ import (
 )
 
 type TaskLinkSettings struct {
-	Version int64  `json:"version"`
-	Origin  string `json:"origin"`
-	Enabled bool   `json:"enabled"`
+	Version          int64  `json:"version"`
+	Origin           string `json:"origin"`
+	Enabled          bool   `json:"enabled"`
+	OAuthRedirectURI string `json:"oauth_redirect_uri"`
 }
 
 type TaskLinkSettingsPatch struct {
@@ -27,10 +28,34 @@ type TaskLinkSettingsRepository interface {
 	SaveAdmin(context.Context, string, int64, string, bool) (TaskLinkSettings, error)
 }
 
-type TaskLinkSettingsService struct{ Store TaskLinkSettingsRepository }
+const PluginOAuthCallbackPath = "/api/v1/auth/callbacks/plugin-oauth"
+
+type TaskLinkSettingsService struct {
+	Store             TaskLinkSettingsRepository
+	LegacyOAuthOrigin string
+}
+
+// PluginOAuthRedirectURI uses the shared public address independently of the
+// task delivery switch. Only a never-configured instance uses the legacy origin.
+func PluginOAuthRedirectURI(origin string, configured bool, legacy string) string {
+	if !configured {
+		origin = legacy
+	}
+	canonical, err := NormalizeTaskLinkOrigin(origin)
+	if err != nil || canonical == "" {
+		return ""
+	}
+	return canonical + PluginOAuthCallbackPath
+}
+
+func (s *TaskLinkSettingsService) withCallback(out TaskLinkSettings) TaskLinkSettings {
+	out.OAuthRedirectURI = PluginOAuthRedirectURI(out.Origin, out.Version > 0, s.LegacyOAuthOrigin)
+	return out
+}
 
 func (s *TaskLinkSettingsService) Get(ctx context.Context, actor string) (TaskLinkSettings, error) {
-	return s.Store.ReadAdmin(ctx, actor)
+	out, err := s.Store.ReadAdmin(ctx, actor)
+	return s.withCallback(out), err
 }
 
 func (s *TaskLinkSettingsService) Save(ctx context.Context, actor string, p TaskLinkSettingsPatch) (TaskLinkSettings, error) {
@@ -41,7 +66,8 @@ func (s *TaskLinkSettingsService) Save(ctx context.Context, actor string, p Task
 	if err != nil {
 		return TaskLinkSettings{}, err
 	}
-	return s.Store.SaveAdmin(ctx, actor, *p.ExpectedVersion, origin, *p.Enabled)
+	out, err := s.Store.SaveAdmin(ctx, actor, *p.ExpectedVersion, origin, *p.Enabled)
+	return s.withCallback(out), err
 }
 
 var taskLinkDNSLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)

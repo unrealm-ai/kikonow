@@ -20,7 +20,7 @@ func (s *Store) ClaimSteering(ctx context.Context, w Work, t Turn) (*Input, erro
 		err := tx.QueryRowContext(ctx, `SELECT r.input_id IS NOT NULL,
  s.required_actions='[]' AND manager_turn_accepts_tool_calls($2)
  AND s.active_turn_id=$2 AND s.stop_revision=s.applied_stop_revision AND s.lifecycle='active'
- AND COALESCE(c.lifecycle,sp.lifecycle)='active' AND a.enabled AND root.work_submission_id IS NULL
+ AND COALESCE(c.lifecycle,sp.lifecycle)='active' AND a.enabled AND root.work_assignment_id IS NULL AND root.work_submission_id IS NULL
  AND NOT EXISTS(SELECT FROM manager_human_requests h JOIN manager_inputs origin ON origin.id=h.authority_input_id
  WHERE h.id=root.human_request_id AND origin.work_submission_id IS NOT NULL)
  AND root.source_kind<>'task_report' AND manager_execution_epoch_matches(root.id,a.admission_epoch)
@@ -34,7 +34,7 @@ func (s *Store) ClaimSteering(ctx context.Context, w Work, t Turn) (*Input, erro
 		}
 		v := Input{}
 		err = tx.QueryRowContext(ctx, `WITH head AS (
- SELECT i.* FROM manager_inputs i WHERE i.session_id=$1 AND i.status='queued' AND i.trigger_agent_loop ORDER BY i.seq LIMIT 1
+ SELECT i.* FROM manager_inputs i WHERE i.session_id=$1 AND i.status='queued' AND i.trigger_agent_loop AND i.work_assignment_id IS NULL AND i.work_submission_id IS NULL ORDER BY i.seq LIMIT 1
  )
  SELECT i.id,i.seq,i.text,COALESCE(i.submitted_by::text,''),i.channel_principal_id,
  CASE WHEN i.trigger_event_id IS NOT NULL THEN 'trigger' WHEN platform_is_workspace_mcp(i.submitted_by) THEN 'workspace_mcp' WHEN i.channel_principal_id IS NULL THEN 'web' ELSE 'channel' END,i.context_state IS NOT NULL,i.created_at

@@ -12,7 +12,7 @@
 
 [后台任务找人确认](docs/human-requests.md)支持 Web 指定成员、Pi 停稳、工作台或固定主私聊答复，以及沿原 Task 和 Session 续跑。
 
-**TaskSpace / 定时 / Hook（2026-11-18，联合验收中）**：新工作区已实现独立 TaskSpace、可信触发输入、generic/GitHub Hook、cron、固定定时提醒和群结果通知，未部署。历史实施记录中的“定时未交付”不代表本轮代码状态；Web 人工确认已接入，会话快照与历史见[会话事件协议](docs/session-events.md#sessionrequires_action)。纯文本事项交接已接入，成果返回原任务验收。见[事项交接](docs/work-items.md)。TaskSpace 不自动注入其他任务历史；cron L/#、预览和自定义密钥导入未包含。通知与验证边界见[通知设计](docs/trigger-notifications.md)。
+**TaskSpace / 定时 / Hook（2026-11-18，联合验收中）**：新工作区已实现独立 TaskSpace、可信触发输入、generic/GitHub Hook、cron、固定定时提醒和群结果通知，未部署。历史实施记录中的“定时未交付”不代表本轮代码状态；Web 人工确认已接入，会话快照与历史见[会话事件协议](docs/session-events.md#sessionrequires_action)。旧事项接手与验收已退役，历史仍可读；新业务使用任务卡交接。见[旧事项说明](docs/work-items.md)。TaskSpace 不自动注入其他任务历史；cron L/#、预览和自定义密钥导入未包含。通知与验证边界见[通知设计](docs/trigger-notifications.md)。
 
 **任务记录（2026-11-17）**：新增 Task 列表、详情和回报三个只读接口，复用现有 Task/Session/Input/Turn 事实与私聊可见性；任务页和对话共用详情。数据库仅增加迁移 16 的查询索引，操作继续进入 Session 用例。契约、兼容和验收入口见[任务记录](docs/task-records.md)。
 
@@ -189,6 +189,6 @@ Manager 在迁移 25 中持久化群/成员证据、核验租约和解散墓碑�
 
 ### 渠道绑定的业务工具 / Bound-channel business tools
 
-飞书、钉钉和企业微信绑定不再新建渠道能力包。服务按原默认私聊、群聊、触发器范围在受理时记录已验证机器人绑定及工具版本，调用时只使用对应绑定的凭证。旧包的启停和使用范围保持不变。钉钉仅使用原有消息与附件渠道链路，不自动挂载审批或会议工具；办公插件使用各产品单独授权的官方托管 MCP。飞书办公走托管 CLI，不自动回退到 MCP。
+飞书、钉钉和企业微信绑定不再新建渠道能力包。服务按原默认私聊、群聊、触发器范围在受理时记录已验证机器人绑定及工具版本，调用时只使用对应绑定的凭证。旧包的启停和使用范围保持不变。钉钉仅使用原有消息与附件渠道链路，不自动挂载审批或会议工具；办公插件使用各产品单独授权的官方托管 MCP。飞书和企微办公默认走托管 CLI，不自动挂载或回退到办公 MCP；同类独立平台插件仍可单独授权并加入能力包。
 
-Feishu, DingTalk, and WeCom bindings no longer create a capability package. Admission retains the original default private chat, group chat, and trigger scope and pins the verified bot binding and tool version. Calls use only that binding’s credentials. Existing package restrictions remain in effect. DingTalk does not auto-mount approval or meeting tools; office plugins use separately authorized DingTalk-hosted MCP. Feishu business tools use the managed bot-only CLI in both process and Podman modes; there is no automatic MCP fallback.
+Feishu, DingTalk, and WeCom bindings no longer create a capability package. Admission retains the original default private chat, group chat, and trigger scope and pins the verified bot binding and tool version. Calls use only that binding’s credentials. Existing package restrictions remain in effect. DingTalk does not auto-mount approval or meeting tools; office plugins use separately authorized DingTalk-hosted MCP. Feishu and WeCom business tools default to the managed bot-only CLI in both process and Podman modes. Business MCP tools are not mounted or used as a fallback unless configured as standalone plugins in a capability package.

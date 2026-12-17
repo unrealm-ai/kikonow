@@ -59,7 +59,11 @@ func projectCodexResourcesAt(root, backend string, work repository.Work, turn re
 	}
 
 	server, haveRunner := servers[runnerMCPServer]
-	if !haveRunner || !slices.Contains(server.Tools, codexSkillTool) {
+	readTool := codexSkillTool
+	if server.Headers[runnerProfileHeader] == "claude" {
+		readTool = "Read"
+	}
+	if !haveRunner || !slices.Contains(server.Tools, readTool) {
 		return "", nil
 	}
 	contextRoot, err := nodeDirectory("context")
@@ -89,12 +93,12 @@ func projectCodexResourcesAt(root, backend string, work repository.Work, turn re
 		}
 	}
 	slices.Sort(files)
-	catalogue, err := harness.SkillCatalogue(files)
+	catalogue, err := harness.SkillCatalogueWithReadTool(files, readTool)
 	if err != nil {
 		return "", err
 	}
 	allowed := codexSkillAuthorizer(backend, work.SessionID, cfg.CapabilityToken)
-	server.FilterCall = codexSkillReadGuard(contextRoot, skillDir, grants, allowed)
+	server.FilterCall = nativeSkillReadGuard(readTool, contextRoot, skillDir, grants, allowed)
 	servers[runnerMCPServer] = server
 	return catalogue, nil
 
@@ -174,16 +178,21 @@ func codexSkillAuthorizer(backend, session, token string) func(context.Context, 
 // Keep the existing CX per-input Skill authorization in the existing Runner
 // read route. Ordinary project reads are passed through unmodified. The
 // authorization applies to the session aliases advertised in the catalogue.
-func codexSkillReadGuard(contextRoot, skillDir string, grants map[string]codexSkillGrant, authorized func(context.Context, integration.Skill) bool) func(context.Context, string, json.RawMessage) bool {
+func nativeSkillReadGuard(readTool, contextRoot, skillDir string, grants map[string]codexSkillGrant, authorized func(context.Context, integration.Skill) bool) func(context.Context, string, json.RawMessage) bool {
 	return func(ctx context.Context, tool string, payload json.RawMessage) bool {
-		if tool != codexSkillTool {
+		if tool != readTool {
 			return true
 		}
-		var args struct{ Path string }
-		if json.Unmarshal(payload, &args) != nil || args.Path == "" {
+		// The other Read fields may be numbers, so decode only the path.
+		var fields map[string]json.RawMessage
+		var raw string
+		key := "path"
+		if readTool == "Read" {
+			key = "file_path"
+		}
+		if json.Unmarshal(payload, &fields) != nil || json.Unmarshal(fields[key], &raw) != nil || raw == "" {
 			return false
 		}
-		raw := args.Path
 		if strings.HasPrefix(raw, "file://") {
 			parsed, err := url.Parse(raw)
 			if err != nil {

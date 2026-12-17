@@ -1187,6 +1187,7 @@ const workforce: Record<keyof typeof zh, string> = {
   'employees.engineLockedHint': "The employee’s engine cannot be changed after creation.",
   'employees.codexFixed': "Codex (fixed)",
   'employees.codexLocalOnly': "Fixed for local Codex",
+  'employees.claudeCodeWorkspaceKeyRequired': "Claude Code requires a workspace model with an API key",
   'employees.piProtocolOnly': "This protocol only supports Pi",
   'view.reasoningEffectHint': 'Applies to this employee only, starting with the next turn.',
   'view.localModelLockedWarning': 'The model is fixed for local sign-in employees. Create a new employee to use a different model.',

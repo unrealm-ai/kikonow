@@ -10,6 +10,9 @@ import (
 var version = "dev"
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "host-install-init" {
+		os.Exit(app.HostInstallInit(os.Stderr))
+	}
 	if len(os.Args) == 2 && os.Args[1] == "local-first-run" {
 		os.Exit(app.LocalFirstRun(os.Stdout, os.Stderr))
 	}

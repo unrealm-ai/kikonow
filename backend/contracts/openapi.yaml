@@ -9,8 +9,6 @@ info:
 paths:
   /api/v1/auth/local-first-run:
     $ref: ./modules/platform/local-first-run.yaml#/login
-  /api/v1/workspaces/{workspace_id}/local-first-run/codex:
-    $ref: ./modules/platform/local-first-run.yaml#/choice
   /api/v1/workspaces/{workspace_id}/agents/{agent_id}/maintainers:
     $ref: ./modules/platform/agent-maintainers.yaml#/item
   /mcp/workspace/{token}:
@@ -353,6 +351,8 @@ paths:
     $ref: ./modules/platform/referrals.yaml#/link
   /api/v1/platform/referral-settings:
     $ref: ./modules/platform/referrals.yaml#/settings
+  /api/v1/platform/mcp-network-settings:
+    $ref: ./modules/platform/mcp-network-settings.yaml#/settings
   /api/v1/platform/wechat-draft-settings:
     $ref: ./modules/platform/wechat-drafts.yaml#/settings
   /api/v1/integrations/wechat-drafts/setup:

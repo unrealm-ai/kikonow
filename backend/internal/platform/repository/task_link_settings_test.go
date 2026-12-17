@@ -15,9 +15,11 @@ import (
 func TestTaskLinkSettingsPlatformHTTP(t *testing.T) {
 	db, m, _, _, actor, _, cookie := managerFixture(t)
 	store := m.Store.(*managerrepo.Store)
+	taskStore := &TaskLinkSettingsStore{DB: db}
+	const legacy = "https://legacy.example.test"
 	api := (&controller.Server{
 		Auth:      &service.AuthService{Store: &AuthStore{DB: db}},
-		TaskLinks: &service.TaskLinkSettingsService{Store: &TaskLinkSettingsStore{DB: db}},
+		TaskLinks: &service.TaskLinkSettingsService{Store: taskStore, LegacyOAuthOrigin: legacy},
 		Origin:    "https://example.test",
 	}).Handler()
 	call := func(method, body string, auth, csrf bool, status int) service.TaskLinkSettings {
@@ -56,26 +58,29 @@ func TestTaskLinkSettingsPlatformHTTP(t *testing.T) {
 	call(http.MethodPatch, first, true, true, 403)
 	reviewExec(t, db, `UPDATE platform_accounts SET is_platform_admin=true WHERE id=$1`, actor)
 	call(http.MethodPatch, first, true, false, 403)
-	if got := call(http.MethodGet, "", true, false, 200); got != (service.TaskLinkSettings{Enabled: true}) {
+	if got := call(http.MethodGet, "", true, false, 200); got != (service.TaskLinkSettings{Enabled: true, OAuthRedirectURI: legacy + service.PluginOAuthCallbackPath}) {
 		t.Fatalf("unexpected default: %+v", got)
 	}
 	checkEnabled(false)
 	const invalid = `{"expected_version":0,"origin":"https://example.test/tasks","enabled":true}`
 	call(http.MethodPatch, invalid, true, true, 400)
-	if got := call(http.MethodPatch, first, true, true, 200); got != (service.TaskLinkSettings{Version: 1, Origin: "https://example.test", Enabled: true}) {
+	if got := call(http.MethodPatch, first, true, true, 200); got != (service.TaskLinkSettings{Version: 1, Origin: "https://example.test", Enabled: true, OAuthRedirectURI: "https://example.test" + service.PluginOAuthCallbackPath}) {
 		t.Fatalf("expected canonical URL: %+v", got)
 	}
 	checkEnabled(true)
 	call(http.MethodPatch, first, true, true, 409)
 	call(http.MethodPatch, `{"expected_version":1,"origin":"https://example.test","enabled":false}`, true, true, 200)
 	checkEnabled(false)
+	if got, err := taskStore.OAuthRedirectURI(t.Context(), legacy); err != nil || got != "https://example.test"+service.PluginOAuthCallbackPath {
+		t.Fatalf("task delivery toggle affected OAuth address: %q %v", got, err)
+	}
 	call(http.MethodPatch, `{"expected_version":2,"origin":"","enabled":false}`, true, true, 200)
-	if got := call(http.MethodGet, "", true, false, 200); got.Enabled || got.Origin != "" {
+	if got := call(http.MethodGet, "", true, false, 200); got.Enabled || got.Origin != "" || got.OAuthRedirectURI != "" {
 		t.Fatalf("clearing the domain must preserve explicit disable: %+v", got)
 	}
 	call(http.MethodPatch, `{"expected_version":3,"origin":"https://example.test","enabled":false}`, true, true, 200)
 	checkEnabled(false)
-	if got := call(http.MethodPatch, `{"expected_version":4,"origin":"http://127.0.0.1:18082/","enabled":true}`, true, true, 200); got != (service.TaskLinkSettings{Version: 5, Origin: "http://127.0.0.1:18082", Enabled: true}) {
+	if got := call(http.MethodPatch, `{"expected_version":4,"origin":"http://127.0.0.1:18082/","enabled":true}`, true, true, 200); got != (service.TaskLinkSettings{Version: 5, Origin: "http://127.0.0.1:18082", Enabled: true, OAuthRedirectURI: "http://127.0.0.1:18082" + service.PluginOAuthCallbackPath}) {
 		t.Fatalf("expected an explicitly configured intranet origin: %+v", got)
 	}
 	checkEnabled(true)

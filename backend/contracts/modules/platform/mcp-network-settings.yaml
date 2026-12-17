@@ -1,0 +1,51 @@
+settings:
+  get:
+    operationId: getPlatformMCPNetworkSettings
+    summary: Read the MCP private network allowlist as a platform administrator
+    security:
+    - sessionCookie: []
+    responses:
+      '200': { $ref: '#/settingsResponse' }
+      default: { $ref: '#/error' }
+  patch:
+    operationId: updatePlatformMCPNetworkSettings
+    summary: Configure the MCP private network allowlist as a platform administrator
+    description: A stale version returns 409. Empty blocks all private network addresses; loopback and link-local remain permanently denied. Changes apply to new calls without restart.
+    security:
+    - sessionCookie: []
+    parameters:
+    - name: X-CSRF-Protection
+      in: header
+      required: true
+      schema: { type: string, const: '1' }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [expected_version, private_cidrs]
+            properties:
+              expected_version: { type: integer, minimum: 1 }
+              private_cidrs: { type: string, maxLength: 4096, description: Comma-separated private IPv4 or IPv6 CIDRs, or empty. }
+    responses:
+      '200': { $ref: '#/settingsResponse' }
+      default: { $ref: '#/error' }
+settingsResponse:
+  description: Current configuration.
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [version, private_cidrs]
+        properties:
+          private_cidrs: { type: string }
+          version: { type: integer, minimum: 1 }
+error:
+  description: Structured error
+  content:
+    application/json:
+      schema:
+        $ref: ../../openapi.yaml#/components/schemas/Error

@@ -13,7 +13,7 @@ import (
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
-func TestBoundChannelDefaultsDoNotCreatePackagesAndUseOnlyVerifiedBot(t *testing.T) {
+func TestWecomChannelUsesBoundRobotForCLIOnly(t *testing.T) {
 	db, _, _, w, actor, employee, _ := managerFixture(t)
 	rt := runtimeCapabilityServices(t, db)
 	rt.Channels = &service.ChannelService{Store: NewChannelStore(db), Secret: []byte(strings.Repeat("k", 32))}
@@ -25,21 +25,9 @@ func TestBoundChannelDefaultsDoNotCreatePackagesAndUseOnlyVerifiedBot(t *testing
 	if err = SyncCatalog(ctx, db, catalog, rt.Skills.Assets); err != nil {
 		t.Fatal(err)
 	}
-	// Only one supported tool is exposed by the synthetic official discovery.
 	doc := service.CatalogID("plugin", "wecom-docs")
-	var probeCalls int
-	rt.Plugins.Probe = channelPluginProbe(func(def service.Plugin, credential string) []service.MCPTool {
-		probeCalls++
-		var parsed map[string]string
-		if err := json.Unmarshal([]byte(credential), &parsed); err != nil || parsed["app_id"] != "ww_bound_test" || parsed["app_secret"] != "bound-wecom-only" {
-			t.Fatal("discovery did not get the exact bound bot credentials")
-		}
-		if def.ID == doc {
-			return []service.MCPTool{
-				def.ChannelBusinessTools[0],
-				{Name: "wecom_not_in_contract", InputSchema: json.RawMessage(`{"type":"object"}`), SchemaDigest: "synthetic"},
-			}
-		}
+	rt.Plugins.Probe = channelPluginProbe(func(service.Plugin, string) []service.MCPTool {
+		t.Fatal("default bot binding must not probe a business MCP")
 		return nil
 	})
 	bind := func(provider, app, secret string) service.ChannelBinding {
@@ -61,7 +49,7 @@ func TestBoundChannelDefaultsDoNotCreatePackagesAndUseOnlyVerifiedBot(t *testing
 		reviewExec(t, db, `UPDATE platform_channel_bindings SET external_tenant_id=app_id,bot_open_id=app_id,identity_verified_generation=connection_generation WHERE id=$1`, b.ID)
 	}
 	snapshot := takeChannelDefaultSnapshot(t, db, ctx, w, actor, employee)
-	const want = 6 // Only WeCom exposes bound-channel MCP plugins.
+	const want = 6 // Keep WeCom binding pins so the current harness can authorize CLI.
 	if len(snapshot.Accounts) != want || len(snapshot.Packages) != 1 || snapshot.Packages[0].ChannelProvider != "" {
 		t.Fatalf("channel defaults must not be capability packages: %+v", snapshot)
 	}
@@ -83,16 +71,14 @@ func TestBoundChannelDefaultsDoNotCreatePackagesAndUseOnlyVerifiedBot(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := rt.ResolveCatalog(ctx, w, actor, employee, &snapshot, session.ID)
-	var wecomDoc *service.RuntimePlugin
-	for i := range v.Plugins {
-		if v.Plugins[i].PluginID == doc {
-			wecomDoc = &v.Plugins[i]
-		}
+	if v, err := rt.ResolveCatalog(ctx, w, actor, employee, &snapshot, session.ID); err != nil || len(v.Plugins) != 0 || len(v.Problems) != 0 || len(v.PackageSummaries) != 0 {
+		t.Fatalf("binding unexpectedly mounted a business MCP: %v, %d plugins, %v", err, len(v.Plugins), v.Problems)
 	}
-	if err != nil || wecomDoc == nil || len(wecomDoc.Tools) != 1 || wecomDoc.Tools[0].Name == "wecom_not_in_contract" ||
-		len(v.Plugins) != 1 || len(v.PackageSummaries) != 0 {
-		t.Fatalf("incorrect vendor-filtered tool catalogue: %v, %d plugins, %v", err, len(v.Plugins), v.Problems)
+	cliPin := snapshot.Accounts[0]
+	credential, err := rt.Channels.WecomCLIBotCredential(ctx, w, employee, cliPin)
+	var robot map[string]string
+	if err != nil || json.Unmarshal([]byte(credential), &robot) != nil || robot["app_id"] != "ww_bound_test" || robot["app_secret"] != "bound-wecom-only" {
+		t.Fatal("wecom CLI did not receive the exact admitted bot credential")
 	}
 	for _, key := range []string{"dingtalk-approvals", "dingtalk-meetings"} {
 		id := service.CatalogID("plugin", key)
@@ -107,15 +93,12 @@ func TestBoundChannelDefaultsDoNotCreatePackagesAndUseOnlyVerifiedBot(t *testing
 			t.Fatalf("old DingTalk binding pin remained available: %v %v", err, v.Problems)
 		}
 	}
-	if plugin, err := rt.Resolve(ctx, w, actor, employee, snapshot.ForPlugin(doc), session.ID, true); err != nil || len(plugin.Plugins) != 1 {
-		t.Fatalf("direct relay could not rediscover its pinned tool: %v %v", err, plugin.Problems)
-	}
-	if probeCalls != len(service.ChannelDefaultBusinessPlugins("wecom"))+1 {
-		t.Fatalf("unexpected number of WeCom probes: %d", probeCalls)
+	if plugin, err := rt.Resolve(ctx, w, actor, employee, snapshot.ForPlugin(doc), session.ID, true); err != nil || len(plugin.Plugins) != 0 {
+		t.Fatalf("old direct relay continued to resolve the retired MCP: %v", err)
 	}
 	reviewExec(t, db, `UPDATE platform_channel_bindings SET enabled=false WHERE id=$1`, wecom.ID)
-	if plugin, err := rt.Resolve(ctx, w, actor, employee, snapshot.ForPlugin(doc), session.ID, true); err != nil || len(plugin.Plugins) != 0 {
-		t.Fatal("old direct pin remained usable after disabling the binding", err)
+	if _, err := rt.Channels.WecomCLIBotCredential(ctx, w, employee, cliPin); err == nil {
+		t.Fatal("old CLI pin remained usable after disabling the binding")
 	}
 
 	// A previously disabled channel package must never be bypassed by fallback.
@@ -145,8 +128,39 @@ func TestBoundChannelDefaultsDoNotCreatePackagesAndUseOnlyVerifiedBot(t *testing
 	if got := takeChannelDefaultSnapshot(t, db, ctx, w, actor, employee); len(got.Accounts) != want || len(got.Packages) != 1 {
 		t.Fatalf("replacement created a package or did not pick up new default tools: %+v", got)
 	}
-	if old, err := rt.Resolve(ctx, w, actor, employee, &snapshot, session.ID, true); err != nil || len(old.Plugins) != 0 {
-		t.Fatal("old direct snapshot borrowed the replacement binding", err)
+	if _, err := rt.Channels.WecomCLIBotCredential(ctx, w, employee, cliPin); err == nil {
+		t.Fatal("old CLI pin borrowed the replacement binding")
+	}
+
+	// A separately installed plugin still mounts with its own authorization,
+	// even when the same employee has a verified WeCom CLI binding.
+	var version string
+	if err = db.QueryRowContext(ctx, `SELECT current_version_id FROM platform_plugins WHERE id=$1`, doc).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	standalone := `{"app_id":"ww_independent","app_secret":"test-independent-only"}`
+	rt.Plugins.Probe = channelPluginProbe(func(def service.Plugin, credential string) []service.MCPTool {
+		if def.ID != doc || credential != standalone {
+			t.Fatal("independent plugin did not use its own credentials")
+		}
+		return def.ChannelBusinessTools
+	})
+	account, err := rt.Plugins.PutAccount(ctx, w, actor, employee, doc, service.PluginAccountPut{
+		Name: "Independent WeCom connection", PluginVersionID: version, Secret: &standalone,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = rt.Packages.Create(ctx, w, actor, employee, service.PackageCreate{
+		Name: "Independent WeCom MCP", Plugins: []service.PackagePlugin{{PluginID: doc}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	admitted := takeChannelDefaultSnapshot(t, db, ctx, w, actor, employee)
+	got, err := rt.Resolve(ctx, w, actor, employee, &admitted, session.ID, true)
+	if err != nil || len(got.Plugins) != 1 || got.Plugins[0].PluginID != doc ||
+		got.Plugins[0].AccountID != account.ID || len(got.Plugins[0].Tools) == 0 {
+		t.Fatalf("standalone WeCom plugin not resolved: %v, %v", err, got.Problems)
 	}
 }
 

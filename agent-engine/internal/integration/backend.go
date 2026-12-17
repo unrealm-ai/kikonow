@@ -39,7 +39,6 @@ type HarnessConfig struct {
 	ConfirmationOnly           bool         `json:"confirmation_only,omitempty"`
 	ReportOnly                 bool         `json:"report_only,omitempty"`
 	WorkRole                   string       `json:"work_role"`
-	WorkLocalToken             string       `json:"work_local_token"`
 	WorkMCPToken               string       `json:"work_mcp_token"`
 	HumanToolsToken            string       `json:"human_tools_token"`
 	CardBoundaryMCPToken       string       `json:"card_boundary_mcp_token,omitempty"`

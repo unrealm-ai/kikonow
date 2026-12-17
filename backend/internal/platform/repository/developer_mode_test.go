@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
@@ -195,5 +196,54 @@ func TestDeveloperModeUpgradeDefaultsOn(t *testing.T) {
 	var version int
 	if err := db.QueryRow(`SELECT enabled,version FROM platform_developer_mode_settings WHERE singleton`).Scan(&enabled, &version); err != nil || !enabled || version != 0 {
 		t.Fatalf("default on after existing database upgrade: enabled=%t version=%d, %v", enabled, version, err)
+	}
+}
+
+func TestHostInstallDeveloperModeDefault(t *testing.T) {
+	for _, name := range []string{"host-command", "host-registration", "local-registration", "existing"} {
+		t.Run(name, func(t *testing.T) {
+			ctx, db := t.Context(), workspaceTestDB(t)
+			settings := &DeveloperModeStore{DB: db}
+			auth := &AuthStore{DB: db, HostInstall: name == "host-command" || name == "host-registration"}
+			if name == "host-command" {
+				for range 2 {
+					if err := settings.InitializeHostDeveloperMode(ctx); err != nil {
+						t.Fatal(err)
+					}
+				}
+				var n int
+				if err := db.QueryRow("SELECT count(*) FROM platform_accounts").Scan(&n); err != nil || n != 0 {
+					t.Fatal(n, err)
+				}
+			}
+			a := service.Account{ID: service.NewID(), Name: "Test Admin", Email: "host-init@example.test", PasswordHash: "fixture"}
+			w := service.Workspace{ID: service.NewID(), Name: "Test Workspace"}
+			got, err := auth.RegisterPassword(ctx, a, w, "host-init-test-session", time.Now().Add(time.Hour))
+			if err != nil || !got.IsPlatformAdmin {
+				t.Fatal(got.IsPlatformAdmin, err)
+			}
+			if name == "existing" {
+				if err := settings.InitializeHostDeveloperMode(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mode, err := settings.ReadAdmin(ctx, a.ID)
+			if err != nil || mode.Enabled == auth.HostInstall || mode.Version != 0 {
+				t.Fatal(mode, err)
+			}
+			if auth.HostInstall {
+				mode, err = settings.SaveAdmin(ctx, a.ID, mode.Version, true)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := settings.InitializeHostDeveloperMode(ctx); err != nil {
+					t.Fatal(err)
+				}
+				mode, err = settings.ReadAdmin(ctx, a.ID)
+				if err != nil || !mode.Enabled || mode.Version != 1 {
+					t.Fatal(mode, err)
+				}
+			}
+		})
 	}
 }

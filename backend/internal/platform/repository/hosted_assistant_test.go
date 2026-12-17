@@ -78,7 +78,7 @@ func TestHostedAssistantProvisioningBothWorkspacePaths(t *testing.T) {
 		}
 		var creator string
 		var follows bool
-		if err = db.QueryRow(`SELECT creator_account_id,follows_default_model FROM platform_agents WHERE id=$1`, entry.AgentID).Scan(&creator, &follows); err != nil || creator != user || !follows || !before.ModelAvailable {
+		if err = db.QueryRow(`SELECT creator_account_id,follows_default_model FROM platform_agents WHERE id=$1`, entry.AgentID).Scan(&creator, &follows); err != nil || creator != user || follows || !before.ModelAvailable {
 			t.Fatal(creator, follows, before.ModelAvailable, err)
 		}
 		out, err := (&service.PackageService{Store: NewPackageStore(db)}).List(ctx, w, user, entry.AgentID, 1, 20)
@@ -200,6 +200,9 @@ func TestHostedAssistantModelAdmissionAndRetry(t *testing.T) {
 	reviewExec(t, f.db, `INSERT INTO platform_model_profiles
  (id,workspace_id,name,protocol,base_url,model_id,version,has_key,validated,credential,credential_revision,vision_status,enabled,is_default,tested_at)
  VALUES($1,$2,'Local default','chat_completions','https://example.test/v1','local',1,true,true,'',1,'unknown',true,true,now())`, local, w)
+	if worked, err := f.assistant.ProvisionNext(t.Context()); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
 	if v, err := f.assistant.Entry(t.Context(), w, owner); err != nil || v.AgentID != entry.AgentID || len(v.Cards) != len(entry.Cards) {
 		t.Fatal("configuration must not hide the home cards or recreate the assistant", v, err)
 	}
@@ -213,19 +216,21 @@ func TestHostedAssistantModelAdmissionAndRetry(t *testing.T) {
 		t.Fatal("entry must not expose the removed completion marker")
 	}
 	var selected string
-	if err := f.db.QueryRow(`SELECT configuration->>'model_profile_id' FROM manager_sessions WHERE id=$1`, chat).Scan(&selected); err != nil || selected != local {
-		t.Fatal("workspace default should win", selected, err)
+	if err := f.db.QueryRow(`SELECT configuration->>'platform_model_id' FROM manager_sessions WHERE id=$1`, chat).Scan(&selected); err != nil || selected != official {
+		t.Fatal("platform default should win", selected, err)
 	}
 	reviewExec(t, f.db, `UPDATE platform_model_profiles SET enabled=false,is_default=false WHERE id=$1`, local)
 	reviewExec(t, f.db, `UPDATE platform_proxy_models SET enabled=false,is_default=false WHERE id=$1`, official)
 	newBody := map[string]string{"text": "Retry after configuration"}
-	assertMissing(f.api(t, c, "POST", base+"/sessions/"+chat+"/inputs", newBody, service.NewID(), 422))
+	if failure := f.api(t, c, "POST", base+"/sessions/"+chat+"/inputs", newBody, service.NewID(), 422); !strings.Contains(fmt.Sprint(failure), "configuration_unusable") {
+		t.Fatal(failure)
+	}
 	if err := f.db.QueryRow(`SELECT count(*) FROM manager_inputs WHERE session_id=$1`, chat).Scan(&count); err != nil || count != 1 {
 		t.Fatal("rejected message was queued", count, err)
 	}
 
 	// This fixture has no executor: mark the initial request settled before
-	// retrying in the same chat, where platform default is now the fallback.
+	// retrying in the same chat, after the bound platform model is enabled again.
 	reviewExec(t, f.db, `UPDATE manager_inputs SET status='canceled' WHERE session_id=$1`, chat)
 	reviewExec(t, f.db, `UPDATE platform_proxy_models SET enabled=true,is_default=true WHERE id=$1`, official)
 	f.api(t, c, "POST", base+"/sessions/"+chat+"/inputs", newBody, service.NewID(), 201)
@@ -233,5 +238,41 @@ func TestHostedAssistantModelAdmissionAndRetry(t *testing.T) {
 	if err := f.db.QueryRow(`SELECT s.configuration->>'platform_model_id', k.payer_account_id
  FROM manager_sessions s JOIN platform_agent_model_keys k ON k.agent_id=s.agent_id WHERE s.id=$1`, chat).Scan(&selected, &payer); err != nil || selected != official || payer != owner {
 		t.Fatal("platform fallback must bill the workspace owner", selected, payer, err)
+	}
+}
+
+func TestHostedAssistantBindsFirstUsableWorkspaceModelOnce(t *testing.T) {
+	ctx, db := t.Context(), workspaceTestDB(t)
+	owner := service.NewID()
+	insertWorkspaceAccount(t, db, owner, "assistant-model@example.test")
+	w, err := (&service.WorkspaceService{Store: NewWorkspaceStore(db)}).Create(ctx, owner, "Models", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if worked, err := (&HostedAssistantStore{DB: db}).ProvisionNext(ctx); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	save := func(id, protocol string, enabled bool) {
+		t.Helper()
+		baseURL := ""
+		if protocol != service.LocalCodexProtocol {
+			baseURL = "https://example.test/v1"
+		}
+		if err := NewModelStore(db).WithWorkspace(ctx, w.ID, func(tx service.ModelTx) error {
+			return tx.Save(ctx, service.ModelProfile{ID: id, Name: "Fixture", ModelID: "fixture", Protocol: protocol, BaseURL: baseURL,
+				Version: 1, CredentialRevision: 1, VisionStatus: "unknown", Enabled: enabled, Validated: true, TestedAt: time.Now()}, true)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := service.NewID()
+	save(service.NewID(), "chat_completions", false)
+	save(first, service.LocalCodexProtocol, true)
+	save(service.NewID(), "chat_completions", true)
+	var model, harness string
+	var follows bool
+	if err := db.QueryRow(`SELECT a.model_profile_id,a.harness,a.follows_default_model FROM platform_agents a
+ JOIN platform_workspaces w ON w.assistant_agent_id=a.id WHERE w.id=$1`, w.ID).Scan(&model, &harness, &follows); err != nil || model != first || harness != "codex" || follows {
+		t.Fatal(model, harness, follows, err)
 	}
 }

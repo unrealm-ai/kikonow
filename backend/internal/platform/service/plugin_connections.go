@@ -29,6 +29,7 @@ type ConnectionSource struct {
 	WorkspaceAvailable *bool          `json:"workspace_available,omitempty"`
 }
 type OAuthAttempt struct {
+	RedirectURI                                                                          string
 	TenantClientID, GitHubAppPin                                                         string
 	StateHash, Workspace, Actor, SessionHash, Agent, Plugin, PluginVersion, Name, Issuer string
 	AccountVersion, SourceRevision                                                       int64

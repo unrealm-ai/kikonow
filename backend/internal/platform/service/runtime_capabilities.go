@@ -268,7 +268,7 @@ func runtimePluginPins(packs []CapabilityPackage, snapshot *ExecutionCapabilitie
 	// persisted capability packages. A standalone grant stays separate.
 	if snapshot != nil {
 		for _, a := range snapshot.Accounts {
-			if a.ChannelDefault && a.Source == ChannelPluginSource && !IsFeishuBusinessPlugin(a.PluginID) {
+			if a.ChannelDefault && a.Source == ChannelPluginSource && !IsManagedChannelCLIPlugin(a.PluginID) {
 				plugins[a.PluginID+":"+a.PluginVersionID] = PackagePlugin{PluginID: a.PluginID, VersionID: a.PluginVersionID}
 			}
 		}
@@ -321,8 +321,8 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 		var account RuntimeAccountPin
 		if snapshot != nil {
 			for _, a := range snapshot.Accounts {
-				if a.Source == ChannelPluginSource && IsFeishuBusinessPlugin(a.PluginID) {
-					continue // This also rejects old, previously admitted Feishu bot MCP pins.
+				if a.Source == ChannelPluginSource && IsManagedChannelCLIPlugin(a.PluginID) {
+					continue // A bot CLI pin must not shadow an independently authorized MCP.
 				}
 				if a.PluginID == pin.PluginID && a.PluginVersionID == pin.VersionID {
 					account = a

@@ -246,7 +246,7 @@ func imageRuntimeReply(t *testing.T, w http.ResponseWriter, body runtimeRequest)
 	}
 }
 
-func (f *imageRuntimeFixture) verify(t *testing.T, call func(string, string, any, string) map[string]any, server, token, workspace, actor string, agent, source service.Agent) {
+func (f *imageRuntimeFixture) verify(t *testing.T, call func(string, string, any, string) map[string]any, server, token, workspace, actor string, agent service.Agent) {
 	t.Helper()
 	const config = "/api/v1/platform/default-plugins/image-generation"
 	base := "/api/v1/workspaces/" + workspace
@@ -290,26 +290,15 @@ func (f *imageRuntimeFixture) verify(t *testing.T, call func(string, string, any
 	if balance() != 20000000 || f.calls.Load() != f.adminProbes() {
 		t.Fatal("unexpected admin probe charge or supplier calls")
 	}
-	var taskID, sourceChat string
-	var checkUpload func()
-	if source.ID == agent.ID {
-		conversation := call("POST", base+"/conversations/web-direct", map[string]any{"agent_id": agent.ID}, "")["id"].(string)
-		chat := call("POST", base+"/sessions", map[string]any{"conversation_id": conversation, "mode": "chat", "input": map[string]string{"text": imageCardChatInput}}, "image-task")
-		sourceChat = chat["id"].(string)
-		taskID = waitForImageBackgroundCard(t, call, base, conversation)
-	} else {
-		taskID, checkUpload = runImageHandoff(t, f.service.DB, call, base, source.ID, agent.ID, server, token, f.edit)
-	}
+	conversation := call("POST", base+"/conversations/web-direct", map[string]any{"agent_id": agent.ID}, "")["id"].(string)
+	chat := call("POST", base+"/sessions", map[string]any{"conversation_id": conversation, "mode": "chat", "input": map[string]string{"text": imageCardChatInput}}, "image-task")
+	sourceChat := chat["id"].(string)
+	taskID := waitForImageBackgroundCard(t, call, base, conversation)
 	taskPath := base + "/tasks/" + taskID
 	deadline := time.Now().Add(6 * time.Minute)
 	var detail map[string]any
 	for time.Now().Before(deadline) {
 		detail = call("GET", taskPath, nil, "")
-		// Handoff completion is confirmed by the original reviewer's acceptance.
-		// Submitting the file ends the designer's turn at the work boundary.
-		if source.ID != agent.ID {
-			goto completed
-		}
 		if turn, ok := detail["latest_turn"].(map[string]any); ok {
 			switch turn["status"] {
 			case "completed":
@@ -325,11 +314,7 @@ func (f *imageRuntimeFixture) verify(t *testing.T, call func(string, string, any
 	t.Fatal("image task timed out")
 completed:
 	progress, ok := detail["reported_progress"].(map[string]any)
-	expectedSummary := imageProgressSummary
-	if f.edit {
-		expectedSummary = editProgressSummary
-	}
-	if !ok || progress["summary"] != expectedSummary {
+	if !ok || progress["summary"] != imageProgressSummary {
 		t.Fatal("image task lost its reported progress", progress)
 	}
 	images, ok := detail["images"].([]any)
@@ -351,16 +336,6 @@ completed:
 	ledger := call("GET", "/api/v1/accounts/"+actor+"/credit-ledger?kind=image_charge", nil, "")["items"].([]any)
 	if len(ledger) != 1 || f.calls.Load() != f.adminProbes()+1 || balance() != 15000000 {
 		t.Fatal("replay duplicated a charge or upstream dispatch", len(ledger), f.calls.Load(), balance())
-	}
-	if f.edit {
-		checkUpload()
-		if record["operation"] != "edit" {
-			t.Fatal("usage operation", record["operation"])
-		}
-		var sourceDigest string
-		if err := f.service.DB.QueryRow("SELECT asset_version FROM platform_image_generation_inputs WHERE generation_id=$1 AND source_kind='work_file'", record["generation_id"]).Scan(&sourceDigest); err != nil || sourceDigest != fmt.Sprintf("%x", sha256.Sum256(productPNG(t))) {
-			t.Fatal("reference differed from upload", err)
-		}
 	}
 	var digest string
 	if err := f.service.DB.QueryRow("SELECT asset_version FROM platform_image_generations WHERE id=$1", record["generation_id"]).Scan(&digest); err != nil {
@@ -397,7 +372,7 @@ completed:
 			}
 		}
 	}
-	if source.ID == agent.ID && os.Getenv("KIKO_TEST_ARK_MODEL") == "" {
+	if os.Getenv("KIKO_TEST_ARK_MODEL") == "" {
 		// A separate employee's private chat tests direct delivery without
 		// inheriting a task card, artifacts, or history from the first scenario.
 		direct := call("POST", base+"/agents", map[string]any{"name": "Direct image fixture", "model_profile_id": agent.ModelProfileID}, "")

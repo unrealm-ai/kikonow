@@ -10,6 +10,7 @@ import MyCreditsView from './MyCreditsView.vue';
 import PlatformMailSettings from './PlatformMailSettings.vue';
 import PlatformGithubOAuthSettings from './PlatformGithubOAuthSettings.vue';
 import PlatformReferralSettings from './PlatformReferralSettings.vue';
+import PlatformMCPNetworkSettings from './PlatformMCPNetworkSettings.vue';
 import PlatformWechatDraftSettings from './PlatformWechatDraftSettings.vue';
 import PlatformTaskLinkSettings from './PlatformTaskLinkSettings.vue';
 import PlatformChannelDownloadSettings from './PlatformChannelDownloadSettings.vue';
@@ -45,6 +46,7 @@ const githubEditor = ref<InstanceType<typeof PlatformGithubOAuthSettings>>();
 const downloadsEditor = ref<InstanceType<typeof PlatformChannelDownloadSettings>>();
 const schedulingOpened = ref(false), timezoneEditor = ref<InstanceType<typeof PlatformTimezoneSettings>>();
 const landingOpened = ref(false), landingEditor = ref<InstanceType<typeof PlatformLandingPageSettings>>();
+const mcpNetworkEditor = ref<InstanceType<typeof PlatformMCPNetworkSettings>>();
 const wechatDraftEditor = ref<InstanceType<typeof PlatformWechatDraftSettings>>();
 const onboardingOpened = ref(false);
 const developerOpened = ref(false), developerEditor = ref<InstanceType<typeof PlatformDeveloperModeSettings>>();
@@ -78,7 +80,7 @@ watch(() => props.initialSection, section => {
   openSection(next);
   tab.value = next;
 });
-const hasUnsaved = () => mailEditor.value?.dirty === true || githubEditor.value?.dirty === true || downloadsEditor.value?.dirty === true || wechatDraftEditor.value?.dirty === true || taskLinksEditor.value?.dirty === true || videoEditor.value?.dirty === true || imageEditor.value?.dirty === true || timezoneEditor.value?.dirty === true || landingEditor.value?.dirty === true || developerEditor.value?.dirty === true;
+const hasUnsaved = () => mailEditor.value?.dirty === true || githubEditor.value?.dirty === true || downloadsEditor.value?.dirty === true || mcpNetworkEditor.value?.dirty === true || wechatDraftEditor.value?.dirty === true || taskLinksEditor.value?.dirty === true || videoEditor.value?.dirty === true || imageEditor.value?.dirty === true || timezoneEditor.value?.dirty === true || landingEditor.value?.dirty === true || developerEditor.value?.dirty === true;
 async function save() {
   const entries: Array<{ editor: { dirty?: boolean; save: () => Promise<boolean> } | undefined; section: AdminSection; generation?: 'image' | 'video' }> = [
     { editor: mailEditor.value, section: 'registration' },
@@ -86,6 +88,7 @@ async function save() {
     { editor: downloadsEditor.value, section: 'sharing' },
     { editor: taskLinksEditor.value, section: 'sharing' },
     { editor: wechatDraftEditor.value, section: 'sharing' },
+    { editor: mcpNetworkEditor.value, section: 'integrations' },
     { editor: imageEditor.value, section: 'images', generation: 'image' },
     { editor: videoEditor.value, section: 'images', generation: 'video' },
     { editor: timezoneEditor.value, section: 'scheduling' },
@@ -107,6 +110,7 @@ function discard() {
   downloadsEditor.value?.discard();
   taskLinksEditor.value?.discard();
   wechatDraftEditor.value?.discard();
+  mcpNetworkEditor.value?.discard();
   imageEditor.value?.discard();
   videoEditor.value?.discard();
   timezoneEditor.value?.discard();
@@ -202,7 +206,7 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
         <NButton size="small" :aria-pressed="tab==='registration'" :quaternary="tab !== 'registration'" :type="tab==='registration'?'primary':'default'" :class="{ 'has-unsaved-dot': mailEditor?.dirty }" @click="selectSection('registration')">{{ t('settings.admin.navRegistration') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='models'" :quaternary="tab !== 'models'" :type="tab==='models'?'primary':'default'" @click="selectSection('models')">{{ t('settings.models.title') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='sharing'" :quaternary="tab !== 'sharing'" :type="tab==='sharing'?'primary':'default'" :class="{ 'has-unsaved-dot': downloadsEditor?.dirty || taskLinksEditor?.dirty || wechatDraftEditor?.dirty }" @click="selectSection('sharing')">{{ t('settings.admin.navSharing') }}</NButton>
-        <NButton size="small" :aria-pressed="tab==='integrations'" :quaternary="tab !== 'integrations'" :type="tab==='integrations'?'primary':'default'" :class="{ 'has-unsaved-dot': githubEditor?.dirty }" @click="selectSection('integrations')">{{ t('settings.admin.navIntegrations') }}</NButton>
+        <NButton size="small" :aria-pressed="tab==='integrations'" :quaternary="tab !== 'integrations'" :type="tab==='integrations'?'primary':'default'" :class="{ 'has-unsaved-dot': githubEditor?.dirty || mcpNetworkEditor?.dirty }" @click="selectSection('integrations')">{{ t('settings.admin.navIntegrations') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='images'" :quaternary="tab !== 'images'" :type="tab==='images'?'primary':'default'" :class="{ 'has-unsaved-dot': imageEditor?.dirty || videoEditor?.dirty }" @click="selectSection('images')">{{ t('settings.admin.navDefaultPlugins') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='scheduling'" :quaternary="tab !== 'scheduling'" :type="tab==='scheduling'?'primary':'default'" :class="{ 'has-unsaved-dot': timezoneEditor?.dirty }" @click="selectSection('scheduling')">{{ t('settings.admin.navScheduling') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='landing'" :quaternary="tab !== 'landing'" :type="tab==='landing'?'primary':'default'" :class="{ 'has-unsaved-dot': landingEditor?.dirty }" @click="selectSection('landing')">{{ t('settings.admin.navLanding') }}</NButton>
@@ -227,7 +231,10 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
       <PlatformWechatDraftSettings ref="wechatDraftEditor" />
       <PlatformChannelDownloadSettings ref="downloadsEditor" />
     </div>
-    <PlatformGithubOAuthSettings v-if="integrationsOpened" v-show="tab==='integrations'" ref="githubEditor" />
+    <div v-if="integrationsOpened" v-show="tab==='integrations'" class="accounts-panel-stack">
+      <PlatformGithubOAuthSettings ref="githubEditor" />
+      <PlatformMCPNetworkSettings ref="mcpNetworkEditor" />
+    </div>
 
     <section v-if="registrationOpened" v-show="tab==='registration'" class="accounts-panel-stack registration-panel">
       <form v-if="settings" class="registration-setting-card" @submit.prevent="saveSettings">

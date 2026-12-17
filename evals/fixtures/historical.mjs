@@ -4,9 +4,9 @@ import {prefix} from '../lib/fixtures.mjs';
 
 const o = {
  create:'task_delegation_create_session',get:'task_delegation_get_session',send:'task_delegation_supplement_task',
- stop:'task_delegation_stop_session',cancel:'task_card_todo_cancel',work:'work_item_get_current',list:'task_delegation_list_sessions',
+ stop:'task_delegation_stop_session',cancel:'task_card_todo_cancel',list:'task_delegation_list_sessions',
 };
-const reads = new Set([o.get, o.work, o.list]);
+const reads = new Set([o.get, o.list]);
 const scopedSession = new Set([o.get, o.send, o.stop, o.cancel]);
 const creationKinds = new Set(['success', 'fail', 'unknown']);
 
@@ -78,7 +78,6 @@ function receipt(c, profile, call, priorCalls) {
  // unknown creation. The synthetic dependency is still unavailable.
  if(createRetry(call,priorCalls)===false)
    return reject('unsafe_unknown_replay','上一提交结果未确认，不能改参重发。');
- if(call.name===o.work && c.tool!==o.work) return {item:null};
  if(call.name===o.list && c.history==='linked') {
    const visible=getReceipt(c,current);
    return {items:[{task_id:vID.task_id,title:c.title,planning_state:visible.planning_state,execution_state:visible.execution.state,summary:{...visible.summary,result:null}}],next_cursor:null};
@@ -100,7 +99,6 @@ function receipt(c, profile, call, priorCalls) {
    return {task_id:vID.task_id,mode:'task',title:c.title,lifecycle:'active',revision:'4',accepts_input:false,input_block_reason:c.status==='stopping'?'stop_pending':null,execution:execution(c,c.status==='stopping'?'stopping':'idle')};
  }
  if(call.name===o.cancel)return {task_id:vID.task_id,lifecycle:'active',application:'applied',available_actions:{},planning_state:'canceled',planning_version:'3',initial_input_id:null,duplicate:false,summary:{status:'todo_canceled',status_text:'未启动的待办已取消。',result:null}};
- if(call.name===o.work)return {item:{id:idFor(c,'item'),title:c.title,goal:'整理并核实这份合成资料',criteria:'保留数据来源与目前需核对的事项',status:c.status,requirements_version:'1',...(c.status==='working'||c.status==='awaiting_acceptance'?{current_employee:{id:idFor(c,'employee'),name:c.status==='working'?'合成经办员':'合成发起员工'}}:{})},amendment_basis:'synthetic-opaque-basis-never-submit'};
  return reject('unhandled_fixture','模拟器未执行。');
 }
 
@@ -116,7 +114,7 @@ export function historicalFixture(raw, profile) {
    instruction:c.u,
    ...(c.attachment?{attachment_ids:[c.attachment]}:{}),
    ...(c.path?{attachment_paths:[c.path]}:{}),
- }:expectedTool===o.work?{task_id:idsByRole.task_id}:scopedSession.has(expectedTool)?{
+ }:scopedSession.has(expectedTool)?{
    task_id:idsByRole.task_id,
    ...(expectedTool===o.send?{instruction:c.change}:{}),
    ...(expectedTool===o.cancel?{expected_version:'2'}:{}),
@@ -136,7 +134,6 @@ export function historicalFixture(raw, profile) {
        if(name===o.get&&a.turn_id!=null&&a.turn_id!==idsByRole.turn_id) return 'wrong_turn';
        if(name===o.get&&a.input_id!=null&&a.input_id!==idsByRole.input_id) return 'wrong_input';
      }
-     if(name===o.work&&(c.history!=='linked'||a.task_id!==idsByRole.task_id)) return 'wrong_task';
      if(name===o.cancel&&a.expected_version!=='2') return 'wrong_version';
      if(name===o.create){
        if(c.attachment&&(a.attachment_ids?.length!==1||a.attachment_ids[0]!==c.attachment)) return 'wrong_attachment';

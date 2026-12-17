@@ -45,6 +45,16 @@ func IsFeishuBusinessPlugin(id string) bool {
 	return exists && adapter.Provider == "feishu"
 }
 
+// UsesManagedCLI keeps channel-bound credentials available for CLI only.
+func (a ChannelBusinessAdapter) UsesManagedCLI() bool {
+	return a.Provider == "feishu" || a.Provider == "wecom"
+}
+
+func IsManagedChannelCLIPlugin(id string) bool {
+	adapter, exists := BusinessAdapter(id)
+	return exists && adapter.UsesManagedCLI()
+}
+
 func (a ChannelBusinessAdapter) AllowsTool(name string) bool {
 	return slices.Contains(a.Tools, name)
 }

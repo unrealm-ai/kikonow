@@ -3,52 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import registerHumanTools, { refreshWorkMCP } from "./human-tools.mjs";
-
-const listTool = "mcp__work_items__work_item_list_handoff_employees";
-const currentTool = "mcp__work_items__work_item_get_current";
-const config = (input = "first", role = "ordinary") => ({
-  input, work_role: role, work_mcp_url: "https://example.test/mcp/work-items/" + role, work_mcp_token: "fixture-" + input,
-});
-
-function fixture(names = ["mcp__work_items__save_artifact_to_task_card"]) {
-  let active = [...names];
-  const calls = [];
-  const pi = {
-    getActiveTools: () => active,
-    getAllTools: () => names.map((name) => ({ name, exposure: active.includes(name) ? "direct" : "hidden" })),
-    unregisterMcpServer: (name) => {
-      calls.push({ operation: "unregister", name });
-      setImmediate(() => { active = []; });
-    },
-    registerMcpServer: (name, next) => {
-      assert.deepEqual(active, [], "old tools must be hidden before re-registering the same name");
-      calls.push({ operation: "register", name, next });
-      setImmediate(() => { active = [...names]; });
-    },
-  };
-  return { pi, calls };
-}
-
-test("work MCP refresh waits out old definitions and registers only the next request headers", async () => {
-  const { pi, calls } = fixture();
-  await refreshWorkMCP(pi, config("first"), "ordinary");
-  await refreshWorkMCP(pi, config("second"), "ordinary");
-  assert.deepEqual(calls.map((c) => c.operation), ["unregister", "register", "unregister", "register"]);
-  assert.ok(calls.every((c) => c.name === "work_items"));
-  assert.deepEqual(calls[1].next.headers, { Authorization: "Bearer fixture-first", "X-Kiko-Work-Input": "first" });
-  assert.deepEqual(calls[3].next.headers, { Authorization: "Bearer fixture-second", "X-Kiko-Work-Input": "second" });
-  assert.equal(calls[3].next.exposure, "direct");
-});
-
-test("work MCP refresh does not admit a role mismatch or falsely accept unexpected exposed tools", async () => {
-  const mismatched = fixture();
-  await assert.rejects(refreshWorkMCP(mismatched.pi, config("next", "review"), "ordinary"), /kiko_work_mcp_unavailable/);
-  assert.deepEqual(mismatched.calls, []);
-  const unexpected = fixture([listTool, currentTool]);
-  await assert.rejects(refreshWorkMCP(unexpected.pi, config(), "ordinary", AbortSignal.timeout(120)));
-  assert.deepEqual(unexpected.calls.map((c) => c.operation), ["unregister", "register"]);
-});
+import registerHumanTools from "./human-tools.mjs";
 
 test("one task Pi rotates recipient, TaskSpace and plugin relay credentials", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "kiko-task-credentials-"));
@@ -96,54 +51,6 @@ test("one task Pi rotates recipient, TaskSpace and plugin relay credentials", as
   await assert.rejects(start({}, { abort() { aborted = true; } }), /kiko_human_mcp_unavailable/);
   assert.ok(aborted);
   assert.equal(registrations.size, 0);
-});
-
-test("current assignment and submission IDs are not model inputs; genuine choices and version remain", () => {
-  const dir = mkdtempSync(join(tmpdir(), "kiko-human-tools-"));
-  const path = join(dir, "config.json");
-  const prior = process.env.KIKO_HUMAN_TOOLS_CONFIG;
-  process.env.KIKO_HUMAN_TOOLS_CONFIG = path;
-  function toolsFor(role) {
-    writeFileSync(path, JSON.stringify({ mode: "task", work_role: role }), { mode: 0o600 });
-    const tools = new Map();
-    registerHumanTools({ on() {}, registerTool(tool) { tools.set(tool.name, tool); } });
-    return tools;
-  }
-  function check(tool, required, optional = ["file_paths", "file_ids"]) {
-    assert.deepEqual(tool.parameters.required, required);
-    assert.deepEqual(Object.keys(tool.parameters.properties).sort(), [...required, ...optional].sort());
-    assert.equal(tool.parameters.additionalProperties, false);
-    assert.match(tool.parameters.properties.file_paths.description, /项目相对路径.*不传文件 ID/);
-    assert.match(tool.parameters.properties.file_ids.description, /work_item_get_current.*文件 ID.*不传项目路径/);
-    if (required.includes("expected_version")) {
-      assert.deepEqual(tool.parameters.properties.expected_version, { type: "string", pattern: "^[1-9][0-9]*$" });
-    }
-    assert.equal(tool.executionMode, "sequential");
-  }
-  try {
-    const ordinary = toolsFor("ordinary");
-    assert.equal(ordinary.has("work_item_handoff"), false);
-    assert.equal(ordinary.has("work_item_submit_result"), false);
-    const assignee = toolsFor("assignee");
-    check(assignee.get("work_item_handoff"), ["target_employee_id", "summary", "expected_version"]);
-    check(assignee.get("work_item_submit_result"), ["expected_version", "result", "completion_evidence"]);
-    const review = toolsFor("review");
-    check(review.get("work_item_handoff"), ["target_employee_id", "summary", "expected_version"]);
-    assert.equal(review.has("work_item_submit_result"), false);
-    const reviewHandoff = review.get("work_item_handoff").description;
-    assert.match(reviewHandoff, /优先选择本次成果的提交员工.*仍在名单中/);
-    assert.match(review.get("work_item_handoff").parameters.properties.summary.description, /未达到的原验收标准.*不新增验收标准/);
-    for (const role of [assignee]) {
-      assert.match(role.get("work_item_handoff").parameters.properties.summary.description, /本环节已做.*不重抄前序摘要.*不写建议/);
-    }
-    for (const role of [assignee]) {
-      assert.doesNotMatch(role.get("work_item_handoff").description, /优先选择本次成果的提交员工/);
-    }
-  } finally {
-    if (prior === undefined) delete process.env.KIKO_HUMAN_TOOLS_CONFIG;
-    else process.env.KIKO_HUMAN_TOOLS_CONFIG = prior;
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test("legacy execution tool uses the same fallback guidance as Manager MCP", () => {

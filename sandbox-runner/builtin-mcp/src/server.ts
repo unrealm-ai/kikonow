@@ -17,6 +17,7 @@ import { processError } from './process/result.js';
 import type { StateGuard } from './state-guard.js';
 import type { FileWorker } from './file-worker.js';
 import { registerActivity } from './activity-protocol.js';
+import { createClaudeFileTools } from './claude-files.js';
 import { createApplyPatchTool } from './apply-patch.js';
 
 export const PROTOCOL_VERSION = '2026-07-28';
@@ -43,7 +44,7 @@ export function createBuiltinServer(
     exposeActivity?: boolean;
     scope?: ReturnType<typeof callScope>;
     legacyHttp?: boolean;
-    patchProfile?: 'codex' | 'worker';
+    fileProfile?: 'codex' | 'claude' | 'worker';
   } = {},
 ) {
   const { shutdown, active, controls, terminations } = options.scope ?? callScope();
@@ -58,12 +59,14 @@ export function createBuiltinServer(
         : [PROTOCOL_VERSION],
     },
   );
-  if (options.patchProfile) {
+  if (options.fileProfile === 'claude') {
+    tools = createClaudeFileTools(cwd, guard);
+  } else if (options.fileProfile) {
     const patch = createApplyPatchTool(cwd, guard);
     tools =
-      options.patchProfile === 'codex'
+      options.fileProfile === 'codex'
         ? tools.map((tool) => (tool.name === 'edit' ? patch : tool))
-        : [...tools, patch];
+        : [...tools, patch, ...createClaudeFileTools(cwd, guard)];
   }
   const registry = new Map(
     tools.map((tool) => [tool.name, { tool, validate: argumentValidator(tool) }]),

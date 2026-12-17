@@ -1069,3 +1069,47 @@ test('card separates completed evidence from an optional execution plan', async 
    assert.match(el.textContent,/用户要求.*只核对上周报表/s);
  } finally {await m.cleanup()}
 });
+
+
+test('normalized Claude Code tool events display Read body, Bash states, task_card_start_sub_session handoff, and delivery link status', async () => {
+ const id='business-task1', session='task1';
+ const readEv=toolEvent({seq:'10',tool_use_id:'cc-read',name:'Read',source:{kind:'mcp',name:'builtin'},
+   input:{file_path:'brief.md'},output:{content:[{type:'text',text:'README_BODY_LINE_1'}],details:{server:'builtin',tool:'Read'}}});
+ const bashRun=toolEvent({seq:'11',tool_use_id:'cc-bash-run',name:'bash_start',source:{kind:'mcp',name:'builtin'},
+   input:{command:'sleep 30'},output:{content:[{type:'text',text:'{"state":"running"}'}],structuredContent:{state:'running',process_id:'p1',chunks:[{stream:'stdout',text:'still running\n'}]},details:{server:'builtin',tool:'bash_start'}}});
+ const bashFail=toolEvent({seq:'12',tool_use_id:'cc-bash-fail',name:'bash_start',source:{kind:'mcp',name:'builtin'},
+   input:{command:'exit 2'},output:{content:[{type:'text',text:'{"state":"exited","exit_code":2}'}],structuredContent:{state:'exited',exit_code:2,chunks:[{stream:'stderr',text:'boom\n'}]},details:{server:'builtin',tool:'bash_start'}}});
+ const bashErr=toolEvent({seq:'13',tool_use_id:'cc-bash-err',name:'bash_start',source:{kind:'mcp',name:'builtin'},status:'failed',
+   input:{command:'missing-bin'},output:{content:[{type:'text',text:'Unknown error'}],isError:true,details:{server:'builtin',tool:'bash_start'}}});
+ const linkEv=toolEvent({seq:'14',tool_use_id:'cc-link',name:'send_task_detail_link',source:{kind:'mcp',name:'task_delegation'},
+   input:{task_id:id},output:{content:[{type:'text',text:'{"status":"sent"}'}],structuredContent:{status:'sent',task_id:id},details:{server:'task_delegation',tool:'send_task_detail_link'}}});
+ const handoffEv={type:'agent.tool_result',seq:'15',tool_use_id:'cc-handoff',name:'task_card_start_sub_session',source:{kind:'mcp',name:'task_delegation'},
+   status:'completed',session_id:'chat',turn_id:'turn-handoff',input_state:'available',input:{task_id:id},output_state:'available',
+   output:{content:[{type:'text',text:JSON.stringify({accepted:true,task_id:id,sub_session_id:session})}],structuredContent:{accepted:true,task_id:id,sub_session_id:session},details:{server:'task_delegation',tool:'task_card_start_sub_session'}}};
+ const task={...taskDetail(id),title:'CC 委派任务',execution:{...resource(session).execution,state:'running'},card:{title:'CC 委派任务',edition:1,version:'1',state:'working',files:[],required_files:[]}};
+ const m=await mount({override:url=>{
+   if(url.includes('/tasks?')) return Response.json({items:[task],next_cursor:null});
+   if(url.includes('/chat/events?')) return Response.json({items:[readEv,bashRun,bashFail,bashErr,linkEv,handoffEv],next_cursor:null,resume_cursor:'H'});
+   if(url.includes('/task1/events?')) return Response.json({items:[event(1,session,'子会话实况')],next_cursor:null,resume_cursor:'child'});
+ }});
+ try {
+   const cards=[...m.host.querySelectorAll('.tool-card')];
+   assert.equal(cards.length,5);
+   assert.match(cards[0].textContent,/README_BODY_LINE_1/);
+   assert.ok(!cards[1].classList.contains('failed'));
+   assert.match(cards[1].textContent,/后台运行中/);
+   assert.match(cards[1].textContent,/still running/);
+   assert.ok(cards[2].classList.contains('failed'));
+   assert.match(cards[2].textContent,/执行失败/);
+   assert.match(cards[2].textContent,/\[stderr\] boom/);
+   assert.ok(cards[3].classList.contains('failed'));
+   assert.match(cards[3].textContent,/执行失败/);
+   assert.match(cards[4].textContent,/发送任务详情链接/);
+   assert.match(cards[4].textContent,/已发送/);
+   const receipt=m.host.querySelector('.handoff-receipt');
+   assert.ok(receipt);
+   assert.match(receipt.textContent,/CC 委派任务/);
+   button('查看实况 ↗').click(); await pause();
+   assert.ok(m.host.querySelector('[aria-label="子会话执行实况"]'));
+ } finally { await m.cleanup(); }
+});

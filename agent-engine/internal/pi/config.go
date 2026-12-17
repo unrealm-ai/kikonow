@@ -25,7 +25,6 @@ type Config struct {
 	Lifetime              *os.File `json:"-"`
 	HumanToolsExtension   string
 	HumanTools            HumanToolsConfig `json:"-"`
-	WorkMCPRole           string           `json:",omitempty"`
 	Directory             string
 	RuntimeDirectory      string
 	PiCommand             string
@@ -62,7 +61,7 @@ func (c Config) systemPromptPath() string {
 
 func (c Config) validPlanTools() bool {
 	return len(c.MCP) == 0 && len(c.ChatMCP) == 0 && len(c.RelayServers) == 0 && len(c.RelayHeaders) == 0 && len(c.Skills) == 0 && c.SkillCatalogue == "" &&
-		len(c.Environment) == 0 && c.PolicyExtension == "" && c.TurnCapabilityPlugins == nil && c.WorkMCPRole == "" && c.HumanTools.validForPlan(c.HumanToolsExtension != "")
+		len(c.Environment) == 0 && c.PolicyExtension == "" && c.TurnCapabilityPlugins == nil && c.HumanTools.validForPlan(c.HumanToolsExtension != "")
 }
 
 func checkChatCompactionAssets(engineRoot, extension string) error {
