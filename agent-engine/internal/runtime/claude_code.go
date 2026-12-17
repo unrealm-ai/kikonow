@@ -136,10 +136,27 @@ func (w *Worker) startClaudeCode(ctx context.Context, current repository.Work, c
 	mcp := make(map[string]claudecode.Server, len(routes))
 	var tools []string
 	for name, route := range routes {
-		mcp[name] = claudecode.Server{Type: "http", URL: route.URL}
+		var required []string
+		if route.RequiredTool != "" {
+			required = append(required, route.RequiredTool)
+		}
+		for _, tool := range route.RequiredTools {
+			if !slices.Contains(required, tool) {
+				required = append(required, tool)
+			}
+		}
+		mcp[name] = claudecode.Server{Type: "http", URL: route.URL, Required: required}
 		for _, tool := range route.Tools {
 			tools = append(tools, "mcp__"+name+"__"+tool)
 		}
+	}
+	if err := claudecode.VerifyRequiredServers(ctx, mcp); err != nil {
+		cleanup()
+		var missing *claudecode.MissingMCPServerError
+		if errors.As(err, &missing) && missing.Server == "task_cards" && len(routes["task_cards"].RequiredTools) > 0 {
+			return nil, codexlab.ErrTaskCardMCPUnavailable
+		}
+		return nil, err
 	}
 	slices.Sort(tools)
 	client := claudecode.New(claudecode.Config{

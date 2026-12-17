@@ -3,6 +3,8 @@ package claudecode
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
@@ -16,6 +18,11 @@ type content struct {
 	IsError              bool   `json:"is_error"`
 }
 
+type initMCPServer struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
 type packet struct {
 	Type, Subtype, State string
 	CommandUUID          string `json:"command_uuid"`
@@ -23,7 +30,9 @@ type packet struct {
 	SessionID            string `json:"session_id"`
 	IsError              bool   `json:"is_error"`
 	Message, Event       json.RawMessage
-	UserMessageUUIDs     []string `json:"user_message_uuids"`
+	UserMessageUUIDs     []string        `json:"user_message_uuids"`
+	Tools                []string        `json:"tools"`
+	MCPServers           []initMCPServer `json:"mcp_servers"`
 }
 
 type modelEvent struct {
@@ -45,6 +54,21 @@ type turnReader struct {
 	stream             *streamInput
 	onResult           func(packet)
 	resultSeen         bool
+	required           map[string][]string
+}
+
+func requiredServers(servers map[string]Server) map[string][]string {
+	var out map[string][]string
+	for name, srv := range servers {
+		if len(srv.Required) == 0 {
+			continue
+		}
+		if out == nil {
+			out = make(map[string][]string)
+		}
+		out[name] = append([]string(nil), srv.Required...)
+	}
+	return out
 }
 
 func newTurnReader(id, prompt string, accepted func(), emit func(harness.Event)) *turnReader {
@@ -78,6 +102,12 @@ func (r *turnReader) event(raw []byte) error {
 		return nil
 	}
 	switch p.Type {
+	case "system":
+		if p.Subtype == "init" {
+			if err := r.verifyInitMCP(p); err != nil {
+				return err
+			}
+		}
 	case "command_lifecycle":
 		if r.stream != nil {
 			r.stream.lifecycle(p)
@@ -166,6 +196,32 @@ func (r *turnReader) toolResults(items []content) {
 		}
 		r.emit(harness.Event{Kind: harness.ToolFinished, Tool: harness.ToolEvent{ID: item.ToolUseID, Failed: item.IsError, Result: item.Content, ResultKnown: item.Content != nil}})
 	}
+}
+
+func (r *turnReader) verifyInitMCP(p packet) error {
+	if len(r.required) == 0 {
+		return nil
+	}
+	status := make(map[string]string, len(p.MCPServers))
+	for _, srv := range p.MCPServers {
+		status[srv.Name] = srv.Status
+	}
+	var names []string
+	for name := range r.required {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		if status[name] != "connected" {
+			return &MissingMCPServerError{Server: name, Cause: fmt.Errorf("native MCP status %q", status[name])}
+		}
+		for _, tool := range r.required[name] {
+			if !slices.Contains(p.Tools, "mcp__"+name+"__"+tool) {
+				return &MissingMCPServerError{Server: name, Cause: fmt.Errorf("native init missing tool %s", tool)}
+			}
+		}
+	}
+	return nil
 }
 
 // Recent runtimes may echo the admitted root next to tool result messages.

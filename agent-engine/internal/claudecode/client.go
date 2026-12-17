@@ -21,8 +21,9 @@ import (
 )
 
 type Server struct {
-	Type string `json:"type"`
-	URL  string `json:"url"`
+	Type     string   `json:"type"`
+	URL      string   `json:"url"`
+	Required []string `json:"-"`
 }
 
 type Config struct {
@@ -131,6 +132,7 @@ func (c *Client) RunTurn(ctx context.Context, prompt string, accepted func(), em
 	}
 
 	read := newTurnReader(c.cfg.ID, prompt, accepted, emit)
+	read.required = requiredServers(c.cfg.Servers)
 	if stream != nil {
 		_ = childInput.Close() // child already owns its read end
 		if _, e := stream.write(rootID, prompt, time.Now().Add(2*time.Second)); e != nil {
