@@ -8,6 +8,7 @@ import (
 
 var (
 	ErrSteerNotAdmitted  = errors.New("native harness did not admit the steering input")
+	ErrSteerWindowClosed = errors.New("native tool steering window closed before submission")
 	ErrTurnAborted       = errors.New("execution aborted")
 	ErrInputRejected     = errors.New("native command rejected")
 	ErrOutputTruncated   = errors.New("model output truncated")

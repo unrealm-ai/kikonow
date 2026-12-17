@@ -108,6 +108,14 @@ func (w *Worker) steer(ctx context.Context, work repository.Work, turn repositor
 	}
 	state.pending.Store(input)
 	disposition, err := client.Steer(ctx, input.Text)
+	if errors.Is(err, harness.ErrSteerWindowClosed) {
+		// This tool boundary closed before native submission. Return the
+		// input without settling the turn so a later tool window can retry.
+		if state.pending.CompareAndSwap(input, nil) {
+			return w.returnUnsubmittedSteering(ctx, work, turn, store, input.ID)
+		}
+		return nil
+	}
 	if errors.Is(err, harness.ErrSteerNotAdmitted) {
 		// An explicit App Server rejection or an already-cleared native
 		// turn is evidence this input was not admitted, unlike a disconnect.

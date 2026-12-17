@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -237,6 +239,249 @@ func TestClaudeSteerFallbackRequiresExplicitEvidence(t *testing.T) {
 			s.collectUnstarted()
 			if (len(s.removed) == 1) != p.want {
 				t.Fatalf("unexpected requeue proof %#v", s.removed)
+			}
+		})
+	}
+}
+
+type stubToolSteering struct {
+	mu     sync.Mutex
+	active int
+}
+
+func (s *stubToolSteering) Available() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.active > 0
+}
+
+func (s *stubToolSteering) Hold() func() {
+	s.mu.Lock()
+	if s.active == 0 {
+		s.mu.Unlock()
+		return nil
+	}
+	return s.mu.Unlock
+}
+
+func (s *stubToolSteering) enter() func() {
+	s.mu.Lock()
+	s.active++
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		s.active--
+		s.mu.Unlock()
+	}
+}
+
+func TestClaudeSteerSeparatesClosedWindowFromStoppedTurnAndUnackedWrite(t *testing.T) {
+	win := &stubToolSteering{}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+
+	c := New(Config{ID: sessionID, ToolSteering: win})
+	c.stream = &streamInput{file: w, session: sessionID}
+
+	// Closed window returns ErrSteerWindowClosed without touching stdin.
+	if _, err := c.Steer(t.Context(), "missed"); !errors.Is(err, harness.ErrSteerWindowClosed) {
+		t.Fatalf("closed window: got %v, want ErrSteerWindowClosed", err)
+	}
+
+	// Open window with stopped stream returns ErrSteerNotAdmitted.
+	leave := win.enter()
+	c.stream.stopped = true
+	if _, err := c.Steer(t.Context(), "after-stop"); !errors.Is(err, harness.ErrSteerNotAdmitted) {
+		t.Fatalf("stopped stream: got %v, want ErrSteerNotAdmitted", err)
+	}
+	c.stream.stopped = false
+
+	// Written to stdin without ACK still returns "queued", never ErrSteerWindowClosed.
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	disp, err := c.Steer(ctx, "written-no-ack")
+	leave()
+	if err != nil || disp != "queued" {
+		t.Fatalf("unacked write: disp=%q err=%v", disp, err)
+	}
+	buf := make([]byte, 4096)
+	n, err := r.Read(buf)
+	if err != nil || !strings.Contains(string(buf[:n]), "written-no-ack") {
+		t.Fatalf("stdin missing written steer: n=%d err=%v", n, err)
+	}
+}
+
+func TestPinnedClaudeSteerRetriesLaterToolWindowOrNextTurn(t *testing.T) {
+	bin := os.Getenv("KIKO_TEST_CLAUDE")
+	if bin == "" {
+		t.Skip("set KIKO_TEST_CLAUDE to validate pinned Claude Code steering windows")
+	}
+	for _, hasSecondTool := range []bool{true, false} {
+		t.Run(map[bool]string{true: "missed_short_tool_then_long_tool", false: "missed_short_tool_then_next_turn"}[hasSecondTool], func(t *testing.T) {
+			const steerText = "STEER_AFTER_SHORT_RACE"
+			ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+			defer cancel()
+			win := &stubToolSteering{}
+			shortDone := make(chan struct{})
+			longEntered, longRelease := make(chan struct{}, 1), make(chan struct{}, 1)
+			var steerCalls atomic.Int32
+			mcp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var q struct {
+					ID     json.RawMessage
+					Method string
+					Params struct{ Name string }
+				}
+				if json.NewDecoder(r.Body).Decode(&q) != nil {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				var result any
+				switch q.Method {
+				case "initialize":
+					result = map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]string{"name": "builtin", "version": "1"}}
+				case "tools/list":
+					result = map[string]any{"tools": []any{
+						map[string]any{"name": "Read", "description": "Short read", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
+						map[string]any{"name": "bash_start", "description": "Long bash", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}},
+					}}
+				case "tools/call":
+					leave := win.enter()
+					if q.Params.Name == "Read" {
+						// Return immediately so the race misses this window.
+						leave()
+						close(shortDone)
+						result = map[string]any{"content": []any{map[string]string{"type": "text", "text": "SHORT_OK"}}}
+					} else {
+						longEntered <- struct{}{}
+						select {
+						case <-longRelease:
+						case <-ctx.Done():
+						}
+						leave()
+						result = map[string]any{"content": []any{map[string]string{"type": "text", "text": "LONG_OK"}}}
+					}
+				default:
+					w.WriteHeader(http.StatusAccepted)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": result})
+			}))
+			defer mcp.Close()
+
+			var modelCalls atomic.Int32
+			var seenSteerInTurn1 atomic.Int32
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v1/messages" {
+					http.NotFound(w, r)
+					return
+				}
+				var q struct{ Messages json.RawMessage }
+				if json.NewDecoder(r.Body).Decode(&q) != nil {
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				callNo := modelCalls.Add(1)
+				msgs := string(q.Messages)
+				if strings.Contains(msgs, steerText) {
+					seenSteerInTurn1.Add(1)
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				sse := func(ev, data string) {
+					fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev, data)
+					w.(http.Flusher).Flush()
+				}
+				sse("message_start", fmt.Sprintf(`{"type":"message_start","message":{"id":"msg_%d","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[],"usage":{"input_tokens":1,"output_tokens":0}}}`, callNo))
+				stop := "end_turn"
+				switch {
+				case callNo == 1:
+					stop = "tool_use"
+					sse("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_short","name":"mcp__builtin__Read","input":{}}}`)
+					sse("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{}"}}`)
+				case callNo == 2 && hasSecondTool:
+					stop = "tool_use"
+					sse("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"toolu_long","name":"mcp__builtin__bash_start","input":{}}}`)
+					sse("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{}"}}`)
+				default:
+					reply := "TURN_DONE"
+					if strings.Contains(msgs, steerText) {
+						reply = "CONSUMED_STEER_OK"
+					}
+					sse("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
+					sse("content_block_delta", fmt.Sprintf(`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":%q}}`, reply))
+				}
+				sse("content_block_stop", `{"type":"content_block_stop","index":0}`)
+				sse("message_delta", fmt.Sprintf(`{"type":"message_delta","delta":{"stop_reason":%q},"usage":{"output_tokens":2}}`, stop))
+				sse("message_stop", `{"type":"message_stop"}`)
+			}))
+			defer upstream.Close()
+
+			dir := t.TempDir()
+			cfg := Config{
+				Command: bin, Work: dir, Home: dir, State: dir, Scratch: dir,
+				Model: "claude-sonnet-4-6", ID: sessionID, Key: "synthetic-only", BaseURL: upstream.URL,
+				Servers:      map[string]Server{"builtin": {Type: "http", URL: mcp.URL}},
+				Tools:        []string{"mcp__builtin__Read", "mcp__builtin__bash_start"},
+				ToolSteering: win,
+			}
+			client := New(cfg)
+			defer client.Close()
+
+			var steerUserEvents atomic.Int32
+			done := make(chan struct{})
+			var turn1Ans string
+			var turn1Err error
+			go func() {
+				defer close(done)
+				turn1Ans, turn1Err = client.RunTurn(ctx, "ROOT_START", nil, func(e harness.Event) {
+					if e.Kind == harness.UserMessage && e.Text == steerText {
+						steerUserEvents.Add(1)
+					}
+				})
+			}()
+
+			<-shortDone
+			// Simulate losing the race on the short tool window.
+			if _, err := client.Steer(ctx, steerText); !errors.Is(err, harness.ErrSteerWindowClosed) {
+				t.Fatalf("short window race: got %v, want ErrSteerWindowClosed", err)
+			}
+			steerCalls.Add(1)
+
+			if hasSecondTool {
+				<-longEntered
+				disp, err := client.Steer(ctx, steerText)
+				if err != nil || disp != "queued" {
+					t.Fatalf("second window steer failed: disp=%q err=%v", disp, err)
+				}
+				steerCalls.Add(1)
+				longRelease <- struct{}{}
+				<-done
+				if turn1Err != nil || turn1Ans != "CONSUMED_STEER_OK" {
+					t.Fatalf("same-turn retry: ans=%q err=%v", turn1Ans, turn1Err)
+				}
+				if steerUserEvents.Load() != 1 || seenSteerInTurn1.Load() != 1 {
+					t.Fatalf("expected exactly one same-turn steer consumption: userEvents=%d modelSeen=%d",
+						steerUserEvents.Load(), seenSteerInTurn1.Load())
+				}
+				return
+			}
+
+			<-done
+			if turn1Err != nil || turn1Ans != "TURN_DONE" || steerUserEvents.Load() != 0 || seenSteerInTurn1.Load() != 0 {
+				t.Fatalf("turn 1 without second window: ans=%q err=%v userEvents=%d seen=%d",
+					turn1Ans, turn1Err, steerUserEvents.Load(), seenSteerInTurn1.Load())
+			}
+			// Next turn resumes and consumes the requeued input.
+			cfg.Resume = true
+			nextClient := New(cfg)
+			defer nextClient.Close()
+			turn2Ans, turn2Err := nextClient.RunTurn(ctx, steerText, nil, nil)
+			if turn2Err != nil || turn2Ans != "CONSUMED_STEER_OK" {
+				t.Fatalf("next turn fallback: ans=%q err=%v", turn2Ans, turn2Err)
 			}
 		})
 	}

@@ -63,27 +63,34 @@ func (c *Client) Steer(ctx context.Context, text string) (string, error) {
 	}
 	release := c.cfg.ToolSteering.Hold()
 	if release == nil {
-		return "", harness.ErrSteerNotAdmitted
+		return "", harness.ErrSteerWindowClosed
 	}
 	defer release()
 	c.mu.Lock()
 	s := c.stream
 	c.mu.Unlock()
-	if s == nil || ctx.Err() != nil {
+	if s == nil {
 		return "", harness.ErrSteerNotAdmitted
+	}
+	if ctx.Err() != nil {
+		return "", harness.ErrSteerWindowClosed
 	}
 	deadline, done := context.WithTimeout(ctx, 750*time.Millisecond)
 	defer done()
 	d, _ := deadline.Deadline()
 	id, e := commandID()
 	if e != nil {
-		return "", harness.ErrSteerNotAdmitted
+		return "", harness.ErrSteerWindowClosed
 	}
 	n := &nativeSteer{id: id, text: text, ack: make(chan struct{}, 1)}
 	s.mu.Lock()
-	if s.stopped || s.next != nil {
+	if s.stopped {
 		s.mu.Unlock()
 		return "", harness.ErrSteerNotAdmitted
+	}
+	if s.next != nil {
+		s.mu.Unlock()
+		return "", harness.ErrSteerWindowClosed
 	}
 	s.next = n
 	written, e := s.write(id, text, d)
