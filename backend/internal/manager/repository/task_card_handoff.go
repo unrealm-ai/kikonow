@@ -150,8 +150,8 @@ func (s *Store) cardHandoffTool(ctx context.Context, hs service.HumanRuntimeScop
 			return nil, service.Fail("invalid_argument", 400, "员工查询过长")
 		}
 		rows, e := tx.QueryContext(ctx, `SELECT a.id,a.name,a.role FROM platform_agents a
- WHERE a.workspace_id=$1 AND a.id<>$2 AND manager_work_receiver_allows(a.id,$2) AND `+cardHandoffReceiverReady("$4", "$5")+`
- AND ($3='' OR strpos(lower(a.name||' '||a.role),lower($3))>0) ORDER BY a.name,a.id LIMIT 50`, src.workspace, src.agent, strings.TrimSpace(args.Query), platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex"))
+ WHERE a.workspace_id=$1 AND a.id<>$2 AND manager_work_receiver_allows(a.id,$2) AND `+cardHandoffReceiverReady("$4", "$5", "$6")+`
+ AND ($3='' OR strpos(lower(a.name||' '||a.role),lower($3))>0) ORDER BY a.name,a.id LIMIT 50`, src.workspace, src.agent, strings.TrimSpace(args.Query), platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex"), platform.HarnessProtocols("claude_code"))
 		if e != nil {
 			return nil, e
 		}
@@ -173,8 +173,8 @@ func (s *Store) cardHandoffTool(ctx context.Context, hs service.HumanRuntimeScop
 	err = tx.QueryRowContext(ctx, `SELECT a.admission_epoch,sender.chat_lifecycle_epoch,a.chat_lifecycle_epoch
  FROM platform_agents a JOIN platform_agents sender ON sender.id=$3 AND sender.workspace_id=$2
  WHERE a.id=$1 AND a.workspace_id=$2 AND sender.enabled AND a.id<>sender.id
- AND manager_work_receiver_allows(a.id,sender.id) AND `+cardHandoffReceiverReady("$4", "$5")+` FOR SHARE OF a,sender`,
-		args.TargetEmployeeID, src.workspace, src.agent, platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex")).Scan(&epoch, &sourceLifecycle, &targetLifecycle)
+ AND manager_work_receiver_allows(a.id,sender.id) AND `+cardHandoffReceiverReady("$4", "$5", "$6")+` FOR SHARE OF a,sender`,
+		args.TargetEmployeeID, src.workspace, src.agent, platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex"), platform.HarnessProtocols("claude_code")).Scan(&epoch, &sourceLifecycle, &targetLifecycle)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, cardHandoffConflict()
 	}
@@ -230,12 +230,16 @@ func (s *Store) snapshotCardHandoffCapabilities(ctx context.Context, tx *sql.Tx,
 // Receiver readiness follows the recipient's engine and model, not the sender's
 // engine. There is no App Server probe here: a startup failure after dispatch
 // leaves the same card with the new owner. Legacy work items keep their own rule.
-func cardHandoffReceiverReady(piProtocols, codexProtocols string) string {
+func cardHandoffReceiverReady(piProtocols, codexProtocols, claudeCodeProtocols string) string {
 	return `((` + workReceiverReady(piProtocols) + `) OR
  (a.enabled AND a.harness='codex' AND (
  EXISTS(SELECT FROM platform_model_profiles p WHERE p.id=a.model_profile_id AND p.workspace_id=a.workspace_id AND p.enabled AND p.validated AND p.protocol=ANY(` + codexProtocols + `::text[])
  AND (p.protocol<>'codex_local' OR COALESCE((SELECT enabled FROM platform_developer_mode_settings WHERE singleton),false)))
  OR EXISTS(SELECT FROM platform_proxy_models p JOIN platform_agent_model_keys k ON k.agent_id=a.id WHERE p.id=a.platform_model_id AND p.enabled AND p.validated AND p.protocol<>'codex_local' AND p.protocol=ANY(` + codexProtocols + `::text[]))
+ )) OR (a.enabled AND a.harness='claude_code' AND (
+ EXISTS(SELECT FROM platform_model_profiles p WHERE p.id=a.model_profile_id AND p.workspace_id=a.workspace_id
+ AND p.enabled AND p.validated AND p.has_key AND p.protocol=ANY(` + claudeCodeProtocols + `::text[]))
+ OR EXISTS(SELECT FROM platform_proxy_models p JOIN platform_agent_model_keys k ON k.agent_id=a.id WHERE p.id=a.platform_model_id AND p.enabled AND p.validated AND p.protocol=ANY(` + claudeCodeProtocols + `::text[]))
  )))`
 }
 
@@ -302,7 +306,7 @@ func (s *Store) dispatchCardHandoff(ctx context.Context, tx *sql.Tx, h cardHando
    AND sender.enabled AND sender.chat_lifecycle_epoch=h.source_lifecycle_epoch
    AND COALESCE(manager_admitted_chat_input_live(source.id),manager_ordinary_task_from_admitted_chat(source.id),true)
    AND (k.trigger_id IS NULL OR manager_trigger_handoff_version_live(k.trigger_id,k.workspace_id,k.agent_id,k.trigger_version))
- ELSE a.admission_epoch=h.target_epoch AND manager_input_actor_allowed(source.id) AND manager_work_receiver_allows(a.id,s.agent_id) AND `+cardHandoffReceiverReady("$2", "$3")+` END
+ ELSE a.admission_epoch=h.target_epoch AND manager_input_actor_allowed(source.id) AND manager_work_receiver_allows(a.id,s.agent_id) AND `+cardHandoffReceiverReady("$2", "$3", "$4")+` END
  FROM manager_task_card_handoffs h
  JOIN manager_sessions s ON s.id=h.source_session_id AND s.agent_id=h.source_agent_id
  LEFT JOIN manager_conversations cv ON cv.id=s.conversation_id AND cv.workspace_id=s.workspace_id
@@ -315,7 +319,7 @@ func (s *Store) dispatchCardHandoff(ctx context.Context, tx *sql.Tx, h cardHando
  JOIN platform_agents sender ON sender.id=h.source_agent_id AND sender.workspace_id=k.workspace_id
  WHERE h.id=$1 AND h.state='safe' AND h.fenced_at IS NOT NULL AND k.card_edition=h.edition
  AND (s.task_id=k.id OR (s.id=k.source_chat_session_id AND NOT EXISTS(SELECT FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL)))
- FOR UPDATE OF s,k FOR SHARE OF a,sender`, h.id, platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex")).Scan(&mode, &title, &originSpace, &handoffSpace, &creator, &receiverEpoch, &okay)
+ FOR UPDATE OF s,k FOR SHARE OF a,sender`, h.id, platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex"), platform.HarnessProtocols("claude_code")).Scan(&mode, &title, &originSpace, &handoffSpace, &creator, &receiverEpoch, &okay)
 	if err != nil {
 		return err
 	}

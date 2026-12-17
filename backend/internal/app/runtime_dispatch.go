@@ -61,17 +61,11 @@ func startRuntimeDispatch(ctx context.Context, store *repository.Store, log *slo
 		defer close(processReceipts)
 		runRuntimeLane(ctx, nil, time.Second, "runtime.process_receipt_repair_failed", store.ReconcileProcessCompletions, log)
 	}()
-	repaired := make(chan struct{})
-	go func() {
-		defer close(repaired)
-		runRuntimeRepairs(ctx, log, store.ReconcileWorkItems, store.ReconcileWorkProgress)
-	}()
 	return func() {
 		cancel()
 		<-listened
 		<-dispatched
 		<-boundaries
-		<-repaired
 		<-processReceipts
 	}
 }
@@ -153,20 +147,6 @@ func runRuntimeLane(ctx context.Context, wake <-chan struct{}, interval time.Dur
 		case <-ctx.Done():
 			return
 		case <-wake:
-		case <-fallback.C:
-		}
-	}
-}
-
-func runRuntimeRepairs(ctx context.Context, log *slog.Logger, legacy, progress func(context.Context) error) {
-	fallback := time.NewTicker(time.Second)
-	defer fallback.Stop()
-	for ctx.Err() == nil {
-		runtimeStage(ctx, log, "runtime.legacy_work_repair_failed", legacy)
-		runtimeStage(ctx, log, "runtime.work_progress_repair_failed", progress)
-		select {
-		case <-ctx.Done():
-			return
 		case <-fallback.C:
 		}
 	}

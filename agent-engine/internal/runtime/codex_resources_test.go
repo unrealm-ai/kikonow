@@ -300,12 +300,26 @@ func TestCodexResourcesThroughPerTurnBridge(t *testing.T) {
 		t.Fatalf("repin changed the stable path or unchanged description: %v %q", err, nextPrompt)
 	}
 	newGrant := codexSkillGrant{skill: nextPublic, published: nextTarget, runnerAlias: publicAlias}
-	newGuard := codexSkillReadGuard(filepath.Dir(filepath.Dir(skillDir)), skillDir, map[string]codexSkillGrant{public.Name: newGrant},
+	newGuard := nativeSkillReadGuard("read", filepath.Dir(filepath.Dir(skillDir)), skillDir, map[string]codexSkillGrant{public.Name: newGrant},
 		func(_ context.Context, g integration.Skill) bool { return g.VersionID == nextPublic.VersionID })
 	ref := filepath.Join(publicAlias, "references", "guide.md")
 	if content, err := os.ReadFile(ref); !newGuard(t.Context(), "read", json.RawMessage(readArgs(ref))) || err != nil || string(content) != "New version reference" {
 		t.Fatalf("same path did not resolve to the admitted new version: %v", err)
 	}
+	claudeGuard := nativeSkillReadGuard("Read", filepath.Dir(filepath.Dir(skillDir)), skillDir,
+		map[string]codexSkillGrant{public.Name: newGrant},
+		func(_ context.Context, g integration.Skill) bool { return g.VersionID == nextPublic.VersionID })
+	claudeArgs, err := json.Marshal(map[string]any{"file_path": ref, "offset": 1, "limit": 10})
+	if err != nil || !claudeGuard(t.Context(), "Read", claudeArgs) ||
+		claudeGuard(t.Context(), "Read", json.RawMessage(readArgs(ref))) ||
+		claudeGuard(t.Context(), "Read", json.RawMessage(fmt.Sprintf(`{"file_path": %q}`, filepath.Join(filepath.Dir(skillDir), "other", "SKILL.md")))) {
+		t.Fatal("Claude Read did not preserve the current Skill grant and file_path contract")
+	}
+	claudePrompt, err := harness.SkillCatalogueWithReadTool([]string{skillFile}, "Read")
+	if err != nil || !strings.Contains(claudePrompt, " 的 Read 工具") || strings.Contains(claudePrompt, " 的 read 工具") {
+		t.Fatalf("Claude Skill guidance uses the wrong tool: %v %s", err, claudePrompt)
+	}
+
 	if _, _, err := (&Worker{Root: root}).linkSkills(t.Context(), work, cfg.Resources.Skills); err != nil {
 		t.Fatal(err)
 	}

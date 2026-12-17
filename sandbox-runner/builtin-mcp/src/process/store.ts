@@ -186,7 +186,15 @@ export class ProcessStore {
           config.workspace_id,
           config.session_id,
           config.environment_instance_id,
-          join(prefix, 'workspaces', config.workspace_id, 'sessions', config.session_id, 'runner', 'processes'),
+          join(
+            prefix,
+            'workspaces',
+            config.workspace_id,
+            'sessions',
+            config.session_id,
+            'runner',
+            'processes',
+          ),
         ]);
       }
       let migratedLegacy = false;
@@ -242,7 +250,11 @@ export class ProcessStore {
         if (storedWitness !== scope) {
           if (migratedLegacy && legacyScope && storedWitness === legacyScope) {
             const tmp = `${witness}.tmp`;
-            const fd = openSync(tmp, constants.O_CREAT | constants.O_TRUNC | constants.O_WRONLY, 0o600);
+            const fd = openSync(
+              tmp,
+              constants.O_CREAT | constants.O_TRUNC | constants.O_WRONLY,
+              0o600,
+            );
             try {
               writeFileSync(fd, scope);
               fsyncSync(fd);

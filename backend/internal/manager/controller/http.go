@@ -56,7 +56,6 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	}
 	s.WebGroupRoutes(mux)
 	s.humanRoutes(mux)
-	s.workRoutes(mux)
 	s.workBoardRoutes(mux)
 	s.taskSpaceRoutes(mux)
 	s.triggerRoutes(mux)

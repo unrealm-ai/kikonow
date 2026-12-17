@@ -28,9 +28,9 @@ func TestNativeChatShowsDirectToolsAndKeepsHiddenToolsOut(t *testing.T) {
 		"创建待办":      "task_card_todo_create", "启动已有待办": "task_card_todo_start",
 		"取消尚未启动的待办": "task_card_todo_cancel", "修改待办要求": "task_card_todo_update",
 		"创建定时任务": "task_card_schedule_create", "查询已有定时任务": "task_card_schedule_list",
-		"修改定时任务": "task_card_schedule_update", "查询已交接事项": "work_item_get_current",
-		"修改已交接事项需求": "work_item_amend_requirements", "查询群里通知过的执行结果": "get_trigger_run_result",
-		"发送任务详情链接": "send_task_detail_link",
+		"修改定时任务":       "task_card_schedule_update",
+		"查询群里通知过的执行结果": "get_trigger_run_result",
+		"发送任务详情链接":     "send_task_detail_link",
 	}
 	exposure := map[string]string{hidden: "hidden"}
 	for _, name := range actions {
@@ -49,24 +49,11 @@ func TestNativeChatShowsDirectToolsAndKeepsHiddenToolsOut(t *testing.T) {
 		if name != direct && exposure[name] == "" {
 			continue
 		}
-		var description string
-		if name == "work_item_get_current" {
-			raw, e := os.ReadFile("../../../backend/contracts/taskdelegation/legacy_work_item_get_current.json")
-			if e != nil {
-				t.Fatal(e)
-			}
-			var legacy struct{ Description string }
-			if e = json.Unmarshal(raw, &legacy); e != nil {
-				t.Fatal(e)
-			}
-			description = legacy.Description
-		} else {
-			def, e := toolcontract.Load(name, false)
-			if e != nil {
-				t.Fatal(e)
-			}
-			description = def.Description
+		def, e := toolcontract.Load(name, false)
+		if e != nil {
+			t.Fatal(e)
 		}
+		description := def.Description
 		offered = append(offered, map[string]any{"name": name, "description": description,
 			"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}})
 	}

@@ -582,6 +582,61 @@ test(
     assert.ok(!patched.isError, JSON.stringify(patched));
     assert.equal(await readFile(join(f.cwd, 'nested/demo.txt'), 'utf8'), 'alpha\ndelta\n');
 
+    const cc = await f.client(f.window.access_token, { 'X-Kiko-Runner-Profile': 'claude' });
+    const ccTools = (await cc.listTools()).tools;
+    assert.deepEqual(
+      ccTools.map(({ name }) => name),
+      [
+        'Read',
+        'Write',
+        'Edit',
+        'Glob',
+        'Grep',
+        ...piTools.filter(({ name }) => name.startsWith('bash_')).map(({ name }) => name),
+      ],
+    );
+    assert.deepEqual(
+      ccTools.filter(({ name }) => name.startsWith('bash_')),
+      piTools.filter(({ name }) => name.startsWith('bash_')),
+    );
+    const ccCall = (name, args) => cc.callTool({ name, arguments: args });
+    const file_path = 'nested/claude.txt';
+    const edit = (old_string, new_string, replace_all) =>
+      ccCall('Edit', { file_path, old_string, new_string, replace_all });
+    await assert.rejects(ccCall('apply_patch', { patch }), /Unknown builtin tool/);
+    assert.ok(!(await ccCall('Write', { file_path, content: 'alpha\nbeta\nbeta\n' })).isError);
+    assert.match(
+      (await ccCall('Read', { file_path, offset: 2, limit: 1 })).content[0].text,
+      /^ +2\tbeta\n\n\[2 more lines in file\./,
+    );
+    assert.equal((await edit('beta', 'gamma', false)).isError, true);
+    assert.equal((await edit('Alpha', 'gamma', false)).isError, true);
+    assert.ok(!(await edit('alpha', 'head', false)).isError);
+    assert.ok(!(await edit('beta', '$&done', true)).isError);
+    assert.equal(await readFile(join(f.cwd, file_path), 'utf8'), 'head\n$&done\n$&done\n');
+    assert.match(
+      (await ccCall('Glob', { pattern: '**/claude.txt' })).content[0].text,
+      /claude\.txt$/,
+    );
+    const search = { pattern: 'DONE', '-i': true, glob: '**/claude.txt' };
+    assert.match((await ccCall('Grep', search)).content[0].text, /claude\.txt$/);
+    assert.match(
+      (await ccCall('Grep', { ...search, output_mode: 'content', offset: 1, head_limit: 1 }))
+        .content[0].text,
+      /claude\.txt:3:\$&done$/,
+    );
+    assert.match(
+      (await ccCall('Grep', { ...search, output_mode: 'count' })).content[0].text,
+      /claude\.txt:2$/,
+    );
+
+    const concurrent = await Promise.all([
+      edit('head', 'first', false),
+      edit('$&done', 'last', true),
+    ]);
+    assert.ok(concurrent.every((result) => !result.isError));
+    assert.equal(await readFile(join(f.cwd, file_path), 'utf8'), 'first\nlast\nlast\n');
+
     const started = await call('bash_start', {
       command: 'read line; printf "received:%s" "$line"',
       stdin_open: true,

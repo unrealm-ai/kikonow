@@ -83,7 +83,8 @@ const fresh = (): AgentConfiguration & { model_profile_id: string; reasoning_eff
 });
 const form = ref(fresh());
 const createHarness = ref<EmployeeHarness>('pi');
-const selectedProtocol = computed(()=>models.value.find(m=>choiceValue(m)===form.value.model_profile_id)?.protocol);
+const selectedModel = computed(()=>models.value.find(m=>choiceValue(m)===form.value.model_profile_id));
+const selectedProtocol = computed(()=>selectedModel.value?.protocol);
 function changeModel(id: string) {
   form.value.model_profile_id=id;
   if (!selected.value) createHarness.value=defaultEmployeeHarness(selectedProtocol.value);
@@ -450,7 +451,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
                   <span class="engine-label">{{ harnessLabel(selected.harness) }}</span>
                   <span class="field-note">{{ t('workforce.employees.engineLocked') }}</span>
                 </div>
-                <EmployeeHarnessField v-else-if="selectedProtocol" :protocol="selectedProtocol" v-model:value="createHarness" />
+                <EmployeeHarnessField :has-key="selectedModel?.source !== 'platform' && selectedModel?.has_key === true" :platform-model="form.model_profile_id.startsWith('platform:')" v-else-if="selectedProtocol" :protocol="selectedProtocol" v-model:value="createHarness" />
               </NFormItem>
               <NFormItem v-if="selected?.codex_reasoning" :label="t('workforce.view.thinkingLevelLabel')">
                 <NSelect :value="selected.codex_reasoning.options.includes(form.reasoning_effort) ? form.reasoning_effort : ''"

@@ -277,6 +277,9 @@ func validateAgentModel(ctx context.Context, t AgentTx, v *Agent, changing, newB
 		return err
 	}
 	v.Harness = harness
+	if harness == "claude_code" && v.PlatformModelID == "" && !m.HasKey {
+		return Fail("agent_harness_model_mismatch", 409, "Claude Code 需要配置工作区模型的 API Key")
+	}
 	if !m.Enabled || !m.Validated {
 		return Fail("model_unavailable", 409, "模型未通过验证或已停用")
 	}

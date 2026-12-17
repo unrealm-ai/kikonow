@@ -58,7 +58,7 @@ async function main(setPhase: (phase: string) => void): Promise<void> {
       await worker.connect(tools, cwd);
     }
     const builtin = createBuiltinServer(cwd, log, tools, processes, guard, worker, {
-      patchProfile: process.env.KIKO_BUILTIN_FILE_WORKER === '1' ? 'worker' : undefined,
+      fileProfile: process.env.KIKO_BUILTIN_FILE_WORKER === '1' ? 'worker' : undefined,
     });
     const transport = new StdioServerTransport(process.stdin, process.stdout, {
       maxBufferSize: 20 * 1024 * 1024,

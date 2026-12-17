@@ -46,7 +46,6 @@ type HarnessConfig struct {
 	ChatScene                  ChatScenePrompt           `json:"-"`
 	TodoStarted                bool                      `json:"-"`
 	WorkRole                   string                    `json:"work_role,omitempty"`
-	WorkLocalToken             string                    `json:"work_local_token,omitempty"`
 	WorkMCPToken               string                    `json:"work_mcp_token,omitempty"`
 	WorkAssignmentID           string                    `json:"-"`
 	WorkSourceAgentID          string                    `json:"-"`

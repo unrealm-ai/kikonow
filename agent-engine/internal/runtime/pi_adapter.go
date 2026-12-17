@@ -24,7 +24,6 @@ type preparedSession struct {
 	PlanOnly              bool
 	HumanToolsExtension   string
 	HumanTools            pi.HumanToolsConfig
-	WorkMCPRole           string
 	PolicyExtension       string
 	Policy                any
 	TurnCapabilityPlugins any
@@ -41,7 +40,7 @@ func (c preparedSession) piConfig() pi.Config {
 		MCP: c.MCP, ChatMCP: c.ChatMCP, RelayServers: c.RelayServers, RelayHeaders: c.RelayHeaders,
 		Skills: c.PiSkillPaths, SkillCatalogue: c.SkillCatalogue, PlanOnly: c.PlanOnly,
 		HumanToolsExtension: c.HumanToolsExtension, HumanTools: human,
-		WorkMCPRole: c.WorkMCPRole, PolicyExtension: c.PolicyExtension, Policy: c.Policy,
+		PolicyExtension: c.PolicyExtension, Policy: c.Policy,
 		TurnCapabilityPlugins: c.TurnCapabilityPlugins, Environment: c.Environment,
 	}
 }
@@ -51,7 +50,7 @@ func planPi(config pi.Config, signature string, lane groupNativeLane) turnLaunch
 		signature: signature, nativeRuntimeDirectory: config.RuntimeDirectory,
 		prepareCredentials: config.PrepareHumanTools,
 		humanBoundary:      config.HumanTools.Token != "" || config.HumanTools.CardConfirmationToken != "",
-		workBoundary:       config.HumanTools.WorkToken != "" || config.HumanTools.CardConfirmationToken != "",
+		workBoundary:       config.HumanTools.CardConfirmationToken != "",
 		start: func(ctx context.Context, native string, timings *harness.StartupTimings) (harness.Client, error) {
 			c, err := pi.StartObserved(ctx, config, native, timings)
 			if err != nil {

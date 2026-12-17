@@ -50,8 +50,8 @@ get:
             $ref: ../../openapi.yaml#/components/schemas/Error
 post:
   operationId: createAgent
-  description: Owner/admin only. Explicit enabled validated workspace model required;
-    no credential requirement. Fixed Pi. Empty instruction allowed. Creates version/config_version/admission_epoch
+  description: Owner/admin only. An enabled, validated, compatible model is required. The employee’s engine defaults to Pi for API models
+    and to Codex for local Codex. Claude Code uses an Anthropic Messages model from the platform or a workspace model with an API key. Empty instruction allowed. Creates version/config_version/admission_epoch
     1. Retrying may create another employee; do not automatically retry.
   security:
   - sessionCookie: []

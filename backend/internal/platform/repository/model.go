@@ -85,17 +85,23 @@ func (t *modelTx) Save(ctx context.Context, p service.ModelProfile, create bool)
 		_, err = t.tx.ExecContext(ctx, `INSERT INTO platform_model_profiles(id,workspace_id,name,description,protocol,base_url,model_id,version,has_key,vision_status,enabled,is_default,tested_at,credential,credential_revision,validated,codex_reasoning) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`, args...)
 	} else {
 		// The workspace transaction serializes profile edits and employee
-		// bindings. Keep a protocol edit from stranding existing CX employees.
-		if !service.HarnessSupportsModel("codex", p.Protocol) {
+		// bindings. Keep a protocol edit from stranding existing employees.
+		blockedHarnesses := []string{}
+		for _, harness := range []string{"codex", "claude_code"} {
+			if !service.HarnessSupportsModel(harness, p.Protocol) || harness == "claude_code" && !p.HasKey {
+				blockedHarnesses = append(blockedHarnesses, harness)
+			}
+		}
+		if len(blockedHarnesses) > 0 {
 			var incompatible bool
 			err = t.tx.QueryRowContext(ctx, `SELECT EXISTS(
  SELECT FROM platform_model_profiles m JOIN platform_agents a ON a.model_profile_id=m.id AND a.workspace_id=m.workspace_id
- WHERE m.workspace_id=$1 AND m.id=$2 AND m.protocol<>$3 AND a.harness='codex')`, t.workspace, p.ID, p.Protocol).Scan(&incompatible)
+ WHERE m.workspace_id=$1 AND m.id=$2 AND (m.protocol<>$3 OR (a.harness='claude_code' AND NOT $5::boolean)) AND a.harness=ANY($4::text[]))`, t.workspace, p.ID, p.Protocol, blockedHarnesses, p.HasKey).Scan(&incompatible)
 			if err != nil {
 				return err
 			}
 			if incompatible {
-				return service.Fail("agent_harness_model_mismatch", 409, "此模型正被 Codex 员工使用，不能改为不兼容的协议")
+				return service.Fail("agent_harness_model_mismatch", 409, "此模型正在被员工使用，不能改为不兼容的协议或移除所需凭据")
 			}
 		}
 		var result sql.Result

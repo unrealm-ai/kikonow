@@ -16,7 +16,6 @@ export const names = Object.freeze({
   stop: 'task_delegation_stop_session',
   cancel: 'task_card_todo_cancel',
   create: 'task_delegation_create_session',
-  work: 'work_item_get_current',
   artifact: 'reply_with_files',
   startSub: 'task_card_start_sub_session',
   cardGet: 'task_card_get', cardList: 'task_card_list',
@@ -34,7 +33,6 @@ export function modelToolArgs(name,args){
 export const writeNames = new Set([
   names.send, names.stop, names.cancel, names.create, names.artifact, names.startSub, names.cardSend, names.cardStop, names.cardCreate, names.cardSubmit, names.bashStart, 'send_task_detail_link',
   'task_card_todo_create', 'task_card_todo_start', 'task_card_todo_update',
-  'work_item_amend_requirements',
 ]);
 export function idFor(c, tag) {
   const s = createHash('sha256').update(c.id + ':' + tag).digest('hex');

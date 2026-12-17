@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/codexlab"
+	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/pi"
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
 )
@@ -229,5 +230,35 @@ func TestExplicitCodexSteerRejectionReturnsSameInputToNextTurn(t *testing.T) {
 		if state.pending.Load() != nil || !state.settled.Load() || (len(fixture.requeued) == 0) != alreadyCommitted {
 			t.Fatalf("committed=%t returned=%v", alreadyCommitted, fixture.requeued)
 		}
+	}
+}
+
+func TestSteerWindowClosedRequeuesWithoutSettlingTurn(t *testing.T) {
+	in := &repository.Input{ID: "cc-window-race-input", Text: "follow up"}
+	state := &steering{}
+	attempts := 0
+	fixture := &steeringStub{
+		claim: func(context.Context) (*repository.Input, error) { return in, nil },
+		send: func(context.Context, string) (string, error) {
+			attempts++
+			if attempts == 1 {
+				return "", harness.ErrSteerWindowClosed
+			}
+			return "queued", nil
+		},
+	}
+	if err := (&Worker{}).steer(t.Context(), repository.Work{}, repository.Turn{}, fixture, state, fixture); err != nil {
+		t.Fatal(err)
+	}
+	if state.settled.Load() || state.pending.Load() != nil || len(fixture.requeued) != 1 || fixture.requeued[0] != in.ID {
+		t.Fatalf("first attempt should requeue without settling: settled=%t pending=%v requeued=%v",
+			state.settled.Load(), state.pending.Load(), fixture.requeued)
+	}
+	if err := (&Worker{}).steer(t.Context(), repository.Work{}, repository.Turn{}, fixture, state, fixture); err != nil {
+		t.Fatal(err)
+	}
+	if state.settled.Load() || state.pending.Load() != in || attempts != 2 {
+		t.Fatalf("second window should admit the returned input: settled=%t pending=%v attempts=%d",
+			state.settled.Load(), state.pending.Load(), attempts)
 	}
 }

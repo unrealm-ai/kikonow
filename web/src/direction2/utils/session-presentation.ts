@@ -254,9 +254,13 @@ const toolNameKeys: Record<string, MessageKey> = {
   reply_attach_files: 'chat.tool.name.replyWithFiles',
   read_task_artifact: 'chat.tool.name.readTaskArtifact',
   submit_task_result: 'chat.tool.name.submitTaskResult',
+  task_card_submit_result: 'chat.tool.name.submitTaskResult',
   update_task_progress: 'chat.tool.name.updateTaskProgress',
+  task_card_update_progress: 'chat.tool.name.updateTaskProgress',
   start_sub_session: 'chat.tool.name.startSubSession',
+  task_card_start_sub_session: 'chat.tool.name.startSubSession',
   inspect_sub_session: 'chat.tool.name.inspectSubSession',
+  task_card_inspect_sub_session: 'chat.tool.name.inspectSubSession',
 };
 export function toolName(event: SessionEvent): string {
   const action = taskAction(event);
@@ -352,7 +356,8 @@ export type TaskNavigationTarget = { kind: 'task' | 'session'; id: string };
 export function subSessionHandoff(event: SessionEvent) {
   const source = record(event.source);
   const delegated = event.name === 'mcp__task_delegation__start_sub_session' ||
-    event.name === 'start_sub_session' && source.kind === 'mcp' && source.name === 'task_delegation';
+    event.name === 'mcp__task_delegation__task_card_start_sub_session' ||
+    (event.name === 'start_sub_session' || event.name === 'task_card_start_sub_session') && source.kind === 'mcp' && source.name === 'task_delegation';
   if (!delegated || event.type !== 'agent.tool_result' || event.status !== 'completed' || toolFailed(event)) return;
   const receipt = record(toolOutput(event));
   if (!(receipt.accepted === true || receipt.already_started === true)) return;

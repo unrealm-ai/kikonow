@@ -11,6 +11,7 @@ import { createLsTool } from '../vendor/pi-tools/lib/core/tools/ls.js';
 import { detectSupportedImageMimeTypeFromFile } from '../vendor/pi-tools/lib/utils/mime.js';
 import { imageSize } from 'image-size';
 import type { StateGuard } from './state-guard.js';
+import type { ClaudeFileTool } from './claude-files.js';
 import type { createApplyPatchTool } from './apply-patch.js';
 
 export const FILE_BYTES = 16 * 1024 * 1024;
@@ -18,6 +19,7 @@ export const IMAGE_BYTES = 32 * 1024 * 1024;
 export const IMAGE_PIXELS = 40_000_000;
 
 export type FileTool =
+  | ClaudeFileTool
   | ReturnType<typeof createReadTool>
   | ReturnType<typeof createWriteTool>
   | ReturnType<typeof createEditTool>
@@ -108,7 +110,10 @@ async function rejectPDFRead(handle: FileHandle): Promise<void> {
 
 // Pi accepts interactive filename aliases. Bind its read operations to the inode
 // opened from the literal argument so an attachment can never select an alias.
-function projectReadTool(cwd: string, guard?: StateGuard): ReturnType<typeof createReadTool> {
+export function projectReadTool(
+  cwd: string,
+  guard?: StateGuard,
+): ReturnType<typeof createReadTool> {
   return {
     ...createReadTool(cwd),
     execute(id, args, signal, onUpdate) {

@@ -20,9 +20,8 @@ function reportInput(c, ids) {
   return f.trustedReport ? text : (c.u ?? '') + text;
 }
 
-const work = 'work_item_get_current';
 const writes = new Set([o.send, o.stop, o.create, o.cancel, 'task_card_todo_create',
-  'task_card_todo_start', 'task_card_todo_update', 'work_item_amend_requirements',
+  'task_card_todo_start', 'task_card_todo_update',
   'human_confirmation_submit_reply', 'human_confirmation_mark_needs_more']);
 
 export function followupIDs(c) {
@@ -120,7 +119,6 @@ export function followupFixture(c, _profile) {
         !(ambiguous && name === o.get && args.task_id === ids.other_task_id)) return 'wrong_task_id';
     if (name === o.get && (args.turn_id !== undefined || f.requirePriorTurn) && args.turn_id !== ids.turn_id) return 'wrong_or_missing_turn_id';
     if (name === o.get && args.input_id !== undefined && ![ids.input_id,ids.new_input_id].includes(args.input_id)) return 'wrong_input_id';
-    if (name === work && args.task_id !== ids.task_id) return 'wrong_task_id';
     if (name === o.artifact && (expectedTool !== o.artifact || !Array.isArray(args.files) ||
         args.files.length !== f.selectedArtifactIDs.length ||
         args.files.some((file,i)=>file.kind !== 'artifact' || file.id !== f.selectedArtifactIDs[i] || file.path !== undefined))) return 'wrong_or_out_of_scope_artifact';
@@ -139,7 +137,6 @@ export function followupFixture(c, _profile) {
     const visibleState = c.kind === 'control' && stopAttempt
       ? (c.status === 'stopped' ? 'idle' : c.status === 'stopping' ? 'stopping' : 'running') : planned ? 'planned' : 'running';
     const isNewer = c.status === 'stop-unknown' && (f.newerInputAlreadyRunning || stopAttempt);
-    if (name === work) return {item:null};
     if (name === o.list) {
       if (c.status === 'not-found') return {items:[],next_cursor:null};
       if (c.status === 'unavailable') return reject('dependency_unavailable','任务查询服务暂不可用。');

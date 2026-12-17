@@ -304,13 +304,13 @@ func (t *sessionTx) modelConfiguration(mode string) (service.Configuration, erro
  WHERE a.id=$1`, t.state.AgentID).Scan(&v.AgentVersion, &v.Instruction, &model, &official, &assistant, &follow, &v.Harness); err != nil {
 		return v, err
 	}
-	query := `SELECT id,version,protocol,base_url,model_id FROM platform_model_profiles WHERE workspace_id=$1 AND enabled AND validated AND protocol=ANY($3::text[]) AND id=NULLIF($2,'')::uuid`
+	query := `SELECT id,version,protocol,base_url,model_id FROM platform_model_profiles WHERE workspace_id=$1 AND enabled AND validated AND protocol=ANY($3::text[]) AND id=NULLIF($2,'')::uuid AND (NOT $4::boolean OR has_key)`
 	if mode == "chat" {
 		v.Instruction = service.PlatformChatInstruction
 	}
 	var err error
 	if official == "" {
-		err = t.tx.QueryRowContext(t.ctx, query, t.target.Workspace, model, platform.HarnessProtocols(v.Harness)).Scan(&v.ModelProfileID, &v.ModelVersion, &v.Protocol, &v.BaseURL, &v.ModelID)
+		err = t.tx.QueryRowContext(t.ctx, query, t.target.Workspace, model, platform.HarnessProtocols(v.Harness), v.Harness == "claude_code").Scan(&v.ModelProfileID, &v.ModelVersion, &v.Protocol, &v.BaseURL, &v.ModelID)
 	} else {
 		v, err = t.officialConfiguration(v, official, assistant)
 	}

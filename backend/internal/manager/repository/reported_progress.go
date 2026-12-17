@@ -276,14 +276,3 @@ func (r *progressRecord) applyMetric(o metricObservation) bool {
 	r.MetricKey = o.executionID
 	return true
 }
-
-func recordStepMetric(ctx context.Context, tx *sql.Tx, src workSource, o metricObservation) error {
-	current, err := readProgress(ctx, tx, src, "")
-	if err != nil {
-		return err
-	}
-	if !current.applyMetric(o) {
-		return nil
-	}
-	return appendProgress(ctx, tx, src, &current, "executor")
-}

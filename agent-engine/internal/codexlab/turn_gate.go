@@ -129,6 +129,13 @@ func (g *TurnGate) admit(server, tool string, args json.RawMessage) (*boundaryCa
 	}, true
 }
 
+// CloseAdmission prevents new MCP calls without waiting for existing ones.
+func (g *TurnGate) CloseAdmission() {
+	g.mu.Lock()
+	g.closed = true
+	g.mu.Unlock()
+}
+
 // Seal revokes admission before Engine fences a task. No subsequent call can
 // race into the old execution window during durable state transition.
 func (g *TurnGate) Seal(ctx context.Context) (BoundaryReceipt, string, error) {

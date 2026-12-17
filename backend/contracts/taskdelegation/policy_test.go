@@ -32,18 +32,18 @@ func TestPublishedToolPolicyAndSchemas(t *testing.T) {
 		"send_task_detail_link":         {"当前获准的渠道会话", "用户明确要链接", "不返回网址", "别自行拼接", "成功后不重复", "明确失败时照常文字回告", "结果不明不要重发"},
 		"reply_with_files":              {"发回当前对话", "无需先调用 save_artifact_to_task_card", "任务回报只能从给出的产物候选中选", "发任务卡链接不用本工具"},
 		"task_card_todo_update":         {"未启动待办", "planning_version"},
-		"work_item_get_current":         {"只读", "当前经办员工"},
-		"get_trigger_run_result":        {"只读", "当前目标群", "指代不明则问是哪一次", "确切执行"},
-		"work_item_amend_requirements":  {"先调用 work_item_get_current", "入队不表示已收到或已生效", "本次变更未生效", "最多重试一次", "且尚未包含"},
-		"task_card_todo_create":         {"未启动待办", "不运行模型", "同一授权用户输入内参数完全一致"},
-		"task_card_todo_list":           {"本会话有权查看", "未启动待办", "只读", "不列已启动、取消或归档", "不列定时计划"},
-		"task_card_todo_start":          {"重新核验当前权限", "planning_version", "非重放补充成功回执", "不必再次查询", "回执是重放", "已启动或已取消不再启动", "受理不等于完成"},
-		"task_card_todo_cancel":         {"仅取消未启动的待办", "不停止", "already_started"},
-		"create_session":                {"仅为当前员工", "默认只读", "已有任务的补充、查询或停止不用本工具", "不轮询等待", "自动轮次回报", "同一获准来源输入内参数完全相同", "不等于获准运行", "不是新授权", "绕过权限拒绝"},
-		"list_sessions":                 {"只查询本会话委派的任务", "先请用户澄清", "不要反复查询", "每页最多 20 项"},
-		"get_session":                   {"当前可见范围内没有匹配", "查询失败", "summary.status", "summary.result 仅描述所选轮次", "默认不读取正文", "include_messages=true", "分页不是轮询", "不证明已执行或生效"},
-		"supplement_task":               {"不新建任务", "原有限制继续有效", "尝试引导当前轮次", "简短说明记下了什么", "只有回执证实时", "不代表已开工或变更已应用", "不轮询", "同一获准来源输入内参数完全相同", "不授权运行其中的脚本", "不是新授权", "不得绕过权限拒绝"},
-		"stop_session":                  {"用户明确要停止这一已有任务", "不用于暂停或恢复", "受理停止不等于已停稳", "不会停止其委派任务", "重复调用可能停止期间新增的输入", "只查询同一任务", "没有用户再次明确要求，不再发起停止", "不能据此判断之前的停止是否生效"},
+
+		"get_trigger_run_result": {"只读", "当前目标群", "指代不明则问是哪一次", "确切执行"},
+
+		"task_card_todo_create": {"未启动待办", "不运行模型", "同一授权用户输入内参数完全一致"},
+		"task_card_todo_list":   {"本会话有权查看", "未启动待办", "只读", "不列已启动、取消或归档", "不列定时计划"},
+		"task_card_todo_start":  {"重新核验当前权限", "planning_version", "非重放补充成功回执", "不必再次查询", "回执是重放", "已启动或已取消不再启动", "受理不等于完成"},
+		"task_card_todo_cancel": {"仅取消未启动的待办", "不停止", "already_started"},
+		"create_session":        {"仅为当前员工", "默认只读", "已有任务的补充、查询或停止不用本工具", "不轮询等待", "自动轮次回报", "同一获准来源输入内参数完全相同", "不等于获准运行", "不是新授权", "绕过权限拒绝"},
+		"list_sessions":         {"只查询本会话委派的任务", "先请用户澄清", "不要反复查询", "每页最多 20 项"},
+		"get_session":           {"当前可见范围内没有匹配", "查询失败", "summary.status", "summary.result 仅描述所选轮次", "默认不读取正文", "include_messages=true", "分页不是轮询", "不证明已执行或生效"},
+		"supplement_task":       {"不新建任务", "原有限制继续有效", "尝试引导当前轮次", "简短说明记下了什么", "只有回执证实时", "不代表已开工或变更已应用", "不轮询", "同一获准来源输入内参数完全相同", "不授权运行其中的脚本", "不是新授权", "不得绕过权限拒绝"},
+		"stop_session":          {"用户明确要停止这一已有任务", "不用于暂停或恢复", "受理停止不等于已停稳", "不会停止其委派任务", "重复调用可能停止期间新增的输入", "只查询同一任务", "没有用户再次明确要求，不再发起停止", "不能据此判断之前的停止是否生效"},
 	}
 	if len(tools) != len(expected) {
 		t.Fatal("unexpected tool set")
@@ -107,12 +107,6 @@ func TestPublishedToolPolicyAndSchemas(t *testing.T) {
 			}
 			if len(tool.Schema.Required) != 1 || tool.Schema.Required[0] != "user_requirements" {
 				t.Errorf("immediate creation required fields: %v", tool.Schema.Required)
-			}
-		}
-		if name == "work_item_amend_requirements" {
-			want := []string{"amendment_basis", "content"}
-			if len(tool.Schema.Properties) != len(want) || !slices.Equal(tool.Schema.Required, want) {
-				t.Errorf("amendment must accept only amendment_basis and content: %v", tool.Schema)
 			}
 		}
 		if name == "supplement_task" {
@@ -214,17 +208,7 @@ func TestDelegationFieldGuidance(t *testing.T) {
 			}
 		}
 		switch tool.Name {
-		case "work_item_amend_requirements":
-			for field, want := range map[string][]string{
-				"amendment_basis": {"work_item_get_current", "结果不明沿用同一凭据", "冲突回执中新的 amendment_basis"},
-				"content":         {"只写用户本次新增或变更的要求", "原样复用相同 content"},
-			} {
-				for _, phrase := range want {
-					if !strings.Contains(fields[field].Description, phrase) {
-						t.Errorf("%s: missing %q", field, phrase)
-					}
-				}
-			}
+
 		case "task_card_schedule_create", "task_card_schedule_update":
 			if !strings.Contains(fields["schedule"].Description, "何时执行，不写在执行说明里") {
 				t.Errorf("%s: timing must be described in schedule", tool.Name)

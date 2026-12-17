@@ -428,7 +428,10 @@ func (w *Worker) execute(ctx context.Context, current repository.Work, turn repo
 			endpoint = integration.Endpoint{URL: bridge.url, Token: phase.bearer, LocalCatalog: true}
 			if options.discoverBeforeTurn {
 				endpoint.URL += "/" // The round-scoped MCP reverse proxy pins this exact path.
-				phase.codex = true
+				phase.fileProfile = "codex"
+				if cfg.Configuration.Harness == claudeCodeHarness {
+					phase.fileProfile = "claude"
+				}
 				if w.Log != nil {
 					phase.onFailure = func(err error) {
 						w.Log.Warn("Codex Runner tool failed", "event", "codex.runner_tool_failed", "session_id", current.SessionID, "turn_id", turn.ID, "error", err)
@@ -464,6 +467,9 @@ func (w *Worker) execute(ctx context.Context, current repository.Work, turn repo
 		}
 		if err == nil {
 			plan, err = w.planHarness(current, turn, cfg, &endpoint, prepared, signature, lane)
+			if err == nil && cfg.Configuration.Harness == claudeCodeHarness && lane.isolated && !lane.persistent && !restricted {
+				temporaryDir = filepath.Dir(plan.nativeRuntimeDirectory)
+			}
 		}
 	}
 	starting := err == nil && (client == nil || !client.Alive() || prior != plan.signature)
@@ -661,7 +667,7 @@ func (w *Worker) prompt(ctx context.Context, work repository.Work, turn reposito
 		return "canceled", "", ""
 	}
 	promptCtx, cancel := context.WithCancelCause(ctx)
-	executionDeadline := time.Now().Add(executionBudget(work.Mode, confirmationOnly || turn.Input.CorrectionOnly || turn.Input.WorkSubmissionID != nil))
+	executionDeadline := time.Now().Add(executionBudget(work.Mode, confirmationOnly || turn.Input.CorrectionOnly))
 	defer cancel(nil)
 	steeringState := &steering{}
 	root := turn.Input
@@ -848,7 +854,7 @@ func promptSetupFailure(u hruntime.Event) error {
 	if u.Kind != hruntime.SetupFailed {
 		return nil
 	}
-	for _, err := range [...]promptSetupError{"work_mcp_unavailable", "assistant_mcp_unavailable", "human_mcp_unavailable", "task_space_history_mcp_unavailable"} {
+	for _, err := range [...]promptSetupError{"assistant_mcp_unavailable", "human_mcp_unavailable", "task_space_history_mcp_unavailable"} {
 		if u.Text == err.Error() {
 			return err
 		}

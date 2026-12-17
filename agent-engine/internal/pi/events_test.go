@@ -31,7 +31,7 @@ func TestProjectTurnEvidenceAndToolReceipts(t *testing.T) {
 	if len(removed.RemovedSteering) != 1 || removed.RemovedSteering[0] != "unconsumed" {
 		t.Fatalf("lost the exact queue removal evidence: %#v", removed)
 	}
-	result := f(Update{"type": "tool_execution_end", "toolCallId": "id", "toolName": "work_item_handoff",
+	result := f(Update{"type": "tool_execution_end", "toolCallId": "id", "toolName": "task_card_handoff",
 		"result": map[string]any{"details": map[string]any{"work_boundary_id": "receipt"}},
 	}, harness.ToolFinished)
 	if !result.Tool.ResultKnown || result.Tool.Failed || result.Tool.ID != "id" ||

@@ -65,6 +65,7 @@ type Provider struct {
 	APIKey            string
 	Effort            string
 	Ephemeral         bool
+	AllowPlanUpdates  bool   // Native execution checklist; not a KIKO task card.
 	TrustedCompletion string // Fixed Engine scene guidance, never a receipt, answer, or model-provided marker.
 }
 
@@ -247,6 +248,9 @@ func (e Endpoint) Start(ctx context.Context, model, cwd, instructions, native st
 		}
 	}
 	opts := map[string]any{"model": model, "cwd": cwd, "approvalPolicy": "never", "sandbox": "read-only", "developerInstructions": instructions, "config": map[string]any{"mcp_servers": mcp, "web_search": "disabled", "features": map[string]bool{"shell_tool": false, "unified_exec": false, "apps": false, "plugins": false, "hooks": false}}}
+	if provider.AllowPlanUpdates {
+		opts["config"].(map[string]any)["tools"] = map[string]any{"update_plan": map[string]bool{"enabled": true}}
+	}
 	if provider.Protocol == "openai_responses" {
 		base, err := url.Parse(provider.BaseURL)
 		if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Hostname() == "" || base.User != nil || base.RawQuery != "" || base.Fragment != "" || provider.APIKey == "" {

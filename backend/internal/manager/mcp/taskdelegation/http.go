@@ -60,8 +60,7 @@ func (a chatAudience) listsTool(name string) bool {
 		return a.taskCards || !a.channel && !a.group
 	case "send_to_sub_session", "inspect_sub_session", "stop_sub_session":
 		return !a.current && !a.taskCards && !a.channel && !a.group
-	case "create_session", "list_sessions", "get_session", "supplement_task", "stop_session",
-		"work_item_get_current", "work_item_amend_requirements":
+	case "create_session", "list_sessions", "get_session", "supplement_task", "stop_session":
 		return !a.current && !a.taskCards
 	default:
 		return true

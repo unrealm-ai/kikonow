@@ -1,5 +1,5 @@
 import type { SelectionCandidate, SelectionRef } from './selectors';
-import type { CodexReasoning } from './models';
+import type { CodexReasoning, EmployeeHarness } from './models';
 import type { PlatformType } from '../types';
 import { platformRequest, post } from './platform';
 export interface AgentConfiguration {
@@ -17,7 +17,7 @@ export interface Agent extends AgentConfiguration {
   web_access?:{mode:'workspace'|'allowlist';allow_member_ids:string[];deny_member_ids:string[]};
   template_origin?:{template_id:string;template_version_id:string;parameters:Record<string,unknown>};
   id: string; model_name: string; model_available: boolean; enabled: boolean; version: number;
-  config_version: number; admission_epoch: number; harness: 'pi' | 'codex'; created_at: string; updated_at: string;
+  config_version: number; admission_epoch: number; harness: EmployeeHarness; created_at: string; updated_at: string;
 }
 export interface AgentStatusCounts { enabled: number; disabled: number }
 export interface AgentDirectoryFilter { search?: string; enabled?: boolean }
@@ -40,7 +40,7 @@ export const agentsApi = {
     return platformRequest<AgentPage>(`${base(workspace)}?${query}`, signal ? {signal} : {});
   },
   get: (workspace: string, id: string, signal?: AbortSignal) => platformRequest<Agent>(path(workspace, id), { ...(signal ? { signal } : {}) }),
-  create: (workspace: string, config: AgentConfiguration & { harness?: 'pi' | 'codex' }) => platformRequest<Agent>(base(workspace), post(config)),
+  create: (workspace: string, config: AgentConfiguration & { harness?: EmployeeHarness }) => platformRequest<Agent>(base(workspace), post(config)),
   update: (workspace: string, agent: Agent, config: Partial<AgentConfiguration> & { confirm_platform_billing?: boolean; reasoning_effort?: string }) => platformRequest<Agent>(path(workspace, agent.id), { method: 'PATCH', body: JSON.stringify({ ...config, version: agent.version }) }),
   setEnabled: (workspace: string, agent: Agent) => platformRequest<Agent>(path(workspace, agent.id), { method: 'PATCH', body: JSON.stringify({ enabled: !agent.enabled, version: agent.version }) })
 };

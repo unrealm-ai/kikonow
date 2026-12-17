@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import {D2ApiError,activeWorkspaceId} from './client';
 import {agentsApi} from './agents';
-import {modelSelection} from './models';
+import {modelSelection,type EmployeeHarness} from './models';
 import {acceptWorkforceAgentWrite,acceptWorkforceUsageRead,addObservedWorkforceBindings,getWorkforcePlatformEmployee,getWorkforcePlatformSnapshot,invalidateWorkforcePlatformSnapshot,listWorkforcePlatformEmployees,readWorkforceChannel,workforceAgentSummary,workforceChannelProviders} from './workforce-platform-data';
 import type {WorkforcePlatformSnapshot} from './workforce-platform-data';
 import {createWorkforceChannelActions} from './workforce-channel-actions';
@@ -74,7 +74,7 @@ export function createWorkforcePlatformActions(workspace=()=>activeWorkspaceId.v
   },
   async createEmployee(payload:Record<string,unknown>){
     if(payload.executionEngine!==undefined&&payload.executionEngine!=='pi'&&payload.executionEngine!=='codex')throw new Error(t('api.workforce.actions.engineUnsupported'));
-    const w=workspace();const created=await agentsApi.create(w,{name:String(payload.name||''),role:String(payload.role||''),avatar:String(payload.avatar||''),...(payload.executionEngine ? {harness:payload.executionEngine as 'pi'|'codex'} : {}),instruction:String(payload.prompt||''),...modelSelection(String(payload.modelId||''))});
+    const w=workspace();const created=await agentsApi.create(w,{name:String(payload.name||''),role:String(payload.role||''),avatar:String(payload.avatar||''),...(payload.executionEngine ? {harness:payload.executionEngine as EmployeeHarness} : {}),instruction:String(payload.prompt||''),...modelSelection(String(payload.modelId||''))});
     return workforceAgentSummary(created,{mode:'all',group_members_enabled:true,allow:[],deny:[]});
   },
   updateEmployeeBasics:updateBasics,

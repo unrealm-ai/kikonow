@@ -1,0 +1,31 @@
+{
+  "description": "Replace an exact string in a file. Preserve its whitespace and indentation. The old string must match once unless replace_all is true; use more surrounding text to disambiguate.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "file_path": {
+        "type": "string",
+        "description": "Path to the file in the Runner workspace."
+      },
+      "old_string": {
+        "type": "string",
+        "description": "Exact text to replace.",
+        "minLength": 1
+      },
+      "new_string": {
+        "type": "string",
+        "description": "Replacement text, which may be empty."
+      },
+      "replace_all": {
+        "type": "boolean",
+        "description": "Replace every occurrence; defaults to false."
+      }
+    },
+    "required": [
+      "file_path",
+      "old_string",
+      "new_string"
+    ],
+    "additionalProperties": false
+  }
+}

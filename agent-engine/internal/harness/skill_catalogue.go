@@ -35,10 +35,11 @@ func LinkedSkillCatalogue(dir string) (string, error) {
 
 // SkillCatalogue renders the release-pinned Skill metadata, never its body.
 func SkillCatalogue(files []string) (string, error) {
-	return renderSkillCatalogue(files)
+	return SkillCatalogueWithReadTool(files, "read")
 }
 
-func renderSkillCatalogue(files []string) (string, error) {
+// SkillCatalogueWithReadTool selects the Runner tool spelling for this harness.
+func SkillCatalogueWithReadTool(files []string, readTool string) (string, error) {
 	var entries []string
 	for _, path := range files {
 		metadata, err := readSkillMetadata(path)
@@ -55,7 +56,7 @@ func renderSkillCatalogue(files []string) (string, error) {
 	if len(entries) == 0 {
 		return "", nil
 	}
-	access := prompts.Text("turn/skill-runner-read")
+	access := prompts.Fill("turn/skill-runner-read", map[string]string{"read_tool": readTool})
 	pathGuide := "\n" + prompts.Text("turn/skill-absolute-path")
 	catalogue := prompts.Fill("turn/skill-catalogue", map[string]string{"skill_entries_xml": strings.Join(entries, "\n"), "skill_path_guide": pathGuide})
 	return prompts.Fill("turn/skill-usage", map[string]string{"skill_catalog": catalogue, "skill_access": access}), nil

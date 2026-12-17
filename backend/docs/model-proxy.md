@@ -169,7 +169,7 @@ charge_units = ceil(
 
 不增加 `/configuration`、`/set-default`、`/enable` 或删除接口。GET 列表不返回明文/密文密钥；新建请求结果未知时先核对列表，不依靠同名去重。
 
-平台模型只支持 API 协议，不绑定引擎。员工创建时可以为 Responses 选择 Codex，仍走模型代理，测试须取得流式用量，实际扣费仍由代理结算。本地登录 `codex_local` 只允许在工作区测试和保存，不走积分代理。详见[本地 Codex 方案](../../docs/proposal/local-codex-models.md)。
+平台模型只支持 API 协议，不绑定引擎。员工创建时可以为 Responses 选择内置 Codex，为 Messages 选择内置 Claude Code。两个引擎与 Pi 一样使用模型代理，流式用量、扣费账户和实际结算不因引擎改变。本地登录 `codex_local` 只允许在工作区测试和保存，不走积分代理。详见[本地 Codex 方案](../../docs/proposal/local-codex-models.md)。
 
 创建示例（域名、模型及价格均为示例）：
 

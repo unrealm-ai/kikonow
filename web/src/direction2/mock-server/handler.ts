@@ -214,7 +214,7 @@ function checkEmployeeConcurrency(
 }
 
 function parseExecutionEngineParam(raw: unknown, fallback: ExecutionEngine = 'pi'): ExecutionEngine {
-  return raw === 'pi' || raw === 'codex' || raw === 'claudecode' ? raw : fallback;
+  return raw === 'pi' || raw === 'codex' || raw === 'claude_code' ? raw : raw === 'claudecode' ? 'claude_code' : fallback;
 }
 
 function validateModelEngineCompatibility(model: ModelItem, engine: ExecutionEngine): MockHttpResponse | null {

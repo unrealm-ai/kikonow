@@ -1,0 +1,21 @@
+{
+  "description": "Find files by glob pattern and return matching paths, newest modified first. Use patterns such as **/*.ts.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "pattern": {
+        "type": "string",
+        "description": "Glob pattern to match.",
+        "minLength": 1
+      },
+      "path": {
+        "type": "string",
+        "description": "Directory to search. Defaults to the Runner working directory."
+      }
+    },
+    "required": [
+      "pattern"
+    ],
+    "additionalProperties": false
+  }
+}

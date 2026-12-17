@@ -1,0 +1,21 @@
+{
+  "description": "Write content to a file in the Runner workspace, creating it or overwriting its contents. To change only part of an existing file, prefer Edit.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "file_path": {
+        "type": "string",
+        "description": "Path to the file in the Runner workspace."
+      },
+      "content": {
+        "type": "string",
+        "description": "Content to write."
+      }
+    },
+    "required": [
+      "file_path",
+      "content"
+    ],
+    "additionalProperties": false
+  }
+}

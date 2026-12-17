@@ -10,9 +10,6 @@ import { renderPrompt as prompt } from './prompts.mjs';
 const manager = new URL('../../backend/', import.meta.url);
 const delegationNames = JSON.parse(fs.readFileSync(new URL('contracts/taskdelegation/names.json', manager)));
 const delegationCatalog = delegationNames.map(name => {
-  if(name==='work_item_get_current') {
-    return JSON.parse(fs.readFileSync(new URL('contracts/taskdelegation/legacy_work_item_get_current.json', manager)));
-  }
   const {description,inputSchema}=JSON.parse(fs.readFileSync(new URL('../../contracts/mcp/'+name+'.json',import.meta.url)));
   return {name,description,inputSchema};
 });
@@ -23,7 +20,7 @@ const workCatalog = Object.fromEntries([...cardTools].map(name => {
 const builtinCatalog = JSON.parse(fs.readFileSync(new URL('../../agent-engine/internal/builtin/catalog.json', import.meta.url))).tools;
 const catalog = [...delegationCatalog.filter(t=>!['task_card_inspect_sub_session','task_card_send_to_sub_session','task_card_stop_sub_session'].includes(t.name)),
   ...[...cardTools].map(name=>workCatalog[name]), ...builtinCatalog.filter(t=>bashTools.has(t.name))];
-const legacyCardTools = new Set([names.create,names.get,names.list,names.send,names.stop,names.work,'work_item_amend_requirements']);
+const legacyCardTools = new Set([names.create,names.get,names.list,names.send,names.stop]);
 const {system: platformChat, reportFormat, employee, reportCopy: defaultReportCopy} = JSON.parse(prompt('eval-checkout', {
   employee_name: 'SRE（合成评测）', employee_role: '协助查询和总结内部运维任务',
 }));

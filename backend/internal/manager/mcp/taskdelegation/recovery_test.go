@@ -102,10 +102,6 @@ func TestCreateAndWorkItemRecoveryNeverSuggestsAnotherWrite(t *testing.T) {
 		{"create_scheduled_task", "dependency_unavailable", "query", "task_card_schedule_list", "unknown", "不重发"},
 		{"create_session", "invalid_argument", "clarify", "", "not_applied", "关键信息不明确时先澄清"},
 		{"create_session", "delegation_target_not_allowed", "stop", "", "not_applied", "不重试"},
-		{"work_item_amend_requirements", "dependency_unavailable", "query", "work_item_get_current", "unknown", "已核实的同一 task_id"},
-		{"work_item_amend_requirements", "work_version_changed", "query", "work_item_get_current", "not_applied", "不要自动替换"},
-		{"work_item_amend_requirements", "work_amendment_closed", "stop", "", "not_applied", "不重试"},
-		{"work_item_get_current", "resource_not_found", "clarify", "", "", "不猜目标"},
 	} {
 		t.Run(tc.op+"/"+tc.code, func(t *testing.T) {
 			result := failedToolResult(tc.op, tc.code, "original message", manager.DelegationArgs{TaskID: "unverified-marker"}, nil, legacyRecoveryCatalog)

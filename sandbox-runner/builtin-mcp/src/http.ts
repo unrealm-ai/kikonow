@@ -220,6 +220,7 @@ export async function startHttp(options: {
     response.once('close', () => {
       if (!response.writableEnded) abort.abort();
     });
+    const profile = request.headers['x-kiko-runner-profile'];
     const handler = createMcpHandler(
       () =>
         createBuiltinServer(config.cwd, log, tools, processes, guard, worker, {
@@ -227,7 +228,7 @@ export async function startHttp(options: {
           exposeActivity: false,
           scope,
           legacyHttp: true,
-          patchProfile: request.headers['x-kiko-runner-profile'] === 'codex' ? 'codex' : undefined,
+          fileProfile: profile === 'codex' || profile === 'claude' ? profile : undefined,
         }).server,
       // The SDK provides the 2025 HTTP handshake used by unmodified Pi 1.5.2.
       // Both dialects execute the same handlers and trusted Session window.

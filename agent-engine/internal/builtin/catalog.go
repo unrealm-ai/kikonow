@@ -4,6 +4,7 @@ package builtin
 import (
 	_ "embed"
 	"encoding/json"
+	"strings"
 
 	toolcontract "github.com/unrealm-ai/kikoteam/contracts/mcp"
 )
@@ -35,6 +36,47 @@ func CodexCatalog() json.RawMessage {
 		}
 	}
 	result, err := json.Marshal(catalog)
+	if err != nil {
+		panic(err)
+	}
+	return result
+}
+
+// ClaudeFileNames describes only the Claude-facing file and search projection.
+func ClaudeFileNames() []string { return []string{"Read", "Write", "Edit", "Glob", "Grep"} }
+
+// ClaudeCatalog is used by the lazy Runner bridge before the sandbox is ready.
+func ClaudeCatalog() json.RawMessage {
+	var base struct{ Tools []json.RawMessage }
+	if err := json.Unmarshal(Catalog, &base); err != nil {
+		panic(err)
+	}
+	var tools []json.RawMessage
+	for _, name := range ClaudeFileNames() {
+		def, err := toolcontract.Load("claude_"+name, false)
+		if err != nil {
+			panic(err)
+		}
+		raw, err := json.Marshal(struct {
+			Name        string          `json:"name"`
+			Description string          `json:"description"`
+			InputSchema json.RawMessage `json:"inputSchema"`
+		}{name, def.Description, def.InputSchema})
+		if err != nil {
+			panic(err)
+		}
+		tools = append(tools, raw)
+	}
+	for _, raw := range base.Tools {
+		var spec struct{ Name string }
+		if err := json.Unmarshal(raw, &spec); err != nil {
+			panic(err)
+		}
+		if strings.HasPrefix(spec.Name, "bash_") {
+			tools = append(tools, raw)
+		}
+	}
+	result, err := json.Marshal(map[string][]json.RawMessage{"tools": tools})
 	if err != nil {
 		panic(err)
 	}

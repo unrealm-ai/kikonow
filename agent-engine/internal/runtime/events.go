@@ -35,13 +35,17 @@ type toolState struct {
 	InputKnown, OutputKnown, Terminal bool
 	StartedAt, FinishedAt             *time.Time
 }
+type eventSink interface {
+	Event(context.Context, repository.Work, repository.Turn, string, map[string]any) error
+}
+
 type eventWriter struct {
 	workBoundary          string
 	workUnresolved        bool
 	humanRequest          string
 	humanUnresolved       bool
 	ctx                   context.Context
-	store                 *repository.Store
+	store                 eventSink
 	work                  repository.Work
 	turn                  repository.Turn
 	text                  strings.Builder
@@ -86,6 +90,12 @@ func (e *eventWriter) update(u harness.Event) {
 	}
 	if name := u.Tool.Name; u.Tool.NameKnown {
 		state.Name, state.Title = &name, &name
+	}
+	if u.Tool.SourceKind != "" {
+		state.SourceKind = u.Tool.SourceKind
+	}
+	if sourceName := u.Tool.SourceName; sourceName != "" {
+		state.SourceName = &sourceName
 	}
 	state.Status = "running"
 	if kind == harness.ToolFinished {
@@ -166,11 +176,8 @@ func (e *eventWriter) privateWorkTool(name string, update harness.Event, state *
 	if tool, ok := strings.CutPrefix(name, "mcp__kiko_card_boundary__"); ok {
 		name, mcp, server = tool, true, "kiko_card_boundary"
 	}
-	if tool, ok := strings.CutPrefix(name, "mcp__task_delegation__"); ok && (tool == "work_item_get_current" || tool == "work_item_amend_requirements") {
-		name, mcp, server = tool, true, "task_delegation"
-	}
 	switch name {
-	case "work_item_handoff", "work_item_submit_result", "task_card_handoff":
+	case "task_card_handoff":
 		raw, _ := update.Tool.Result.(map[string]any)
 		details, _ := raw["details"].(map[string]any)
 		if id, ok := details["work_boundary_id"].(string); ok && id != "" && state.Status == "completed" {
@@ -179,7 +186,6 @@ func (e *eventWriter) privateWorkTool(name string, update harness.Event, state *
 		if unresolved, _ := details["work_boundary_unresolved"].(bool); unresolved {
 			e.workUnresolved = true
 		}
-	case "work_item_list_handoff_employees", "work_item_get_current", "work_item_read_file", "work_item_accept", "work_item_amend_requirements":
 	default:
 		return false
 	}
