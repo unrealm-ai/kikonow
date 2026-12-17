@@ -32,7 +32,7 @@ func TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart(t *testing.T) {
 		if body["max_tokens"] == nil {
 			return false // default fixture handles OpenAI Chat Completions.
 		}
-		if claudeFilesFixture(t, w, body) || claudeDelegationFixture(t, w, body) || claudeBoundaryFixture(t, w, body, boundaryReceiver.Load().(string)) {
+		if claudeFilesFixture(t, w, body) || claudeMultiBlockAndTruncationFixture(t, w, body) || claudeDelegationFixture(t, w, body) || claudeBoundaryFixture(t, w, body, boundaryReceiver.Load().(string)) {
 			return true
 		}
 		return claudeMessagesFixture(t, w, body, func() {
@@ -158,6 +158,9 @@ func TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart(t *testing.T) {
 	_, receiver := createEmployee("CC Handoff Receiver", "claude_code", "model_profile_id", modelID)
 	boundaryReceiver.Store(receiver)
 	assertClaudeBoundaries(t, fixture, client, base, ownerID, source, receiver)
+	multiblock, _ := createEmployee("CC MultiBlock Intermediate", "claude_code", "model_profile_id", modelID)
+	truncated, _ := createEmployee("CC MaxTokens Truncated", "claude_code", "model_profile_id", modelID)
+	assertClaudeMultiBlockAndTruncation(t, fixture, client, base, multiblock, truncated)
 }
 
 func assertClaudeSteering(t *testing.T, fixture *proxyFixture, client *http.Client, base, session string, plainGenerating <-chan struct{}, finishPlain chan<- struct{}) {
@@ -352,4 +355,113 @@ func claudeFilesFixture(t *testing.T, w http.ResponseWriter, body map[string]any
 	}
 	ccBoundaryStream(t, w, body["model"], "", nil, "CC_FILES_OK")
 	return true
+}
+
+func claudeMultiBlockAndTruncationFixture(t *testing.T, w http.ResponseWriter, body map[string]any) bool {
+	t.Helper()
+	input := fmt.Sprint(body["messages"])
+	sse := func(kind string, event map[string]any) {
+		event["type"] = kind
+		data, err := json.Marshal(event)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		writeFixture(t, w, "event: "+kind+"\ndata: "+string(data)+"\n\n")
+	}
+	switch {
+	case strings.Contains(input, "HARNESS_CC_MULTIBLOCK"):
+		w.Header().Set("Content-Type", "text/event-stream")
+		hasToolResult := strings.Contains(input, "type:tool_result")
+		sse("message_start", map[string]any{"message": map[string]any{"id": "msg_cc_multiblock", "role": "assistant", "type": "message", "model": body["model"], "content": []any{}, "stop_reason": nil, "usage": map[string]int{"input_tokens": 10, "output_tokens": 0}}})
+		if !hasToolResult {
+			sse("content_block_start", map[string]any{"index": 0, "content_block": map[string]string{"type": "text", "text": ""}})
+			sse("content_block_delta", map[string]any{"index": 0, "delta": map[string]string{"type": "text_delta", "text": "CC_INTERMEDIATE_PRELUDE"}})
+			sse("content_block_stop", map[string]any{"index": 0})
+			sse("content_block_start", map[string]any{"index": 1, "content_block": map[string]any{"type": "tool_use", "id": "toolu_cc_multiblock_glob", "name": "mcp__builtin__Glob", "input": map[string]any{}}})
+			sse("content_block_delta", map[string]any{"index": 1, "delta": map[string]string{"type": "input_json_delta", "partial_json": `{"pattern":"*"}`}})
+			sse("content_block_stop", map[string]any{"index": 1})
+			sse("message_delta", map[string]any{"delta": map[string]any{"stop_reason": "tool_use", "stop_sequence": nil}, "usage": map[string]int{"output_tokens": 4}})
+		} else {
+			sse("content_block_start", map[string]any{"index": 0, "content_block": map[string]string{"type": "text", "text": ""}})
+			sse("content_block_delta", map[string]any{"index": 0, "delta": map[string]string{"type": "text_delta", "text": "CC_MULTIBLOCK_FINAL_OK"}})
+			sse("content_block_stop", map[string]any{"index": 0})
+			sse("message_delta", map[string]any{"delta": map[string]any{"stop_reason": "end_turn", "stop_sequence": nil}, "usage": map[string]int{"output_tokens": 2}})
+		}
+		sse("message_stop", map[string]any{})
+		return true
+	case strings.Contains(input, "HARNESS_CC_MAX_TOKENS"):
+		w.Header().Set("Content-Type", "text/event-stream")
+		sse("message_start", map[string]any{"message": map[string]any{"id": "msg_cc_max_tokens", "role": "assistant", "type": "message", "model": body["model"], "content": []any{}, "stop_reason": nil, "usage": map[string]int{"input_tokens": 10, "output_tokens": 0}}})
+		sse("content_block_start", map[string]any{"index": 0, "content_block": map[string]string{"type": "text", "text": ""}})
+		sse("content_block_delta", map[string]any{"index": 0, "delta": map[string]string{"type": "text_delta", "text": "CC_TRUNCATED_PARTIAL"}})
+		sse("content_block_stop", map[string]any{"index": 0})
+		sse("message_delta", map[string]any{"delta": map[string]any{"stop_reason": "max_tokens", "stop_sequence": nil}, "usage": map[string]int{"output_tokens": 5}})
+		sse("message_stop", map[string]any{})
+		return true
+	default:
+		return false
+	}
+}
+
+func assertClaudeMultiBlockAndTruncation(t *testing.T, fixture *proxyFixture, client *http.Client, base, multiblockSession, truncatedSession string) {
+	t.Helper()
+
+	// 1. Multi-block (text + tool_use) in one Messages response persists intermediate text with chat_intermediate.
+	mbInput := fixture.api(t, client, "POST", base+"/sessions/"+multiblockSession+"/inputs", map[string]string{"text": "HARNESS_CC_MULTIBLOCK"}, "cc-multiblock-e2e", 201)["id"].(string)
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		var done bool
+		err := fixture.db.QueryRowContext(t.Context(), `SELECT EXISTS(SELECT 1 FROM manager_turns WHERE input_id=$1 AND status='completed' AND result_summary='CC_MULTIBLOCK_FINAL_OK')`, mbInput).Scan(&done)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if done {
+			break
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	var intermediateFound, finalFound bool
+	rows, err := fixture.db.QueryContext(t.Context(), `SELECT COALESCE(event->>'source_kind',''), event::text FROM manager_session_events WHERE session_id=$1 AND event->>'input_id'=$2 AND event->>'type'='agent.message' ORDER BY seq`, multiblockSession, mbInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var kind, raw string
+		if err := rows.Scan(&kind, &raw); err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(raw, "CC_INTERMEDIATE_PRELUDE") && kind == "chat_intermediate" {
+			intermediateFound = true
+		}
+		if strings.Contains(raw, "CC_MULTIBLOCK_FINAL_OK") && kind == "" {
+			finalFound = true
+		}
+	}
+	rows.Close()
+	if !intermediateFound || !finalFound {
+		t.Fatalf("CC multi-block intermediate reply mismatch: intermediate=%t final=%t", intermediateFound, finalFound)
+	}
+
+	// 2. Exhausted max_tokens fails turn (never completed) and does not leak CC synthetic API Error bubble.
+	mtInput := fixture.api(t, client, "POST", base+"/sessions/"+truncatedSession+"/inputs", map[string]string{"text": "HARNESS_CC_MAX_TOKENS"}, "cc-max-tokens-e2e", 201)["id"].(string)
+	deadline = time.Now().Add(30 * time.Second)
+	var mtStatus, mtCode string
+	for time.Now().Before(deadline) {
+		err := fixture.db.QueryRowContext(t.Context(), `SELECT status, COALESCE(error->>'code','') FROM manager_turns WHERE input_id=$1`, mtInput).Scan(&mtStatus, &mtCode)
+		if err == nil && mtStatus != "" && mtStatus != "running" {
+			break
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	if mtStatus != "failed" || mtCode != "execution_failed" {
+		t.Fatalf("CC max_tokens turn mismatch: status=%q error_code=%q", mtStatus, mtCode)
+	}
+	var leaked bool
+	if err := fixture.db.QueryRowContext(t.Context(), `SELECT EXISTS(SELECT 1 FROM manager_session_events WHERE session_id=$1 AND event->>'input_id'=$2 AND event->>'type'='agent.message' AND (event::text LIKE '%API Error%' OR event::text LIKE '%CLAUDE_CODE_MAX_OUTPUT_TOKENS%'))`, truncatedSession, mtInput).Scan(&leaked); err != nil {
+		t.Fatal(err)
+	}
+	if leaked {
+		t.Fatal("CC synthetic max_output_tokens API Error leaked into persisted agent.message events")
+	}
 }

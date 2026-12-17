@@ -40,6 +40,10 @@ type packet struct {
 	Result               json.RawMessage
 	SessionID            string `json:"session_id"`
 	IsError              bool   `json:"is_error"`
+	IsAPIErrorMessage    bool   `json:"is_api_error_message"`
+	APIError             string `json:"api_error"`
+	Error                string `json:"error"`
+	StopReason           string `json:"stop_reason"`
 	Message, Event       json.RawMessage
 	ToolUseMeta          []toolUseMeta   `json:"tool_use_meta"`
 	ToolUseResult        json.RawMessage `json:"tool_use_result"`
@@ -50,12 +54,23 @@ type packet struct {
 
 type modelEvent struct {
 	Type  string
-	Delta struct{ Type, Text string }
+	Delta struct {
+		Type       string
+		Text       string
+		StopReason string `json:"stop_reason"`
+	}
 }
 
 type modelMessage struct {
+	ID         string `json:"id"`
 	Content    json.RawMessage
 	StopReason string `json:"stop_reason"`
+}
+
+type pendingAssistant struct {
+	id       string
+	text     strings.Builder
+	hasTools bool
 }
 
 type turnReader struct {
@@ -71,6 +86,9 @@ type turnReader struct {
 	origins            map[string]toolOrigin
 	servers            []string
 	tools              map[string]toolOrigin
+	pending            *pendingAssistant
+	lastStopReason     string
+	sawMaxOutputErr    bool
 }
 
 func configuredToolOrigins(servers map[string]Server) (map[string]toolOrigin, []string) {
@@ -157,15 +175,25 @@ func (r *turnReader) event(raw []byte) error {
 		if err := json.Unmarshal(p.Event, &stream); err != nil {
 			return errors.New("invalid Claude Code model stream event")
 		}
-		if stream.Type == "message_start" {
+		switch stream.Type {
+		case "message_start":
+			r.flushPending(false)
+			r.lastStopReason = ""
 			r.admit()
 			if r.stream != nil {
 				r.stream.admit(r.emit)
 			}
-		}
-		if stream.Type == "content_block_delta" && stream.Delta.Type == "text_delta" {
-			r.admit()
-			r.emit(harness.Event{Kind: harness.AssistantDelta, Text: stream.Delta.Text})
+		case "content_block_delta":
+			if stream.Delta.Type == "text_delta" {
+				r.admit()
+				r.emit(harness.Event{Kind: harness.AssistantDelta, Text: stream.Delta.Text})
+			}
+		case "message_delta":
+			if stream.Delta.StopReason != "" {
+				r.lastStopReason = stream.Delta.StopReason
+			}
+		case "message_stop":
+			r.flushPending(r.lastStopReason == "tool_use")
 		}
 	case "assistant", "user":
 		var message modelMessage
@@ -177,8 +205,16 @@ func (r *turnReader) event(raw []byte) error {
 			return err
 		}
 		if p.Type == "assistant" {
-			r.assistant(items, message.StopReason, p.ToolUseMeta)
+			if p.IsAPIErrorMessage {
+				r.flushPending(false)
+				if p.APIError == "max_output_tokens" || p.Error == "max_output_tokens" {
+					r.sawMaxOutputErr = true
+				}
+				break
+			}
+			r.assistant(message.ID, items, message.StopReason, p.ToolUseMeta)
 		} else {
+			r.flushPending(false)
 			r.toolResults(items, p.ToolUseResult)
 		}
 	case "result":
@@ -186,14 +222,22 @@ func (r *turnReader) event(raw []byte) error {
 		if r.onResult != nil {
 			r.onResult(p)
 		}
+		truncated := p.Subtype == "error_max_turns" || p.APIError == "max_output_tokens" || p.StopReason == "max_tokens" || r.lastStopReason == "max_tokens" || r.sawMaxOutputErr
 		if p.IsError || p.Subtype != "success" {
-			r.terminalErr = harness.ErrModelFailed
-			if p.Subtype == "error_max_turns" {
+			r.flushPending(false)
+			if truncated {
 				r.terminalErr = harness.ErrOutputTruncated
+			} else {
+				r.terminalErr = harness.ErrModelFailed
 			}
 			break
 		}
 		r.admit()
+		r.flushPending(false)
+		if truncated {
+			r.terminalErr = harness.ErrOutputTruncated
+			break
+		}
 		if len(p.Result) != 0 && json.Unmarshal(p.Result, &r.answer) != nil {
 			return errors.New("invalid Claude Code result")
 		}
@@ -203,8 +247,26 @@ func (r *turnReader) event(raw []byte) error {
 	return nil
 }
 
-func (r *turnReader) assistant(items []content, stopReason string, meta []toolUseMeta) {
+func (r *turnReader) flushPending(continuesWithTool bool) {
+	if r.pending == nil {
+		return
+	}
+	pending := r.pending
+	r.pending = nil
+	if pending.text.Len() > 0 {
+		r.emit(harness.Event{
+			Kind:              harness.AssistantMessage,
+			Text:              pending.text.String(),
+			ContinuesWithTool: continuesWithTool || pending.hasTools,
+		})
+	}
+}
+
+func (r *turnReader) assistant(msgID string, items []content, stopReason string, meta []toolUseMeta) {
 	r.admit()
+	if stopReason != "" {
+		r.lastStopReason = stopReason
+	}
 	var text strings.Builder
 	hasTools := false
 	for _, item := range items {
@@ -215,11 +277,22 @@ func (r *turnReader) assistant(items []content, stopReason string, meta []toolUs
 			hasTools = true
 		}
 	}
-	if text.Len() > 0 {
-		r.emit(harness.Event{Kind: harness.AssistantMessage, Text: text.String(), ContinuesWithTool: hasTools})
+	if r.pending != nil && (msgID == "" || r.pending.id != msgID) {
+		r.flushPending(false)
 	}
-	if stopReason == "max_tokens" {
-		r.terminalErr = harness.ErrOutputTruncated
+	if text.Len() > 0 {
+		if r.pending == nil {
+			r.pending = &pendingAssistant{id: msgID}
+		}
+		r.pending.text.WriteString(text.String())
+	}
+	if hasTools || stopReason == "tool_use" {
+		if r.pending != nil {
+			r.pending.hasTools = true
+			r.flushPending(true)
+		}
+	} else if stopReason != "" {
+		r.flushPending(false)
 	}
 	var metaByID map[string]toolUseMeta
 	if len(meta) > 0 {

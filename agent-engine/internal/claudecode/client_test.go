@@ -609,3 +609,230 @@ func TestPinnedClaudeToolEventsPreserveBodyBashStateDelegationAndDelivery(t *tes
 		t.Fatalf("delivery link structuredContent mismatch: %+v", finishes["toolu_link"])
 	}
 }
+
+func TestMultiBlockIntermediateAndMaxTokensParsing(t *testing.T) {
+	t.Run("split_text_and_tool_use_emits_intermediate_before_tool", func(t *testing.T) {
+		var got []harness.Event
+		read := newTurnReader(sessionID, "check", func() {}, func(e harness.Event) { got = append(got, e) })
+		for _, raw := range []string{
+			`{"type":"stream_event","event":{"type":"message_start"}}`,
+			`{"type":"stream_event","event":{"type":"content_block_delta","delta":{"type":"text_delta","text":"Checking file first."}}}`,
+			`{"type":"assistant","message":{"id":"msg_1","stop_reason":null,"content":[{"type":"text","text":"Checking file first."}]}}`,
+			`{"type":"assistant","message":{"id":"msg_1","stop_reason":null,"content":[{"type":"tool_use","id":"call1","name":"mcp__builtin__Read","input":{"file_path":"a.txt"}}]}}`,
+			`{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"tool_use"}}}`,
+			`{"type":"stream_event","event":{"type":"message_stop"}}`,
+			`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"call1","content":[{"type":"text","text":"BODY"}]}]}}`,
+			`{"type":"stream_event","event":{"type":"message_start"}}`,
+			`{"type":"assistant","message":{"id":"msg_2","stop_reason":null,"content":[{"type":"text","text":"Final reply."}]}}`,
+			`{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"}}}`,
+			`{"type":"stream_event","event":{"type":"message_stop"}}`,
+			`{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","result":"Final reply."}`,
+		} {
+			if err := read.event([]byte(raw)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var msgIdx, toolIdx, finalIdx = -1, -1, -1
+		for i, e := range got {
+			if e.Kind == harness.AssistantMessage && e.Text == "Checking file first." {
+				msgIdx = i
+				if !e.ContinuesWithTool {
+					t.Fatalf("intermediate text missing ContinuesWithTool: %+v", e)
+				}
+			}
+			if e.Kind == harness.ToolStarted && e.Tool.ID == "call1" {
+				toolIdx = i
+			}
+			if e.Kind == harness.AssistantMessage && e.Text == "Final reply." {
+				finalIdx = i
+				if e.ContinuesWithTool {
+					t.Fatalf("final reply unexpectedly marked ContinuesWithTool: %+v", e)
+				}
+			}
+		}
+		if msgIdx < 0 || toolIdx < 0 || finalIdx < 0 || !(msgIdx < toolIdx && toolIdx < finalIdx) {
+			t.Fatalf("unexpected event order msg=%d tool=%d final=%d events=%+v", msgIdx, toolIdx, finalIdx, got)
+		}
+	})
+
+	t.Run("max_tokens_suppresses_synthetic_error_and_reports_truncated", func(t *testing.T) {
+		var messages []string
+		read := newTurnReader(sessionID, "long", func() {}, func(e harness.Event) {
+			if e.Kind == harness.AssistantMessage {
+				messages = append(messages, e.Text)
+			}
+		})
+		for _, raw := range []string{
+			`{"type":"stream_event","event":{"type":"message_start"}}`,
+			`{"type":"assistant","message":{"id":"msg_1","stop_reason":null,"content":[{"type":"text","text":"partial output"}]}}`,
+			`{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}}`,
+			`{"type":"stream_event","event":{"type":"message_stop"}}`,
+			`{"type":"assistant","is_api_error_message":true,"api_error":"max_output_tokens","error":"max_output_tokens","message":{"id":"syn_1","model":"<synthetic>","stop_reason":"stop_sequence","content":[{"type":"text","text":"API Error: Claude's response exceeded the 32000 output token maximum."}]}}`,
+			`{"type":"result","subtype":"success","is_error":true,"api_error":"max_output_tokens","stop_reason":"stop_sequence","result":"API Error: exceeded"}`,
+		} {
+			if err := read.event([]byte(raw)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !errors.Is(read.terminalErr, harness.ErrOutputTruncated) {
+			t.Fatalf("expected ErrOutputTruncated, got %v", read.terminalErr)
+		}
+		for _, m := range messages {
+			if strings.Contains(m, "API Error") {
+				t.Fatalf("synthetic API Error leaked as assistant message: %v", messages)
+			}
+		}
+	})
+
+	t.Run("max_tokens_recovered_by_continuation_succeeds", func(t *testing.T) {
+		read := newTurnReader(sessionID, "long", func() {}, func(harness.Event) {})
+		for _, raw := range []string{
+			`{"type":"stream_event","event":{"type":"message_start"}}`,
+			`{"type":"assistant","message":{"id":"msg_1","stop_reason":null,"content":[{"type":"text","text":"part 1"}]}}`,
+			`{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"max_tokens"}}}`,
+			`{"type":"stream_event","event":{"type":"message_stop"}}`,
+			`{"type":"stream_event","event":{"type":"message_start"}}`,
+			`{"type":"assistant","message":{"id":"msg_2","stop_reason":null,"content":[{"type":"text","text":"part 2"}]}}`,
+			`{"type":"stream_event","event":{"type":"message_delta","delta":{"stop_reason":"end_turn"}}}`,
+			`{"type":"stream_event","event":{"type":"message_stop"}}`,
+			`{"type":"result","subtype":"success","is_error":false,"stop_reason":"end_turn","result":"part 2"}`,
+		} {
+			if err := read.event([]byte(raw)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if read.terminalErr != nil || !read.result || read.answer != "part 2" {
+			t.Fatalf("recovered continuation failed: err=%v result=%t answer=%q", read.terminalErr, read.result, read.answer)
+		}
+	})
+}
+
+func TestPinnedClaudeMultiBlockIntermediateAndMaxTokens(t *testing.T) {
+	bin := os.Getenv("KIKO_TEST_CLAUDE")
+	if bin == "" {
+		t.Skip("set KIKO_TEST_CLAUDE to validate installed headless binary")
+	}
+
+	mcpSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req.Method == "notifications/initialized" {
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		var result any
+		switch req.Method {
+		case "initialize":
+			result = map[string]any{"protocolVersion": "2025-11-25", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]string{"name": "builtin", "version": "1.0"}}
+		case "tools/list":
+			result = map[string]any{"tools": []any{map[string]any{"name": "Read", "description": "Read", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}}}}}
+		case "tools/call":
+			result = map[string]any{"content": []any{map[string]string{"type": "text", "text": "FILE_OK"}}}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+	}))
+	defer mcpSrv.Close()
+
+	runScenario := func(t *testing.T, mode string) (string, []harness.Event, error) {
+		t.Helper()
+		hits := 0
+		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var in struct{ Model string }
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			hits++
+			sse := func(name string, v any) {
+				b, _ := json.Marshal(v)
+				_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, b)
+			}
+			w.Header().Set("Content-Type", "text/event-stream")
+			sse("message_start", map[string]any{"type": "message_start", "message": map[string]any{"id": fmt.Sprintf("msg_%d", hits), "type": "message", "role": "assistant", "model": in.Model, "content": []any{}, "stop_reason": nil, "usage": map[string]int{"input_tokens": 10, "output_tokens": 0}}})
+			switch {
+			case mode == "multiblock" && hits == 1:
+				sse("content_block_start", map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]string{"type": "text", "text": ""}})
+				sse("content_block_delta", map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]string{"type": "text_delta", "text": "Checking file first."}})
+				sse("content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+				sse("content_block_start", map[string]any{"type": "content_block_start", "index": 1, "content_block": map[string]any{"type": "tool_use", "id": "toolu_mb", "name": "mcp__builtin__Read", "input": map[string]any{}}})
+				sse("content_block_delta", map[string]any{"type": "content_block_delta", "index": 1, "delta": map[string]string{"type": "input_json_delta", "partial_json": "{}"}})
+				sse("content_block_stop", map[string]any{"type": "content_block_stop", "index": 1})
+				sse("message_delta", map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": "tool_use"}, "usage": map[string]int{"output_tokens": 5}})
+			case mode == "max_tokens" || (mode == "recovered" && hits == 1):
+				sse("content_block_start", map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]string{"type": "text", "text": ""}})
+				sse("content_block_delta", map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]string{"type": "text_delta", "text": "PARTIAL_CHUNK"}})
+				sse("content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+				sse("message_delta", map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": "max_tokens"}, "usage": map[string]int{"output_tokens": 5}})
+			default:
+				sse("content_block_start", map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]string{"type": "text", "text": ""}})
+				sse("content_block_delta", map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]string{"type": "text_delta", "text": "FINAL_AFTER_TOOL"}})
+				sse("content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+				sse("message_delta", map[string]any{"type": "message_delta", "delta": map[string]any{"stop_reason": "end_turn"}, "usage": map[string]int{"output_tokens": 2}})
+			}
+			sse("message_stop", map[string]string{"type": "message_stop"})
+		}))
+		defer upstream.Close()
+		d := t.TempDir()
+		c := New(Config{
+			Command: bin, Work: d, Home: d, State: d, Scratch: d,
+			BaseURL: upstream.URL, Key: "local-smoke-key", ID: sessionID, Model: "claude-sonnet-4-6",
+			Instruction: "Synthetic test.", Ephemeral: true,
+			Servers: map[string]Server{"builtin": {Type: "http", URL: mcpSrv.URL, Tools: []string{"Read"}, Required: []string{"Read"}}},
+			Tools:   []string{"mcp__builtin__Read"},
+		})
+		defer c.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		var events []harness.Event
+		answer, err := c.RunTurn(ctx, "run "+mode, nil, func(e harness.Event) { events = append(events, e) })
+		return answer, events, err
+	}
+
+	t.Run("multiblock_intermediate", func(t *testing.T) {
+		answer, events, err := runScenario(t, "multiblock")
+		if err != nil || answer != "FINAL_AFTER_TOOL" {
+			t.Fatalf("multiblock turn failed: answer=%q err=%v", answer, err)
+		}
+		var interIdx, toolIdx, finalIdx = -1, -1, -1
+		for i, e := range events {
+			if e.Kind == harness.AssistantMessage && e.Text == "Checking file first." {
+				interIdx = i
+				if !e.ContinuesWithTool {
+					t.Fatalf("pinned CC intermediate reply lost ContinuesWithTool: %+v", e)
+				}
+			}
+			if e.Kind == harness.ToolStarted && e.Tool.Name == "Read" {
+				toolIdx = i
+			}
+			if e.Kind == harness.AssistantMessage && e.Text == "FINAL_AFTER_TOOL" {
+				finalIdx = i
+				if e.ContinuesWithTool {
+					t.Fatalf("pinned CC final reply unexpectedly marked ContinuesWithTool: %+v", e)
+				}
+			}
+		}
+		if interIdx < 0 || toolIdx < 0 || finalIdx < 0 || !(interIdx < toolIdx && toolIdx < finalIdx) {
+			t.Fatalf("unexpected pinned CC event order inter=%d tool=%d final=%d events=%+v", interIdx, toolIdx, finalIdx, events)
+		}
+	})
+
+	t.Run("max_tokens_exhausted", func(t *testing.T) {
+		_, events, err := runScenario(t, "max_tokens")
+		if !errors.Is(err, harness.ErrOutputTruncated) {
+			t.Fatalf("expected ErrOutputTruncated from pinned CC, got %v", err)
+		}
+		for _, e := range events {
+			if e.Kind == harness.AssistantMessage && (strings.Contains(e.Text, "API Error") || strings.Contains(e.Text, "CLAUDE_CODE_MAX_OUTPUT_TOKENS")) {
+				t.Fatalf("synthetic max_output_tokens error leaked as assistant message: %+v", e)
+			}
+		}
+	})
+
+	t.Run("max_tokens_recovered", func(t *testing.T) {
+		answer, _, err := runScenario(t, "recovered")
+		if err != nil || answer != "FINAL_AFTER_TOOL" {
+			t.Fatalf("recovered continuation failed: answer=%q err=%v", answer, err)
+		}
+	})
+}
