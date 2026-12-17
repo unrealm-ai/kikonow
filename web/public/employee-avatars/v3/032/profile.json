@@ -1,0 +1,44 @@
+{
+  "id": "032",
+  "preset_id": "v3-032",
+  "codename": {
+    "zh-CN": "秦婉清",
+    "en-US": "Qin Wanqing"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "long_lob",
+  "demographics": {
+    "gender": "female",
+    "age_range": "33-39",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "阳光热情、沟通力强、亲切自然",
+    "en-US": "sunny, communicative, friendly, and naturally welcoming"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "36岁左右团队负责人气质，沉稳优雅的中国女性职场形象，气质阳光热情、沟通力强、亲切自然。留着乌黑亮泽单侧低编鱼骨麻花辫配温柔斜刘海。圆润亲和心形脸，暖象牙白肤色带自然蜜桃腮红，深棕色明亮大眼带温和笑意。小巧翠绿玉石感点缀耳钉，无眼镜。身穿浅薰衣草紫柔顺缎面翻领职场衬衫，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "圆润亲和心形脸，暖象牙白肤色带自然蜜桃腮红，36岁左右团队负责人气质，沉稳优雅",
+      "hair": "乌黑亮泽单侧低编鱼骨麻花辫配温柔斜刘海",
+      "accessories": "小巧翠绿玉石感点缀耳钉，无眼镜",
+      "outfit": "浅薰衣草紫柔顺缎面翻领职场衬衫",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (33-39 years old, sunny, communicative, friendly, and naturally welcoming). Hair: glossy jet-black neat low side braid with gentle side-swept bangs. Face: friendly soft heart-shaped face, warm fair-ivory skin with soft peach cheek blush, composed leadership warmth, balanced refined features, trustworthy calm smile, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: delicate tiny jade-mint stud earrings; no glasses. Outfit: soft pastel-lavender smooth collared office blouse. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "friendly soft heart-shaped face, warm fair-ivory skin with soft peach cheek blush, composed leadership warmth, balanced refined features, trustworthy calm smile",
+      "hair": "glossy jet-black neat low side braid with gentle side-swept bangs",
+      "accessories": "delicate tiny jade-mint stud earrings; no glasses",
+      "outfit": "soft pastel-lavender smooth collared office blouse",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}
