@@ -122,6 +122,10 @@ func TestMCPManagementContract(t *testing.T) {
 			t.Fatalf("tools %v", names)
 		}
 		if assistant {
+			r, e := client.CallTool(ctx, &sdk.CallToolParams{Name: "list_employee_resources", Arguments: map[string]any{"resource_type": "skill", "purpose": "update"}})
+			if e != nil || r == nil || r.IsError || r.StructuredContent == nil {
+				t.Fatalf("list_employee_resources must accept purpose=update: r=%#v err=%v", r, e)
+			}
 			_ = client.Close()
 			_ = s.Close()
 			continue
@@ -160,7 +164,7 @@ func TestMCPManagementContract(t *testing.T) {
 		if len(overview) != 3 || overview["available_configs"] == nil {
 			t.Fatal(overview)
 		}
-		check("update_employee", map[string]any{"config_key": "instruction", "instruction": "新设定", "version": 3}, true)
+		check("update_employee", map[string]any{"config_key": "instruction", "instruction": "新设定", "name": nil, "role": nil, "binding": nil, "version": 3}, true)
 		read := check("get_employee", map[string]any{"config_key": "instruction"}, true)["data"].(map[string]any)
 		if read["instruction"] != "新设定" || read["version"] != float64(4) {
 			t.Fatal(read)

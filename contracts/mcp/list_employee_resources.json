@@ -24,9 +24,10 @@
         "type": "integer"
       },
       "purpose": {
-        "description": "为创建员工选模型时填 create，且不要传 employee_id；省略用于修改已有员工。",
+        "description": "可选：为创建员工选模型时填 create（仅配合 resource_type=model 且不传 employee_id）；修改已有员工时填 update 或省略。",
         "enum": [
-          "create"
+          "create",
+          "update"
         ],
         "type": "string"
       },

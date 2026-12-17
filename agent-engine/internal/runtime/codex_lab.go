@@ -64,7 +64,7 @@ func labServers(c harness.SessionConfig, taskSpaceHistory harness.AuthorizedRout
 			allowed := permit[t]
 			switch name {
 			case "xiaohongshu":
-				allowed = t == "list_accounts" || t == "post_comment" || t == "publish_note"
+				allowed = t == "xhs_list_accounts" || t == "xhs_propose_comment" || t == "xhs_submit_comment" || t == "xhs_propose_note" || t == "xhs_submit_note"
 			case "task_space_history":
 				allowed = slices.Contains(spaceHistoryTools, t)
 			}

@@ -406,9 +406,14 @@ func (w *Worker) configureBusinessTools(out *preparedSession, cfg integration.Ha
 	w.configureVideoTool(out, cfg.VideoGenerationToken)
 	if cfg.XiaohongshuToken != "" && !cfg.ReportOnly {
 		out.HumanToolsExtension = w.humanToolsExtension()
-		exposure := map[string]string{"list_accounts": "direct", "post_comment": "direct"}
+		exposure := map[string]string{
+			"xhs_list_accounts":   "direct",
+			"xhs_propose_comment": "direct",
+			"xhs_submit_comment":  "direct",
+		}
 		if cfg.ConversationID != "" {
-			exposure["publish_note"] = "direct"
+			exposure["xhs_propose_note"] = "direct"
+			exposure["xhs_submit_note"] = "direct"
 		}
 		configureBusinessRelay(out, "xiaohongshu", w.Backend.URL+"/mcp/platform-plugins/xiaohongshu", cfg.XiaohongshuToken, 465, exposure)
 	}

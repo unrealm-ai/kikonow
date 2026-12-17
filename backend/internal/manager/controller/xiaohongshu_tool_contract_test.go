@@ -69,8 +69,10 @@ func requireXiaohongshuWireSchema[T any](t *testing.T, tool *sdk.Tool) {
 
 func TestXiaohongshuMovedContractsPreserveToolInputs(t *testing.T) {
 	requireXiaohongshuWireSchema[struct{}](t, xiaohongshuListAccountsTool)
-	requireXiaohongshuWireSchema[xiaohongshuCommentInput](t, xiaohongshuPostCommentTool)
-	requireXiaohongshuWireSchema[xiaohongshuPublishInput](t, xiaohongshuPublishNoteTool)
+	requireXiaohongshuWireSchema[xhsProposeCommentInput](t, xiaohongshuProposeCommentTool)
+	requireXiaohongshuWireSchema[xhsSubmitProposalInput](t, xiaohongshuSubmitCommentTool)
+	requireXiaohongshuWireSchema[xhsProposeNoteInput](t, xiaohongshuProposeNoteTool)
+	requireXiaohongshuWireSchema[xhsSubmitProposalInput](t, xiaohongshuSubmitNoteTool)
 }
 
 type xhsContractDispatch struct {
@@ -108,14 +110,16 @@ func TestXiaohongshuStandaloneContractsKeepRuntimeBoundaries(t *testing.T) {
 			for _, tool := range list.Tools {
 				names = append(names, tool.Name)
 			}
-			want := []string{"post_comment"}
+			want := []string{"xhs_propose_comment", "xhs_submit_comment"}
 			if conversation != "" {
-				want = append(want, "publish_note")
+				want = append(want, "xhs_propose_note", "xhs_submit_note")
 			}
+			slices.Sort(names)
+			slices.Sort(want)
 			if !slices.Equal(names, want) {
 				t.Fatalf("advertised tools: %v, want %v", names, want)
 			}
-			result, err := client.CallTool(ctx, &sdk.CallToolParams{Name: "post_comment", Arguments: map[string]string{
+			result, err := client.CallTool(ctx, &sdk.CallToolParams{Name: "xhs_propose_comment", Arguments: map[string]string{
 				"note_url": "https://www.xiaohongshu.com/explore/123456789012345678901234?xsec_token=fixture-token",
 				"text":     "合成测试，仅生成提案",
 			}})
@@ -124,6 +128,21 @@ func TestXiaohongshuStandaloneContractsKeepRuntimeBoundaries(t *testing.T) {
 			}
 			if strings.Contains(fixture.next.Review, "fixture-token") {
 				t.Fatal("proposal exposed the source URL's token")
+			}
+			// Submitting extra content fields to xhs_submit_comment must be rejected by schema.
+			rejected, err := client.CallTool(ctx, &sdk.CallToolParams{Name: "xhs_submit_comment", Arguments: map[string]string{
+				"proposal_id": fixture.next.ID,
+				"text":        "tampered",
+			}})
+			if err == nil && (rejected == nil || !rejected.IsError) || writer.sends != 0 {
+				t.Fatalf("xhs_submit_comment accepted extra content field: %#v %v", rejected, err)
+			}
+			// Valid submission dispatches the proposal once.
+			submitted, err := client.CallTool(ctx, &sdk.CallToolParams{Name: "xhs_submit_comment", Arguments: map[string]string{
+				"proposal_id": fixture.next.ID,
+			}})
+			if err != nil || submitted.IsError || writer.sends != 1 {
+				t.Fatalf("xhs_submit_comment did not dispatch valid proposal: %#v %v", submitted, err)
 			}
 		})
 	}

@@ -12,9 +12,9 @@
         "type": "string",
         "description": "与这次确认对应的任务卡 ID，主对话必须填写。"
       },
-      "candidateId": {
+      "candidate_id": {
         "type": "string",
-        "description": "确认职责列表中选定的候选 ID；没有明确匹配时使用有效默认确认人。"
+        "description": "确认职责列表中选定的候选 ID（对应返回里的 candidateId）；没有明确匹配时使用有效默认确认人。"
       },
       "rules_version": {
         "type": "string",
@@ -36,7 +36,7 @@
         "type": "string",
         "description": "确认人实际需要回答的简短问题（标题）：审批写要决定什么，信息表单写需要补齐什么。"
       },
-      "knownFacts": {
+      "known_facts": {
         "type": "array",
         "description": "只列已完成或已核实的事实；明确哪些还没查实，不写猜测或新约束。没有事实就传空数组。",
         "items": {
@@ -50,7 +50,7 @@
               "type": "string",
               "description": "单条已核实事实或明确未查实项。"
             },
-            "evidenceRefs": {
+            "evidence_refs": {
               "type": "array",
               "description": "支持该事实的证据引用列表（可选）。",
               "items": {
@@ -72,7 +72,7 @@
             "id",
             "text",
             "required",
-            "answerType"
+            "answer_type"
           ],
           "properties": {
             "id": {
@@ -87,7 +87,7 @@
               "type": "boolean",
               "description": "该题是否为必答题。"
             },
-            "answerType": {
+            "answer_type": {
               "type": "string",
               "enum": [
                 "text",
@@ -132,37 +132,37 @@
           }
         }
       },
-      "completionCriteria": {
+      "completion_criteria": {
         "type": "array",
         "description": "仅写用户明确提供的标准；任务卡没有约定时可以省略，非任务卡确认沿用原要求。",
         "items": {
           "type": "string"
         }
       },
-      "proposedAction": {
+      "proposed_action": {
         "type": "string",
         "description": "获批后拟执行的具体动作；信息表单只写收到信息后的用途，不把填写表单视为操作授权。"
       },
-      "impactScope": {
+      "impact_scope": {
         "type": "string",
         "description": "写这次确认涉及的对象和影响范围，不扩大到其他任务、渠道或后续动作。"
       },
-      "ifNotConfirmed": {
+      "if_not_confirmed": {
         "type": "string",
         "description": "未获确认或被拒绝时的保守处理方式（例如不执行拟议动作并保持现状回报），不私自推进。"
       }
     },
     "required": [
       "task_id",
-      "candidateId",
+      "candidate_id",
       "rules_version",
       "type",
       "background",
       "goal",
-      "knownFacts",
-      "proposedAction",
-      "impactScope",
-      "ifNotConfirmed"
+      "known_facts",
+      "proposed_action",
+      "impact_scope",
+      "if_not_confirmed"
     ],
     "additionalProperties": false
   }

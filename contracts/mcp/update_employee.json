@@ -42,7 +42,10 @@
           "action",
           "resource_id"
         ],
-        "type": "object"
+        "type": [
+          "null",
+          "object"
+        ]
       },
       "config_key": {
         "description": "要修改的配置项：profile、instruction 或 capability_packages。",
@@ -59,15 +62,24 @@
       },
       "instruction": {
         "description": "仅 config_key=instruction 时填写，新的岗位行为规范全文。",
-        "type": "string"
+        "type": [
+          "null",
+          "string"
+        ]
       },
       "name": {
         "description": "仅 config_key=profile 时可选，新的员工显示名称。",
-        "type": "string"
+        "type": [
+          "null",
+          "string"
+        ]
       },
       "role": {
         "description": "仅 config_key=profile 时可选，新的职责简介。",
-        "type": "string"
+        "type": [
+          "null",
+          "string"
+        ]
       },
       "version": {
         "description": "从同一 config_key 读取的当前版本；能力包填该包版本。",
