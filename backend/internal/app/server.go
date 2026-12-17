@@ -68,7 +68,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	dynamicIPOrigin := origin == "" && os.Getenv("KIKO_HOST_INSTALL") == "1"
 	secret := cfg.AuthSecret
 	dsn := cfg.DSN
-	if e != nil || !dynamicIPOrigin && !validOrigin(u, cfg.AllowHTTPIPOrigin) || len(secret) < 32 || dsn == "" {
+	if e != nil || !validStartupConfig(u, dynamicIPOrigin, cfg.AllowHTTPIPOrigin, secret, dsn) {
 		log.Error("Set DATABASE_URL, KIKO_PUBLIC_ORIGIN and KIKO_AUTH_SECRET (32+ bytes)", "event", "startup.invalid_config", "error_code", "invalid_config")
 		return 1
 	}
@@ -269,32 +269,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	}
 	server := &http.Server{Addr: addr, Handler: noReferrer(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 75 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	mcpImportDone := make(chan struct{})
-	go func() {
-		defer close(mcpImportDone)
-		// Compose starts the HTTP backend before Event Hub applies migrations.
-		ticker := time.NewTicker(2 * time.Second)
-		defer ticker.Stop()
-		failedSince := time.Now()
-		warned := false
-		for {
-			importCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-			err := mcpNetwork.EnsureImported(importCtx)
-			cancel()
-			if err == nil {
-				return
-			}
-			if !warned && time.Since(failedSince) >= 30*time.Second {
-				log.Warn("MCP private network settings not initialized", "event", "startup.mcp_network_settings_unavailable")
-				warned = true
-			}
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-			}
-		}
-	}()
+	mcpImportDone := startMCPNetworkImport(ctx, log, mcpNetwork)
 	defer func() { stop(); <-mcpImportDone }()
 	catalog, err := service.BuiltinCatalog()
 	if err != nil {
@@ -498,4 +473,38 @@ func configuredLocalCodexProbe() (service.LocalCodexVerifier, error) {
 		return nil, err
 	}
 	return probe, err
+}
+
+func validStartupConfig(origin *url.URL, dynamicIP, allowHTTPIP bool, secret, dsn string) bool {
+	return (dynamicIP || validOrigin(origin, allowHTTPIP)) && len(secret) >= 32 && dsn != ""
+}
+
+func startMCPNetworkImport(ctx context.Context, log *slog.Logger, store *repository.MCPNetworkSettingsStore) <-chan struct{} {
+	mcpImportDone := make(chan struct{})
+	go func() {
+		defer close(mcpImportDone)
+		// Compose starts the HTTP backend before Event Hub applies migrations.
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		failedSince := time.Now()
+		warned := false
+		for {
+			importCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := store.EnsureImported(importCtx)
+			cancel()
+			if err == nil {
+				return
+			}
+			if !warned && time.Since(failedSince) >= 30*time.Second {
+				log.Warn("MCP private network settings not initialized", "event", "startup.mcp_network_settings_unavailable")
+				warned = true
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	return mcpImportDone
 }

@@ -25,7 +25,7 @@ func localFirstRunEnabled(origin, proxies string) bool {
 func LocalFirstRun(stdout, stderr io.Writer) int {
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintln(stderr, "Unable to read local first-run configuration")
+		reportBootstrapError(stderr, "Unable to read local first-run configuration")
 		return 1
 	}
 	if !localFirstRunEnabled(strings.TrimRight(cfg.Server.Origin, "/"), cfg.Server.TrustedProxies) {
@@ -33,7 +33,7 @@ func LocalFirstRun(stdout, stderr io.Writer) int {
 	}
 	db, err := sql.Open("pgx", cfg.DSN)
 	if err != nil {
-		fmt.Fprintln(stderr, "Unable to connect to the local database for first-run setup")
+		reportBootstrapError(stderr, "Unable to connect to the local database for first-run setup")
 		return 1
 	}
 	defer db.Close() //nolint:errcheck // This disposable command owns no long-running transaction.
@@ -45,7 +45,7 @@ func LocalFirstRun(stdout, stderr io.Writer) int {
 	if generated {
 		var bytes [24]byte
 		if _, err := rand.Read(bytes[:]); err != nil {
-			fmt.Fprintln(stderr, "Unable to generate the first-run password")
+			reportBootstrapError(stderr, "Unable to generate the first-run password")
 			return 1
 		}
 		password = hex.EncodeToString(bytes[:])
@@ -54,7 +54,7 @@ func LocalFirstRun(stdout, stderr io.Writer) int {
 	raw, err := first.Initialize(ctx)
 	if err != nil {
 		// Do not log the login token, DSN or raw provider error.
-		fmt.Fprintln(stderr, "Unable to finish local first-run setup")
+		reportBootstrapError(stderr, "Unable to finish local first-run setup")
 		if raw == "" {
 			return 1
 		}
@@ -76,20 +76,24 @@ func LocalFirstRun(stdout, stderr io.Writer) int {
 func HostInstallInit(stderr io.Writer) int {
 	cfg, err := config.Load()
 	if err != nil {
-		fmt.Fprintln(stderr, "Unable to read host installation configuration")
+		reportBootstrapError(stderr, "Unable to read host installation configuration")
 		return 1
 	}
 	db, err := sql.Open("pgx", cfg.DSN)
 	if err != nil {
-		fmt.Fprintln(stderr, "Unable to connect to the host database")
+		reportBootstrapError(stderr, "Unable to connect to the host database")
 		return 1
 	}
 	defer db.Close() //nolint:errcheck // This disposable command owns no long-running transaction.
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	if err := (&repository.DeveloperModeStore{DB: db}).InitializeHostDeveloperMode(ctx); err != nil {
-		fmt.Fprintln(stderr, "Unable to initialize host developer mode")
+		reportBootstrapError(stderr, "Unable to initialize host developer mode")
 		return 1
 	}
 	return 0
+}
+
+func reportBootstrapError(stderr io.Writer, message string) {
+	fmt.Fprintln(stderr, message) //nolint:errcheck // Diagnostic only; a broken stderr cannot report its own write error.
 }

@@ -15,12 +15,14 @@ import (
 func FromIPRequest(r *http.Request, trusted []netip.Prefix) string {
 	host := r.Host
 	ipText := host
+	var portNumber uint64
 	if h, port, err := net.SplitHostPort(host); err == nil {
 		n, err := strconv.ParseUint(port, 10, 16)
 		if err != nil || n == 0 {
 			return ""
 		}
 		ipText = h
+		portNumber = n
 	} else if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
 		ipText = host[1 : len(host)-1]
 	} else if strings.Contains(host, ":") {
@@ -40,13 +42,14 @@ func FromIPRequest(r *http.Request, trusted []netip.Prefix) string {
 		}
 	}
 	scheme := RequestScheme(r, trusted)
-	if _, port, err := net.SplitHostPort(host); err == nil {
-		n, _ := strconv.ParseUint(port, 10, 16)
-		if !(scheme == "http" && n == 80 || scheme == "https" && n == 443) {
-			authority += ":" + strconv.FormatUint(n, 10)
-		}
+	if portNumber != 0 && !isDefaultPort(scheme, portNumber) {
+		authority += ":" + strconv.FormatUint(portNumber, 10)
 	}
 	return (&url.URL{Scheme: scheme, Host: authority}).String()
+}
+
+func isDefaultPort(scheme string, port uint64) bool {
+	return scheme == "http" && port == 80 || scheme == "https" && port == 443
 }
 
 // RequestScheme ignores forwarded host and uses forwarded scheme only from an explicitly trusted peer.
@@ -93,7 +96,7 @@ func fromConfiguredAddress(r *http.Request, trusted []netip.Prefix, lookup Looku
 		if err != nil || n == 0 {
 			return ""
 		}
-		if !(scheme == "http" && n == 80 || scheme == "https" && n == 443) {
+		if !isDefaultPort(scheme, n) {
 			authority = net.JoinHostPort(authority, strconv.FormatUint(n, 10))
 		}
 	}

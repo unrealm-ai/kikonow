@@ -238,7 +238,10 @@ exit 0
         self.stub("chown", 'printf "%s\\n" "$*" >> "$TRACE"; touch "$HOME/fake-storage-owner"')
         self.stub("stat", f'''
 case "$2" in
-    '%Lp %u'|'%a %u') "{stat_path}" "$@" | awk '{{print $1, 0}}' ;;
+    '%Lp %u'|'%a %u')
+        # Keep stat failure so the launcher can try the GNU form.
+        metadata=$("{stat_path}" "$@") || exit $?
+        printf '%s\\n' "$metadata" | awk '{{print $1, 0}}' ;;
     '%u:%g') if [ -f "$HOME/fake-storage-owner" ]; then echo 1000:1000; else echo 0:0; fi ;;
     *) exec "{stat_path}" "$@" ;;
 esac''')
