@@ -24,9 +24,10 @@ const githubIssuer = "https://github.com/login/oauth"
 const githubMCP = "https://api.githubcopilot.com/mcp/readonly"
 
 type githubFixture struct {
-	t         *testing.T
-	challenge string
-	verified  bool
+	t           *testing.T
+	challenge   string
+	redirectURI string
+	verified    bool
 }
 
 func (f *githubFixture) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -46,7 +47,7 @@ func (f *githubFixture) RoundTrip(r *http.Request) (*http.Response, error) {
 		switch r.PostForm.Get("grant_type") {
 		case "authorization_code":
 			hash := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
-			if base64.RawURLEncoding.EncodeToString(hash[:]) != f.challenge {
+			if base64.RawURLEncoding.EncodeToString(hash[:]) != f.challenge || r.PostForm.Get("redirect_uri") != f.redirectURI {
 				f.t.Fatal("authorization code or PKCE mismatch")
 			}
 			body = `{"access_token":"access-1","refresh_token":"refresh-1","expires_in":28800,"token_type":"bearer","scope":""}`
@@ -328,7 +329,16 @@ VALUES($1,$2,$3,$4,'legacy',5,true,true,$5,now())`, connection, w, resource.ID, 
 		t.Fatal("OAuth started without a registered client")
 	}
 	reviewExec(t, db, `UPDATE platform_accounts SET is_platform_admin=true WHERE id=$1`, actor)
-	s.OAuthApps = &service.OAuthAppService{Store: &OAuthAppStore{DB: db}, Secret: s.Secret}
+	publicAddress := &TaskLinkSettingsStore{DB: db}
+	origin := "https://public.example.test"
+	if _, err := publicAddress.SaveAdmin(ctx, actor, 0, origin, false); err != nil {
+		t.Fatal(err)
+	}
+	s.OAuthApps = &service.OAuthAppService{Store: &OAuthAppStore{DB: db}, Secret: s.Secret,
+		ResolveRedirectURI: func(ctx context.Context) (string, error) {
+			return publicAddress.OAuthRedirectURI(ctx, "https://legacy.example.test")
+		},
+	}
 	clientID, clientSecret, on, revision := "fixture-app", "fixture-secret", true, int64(0)
 	if _, err = s.OAuthApps.UpdateGitHub(ctx, actor, service.OAuthAppPatch{ExpectedVersion: &revision, Enabled: &on, ClientID: &clientID, ClientSecret: &clientSecret}); err != nil {
 		t.Fatal(err)
@@ -344,10 +354,11 @@ VALUES($1,$2,$3,$4,'legacy',5,true,true,$5,now())`, connection, w, resource.ID, 
 			t.Fatal(err)
 		}
 		q := u.Query()
-		if u.Scheme+"://"+u.Host+u.Path != githubIssuer+"/authorize" || q.Get("scope") != "offline_access" || q.Get("client_id") != clientID || q.Get("redirect_uri") != s.RedirectURI || q.Get("code_challenge_method") != "S256" || strings.Contains(link, clientSecret) {
+		if u.Scheme+"://"+u.Host+u.Path != githubIssuer+"/authorize" || q.Get("scope") != "offline_access" || q.Get("client_id") != clientID || q.Get("redirect_uri") != origin+service.PluginOAuthCallbackPath || q.Get("code_challenge_method") != "S256" || strings.Contains(link, clientSecret) {
 			t.Fatal("incorrect GitHub consent URL")
 		}
 		fixture.challenge = q.Get("code_challenge")
+		fixture.redirectURI = q.Get("redirect_uri")
 		return q.Get("state")
 	}
 	finish := func(state, code string) (service.PluginAccount, error) {
@@ -364,7 +375,12 @@ VALUES($1,$2,$3,$4,'legacy',5,true,true,$5,now())`, connection, w, resource.ID, 
 		}
 		checkToken(employees[0], sharedPin, "shared-pat")
 	}
-	oauth, err := finish(begin("", req.Version), "fixture-code")
+	state := begin("", req.Version)
+	origin = "https://new-public.example.test"
+	if _, err := publicAddress.SaveAdmin(ctx, actor, 1, origin, false); err != nil {
+		t.Fatal(err)
+	}
+	oauth, err := finish(state, "fixture-code")
 	if err != nil || !fixture.verified || oauth.ID != patID || oauth.AuthMethod != "oauth" || oauth.Version != req.Version+1 || oauth.ExpiresAt == nil {
 		t.Fatal("PAT to OAuth switch failed", err)
 	}

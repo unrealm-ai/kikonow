@@ -164,7 +164,7 @@
 
 **同样开箱即用：**
 
-- **[复用已有 Codex 订阅](#快速开始)**：首次本地启动自动探测宿主机已登录的 Codex，确认后即可绑定工作区模型与 KIKO 助手；也支持自由接入 OpenAI、Anthropic、DeepSeek 等 API。
+- **[复用已有 Codex 订阅](#快速开始)**：在资源库新建模型时可选择部署机器已登录的 Codex；也支持自由接入 OpenAI、Anthropic、DeepSeek 等 API。
 - **[定时任务与 Webhook 触发](https://www.kikoteam.com/docs/automation-triggers/)**：内置 Cron 定时巡检、固定提醒与 GitHub / 通用签名 Webhook 事件触发，严格幂等去重，7×24h 自动跟进业务变化。
 - **[跨员工事项交接与看板](https://www.kikoteam.com/docs/human-in-the-loop/)**：复杂工作可在多位 AI 员工之间交接与复核验收，在三列事项看板与任务空间（TaskSpace）统一追踪全流程状态。
 - **[沙箱文件与受管 Bash 工具](sandbox-runner/builtin-mcp/README.md)**：内置 11 个文件与受管 Bash 工具（`read` / `write` / `edit` / `grep` / `find` / `ls` 与 `bash_*`，支持 PTY），支持默认本机 `process` 模式与 rootless `podman` 容器隔离模式（[执行模式](sandbox-runner/docs/execution-modes.md)）。
@@ -254,17 +254,25 @@ cd kikoteam
 ./start.sh
 ```
 
-首次运行会初始化 `.env` 和随机密钥，启动服务、迁移数据库并同步官方目录。仅在本地回环部署且数据库没有账号时，`./start.sh` 会创建 `kiko` 管理员和第一个工作区，打开浏览器并自动登录。无法打开浏览器时，可访问 **`http://localhost:18080`**，用 `kiko@localhost` 和初始密码 `kikoadmin` 登录。此初始密码只适用于本地部署。
+`./start.sh` 从 GHCR 拉取最近一个整套验收通过的镜像批次，不在本机编译。新版构建失败时，发布指针仍指向上一个完整批次。私有镜像需要先运行 `docker login ghcr.io`。首次部署如果没有任何可读的完整批次，启动会报错而不是混用单个镜像的 `latest`。
 
-如果本机 Codex 已登录且可用，工作台会询问是否让 KIKO 助手使用它。确认后才把模型加入工作区并绑定助手；拒绝不创建模型。也可以到「**资源库 → 模型**」手动添加和测试模型，再从「**AI 员工市场**」创建员工。已有账号时，`./start.sh` 不创建账号、不自动登录，也不探测本地 Codex。
+启动会自动迁移数据库。运行 `./start.sh` 时，空库默认创建管理员 `kiko@localhost` 和第一个工作区，并打开一次性登录链接。默认回环安装的初始密码为 `kiko`，仅供本机使用；若配置对外地址，初始密码改为随机并保存在私有文件。已有账号不变。
+
+服务器用 `./start.sh --host`：不自动建号或登录，首个管理员自行注册，新库开发者模式默认关闭。默认在 `18080` 接收内网或公网 IP 访问，使用 Podman 沙箱；本地模式默认是回环监听和进程沙箱。普通 IP 访问无需填 Origin。对外任务链接与插件 OAuth 回调共用「平台管理 → 对外访问地址」。
+
+服务器默认 Podman 需要 Linux Docker 宿主机能运行嵌套的 rootless Podman；不需要在宿主机另装 Podman。已有安装会保留 `.env` 里的沙箱设置。如果旧资产目录由 root 所有，先沿用 `KIKO_SANDBOX_MODE=process`，迁移资产目录后再切 Podman。脚本不会自动改旧目录的所有者。
+
+已有账号时不自动登录，也没有 Codex 弹窗。开发者模式开启时，在「**资源库 → 模型 → 新建模型**」的「本地 Codex」页签按需检测部署机器，根据账号目录选模型。每个工作区默认有一个 KIKO 助手；未绑定时优先用平台指定的可用默认模型，其次用工作区第一个可用模型。已绑定的不自动换模型。
 
 <details>
 <summary>常用管理命令（<code>./start.sh</code>）</summary>
 
 | 命令 | 说明 |
 | --- | --- |
-| `./start.sh` / `./start.sh up` | 使用当前本地代码构建并启动 |
-| `./start.sh --update` | 快进拉取当前分支上游更新后再构建启动 |
+| `./start.sh` / `./start.sh up` | 拉取最新完整发布批次并启动 |
+| `./start.sh --version v1.2.3` | 指定完整发布版本（也可填完整 Git SHA） |
+| `./start.sh --host` | 启动服务器模式，不自动创建账号 |
+| `./start.sh up --build` | 开发时显式从当前源码构建 |
 | `./start.sh status` | 查看各容器运行与健康检查状态 |
 | `./start.sh logs` | 查看本项目各容器的退出码、OOM、重启次数、当前错误分类、近期停止事件和服务日志 |
 | `./start.sh down` | 停止容器（保留数据库卷与 `~/.kiko` 工作目录） |
@@ -293,7 +301,7 @@ docker pull ghcr.io/unrealm-ai/kikoteam/backend:latest
 
 - 每次验收通过后按完整 SHA 与 7 位短 SHA 发布，`main` 顶端同步更新 `latest` 与 `backend:verified-deploy`。
 - 需要固定版本时，对已合入 `main` 的提交推送 Git 标签（如 `v1.2.3`）即可发布不可变版本镜像。
-- Mac 上运行 `./start.sh` 默认从源码构建本机镜像；详见 [镜像发布规范](docs/spec/tagged-multiarch-release.md)。
+- `./start.sh` 优先使用 Docker 本机架构的发布镜像；详见 [镜像发布规范](docs/spec/tagged-multiarch-release.md)。
 
 </details>
 

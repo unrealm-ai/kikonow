@@ -576,15 +576,15 @@ const settings = {
 
   // Platform task link settings
   'taskLinks.errorInvalidOrigin': '请填写 HTTP 或 HTTPS 地址，可使用域名、IP 和端口，不要包含路径、参数或凭据。',
-  'taskLinks.title': '任务详情链接',
-  'taskLinks.desc': '同时配置任务链接地址并勾选此设置，普通主对话才能发送任务详情卡片。关闭不会撤销已发出的链接。',
+  'taskLinks.title': '对外访问地址',
+  'taskLinks.desc': '这个地址用于任务详情链接和插件 OAuth 回调。授权时请使用此地址打开 KIKO。下面的开关只控制发送任务详情卡片，不影响 OAuth，也不撤销已发出的链接。',
   'taskLinks.loading': '正在读取任务详情链接设置…',
   'taskLinks.notLoaded': '尚未加载任务详情链接设置',
-  'taskLinks.originLabel': '任务链接地址',
+  'taskLinks.originLabel': '对外访问地址',
   'taskLinks.originPlaceholder': 'https://kikoteam.com/ 或 http://192.168.1.10:8080/',
   'taskLinks.enableLabel': '允许发送任务详情卡片',
   'taskLinks.enableHelp': '打开链接的设备须能直接访问此地址。使用 HTTP 时链接和任务数据会明文传输，请只在可信内网使用；公网使用 HTTPS。未配置地址时不能发卡，但会保留勾选状态。新链接默认有效 3 天。持有者可以查看授权任务的执行过程和产物；请勿把链接发给不应查看这些数据的人。',
-  'taskLinks.saveButton': '保存任务详情链接设置',
+  'taskLinks.saveButton': '保存对外访问地址设置',
 
   // Platform timezone settings
   'timezone.errorRequired': '请输入 IANA 时区。',
@@ -596,6 +596,13 @@ const settings = {
   'timezone.loadButton': '读取时区',
 
   // Platform WeChat draft settings
+  'mcpNetwork.title': 'MCP 私网访问',
+  'mcpNetwork.desc': '默认阻断私网连接。只添加可信的私网网段。保存后新调用立即生效，无需重启；环回和链路本地地址始终禁止。',
+  'mcpNetwork.fieldLabel': '允许访问的私网 CIDR',
+  'mcpNetwork.fieldPlaceholder': '用逗号分隔，例如 10.10.0.0/16, fd00:1234::/48。留空禁止访问私网。',
+  'mcpNetwork.saveButton': '保存 MCP 网络设置',
+  'mcpNetwork.loadButton': '加载设置',
+  'mcpNetwork.invalid': '请输入以逗号分隔的有效 IPv4 或 IPv6 私网 CIDR（最多 4096 个字符）。',
   'wechatDraft.errorInvalidIp': '请填写公网出口 IPv4。',
   'wechatDraft.title': '微信公众号出口 IP',
   'wechatDraft.desc': '填写 KIKO 请求微信 API 时使用的固定公网 IPv4。它会显示在公众号插件的接入说明中，不会改变服务器的网络出口。',

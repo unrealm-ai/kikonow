@@ -112,6 +112,9 @@ func (t *modelTx) Save(ctx context.Context, p service.ModelProfile, create bool)
 		return fmt.Errorf("save model profile: %w", err)
 	}
 	_, err = t.tx.ExecContext(ctx, `INSERT INTO platform_model_profile_versions(workspace_id,profile_id,version,name,description,protocol,base_url,model_id,vision_status,enabled,tested_at,codex_reasoning) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, t.workspace, p.ID, p.Version, p.Name, p.Description, p.Protocol, p.BaseURL, p.ModelID, p.VisionStatus, p.Enabled, p.TestedAt, p.CodexReasoning)
+	if err == nil && p.Enabled && p.Validated {
+		err = t.bindUnconfiguredAssistant(ctx)
+	}
 	return err
 }
 func (t *modelTx) ClearDefault(ctx context.Context) error {

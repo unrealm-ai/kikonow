@@ -123,10 +123,24 @@ func challenge(v string) string {
 }
 func (s *PluginService) oauthTransport() (OAuthTransport, error) {
 	v, ok := s.Probe.(OAuthTransport)
-	if !ok || s.RedirectURI == "" {
+	if !ok {
 		return nil, Fail("oauth_unavailable", 503, "OAuth 接入尚未配置")
 	}
 	return v, nil
+}
+func (s *PluginService) oauthRedirectURI(ctx context.Context) (string, error) {
+	uri := s.RedirectURI
+	if s.OAuthApps != nil && s.OAuthApps.ResolveRedirectURI != nil {
+		var err error
+		uri, err = s.OAuthApps.ResolveRedirectURI(ctx)
+		if err != nil {
+			return "", err
+		}
+	}
+	if uri == "" {
+		return "", Fail("oauth_unavailable", 503, "请先在平台设置中填写对外访问地址")
+	}
+	return uri, nil
 }
 func (s *PluginService) checkAttempt(ctx context.Context, t PluginTx, a *OAuthAttempt) (Plugin, PluginAccount, error) {
 	var out PluginAccount
@@ -186,13 +200,17 @@ func (s *PluginService) AuthorizeOAuth(ctx context.Context, w, actor, session, a
 	if e != nil {
 		return "", e
 	}
+	redirectURI, e := s.oauthRedirectURI(ctx)
+	if e != nil {
+		return "", e
+	}
 	r.Name = strings.TrimSpace(r.Name)
 	if session == "" || !agentUUID(r.PluginVersionID) || r.Version < 0 || r.Name == "" || utf8.RuneCountInString(r.Name) > 100 || r.Secret != nil || (r.AuthMethod != "" && r.AuthMethod != "oauth") {
 		return "", Fail("invalid_oauth_request", 400, "授权参数无效")
 	}
 	state := w + "." + randomOAuth()
 	verifier := randomOAuth()
-	a := OAuthAttempt{Workspace: w, Actor: actor, SessionHash: HashToken(session), Agent: agent, Plugin: plugin, PluginVersion: r.PluginVersionID, Name: r.Name, StateHash: HashToken(state), AccountVersion: r.Version, SourceRevision: -1}
+	a := OAuthAttempt{RedirectURI: redirectURI, Workspace: w, Actor: actor, SessionHash: HashToken(session), Agent: agent, Plugin: plugin, PluginVersion: r.PluginVersionID, Name: r.Name, StateHash: HashToken(state), AccountVersion: r.Version, SourceRevision: -1}
 	var p Plugin
 	e = s.Store.WithWorkspace(ctx, w, func(t PluginTx) error {
 		if r.TenantOAuth != nil {
@@ -261,7 +279,7 @@ func (s *PluginService) AuthorizeOAuth(ctx context.Context, w, actor, session, a
 		return "", parseErr
 	}
 	q := u.Query()
-	for k, v := range map[string]string{"client_id": p.OAuth.ClientID, "response_type": "code", "redirect_uri": s.RedirectURI, "state": state, "code_challenge": challenge(verifier), "code_challenge_method": "S256", "resource": p.OAuth.Resource} {
+	for k, v := range map[string]string{"client_id": p.OAuth.ClientID, "response_type": "code", "redirect_uri": a.RedirectURI, "state": state, "code_challenge": challenge(verifier), "code_challenge_method": "S256", "resource": p.OAuth.Resource} {
 		q.Set(k, v)
 	}
 	if p.OAuth.Scopes != "" {
@@ -323,7 +341,15 @@ func (s *PluginService) CompleteOAuth(ctx context.Context, actor, session, state
 	if e != nil {
 		return out, e
 	}
-	tokens, e := transport.Exchange(ctx, m, *p.OAuth, key, map[string]string{"grant_type": "authorization_code", "code": code, "code_verifier": verifier, "redirect_uri": s.RedirectURI})
+	redirectURI := a.RedirectURI
+	// Attempts started before the migration may not have stored the URI.
+	if redirectURI == "" {
+		redirectURI, e = s.oauthRedirectURI(ctx)
+		if e != nil {
+			return out, e
+		}
+	}
+	tokens, e := transport.Exchange(ctx, m, *p.OAuth, key, map[string]string{"grant_type": "authorization_code", "code": code, "code_verifier": verifier, "redirect_uri": redirectURI})
 	if e != nil {
 		return out, e
 	}

@@ -77,10 +77,13 @@ services:
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
       KIKO_AUTH_SECRET: ${KIKO_AUTH_SECRET:?required}
-      KIKO_PUBLIC_ORIGIN: ${KIKO_PUBLIC_ORIGIN:?required}
+      KIKO_PUBLIC_ORIGIN: ${KIKO_PUBLIC_ORIGIN:-}
       KIKO_HTTP_ADDRESS: 0.0.0.0:8080
       KIKO_WEB_DIR: /app/web
+      KIKO_ALLOW_HTTP_IP_ORIGIN: ${KIKO_ALLOW_HTTP_IP_ORIGIN:-false}
+      KIKO_HOST_INSTALL: ${KIKO_HOST_INSTALL:-}
       KIKO_LOCAL_FIRST_RUN: ${KIKO_LOCAL_FIRST_RUN:-}
+      KIKO_BOOTSTRAP_PASSWORD: ${KIKO_BOOTSTRAP_PASSWORD:-}
       KIKO_MODEL_PROXY_ORIGIN: http://backend:8080
       KIKO_LOCAL_CODEX_WS_URL: ${KIKO_LOCAL_CODEX_WS_URL:-}
       KIKO_LOCAL_CODEX_WS_TOKEN: ${KIKO_LOCAL_CODEX_WS_TOKEN:-}
@@ -91,7 +94,7 @@ services:
       <<: *catalog-storage
       KIKO_TRUSTED_PROXY_CIDRS: ${KIKO_TRUSTED_PROXY_CIDRS:-}
     ports:
-      - '127.0.0.1:${KIKO_LOCAL_PORT:-18080}:8080'
+      - '${KIKO_LOCAL_BIND:-127.0.0.1}:${KIKO_LOCAL_PORT:-18080}:8080'
     depends_on:
       postgres:
         condition: service_healthy

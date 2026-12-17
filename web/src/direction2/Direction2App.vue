@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, onUnmounted, watch, provide, nextTick } from 'vue';
 import {
   NConfigProvider, NMessageProvider, NDialogProvider, NButton,
-  NInput, NPopover, NAlert, NModal, NSelect, NSkeleton, NTooltip,
+  NInput, NPopover, NAlert, NModal, NSkeleton, NTooltip,
   type InputInst
 } from 'naive-ui';
 import HomeDashboard from './views/HomeDashboard.vue';
@@ -16,7 +16,6 @@ import {
   clearHomePreviewReturn, markHomePreviewReturn, parseHomePreviewRoute, saveHomeIntent, stageChatDraft, takeHomePreviewReturn,
   type HomeHeroVariant, type HomeIntent, type HomePreviewRoute, type HomeTemplateLaunch, type ScenarioKey,
 } from './api/home';
-import { modelProfilesApi } from './api/models';
 import MyCreditsView from './views/MyCreditsView.vue';
 
 import { humanRequestsApi } from './api/human-requests';
@@ -172,59 +171,6 @@ const currentUser = ref<UserProfile | null>(null);
 const canOpenPlatformAdmin = computed(() => realPlatform && currentUser.value?.isPlatformAdmin === true);
 const assistantEntry = ref<AssistantEntry>();
 const localFirstRunToken = realPlatform ? takeLocalFirstRunToken() : '';
-const localCodexBusy = ref(false);
-const localCodexFailed = ref(false);
-const localCodexLoading = ref(false);
-const localCodexOptions = ref<{label: string; value: string}[]>([]);
-const localCodexModel = ref<string | null>(null);
-const settledLocalCodex = ref('');
-const localCodexOffer = computed(() =>
-  settledLocalCodex.value === activeWorkspaceId.value ? '' : assistantEntry.value?.local_codex_offer || '',
-);
-watch([localCodexOffer, activeWorkspaceId, () => currentUser.value?.id], ([offer, workspace], _old, onCleanup) => {
-  const controller = new AbortController();
-  onCleanup(() => controller.abort());
-  localCodexFailed.value = false;
-  localCodexModel.value = offer || null;
-  localCodexOptions.value = offer ? [{ label: offer, value: offer }] : [];
-  localCodexLoading.value = Boolean(offer);
-  if (!offer) return;
-  void modelProfilesApi.discoverLocalCodex(workspace, controller.signal).then(({ items }) => {
-    if (controller.signal.aborted || !items.length) return;
-    localCodexOptions.value = items.map(model => ({ label: model.id, value: model.id }));
-    if (!items.some(model => model.id === offer)) {
-      localCodexModel.value = items.find(model => model.is_default)?.id ?? items[0]?.id ?? offer;
-    }
-  }).catch(() => {
-    // Keep the offered default if the catalog is temporarily unavailable.
-    // The confirmation endpoint still verifies it before creating anything.
-  }).finally(() => {
-    if (!controller.signal.aborted) localCodexLoading.value = false;
-  });
-});
-async function chooseLocalCodex(accept: boolean) {
-  const model = localCodexModel.value;
-  if (localCodexBusy.value || !localCodexOffer.value || (accept && (localCodexLoading.value || !model))) return;
-  const ws = activeWorkspaceId.value;
-  const actor = currentUser.value?.id;
-  localCodexBusy.value = true;
-  localCodexFailed.value = false;
-  try {
-    await assistantApi.chooseLocalCodex(ws, accept, model ?? '', AbortSignal.timeout(55000));
-    if (activeWorkspaceId.value === ws && currentUser.value?.id === actor) {
-      settledLocalCodex.value = ws;
-      const updated = await assistantApi.entry(ws, AbortSignal.timeout(10000)).catch(() => undefined);
-      if (updated && activeWorkspaceId.value === ws && currentUser.value?.id === actor) {
-        assistantEntry.value = updated;
-        if (accept) openAssistant();
-      }
-    }
-  } catch {
-    if (activeWorkspaceId.value === ws && currentUser.value?.id === actor) localCodexFailed.value = true;
-  } finally {
-    localCodexBusy.value = false;
-  }
-}
 const assistantOpenRequest = ref(0);
 const assistantDemo = ref<{card: AssistantCard; workspace: string; agent: string; key: string}>();
 const assistantNavActive = computed(() => !!assistantEntry.value?.agent_id && currentView.value === 'chat' && !subParam.value && targetEmployeeId.value === assistantEntry.value.agent_id);
@@ -377,7 +323,6 @@ function handleGlobalKeydown(e: KeyboardEvent) {
       !showWorkspaceMcp.value &&
       !showCreateWorkspace.value &&
       !showShellUnsavedModal.value &&
-      !localCodexOffer.value &&
       !document.querySelector('.n-modal-mask, .n-drawer-mask, .task-detail-panel.is-fullscreen, .tasks.is-fullscreen')
     ) {
       workbenchFullscreen.setFullscreen(false);
@@ -1516,24 +1461,6 @@ function openApproval(id: string) {
         </div>
 
         <WorkspaceMcpDrawer v-if="showWorkspaceMcp && currentWorkspace" :key="currentWorkspace.id" :workspace-id="currentWorkspace.id" :workspace-name="currentWorkspace.name" :can-manage="['owner','admin'].includes(currentWorkspace.role)" @close="showWorkspaceMcp = false" />
-        <NModal :show="Boolean(localCodexOffer)" preset="card" :title="t('shell.localFirstRun.title')"
-          :closable="false" :mask-closable="false" :close-on-esc="false" style="width: min(460px, 94vw)">
-          <p style="margin: 0 0 16px">{{ t('shell.localFirstRun.body') }}</p>
-          <div style="display: grid; gap: 6px; margin-bottom: 12px">
-            <span id="local-first-run-model-label">{{ t('shell.localFirstRun.model') }}</span>
-            <NSelect v-model:value="localCodexModel" :options="localCodexOptions"
-              :loading="localCodexLoading" :disabled="localCodexBusy || localCodexLoading"
-              aria-labelledby="local-first-run-model-label" />
-          </div>
-          <NAlert v-if="localCodexFailed" type="error">{{ t('shell.localFirstRun.failed') }}</NAlert>
-          <template #footer>
-            <div style="display: flex; gap: 8px; justify-content: flex-end;">
-              <NButton :disabled="localCodexBusy" @click="chooseLocalCodex(false)">{{ t('shell.localFirstRun.decline') }}</NButton>
-              <NButton type="primary" :loading="localCodexBusy" :disabled="localCodexLoading || !localCodexModel"
-                @click="chooseLocalCodex(true)">{{ t('shell.localFirstRun.accept') }}</NButton>
-            </div>
-          </template>
-        </NModal>
         <NModal v-model:show="showCreateWorkspace" preset="card" :title="t('shell.account.createWorkspace')" style="width: min(460px, 94vw)">
           <NInput v-model:value="newWorkspaceName" maxlength="100" :placeholder="t('shell.workspace.namePlaceholder')" />
           <NAlert v-if="workspaceCreateError" type="error">{{ workspaceCreateError }}</NAlert>

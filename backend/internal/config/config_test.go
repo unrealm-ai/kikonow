@@ -76,19 +76,6 @@ func TestEnvironmentOnlyConfiguration(t *testing.T) {
 
 }
 
-func TestMCPPrivateCIDRs(t *testing.T) {
-	t.Chdir(t.TempDir())
-	t.Setenv("KIKO_MCP_PRIVATE_CIDRS", " 10.42.0.1/16, , fd00::/8 ")
-	c, err := Load()
-	if err != nil || len(c.MCPPrivateCIDRs) != 2 || c.MCPPrivateCIDRs[0].String() != "10.42.0.0/16" {
-		t.Fatalf("CIDR configuration failed: %v", err)
-	}
-	t.Setenv("KIKO_MCP_PRIVATE_CIDRS", "10.0.0.1")
-	if _, err := Load(); err == nil {
-		t.Fatal("non-CIDR accepted")
-	}
-}
-
 func TestDeploymentFileRejectsRemovedBusinessSettings(t *testing.T) {
 	for _, body := range []string{
 		`{"mail":{"enabled":false}}`,

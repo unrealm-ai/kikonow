@@ -345,10 +345,12 @@ class Onboarding(unittest.TestCase):
         self.assertEqual(self.calls.read_text(), "login\n")
 
     @unittest.skipUnless(SUPPORTED_HOST, "managed host Codex")
-    def test_old_cli_and_unsafe_auth_file_not_shared(self):
+    def test_cli_version_does_not_gate_native_login_but_unsafe_auth_is_not_shared(self):
         self.paths()
-        old = self.host("start", env={**self.env, "FAKE_CODEX_VERSION": "codex-cli 0.173.0"})
-        self.assertEqual(old.returncode, 22)
+        old = subprocess.run([self.tools / "start-host-codex-app-server.sh", "login-status"],
+                             env={**self.env, "FAKE_CODEX_VERSION": "codex-cli 0.173.0"},
+                             capture_output=True, text=True, timeout=8)
+        self.assertEqual(old.returncode, 0, old.stderr)
         self.native_auth.chmod(0o644)
         self.assertEqual(self.host("start").returncode, 22)
         self.assertEqual(self.calls.read_text(), "login\nlogin\n")

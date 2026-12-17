@@ -65,9 +65,10 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	}
 	origin := strings.TrimRight(cfg.Server.Origin, "/")
 	u, e := url.Parse(origin)
+	dynamicIPOrigin := origin == "" && os.Getenv("KIKO_HOST_INSTALL") == "1"
 	secret := cfg.AuthSecret
 	dsn := cfg.DSN
-	if e != nil || !validOrigin(u, cfg.AllowHTTPIPOrigin) || len(secret) < 32 || dsn == "" {
+	if e != nil || !validStartupConfig(u, dynamicIPOrigin, cfg.AllowHTTPIPOrigin, secret, dsn) {
 		log.Error("Set DATABASE_URL, KIKO_PUBLIC_ORIGIN and KIKO_AUTH_SECRET (32+ bytes)", "event", "startup.invalid_config", "error_code", "invalid_config")
 		return 1
 	}
@@ -89,7 +90,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	db.SetMaxOpenConns(20)
 	db.SetMaxIdleConns(5)
 	db.SetConnMaxLifetime(30 * time.Minute)
-	authStore := &repository.AuthStore{DB: db, InitCredits: mprepo.Signup, RewardReferral: mprepo.RewardReferral}
+	authStore := &repository.AuthStore{DB: db, HostInstall: os.Getenv("KIKO_HOST_INSTALL") == "1", InitCredits: mprepo.Signup, RewardReferral: mprepo.RewardReferral}
 	mailSettings := &service.MailSettingsService{
 		Store: &repository.MailSettingsStore{DB: db}, Secret: []byte(secret), AllowTest: authStore.Allow,
 		SendTest: func(ctx context.Context, d service.MailSettingsDraft, to string) error {
@@ -150,13 +151,15 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 		log.Error("Invalid Hub token", "event", "startup.invalid_config")
 		return 1
 	}
+	taskLinkStore := &repository.TaskLinkSettingsStore{DB: db}
 	oauthApps := &service.OAuthAppService{Store: &repository.OAuthAppStore{DB: db}, Secret: []byte(secret),
-		RedirectURI: origin + "/api/v1/auth/callbacks/plugin-oauth"}
+		ResolveRedirectURI: func(ctx context.Context) (string, error) { return taskLinkStore.OAuthRedirectURI(ctx, origin) }}
+	mcpNetwork := &repository.MCPNetworkSettingsStore{DB: db, LegacyValue: os.Getenv("KIKO_MCP_PRIVATE_CIDRS")}
 	wechatDrafts := &repository.WechatDraftSettingsStore{DB: db}
 	plugins := &service.PluginService{
-		OAuthApps:   oauthApps,
-		RedirectURI: origin + "/api/v1/auth/callbacks/plugin-oauth", Store: repository.NewPluginStore(db),
-		Secret: []byte(secret), Probe: &integration.MCPProber{PrivateCIDRs: cfg.MCPPrivateCIDRs, WechatSettings: wechatDrafts.Current},
+		OAuthApps: oauthApps,
+		Store:     repository.NewPluginStore(db),
+		Secret:    []byte(secret), Probe: &integration.MCPProber{LoadPrivateCIDRs: mcpNetwork.Allowed, WechatSettings: wechatDrafts.Current},
 	}
 	packages := &service.PackageService{Store: repository.NewPackageStore(db)}
 	templates := &service.TemplateService{Store: &repository.TemplateStore{DB: db, EnsureKey: proxySecrets.EnsureKey}, Assets: assets}
@@ -165,12 +168,12 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	videoWake := make(chan struct{}, 1)
 	videos := &videogen.Service{Store: proxyStore, Secrets: proxySecrets, HTTP: integration.PublicHTTPClient(nil, 30*time.Second, 45*time.Second), Root: assetConfig.LocalRoot}
 	images := &imagegen.Service{Logger: log, Store: proxyStore, Secrets: proxySecrets, HTTP: integration.PublicHTTPClient(nil, 5*time.Minute, 5*time.Minute), Root: assetConfig.LocalRoot}
-	taskLinks := &service.TaskLinkSettingsService{Store: &repository.TaskLinkSettingsStore{DB: db}}
+	taskLinks := &service.TaskLinkSettingsService{Store: taskLinkStore, LegacyOAuthOrigin: origin}
 	landingPages := &service.LandingPageSettingsService{Store: &repository.LandingPageSettingsStore{DB: db}, PublicOrigin: origin}
 	assistantStore := &repository.HostedAssistantStore{DB: db}
 	var localFirstRun *service.LocalFirstRun
 	if localFirstRunEnabled(origin, cfg.Server.TrustedProxies) {
-		localFirstRun = &service.LocalFirstRun{Store: &repository.LocalFirstRunStore{Auth: authStore}, Verifier: localCodex}
+		localFirstRun = &service.LocalFirstRun{Store: &repository.LocalFirstRunStore{Auth: authStore}}
 	}
 	agents := &service.AgentService{Store: &repository.AgentStore{DB: db, EnsureKey: proxySecrets.EnsureKey}}
 	xhs, xhsAccounts, xhsRuntime, err := configureXiaohongshu(db, os.Getenv("KIKO_XHS_RUNTIME_URL"), os.Getenv("KIKO_XHS_RUNTIME_TOKEN"))
@@ -180,7 +183,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	}
 	defer closeXiaohongshu(xhsRuntime)
 	links := &service.WorkspaceMCP{Store: &repository.WorkspaceMCPStore{DB: db}, Secret: []byte(secret), Origin: origin}
-	api := (&controller.Server{WorkspaceMCP: links, Xiaohongshu: xhs, Videos: videos, Images: images, DeveloperMode: &service.DeveloperModeService{Store: &repository.DeveloperModeStore{DB: db}}, Timezone: &service.TimezoneSettingsService{Store: &repository.TimezoneSettingsStore{DB: db}}, MarketOnboarding: &service.MarketOnboardingSettingsService{Store: &repository.MarketOnboardingSettingsStore{DB: db}}, Assistants: assistantStore, LocalFirstRun: localFirstRun, AssistantToolDescriptions: assistantToolDescriptions, WechatDrafts: wechatDrafts, TaskLinks: taskLinks, LandingPage: landingPages, Referrals: &repository.ReferralStore{DB: db}, Catalog: &repository.ResourceCatalog{DB: db, Assets: assets, Plugins: plugins}, SharingPolicies: &service.GroupSharingService{Store: &repository.GroupSharingStore{DB: db}}, PeopleSelectors: &service.PeopleSelectorService{Secret: []byte(secret), Channels: channels, Wecom: wecomContacts, Store: repository.NewPeopleSelectorStore(db, []byte(secret))}, GroupSelectors: &service.GroupSelectorService{Store: repository.NewGroupSelectorStore(db), Secret: []byte(secret)}, WecomGroups: &service.WecomGroupRefresh{Channels: channels, Store: wecomGroupStore}, ChannelGroups: &service.ChannelGroupDiscovery{Channels: channels, Store: &repository.ChannelGroupCache{DB: db}, Provider: &feishugroups.Client{}, Secret: []byte(secret)}, AgentUsage: &service.AgentUsageService{Store: &repository.AgentUsageStore{DB: db}}, WebGroups: &service.WebGroupService{Store: &repository.WebGroupStore{DB: db}}, WecomContacts: wecomContacts, Official: official, Templates: templates, Admin: admins, Channels: channels, FeishuSetup: feishuSetup, DingTalkSetup: dingtalkSetup, Skills: skills, Plugins: plugins, Packages: packages, Agents: agents, Models: models, Auth: auth, Workspaces: ws, Origin: origin, SecureCookies: u.Scheme == "https", Logger: log, TrustedProxies: proxies, MailSettings: mailSettings, OAuthApps: oauthApps, ChannelDownloads: &service.ChannelDownloadSettingsService{Store: &repository.ChannelDownloadSettingsStore{DB: db}}}).Handler()
+	api := (&controller.Server{WorkspaceMCP: links, Xiaohongshu: xhs, Videos: videos, Images: images, DeveloperMode: &service.DeveloperModeService{Store: &repository.DeveloperModeStore{DB: db}}, Timezone: &service.TimezoneSettingsService{Store: &repository.TimezoneSettingsStore{DB: db}}, MarketOnboarding: &service.MarketOnboardingSettingsService{Store: &repository.MarketOnboardingSettingsStore{DB: db}}, Assistants: assistantStore, LocalFirstRun: localFirstRun, AssistantToolDescriptions: assistantToolDescriptions, WechatDrafts: wechatDrafts, MCPNetwork: mcpNetwork, TaskLinks: taskLinks, LandingPage: landingPages, Referrals: &repository.ReferralStore{DB: db}, Catalog: &repository.ResourceCatalog{DB: db, Assets: assets, Plugins: plugins}, SharingPolicies: &service.GroupSharingService{Store: &repository.GroupSharingStore{DB: db}}, PeopleSelectors: &service.PeopleSelectorService{Secret: []byte(secret), Channels: channels, Wecom: wecomContacts, Store: repository.NewPeopleSelectorStore(db, []byte(secret))}, GroupSelectors: &service.GroupSelectorService{Store: repository.NewGroupSelectorStore(db), Secret: []byte(secret)}, WecomGroups: &service.WecomGroupRefresh{Channels: channels, Store: wecomGroupStore}, ChannelGroups: &service.ChannelGroupDiscovery{Channels: channels, Store: &repository.ChannelGroupCache{DB: db}, Provider: &feishugroups.Client{}, Secret: []byte(secret)}, AgentUsage: &service.AgentUsageService{Store: &repository.AgentUsageStore{DB: db}}, WebGroups: &service.WebGroupService{Store: &repository.WebGroupStore{DB: db}}, WecomContacts: wecomContacts, Official: official, Templates: templates, Admin: admins, Channels: channels, FeishuSetup: feishuSetup, DingTalkSetup: dingtalkSetup, Skills: skills, Plugins: plugins, Packages: packages, Agents: agents, Models: models, Auth: auth, Workspaces: ws, Origin: origin, DynamicIPOrigin: dynamicIPOrigin, PublicOriginLookup: taskLinkStore.PublicOrigin, SecureCookies: u.Scheme == "https", Logger: log, TrustedProxies: proxies, MailSettings: mailSettings, OAuthApps: oauthApps, ChannelDownloads: &service.ChannelDownloadSettingsService{Store: &repository.ChannelDownloadSettingsStore{DB: db}}}).Handler()
 	mux := http.NewServeMux()
 	controller.ChannelInternalRoutes(mux, channels, hubToken)
 	controller.WecomGroupRefreshInternalRoutes(mux, wecomGroupStore, hubToken)
@@ -225,7 +228,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	}, Authenticate: func(ctx context.Context, token string) (string, error) {
 		account, err := auth.Me(ctx, token)
 		return account.ID, err
-	}, Origin: origin, Logger: log}
+	}, Origin: origin, DynamicIPOrigin: dynamicIPOrigin, PublicOriginLookup: taskLinkStore.PublicOrigin, Logger: log}
 	configureXiaohongshuManager(managerAPI, xhsAccounts, xhsRuntime)
 	if xhs != nil {
 		managerAPI.XiaohongshuWake = xhs.Wake
@@ -266,7 +269,8 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	}
 	server := &http.Server{Addr: addr, Handler: noReferrer(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 75 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	mcpImportDone := startMCPNetworkImport(ctx, log, mcpNetwork)
+	defer func() { stop(); <-mcpImportDone }()
 	catalog, err := service.BuiltinCatalog()
 	if err != nil {
 		log.Error("Invalid official template catalog", "reason", err.Error())
@@ -469,4 +473,38 @@ func configuredLocalCodexProbe() (service.LocalCodexVerifier, error) {
 		return nil, err
 	}
 	return probe, err
+}
+
+func validStartupConfig(origin *url.URL, dynamicIP, allowHTTPIP bool, secret, dsn string) bool {
+	return (dynamicIP || validOrigin(origin, allowHTTPIP)) && len(secret) >= 32 && dsn != ""
+}
+
+func startMCPNetworkImport(ctx context.Context, log *slog.Logger, store *repository.MCPNetworkSettingsStore) <-chan struct{} {
+	mcpImportDone := make(chan struct{})
+	go func() {
+		defer close(mcpImportDone)
+		// Compose starts the HTTP backend before Event Hub applies migrations.
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		failedSince := time.Now()
+		warned := false
+		for {
+			importCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := store.EnsureImported(importCtx)
+			cancel()
+			if err == nil {
+				return
+			}
+			if !warned && time.Since(failedSince) >= 30*time.Second {
+				log.Warn("MCP private network settings not initialized", "event", "startup.mcp_network_settings_unavailable")
+				warned = true
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	return mcpImportDone
 }

@@ -49,7 +49,7 @@ async function mount(handle) {
     const request = {url,method:init.method||'GET',body:init.body ? JSON.parse(init.body) : undefined,headers:init.headers};
     requests.push(request);
     if (url.includes('/accounts?')) return Response.json({items:[],total:0});
-    if (url.endsWith('/task-link-settings') && request.method === 'GET') return Response.json({version:0,origin:'',enabled:true});
+    if (url.endsWith('/task-link-settings') && request.method === 'GET') return Response.json({version:1,origin:'https://public.example.test',enabled:false,oauth_redirect_uri:'https://public.example.test/api/v1/auth/callbacks/plugin-oauth'});
     if (url.endsWith('/credit-settings')) return Response.json({signup_bonus:'0',version:1});
     if (url === referralSettings && request.method === 'GET') return Response.json({enabled:false,version:0});
     return handle(request);
@@ -768,6 +768,9 @@ test('Grouped settings use independent APIs and no longer show the assistant pro
     assert.ok(!m.requests.some(r=>r.url.endsWith('/assistant-settings')));
     m.button('任务分享与附件').click(); await wait();
     assert.ok(m.host.querySelector('[aria-label="附件下载设置"]'));
+    assert.equal(m.host.querySelector('#platform-task-origin')?.value, 'https://public.example.test');
+    assert.equal(m.host.querySelector('#platform-public-oauth-callback')?.value, 'https://public.example.test/api/v1/auth/callbacks/plugin-oauth');
+    assert.equal(m.host.querySelector('#platform-public-oauth-callback')?.readOnly, true);
     assert.ok(m.requests.some(r=>r.url.endsWith('/task-link-settings')));
     assert.ok(m.requests.some(r=>r.url===channelDownloads));
     m.button('插件集成').click(); await wait();
@@ -926,7 +929,7 @@ test('WeChat egress settings are next to the task link and save only the IP with
   });
   try{
     m.button('任务分享与附件').click(); await wait();
-    assert.ok(m.host.querySelector('[aria-label="任务详情链接"]'));
+    assert.ok(m.host.querySelector('[aria-label="对外访问地址"]'));
     assert.equal(m.input('platform-wechat-egress').value,'8.8.8.8');
     await m.edit('platform-wechat-egress','https://example.com'); await m.submit('[aria-label="微信公众号出口 IP"]');
     assert.equal(m.requests.filter(r=>r.url===path&&r.method==='PATCH').length,0);
@@ -1034,5 +1037,27 @@ test('Platform admin explicitly saves the default-on developer mode with its ver
     assert.equal(m.host.querySelector('[role="switch"]').getAttribute('aria-checked'),'false');
     assert.equal(m.requests.filter(r=>r.url===settings&&r.method==='PATCH').length,1);
     assert.deepEqual(m.errors,[]);
+  } finally { await m.close(); }
+});
+
+test('MCP private allowlist can be cleared explicitly with the current version', async () => {
+  const path = root+'/mcp-network-settings';
+  let saved = {version:1, private_cidrs:'10.1.0.0/16'};
+  const m = await mount(r => {
+    if (r.url === path && r.method === 'PATCH') {
+      assert.deepEqual(r.body, {expected_version:1, private_cidrs:''});
+      saved = {version:2, private_cidrs:''};
+    }
+    if (r.url === path) return Response.json(saved);
+    return Response.json({version:0, enabled:false, client_id:'', has_client_secret:false});
+  });
+  try {
+    m.button('插件集成').click(); await wait();
+    assert.equal(m.input('platform-mcp-private-cidrs').value, '10.1.0.0/16');
+    await m.edit('platform-mcp-private-cidrs', '');
+    assert.equal(m.requests.filter(r=>r.method==='PATCH').length, 0);
+    await m.submit('[aria-label="MCP 私网访问"]');
+    assert.equal(saved.version, 2);
+    assert.deepEqual(m.errors, []);
   } finally { await m.close(); }
 });

@@ -11,6 +11,7 @@ on:
       - 'deploy/local/**'
       - 'tools/local.py'
       - 'tools/local-launcher.sh'
+      - 'tools/local-release.sh'
       - 'tools/docker-support.sh'
       - 'tools/test_local_launcher.py'
       - 'tools/local-xhs-watcher.sh'
@@ -48,6 +49,7 @@ jobs:
         run: |
           sh -n start.sh
           sh -n tools/local-launcher.sh
+          sh -n tools/local-release.sh
           sh -n tools/docker-support.sh
           python3 -m unittest discover -s tools -p test_local_launcher.py -v
           sh -n tools/local-xhs-watcher.sh
@@ -68,7 +70,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Build and start complete implemented stack
-        run: ./start.sh up
+        run: ./start.sh up --build
       - name: Verify page and real backend
         run: |
           curl --fail --silent http://localhost:18080/healthz -o /dev/null
@@ -81,7 +83,7 @@ jobs:
           cp .env /tmp/kiko-env-before
           cp .kiko-local/runtime.env /tmp/kiko-runtime-env-before
           ./start.sh down
-          ./start.sh up
+          ./start.sh up --build
           cmp .env /tmp/kiko-env-before
           cmp .kiko-local/runtime.env /tmp/kiko-runtime-env-before
       - name: Diagnostics

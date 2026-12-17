@@ -15,11 +15,11 @@
 ./start.sh down
 ```
 
-`./start.sh` 等同于 `./start.sh up`，使用当前本地源码构建并启动，不拉取 Git 更新。`./start.sh --update` 需要有上游分支的 Git 工作区，先快进拉取，再用更新后的启动器构建并启动。拉取失败时，启动器在构建和停止容器之前退出。原有 `./start.sh restart` 继续支持更新并重启，使用源码归档时则直接构建。
+`./start.sh` 等同于 `./start.sh up`，从 GHCR 拉取最新完整发布批次。`--version` 指定版本或完整 SHA；`--build` 显式构建源码。仅当远程批次不可读且本机保留上一完整批次时才使用缓存，不混用各服务的标签。详见[镜像发布规范](../../docs/spec/tagged-multiarch-release.md)。
 
 首次启动可先用 `init` 单独初始化配置。旧版启动器首次通过 `restart` 或 `--update` 升级时，仍由旧版使用它原有的 Python 进入新版；升级后直接运行新版 `./start.sh` 不用 Python。启动器生成权限为 0600 的 `.env` 和 `.kiko-local/runtime.env`，分别保存数据库及平台密钥、Hub 与 Engine 两套内部 Token。升级旧本地实例时，独立生成缺少的运行时配置并沿用已有 `.env` 和平台密钥。
 
-应用镜像全部构建成功后才停止旧 Engine 和 Event Hub。Compose 先等 PG16 和 Backend 健康，再启动 Event Hub。Hub 当选后负责数据库迁移和渠道恢复。迁移就绪后同步内置员工模板，随后启动 Engine 并等待注册心跳确认。启动成功会显示本地访问地址和 Git 版本。Backend 提供 Web 静态文件，默认访问 `http://localhost:18080`。配置可用模型后可以运行对话与任务，绑定渠道机器人后可以通过对应渠道使用 AI 员工。Runner 在 Engine 容器内按任务启动。
+应用镜像全部就绪后才停止旧 Engine 和 Event Hub。Compose 先等 PG16 和 Backend 健康，再启动 Event Hub。Hub 当选后负责数据库迁移和渠道恢复。迁移就绪后同步内置员工模板，随后启动 Engine 并等待注册心跳确认。启动成功会显示访问地址和镜像批次版本。Backend 提供 Web 静态文件，默认访问 `http://localhost:18080`。配置可用模型后可以运行对话与任务，绑定渠道机器人后可以通过对应渠道使用 AI 员工。Runner 在 Engine 容器内按任务启动。
 
 `.env` 中填写普通值；含特殊字符的 SMTP 秘密使用单引号包裹，不支持变量插值或 shell 命令。启动器不 `source` 文件执行代码。Compose 命令不回显配置秘密；不要公开分享 `docker compose config` 输出。数据库密码要求 URL-safe 字符，默认生成十六进制；有特殊字符的已有数据库凭据不应直接导入本地模板。
 
@@ -35,7 +35,7 @@
 
 ## 环境配置
 
-`.env.example` 是本地 Compose 的配置模板。Compose 向 Backend、Event Hub 和 Engine 注入连接同一 PostgreSQL 的 DSN，并通过它们在 Compose 网络中的服务名建立互访。`KIKO_HUB_TOKEN` 供 Backend 与 Hub 的内部接口使用，`KIKO_ENGINE_TOKEN` 供 Engine 注册及执行接口使用。容器的内部接口不发布到宿主机。平台认证密钥只注入 Backend。
+`.env.example` 是本地 Compose 的配置模板。Compose 向 Backend、Event Hub 和 Engine 注入连接同一 PostgreSQL 的 DSN，并通过它们在 Compose 网络中的服务名建立互访。`KIKO_HUB_TOKEN` 供 Backend 与 Hub 的内部接口使用，`KIKO_ENGINE_TOKEN` 供 Engine 注册及执行接口使用。容器的内部接口不发布到宿主机。平台认证密钥只注入 Backend。本地模式默认回环监听和进程沙箱；服务器模式默认所有 IPv4 网卡监听和 Podman 沙箱。旧 `.env` 中的显式监听/沙箱设置优先。服务器直连 IP 不需要设置 Origin；`KIKO_PUBLIC_ORIGIN` 只留给要锁定 Web 来源的反向代理部署。插件 OAuth 和任务链接共用平台管理的对外访问地址。默认本地模式为空库自动初始化账号，是否初始化只看模式和数据库。默认回环安装初始密码为 `kiko`，对外地址使用随机密码；可通过 `KIKO_BOOTSTRAP_PASSWORD` 显式配置。`./start.sh --host` 不初始化账号，首次注册者成为管理员，服务器新库的开发者模式默认关闭。
 
 独立运行二进制时，由进程管理器注入 `DATABASE_URL`、`KIKO_AUTH_SECRET`（32字节以上）、`KIKO_PUBLIC_ORIGIN`，以及可选 `KIKO_HTTP_ADDRESS`、`KIKO_WEB_DIR`、`KIKO_TRUSTED_PROXY_CIDRS`。Hub 注入 `EVENT_HUB_DATABASE_URL`。容器内 `postgres` 服务名只用于本地 Compose 网络，宿主直跑须提供实际PG地址。
 
@@ -102,3 +102,5 @@ SMTP、注册策略和 GitHub 插件 OAuth仅在平台管理配置，读写数�
 `start.sh` 在宿主展开本地根目录，将它 bind mount 到 Backend 的 `/mnt/kikoteam`；容器只收到容器内路径。启动器注入宿主 UID/GID，Backend 以该身份读写目录，不自动对现有目录递归 chmod/chown。首次创建目录使用 0700；相对路径和直接符号链接被拒绝，目录必须可写。独立使用 Compose 时须显式提供 `KIKO_LOCAL_STORAGE_HOST_ROOT`、`KIKO_LOCAL_UID` 和 `KIKO_LOCAL_GID`，推荐通过启动器运行。原有 `.env` 不会被重写，缺少新增本地配置时沿用默认值；跨部署应配置不同的根。
 
 S3 凭据仅注入 Backend，不注入 Event Hub；S3 模式下不将资产回退写入本地根。清空容器不删除bind mount内资产，数据库备份必须同时备份资产及原密钥。修改后端/根目录不是迁移：先复制并校验历史资产，再切换配置。资产逻辑key与版本参见[路径约束](../../docs/architecture/storage-paths.md)。
+
+**English deployment note:** Local mode defaults to loopback and the process sandbox. Server mode binds all IPv4 interfaces and defaults to nested Podman; register manually. Direct server IP access needs no origin setting. Use the platform public address for external task links and plugin OAuth callbacks.

@@ -12,10 +12,12 @@ import (
 
 type AuthStore struct {
 	DB             *sql.DB
+	HostInstall    bool
 	InitCredits    func(context.Context, *sql.Tx, string) error
 	RewardReferral func(context.Context, *sql.Tx, string, string) error
 }
 type authTx struct {
+	hostInstall    bool
 	tx             *sql.Tx
 	initCredits    func(context.Context, *sql.Tx, string) error
 	rewardReferral func(context.Context, *sql.Tx, string, string) error
@@ -111,7 +113,7 @@ func (s *AuthStore) Consume(ctx context.Context, c service.Challenge, fn func(se
 		}
 		return invalidCode()
 	}
-	if e = fn(&authTx{tx: tx, initCredits: s.InitCredits, rewardReferral: s.RewardReferral}); e != nil {
+	if e = fn(&authTx{tx: tx, initCredits: s.InitCredits, rewardReferral: s.RewardReferral, hostInstall: s.HostInstall}); e != nil {
 		return e
 	}
 	_, e = tx.ExecContext(ctx, `UPDATE platform_email_challenges SET consumed_at=now() WHERE id::text=$1`, c.ID)
@@ -162,6 +164,12 @@ func (t *authTx) FindAccount(ctx context.Context, email string) (service.Account
 	return a, e
 }
 func (t *authTx) CreateAccount(ctx context.Context, a service.Account) error {
+	if t.hostInstall {
+		if err := initializeHostDeveloperMode(ctx, t.tx); err != nil {
+			return err
+		}
+	}
+
 	_, e := t.tx.ExecContext(ctx, `INSERT INTO platform_accounts(id,email,name,password_hash,email_verified) VALUES($1,$2,$3,NULLIF($4,''),$5)`, a.ID, a.Email, a.Name, a.PasswordHash, a.EmailVerified)
 	var pe *pgconn.PgError
 	if errors.As(e, &pe) && pe.Code == "23505" {
@@ -239,7 +247,7 @@ func (s *AuthStore) PasswordSession(ctx context.Context, email, expectedHash, to
 	if e = lockAdminInitialization(ctx, tx); e != nil {
 		return service.Account{}, e
 	}
-	auth := &authTx{tx: tx, initCredits: s.InitCredits, rewardReferral: s.RewardReferral}
+	auth := &authTx{tx: tx, initCredits: s.InitCredits, rewardReferral: s.RewardReferral, hostInstall: s.HostInstall}
 	a, e := auth.FindAccount(ctx, email)
 	if e != nil {
 		return service.Account{}, e
@@ -315,7 +323,7 @@ func (s *AuthStore) RegisterPassword(ctx context.Context, a service.Account, wor
 	if policy.VerificationRequired {
 		return service.Account{}, service.Fail("email_verification_required", 403, "当前部署要求邮箱验证码注册")
 	}
-	auth := &authTx{tx: tx, initCredits: s.InitCredits, rewardReferral: s.RewardReferral}
+	auth := &authTx{tx: tx, initCredits: s.InitCredits, rewardReferral: s.RewardReferral, hostInstall: s.HostInstall}
 	if e = auth.CreateAccount(ctx, a); e != nil {
 		return service.Account{}, e
 	}

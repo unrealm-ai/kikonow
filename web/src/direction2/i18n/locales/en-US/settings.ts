@@ -578,15 +578,15 @@ const settings: Record<keyof typeof zh, string> = {
 
   // Platform task link settings
   'taskLinks.errorInvalidOrigin': 'Enter an HTTP or HTTPS origin (domain, IP, and optional port) without path, query parameters, or credentials.',
-  'taskLinks.title': 'Task Detail Links',
-  'taskLinks.desc': 'Both the task link origin and this toggle must be enabled for main chats to send task detail cards. Disabling does not revoke previously sent links.',
+  'taskLinks.title': 'Public Access Address',
+  'taskLinks.desc': 'This address is used for task detail links and plugin OAuth callbacks. Open KIKO at this address before starting OAuth. The toggle only controls sending task detail cards and does not affect OAuth or revoke previously sent links.',
   'taskLinks.loading': 'Loading task detail link settings…',
   'taskLinks.notLoaded': 'Task detail link settings not loaded yet',
-  'taskLinks.originLabel': 'Task link origin',
+  'taskLinks.originLabel': 'Public access address',
   'taskLinks.originPlaceholder': 'https://kikoteam.com/ or http://192.168.1.10:8080/',
   'taskLinks.enableLabel': 'Allow sending task detail cards',
   'taskLinks.enableHelp': 'Devices opening the link must be able to reach this address directly. HTTP transmits links and task data in plaintext—use only on trusted private networks and use HTTPS on public networks. Cards cannot be sent without an origin, though the toggle state is preserved. New links expire after 3 days by default. Anyone with a link can view execution progress and outputs for the authorized task; share only with intended recipients.',
-  'taskLinks.saveButton': 'Save task link settings',
+  'taskLinks.saveButton': 'Save public access settings',
 
   // Platform timezone settings
   'timezone.errorRequired': 'Please enter an IANA time zone.',
@@ -598,6 +598,13 @@ const settings: Record<keyof typeof zh, string> = {
   'timezone.loadButton': 'Load time zone',
 
   // Platform WeChat draft settings
+  'mcpNetwork.title': 'Private MCP network access',
+  'mcpNetwork.desc': 'Private networks are blocked by default. Allow only trusted private subnets. New calls use saved changes without a restart; loopback and link-local addresses are always blocked.',
+  'mcpNetwork.fieldLabel': 'Allowed private CIDRs',
+  'mcpNetwork.fieldPlaceholder': 'Comma-separated, e.g. 10.10.0.0/16, fd00:1234::/48. Leave blank to block private networks.',
+  'mcpNetwork.saveButton': 'Save MCP network settings',
+  'mcpNetwork.loadButton': 'Load settings',
+  'mcpNetwork.invalid': 'Enter valid private IPv4 or IPv6 CIDRs separated by commas (at most 4,096 characters).',
   'wechatDraft.errorInvalidIp': 'Please enter a valid public egress IPv4 address.',
   'wechatDraft.title': 'WeChat Official Account Egress IP',
   'wechatDraft.desc': 'Enter the static public IPv4 address KIKO uses when calling WeChat APIs. It is displayed in the WeChat plugin setup instructions and does not alter server routing.',

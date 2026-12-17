@@ -1,7 +1,7 @@
 discover:
   post:
     operationId: discoverWorkspaceLocalCodexModels
-    description: Workspace owner or admin only. With developer mode enabled, requests the configured host Codex catalog. Does not start an inference turn or save a model. No reachable signed-in Codex yields an empty catalog.
+    description: Workspace owner or admin only. With developer mode enabled, requests the configured host Codex catalog. Does not start an inference turn or save a model. An empty catalog contains no selectable models.
     parameters:
       - {name: workspace_id, in: path, required: true, schema: {type: string, format: uuid}}
     responses:
@@ -27,10 +27,11 @@ discover:
                           options: {type: array, items: {type: string}}
                           default: {type: string}
       '403': {description: Model management permission required}
+      '503': {description: The host Codex installation, login, or connection is unavailable}
 create:
   post:
     operationId: createWorkspaceDiscoveredLocalCodexModel
-    description: Workspace owner or admin only. Rechecks developer mode and the signed-in host catalog for the exact model and requested reasoning effort without submitting an inference turn. Creates a workspace Codex model only, not an assistant binding.
+    description: Workspace owner or admin only. Rechecks developer mode and the signed-in host catalog for the exact model and requested reasoning effort without submitting an inference turn. Creates a workspace Codex model and applies the shared model-save behavior for an unbound assistant.
     parameters:
       - {name: workspace_id, in: path, required: true, schema: {type: string, format: uuid}}
     requestBody:

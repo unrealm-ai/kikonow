@@ -11,11 +11,13 @@ import (
 	mp "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/service"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/videogen"
+	"github.com/unrealm-ai/kikoteam/backend/internal/requestorigin"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -49,6 +51,7 @@ type Server struct {
 	LocalFirstRun             *service.LocalFirstRun
 	AssistantToolDescriptions func(string) []service.AssistantToolDescription
 	WechatDrafts              wechatDraftSettings
+	MCPNetwork                mcpNetworkSettings
 	TaskLinks                 *service.TaskLinkSettingsService
 	LandingPage               *service.LandingPageSettingsService
 	Channels                  *service.ChannelService
@@ -63,6 +66,8 @@ type Server struct {
 	Workspaces                *service.WorkspaceService
 	Origin                    string
 	SecureCookies             bool
+	DynamicIPOrigin           bool
+	PublicOriginLookup        requestorigin.Lookup
 	Logger                    *slog.Logger
 	TrustedProxies            []netip.Prefix
 	CodeLoginEnabled          bool
@@ -88,6 +93,7 @@ func (s *Server) Handler() http.Handler {
 	s.marketOnboardingRoutes(m)
 	s.taskLinkSettingsRoutes(m)
 	s.wechatDraftSettingsRoutes(m)
+	s.mcpNetworkSettingsRoutes(m)
 	s.landingPageSettingsRoutes(m)
 	s.hostedAssistantRoutes(m)
 	s.localFirstRunRoutes(m)
@@ -159,7 +165,7 @@ func (s *Server) wrap(route string, op operation) http.HandlerFunc {
 		var err error
 		if r.Header.Get("Authorization") != "" {
 			err = service.Fail("unsupported_credentials", 401, "此入口仅支持浏览器会话")
-		} else if r.Method != "GET" && r.Method != "HEAD" && (r.Header.Get("X-CSRF-Protection") != "1" || (r.Header.Get("Origin") != "" && r.Header.Get("Origin") != s.Origin)) {
+		} else if r.Method != "GET" && r.Method != "HEAD" && !requestorigin.ValidWrite(r, s.Origin, s.DynamicIPOrigin, s.TrustedProxies, s.PublicOriginLookup) {
 			err = service.Fail("csrf_rejected", 403, "请求来源验证失败")
 		} else if e := validIDs(r); e != nil {
 			err = e
@@ -214,7 +220,7 @@ func (s *Server) wrap(route string, op operation) http.HandlerFunc {
 
 // requestPolicy keeps large file imports bounded without widening unrelated APIs.
 func requestPolicy(route string) (time.Duration, int64) {
-	if route == localFirstRunChoice || route == modelLocalCodexDiscover || route == modelLocalCodexCreate {
+	if route == modelLocalCodexDiscover || route == modelLocalCodexCreate {
 		return 50 * time.Second, 4096
 	}
 	if strings.HasSuffix(route, "/assign") {
@@ -318,12 +324,12 @@ func token(r *http.Request) string {
 	}
 	return c.Value
 }
-func (s *Server) cookie(w http.ResponseWriter, t string) {
+func (s *Server) cookie(w http.ResponseWriter, r *http.Request, t string) {
 	age := 2592000
 	if t == "" {
 		age = -1
 	}
-	http.SetCookie(w, &http.Cookie{Name: "kiko_session", Value: t, Path: "/", MaxAge: age, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: "kiko_session", Value: t, Path: "/", MaxAge: age, HttpOnly: true, Secure: s.SecureCookies || s.DynamicIPOrigin && requestorigin.RequestScheme(r, s.TrustedProxies) == "https", SameSite: http.SameSiteStrictMode})
 }
 func (s *Server) actor(r *http.Request) (service.Account, error) {
 	if a, ok := service.WorkspaceMCPFrom(r.Context()); ok && (r.PathValue("workspace_id") == "" || r.PathValue("workspace_id") == a.Workspace) {
@@ -357,9 +363,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, int, error)
 	if e := decode(r, &b); e != nil {
 		return nil, 0, e
 	}
-	if strings.EqualFold(strings.TrimSpace(b.Email), service.LocalFirstRunEmail) &&
-		b.Password == service.LocalFirstRunPassword && !s.localFirstRunBrowser(r) {
-		return nil, 0, service.Fail("invalid_credentials", 401, "邮箱或密码错误")
+	if strings.EqualFold(strings.TrimSpace(b.Email), service.LocalFirstRunEmail) && b.Password == service.LocalFirstRunPassword {
+		origin, err := url.Parse(s.Origin)
+		if err != nil || (origin.Hostname() != "localhost" && origin.Hostname() != "127.0.0.1") || !s.localFirstRunBrowser(r) {
+			return nil, 0, service.Fail("invalid_credentials", 401, "邮箱或密码错误")
+		}
 	}
 	a, t, e := s.Auth.Login(r.Context(), b.Email, b.Method, b.Password, b.Code, b.Challenge, s.source(r))
 	var pending *service.PasswordVerificationPending
@@ -369,7 +377,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, int, error)
 	if e != nil {
 		return nil, 0, e
 	}
-	s.cookie(w, t)
+	s.cookie(w, r, t)
 	return map[string]any{"user": a}, 200, nil
 }
 func (s *Server) register(w http.ResponseWriter, r *http.Request) (any, int, error) {
@@ -403,7 +411,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) (any, int, err
 	if e != nil {
 		return nil, 0, e
 	}
-	s.cookie(w, t)
+	s.cookie(w, r, t)
 	if a.IsPlatformAdmin && s.Logger != nil {
 		s.Logger.InfoContext(r.Context(), "Initial platform administrator initialized on first registration", "event", "account.platform_admin_bootstrapped", "trace_id", w.Header().Get("X-Request-ID"), "account_id", a.ID)
 	}
@@ -424,7 +432,7 @@ func (s *Server) reset(_ http.ResponseWriter, r *http.Request) (any, int, error)
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) (any, int, error) {
 	e := s.Auth.Logout(r.Context(), token(r))
 	if e == nil {
-		s.cookie(w, "")
+		s.cookie(w, r, "")
 	}
 	return nil, 204, e
 }

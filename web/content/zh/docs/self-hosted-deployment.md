@@ -109,7 +109,7 @@ server {
 | `KIKO_STORAGE_LOCAL_ROOT` | `backend` / `agent-engine` | 否 | 持久存储根目录，容器默认 `/mnt/kikoteam` |
 | `KIKO_STORAGE_S3_*` | `backend` / `agent-engine` | 否 | 任一非空即启用 S3 兼容存储；配置不完整会直接拒绝启动（不静默回退本地） |
 | `KIKO_TRUSTED_PROXY_CIDRS` | `backend` | 否 | 可信反向代理网段（逗号分隔 CIDR） |
-| `KIKO_MCP_PRIVATE_CIDRS` | `backend` | 否 | 允许远程 HTTP MCP 访问的私网网段白名单（永不允许 loopback/link-local） |
+| `KIKO_MCP_PRIVATE_CIDRS` | `backend` | 否 | 仅首次导入旧白名单；之后在「平台管理 → 插件集成」设置 MCP 私网访问，无需重启。 |
 | `KIKO_ALLOW_HTTP_IP_ORIGIN` | `backend` | 否 | 仅可信内网纯 HTTP + IP 访问时显式设为 `true` |
 
 ## 四、灾备与升级必须备份的三项资产
