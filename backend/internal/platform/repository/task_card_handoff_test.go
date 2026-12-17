@@ -52,9 +52,9 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 		// only to tables already present in the old schema. 138–140 can still
 		// exercise upgrading the real pre-existing handoff record.
 		applyTestMigrations(t, ctx, db, "000141_runtime_wake.sql", "000142_terminal_turn_gate.sql")
-		// The current recipient picker reads this independent platform switch.
-		// It does not change the older handoff schema under test.
-		applyTestMigrations(t, ctx, db, "000152_employee_owned_harness.sql", "000154_chat_admission.sql")
+		// The current session allocator reads sandbox mode, which is
+		// independent of the handoff migrations under test.
+		applyTestMigrations(t, ctx, db, "000160_trigger_schedule_init_retry.sql", "000161_environment_instances.sql")
 		// Readiness for calls setting up the 137 fixture uses its historical
 		// epoch rule. Install the production helper, and all its dependencies,
 		// only after the pending record has been created under that schema.
