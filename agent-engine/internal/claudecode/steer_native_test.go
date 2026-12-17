@@ -67,7 +67,7 @@ func TestPinnedClaudeStreamingInputBoundaries(t *testing.T) {
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
-				fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":%s}`, q.ID, result)
+				writeFixtureEvent(t, w, `{"jsonrpc":"2.0","id":%s,"result":%s}`, q.ID, result)
 			}))
 			defer mcp.Close()
 			var calls atomic.Int32
@@ -85,7 +85,7 @@ func TestPinnedClaudeStreamingInputBoundaries(t *testing.T) {
 				inputs <- q.Messages
 				w.Header().Set("Content-Type", "text/event-stream")
 				sse := func(event, payload string) {
-					fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, payload)
+					writeFixtureEvent(t, w, "event: %s\ndata: %s\n\n", event, payload)
 					w.(http.Flusher).Flush()
 				}
 				sse("message_start", fmt.Sprintf(`{"type":"message_start","message":{"id":"msg_%d","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[],"usage":{"input_tokens":1,"output_tokens":0}}}`, i))
@@ -127,7 +127,10 @@ func TestPinnedClaudeStreamingInputBoundaries(t *testing.T) {
 			if err := cmd.Start(); err != nil {
 				t.Fatal(err)
 			}
-			defer func() { cancel(); _ = cmd.Wait() }()
+			defer func() {
+				cancel()
+				_ = cmd.Wait() //nolint:errcheck // Reap the canceled fixture, whose exit status is immaterial.
+			}()
 			send := func(id, text string) error {
 				return json.NewEncoder(in).Encode(map[string]any{"type": "user", "uuid": id, "session_id": sessionID,
 					"message": map[string]string{"role": "user", "content": text}, "parent_tool_use_id": nil})
@@ -281,8 +284,8 @@ func TestClaudeSteerSeparatesClosedWindowFromStoppedTurnAndUnackedWrite(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
-	defer w.Close()
+	defer func() { _ = r.Close() }()
+	defer func() { _ = w.Close() }()
 
 	c := New(Config{ID: sessionID, ToolSteering: win})
 	c.stream = &streamInput{file: w, session: sessionID}
@@ -369,7 +372,7 @@ func TestPinnedClaudeSteerRetriesLaterToolWindowOrNextTurn(t *testing.T) {
 					return
 				}
 				w.Header().Set("Content-Type", "application/json")
-				_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": result})
+				checkFixtureIO(t, json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": result}))
 			}))
 			defer mcp.Close()
 
@@ -392,7 +395,7 @@ func TestPinnedClaudeSteerRetriesLaterToolWindowOrNextTurn(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "text/event-stream")
 				sse := func(ev, data string) {
-					fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev, data)
+					writeFixtureEvent(t, w, "event: %s\ndata: %s\n\n", ev, data)
 					w.(http.Flusher).Flush()
 				}
 				sse("message_start", fmt.Sprintf(`{"type":"message_start","message":{"id":"msg_%d","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[],"usage":{"input_tokens":1,"output_tokens":0}}}`, callNo))
@@ -429,7 +432,7 @@ func TestPinnedClaudeSteerRetriesLaterToolWindowOrNextTurn(t *testing.T) {
 				ToolSteering: win,
 			}
 			client := New(cfg)
-			defer client.Close()
+			defer func() { _ = client.Close() }()
 
 			var steerUserEvents atomic.Int32
 			done := make(chan struct{})
@@ -478,7 +481,7 @@ func TestPinnedClaudeSteerRetriesLaterToolWindowOrNextTurn(t *testing.T) {
 			// Next turn resumes and consumes the requeued input.
 			cfg.Resume = true
 			nextClient := New(cfg)
-			defer nextClient.Close()
+			defer func() { _ = nextClient.Close() }()
 			turn2Ans, turn2Err := nextClient.RunTurn(ctx, steerText, nil, nil)
 			if turn2Err != nil || turn2Ans != "CONSUMED_STEER_OK" {
 				t.Fatalf("next turn fallback: ans=%q err=%v", turn2Ans, turn2Err)

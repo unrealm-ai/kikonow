@@ -61,7 +61,7 @@ func (c *Client) GetState(context.Context) (harness.State, error) {
 	return harness.State{SessionID: c.cfg.ID, IsStreaming: active && c.cfg.ToolSteering != nil && c.cfg.ToolSteering.Available()}, nil
 }
 func (*Client) Confirm(context.Context, string, bool) error {
-	return errors.New("Claude Code does not expose native confirmation; use KIKO confirmation tools")
+	return errors.New("native confirmation is unavailable in Claude Code; use KIKO confirmation tools")
 }
 func (c *Client) Close() error {
 	c.mu.Lock()
@@ -77,7 +77,7 @@ func (c *Client) Close() error {
 		select {
 		case <-done:
 		case <-timer.C:
-			return errors.New("Claude Code process did not stop")
+			return errors.New("the Claude Code process did not stop")
 		}
 	}
 	return nil
@@ -95,7 +95,7 @@ func (c *Client) RunTurn(ctx context.Context, prompt string, accepted func(), em
 	if err != nil {
 		return "", errors.Join(harness.ErrInputRejected, err)
 	}
-	defer os.RemoveAll(dir)
+	defer os.RemoveAll(dir) //nolint:errcheck // Scratch cleanup must not replace the native turn result.
 	args, err := c.args(dir)
 	if err != nil {
 		return "", errors.Join(harness.ErrInputRejected, err)
@@ -117,9 +117,9 @@ func (c *Client) RunTurn(ctx context.Context, prompt string, accepted func(), em
 		}
 		childInput = readPipe
 		cmd.Stdin = childInput
-		defer readPipe.Close()
+		defer readPipe.Close() //nolint:errcheck // The pipe may already be closed after child start.
 		stream = &streamInput{file: writePipe, session: c.cfg.ID}
-		defer stream.file.Close()
+		defer stream.file.Close() //nolint:errcheck // The result handler may already have closed the pipe.
 	} else {
 		cmd.Stdin = strings.NewReader(prompt)
 	}
@@ -137,11 +137,11 @@ func (c *Client) RunTurn(ctx context.Context, prompt string, accepted func(), em
 	read.required = requiredServers(c.cfg.Servers)
 	read.origins, read.servers = configuredToolOrigins(c.cfg.Servers)
 	if stream != nil {
-		_ = childInput.Close() // child already owns its read end
+		_ = childInput.Close() //nolint:errcheck // The child owns its copy of the pipe.
 		if _, e := stream.write(rootID, prompt, time.Now().Add(2*time.Second)); e != nil {
 			cancel()
-			_ = out.Close()
-			_ = cmd.Wait()
+			_ = out.Close() //nolint:errcheck // Preserve the failure that already ended the turn.
+			_ = cmd.Wait()  //nolint:errcheck // Reap the canceled child; preserve the original failure.
 			return "", harness.ErrModelFailed
 		}
 		c.mu.Lock()
@@ -164,14 +164,14 @@ func (c *Client) RunTurn(ctx context.Context, prompt string, accepted func(), em
 			if c.cfg.RevokeTools != nil {
 				c.cfg.RevokeTools()
 			}
-			_ = stream.file.Close()
+			_ = stream.file.Close() //nolint:errcheck // Best-effort EOF; the process may already have exited.
 			if confirmed != nil {
 				read.emit(harness.Event{Kind: harness.UserMessage, Text: confirmed.text, UserTextKnown: true})
 			}
 			if unresolved {
 				// Never let an unconsumed input launch a separate native
 				// execution after this KIKO turn's tool window has closed.
-				_ = cmd.Process.Signal(syscall.SIGTERM)
+				_ = cmd.Process.Signal(syscall.SIGTERM) //nolint:errcheck // A child that already exited needs no signal.
 			}
 		}
 	}
@@ -180,14 +180,14 @@ func (c *Client) RunTurn(ctx context.Context, prompt string, accepted func(), em
 	for scan.Scan() {
 		if err := read.event(scan.Bytes()); err != nil {
 			cancel()
-			_ = out.Close()
-			_ = cmd.Wait()
+			_ = out.Close() //nolint:errcheck // Preserve the failure that already ended the turn.
+			_ = cmd.Wait()  //nolint:errcheck // Reap the canceled child; preserve the original failure.
 			return "", err
 		}
 	}
 	if scan.Err() != nil {
 		cancel()
-		_ = out.Close()
+		_ = out.Close() //nolint:errcheck // Preserve the failure that already ended the turn.
 	}
 	waitErr := cmd.Wait()
 	if stream != nil && scan.Err() == nil && ctx.Err() == nil {

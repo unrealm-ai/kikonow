@@ -85,8 +85,12 @@ func TestStartClaudeCodePreFlightMCPReadinessAndLazyRunner(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := &http.Server{Handler: bridge}
-	go func() { _ = srv.Serve(ln) }()
-	defer srv.Close()
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			t.Error(err)
+		}
+	}()
+	defer func() { _ = srv.Close() }()
 
 	newMockMCP := func(tools []string, status int) *httptest.Server {
 		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -94,14 +98,20 @@ func TestStartClaudeCodePreFlightMCPReadinessAndLazyRunner(t *testing.T) {
 				ID     json.RawMessage
 				Method string
 			}
-			_ = json.NewDecoder(r.Body).Decode(&req)
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Error(err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
 			switch req.Method {
 			case "initialize":
 				w.Header().Set("Content-Type", "application/json")
-				_ = json.NewEncoder(w).Encode(map[string]any{
+				if err := json.NewEncoder(w).Encode(map[string]any{
 					"jsonrpc": "2.0", "id": req.ID,
 					"result": map[string]any{"protocolVersion": "2025-11-25", "capabilities": map[string]any{"tools": map[string]any{}}, "serverInfo": map[string]string{"name": "mock", "version": "1"}},
-				})
+				}); err != nil {
+					t.Error(err)
+				}
 			case "notifications/initialized":
 				w.WriteHeader(http.StatusAccepted)
 			case "tools/list":
@@ -114,7 +124,9 @@ func TestStartClaudeCodePreFlightMCPReadinessAndLazyRunner(t *testing.T) {
 					defs = append(defs, map[string]any{"name": name, "description": name, "inputSchema": map[string]any{"type": "object"}})
 				}
 				w.Header().Set("Content-Type", "application/json")
-				_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{"tools": defs}})
+				if err := json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": map[string]any{"tools": defs}}); err != nil {
+					t.Error(err)
+				}
 			}
 		}))
 	}
@@ -282,7 +294,10 @@ func TestEventWriterNormalizesClaudeCodeToolsAndRedactsPrivateReceipts(t *testin
 		if ev.fields["input_state"] != "unavailable" || ev.fields["output_state"] != "unavailable" || ev.fields["input"] != nil || ev.fields["output"] != nil {
 			t.Fatalf("private tool %d leaked input/output: %#v", i, ev.fields)
 		}
-		raw, _ := json.Marshal(ev.fields)
+		raw, err := json.Marshal(ev.fields)
+		if err != nil {
+			t.Fatal(err)
+		}
 		if strings.Contains(string(raw), "SECRET_") {
 			t.Fatalf("private secret appeared in public event %d: %s", i, raw)
 		}

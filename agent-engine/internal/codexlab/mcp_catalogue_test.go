@@ -18,13 +18,24 @@ func TestMCPBridgeFiltersDiscoveryAndInvocation(t *testing.T) {
 					t.Error("upstream lost Manager grant")
 				}
 				w.Header().Set("Content-Type", format)
-				b, _ := io.ReadAll(r.Body)
+				b, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
 				if strings.Contains(string(b), "tools/call") {
-					_, _ = io.WriteString(w, "called")
+					if _, err := io.WriteString(w, "called"); err != nil {
+						t.Error(err)
+					}
 				} else if format == "text/event-stream" {
-					_, _ = io.WriteString(w, "event: message\ndata: {\"method\":\"notifications/progress\"}\n\nevent: message\ndata: "+list+"\n\n")
+					if _, err := io.WriteString(w, "event: message\ndata: {\"method\":\"notifications/progress\"}\n\nevent: message\ndata: "+list+"\n\n"); err != nil {
+						t.Error(err)
+					}
 				} else {
-					_, _ = io.WriteString(w, list)
+					if _, err := io.WriteString(w, list); err != nil {
+						t.Error(err)
+					}
 				}
 			}))
 			defer upstream.Close()

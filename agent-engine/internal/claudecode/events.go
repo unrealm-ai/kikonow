@@ -154,7 +154,7 @@ func (r *turnReader) event(raw []byte) error {
 		return errors.New("invalid Claude Code event stream")
 	}
 	if p.SessionID != "" && p.SessionID != r.id {
-		return errors.New("Claude Code native session identity mismatch")
+		return errors.New("native Claude Code session identity mismatch")
 	}
 	if r.resultSeen && p.Type != "command_lifecycle" {
 		return nil
@@ -171,30 +171,7 @@ func (r *turnReader) event(raw []byte) error {
 			r.stream.lifecycle(p)
 		}
 	case "stream_event":
-		var stream modelEvent
-		if err := json.Unmarshal(p.Event, &stream); err != nil {
-			return errors.New("invalid Claude Code model stream event")
-		}
-		switch stream.Type {
-		case "message_start":
-			r.flushPending(false)
-			r.lastStopReason = ""
-			r.admit()
-			if r.stream != nil {
-				r.stream.admit(r.emit)
-			}
-		case "content_block_delta":
-			if stream.Delta.Type == "text_delta" {
-				r.admit()
-				r.emit(harness.Event{Kind: harness.AssistantDelta, Text: stream.Delta.Text})
-			}
-		case "message_delta":
-			if stream.Delta.StopReason != "" {
-				r.lastStopReason = stream.Delta.StopReason
-			}
-		case "message_stop":
-			r.flushPending(r.lastStopReason == "tool_use")
-		}
+		return r.streamEvent(p.Event)
 	case "assistant", "user":
 		var message modelMessage
 		if err := json.Unmarshal(p.Message, &message); err != nil {
@@ -243,6 +220,34 @@ func (r *turnReader) event(raw []byte) error {
 		}
 		r.result = true
 		r.emit(harness.Event{Kind: harness.TurnSettled})
+	}
+	return nil
+}
+
+func (r *turnReader) streamEvent(raw json.RawMessage) error {
+	var stream modelEvent
+	if err := json.Unmarshal(raw, &stream); err != nil {
+		return errors.New("invalid Claude Code model stream event")
+	}
+	switch stream.Type {
+	case "message_start":
+		r.flushPending(false)
+		r.lastStopReason = ""
+		r.admit()
+		if r.stream != nil {
+			r.stream.admit(r.emit)
+		}
+	case "content_block_delta":
+		if stream.Delta.Type == "text_delta" {
+			r.admit()
+			r.emit(harness.Event{Kind: harness.AssistantDelta, Text: stream.Delta.Text})
+		}
+	case "message_delta":
+		if stream.Delta.StopReason != "" {
+			r.lastStopReason = stream.Delta.StopReason
+		}
+	case "message_stop":
+		r.flushPending(r.lastStopReason == "tool_use")
 	}
 	return nil
 }

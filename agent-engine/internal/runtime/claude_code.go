@@ -48,7 +48,7 @@ func (c *bridgedClaudeCode) settleTools(ctx context.Context) (toolSettlement, er
 func (w *Worker) planClaudeCode(current repository.Work, turn repository.Turn, cfg integration.HarnessConfig,
 	endpoint *integration.Endpoint, config preparedSession, lane groupNativeLane) (turnLaunch, error) {
 	if cfg.WorkRole == "assignee" || cfg.WorkRole == "review" || turn.Input.CorrectionOnly && cfg.CardBoundaryMCPToken == "" {
-		return turnLaunch{}, errors.New("Claude Code does not support this execution scope")
+		return turnLaunch{}, errors.New("this execution scope is not supported by Claude Code")
 	}
 	if !cfg.EmployeeResourcesAllowed() {
 		*endpoint = integration.Endpoint{}
@@ -116,13 +116,13 @@ func (w *Worker) startClaudeCode(ctx context.Context, current repository.Work, c
 		return nil, errors.New("built-in Claude Code executable is unavailable")
 	}
 	if cfg.APIKey == "" {
-		return nil, errors.New("Claude Code requires an authorized Messages API key")
+		return nil, errors.New("an authorized Messages API key is required for Claude Code")
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	if w.CodexMCP == nil {
-		return nil, errors.New("Claude Code requires a per-turn MCP bridge")
+		return nil, errors.New("a per-turn MCP bridge is required for Claude Code")
 	}
 	record, state, work, home, nativeID, resume, err := prepareClaudeCodeDirectories(w.Root, current, runtimeDir, nativeID, lane, ephemeral)
 	if err != nil {

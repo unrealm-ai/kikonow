@@ -42,7 +42,11 @@ func TestPiTaskCardHandoffEndToEnd(t *testing.T) {
 	cardID := regexp.MustCompile(`"task_id"\s*:\s*"([0-9a-f-]{36})"`)
 	f.fixtureModel = func(w http.ResponseWriter, body map[string]any) bool {
 		var req runtimeRequest
-		data, _ := json.Marshal(body)
+		data, err := json.Marshal(body)
+		if err != nil {
+			t.Error(err)
+			return false
+		}
 		if err := json.Unmarshal(data, &req); err != nil {
 			t.Error(err)
 			return false

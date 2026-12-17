@@ -314,7 +314,7 @@ func (s *Store) HarnessConfig(ctx context.Context, engine, session, assignment s
 	if err == nil {
 		err = s.workHarness(ctx, &cfg)
 	}
-	if err == nil && (cfg.WorkRole == "assignee" || cfg.WorkRole == "review") {
+	if err == nil && (retiredWorkRole(cfg.WorkRole)) {
 		return cfg, "", service.Fail("legacy_work_retired", 422, "旧事项已停用，请使用任务卡交接")
 	}
 	if err == nil && !cfg.ReportOnly && !cfg.ConfirmationOnly {
@@ -343,6 +343,12 @@ func (s *Store) HarnessConfig(ctx context.Context, engine, session, assignment s
 	cfg.Resources = platform.RuntimeResources{Skills: []platform.RuntimeSkill{}, Plugins: []platform.RuntimePlugin{}, Problems: []string{}}
 	return cfg, actor, err
 }
+
+// retiredWorkRole recognizes executable roles from historical work-item inputs.
+func retiredWorkRole(role string) bool {
+	return role == "assignee" || role == "review"
+}
+
 func (s *Store) Release(ctx context.Context, engine, session, assignment string, generation int64) error {
 	result, err := s.DB.ExecContext(ctx, `UPDATE manager_sessions SET engine_id=NULL,assignment_id=NULL WHERE id=$1 AND engine_id=$2 AND assignment_id=$3 AND generation=$4 AND active_turn_id IS NULL AND COALESCE(background_process_count,1)=0 AND block_reason IS NULL AND stop_revision=applied_stop_revision`, session, engine, assignment, generation)
 	if err != nil {

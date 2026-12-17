@@ -123,7 +123,10 @@ func TestAppServerResponsesProvider(t *testing.T) {
 				`{"type":"response.output_item.done","output_index":0,"item":` + call + `}`,
 				`{"type":"response.completed","response":{"id":"resp_kiko_plan","status":"completed","output":[` + call + `],"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15}}}`,
 			} {
-				_, _ = fmt.Fprintf(w, "data: %s\n\n", m)
+				if _, err := fmt.Fprintf(w, "data: %s\n\n", m); err != nil {
+					t.Error(err)
+					return
+				}
 			}
 			return
 		}

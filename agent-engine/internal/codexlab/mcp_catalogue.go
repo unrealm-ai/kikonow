@@ -23,9 +23,12 @@ func filterMCPToolCatalogue(res *http.Response, allowed []string) error {
 	if res.StatusCode != http.StatusOK {
 		return nil
 	}
-	defer res.Body.Close()
+	defer res.Body.Close() //nolint:errcheck // The upstream read result takes precedence over cleanup.
 	var raw []byte
-	kind, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	kind, _, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	if err != nil {
+		return errors.New("invalid MCP catalogue content type")
+	}
 	switch kind {
 	case "application/json":
 		b, err := io.ReadAll(io.LimitReader(res.Body, maxMCPCatalogue+1))
@@ -83,8 +86,16 @@ func projectCatalogue(raw []byte, allowed []string) ([]byte, error) {
 			visible = append(visible, raw)
 		}
 	}
-	result["tools"], _ = json.Marshal(visible)
-	reply["result"], _ = json.Marshal(result)
+	toolJSON, err := json.Marshal(visible)
+	if err != nil {
+		return nil, err
+	}
+	result["tools"] = toolJSON
+	resultJSON, err := json.Marshal(result)
+	if err != nil {
+		return nil, err
+	}
+	reply["result"] = resultJSON
 	return json.Marshal(reply)
 }
 

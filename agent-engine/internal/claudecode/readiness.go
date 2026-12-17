@@ -108,7 +108,7 @@ func probeMCPServer(ctx context.Context, srv Server) error {
 	if json.Unmarshal(initResult, &initMeta) == nil && initMeta.ProtocolVersion != "" {
 		version = initMeta.ProtocolVersion
 	}
-	_ = sendMCPNotification(ctx, srv.URL, sessionID, version, map[string]any{
+	_ = sendMCPNotification(ctx, srv.URL, sessionID, version, map[string]any{ //nolint:errcheck // The subsequent tools/list response is the readiness check.
 		"jsonrpc": "2.0",
 		"method":  "notifications/initialized",
 	})
@@ -164,7 +164,7 @@ func sendMCPNotification(ctx context.Context, endpoint, sessionID, version strin
 	if err != nil {
 		return err
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
+	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096)) //nolint:errcheck // Drain for connection reuse only.
 	return res.Body.Close()
 }
 
@@ -191,7 +191,7 @@ func sendMCPRequest(ctx context.Context, endpoint, sessionID, version string, pa
 	}
 	defer res.Body.Close() //nolint:errcheck // Read-only probe body.
 	if res.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
+		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096)) //nolint:errcheck // Drain for connection reuse only.
 		return nil, "", fmt.Errorf("MCP probe HTTP %d", res.StatusCode)
 	}
 	body, err := decodeMCPProbeBody(res)
@@ -215,7 +215,10 @@ func sendMCPRequest(ctx context.Context, endpoint, sessionID, version string, pa
 }
 
 func decodeMCPProbeBody(res *http.Response) ([]byte, error) {
-	kind, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	kind, _, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	if err != nil {
+		return nil, errors.New("invalid MCP probe content type")
+	}
 	switch kind {
 	case "application/json":
 		raw, err := io.ReadAll(io.LimitReader(res.Body, maxProbeBody+1))

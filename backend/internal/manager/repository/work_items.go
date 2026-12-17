@@ -31,13 +31,6 @@ func scanWorkItem(r scanner) (w workItem, err error) {
 	return
 }
 
-func (w workItem) acceptanceCriteria() string {
-	if w.additions == "" {
-		return w.criteria
-	}
-	return w.criteria + "\n新增验收要求：\n" + w.additions
-}
-
 // This already joins h from the issued Input. A continuation is scoped to
 // that approved card and edition, never to the entire original conversation.
 const approvedCardWorkInput = `(h.resume_input_id=i.id AND h.state='approved'

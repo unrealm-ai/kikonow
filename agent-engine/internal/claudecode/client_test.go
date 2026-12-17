@@ -103,15 +103,15 @@ func TestNativeHeadlessResume(t *testing.T) {
 			return
 		}
 		selected := string(in.Messages[len(in.Messages)-1])
-		history, _ := json.Marshal(in.Messages)
+		history := marshalFixtureJSON(t, in.Messages)
 		modelInput <- string(history) + string(in.System)
 		answer := "FIRST_OK"
 		if strings.Contains(selected, "second probe") {
 			answer = "RESUMED_OK"
 		}
 		sse := func(name string, v any) {
-			b, _ := json.Marshal(v)
-			_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, b)
+			b := marshalFixtureJSON(t, v)
+			writeFixtureEvent(t, w, "event: %s\ndata: %s\n\n", name, b)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		sse("message_start", map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_smoke", "type": "message", "role": "assistant", "model": in.Model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil, "usage": map[string]int{"input_tokens": 10, "output_tokens": 0}}})
@@ -156,7 +156,7 @@ func TestNativeHeadlessResume(t *testing.T) {
 	ephemeral.Ephemeral, ephemeral.Resume = true, false
 	ephemeral.ID = "cf9bdfdb-a2cd-4350-a672-f0eb8a938d91"
 	cc := New(ephemeral)
-	defer cc.Close()
+	defer func() { _ = cc.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	answer, err := cc.RunTurn(ctx, "isolated third probe", nil, nil)
@@ -211,7 +211,7 @@ func TestNativeHeadlessUsesOnlyExplicitMCP(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+		checkFixtureIO(t, json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result}))
 	}))
 	defer mcp.Close()
 
@@ -237,8 +237,8 @@ func TestNativeHeadlessUsesOnlyExplicitMCP(t *testing.T) {
 		last := string(in.Messages[len(in.Messages)-1])
 		isToolResult := strings.Contains(last, "MCP_READ_OK") && strings.Contains(last, "tool_result")
 		sse := func(name string, v any) {
-			b, _ := json.Marshal(v)
-			_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, b)
+			b := marshalFixtureJSON(t, v)
+			writeFixtureEvent(t, w, "event: %s\ndata: %s\n\n", name, b)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		sse("message_start", map[string]any{"type": "message_start", "message": map[string]any{"id": "msg_tools_smoke", "type": "message", "role": "assistant", "model": in.Model, "content": []any{}, "stop_reason": nil, "stop_sequence": nil, "usage": map[string]int{"input_tokens": 10, "output_tokens": 0}}})
@@ -267,7 +267,7 @@ func TestNativeHeadlessUsesOnlyExplicitMCP(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	c := New(cfg)
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	var started, finished bool
 	var finishedResult map[string]any
 	answer, err := c.RunTurn(ctx, "Call the test MCP read tool.", func() {}, func(e harness.Event) {
@@ -489,7 +489,7 @@ func TestPinnedClaudeToolEventsPreserveBodyBashStateDelegationAndDelivery(t *tes
 				}
 			}
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+		checkFixtureIO(t, json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result}))
 	}))
 	defer builtinSrv.Close()
 
@@ -521,26 +521,30 @@ func TestPinnedClaudeToolEventsPreserveBodyBashStateDelegationAndDelivery(t *tes
 			switch req.Params.Name {
 			case "task_card_start_sub_session":
 				sc := map[string]any{"accepted": true, "task_id": "22222222-2222-4222-8222-222222222222", "sub_session_id": "11111111-1111-4111-8111-111111111111"}
-				raw, _ := json.Marshal(sc)
+				raw := marshalFixtureJSON(t, sc)
 				result = map[string]any{"content": []any{map[string]string{"type": "text", "text": string(raw)}}, "structuredContent": sc}
 			case "send_task_detail_link":
 				sc := map[string]any{"status": "queued", "task_id": "22222222-2222-4222-8222-222222222222"}
-				raw, _ := json.Marshal(sc)
+				raw := marshalFixtureJSON(t, sc)
 				result = map[string]any{"content": []any{map[string]string{"type": "text", "text": string(raw)}}, "structuredContent": sc}
 			}
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+		checkFixtureIO(t, json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result}))
 	}))
 	defer delegationSrv.Close()
 
 	calls := 0
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in struct{ Model string }
-		_ = json.NewDecoder(r.Body).Decode(&in)
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			t.Error(err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		calls++
 		sse := func(name string, v any) {
-			b, _ := json.Marshal(v)
-			_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, b)
+			b := marshalFixtureJSON(t, v)
+			writeFixtureEvent(t, w, "event: %s\ndata: %s\n\n", name, b)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		sse("message_start", map[string]any{"type": "message_start", "message": map[string]any{"id": fmt.Sprintf("msg_%d", calls), "type": "message", "role": "assistant", "model": in.Model, "content": []any{}, "stop_reason": nil, "usage": map[string]int{"input_tokens": 10, "output_tokens": 0}}})
@@ -587,7 +591,7 @@ func TestPinnedClaudeToolEventsPreserveBodyBashStateDelegationAndDelivery(t *tes
 		},
 	}
 	c := New(cfg)
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
@@ -624,7 +628,7 @@ func TestPinnedClaudeToolEventsPreserveBodyBashStateDelegationAndDelivery(t *tes
 
 	expectOrigin("toolu_read", "builtin", "Read")
 	readRes := finishes["toolu_read"].Result.(map[string]any)
-	if raw, _ := json.Marshal(readRes["content"]); !strings.Contains(string(raw), "README_BODY_LINE_1") {
+	if raw := marshalFixtureJSON(t, readRes["content"]); !strings.Contains(string(raw), "README_BODY_LINE_1") {
 		t.Fatalf("Read missing body: %#v", readRes)
 	}
 
@@ -694,7 +698,7 @@ func TestMultiBlockIntermediateAndMaxTokensParsing(t *testing.T) {
 				}
 			}
 		}
-		if msgIdx < 0 || toolIdx < 0 || finalIdx < 0 || !(msgIdx < toolIdx && toolIdx < finalIdx) {
+		if msgIdx < 0 || toolIdx < 0 || finalIdx < 0 || msgIdx >= toolIdx || toolIdx >= finalIdx {
 			t.Fatalf("unexpected event order msg=%d tool=%d final=%d events=%+v", msgIdx, toolIdx, finalIdx, got)
 		}
 	})
@@ -762,7 +766,11 @@ func TestPinnedClaudeMultiBlockIntermediateAndMaxTokens(t *testing.T) {
 			ID     json.RawMessage `json:"id"`
 			Method string          `json:"method"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
 		if req.Method == "notifications/initialized" {
 			w.WriteHeader(http.StatusAccepted)
 			return
@@ -777,7 +785,7 @@ func TestPinnedClaudeMultiBlockIntermediateAndMaxTokens(t *testing.T) {
 		case "tools/call":
 			result = map[string]any{"content": []any{map[string]string{"type": "text", "text": "FILE_OK"}}}
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+		checkFixtureIO(t, json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result}))
 	}))
 	defer mcpSrv.Close()
 
@@ -786,11 +794,15 @@ func TestPinnedClaudeMultiBlockIntermediateAndMaxTokens(t *testing.T) {
 		hits := 0
 		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var in struct{ Model string }
-			_ = json.NewDecoder(r.Body).Decode(&in)
+			if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+				t.Error(err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
 			hits++
 			sse := func(name string, v any) {
-				b, _ := json.Marshal(v)
-				_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", name, b)
+				b := marshalFixtureJSON(t, v)
+				writeFixtureEvent(t, w, "event: %s\ndata: %s\n\n", name, b)
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
 			sse("message_start", map[string]any{"type": "message_start", "message": map[string]any{"id": fmt.Sprintf("msg_%d", hits), "type": "message", "role": "assistant", "model": in.Model, "content": []any{}, "stop_reason": nil, "usage": map[string]int{"input_tokens": 10, "output_tokens": 0}}})
@@ -825,7 +837,7 @@ func TestPinnedClaudeMultiBlockIntermediateAndMaxTokens(t *testing.T) {
 			Servers: map[string]Server{"builtin": {Type: "http", URL: mcpSrv.URL, Tools: []string{"Read"}, Required: []string{"Read"}}},
 			Tools:   []string{"mcp__builtin__Read"},
 		})
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 		defer cancel()
 		var events []harness.Event
@@ -856,7 +868,7 @@ func TestPinnedClaudeMultiBlockIntermediateAndMaxTokens(t *testing.T) {
 				}
 			}
 		}
-		if interIdx < 0 || toolIdx < 0 || finalIdx < 0 || !(interIdx < toolIdx && toolIdx < finalIdx) {
+		if interIdx < 0 || toolIdx < 0 || finalIdx < 0 || interIdx >= toolIdx || toolIdx >= finalIdx {
 			t.Fatalf("unexpected pinned CC event order inter=%d tool=%d final=%d events=%+v", interIdx, toolIdx, finalIdx, events)
 		}
 	})
@@ -879,4 +891,24 @@ func TestPinnedClaudeMultiBlockIntermediateAndMaxTokens(t *testing.T) {
 			t.Fatalf("recovered continuation failed: answer=%q err=%v", answer, err)
 		}
 	})
+}
+
+func checkFixtureIO(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+func marshalFixtureJSON(t *testing.T, value any) []byte {
+	t.Helper()
+	body, err := json.Marshal(value)
+	checkFixtureIO(t, err)
+	return body
+}
+
+func writeFixtureEvent(t *testing.T, w http.ResponseWriter, format string, args ...any) {
+	t.Helper()
+	_, err := fmt.Fprintf(w, format, args...)
+	checkFixtureIO(t, err)
 }

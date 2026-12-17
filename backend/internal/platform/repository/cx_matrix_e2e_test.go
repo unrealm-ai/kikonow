@@ -150,7 +150,11 @@ func cxMatrixReply(t *testing.T, w http.ResponseWriter, b map[string]any, receiv
 			if s, ok := rawOut.(string); ok {
 				outputs[id] = s
 			} else {
-				data, _ := json.Marshal(rawOut)
+				data, err := json.Marshal(rawOut)
+				if err != nil {
+					t.Error(err)
+					return false
+				}
 				outputs[id] = string(data)
 			}
 		}
@@ -222,7 +226,11 @@ func cxMatrixReply(t *testing.T, w http.ResponseWriter, b map[string]any, receiv
 	finish := map[string]any{"id": "msg_" + action, "type": "message", "role": "assistant", "status": "completed", "content": []any{map[string]any{"type": "output_text", "text": reply, "annotations": []any{}}}}
 	args, argumentEvent := "", "response.function_call_arguments.delta"
 	if tool != "" {
-		rawArgs, _ := json.Marshal(arg)
+		rawArgs, err := json.Marshal(arg)
+		if err != nil {
+			t.Error(err)
+			return false
+		}
 		args = string(rawArgs)
 		name, ns := cxMatrixTool(b["tools"], tool, "")
 		kind, field := "function_call", "arguments"
@@ -260,7 +268,11 @@ func cxMatrixReply(t *testing.T, w http.ResponseWriter, b map[string]any, receiv
 	w.Header().Set("Content-Type", "text/event-stream")
 	emit := func(event string, fields map[string]any) {
 		fields["type"] = event
-		encoded, _ := json.Marshal(fields)
+		encoded, err := json.Marshal(fields)
+		if err != nil {
+			t.Error(err)
+			return
+		}
 		writeFixture(t, w, "event: "+event+"\ndata: "+string(encoded)+"\n\n")
 	}
 	emit("response.created", map[string]any{"response": resp("in_progress", []any{})})

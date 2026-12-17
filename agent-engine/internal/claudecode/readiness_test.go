@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -30,14 +29,14 @@ func mockMCPServer(t *testing.T, tools func() ([]string, int)) *httptest.Server 
 		switch req.Method {
 		case "initialize":
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			checkFixtureIO(t, json.NewEncoder(w).Encode(map[string]any{
 				"jsonrpc": "2.0", "id": req.ID,
 				"result": map[string]any{
 					"protocolVersion": "2025-11-25",
 					"capabilities":    map[string]any{"tools": map[string]any{}},
 					"serverInfo":      map[string]string{"name": "fixture", "version": "1"},
 				},
-			})
+			}))
 		case "notifications/initialized":
 			w.WriteHeader(http.StatusAccepted)
 		case "tools/list":
@@ -55,10 +54,10 @@ func mockMCPServer(t *testing.T, tools func() ([]string, int)) *httptest.Server 
 				})
 			}
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			checkFixtureIO(t, json.NewEncoder(w).Encode(map[string]any{
 				"jsonrpc": "2.0", "id": req.ID,
 				"result": map[string]any{"tools": defs},
-			})
+			}))
 		default:
 			w.WriteHeader(http.StatusBadRequest)
 		}
@@ -144,7 +143,7 @@ func TestPinnedClaudeNativeMCPReadinessAndToolCatalogue(t *testing.T) {
 				modelTools = append(modelTools, tool.Name)
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
-			sse := func(ev, data string) { fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev, data) }
+			sse := func(ev, data string) { writeFixtureEvent(t, w, "event: %s\ndata: %s\n\n", ev, data) }
 			sse("message_start", `{"type":"message_start","message":{"id":"msg_ok","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[],"usage":{"input_tokens":5,"output_tokens":0}}}`)
 			sse("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
 			sse("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"READY_OK"}}`)
@@ -174,7 +173,7 @@ func TestPinnedClaudeNativeMCPReadinessAndToolCatalogue(t *testing.T) {
 				"mcp__task_cards__task_card_get", "mcp__task_cards__task_card_submit_result",
 			},
 		})
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		ans, err := c.RunTurn(ctx, "hello", nil, nil)
 		if err != nil || ans != "READY_OK" {
 			t.Fatalf("native run failed: ans=%q err=%v", ans, err)
@@ -203,7 +202,7 @@ func TestPinnedClaudeNativeMCPReadinessAndToolCatalogue(t *testing.T) {
 		var emitted atomic.Int32
 		upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/event-stream")
-			sse := func(ev, data string) { fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev, data) }
+			sse := func(ev, data string) { writeFixtureEvent(t, w, "event: %s\ndata: %s\n\n", ev, data) }
 			sse("message_start", `{"type":"message_start","message":{"id":"msg_late","type":"message","role":"assistant","model":"claude-sonnet-4-6","content":[],"usage":{"input_tokens":5,"output_tokens":0}}}`)
 			sse("content_block_start", `{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`)
 			sse("content_block_delta", `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"SHOULD_NOT_EMIT"}}`)
@@ -228,7 +227,7 @@ func TestPinnedClaudeNativeMCPReadinessAndToolCatalogue(t *testing.T) {
 			Servers: servers,
 			Tools:   []string{"mcp__task_cards__task_card_get", "mcp__task_cards__task_card_submit_result"},
 		})
-		defer c.Close()
+		defer func() { _ = c.Close() }()
 		accepted := false
 		_, err := c.RunTurn(ctx, "hello", func() { accepted = true }, func(harness.Event) { emitted.Add(1) })
 		var missing *MissingMCPServerError
