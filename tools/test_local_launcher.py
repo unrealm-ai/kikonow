@@ -83,7 +83,9 @@ case "$*" in
     digest3=$(printf '%064d' 3)
     digest4=$(printf '%064d' 4)
     digest5=$(printf '%064d' 5)
-    printf '%s %s %s sha256:%s sha256:%s sha256:%s sha256:%s sha256:%s' "$version" "$sha" "${FIXTURE_ARCHES:-amd64 arm64}" "$digest1" "$digest2" "$digest3" "$digest4" "$digest5"
+    contract=start-v1
+    if [ "${FIXTURE_OLD_RELEASE:-no}" = yes ]; then contract=; fi
+    printf '%s %s %s %s sha256:%s sha256:%s sha256:%s sha256:%s sha256:%s' "$version" "$sha" "$contract" "${FIXTURE_ARCHES:-amd64 arm64}" "$digest1" "$digest2" "$digest3" "$digest4" "$digest5"
     exit 0 ;;
   'image inspect --format '*'/kikoteam/'*)
     [ "${CACHED_RELEASE:-}" = yes ] && printf 'linux/arm64\n'
@@ -95,6 +97,7 @@ case "$*" in
   'volume inspect '*) [ "${OLD_VOLUME:-}" = yes ]; exit $? ;;
   *' build backend event-hub agent-engine'*) [ "${FAIL_BUILD:-}" != yes ]; exit $? ;;
   *' up -d --no-build --wait --wait-timeout 180 backend event-hub')
+    printf '%s:%s\n' "$KIKO_LOCAL_UID" "$KIKO_LOCAL_GID" > home/observed-runtime-owner
     printf 'bind=%s\nport=%s\norigin=%s\nsandbox=%s\n' "${KIKO_LOCAL_BIND:-}" "${KIKO_LOCAL_PORT:-}" "${KIKO_PUBLIC_ORIGIN:-}" "${KIKO_SANDBOX_MODE:-}" > home/observed-network
     case "$*" in
       *compose.xiaohongshu-backend.yaml*) sed -n 's/^KIKO_XHS_RUNTIME_TOKEN=//p' .env > home/xhs-backend-token ;;
@@ -187,6 +190,20 @@ exit 0
         self.assertFalse((self.runtime.parent / "release").exists())
         self.assertFalse(any(" stop " in line for line in self.commands()))
 
+    def test_old_host_batch_is_rejected_before_stopping_services(self):
+        result = self.launch("--host", FIXTURE_OLD_RELEASE="yes", success=False)
+        self.assertIn("兼容当前启动脚本", result.stderr)
+        self.assertFalse(any(" stop " in line or "host-install-init" in line
+                             for line in self.commands()))
+
+    def test_old_cached_batch_cannot_be_used_for_host_upgrade(self):
+        self.launch()
+        active = self.runtime.parent / "release"
+        active.write_text(active.read_text().replace(" start-v1", ""))
+        self.trace.unlink()
+        self.launch("--host", FAIL_RELEASE="yes", CACHED_RELEASE="yes", success=False)
+        self.assertFalse(any(" stop " in line for line in self.commands()))
+
     def test_missing_latest_keeps_last_fully_cached_batch(self):
         self.launch()
         active = self.runtime.parent / "release"
@@ -213,6 +230,31 @@ exit 0
         self.assertTrue(any(c.startswith("tag ") and "/sandbox@sha256:" in c for c in commands))
         self.assertTrue(any("podman run --rm --pull=never" in c for c in commands))
         self.assertFalse(any(" build " in c or "local-first-run" in c for c in commands))
+
+    def mock_root_caller(self):
+        id_path = shutil.which("id")
+        stat_path = shutil.which("stat")
+        self.stub("id", f'case "$1" in -u|-g) echo 0 ;; *) exec "{id_path}" "$@" ;; esac')
+        self.stub("chown", 'printf "%s\\n" "$*" >> "$TRACE"; touch "$HOME/fake-storage-owner"')
+        self.stub("stat", f'''
+case "$2" in
+    '%Lp %u'|'%a %u') "{stat_path}" "$@" | awk '{{print $1, 0}}' ;;
+    '%u:%g') if [ -f "$HOME/fake-storage-owner" ]; then echo 1000:1000; else echo 0:0; fi ;;
+    *) exec "{stat_path}" "$@" ;;
+esac''')
+
+    def test_root_host_uses_nonroot_engine_and_owns_only_new_asset_directory(self):
+        self.mock_root_caller()
+        self.launch("--host")
+        self.assertEqual((self.root / "home/observed-runtime-owner").read_text(), "1000:1000\n")
+        self.assertIn("1000:1000 -- ", "\n".join(self.commands()))
+
+    def test_root_host_does_not_change_ownership_of_existing_assets(self):
+        self.mock_root_caller()
+        (self.root / "home/.kiko").mkdir()
+        result = self.launch("--host", success=False)
+        self.assertIn("旧资产目录", result.stderr)
+        self.assertFalse(any(" stop " in c or c.startswith("1000:1000 -- ") for c in self.commands()))
 
     def test_host_podman_exec_failure_does_not_stop_the_old_stack(self):
         result = self.launch("--host", FAIL_SANDBOX="yes", success=False)

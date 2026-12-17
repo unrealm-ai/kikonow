@@ -271,6 +271,7 @@ jobs:
           [[ "$publish_run" =~ ^[1-9][0-9]*$ && "$gh_run" =~ ^[1-9][0-9]*$ ]]
           annotations=(--annotation "index:io.kikoteam.run=$publish_run"
             --annotation "index:io.kikoteam.github-run=$gh_run"
+            --annotation "index:io.kikoteam.launcher-contract=start-v1"
             --annotation "index:org.opencontainers.image.version=$VERSION"
             --annotation "index:org.opencontainers.image.revision=$COMMIT_SHA")
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
@@ -298,6 +299,7 @@ jobs:
               .annotations as $a |
               $a["io.kikoteam.run"] == $run and $a["io.kikoteam.github-run"] == $github_run and $a["org.opencontainers.image.version"] == $version and
               $a["org.opencontainers.image.revision"] == $sha and
+              $a["io.kikoteam.launcher-contract"] == "start-v1" and
               all($digests | to_entries[]; . as $d | $a["io.kikoteam." + $d.key] == $d.value)
             ' "$RUNNER_TEMP/verify-pointer.json" >/dev/null
           }

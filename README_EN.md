@@ -260,6 +260,8 @@ On an empty database, `./start.sh` creates the first workspace and the `kiko@loc
 
 Use `./start.sh --host` for a server: it does not create an account or sign anyone in. Register the first administrator manually. Developer Mode is off by default on a fresh host database. Server mode listens on all IPv4 interfaces at port 18080 and defaults to Podman. Local mode listens on loopback and defaults to the process sandbox. Direct IP access does not require an origin setting. Platform Administration provides one public address for task links and plugin OAuth.
 
+The default server sandbox requires a Linux Docker host that can run nested rootless Podman. No separate host Podman install is required. Existing installations keep their sandbox setting in `.env`. If the existing assets directory belongs to root, keep `KIKO_SANDBOX_MODE=process` until the assets directory is migrated. The launcher does not change ownership of an existing directory.
+
 Existing accounts are untouched. There is no first-run Codex popup. When Developer Mode is enabled, select **Resource Library → Models → Add model → Local Codex** to check the deployment host and pick from its account catalog. Each workspace has a KIKO Assistant. An unbound assistant uses the available platform default first, otherwise the first available workspace model; an existing binding is preserved.
 
 <details>

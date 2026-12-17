@@ -13,7 +13,7 @@ read_remote_release() {
     if [ -n "$release_version" ]; then
         tag=accepted-$(printf '%s' "$release_version" | openssl dgst -sha256 -r | cut -d' ' -f1)
     fi
-    template='{{index .Manifest.Annotations "org.opencontainers.image.version"}} {{index .Manifest.Annotations "org.opencontainers.image.revision"}}'
+    template='{{index .Manifest.Annotations "org.opencontainers.image.version"}} {{index .Manifest.Annotations "org.opencontainers.image.revision"}} {{index .Manifest.Annotations "io.kikoteam.launcher-contract"}}'
     template=$template'{{range .Manifest.Manifests}}{{if .Platform}}{{if eq .Platform.OS "linux"}} {{.Platform.Architecture}}{{end}}{{end}}{{end}}'
     for app in $release_apps; do
         template=$template' {{index .Manifest.Annotations "io.kikoteam.'"$app"'"}}'
@@ -26,10 +26,11 @@ validate_release() {
     # Metadata is data, not shell. Only permit a fixed number of validated tokens.
     LC_ALL=C awk '
         NR > 1 { exit 1 }
-        NF < 8 || NF > 9 { exit 1 }
+        NF < 9 || NF > 10 { exit 1 }
+        $3 != "start-v1" { exit 1 }
         $2 !~ /^[0-9a-f]+$/ || length($2) != 40 { exit 1 }
         {
-            for (i=3; i<=NF-5; i++)
+            for (i=4; i<=NF-5; i++)
                 if ($i !~ /^(amd64|arm64)$/ || seen[$i]++) exit 1
             for (i=NF-4; i<=NF; i++)
                 if ($i !~ /^sha256:[0-9a-f]+$/ || length($i) != 71) exit 1
@@ -51,7 +52,7 @@ configure_release() {
         *) die '预构建镜像支持 AMD64 和 ARM64。' ;;
     esac
     release_platform=$(awk -v arch="$release_native" '{
-        for(i=3;i<=NF-5;i++) { if ($i == arch) {print arch; exit} if ($i=="amd64") compat=1 }
+        for(i=4;i<=NF-5;i++) { if ($i == arch) {print arch; exit} if ($i=="amd64") compat=1 }
         if (arch=="arm64" && compat) print "amd64"
     }' "$1")
     [ -n "$release_platform" ] || die '该批次没有当前 Docker 架构的镜像。'
@@ -114,9 +115,9 @@ select_release() {
             return
         fi
     fi
-    [ -z "$release_version" ] || die '指定版本不可用，未停止现有服务。'
+    [ -z "$release_version" ] || die '指定版本不可用或不兼容当前启动脚本，未停止现有服务。'
     validate_release "$state/release" ||
-        die '无法拉取完整的 GHCR 发布批次。若镜像私有，请先 docker login ghcr.io；现有服务未被停止。'
+        die '没有可用且兼容当前启动脚本的完整 GHCR 发布批次。若镜像私有，请先 docker login ghcr.io；现有服务未被停止。'
     configure_release "$state/release"
     release_images_ready cached || die '上次成功的镜像批次在本机不齐全，未停止现有服务。'
     cp "$state/release" "$selected"

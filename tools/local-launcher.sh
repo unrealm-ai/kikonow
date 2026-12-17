@@ -344,12 +344,30 @@ prepare_storage() {
         print prefix path
     }')
     [ ! -L "$storage" ] || die 'KIKO_STORAGE_LOCAL_ROOT must not be a symlink'
+    local_uid=$(id -u)
+    local_gid=$(id -g)
+    if [ "$sandbox_mode" = podman ] && [ "$local_uid" -eq 0 ]; then
+        # The published Engine's node account runs rootless Podman at 1000:1000.
+        # An installer logged in as root must not turn the Engine into rootful Podman.
+        local_uid=1000
+        local_gid=1000
+        if [ "$command" = up ]; then
+            if ! exists "$storage"; then
+                (umask 077; mkdir -p -- "$(dirname -- "$storage")" &&
+                    mkdir -m 700 -- "$storage" && chown 1000:1000 -- "$storage") ||
+                    die '无法创建 rootless Podman 数据目录；现有服务未停止。'
+            fi
+            storage_owner=$(stat -f '%u:%g' "$storage" 2>/dev/null) ||
+                storage_owner=$(stat -c '%u:%g' "$storage" 2>/dev/null) ||
+                die '无法确认 Podman 数据目录的所有者；现有服务未停止。'
+            [ "$storage_owner" = 1000:1000 ] ||
+                die '旧资产目录不属于 Podman 的 1000:1000 用户。请先沿用 KIKO_SANDBOX_MODE=process，或单独迁移资产目录；现有服务未停止。'
+        fi
+    fi
     if [ "$command" = up ]; then
         mkdir -p "$storage" && [ -d "$storage" ] && [ -w "$storage" ] && [ -x "$storage" ] ||
             die 'KIKO_STORAGE_LOCAL_ROOT must be a writable directory'
     fi
-    local_uid=$(id -u)
-    local_gid=$(id -g)
 }
 
 prepare_xhs_activation() {
