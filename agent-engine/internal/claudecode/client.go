@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -269,10 +270,56 @@ func (c *Client) environment() []string {
 	if cfg.BaseURL != "" {
 		env = append(env, "ANTHROPIC_BASE_URL="+strings.TrimSuffix(strings.TrimRight(cfg.BaseURL, "/"), "/v1"))
 	}
-	for _, name := range []string{"SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"} {
+	for _, name := range []string{"LANG", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"} {
 		if value, ok := os.LookupEnv(name); ok {
 			env = append(env, fmt.Sprintf("%s=%s", name, value))
 		}
 	}
+	hasProxy := false
+	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
+		if value, ok := os.LookupEnv(name); ok && strings.TrimSpace(value) != "" {
+			env = append(env, fmt.Sprintf("%s=%s", name, value))
+			hasProxy = true
+		}
+	}
+	if noProxy := c.noProxy(hasProxy); noProxy != "" {
+		env = append(env, "NO_PROXY="+noProxy, "no_proxy="+noProxy)
+	}
 	return env
+}
+
+func (c *Client) noProxy(hasProxy bool) string {
+	var items []string
+	seen := map[string]bool{}
+	add := func(raw string) {
+		for _, part := range strings.Split(raw, ",") {
+			v := strings.TrimSpace(part)
+			if v == "" {
+				continue
+			}
+			key := strings.ToLower(v)
+			if !seen[key] {
+				seen[key] = true
+				items = append(items, v)
+			}
+		}
+	}
+	add(os.Getenv("NO_PROXY"))
+	add(os.Getenv("no_proxy"))
+	if hasProxy && !seen["*"] {
+		for _, host := range []string{"127.0.0.1", "localhost", "::1"} {
+			add(host)
+		}
+		var serverHosts []string
+		for _, srv := range c.cfg.Servers {
+			if u, err := url.Parse(srv.URL); err == nil && u.Hostname() != "" {
+				serverHosts = append(serverHosts, u.Hostname())
+			}
+		}
+		slices.Sort(serverHosts)
+		for _, host := range serverHosts {
+			add(host)
+		}
+	}
+	return strings.Join(items, ",")
 }

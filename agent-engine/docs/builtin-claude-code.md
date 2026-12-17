@@ -36,7 +36,12 @@ The Engine allocates a node-local Session cwd and scratch area. CC's native
 config/history uses the persistent Session's `cc/` subtree and, where needed,
 the current group-admission shard. Restricted or non-resumable turns do not
 load ordinary history. Pi and Codex state are unchanged. Project assets remain
-in the Runner's project directory rather than the harness cwd.
+in the Runner's project directory rather than the harness cwd. The child
+process inherits only allowlisted locale, CA certificate, and proxy environment
+variables (`LANG`, `TZ`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `NODE_EXTRA_CA_CERTS`,
+and `HTTP_PROXY`/`HTTPS_PROXY`/`NO_PROXY` case variants); whenever a proxy is
+configured, `NO_PROXY`/`no_proxy` merges `127.0.0.1`, `localhost`, `::1`, and
+the turn's MCP bridge hosts so local MCP calls bypass outbound proxies.
 
 CC starts a fresh headless process and renews tool routes at each turn;
 subsequent turns resume the recorded native Session. During ordinary MCP tool
@@ -49,7 +54,11 @@ tools. Stop and task-card confirmation still follow the KIKO paths.
 
 Engine 继续按 Session 分配节点临时 cwd。CC 原生配置和历史位于持久 Session
 目录的 `cc/` 下，群聊按授权分片；受限轮次和不可恢复轮次不加载普通历史。Pi、
-CX 目录不变。业务项目文件仍在 Runner，由现有的项目范围决定共享。
+CX 目录不变。业务项目文件仍在 Runner，由现有的项目范围决定共享。子进程仅按白名
+单透传区域、CA 证书与代理环境变量（`LANG`、`TZ`、`SSL_CERT_FILE`、
+`SSL_CERT_DIR`、`NODE_EXTRA_CA_CERTS` 及大小写 `HTTP_PROXY`/`HTTPS_PROXY`/
+`NO_PROXY`）；只要配置了代理，就在 `NO_PROXY`/`no_proxy` 中合并 `127.0.0.1`、
+`localhost`、`::1` 与本轮 MCP 桥接主机，确保本地 MCP 不走外部代理。
 
 CC 每轮启动无交互模式并重新挂载本轮的授权工具，后续轮次恢复原生 Session。
 等普通 MCP 工具结果时，同一授权范围的插话可以随回执进入当前轮；纯文本生成或
@@ -114,7 +123,7 @@ commercial authorization before offering that billing arrangement publicly.
 - **Actual Engine and harness processes / 真实 Engine 与引擎进程**：隔离栈使用 Pi、内置 CX（0.175.0）和 CC（2.1.341），分别从真实对话入口回复、通过 MCP 写入 Runner 项目文件；重启 Engine 后三个引擎均继续原会话。模型端为本地协议测试服务，不是线上模型。 / All three replied, wrote a Runner artifact through MCP, and resumed after restart; upstream models were fixtures.
 - **Messages and credits / Messages 协议与积分**：`TestClaudeMessagesMatchesPiAndResumesAfterEngineRestart` 使用真实 PostgreSQL、Backend HTTP、原生 Pi 和 CC。CC 用平台 Messages 模型完成回复，核对流水实际扣工作区所有者而非建员工的管理员；工作区 Messages 模型完成回复但不走积分代理，且能重启续聊。平台 Chat Completions 模型不能选 CC。 / Verified the owner ledger charge, no proxy usage for the workspace model, restart continuity and rejection of an incompatible protocol.
 - **Tool grants, readiness, and handoff / 工具授权、必需 MCP 就绪与交接**：桥接测试覆盖 JSON / SSE 发现及未授权调用拒绝，CC 原生测试覆盖显式 MCP 以及排除环境中的额外 MCP。新增 `VerifyRequiredServers` 与原生 `system/init` 核验，单测与固定版 CC 2.1.341 实测覆盖 MCP 不可达、缺少必需工具（含交接 `task_card_get`/`task_card_submit_result`）、`builtin` 发现失败（模型端 0 次请求）、`builtin` 仅查目录不提前拉起 Runner、可选插件故障不挡对话以及探活通过后 CC 实际挂载清单核对。真实 PG 回归覆盖接收员工的模型可用性和目标引擎配置；不是人工端到端交接。 / Covers scoped tool discovery and invocation, ambient MCP exclusion, required MCP pre-flight & native init checks (0 model requests on pre-flight failure, lazy Runner discovery, non-blocking optional plugins), and database-backed receiver readiness.
-- **Tool events and UI presentation / 工具事件与前端展示**：固定版 CC 2.1.341 实测与 `agent-engine` / `web` 回归覆盖 `Read` 正文展示、`bash_start` 后台运行与非零退出及 MCP `isError` 区分、`task_card_start_sub_session` 委派跳转、`send_task_detail_link` 真实投递状态，以及 `task_card_confirmation_request` / `task_card_handoff` 私有回执脱敏（无私有字段出现在公开事件中）；不迁移历史数据。 / Verified normalized CC tool events (`Read`, `bash_start` running/non-zero/MCP error, `task_card_start_sub_session` handoff navigation, `send_task_detail_link` delivery status) and private confirmation/handoff redaction in both Engine and Web tests without migrating historical data.
+- **Tool events, intermediate replies, and truncation / 工具事件、中间回复与截断**：固定版 CC 2.1.341 实测与 `agent-engine` / `web` / 全链路 E2E 回归覆盖 `Read` 正文展示、`bash_start` 后台运行与非零退出及 MCP `isError` 区分、`task_card_start_sub_session` 委派跳转、`send_task_detail_link` 真实投递状态、`task_card_confirmation_request` / `task_card_handoff` 私有回执脱敏（无私有字段出现在公开事件中）；同时覆盖单条多 block 响应（`text` + `tool_use`）按 `message.id` 聚合后以 `chat_intermediate` 落库、`max_tokens` 耗尽返回 `ErrOutputTruncated`（`model_output_truncated`）且过滤 CC 合成 `API Error` 气泡，以及 `max_tokens` 自动续写恢复成功的场景；不迁移历史数据。 / Verified normalized CC tool events (`Read`, `bash_start` running/non-zero/MCP error, `task_card_start_sub_session` handoff navigation, `send_task_detail_link` delivery status), private confirmation/handoff redaction, multi-block `text + tool_use` `chat_intermediate` attribution, `max_tokens` truncation (`ErrOutputTruncated`) without leaking synthetic `API Error` bubbles, and recovered `max_tokens` continuations across unit, pinned CC, Web, and E2E tests without migrating historical data.
 - **In-flight input / 插话**：macOS 和 Linux amd64 的固定版本 CC 原生回归覆盖两种边界，并新增短工具竞态窗口关闭后回队重放回归：错过短工具窗口后同轮进入长工具被准确消费一次，无后续窗口时由下一轮正常消费，已写入 stdin 未回执的不重发。另用真实 KIKO HTTP、PostgreSQL、Engine 和 Runner Bash 实测：插话和 Bash 回执同传给模型，两条输入落在同一个 KIKO Turn；纯生成中追加的输入在另一 Turn 被处理。 / Verified native timing, missed-short-tool retry (same-turn later window and next-turn fallback without resending unacked stdin writes), and actual KIKO turn attribution.
 - **Build and contract checks / 构建与契约**：Engine amd64 打包、arm64 构建阶段，以及原生包版本检查已运行；模型选择前端回归、Vue 类型检查和 OpenAPI/MCP 生成一致性单独验证。 / Engine packaging and contract checks are separate from released-image acceptance.
 ### Workflow matrix / 工作流回归

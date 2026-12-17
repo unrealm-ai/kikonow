@@ -330,6 +330,50 @@ func TestEnvironmentDoesNotInheritProviderOrEngineCredentials(t *testing.T) {
 	}
 }
 
+func TestEnvironmentForwardsProxyAndProtectsLocalMCPBridge(t *testing.T) {
+	t.Setenv("LANG", "en_US.UTF-8")
+	t.Setenv("TZ", "UTC")
+	t.Setenv("HTTPS_PROXY", "http://corp-proxy.example.test:8080")
+	t.Setenv("http_proxy", "http://corp-proxy.example.test:8080")
+	t.Setenv("NO_PROXY", "internal.example.test,localhost")
+	t.Setenv("no_proxy", "")
+	client := New(Config{
+		Home: "/session/home", State: "/separate/cc", Scratch: "/session/temp",
+		BaseURL: "https://chosen.example.test/v1", Key: "scoped-key",
+		Servers: map[string]Server{
+			"builtin": {Type: "http", URL: "http://127.0.0.1:41234/mcp/builtin"},
+			"bridge":  {Type: "http", URL: "http://bridge.internal:41234/mcp/other"},
+		},
+	})
+	envMap := map[string]string{}
+	for _, entry := range client.environment() {
+		if k, v, ok := strings.Cut(entry, "="); ok {
+			envMap[k] = v
+		}
+	}
+	for k, want := range map[string]string{
+		"LANG":        "en_US.UTF-8",
+		"TZ":          "UTC",
+		"HTTPS_PROXY": "http://corp-proxy.example.test:8080",
+		"http_proxy":  "http://corp-proxy.example.test:8080",
+	} {
+		if envMap[k] != want {
+			t.Errorf("env %s = %q, want %q", k, envMap[k], want)
+		}
+	}
+	for _, key := range []string{"NO_PROXY", "no_proxy"} {
+		got := envMap[key]
+		for _, required := range []string{"internal.example.test", "localhost", "127.0.0.1", "::1", "bridge.internal"} {
+			if !strings.Contains(","+got+",", ","+required+",") {
+				t.Errorf("%s=%q missing %q", key, got, required)
+			}
+		}
+		if strings.Count(got, "localhost") != 1 {
+			t.Errorf("%s=%q duplicated localhost", key, got)
+		}
+	}
+}
+
 func TestToolEventsNormalizeStructuredContentErrorsAndOrigins(t *testing.T) {
 	var got []harness.Event
 	read := newTurnReader(sessionID, "inspect", func() {}, func(e harness.Event) { got = append(got, e) })
