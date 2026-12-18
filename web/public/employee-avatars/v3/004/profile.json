@@ -1,0 +1,44 @@
+{
+  "id": "004",
+  "preset_id": "v3-004",
+  "codename": {
+    "zh-CN": "苏晚",
+    "en-US": "Su Wan"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "updo_bangs",
+  "demographics": {
+    "gender": "female",
+    "age_range": "33-39",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "灵动敏锐、创意十足、充满朝气",
+    "en-US": "bright, creative, energetic, and perceptive"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "36岁左右团队负责人气质，沉稳优雅的中国女性职场形象，气质灵动敏锐、创意十足、充满朝气。留着深栗色优雅低盘发发髻配柔和侧分斜刘海。饱满可爱微圆脸，清透自然暖白肤色带淡粉红晕，深棕色明亮大眼带温和笑意。无多余饰品，清爽利落，无眼镜。身穿经典黑白细条纹法式海魂针织圆领衫，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "饱满可爱微圆脸，清透自然暖白肤色带淡粉红晕，36岁左右团队负责人气质，沉稳优雅",
+      "hair": "深栗色优雅低盘发发髻配柔和侧分斜刘海",
+      "accessories": "无多余饰品，清爽利落，无眼镜",
+      "outfit": "经典黑白细条纹法式海魂针织圆领衫",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (33-39 years old, bright, creative, energetic, and perceptive). Hair: elegant dark-chestnut low chignon bun with soft side-swept bangs. Face: warm approachable gently rounded face, clear natural light-warm skin with delicate rosy blush, composed leadership warmth, balanced refined features, trustworthy calm smile, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: no extra jewelry for a clean minimalist look; no glasses. Outfit: classic refined navy-and-cream fine Breton-striped knit top. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "warm approachable gently rounded face, clear natural light-warm skin with delicate rosy blush, composed leadership warmth, balanced refined features, trustworthy calm smile",
+      "hair": "elegant dark-chestnut low chignon bun with soft side-swept bangs",
+      "accessories": "no extra jewelry for a clean minimalist look; no glasses",
+      "outfit": "classic refined navy-and-cream fine Breton-striped knit top",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

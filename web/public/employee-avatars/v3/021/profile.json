@@ -1,0 +1,44 @@
+{
+  "id": "021",
+  "preset_id": "v3-021",
+  "codename": {
+    "zh-CN": "宋嘉音",
+    "en-US": "Song Jiayin"
+  },
+  "tone": "peach",
+  "background_hex": "#FCE6D4",
+  "hair_style": "long_lob",
+  "demographics": {
+    "gender": "female",
+    "age_range": "23-26",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "冷静理性、条理清晰、专业沉稳",
+    "en-US": "calm, analytical, structured, and reassuringly professional"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "24岁左右青年新锐气质，面容清新朝气的中国女性职场形象，气质冷静理性、条理清晰、专业沉稳。留着元气深棕双侧小丸子半扎发配微卷碎刘海。精致小巧瓜子脸，清透自然暖白肤色带淡粉红晕，深棕色明亮大眼带温和笑意。轻盈浅琥珀玳瑁色细框方圆眼镜（镜片通透）；极简珍珠淡金发夹与小珍珠耳钉。身穿珊瑚蜜桃色轻盈针织开衫内搭纯白背心，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。",
+      "face": "精致小巧瓜子脸，清透自然暖白肤色带淡粉红晕，24岁左右青年新锐气质，面容清新朝气",
+      "hair": "元气深棕双侧小丸子半扎发配微卷碎刘海",
+      "accessories": "轻盈浅琥珀玳瑁色细框方圆眼镜（镜片通透）；极简珍珠淡金发夹与小珍珠耳钉",
+      "outfit": "珊瑚蜜桃色轻盈针织开衫内搭纯白背心",
+      "background": "纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (23-26 years old, calm, analytical, structured, and reassuringly professional). Hair: lively dark-brown chic low-knot half-up hairstyle with feathered bangs. Face: refined delicate oval-tapered face, clear natural light-warm skin with delicate rosy blush, youthful bright expression, smooth fresh complexion, lively modern vibe, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: lightweight amber-tortoiseshell thin rounded-square eyeglasses with clear non-glare lenses; a minimalist cream-pearl & gold bar hair clip at her left temple and tiny pearl stud earrings. Outfit: soft warm coral-peach fine-knit cardigan over a clean white inner top. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).",
+      "face": "refined delicate oval-tapered face, clear natural light-warm skin with delicate rosy blush, youthful bright expression, smooth fresh complexion, lively modern vibe",
+      "hair": "lively dark-brown chic low-knot half-up hairstyle with feathered bangs",
+      "accessories": "lightweight amber-tortoiseshell thin rounded-square eyeglasses with clear non-glare lenses; a minimalist cream-pearl & gold bar hair clip at her left temple and tiny pearl stud earrings",
+      "outfit": "soft warm coral-peach fine-knit cardigan over a clean white inner top",
+      "background": "clean smooth soft warm peach pastel studio backdrop (#FCE6D4)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

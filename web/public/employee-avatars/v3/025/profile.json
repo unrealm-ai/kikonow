@@ -1,0 +1,44 @@
+{
+  "id": "025",
+  "preset_id": "v3-025",
+  "codename": {
+    "zh-CN": "温以晴",
+    "en-US": "Wen Yiqing"
+  },
+  "tone": "peach",
+  "background_hex": "#FCE6D4",
+  "hair_style": "long_lob",
+  "demographics": {
+    "gender": "female",
+    "age_range": "23-26",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "温暖知性、清爽干练、富有亲和力",
+    "en-US": "warm, articulate, poised, and approachable"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "24岁左右青年新锐气质，面容清新朝气的中国女性职场形象，气质温暖知性、清爽干练、富有亲和力。留着冷黑棕利落一刀切齐肩直发配清爽露额中分。柔润鹅蛋脸，暖象牙白肤色带自然蜜桃腮红，深棕色明亮大眼带温和笑意。极细淡金色圆框眼镜（镜片通透）；极简玫瑰金细圆珠耳钉。身穿清新鹅黄色柔棉法式小圆领针织短袖，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。",
+      "face": "柔润鹅蛋脸，暖象牙白肤色带自然蜜桃腮红，24岁左右青年新锐气质，面容清新朝气",
+      "hair": "冷黑棕利落一刀切齐肩直发配清爽露额中分",
+      "accessories": "极细淡金色圆框眼镜（镜片通透）；极简玫瑰金细圆珠耳钉",
+      "outfit": "清新鹅黄色柔棉法式小圆领针织短袖",
+      "background": "纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (23-26 years old, warm, articulate, poised, and approachable). Hair: sleek dark espresso blunt-cut shoulder-length straight hair with clean center part. Face: soft oval face, warm fair-ivory skin with soft peach cheek blush, youthful bright expression, smooth fresh complexion, lively modern vibe, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: ultra-thin champagne-gold round wire-rim eyeglasses with crystal-clear lenses; tiny rose-gold bead stud earrings. Outfit: soft buttercream-yellow fine-knit crewneck top with delicate ribbed trim. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).",
+      "face": "soft oval face, warm fair-ivory skin with soft peach cheek blush, youthful bright expression, smooth fresh complexion, lively modern vibe",
+      "hair": "sleek dark espresso blunt-cut shoulder-length straight hair with clean center part",
+      "accessories": "ultra-thin champagne-gold round wire-rim eyeglasses with crystal-clear lenses; tiny rose-gold bead stud earrings",
+      "outfit": "soft buttercream-yellow fine-knit crewneck top with delicate ribbed trim",
+      "background": "clean smooth soft warm peach pastel studio backdrop (#FCE6D4)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

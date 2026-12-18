@@ -1,0 +1,44 @@
+{
+  "id": "031",
+  "preset_id": "v3-031",
+  "codename": {
+    "zh-CN": "梁致远",
+    "en-US": "Liang Zhiyuan"
+  },
+  "tone": "peach",
+  "background_hex": "#FCE6D4",
+  "hair_style": "short_fluffy",
+  "demographics": {
+    "gender": "male",
+    "age_range": "27-32",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "干练务实、果断高效、值得托付",
+    "en-US": "crisp, pragmatic, decisive, and dependable"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "29岁左右职场核心骨干气质，从容亲和的中国男性职场形象，气质干练务实、果断高效、值得托付。留着暖深棕阳光微翘前刺纹理短发，清爽有活力。敦厚亲切的圆润脸庞，健康自然浅暖肤色带极淡红晕，深棕色清澈双眸配从容友善浅笑。无眼镜，清爽无耳饰。身穿柔和橄榄绿精纺半拉链翻领针织衫，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。",
+      "face": "敦厚亲切的圆润脸庞，健康自然浅暖肤色带极淡红晕，29岁左右职场核心骨干气质，从容亲和",
+      "hair": "暖深棕阳光微翘前刺纹理短发，清爽有活力",
+      "accessories": "无眼镜，清爽无耳饰",
+      "outfit": "柔和橄榄绿精纺半拉链翻领针织衫",
+      "background": "纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (27-32 years old, crisp, pragmatic, decisive, and dependable). Hair: energetic dark-brown lightly tousled textured short crop with subtle lift at front. Face: warm approachable gently rounded face, warm healthy light-tan skin with subtle soft cheek warmth, confident prime-career poise, warm friendly features, bright focused eyes, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: no glasses, no jewelry, clean modern look. Outfit: refined muted olive-green fine-knit quarter-zip mock-neck sweater. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).",
+      "face": "warm approachable gently rounded face, warm healthy light-tan skin with subtle soft cheek warmth, confident prime-career poise, warm friendly features, bright focused eyes",
+      "hair": "energetic dark-brown lightly tousled textured short crop with subtle lift at front",
+      "accessories": "no glasses, no jewelry, clean modern look",
+      "outfit": "refined muted olive-green fine-knit quarter-zip mock-neck sweater",
+      "background": "clean smooth soft warm peach pastel studio backdrop (#FCE6D4)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

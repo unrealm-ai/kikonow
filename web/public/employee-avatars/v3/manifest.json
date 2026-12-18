@@ -1,0 +1,1270 @@
+{
+  "schema_version": 1,
+  "series": "v3",
+  "count": 52,
+  "target_count": 100,
+  "specs": {
+    "static_angles": [
+      "left",
+      "front",
+      "right"
+    ],
+    "static_format": "webp (1024x1024, q92)",
+    "animated_format": "gif (512x512, 20fps / 50ms uniform delay, 64 frames / 3.20s seamless loop)",
+    "motion_actions": [
+      "blink",
+      "warm_smile",
+      "gentle_hair_sway"
+    ]
+  },
+  "employees": [
+    {
+      "id": "001",
+      "preset_id": "v3-001",
+      "codename": {
+        "zh-CN": "林栖",
+        "en-US": "Lin Qi"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "26-29",
+      "vibe": {
+        "zh-CN": "温暖知性、清爽干练、富有亲和力",
+        "en-US": "Warm, articulate, poised, and approachable"
+      },
+      "profile": "001/profile.json",
+      "profile_md": "001/profile.md",
+      "assets": {
+        "front": "001/front.webp",
+        "left": "001/left.webp",
+        "right": "001/right.webp",
+        "animated_gif": "001/front.gif"
+      }
+    },
+    {
+      "id": "002",
+      "preset_id": "v3-002",
+      "codename": {
+        "zh-CN": "周屿",
+        "en-US": "Zhou Yu"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "29-32",
+      "vibe": {
+        "zh-CN": "沉稳睿智、清爽可靠、阳光专业",
+        "en-US": "Calm, sharp, reliable, and friendly"
+      },
+      "profile": "002/profile.json",
+      "profile_md": "002/profile.md",
+      "assets": {
+        "front": "002/front.webp",
+        "left": "002/left.webp",
+        "right": "002/right.webp",
+        "animated_gif": "002/front.gif"
+      }
+    },
+    {
+      "id": "003",
+      "preset_id": "v3-003",
+      "codename": {
+        "zh-CN": "陈墨",
+        "en-US": "Chen Mo"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "活力充沛、思维敏捷、率真热忱",
+        "en-US": "energetic, quick-thinking, earnest, and approachable"
+      },
+      "profile": "003/profile.json",
+      "profile_md": "003/profile.md",
+      "assets": {
+        "front": "003/front.webp",
+        "left": "003/left.webp",
+        "right": "003/right.webp",
+        "animated_gif": "003/front.gif"
+      }
+    },
+    {
+      "id": "004",
+      "preset_id": "v3-004",
+      "codename": {
+        "zh-CN": "苏晚",
+        "en-US": "Su Wan"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "灵动敏锐、创意十足、充满朝气",
+        "en-US": "bright, creative, energetic, and perceptive"
+      },
+      "profile": "004/profile.json",
+      "profile_md": "004/profile.md",
+      "assets": {
+        "front": "004/front.webp",
+        "left": "004/left.webp",
+        "right": "004/right.webp",
+        "animated_gif": "004/front.gif"
+      }
+    },
+    {
+      "id": "005",
+      "preset_id": "v3-005",
+      "codename": {
+        "zh-CN": "沈清禾",
+        "en-US": "Shen Qinghe"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "23-26",
+      "vibe": {
+        "zh-CN": "从容优雅、细致严谨、值得信赖",
+        "en-US": "composed, refined, detail-oriented, and trustworthy"
+      },
+      "profile": "005/profile.json",
+      "profile_md": "005/profile.md",
+      "assets": {
+        "front": "005/front.webp",
+        "left": "005/left.webp",
+        "right": "005/right.webp",
+        "animated_gif": "005/front.gif"
+      }
+    },
+    {
+      "id": "006",
+      "preset_id": "v3-006",
+      "codename": {
+        "zh-CN": "陆景行",
+        "en-US": "Lu Jingxing"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "儒雅谦和、细致耐心、条理分明",
+        "en-US": "gentlemanly, patient, thorough, and well-structured"
+      },
+      "profile": "006/profile.json",
+      "profile_md": "006/profile.md",
+      "assets": {
+        "front": "006/front.webp",
+        "left": "006/left.webp",
+        "right": "006/right.webp",
+        "animated_gif": "006/front.gif"
+      }
+    },
+    {
+      "id": "007",
+      "preset_id": "v3-007",
+      "codename": {
+        "zh-CN": "顾晏清",
+        "en-US": "Gu Yanqing"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "干练务实、果断高效、值得托付",
+        "en-US": "crisp, pragmatic, decisive, and dependable"
+      },
+      "profile": "007/profile.json",
+      "profile_md": "007/profile.md",
+      "assets": {
+        "front": "007/front.webp",
+        "left": "007/left.webp",
+        "right": "007/right.webp",
+        "animated_gif": "007/front.gif"
+      }
+    },
+    {
+      "id": "008",
+      "preset_id": "v3-008",
+      "codename": {
+        "zh-CN": "顾知夏",
+        "en-US": "Gu Zhixia"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "阳光热情、沟通力强、亲切自然",
+        "en-US": "sunny, communicative, friendly, and naturally welcoming"
+      },
+      "profile": "008/profile.json",
+      "profile_md": "008/profile.md",
+      "assets": {
+        "front": "008/front.webp",
+        "left": "008/left.webp",
+        "right": "008/right.webp",
+        "animated_gif": "008/front.gif"
+      }
+    },
+    {
+      "id": "009",
+      "preset_id": "v3-009",
+      "codename": {
+        "zh-CN": "许微澜",
+        "en-US": "Xu Weilan"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "42-52",
+      "vibe": {
+        "zh-CN": "冷静理性、条理清晰、专业沉稳",
+        "en-US": "calm, analytical, structured, and reassuringly professional"
+      },
+      "profile": "009/profile.json",
+      "profile_md": "009/profile.md",
+      "assets": {
+        "front": "009/front.webp",
+        "left": "009/left.webp",
+        "right": "009/right.webp",
+        "animated_gif": "009/front.gif"
+      }
+    },
+    {
+      "id": "010",
+      "preset_id": "v3-010",
+      "codename": {
+        "zh-CN": "许明哲",
+        "en-US": "Xu Mingzhe"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "23-26",
+      "vibe": {
+        "zh-CN": "温润风趣、创意开阔、亲和力强",
+        "en-US": "warm, witty, open-minded, and personable"
+      },
+      "profile": "010/profile.json",
+      "profile_md": "010/profile.md",
+      "assets": {
+        "front": "010/front.webp",
+        "left": "010/left.webp",
+        "right": "010/right.webp",
+        "animated_gif": "010/front.gif"
+      }
+    },
+    {
+      "id": "011",
+      "preset_id": "v3-011",
+      "codename": {
+        "zh-CN": "沈砚舟",
+        "en-US": "Shen Yanzhou"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "资深厚重、从容豁达、经验丰富",
+        "en-US": "veteran, poised, generous, and deeply experienced"
+      },
+      "profile": "011/profile.json",
+      "profile_md": "011/profile.md",
+      "assets": {
+        "front": "011/front.webp",
+        "left": "011/left.webp",
+        "right": "011/right.webp",
+        "animated_gif": "011/front.gif"
+      }
+    },
+    {
+      "id": "012",
+      "preset_id": "v3-012",
+      "codename": {
+        "zh-CN": "程念安",
+        "en-US": "Cheng Nianan"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "资深稳重、温润睿智、兼具格局与温度",
+        "en-US": "seasoned, wise, warm-hearted, and reassuringly senior"
+      },
+      "profile": "012/profile.json",
+      "profile_md": "012/profile.md",
+      "assets": {
+        "front": "012/front.webp",
+        "left": "012/left.webp",
+        "right": "012/right.webp",
+        "animated_gif": "012/front.gif"
+      }
+    },
+    {
+      "id": "013",
+      "preset_id": "v3-013",
+      "codename": {
+        "zh-CN": "陆映雪",
+        "en-US": "Lu Yingxue"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "温暖知性、清爽干练、富有亲和力",
+        "en-US": "warm, articulate, poised, and approachable"
+      },
+      "profile": "013/profile.json",
+      "profile_md": "013/profile.md",
+      "assets": {
+        "front": "013/front.webp",
+        "left": "013/left.webp",
+        "right": "013/right.webp",
+        "animated_gif": "013/front.gif"
+      }
+    },
+    {
+      "id": "014",
+      "preset_id": "v3-014",
+      "codename": {
+        "zh-CN": "程星野",
+        "en-US": "Cheng Xingye"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "沉稳睿智、清爽可靠、阳光专业",
+        "en-US": "calm, sharp, reliable, and friendly"
+      },
+      "profile": "014/profile.json",
+      "profile_md": "014/profile.md",
+      "assets": {
+        "front": "014/front.webp",
+        "left": "014/left.webp",
+        "right": "014/right.webp",
+        "animated_gif": "014/front.gif"
+      }
+    },
+    {
+      "id": "015",
+      "preset_id": "v3-015",
+      "codename": {
+        "zh-CN": "江亦辰",
+        "en-US": "Jiang Yichen"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "23-26",
+      "vibe": {
+        "zh-CN": "活力充沛、思维敏捷、率真热忱",
+        "en-US": "energetic, quick-thinking, earnest, and approachable"
+      },
+      "profile": "015/profile.json",
+      "profile_md": "015/profile.md",
+      "assets": {
+        "front": "015/front.webp",
+        "left": "015/left.webp",
+        "right": "015/right.webp",
+        "animated_gif": "015/front.gif"
+      }
+    },
+    {
+      "id": "016",
+      "preset_id": "v3-016",
+      "codename": {
+        "zh-CN": "江书宁",
+        "en-US": "Jiang Shuning"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "灵动敏锐、创意十足、充满朝气",
+        "en-US": "bright, creative, energetic, and perceptive"
+      },
+      "profile": "016/profile.json",
+      "profile_md": "016/profile.md",
+      "assets": {
+        "front": "016/front.webp",
+        "left": "016/left.webp",
+        "right": "016/right.webp",
+        "animated_gif": "016/front.gif"
+      }
+    },
+    {
+      "id": "017",
+      "preset_id": "v3-017",
+      "codename": {
+        "zh-CN": "唐若溪",
+        "en-US": "Tang Ruoxi"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "42-52",
+      "vibe": {
+        "zh-CN": "从容优雅、细致严谨、值得信赖",
+        "en-US": "composed, refined, detail-oriented, and trustworthy"
+      },
+      "profile": "017/profile.json",
+      "profile_md": "017/profile.md",
+      "assets": {
+        "front": "017/front.webp",
+        "left": "017/left.webp",
+        "right": "017/right.webp",
+        "animated_gif": "017/front.gif"
+      }
+    },
+    {
+      "id": "018",
+      "preset_id": "v3-018",
+      "codename": {
+        "zh-CN": "唐知行",
+        "en-US": "Tang Zhixing"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "儒雅谦和、细致耐心、条理分明",
+        "en-US": "gentlemanly, patient, thorough, and well-structured"
+      },
+      "profile": "018/profile.json",
+      "profile_md": "018/profile.md",
+      "assets": {
+        "front": "018/front.webp",
+        "left": "018/left.webp",
+        "right": "018/right.webp",
+        "animated_gif": "018/front.gif"
+      }
+    },
+    {
+      "id": "019",
+      "preset_id": "v3-019",
+      "codename": {
+        "zh-CN": "宋怀远",
+        "en-US": "Song Huaiyuan"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "干练务实、果断高效、值得托付",
+        "en-US": "crisp, pragmatic, decisive, and dependable"
+      },
+      "profile": "019/profile.json",
+      "profile_md": "019/profile.md",
+      "assets": {
+        "front": "019/front.webp",
+        "left": "019/left.webp",
+        "right": "019/right.webp",
+        "animated_gif": "019/front.gif"
+      }
+    },
+    {
+      "id": "020",
+      "preset_id": "v3-020",
+      "codename": {
+        "zh-CN": "周明玥",
+        "en-US": "Zhou Mingyue"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "42-52",
+      "vibe": {
+        "zh-CN": "阳光热情、沟通力强、亲切自然",
+        "en-US": "sunny, communicative, friendly, and naturally welcoming"
+      },
+      "profile": "020/profile.json",
+      "profile_md": "020/profile.md",
+      "assets": {
+        "front": "020/front.webp",
+        "left": "020/left.webp",
+        "right": "020/right.webp",
+        "animated_gif": "020/front.gif"
+      }
+    },
+    {
+      "id": "021",
+      "preset_id": "v3-021",
+      "codename": {
+        "zh-CN": "宋嘉音",
+        "en-US": "Song Jiayin"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "23-26",
+      "vibe": {
+        "zh-CN": "冷静理性、条理清晰、专业沉稳",
+        "en-US": "calm, analytical, structured, and reassuringly professional"
+      },
+      "profile": "021/profile.json",
+      "profile_md": "021/profile.md",
+      "assets": {
+        "front": "021/front.webp",
+        "left": "021/left.webp",
+        "right": "021/right.webp",
+        "animated_gif": "021/front.gif"
+      }
+    },
+    {
+      "id": "022",
+      "preset_id": "v3-022",
+      "codename": {
+        "zh-CN": "叶清风",
+        "en-US": "Ye Qingfeng"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "温润风趣、创意开阔、亲和力强",
+        "en-US": "warm, witty, open-minded, and personable"
+      },
+      "profile": "022/profile.json",
+      "profile_md": "022/profile.md",
+      "assets": {
+        "front": "022/front.webp",
+        "left": "022/left.webp",
+        "right": "022/right.webp",
+        "animated_gif": "022/front.gif"
+      }
+    },
+    {
+      "id": "023",
+      "preset_id": "v3-023",
+      "codename": {
+        "zh-CN": "温言礼",
+        "en-US": "Wen Yanli"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "资深厚重、从容豁达、经验丰富",
+        "en-US": "veteran, poised, generous, and deeply experienced"
+      },
+      "profile": "023/profile.json",
+      "profile_md": "023/profile.md",
+      "assets": {
+        "front": "023/front.webp",
+        "left": "023/left.webp",
+        "right": "023/right.webp",
+        "animated_gif": "023/front.gif"
+      }
+    },
+    {
+      "id": "024",
+      "preset_id": "v3-024",
+      "codename": {
+        "zh-CN": "叶舒然",
+        "en-US": "Ye Shuran"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "资深稳重、温润睿智、兼具格局与温度",
+        "en-US": "seasoned, wise, warm-hearted, and reassuringly senior"
+      },
+      "profile": "024/profile.json",
+      "profile_md": "024/profile.md",
+      "assets": {
+        "front": "024/front.webp",
+        "left": "024/left.webp",
+        "right": "024/right.webp",
+        "animated_gif": "024/front.gif"
+      }
+    },
+    {
+      "id": "025",
+      "preset_id": "v3-025",
+      "codename": {
+        "zh-CN": "温以晴",
+        "en-US": "Wen Yiqing"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "23-26",
+      "vibe": {
+        "zh-CN": "温暖知性、清爽干练、富有亲和力",
+        "en-US": "warm, articulate, poised, and approachable"
+      },
+      "profile": "025/profile.json",
+      "profile_md": "025/profile.md",
+      "assets": {
+        "front": "025/front.webp",
+        "left": "025/left.webp",
+        "right": "025/right.webp",
+        "animated_gif": "025/front.gif"
+      }
+    },
+    {
+      "id": "026",
+      "preset_id": "v3-026",
+      "codename": {
+        "zh-CN": "白启明",
+        "en-US": "Bai Qiming"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "沉稳睿智、清爽可靠、阳光专业",
+        "en-US": "calm, sharp, reliable, and friendly"
+      },
+      "profile": "026/profile.json",
+      "profile_md": "026/profile.md",
+      "assets": {
+        "front": "026/front.webp",
+        "left": "026/left.webp",
+        "right": "026/right.webp",
+        "animated_gif": "026/front.gif"
+      }
+    },
+    {
+      "id": "027",
+      "preset_id": "v3-027",
+      "codename": {
+        "zh-CN": "孟修远",
+        "en-US": "Meng Xiuyuan"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "活力充沛、思维敏捷、率真热忱",
+        "en-US": "energetic, quick-thinking, earnest, and approachable"
+      },
+      "profile": "027/profile.json",
+      "profile_md": "027/profile.md",
+      "assets": {
+        "front": "027/front.webp",
+        "left": "027/left.webp",
+        "right": "027/right.webp",
+        "animated_gif": "027/front.gif"
+      }
+    },
+    {
+      "id": "028",
+      "preset_id": "v3-028",
+      "codename": {
+        "zh-CN": "白芷若",
+        "en-US": "Bai Zhiruo"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "灵动敏锐、创意十足、充满朝气",
+        "en-US": "bright, creative, energetic, and perceptive"
+      },
+      "profile": "028/profile.json",
+      "profile_md": "028/profile.md",
+      "assets": {
+        "front": "028/front.webp",
+        "left": "028/left.webp",
+        "right": "028/right.webp",
+        "animated_gif": "028/front.gif"
+      }
+    },
+    {
+      "id": "029",
+      "preset_id": "v3-029",
+      "codename": {
+        "zh-CN": "孟思瑶",
+        "en-US": "Meng Siyao"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "42-52",
+      "vibe": {
+        "zh-CN": "从容优雅、细致严谨、值得信赖",
+        "en-US": "composed, refined, detail-oriented, and trustworthy"
+      },
+      "profile": "029/profile.json",
+      "profile_md": "029/profile.md",
+      "assets": {
+        "front": "029/front.webp",
+        "left": "029/left.webp",
+        "right": "029/right.webp",
+        "animated_gif": "029/front.gif"
+      }
+    },
+    {
+      "id": "030",
+      "preset_id": "v3-030",
+      "codename": {
+        "zh-CN": "秦子昂",
+        "en-US": "Qin Ziang"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "23-26",
+      "vibe": {
+        "zh-CN": "儒雅谦和、细致耐心、条理分明",
+        "en-US": "gentlemanly, patient, thorough, and well-structured"
+      },
+      "profile": "030/profile.json",
+      "profile_md": "030/profile.md",
+      "assets": {
+        "front": "030/front.webp",
+        "left": "030/left.webp",
+        "right": "030/right.webp",
+        "animated_gif": "030/front.gif"
+      }
+    },
+    {
+      "id": "031",
+      "preset_id": "v3-031",
+      "codename": {
+        "zh-CN": "梁致远",
+        "en-US": "Liang Zhiyuan"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "干练务实、果断高效、值得托付",
+        "en-US": "crisp, pragmatic, decisive, and dependable"
+      },
+      "profile": "031/profile.json",
+      "profile_md": "031/profile.md",
+      "assets": {
+        "front": "031/front.webp",
+        "left": "031/left.webp",
+        "right": "031/right.webp",
+        "animated_gif": "031/front.gif"
+      }
+    },
+    {
+      "id": "032",
+      "preset_id": "v3-032",
+      "codename": {
+        "zh-CN": "秦婉清",
+        "en-US": "Qin Wanqing"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "阳光热情、沟通力强、亲切自然",
+        "en-US": "sunny, communicative, friendly, and naturally welcoming"
+      },
+      "profile": "032/profile.json",
+      "profile_md": "032/profile.md",
+      "assets": {
+        "front": "032/front.webp",
+        "left": "032/left.webp",
+        "right": "032/right.webp",
+        "animated_gif": "032/front.gif"
+      }
+    },
+    {
+      "id": "033",
+      "preset_id": "v3-033",
+      "codename": {
+        "zh-CN": "梁语彤",
+        "en-US": "Liang Yutong"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "冷静理性、条理清晰、专业沉稳",
+        "en-US": "calm, analytical, structured, and reassuringly professional"
+      },
+      "profile": "033/profile.json",
+      "profile_md": "033/profile.md",
+      "assets": {
+        "front": "033/front.webp",
+        "left": "033/left.webp",
+        "right": "033/right.webp",
+        "animated_gif": "033/front.gif"
+      }
+    },
+    {
+      "id": "034",
+      "preset_id": "v3-034",
+      "codename": {
+        "zh-CN": "韩景初",
+        "en-US": "Han Jingchu"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "温润风趣、创意开阔、亲和力强",
+        "en-US": "warm, witty, open-minded, and personable"
+      },
+      "profile": "034/profile.json",
+      "profile_md": "034/profile.md",
+      "assets": {
+        "front": "034/front.webp",
+        "left": "034/left.webp",
+        "right": "034/right.webp",
+        "animated_gif": "034/front.gif"
+      }
+    },
+    {
+      "id": "035",
+      "preset_id": "v3-035",
+      "codename": {
+        "zh-CN": "罗思齐",
+        "en-US": "Luo Siqi"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "23-26",
+      "vibe": {
+        "zh-CN": "资深厚重、从容豁达、经验丰富",
+        "en-US": "veteran, poised, generous, and deeply experienced"
+      },
+      "profile": "035/profile.json",
+      "profile_md": "035/profile.md",
+      "assets": {
+        "front": "035/front.webp",
+        "left": "035/left.webp",
+        "right": "035/right.webp",
+        "animated_gif": "035/front.gif"
+      }
+    },
+    {
+      "id": "036",
+      "preset_id": "v3-036",
+      "codename": {
+        "zh-CN": "韩静姝",
+        "en-US": "Han Jingshu"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "资深稳重、温润睿智、兼具格局与温度",
+        "en-US": "seasoned, wise, warm-hearted, and reassuringly senior"
+      },
+      "profile": "036/profile.json",
+      "profile_md": "036/profile.md",
+      "assets": {
+        "front": "036/front.webp",
+        "left": "036/left.webp",
+        "right": "036/right.webp",
+        "animated_gif": "036/front.gif"
+      }
+    },
+    {
+      "id": "037",
+      "preset_id": "v3-037",
+      "codename": {
+        "zh-CN": "罗书意",
+        "en-US": "Luo Shuyi"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "42-52",
+      "vibe": {
+        "zh-CN": "温暖知性、清爽干练、富有亲和力",
+        "en-US": "warm, articulate, poised, and approachable"
+      },
+      "profile": "037/profile.json",
+      "profile_md": "037/profile.md",
+      "assets": {
+        "front": "037/front.webp",
+        "left": "037/left.webp",
+        "right": "037/right.webp",
+        "animated_gif": "037/front.gif"
+      }
+    },
+    {
+      "id": "038",
+      "preset_id": "v3-038",
+      "codename": {
+        "zh-CN": "谢承泽",
+        "en-US": "Xie Chengze"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "沉稳睿智、清爽可靠、阳光专业",
+        "en-US": "calm, sharp, reliable, and friendly"
+      },
+      "profile": "038/profile.json",
+      "profile_md": "038/profile.md",
+      "assets": {
+        "front": "038/front.webp",
+        "left": "038/left.webp",
+        "right": "038/right.webp",
+        "animated_gif": "038/front.gif"
+      }
+    },
+    {
+      "id": "039",
+      "preset_id": "v3-039",
+      "codename": {
+        "zh-CN": "何予安",
+        "en-US": "He Yuan"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "活力充沛、思维敏捷、率真热忱",
+        "en-US": "energetic, quick-thinking, earnest, and approachable"
+      },
+      "profile": "039/profile.json",
+      "profile_md": "039/profile.md",
+      "assets": {
+        "front": "039/front.webp",
+        "left": "039/left.webp",
+        "right": "039/right.webp",
+        "animated_gif": "039/front.gif"
+      }
+    },
+    {
+      "id": "040",
+      "preset_id": "v3-040",
+      "codename": {
+        "zh-CN": "谢知微",
+        "en-US": "Xie Zhiwei"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "42-52",
+      "vibe": {
+        "zh-CN": "灵动敏锐、创意十足、充满朝气",
+        "en-US": "bright, creative, energetic, and perceptive"
+      },
+      "profile": "040/profile.json",
+      "profile_md": "040/profile.md",
+      "assets": {
+        "front": "040/front.webp",
+        "left": "040/left.webp",
+        "right": "040/right.webp",
+        "animated_gif": "040/front.gif"
+      }
+    },
+    {
+      "id": "041",
+      "preset_id": "v3-041",
+      "codename": {
+        "zh-CN": "何星遥",
+        "en-US": "He Xingyao"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "23-26",
+      "vibe": {
+        "zh-CN": "从容优雅、细致严谨、值得信赖",
+        "en-US": "composed, refined, detail-oriented, and trustworthy"
+      },
+      "profile": "041/profile.json",
+      "profile_md": "041/profile.md",
+      "assets": {
+        "front": "041/front.webp",
+        "left": "041/left.webp",
+        "right": "041/right.webp",
+        "animated_gif": "041/front.gif"
+      }
+    },
+    {
+      "id": "042",
+      "preset_id": "v3-042",
+      "codename": {
+        "zh-CN": "冯纪明",
+        "en-US": "Feng Jiming"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "儒雅谦和、细致耐心、条理分明",
+        "en-US": "gentlemanly, patient, thorough, and well-structured"
+      },
+      "profile": "042/profile.json",
+      "profile_md": "042/profile.md",
+      "assets": {
+        "front": "042/front.webp",
+        "left": "042/left.webp",
+        "right": "042/right.webp",
+        "animated_gif": "042/front.gif"
+      }
+    },
+    {
+      "id": "043",
+      "preset_id": "v3-043",
+      "codename": {
+        "zh-CN": "姜书白",
+        "en-US": "Jiang Shubai"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "干练务实、果断高效、值得托付",
+        "en-US": "crisp, pragmatic, decisive, and dependable"
+      },
+      "profile": "043/profile.json",
+      "profile_md": "043/profile.md",
+      "assets": {
+        "front": "043/front.webp",
+        "left": "043/left.webp",
+        "right": "043/right.webp",
+        "animated_gif": "043/front.gif"
+      }
+    },
+    {
+      "id": "044",
+      "preset_id": "v3-044",
+      "codename": {
+        "zh-CN": "冯佳禾",
+        "en-US": "Feng Jiahe"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "阳光热情、沟通力强、亲切自然",
+        "en-US": "sunny, communicative, friendly, and naturally welcoming"
+      },
+      "profile": "044/profile.json",
+      "profile_md": "044/profile.md",
+      "assets": {
+        "front": "044/front.webp",
+        "left": "044/left.webp",
+        "right": "044/right.webp",
+        "animated_gif": "044/front.gif"
+      }
+    },
+    {
+      "id": "045",
+      "preset_id": "v3-045",
+      "codename": {
+        "zh-CN": "姜晚舟",
+        "en-US": "Jiang Wanzhou"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "23-26",
+      "vibe": {
+        "zh-CN": "冷静理性、条理清晰、专业沉稳",
+        "en-US": "calm, analytical, structured, and reassuringly professional"
+      },
+      "profile": "045/profile.json",
+      "profile_md": "045/profile.md",
+      "assets": {
+        "front": "045/front.webp",
+        "left": "045/left.webp",
+        "right": "045/right.webp",
+        "animated_gif": "045/front.gif"
+      }
+    },
+    {
+      "id": "046",
+      "preset_id": "v3-046",
+      "codename": {
+        "zh-CN": "杜衡之",
+        "en-US": "Du Hengzhi"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "温润风趣、创意开阔、亲和力强",
+        "en-US": "warm, witty, open-minded, and personable"
+      },
+      "profile": "046/profile.json",
+      "profile_md": "046/profile.md",
+      "assets": {
+        "front": "046/front.webp",
+        "left": "046/left.webp",
+        "right": "046/right.webp",
+        "animated_gif": "046/front.gif"
+      }
+    },
+    {
+      "id": "047",
+      "preset_id": "v3-047",
+      "codename": {
+        "zh-CN": "方峻熙",
+        "en-US": "Fang Junxi"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "资深厚重、从容豁达、经验丰富",
+        "en-US": "veteran, poised, generous, and deeply experienced"
+      },
+      "profile": "047/profile.json",
+      "profile_md": "047/profile.md",
+      "assets": {
+        "front": "047/front.webp",
+        "left": "047/left.webp",
+        "right": "047/right.webp",
+        "animated_gif": "047/front.gif"
+      }
+    },
+    {
+      "id": "048",
+      "preset_id": "v3-048",
+      "codename": {
+        "zh-CN": "杜若晴",
+        "en-US": "Du Ruoqing"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "资深稳重、温润睿智、兼具格局与温度",
+        "en-US": "seasoned, wise, warm-hearted, and reassuringly senior"
+      },
+      "profile": "048/profile.json",
+      "profile_md": "048/profile.md",
+      "assets": {
+        "front": "048/front.webp",
+        "left": "048/left.webp",
+        "right": "048/right.webp",
+        "animated_gif": "048/front.gif"
+      }
+    },
+    {
+      "id": "049",
+      "preset_id": "v3-049",
+      "codename": {
+        "zh-CN": "方令仪",
+        "en-US": "Fang Lingyi"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "female",
+      "age_range": "42-52",
+      "vibe": {
+        "zh-CN": "温暖知性、清爽干练、富有亲和力",
+        "en-US": "warm, articulate, poised, and approachable"
+      },
+      "profile": "049/profile.json",
+      "profile_md": "049/profile.md",
+      "assets": {
+        "front": "049/front.webp",
+        "left": "049/left.webp",
+        "right": "049/right.webp",
+        "animated_gif": "049/front.gif"
+      }
+    },
+    {
+      "id": "050",
+      "preset_id": "v3-050",
+      "codename": {
+        "zh-CN": "曹文博",
+        "en-US": "Cao Wenbo"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "male",
+      "age_range": "23-26",
+      "vibe": {
+        "zh-CN": "沉稳睿智、清爽可靠、阳光专业",
+        "en-US": "calm, sharp, reliable, and friendly"
+      },
+      "profile": "050/profile.json",
+      "profile_md": "050/profile.md",
+      "assets": {
+        "front": "050/front.webp",
+        "left": "050/left.webp",
+        "right": "050/right.webp",
+        "animated_gif": "050/front.gif"
+      }
+    },
+    {
+      "id": "051",
+      "preset_id": "v3-051",
+      "codename": {
+        "zh-CN": "袁知远",
+        "en-US": "Yuan Zhiyuan"
+      },
+      "tone": "peach",
+      "background_hex": "#FCE6D4",
+      "gender": "male",
+      "age_range": "27-32",
+      "vibe": {
+        "zh-CN": "活力充沛、思维敏捷、率真热忱",
+        "en-US": "energetic, quick-thinking, earnest, and approachable"
+      },
+      "profile": "051/profile.json",
+      "profile_md": "051/profile.md",
+      "assets": {
+        "front": "051/front.webp",
+        "left": "051/left.webp",
+        "right": "051/right.webp",
+        "animated_gif": "051/front.gif"
+      }
+    },
+    {
+      "id": "052",
+      "preset_id": "v3-052",
+      "codename": {
+        "zh-CN": "曹清漪",
+        "en-US": "Cao Qingyi"
+      },
+      "tone": "mint",
+      "background_hex": "#D8F5E5",
+      "gender": "female",
+      "age_range": "33-39",
+      "vibe": {
+        "zh-CN": "灵动敏锐、创意十足、充满朝气",
+        "en-US": "bright, creative, energetic, and perceptive"
+      },
+      "profile": "052/profile.json",
+      "profile_md": "052/profile.md",
+      "assets": {
+        "front": "052/front.webp",
+        "left": "052/left.webp",
+        "right": "052/right.webp",
+        "animated_gif": "052/front.gif"
+      }
+    }
+  ]
+}

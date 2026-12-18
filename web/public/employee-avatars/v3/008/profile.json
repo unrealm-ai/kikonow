@@ -1,0 +1,44 @@
+{
+  "id": "008",
+  "preset_id": "v3-008",
+  "codename": {
+    "zh-CN": "顾知夏",
+    "en-US": "Gu Zhixia"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "long_lob",
+  "demographics": {
+    "gender": "female",
+    "age_range": "27-32",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "阳光热情、沟通力强、亲切自然",
+    "en-US": "sunny, communicative, friendly, and naturally welcoming"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "29岁左右职场核心骨干气质，从容亲和的中国女性职场形象，气质阳光热情、沟通力强、亲切自然。留着干练黑茶色三七分耳下短发一侧别至耳后。圆润亲和心形脸，暖象牙白肤色带自然蜜桃腮红，深棕色明亮大眼带温和笑意。温润珍珠小吊坠耳环，无眼镜。身穿燕麦色柔软细针织开衫内搭纯白圆领打底衫，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "圆润亲和心形脸，暖象牙白肤色带自然蜜桃腮红，29岁左右职场核心骨干气质，从容亲和",
+      "hair": "干练黑茶色三七分耳下短发一侧别至耳后",
+      "accessories": "温润珍珠小吊坠耳环，无眼镜",
+      "outfit": "燕麦色柔软细针织开衫内搭纯白圆领打底衫",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (27-32 years old, sunny, communicative, friendly, and naturally welcoming). Hair: sleek dark-brown jaw-length asymmetrical bob neatly tucked behind one ear. Face: friendly soft heart-shaped face, warm fair-ivory skin with soft peach cheek blush, confident prime-career poise, warm friendly features, bright focused eyes, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: subtle small cream-pearl drop earrings; no glasses. Outfit: soft oatmeal fine-knit cardigan layered over a clean white crewneck tee. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "friendly soft heart-shaped face, warm fair-ivory skin with soft peach cheek blush, confident prime-career poise, warm friendly features, bright focused eyes",
+      "hair": "sleek dark-brown jaw-length asymmetrical bob neatly tucked behind one ear",
+      "accessories": "subtle small cream-pearl drop earrings; no glasses",
+      "outfit": "soft oatmeal fine-knit cardigan layered over a clean white crewneck tee",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

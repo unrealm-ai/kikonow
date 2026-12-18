@@ -1,0 +1,44 @@
+{
+  "id": "002",
+  "preset_id": "v3-002",
+  "codename": {
+    "zh-CN": "周屿",
+    "en-US": "Zhou Yu"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "short_fluffy",
+  "demographics": {
+    "gender": "male",
+    "age_range": "29-32",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "沉稳睿智、清爽可靠、阳光专业",
+    "en-US": "Calm, sharp, reliable, and friendly"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "30岁左右的中国年轻男性职场形象，沉稳清爽、阳光可靠。乌黑自然蓬松纹理短发配清爽偏分逗号刘海，双侧利落修剪。端正友善面庞配健康浅暖肤色与清澈深棕双眸，从容友善浅笑。佩戴哑光炭灰银细框圆角方形眼镜，身穿柔和灰蓝藏青细针织圆领毛衣内搭纯白牛津纺扣领衬衫，搭配清爽浅薄荷绿纯色背景。",
+      "face": "轮廓端正柔和的现代职场男性面庞，健康浅暖肤色，清澈友善深棕色大眼，从容自信微笑",
+      "hair": "乌黑自然蓬松纹理短发，额前带清爽偏分逗号刘海，双侧修剪利落",
+      "accessories": "哑光炭灰银细框圆角方形（威灵顿）眼镜，镜片通透无厚重反光",
+      "outfit": "柔和灰蓝藏青（#4B627A）细针织圆领毛衣内搭纯白牛津纺扣领衬衫",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A calm, approachable Chinese man around 30 with a sharp tech-professional presence. Textured jet-black short layered hair with natural fluffy volume and soft comma-parted bangs. Balanced friendly face, warm light-tan skin, bright dark-brown eyes behind matte charcoal-silver thin rounded-square glasses, and a heather slate-navy fine-knit crewneck sweater layered over a crisp white Oxford shirt collar on a pastel mint backdrop.",
+      "face": "Balanced friendly oval-square face, warm light-tan skin, expressive dark-brown eyes, confident approachable smile",
+      "hair": "Textured jet-black short layered hair with fluffy volume and softly parted comma bangs",
+      "accessories": "Lightweight matte charcoal-silver thin rounded-square Wellington glasses with clear lenses",
+      "outfit": "Soft heather slate-navy (#4B627A) fine-knit crewneck sweater over a crisp white Oxford shirt collar",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

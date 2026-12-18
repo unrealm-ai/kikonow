@@ -1,0 +1,44 @@
+{
+  "id": "050",
+  "preset_id": "v3-050",
+  "codename": {
+    "zh-CN": "曹文博",
+    "en-US": "Cao Wenbo"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "short_fluffy",
+  "demographics": {
+    "gender": "male",
+    "age_range": "23-26",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "沉稳睿智、清爽可靠、阳光专业",
+    "en-US": "calm, sharp, reliable, and friendly"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "24岁左右青年新锐气质，面容清新朝气的中国男性职场形象，气质沉稳睿智、清爽可靠、阳光专业。留着黑棕色蓬松自然微卷泰迪纹理短发配轻盈刘海。清秀利落的瓜子椭圆脸，健康自然浅暖肤色带极淡红晕，深棕色清澈双眸配从容友善浅笑。极简银色钛合金半框矩形眼镜（镜片通透）。身穿柔和栗红酒色细针织圆领毛衣内搭白衬衫领，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "清秀利落的瓜子椭圆脸，健康自然浅暖肤色带极淡红晕，24岁左右青年新锐气质，面容清新朝气",
+      "hair": "黑棕色蓬松自然微卷泰迪纹理短发配轻盈刘海",
+      "accessories": "极简银色钛合金半框矩形眼镜（镜片通透）",
+      "outfit": "柔和栗红酒色细针织圆领毛衣内搭白衬衫领",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (23-26 years old, calm, sharp, reliable, and friendly). Hair: fluffy dark-brown soft wavy curly-textured short hair with airy bangs. Face: clean well-proportioned oval face, warm healthy light-tan skin with subtle soft cheek warmth, youthful bright expression, smooth fresh complexion, lively modern vibe, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: sleek brushed-silver titanium rectangular half-rim eyeglasses with clear lenses. Outfit: muted burgundy-chestnut fine-knit crewneck sweater over a crisp white shirt collar. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "clean well-proportioned oval face, warm healthy light-tan skin with subtle soft cheek warmth, youthful bright expression, smooth fresh complexion, lively modern vibe",
+      "hair": "fluffy dark-brown soft wavy curly-textured short hair with airy bangs",
+      "accessories": "sleek brushed-silver titanium rectangular half-rim eyeglasses with clear lenses",
+      "outfit": "muted burgundy-chestnut fine-knit crewneck sweater over a crisp white shirt collar",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "id": "046",
+  "preset_id": "v3-046",
+  "codename": {
+    "zh-CN": "杜衡之",
+    "en-US": "Du Hengzhi"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "short_fluffy",
+  "demographics": {
+    "gender": "male",
+    "age_range": "27-32",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "温润风趣、创意开阔、亲和力强",
+    "en-US": "warm, witty, open-minded, and personable"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "29岁左右职场核心骨干气质，从容亲和的中国男性职场形象，气质温润风趣、创意开阔、亲和力强。留着黑茶色文艺中分微卷括号刘海中短发。立体舒展的儒雅长圆脸，清朗白皙暖肤色，深棕色清澈双眸配从容友善浅笑。经典深黑板材复古圆框眼镜（镜片通透）。身穿深炭灰修身休闲西装内搭浅灰纯棉圆领T恤，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "立体舒展的儒雅长圆脸，清朗白皙暖肤色，29岁左右职场核心骨干气质，从容亲和",
+      "hair": "黑茶色文艺中分微卷括号刘海中短发",
+      "accessories": "经典深黑板材复古圆框眼镜（镜片通透）",
+      "outfit": "深炭灰修身休闲西装内搭浅灰纯棉圆领T恤",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (27-32 years old, warm, witty, open-minded, and personable). Hair: artistic dark-tea-brown center-parted soft wavy curtain-bangs medium-short hair. Face: refined relaxed gentle rectangular-oval face, clean bright warm-fair skin with gentle natural warmth, confident prime-career poise, warm friendly features, bright focused eyes, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: classic slim matte-black vintage round eyeglasses with clear lenses. Outfit: smart-casual charcoal blazer layered over a clean light heather-gray crewneck tee. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "refined relaxed gentle rectangular-oval face, clean bright warm-fair skin with gentle natural warmth, confident prime-career poise, warm friendly features, bright focused eyes",
+      "hair": "artistic dark-tea-brown center-parted soft wavy curtain-bangs medium-short hair",
+      "accessories": "classic slim matte-black vintage round eyeglasses with clear lenses",
+      "outfit": "smart-casual charcoal blazer layered over a clean light heather-gray crewneck tee",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

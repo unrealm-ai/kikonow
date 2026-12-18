@@ -1,0 +1,44 @@
+{
+  "id": "044",
+  "preset_id": "v3-044",
+  "codename": {
+    "zh-CN": "冯佳禾",
+    "en-US": "Feng Jiahe"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "long_lob",
+  "demographics": {
+    "gender": "female",
+    "age_range": "33-39",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "阳光热情、沟通力强、亲切自然",
+    "en-US": "sunny, communicative, friendly, and naturally welcoming"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "36岁左右团队负责人气质，沉稳优雅的中国女性职场形象，气质阳光热情、沟通力强、亲切自然。留着深棕冷茶色直顺中长发配清透空气齐刘海。饱满可爱微圆脸，暖象牙白肤色带自然蜜桃腮红，深棕色明亮大眼带温和笑意。极简小巧金色圆圈耳饰，无眼镜。身穿雾霾蓝轻盈翻领雪纺衬衫配珍珠小扣，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "饱满可爱微圆脸，暖象牙白肤色带自然蜜桃腮红，36岁左右团队负责人气质，沉稳优雅",
+      "hair": "深棕冷茶色直顺中长发配清透空气齐刘海",
+      "accessories": "极简小巧金色圆圈耳饰，无眼镜",
+      "outfit": "雾霾蓝轻盈翻领雪纺衬衫配珍珠小扣",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (33-39 years old, sunny, communicative, friendly, and naturally welcoming). Hair: cool ash-brown sleek straight medium-long hair with airy straight bangs. Face: warm approachable gently rounded face, warm fair-ivory skin with soft peach cheek blush, composed leadership warmth, balanced refined features, trustworthy calm smile, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: delicate minimalist small gold hoop earrings; no glasses. Outfit: soft dusty-sky-blue collared blouse with subtle mother-of-pearl buttons. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "warm approachable gently rounded face, warm fair-ivory skin with soft peach cheek blush, composed leadership warmth, balanced refined features, trustworthy calm smile",
+      "hair": "cool ash-brown sleek straight medium-long hair with airy straight bangs",
+      "accessories": "delicate minimalist small gold hoop earrings; no glasses",
+      "outfit": "soft dusty-sky-blue collared blouse with subtle mother-of-pearl buttons",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

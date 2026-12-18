@@ -1,0 +1,44 @@
+{
+  "id": "040",
+  "preset_id": "v3-040",
+  "codename": {
+    "zh-CN": "谢知微",
+    "en-US": "Xie Zhiwei"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "long_lob",
+  "demographics": {
+    "gender": "female",
+    "age_range": "42-52",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "灵动敏锐、创意十足、充满朝气",
+    "en-US": "bright, creative, energetic, and perceptive"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "46岁左右资深专家气质，眼角带温和笑意与厚重信任感的中国女性职场形象，气质灵动敏锐、创意十足、充满朝气。留着深栗色成熟知性大偏分柔顺波浪短发。圆润亲和心形脸，清透自然暖白肤色带淡粉红晕，深棕色明亮大眼带温和笑意。温润珍珠小吊坠耳环，无眼镜。身穿暖陶土红棕温柔方领针织上衣配浅杏开衫，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "圆润亲和心形脸，清透自然暖白肤色带淡粉红晕，46岁左右资深专家气质，眼角带温和笑意与厚重信任感",
+      "hair": "深栗色成熟知性大偏分柔顺波浪短发",
+      "accessories": "温润珍珠小吊坠耳环，无眼镜",
+      "outfit": "暖陶土红棕温柔方领针织上衣配浅杏开衫",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (42-52 years old, bright, creative, energetic, and perceptive). Hair: mature polished dark-chestnut deep side-parted smooth wavy bob. Face: friendly soft heart-shaped face, clear natural light-warm skin with delicate rosy blush, distinguished senior warmth, subtle gentle laugh lines around warm eyes, seasoned trustworthy charm, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: subtle small cream-pearl drop earrings; no glasses. Outfit: warm terracotta-rose soft knit top layered under a light beige cardigan. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "friendly soft heart-shaped face, clear natural light-warm skin with delicate rosy blush, distinguished senior warmth, subtle gentle laugh lines around warm eyes, seasoned trustworthy charm",
+      "hair": "mature polished dark-chestnut deep side-parted smooth wavy bob",
+      "accessories": "subtle small cream-pearl drop earrings; no glasses",
+      "outfit": "warm terracotta-rose soft knit top layered under a light beige cardigan",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "id": "048",
+  "preset_id": "v3-048",
+  "codename": {
+    "zh-CN": "杜若晴",
+    "en-US": "Du Ruoqing"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "updo_bangs",
+  "demographics": {
+    "gender": "female",
+    "age_range": "27-32",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "资深稳重、温润睿智、兼具格局与温度",
+    "en-US": "seasoned, wise, warm-hearted, and reassuringly senior"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "29岁左右职场核心骨干气质，从容亲和的中国女性职场形象，气质资深稳重、温润睿智、兼具格局与温度。留着黑棕色鲨鱼夹慵懒法式盘发配耳畔微卷碎发。圆润亲和心形脸，健康柔暖小麦浅肤色带阳光红晕，深棕色明亮大眼带温和笑意。小巧翠绿玉石感点缀耳钉，无眼镜。身穿浅可可棕色V领细针织毛衣配丝质方巾领结，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "圆润亲和心形脸，健康柔暖小麦浅肤色带阳光红晕，29岁左右职场核心骨干气质，从容亲和",
+      "hair": "黑棕色鲨鱼夹慵懒法式盘发配耳畔微卷碎发",
+      "accessories": "小巧翠绿玉石感点缀耳钉，无眼镜",
+      "outfit": "浅可可棕色V领细针织毛衣配丝质方巾领结",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (27-32 years old, seasoned, wise, warm-hearted, and reassuringly senior). Hair: dark-brown effortless claw-clip French updo with soft wispy cheek curls. Face: friendly soft heart-shaped face, healthy light-golden warm skin with gentle soft blush, confident prime-career poise, warm friendly features, bright focused eyes, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: delicate tiny jade-mint stud earrings; no glasses. Outfit: soft cocoa-brown fine-knit V-neck sweater with a neat cream-patterned neck scarf. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "friendly soft heart-shaped face, healthy light-golden warm skin with gentle soft blush, confident prime-career poise, warm friendly features, bright focused eyes",
+      "hair": "dark-brown effortless claw-clip French updo with soft wispy cheek curls",
+      "accessories": "delicate tiny jade-mint stud earrings; no glasses",
+      "outfit": "soft cocoa-brown fine-knit V-neck sweater with a neat cream-patterned neck scarf",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}
