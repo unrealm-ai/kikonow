@@ -33,7 +33,7 @@ func TestCodexLabSelectsCurrentAuthorizedTaskCardTools(t *testing.T) {
 			RequiredTools: []string{"task_card_start_sub_session"},
 		},
 	}}
-	servers := labServers(c, harness.AuthorizedRoute{}, integration.Endpoint{}, backend, true)
+	servers := labServers(c, integration.Endpoint{}, backend, true)
 	if _, ok := servers["unrelated_plugin"]; ok {
 		t.Fatal("matching tool name must not change a plugin grant into a platform grant")
 	}
@@ -43,10 +43,10 @@ func TestCodexLabSelectsCurrentAuthorizedTaskCardTools(t *testing.T) {
 	delegation := c.ChatMCP["task_delegation"]
 	delegation.Headers["Authorization"] = "Bearer fixture"
 	c.ChatMCP["task_delegation"] = delegation
-	if _, ok := labServers(c, harness.AuthorizedRoute{}, integration.Endpoint{}, backend, false)["task_delegation"]; ok {
+	if _, ok := labServers(c, integration.Endpoint{}, backend, false)["task_delegation"]; ok {
 		t.Fatal("delegation bearer alone granted a Codex sub-session tool")
 	}
-	if got := labServers(c, harness.AuthorizedRoute{}, integration.Endpoint{}, backend, true)["task_delegation"].Tools; !reflect.DeepEqual(got, []string{"task_card_start_sub_session"}) {
+	if got := labServers(c, integration.Endpoint{}, backend, true)["task_delegation"].Tools; !reflect.DeepEqual(got, []string{"task_card_start_sub_session"}) {
 		t.Fatalf("Codex sub-session tools = %v", got)
 	}
 	want := []string{"file_materialize", "task_card_create", "task_card_get", "task_card_list", "task_card_submit_result"}
@@ -66,7 +66,7 @@ func TestCodexBindsFullRunnerAndTaskFacingCardsSeparately(t *testing.T) {
 		},
 		RelayHeaders: map[string]map[string]string{"task_cards": {"Authorization": "Bearer fixture"}},
 	}
-	servers := labServers(c, harness.AuthorizedRoute{}, integration.Endpoint{URL: "http://127.0.0.1:8082/mcp", Token: "runner"}, backend, false)
+	servers := labServers(c, integration.Endpoint{URL: "http://127.0.0.1:8082/mcp", Token: "runner"}, backend, false)
 	card := servers["task_cards"]
 	want := []string{"save_artifact_to_task_card", "task_card_get", "task_card_submit_result"}
 	if !reflect.DeepEqual(card.Tools, want) || card.RequiredTool != "task_card_submit_result" {

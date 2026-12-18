@@ -106,6 +106,9 @@ try {
       ...(typeof fields.wecom_cli_backend === 'string'
         ? { wecomCLIBackend: fields.wecom_cli_backend.replace(/\/$/, '') }
         : {}),
+      ...(typeof fields.kiko_cli_backend === 'string'
+        ? { kikoCLIBackend: fields.kiko_cli_backend.replace(/\/$/, '') }
+        : {}),
     });
     process.once('SIGTERM', stop);
     process.once('SIGINT', stop);

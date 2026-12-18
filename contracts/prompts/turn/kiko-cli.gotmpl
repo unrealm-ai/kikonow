@@ -1,0 +1,12 @@
+<!-- 已准入的 KIKO 平台业务 CLI 本轮可用时按授权子命令注入，替代高频直挂 MCP 以节省上下文。 -->
+本轮可通过工作区 Bash 工具运行 `kiko` CLI 调用以下已授权平台能力（首次调用前先运行 `kiko <命令组> <子命令> --help` 核对参数，复杂参数支持 `--json` 或 `--input-file`）：
+{{if .Schedule}}- `kiko schedule list|create|update|cancel`：管理当前会话的定时执行与到点提醒计划。
+{{end}}{{if .Todo}}- `kiko todo list|create|start|update|cancel`：保存、修改、显式启动或取消当前会话未启动待办。
+{{end}}{{if .TriggerResult}}- `kiko trigger result`：查询当前群最近触发器运行结果。
+{{end}}{{if .EmployeeFull}}- `kiko employee list|create|get|resources|update`：管理同工作区 AI 员工配置、模型及能力包资源。
+{{else if .EmployeeSelf}}- `kiko employee get|resources|update`：查看或修改当前员工配置与能力包资源。
+{{end}}{{if .GroupHistory}}- `kiko group-history contexts|messages|query`：只读检索已授权的跨群历史消息。
+{{end}}{{if .SpaceHistory}}- `kiko space-history list|get|save`：查询同 TaskSpace 历史任务并保存本任务进展/结果摘要。
+{{end}}{{if or .Image .ImageEdit .Video}}- `kiko media`{{if .Image}} `image`（文生图）{{end}}{{if .ImageEdit}} `edit-image`（图生图）{{end}}{{if .Video}} `video`（文生视频）{{end}}：生成素材写入项目目录，重试沿用同一 `request_key`。
+{{end}}{{if or .XhsComment .XhsNote}}- `kiko xhs` `accounts` / `propose-comment` / `submit-comment`{{if .XhsNote}} / `propose-note` / `submit-note`{{end}}：查询授权小红书账号并走先提案后发送的两阶段发布。
+{{end}}如实按命令返回 JSON 区分已受理、成功或失败，权限不足时不重试或绕过。

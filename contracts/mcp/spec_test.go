@@ -317,8 +317,7 @@ func TestAllToolContractsLint(t *testing.T) {
 				}
 			}
 			var meta struct {
-				TaskBinding  string       `json:"taskBinding"`
-				EmployeeSelf employeeSelf `json:"employeeSelf"`
+				TaskBinding string `json:"taskBinding"`
 			}
 			if err := json.Unmarshal(raw, &meta); err != nil {
 				t.Fatal(err)
@@ -326,14 +325,6 @@ func TestAllToolContractsLint(t *testing.T) {
 			if meta.TaskBinding != "" {
 				if _, err := Load(name, true); err != nil {
 					t.Fatalf("Load(%s, true): %v", name, err)
-				}
-			}
-			if meta.EmployeeSelf.Description != "" {
-				if _, err := LoadEmployee(name, false); err != nil {
-					t.Fatalf("LoadEmployee(%s, false): %v", name, err)
-				}
-				if _, err := LoadEmployee(name, true); err != nil {
-					t.Fatalf("LoadEmployee(%s, true): %v", name, err)
 				}
 			}
 		})

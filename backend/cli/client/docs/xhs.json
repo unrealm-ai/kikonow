@@ -1,0 +1,172 @@
+{
+  "group": "xhs",
+  "summary": "已授权小红书账号查询与两阶段评论/笔记发布",
+  "workflow": "先执行 `kiko xhs accounts` 查看授权账号（多账号须由用户明确选定）→ 调用 `propose-comment` 或 `propose-note` 生成提案并获取 proposal_id → 按本轮 Skill 与用户要求走完人工确认（如需）后，再调用 `submit-comment` 或 `submit-note` 正式发布。",
+  "actions": [
+    {
+      "action": "accounts",
+      "summary": "查询本轮任务获授权的小红书账号列表",
+      "description": "查询本轮任务获授权的小红书账号列表。返回的 account_id 为平台内部用户 ID，多账号时须由用户明确选定后传给 `kiko xhs propose-comment` 或 `kiko xhs propose-note`。",
+      "usage": [
+        "kiko xhs accounts"
+      ],
+      "examples": [
+        {
+          "label": "列出已授权的小红书账号",
+          "command": "kiko xhs accounts"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果（含授权账号 account_id）；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误或无权限 | 1 传输或服务暂不可用（只读命令可直接重试）。"
+    },
+    {
+      "action": "propose-comment",
+      "summary": "为指定小红书笔记生成评论提案（不发送）",
+      "description": "为指定小红书笔记生成评论提案（不发送）。返回 proposal_id 与预览；按本轮 Skill 与用户要求决定是否先走人工确认，确认后或无需确认时调用 `kiko xhs submit-comment` 提交。多账号须由用户明确选定。",
+      "usage": [
+        "kiko xhs propose-comment --note-url <url> --text <text> [--account-id <id>]",
+        "kiko xhs propose-comment --input-file - <<'EOF'",
+        "kiko xhs propose-comment --json '<JSON>'"
+      ],
+      "fields": [
+        {
+          "flag": "note-url",
+          "json_key": "note_url",
+          "type": "string",
+          "required": true,
+          "description": "包含分享参数的完整小红书笔记链接。"
+        },
+        {
+          "flag": "text",
+          "json_key": "text",
+          "type": "string",
+          "required": true,
+          "description": "最终要发布的评论正文。"
+        },
+        {
+          "flag": "account-id",
+          "json_key": "account_id",
+          "type": "string",
+          "description": "来自 `kiko xhs accounts` 的授权账号 ID；仅单个授权账号时可省略，多账号须由用户明确选定。"
+        }
+      ],
+      "examples_hint": "链接含特殊查询参数（&/?）或正文含换行引号时优先使用 `--input-file - <<'EOF'`",
+      "examples": [
+        {
+          "label": "生成一条评论提案（推荐 heredoc）",
+          "command": "kiko xhs propose-comment --input-file - <<'EOF'\n{\n  \"note_url\": \"https://www.xiaohongshu.com/explore/66123456000000000100abcd?xsec_token=demo&xsec_source=pc_share\",\n  \"text\": \"很实用的整理，收藏备用！\"\n}\nEOF"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果（含 proposal_id 与预览，尚未发送）；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/多账号未指定 | 1 传输或服务暂不可用。"
+    },
+    {
+      "action": "submit-comment",
+      "summary": "正式提交并发送已生成的评论提案",
+      "description": "正式提交并发送由 `kiko xhs propose-comment` 生成的评论提案。若本次操作需要人工确认，须获批后再调用；发送结果不确定时不要新建提案重发。",
+      "usage": [
+        "kiko xhs submit-comment --proposal-id <id>",
+        "kiko xhs submit-comment --json '<JSON>' | --input-file <path|->"
+      ],
+      "fields": [
+        {
+          "flag": "proposal-id",
+          "json_key": "proposal_id",
+          "type": "string",
+          "required": true,
+          "description": "由 `kiko xhs propose-comment` 返回的评论提案 ID。"
+        }
+      ],
+      "examples": [
+        {
+          "label": "提交已获批的评论提案",
+          "command": "kiko xhs submit-comment --proposal-id prop_123456"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/未获批或提案失效 | 1 传输或服务暂不可用（结果不确定时严禁新建提案重发）。"
+    },
+    {
+      "action": "propose-note",
+      "summary": "生成小红书图文或视频笔记发布提案（不发布）",
+      "description": "生成小红书图文或视频发布提案（不发布）。须在当前项目内提供 image_paths（--image-path）或 video_path（--video-path）二选一，不接受网址。返回 proposal_id 与预览；按本轮 Skill 与用户要求决定是否先走人工确认，确认后或无需确认时调用 `kiko xhs submit-note` 发布。多账号须由用户明确选定。",
+      "usage": [
+        "kiko xhs propose-note --title <str> --content <text> [--image-path <path> ...] [--video-path <path>] [--account-id <id>]",
+        "kiko xhs propose-note --input-file - <<'EOF'",
+        "kiko xhs propose-note --json '<JSON>'"
+      ],
+      "fields": [
+        {
+          "flag": "title",
+          "json_key": "title",
+          "type": "string",
+          "required": true,
+          "constraints": "<=20 字",
+          "description": "笔记最终标题（不超过 20 字）。"
+        },
+        {
+          "flag": "content",
+          "json_key": "content",
+          "type": "string",
+          "required": true,
+          "constraints": "<=1000 字",
+          "description": "笔记最终正文（不超过 1000 字）。"
+        },
+        {
+          "flag": "image-path",
+          "json_key": "image_paths",
+          "type": "array[string]",
+          "constraints": "1–9 张，PNG/JPEG/WebP，每张 <=32 MB；与 --video-path 二选一；CLI 可重复传 --image-path，JSON 中为 image_paths 数组",
+          "description": "图文笔记使用，当前项目内 1–9 张 PNG/JPEG/WebP 图片的相对路径（每张 <= 32 MB）；与 video_path 二选一，不接受网址。"
+        },
+        {
+          "flag": "video-path",
+          "json_key": "video_path",
+          "type": "string",
+          "constraints": "单个 MP4，<=500 MB；与 --image-path 二选一",
+          "description": "视频笔记使用，当前项目内单个 MP4 视频的相对路径（<= 500 MB）；与 image_paths 二选一，不接受网址。"
+        },
+        {
+          "flag": "account-id",
+          "json_key": "account_id",
+          "type": "string",
+          "description": "来自 `kiko xhs accounts` 的授权账号 ID；仅单个授权账号时可省略，多账号须由用户明确选定。"
+        }
+      ],
+      "examples_hint": "正文通常含多行段落与标签，强烈推荐使用 `--input-file - <<'EOF'`",
+      "examples": [
+        {
+          "label": "生成图文笔记提案（推荐 heredoc）",
+          "command": "kiko xhs propose-note --input-file - <<'EOF'\n{\n  \"title\": \"周末效率工具实测分享\",\n  \"content\": \"整理了三款这周实际用到的工作流小技巧：\\n1. 先梳理输入再执行\\n2. 关键步骤留档复盘\\n#效率提升 #工作复盘\",\n  \"image_paths\": [\"assets/cover.png\", \"assets/detail.png\"]\n}\nEOF"
+        },
+        {
+          "label": "使用短参提交多图提案",
+          "command": "kiko xhs propose-note --title '极简桌面布置清单' --content '分享我每天用得最顺手的 3 件桌面好物。' --image-path assets/desk1.png --image-path assets/desk2.png"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果（含 proposal_id 与预览，尚未公开发布）；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/素材超限或多账号未指定 | 1 传输或服务暂不可用。"
+    },
+    {
+      "action": "submit-note",
+      "summary": "正式提交并公开发布已生成的图文或视频提案",
+      "description": "正式提交并公开发布由 `kiko xhs propose-note` 生成的图文或视频提案。若本次操作需要人工确认，须获批后再调用；发布结果不确定时不要新建提案重发。",
+      "usage": [
+        "kiko xhs submit-note --proposal-id <id>",
+        "kiko xhs submit-note --json '<JSON>' | --input-file <path|->"
+      ],
+      "fields": [
+        {
+          "flag": "proposal-id",
+          "json_key": "proposal_id",
+          "type": "string",
+          "required": true,
+          "description": "由 `kiko xhs propose-note` 返回的发布提案 ID。"
+        }
+      ],
+      "examples": [
+        {
+          "label": "公开发布已获批的笔记提案",
+          "command": "kiko xhs submit-note --proposal-id prop_654321"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/未获批或提案失效 | 1 传输或服务暂不可用（发布结果不确定时严禁新建提案重发）。"
+    }
+  ]
+}

@@ -3,11 +3,9 @@ package platform
 import (
 	"context"
 	"encoding/json"
-	"slices"
-	"strings"
+	"net/http"
 	"testing"
 
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	ps "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
@@ -17,7 +15,10 @@ type fixture struct {
 	caller ps.EmployeeManagementCaller
 }
 
-func (f *fixture) Read(_ context.Context, c ps.EmployeeManagementCaller, id string) (ps.Agent, error) {
+func (f *fixture) Read(ctx context.Context, c ps.EmployeeManagementCaller, id string) (ps.Agent, error) {
+	if got, ok := ps.EmployeeManagementFrom(ctx); !ok || got != f.caller {
+		return ps.Agent{}, invalid("missing context caller")
+	}
 	if c != f.caller || id != f.agent.ID {
 		return ps.Agent{}, invalid("wrong identity")
 	}
@@ -35,7 +36,10 @@ func (*fixture) ResolveModel(context.Context, ps.EmployeeManagementCaller, strin
 func (*fixture) Create(context.Context, string, string, ps.AgentCreate) (ps.Agent, error) {
 	return ps.Agent{}, nil
 }
-func (f *fixture) Update(_ context.Context, _, actor, id string, p ps.AgentPatch) (ps.Agent, error) {
+func (f *fixture) Update(ctx context.Context, _, actor, id string, p ps.AgentPatch) (ps.Agent, error) {
+	if got, ok := ps.EmployeeManagementFrom(ctx); !ok || got != f.caller {
+		return ps.Agent{}, invalid("missing context caller")
+	}
 	if actor != f.caller.Actor || id != f.agent.ID || p.Version != f.agent.Version {
 		return ps.Agent{}, invalid("wrong identity/version")
 	}
@@ -62,133 +66,104 @@ func (f *fixture) UpdatePackage(p ps.PackagePatch) (ps.CapabilityPackage, error)
 
 type fixturePackages struct{ *fixture }
 
-func (f fixturePackages) Update(_ context.Context, _, _, _, _ string, p ps.PackagePatch) (ps.CapabilityPackage, error) {
+func (f fixturePackages) Update(ctx context.Context, _, _, _, _ string, p ps.PackagePatch) (ps.CapabilityPackage, error) {
+	if got, ok := ps.EmployeeManagementFrom(ctx); !ok || got != f.caller {
+		return ps.CapabilityPackage{}, invalid("missing context caller")
+	}
 	return f.UpdatePackage(p)
 }
 
-func TestMCPManagementContract(t *testing.T) {
+func TestEmployeeManagementCLIContract(t *testing.T) {
 	ctx := t.Context()
 	const employee = "00000000-0000-0000-0000-000000000001"
 	const pkg = "00000000-0000-0000-0000-000000000002"
 	const skill = "00000000-0000-0000-0000-000000000003"
 	const version = "00000000-0000-0000-0000-000000000004"
-	f := &fixture{agent: ps.Agent{ID: employee, Name: "测试", Instruction: "保密岗位设定", Version: 3}, pkg: ps.CapabilityPackage{ID: pkg, Version: 1}, caller: ps.EmployeeManagementCaller{Employee: employee, Actor: "实际操作者"}}
+	f := &fixture{
+		agent:  ps.Agent{ID: employee, Name: "测试", Instruction: "保密岗位设定", Version: 3},
+		pkg:    ps.CapabilityPackage{ID: pkg, Version: 1},
+		caller: ps.EmployeeManagementCaller{Employee: employee, Actor: "实际操作者"},
+	}
 	handler := Tools{Directory: f, Agents: f, Packages: fixturePackages{f}}
-	for _, assistant := range []bool{false, true} {
-		a, b := sdk.NewInMemoryTransports()
-		s, e := handler.Server(assistant).Connect(ps.WithEmployeeManagement(ctx, f.caller), a, nil)
-		if e != nil {
-			t.Fatal(e)
-		}
-		client, e := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx, b, nil)
-		if e != nil {
-			t.Fatal(e)
-		}
-		tools, e := client.ListTools(ctx, nil)
-		if e != nil {
-			t.Fatal(e)
-		}
-		names := []string{}
-		for _, x := range tools.Tools {
-			names = append(names, x.Name)
-			raw, err := json.Marshal(x.InputSchema)
+
+	call := func(assistant bool, action string, args map[string]any) (map[string]any, int) {
+		t.Helper()
+		var raw []byte
+		if args != nil {
+			var err error
+			raw, err = json.Marshal(args)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if slices.ContainsFunc([]string{"workspace_id", "actor_id", "user_id"}, func(s string) bool { return strings.Contains(string(raw), s) }) || !assistant && strings.Contains(string(raw), "employee_id") {
-				t.Fatal("identity or scoped target escaped into schema", string(raw))
-			}
-			if x.Name == "create_employee" && (strings.Contains(string(raw), `"model_source"`) || !strings.Contains(string(raw), `"model_id"`)) {
-				t.Fatal("only the optional short model ID should be advertised", string(raw))
-			}
-			if (x.Name == "create_employee" || x.Name == "update_employee") && strings.Contains(string(raw), `"avatar"`) {
-				t.Fatal("avatar escaped into mutation schema", string(raw))
-			}
-			if x.Name == "update_employee" && slices.ContainsFunc([]string{
-				`"model_id"`, `"model_source"`, `"web_access"`, `"usage_config"`, `"scope"`, `"trigger_scope"`, `"conversation_scope"`, `"maintainers"`, `"enabled"`,
-			}, func(key string) bool { return strings.Contains(string(raw), key) }) {
-				t.Fatal("model, access, or activation controls must stay out of the model-facing schema", string(raw))
-			}
-			if x.Name == "list_employee_resources" && strings.Contains(string(raw), `"purpose"`) != assistant {
-				t.Fatal("creation selector must only be advertised by the Web assistant")
-			}
 		}
-		slices.Sort(names)
-		want := []string{"get_employee", "list_employee_resources", "update_employee"}
-		if assistant {
-			want = []string{"create_employee", "get_employee", "list_employee_resources", "list_employees", "update_employee"}
+		resp, status := handler.Call(ctx, f.caller, assistant, action, raw)
+		b, err := json.Marshal(resp)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if !slices.Equal(names, want) {
-			t.Fatalf("tools %v", names)
+		var out map[string]any
+		if err := json.Unmarshal(b, &out); err != nil {
+			t.Fatal(err)
 		}
-		if assistant {
-			r, e := client.CallTool(ctx, &sdk.CallToolParams{Name: "list_employee_resources", Arguments: map[string]any{"resource_type": "skill", "purpose": "update"}})
-			if e != nil || r == nil || r.IsError || r.StructuredContent == nil {
-				t.Fatalf("list_employee_resources must accept purpose=update: r=%#v err=%v", r, e)
-			}
-			_ = client.Close()
-			_ = s.Close()
-			continue
+		return out, status
+	}
+	check := func(assistant bool, action string, args map[string]any, wantOK bool) map[string]any {
+		t.Helper()
+		r, _ := call(assistant, action, args)
+		if r["success"] != wantOK {
+			t.Fatalf("%s assistant=%v got %#v", action, assistant, r)
 		}
-		call := func(name string, args map[string]any) map[string]any {
-			t.Helper()
-			r, e := client.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: args})
-			if e != nil {
-				t.Fatal(e)
-			}
-			b, e := json.Marshal(r.StructuredContent)
-			if e != nil {
-				t.Fatal(e)
-			}
-			var v map[string]any
-			if e = json.Unmarshal(b, &v); e != nil || v == nil {
-				t.Fatalf("bad response %s %#v %v", b, r.Content, e)
-			}
-			return v
-		}
-		check := func(name string, args map[string]any, want bool) map[string]any {
-			t.Helper()
-			r := call(name, args)
-			if r["success"] != want {
-				t.Fatal(name, r)
-			}
-			return r
-		}
-		overview := check("get_employee", nil, true)["data"].(map[string]any)
-		if len(overview) != 2 || overview["available_configs"] != nil {
-			t.Fatal("unauthorized catalog", overview)
-		}
-		check("get_employee", map[string]any{"config_key": "instruction"}, false)
-		f.agent.CanManage = true
-		overview = check("get_employee", nil, true)["data"].(map[string]any)
-		if len(overview) != 3 || overview["available_configs"] == nil {
-			t.Fatal(overview)
-		}
-		check("update_employee", map[string]any{"config_key": "instruction", "instruction": "新设定", "name": nil, "role": nil, "binding": nil, "version": 3}, true)
-		read := check("get_employee", map[string]any{"config_key": "instruction"}, true)["data"].(map[string]any)
-		if read["instruction"] != "新设定" || read["version"] != float64(4) {
-			t.Fatal(read)
-		}
-		check("update_employee", map[string]any{"config_key": "instruction", "instruction": "旧版本", "version": 3}, false)
-		check("update_employee", map[string]any{"config_key": "profile", "name": "不应用", "instruction": "混合", "version": 4}, false)
-		check("list_employee_resources", map[string]any{"resource_type": "skill", "id": skill, "name": "物流", "page": 2}, true)
-		check("update_employee", map[string]any{"config_key": "capability_packages", "version": 1, "binding": map[string]any{"package_id": pkg, "resource_type": "skill", "action": "add", "resource_id": skill, "resource_version_id": version}}, true)
-		read = check("get_employee", map[string]any{"config_key": "capability_packages"}, true)["data"].(map[string]any)
-		p := read["items"].([]any)[0].(map[string]any)
-		if p["version"] != float64(2) || p["skills"].([]any)[0].(map[string]any)["version_id"] != version {
-			t.Fatal(p)
-		}
-		check("update_employee", map[string]any{"config_key": "capability_packages", "version": 2, "binding": map[string]any{"package_id": pkg, "resource_type": "skill", "action": "remove", "resource_id": skill}}, true)
-		if len(f.pkg.Skills) != 0 {
-			t.Fatal(f.pkg.Skills)
-		}
-		for _, disallowed := range []string{"avatar", "model"} {
-			r, err := client.CallTool(ctx, &sdk.CallToolParams{Name: "update_employee", Arguments: map[string]any{"config_key": disallowed, "version": 1}})
-			if err != nil || r == nil || !r.IsError || r.StructuredContent != nil {
-				t.Fatalf("update_employee schema must reject disallowed config_key %q: r=%#v err=%v", disallowed, r, err)
-			}
-		}
-		_ = client.Close()
-		_ = s.Close()
+		return r
+	}
+
+	// Ordinary employee cannot pass assistant-only fields or call list/create.
+	if _, status := call(false, "get", map[string]any{"employee_id": employee}); status != http.StatusBadRequest {
+		t.Fatalf("ordinary employee get with employee_id must fail 400, got %d", status)
+	}
+	if _, status := call(false, "resources", map[string]any{"resource_type": "model", "purpose": "create"}); status != http.StatusBadRequest {
+		t.Fatalf("ordinary employee resources with purpose must fail 400, got %d", status)
+	}
+	if _, status := call(false, "list", nil); status != http.StatusForbidden {
+		t.Fatalf("ordinary employee list must fail 403, got %d", status)
+	}
+	if _, status := call(false, "create", map[string]any{"name": "新员工"}); status != http.StatusForbidden {
+		t.Fatalf("ordinary employee create must fail 403, got %d", status)
+	}
+
+	// Assistant accepts purpose=update and list/create.
+	check(true, "resources", map[string]any{"resource_type": "skill", "purpose": "update"}, true)
+	check(true, "list", nil, true)
+
+	// Ordinary employee read/update flow + context caller propagation.
+	overview := check(false, "get", nil, true)["data"].(map[string]any)
+	if len(overview) != 2 || overview["available_configs"] != nil {
+		t.Fatal("unauthorized catalog", overview)
+	}
+	check(false, "get", map[string]any{"config_key": "instruction"}, false)
+	f.agent.CanManage = true
+	overview = check(false, "get", nil, true)["data"].(map[string]any)
+	if len(overview) != 3 || overview["available_configs"] == nil {
+		t.Fatal(overview)
+	}
+	check(false, "update", map[string]any{"config_key": "instruction", "instruction": "新设定", "name": nil, "role": nil, "binding": nil, "version": 3}, true)
+	read := check(false, "get", map[string]any{"config_key": "instruction"}, true)["data"].(map[string]any)
+	if read["instruction"] != "新设定" || read["version"] != float64(4) {
+		t.Fatal(read)
+	}
+	check(false, "update", map[string]any{"config_key": "instruction", "instruction": "旧版本", "version": 3}, false)
+	check(false, "update", map[string]any{"config_key": "profile", "name": "不应用", "instruction": "混合", "version": 4}, false)
+	check(false, "resources", map[string]any{"resource_type": "skill", "id": skill, "name": "物流", "page": 2}, true)
+	check(false, "update", map[string]any{"config_key": "capability_packages", "version": 1, "binding": map[string]any{"package_id": pkg, "resource_type": "skill", "action": "add", "resource_id": skill, "resource_version_id": version}}, true)
+	read = check(false, "get", map[string]any{"config_key": "capability_packages"}, true)["data"].(map[string]any)
+	p := read["items"].([]any)[0].(map[string]any)
+	if p["version"] != float64(2) || p["skills"].([]any)[0].(map[string]any)["version_id"] != version {
+		t.Fatal(p)
+	}
+	check(false, "update", map[string]any{"config_key": "capability_packages", "version": 2, "binding": map[string]any{"package_id": pkg, "resource_type": "skill", "action": "remove", "resource_id": skill}}, true)
+	if len(f.pkg.Skills) != 0 {
+		t.Fatal(f.pkg.Skills)
+	}
+	for _, disallowed := range []string{"avatar", "model"} {
+		check(false, "update", map[string]any{"config_key": disallowed, "version": 1}, false)
 	}
 }

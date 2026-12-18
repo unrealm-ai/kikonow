@@ -15,65 +15,50 @@ import (
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
-	toolcontract "github.com/unrealm-ai/kikoteam/contracts/mcp"
 	"github.com/unrealm-ai/kikoteam/contracts/prompts"
 )
 
+func addLabServer(out map[string]codexlab.MCPServer, base *url.URL, allowStart bool, name, endpoint string, headers map[string]string, tools []string) {
+	switch name {
+	case "task_cards", "task_progress", "task_delegation", "artifacts", humanMCPServer, attachmentMCPServer:
+	default:
+		return // A plugin's same-named tool is not a platform tool.
+	}
+	u, e := url.Parse(endpoint)
+	if e != nil || u.Scheme != "http" || (u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback() && (base == nil || u.Host != base.Host || u.Scheme != base.Scheme)) || u.User != nil || u.Fragment != "" {
+		return
+	}
+	set := map[string]bool{}
+	var selected []string
+	for _, t := range tools {
+		// The shared configuration already selected the tools for this
+		// signed system route. Do not keep a separate CC/CX catalogue.
+		allowed := t != "task_card_start_sub_session" || allowStart && name == "task_delegation"
+		if allowed && !set[t] {
+			selected = append(selected, t)
+			set[t] = true
+		}
+	}
+	if len(selected) == 0 || headers["Authorization"] == "" {
+		return
+	}
+	sort.Strings(selected)
+	var required string
+	for _, t := range selected {
+		if t == "task_card_create" || t == "task_card_submit_result" ||
+			t == "task_card_start_sub_session" || t == "task_card_confirmation_answer" {
+			required = t
+			break
+		}
+	}
+	out[name] = codexlab.MCPServer{URL: endpoint, Headers: headers, Tools: selected, RequiredTool: required}
+}
+
 // Codex uses the same signed Manager routes as Pi, never the Pi extension's
 // privileged endpoints. Only a grant for the current input can open a route.
-func labServers(c harness.SessionConfig, taskSpaceHistory harness.AuthorizedRoute, endpoint integration.Endpoint, backend string, allowStart bool) map[string]codexlab.MCPServer {
+func labServers(c harness.SessionConfig, endpoint integration.Endpoint, backend string, allowStart bool) map[string]codexlab.MCPServer {
 	out := map[string]codexlab.MCPServer{}
 	base, _ := url.Parse(backend)
-	spaceHistoryTools := toolcontract.TaskSpaceHistoryTools()
-	add := func(name, endpoint string, headers map[string]string, tools []string, timeout int) {
-		switch name {
-		case "task_cards", "task_progress", "task_delegation", "artifacts", humanMCPServer,
-			attachmentMCPServer, "task_space_history", "image_generation", "video_generation", "xiaohongshu":
-		default:
-			return // A plugin's same-named tool is not a platform tool.
-		}
-		u, e := url.Parse(endpoint)
-		if e != nil || u.Scheme != "http" || (u.Hostname() != "localhost" && !net.ParseIP(u.Hostname()).IsLoopback() && (base == nil || u.Host != base.Host || u.Scheme != base.Scheme)) || u.User != nil || u.Fragment != "" {
-			return
-		}
-		toolTimeout := 0
-		if name == "xiaohongshu" {
-			if endpoint != backend+"/mcp/platform-plugins/xiaohongshu" || timeout <= 0 {
-				return
-			}
-			toolTimeout = timeout
-		}
-		set := map[string]bool{}
-		var selected []string
-		for _, t := range tools {
-			// The shared configuration already selected the tools for this
-			// signed system route. Do not keep a separate CC/CX catalogue.
-			allowed := t != "task_card_start_sub_session" || allowStart && name == "task_delegation"
-			switch name {
-			case "task_space_history":
-				allowed = slices.Contains(spaceHistoryTools, t)
-			case "xiaohongshu":
-				allowed = slices.Contains(nativeXiaohongshuTools, t)
-			}
-			if allowed && !set[t] {
-				selected = append(selected, t)
-				set[t] = true
-			}
-		}
-		if len(selected) == 0 || headers["Authorization"] == "" {
-			return
-		}
-		sort.Strings(selected)
-		var required string
-		for _, t := range selected {
-			if t == "task_card_create" || t == "task_card_submit_result" ||
-				t == "task_card_start_sub_session" || t == "task_card_confirmation_answer" {
-				required = t
-				break
-			}
-		}
-		out[name] = codexlab.MCPServer{URL: endpoint, Headers: headers, Tools: selected, RequiredTool: required, ToolTimeoutSeconds: toolTimeout}
-	}
 	if endpoint.URL != "" && endpoint.Token != "" {
 		out[runnerMCPServer] = codexlab.MCPServer{URL: endpoint.URL, Headers: map[string]string{"Authorization": "Bearer " + endpoint.Token, runnerProfileHeader: "codex"}, Tools: codexBuiltinNames, RequiredTool: "read"}
 	}
@@ -94,18 +79,13 @@ func labServers(c harness.SessionConfig, taskSpaceHistory harness.AuthorizedRout
 				}
 			}
 		}
-		add(name, entry.URL, entry.Headers, tools, entry.Timeout)
+		addLabServer(out, base, allowStart, name, entry.URL, entry.Headers, tools)
 	}
 	// Task attachments use a signed stateless context endpoint.
 	if entry, ok := c.MCP[attachmentMCPServer].(map[string]any); ok {
 		address, _ := entry["url"].(string)
 		headers, _ := entry["headers"].(map[string]string)
-		add(attachmentMCPServer, address, headers, []string{"file_materialize"}, 0)
-	}
-	if cfg := taskSpaceHistory; cfg.Token != "" {
-		add("task_space_history", cfg.URL, map[string]string{
-			"Authorization": "Bearer " + cfg.Token, "X-Kiko-Task-Space-Input": cfg.Input,
-		}, spaceHistoryTools, 0)
+		addLabServer(out, base, allowStart, attachmentMCPServer, address, headers, []string{"file_materialize"})
 	}
 	for name, entry := range c.RelayServers {
 		var tools []string
@@ -114,40 +94,9 @@ func labServers(c harness.SessionConfig, taskSpaceHistory harness.AuthorizedRout
 				tools = append(tools, name)
 			}
 		}
-		add(name, entry.URL, c.RelayHeaders[name], tools, entry.Timeout)
+		addLabServer(out, base, allowStart, name, entry.URL, c.RelayHeaders[name], tools)
 	}
-	projectCodexGroupHistory(out, c, backend)
 	return out
-}
-
-func projectCodexGroupHistory(out map[string]codexlab.MCPServer, c harness.SessionConfig, backend string) {
-	const name = "group_history"
-	managerURL := backend + "/mcp/group-history"
-	var address string
-	var headers, exposure map[string]string
-	if c.Chat {
-		entry := c.ChatMCP[name]
-		address, headers, exposure = entry.URL, entry.Headers, entry.ToolExposure
-	} else {
-		entry, _ := c.MCP[name].(map[string]any)
-		address, _ = entry["url"].(string)
-		headers, _ = entry["headers"].(map[string]string)
-	}
-	if address != managerURL || headers["Authorization"] == "" {
-		return
-	}
-	// Pi discovers the rest of this signed catalogue itself. Its chat
-	// readiness probe lists only list_contexts, not the whole tool set.
-	var tools []string
-	for _, tool := range toolcontract.GroupHistoryTools() {
-		if exposure[tool] != "hidden" && exposure[tool] != "deferred" {
-			tools = append(tools, tool)
-		}
-	}
-	if len(tools) != 0 {
-		sort.Strings(tools)
-		out[name] = codexlab.MCPServer{URL: address, Headers: headers, Tools: tools}
-	}
 }
 
 func requireCodexHandoffCardTools(servers map[string]codexlab.MCPServer) error {
@@ -219,14 +168,14 @@ func (c *bridgedCodex) settleTools(ctx context.Context) (toolSettlement, error) 
 }
 
 func (w *Worker) planCodex(current repository.Work, turn repository.Turn, cfg integration.HarnessConfig,
-	endpoint *integration.Endpoint, config harness.SessionConfig, turnContext harness.TurnContext, taskSpaceHistory harness.AuthorizedRoute, runtimeDir string, lane groupNativeLane) (turnLaunch, error) {
+	endpoint *integration.Endpoint, config harness.SessionConfig, turnContext harness.TurnContext, runtimeDir string, lane groupNativeLane) (turnLaunch, error) {
 	if cfg.WorkRole == "assignee" || cfg.WorkRole == "review" || turn.Input.CorrectionOnly && cfg.CardBoundaryMCPToken == "" {
 		return turnLaunch{}, errors.New("Codex does not support this execution scope")
 	}
 	if !cfg.EmployeeResourcesAllowed() {
 		*endpoint = integration.Endpoint{}
 	}
-	servers := labServers(config, taskSpaceHistory, *endpoint, w.Backend.URL,
+	servers := labServers(config, *endpoint, w.Backend.URL,
 		current.Mode == "chat" && cfg.SubSessions && cfg.CardToken != "" && !cfg.ReportOnly)
 	if turn.Input.CorrectionOnly {
 		// Deliberately empty before mounting the restricted approval lane.

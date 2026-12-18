@@ -7,17 +7,7 @@
   "task_delegation_create_session",
   "task_delegation_list_sessions",
   "task_delegation_get_session",
-  "get_trigger_run_result",
   "task_delegation_supplement_task",
   "task_delegation_stop_session",
-  "task_card_todo_create",
-  "task_card_todo_list",
-  "task_card_todo_start",
-  "task_card_todo_cancel",
-  "task_card_todo_update",
-  "reply_with_files",
-  "task_card_schedule_create",
-  "task_card_schedule_list",
-  "task_card_schedule_update",
-  "task_card_schedule_cancel"
+  "reply_with_files"
 ]

@@ -5,11 +5,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -142,6 +144,14 @@ func Run(ctx context.Context, c Config, log *slog.Logger) error {
 			return &runtimeFailure{"check_runtime_dependencies", err}
 		}
 	}
+	var kikoCLIDir string
+	if c.SandboxMode == environment.Process {
+		var err error
+		kikoCLIDir, err = resolveManagedKikoCLI(ctx, c.RepoRoot, os.Getenv("KIKO_CLI_BIN"))
+		if err != nil {
+			return &runtimeFailure{"check_runtime_dependencies", err}
+		}
+	}
 	db, err := sql.Open("pgx", c.DSN)
 	if err != nil {
 		return &runtimeFailure{"open_database", err}
@@ -190,12 +200,8 @@ func Run(ctx context.Context, c Config, log *slog.Logger) error {
 		backend.FeishuCLI = sandboxes.Podman.FeishuCLIAvailable
 		backend.WecomCLI = sandboxes.Podman.WecomCLIAvailable
 	} else {
-		// The published process Engine inherits the managed CLI and its wrapper.
-		// Older builds and native installations without the managed binary do not advertise it.
-		if binary, e := os.Stat(filepath.Join(c.RepoRoot, "bin/lark-cli-authsidecar")); e == nil && binary.Mode().IsRegular() && binary.Mode().Perm()&0111 != 0 {
-			backend.FeishuCLI = func() bool { return true }
-		}
-		backend.WecomCLI = processWecomCLI(c.RepoRoot)
+		sandboxes.KikoCLIDir = kikoCLIDir
+		configureProcessCLIs(c.RepoRoot, backend)
 		sandboxes.Lifetime, err = lockLifetime(c.Root, id)
 		if err != nil {
 			return &runtimeFailure{"lock_engine_lifetime", err}
@@ -277,12 +283,60 @@ func Run(ctx context.Context, c Config, log *slog.Logger) error {
 
 // Refuse CX tool execution when its bridge cannot start, without making
 // the Engine unavailable to Pi.
+// The published process Engine inherits the managed CLIs and their wrappers.
+// Older builds and native installations without a managed binary do not advertise it.
+func configureProcessCLIs(repoRoot string, backend *integration.Backend) {
+	if binary, err := os.Stat(filepath.Join(repoRoot, "bin/lark-cli-authsidecar")); err == nil && binary.Mode().IsRegular() && binary.Mode().Perm()&0111 != 0 {
+		backend.FeishuCLI = func() bool { return true }
+	}
+	backend.WecomCLI = processWecomCLI(repoRoot)
+}
+
 func processWecomCLI(repoRoot string) func() bool {
 	binary, err := os.Stat(filepath.Join(repoRoot, "bin/wecom-cli-native"))
 	if err != nil || !binary.Mode().IsRegular() || binary.Mode().Perm()&0111 == 0 {
 		return nil
 	}
 	return func() bool { return true }
+}
+
+const managedKikoCLIMarker = "KIKO 平台受管业务 CLI"
+
+// resolveManagedKikoCLI locates and verifies the managed `kiko` CLI binary for
+// process mode. It never falls back to arbitrary `kiko` executables on PATH.
+func resolveManagedKikoCLI(ctx context.Context, repoRoot, override string) (string, error) {
+	target := strings.TrimSpace(override)
+	if target == "" {
+		target = filepath.Join(repoRoot, "backend/bin/kiko")
+	} else {
+		abs, err := filepath.Abs(target)
+		if err != nil {
+			return "", fmt.Errorf("invalid KIKO_CLI_BIN: %w", err)
+		}
+		target = abs
+		if filepath.Base(target) != "kiko" {
+			return "", fmt.Errorf("KIKO_CLI_BIN must point to an executable named kiko: %s", target)
+		}
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		return "", fmt.Errorf("managed kiko CLI unavailable at %s (run `make -C backend build`): %w", target, err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+		return "", fmt.Errorf("managed kiko CLI is not executable: %s", target)
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(probeCtx, target, "--help", "--all")
+	cmd.Env = []string{}
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("managed kiko CLI probe failed at %s: %w", target, err)
+	}
+	if !strings.Contains(string(out), managedKikoCLIMarker) {
+		return "", fmt.Errorf("executable at %s is not the managed KIKO CLI", target)
+	}
+	return filepath.Dir(target), nil
 }
 
 func optionalCodexBridge(ctx context.Context, backend string, log *slog.Logger) (*codexlab.MCPBridge, func()) {

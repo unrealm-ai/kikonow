@@ -9,8 +9,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
-	amcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/assistant"
+	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
 	pmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/platform"
 	mr "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	ms "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
@@ -18,13 +19,16 @@ import (
 )
 
 type managementMCPFixture struct {
-	mux          *http.ServeMux
-	grant, input string
+	mux    *http.ServeMux
+	secret string
+	id     ms.DelegationIdentity
+	input  string
+	isFull bool
 }
 
 func managementMCP(t *testing.T, db *sql.DB, w, s, input string) managementMCPFixture {
 	t.Helper()
-	id := ms.DelegationIdentity{SessionID: s, EngineID: ms.NewID(), AssignmentID: ms.NewID(), Generation: 1}
+	id := ms.DelegationIdentity{SessionID: s, EngineID: ms.NewID(), AssignmentID: ms.NewID(), Generation: 1, InputID: input}
 	turn := ms.NewID()
 	store := &mr.Store{DB: db}
 	if err := store.RegisterEngine(t.Context(), ms.Engine{ID: id.EngineID, HostID: "management-test-" + s, Endpoint: "http://127.0.0.1:9000", Capacity: 1}); err != nil {
@@ -34,85 +38,75 @@ func managementMCP(t *testing.T, db *sql.DB, w, s, input string) managementMCPFi
 	reviewExec(t, db, `UPDATE manager_sessions SET active_turn_id=$2,engine_id=$3,assignment_id=$4,generation=1,last_turn_no=1 WHERE id=$1`, s, turn, id.EngineID, id.AssignmentID)
 	reviewExec(t, db, `UPDATE manager_inputs SET status='started',turn_id=$2 WHERE id=$1`, input, turn)
 	sec := strings.Repeat("m", 40)
-	token, err := amcp.Token(sec, input, "platform", id)
-	if err != nil {
-		t.Fatal(err)
-	}
 	mux := http.NewServeMux()
 	all := pmcp.Tools{Directory: &EmployeeManagementStore{DB: db}, Agents: &ps.AgentService{Store: NewAgentStore(db)}, Packages: &ps.PackageService{Store: NewPackageStore(db)}}
-	amcp.MountPlatform(mux, store, sec, all.Server(true), all.Server(false))
-	return managementMCPFixture{mux, token, input}
+	(&cliserver.Server{Secret: sec, Engines: store, EmployeeTools: &all}).Routes(mux)
+	return managementMCPFixture{mux: mux, secret: sec, id: id, input: input}
 }
 
-func (f managementMCPFixture) rpc(t *testing.T, method, name string, args map[string]any) (int, map[string]any) {
-	t.Helper()
-	req := map[string]any{"jsonrpc": "2.0", "method": method, "id": 1}
-	if name != "" {
-		req["params"] = map[string]any{"name": name, "arguments": args}
+func (f managementMCPFixture) grant() string {
+	scope := cliserver.ScopeEmployeeSelf
+	if f.isFull {
+		scope = cliserver.ScopeEmployeeFull
 	}
-	b, err := json.Marshal(req)
+	return cliserver.EncodeGrant(f.secret, cliserver.Grant{
+		Identity: f.id,
+		Scopes:   []string{scope},
+		Mode:     "task",
+		Until:    time.Now().Add(time.Hour).Unix(),
+	})
+}
+
+func employeeActionForTool(tool string) string {
+	switch tool {
+	case "get_employee":
+		return "get"
+	case "list_employee_resources":
+		return "resources"
+	case "update_employee":
+		return "update"
+	case "list_employees":
+		return "list"
+	case "create_employee":
+		return "create"
+	default:
+		return tool
+	}
+}
+
+func (f managementMCPFixture) call(t *testing.T, tool string, args map[string]any) (int, map[string]any) {
+	t.Helper()
+	if args == nil {
+		args = map[string]any{}
+	}
+	b, err := json.Marshal(args)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("POST", "/mcp/assistant/platform", bytes.NewReader(b))
-	r.Header.Set("Authorization", "Bearer "+f.grant)
-	r.Header.Set("X-Kiko-Assistant-Input", f.input)
+	r := httptest.NewRequest("POST", "/api/internal/v1/kiko-cli/employee/"+employeeActionForTool(tool), bytes.NewReader(b))
+	r.Header.Set("Authorization", "Bearer "+f.grant())
 	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("Accept", "application/json, text/event-stream")
 	w := httptest.NewRecorder()
 	f.mux.ServeHTTP(w, r)
-	if w.Code != 200 {
+	var out map[string]any
+	if err = json.Unmarshal(w.Body.Bytes(), &out); err != nil {
 		return w.Code, nil
 	}
-	var msg struct {
-		Result map[string]any
-		Error  map[string]any
-	}
-	if err = json.Unmarshal(w.Body.Bytes(), &msg); err != nil {
-		t.Fatal(w.Body.String(), err)
-	}
-	if msg.Error != nil {
-		t.Fatal(msg.Error)
-	}
-	if method == "tools/call" {
-		data, ok := msg.Result["structuredContent"].(map[string]any)
-		if !ok {
-			t.Fatal(msg.Result)
-		}
-		return w.Code, data
-	}
-	return w.Code, msg.Result
+	return w.Code, out
 }
 
 func (f managementMCPFixture) expectInvalidParams(t *testing.T, tool string, args map[string]any) {
 	t.Helper()
-	b, err := json.Marshal(map[string]any{
-		"jsonrpc": "2.0", "method": "tools/call", "id": 1,
-		"params": map[string]any{"name": tool, "arguments": args},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := httptest.NewRequest("POST", "/mcp/assistant/platform", bytes.NewReader(b))
-	r.Header.Set("Authorization", "Bearer "+f.grant)
-	r.Header.Set("X-Kiko-Assistant-Input", f.input)
-	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set("Accept", "application/json, text/event-stream")
-	w := httptest.NewRecorder()
-	f.mux.ServeHTTP(w, r)
-	var msg struct {
-		Result map[string]any
-		Error  map[string]any
-	}
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &msg) != nil || msg.Error != nil || msg.Result["isError"] != true || msg.Result["structuredContent"] != nil {
-		t.Fatalf("%s expected schema rejection result, got status=%d body=%s", tool, w.Code, w.Body.String())
+	status, out := f.call(t, tool, args)
+	if status == 200 || out["success"] == true {
+		t.Fatalf("%s expected rejection, got status=%d body=%#v", tool, status, out)
 	}
 }
 
 func (f managementMCPFixture) expect(t *testing.T, tool string, args map[string]any, code string) map[string]any {
 	t.Helper()
-	status, out := f.rpc(t, "tools/call", tool, args)
-	if status != 200 || out["success"] != (code == "") || code != "" && out["code"] != code {
+	status, out := f.call(t, tool, args)
+	if (code == "" && status != 200) || out["success"] != (code == "") || (code != "" && out["code"] != code) {
 		t.Fatal(tool, status, out, "expected", code)
 	}
 	data, _ := out["data"].(map[string]any)
@@ -144,8 +138,8 @@ func TestEmployeeManagementMCPRealWebAndSharedSkill(t *testing.T) {
 	}
 	p := initial.Items[0]
 	assertDefaultEmployeePackage(t, p, employee)
-	if status, list := f.rpc(t, "tools/list", "", nil); status != 200 || len(list["tools"].([]any)) != 3 {
-		t.Fatal(list)
+	if status, _ := f.call(t, "list_employees", nil); status != http.StatusForbidden {
+		t.Fatal("ordinary employee must not list employees", status)
 	}
 	overview := f.expect(t, "get_employee", nil, "")
 	if len(overview) != 2 || overview["available_configs"] != nil {
@@ -232,9 +226,7 @@ func TestEmployeeManagementMCPRealWebAndSharedSkill(t *testing.T) {
 		t.Fatal(got)
 	}
 	reviewExec(t, db, `UPDATE platform_workspaces SET assistant_agent_id=$2 WHERE id=$1`, w, employee)
-	if status, list := f.rpc(t, "tools/list", "", nil); status != 200 || len(list["tools"].([]any)) != 5 {
-		t.Fatal(list)
-	}
+	f.isFull = true
 	listed := f.expect(t, "list_employees", map[string]any{"name": "Worker", "id": employee, "page": 1, "page_size": 1}, "")
 	if listed["total"] != float64(1) {
 		t.Fatal(listed)
@@ -496,8 +488,8 @@ func testEmployeeManagementChannel(t *testing.T, provider string) {
 	reviewExec(t, db, `INSERT INTO manager_inputs(id,workspace_id,session_id,channel_principal_id,channel_generation,admission_epoch,seq,text) SELECT $1,$2,$3,$4,1,admission_epoch,1,'修改当前员工' FROM platform_agents WHERE id=$5`, i, w, s, principal, employee)
 	f := managementMCP(t, db, w, s, i)
 	reviewExec(t, db, `UPDATE platform_workspaces SET assistant_agent_id=$2 WHERE id=$1`, w, employee)
-	if status, list := f.rpc(t, "tools/list", "", nil); status != 200 || len(list["tools"].([]any)) != 3 {
-		t.Fatal("IM KIKO must not expose Web-only tools", status, list)
+	if status, _ := f.call(t, "list_employees", nil); status != http.StatusForbidden {
+		t.Fatal("IM KIKO must not allow Web-only tools", status)
 	}
 	p := map[string]any{"config_key": "profile", "name": "飞书维护人改名", "version": 1}
 	f.expect(t, "update_employee", p, "employee_management_forbidden")
@@ -509,12 +501,12 @@ func testEmployeeManagementChannel(t *testing.T, provider string) {
 		t.Fatal(got)
 	}
 	reviewExec(t, db, `UPDATE manager_inputs SET source_kind='human_confirmation' WHERE id=$1`, i)
-	if status, _ := f.rpc(t, "tools/list", "", nil); status != 403 {
+	if status, _ := f.call(t, "get_employee", nil); status != 403 {
 		t.Fatal("continuation was allowed to use management tools:", status)
 	}
 	reviewExec(t, db, `UPDATE manager_inputs SET source_kind='user' WHERE id=$1`, i)
 	reviewExec(t, db, `UPDATE platform_channel_bindings SET connection_generation=2 WHERE id=$1`, binding)
-	if status, _ := f.rpc(t, "tools/list", "", nil); status != 403 {
+	if status, _ := f.call(t, "get_employee", nil); status != 403 {
 		t.Fatal("stale binding accepted:", status)
 	}
 }

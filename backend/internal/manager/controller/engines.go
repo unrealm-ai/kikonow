@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/assistant"
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
@@ -19,9 +20,6 @@ import (
 func (s *Server) internalRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/internal/v1/feishu-cli/{upstream...}", s.feishuCLIRelay)
 	mux.HandleFunc("POST /api/internal/v1/wecom-cli/token", s.wecomCLIToken)
-	mux.HandleFunc("POST /mcp/platform-plugins/xiaohongshu", s.xiaohongshuMCP)
-	mux.HandleFunc("POST /mcp/platform-plugins/video-generation", s.videoMCP)
-	mux.HandleFunc("POST /mcp/platform-plugins/image-generation", s.imageMCP)
 	mux.HandleFunc("/mcp/plugin-connections/{connection_id}", s.pluginRelay)
 	mux.HandleFunc("POST /api/internal/v1/task-results/callback", s.internal(s.taskResult))
 	mux.HandleFunc("POST /api/internal/v1/sessions/{session_id}/process-completions", s.internal(s.processCompletions))
@@ -202,8 +200,11 @@ func (s *Server) harnessConfig(r *http.Request) (_ any, _ int, returned error) {
 	stage = "tool_credentials"
 	s.prepareFeishuCLI(ctx, &v, id, q.Get("feishu_cli") == "1")
 	s.prepareWecomCLI(&v, id, q.Get("wecom_cli") == "1")
+	if err == nil {
+		err = s.prepareKikoCLI(ctx, &v, actor, id)
+	}
 	if err == nil && v.EmployeeResourcesAllowed() {
-		err = s.signBusinessCredentials(ctx, &v, actor, id)
+		err = s.signBusinessCredentials(&v, id)
 	}
 	if err == nil && v.Mode == "chat" {
 		if v.ChatCatalogChannel && (!v.ConfirmationOnly || v.FixedChatCatalog) {
@@ -238,13 +239,8 @@ func (s *Server) harnessConfig(r *http.Request) (_ any, _ int, returned error) {
 	if err == nil && v.WorkRole == "ordinary" {
 		err = s.signWorkCredentials(&v, id)
 	}
-	if err == nil && !v.ReportOnly && !v.ConfirmationOnly {
-		if v.EmployeeManagementEligible {
-			v.EmployeeManagementToken, err = assistant.PlatformToken(s.EngineToken, v.InputID, id, v.KikoAssistant && v.ChannelPrincipalID == nil)
-		}
-		if err == nil && s.AssistantToolAllowed != nil {
-			err = s.assistantCredential(ctx, &v, actor, id)
-		}
+	if err == nil && !v.ReportOnly && !v.ConfirmationOnly && s.AssistantToolAllowed != nil {
+		err = s.assistantCredential(ctx, &v, actor, id)
 	}
 	if err == nil {
 		service.ApplyHarnessPrompt(&v)
@@ -306,14 +302,24 @@ func (s *Server) signChatCredentials(v *service.HarnessConfig, input string, id 
 	return err
 }
 
-func (s *Server) signBusinessCredentials(ctx context.Context, v *service.HarnessConfig, actor string, id service.DelegationIdentity) error {
+func (s *Server) prepareKikoCLI(ctx context.Context, v *service.HarnessConfig, actor string, id service.DelegationIdentity) error {
+	xhsAuthorized := false
+	if xiaohongshuExecution(*v) && len(xiaohongshuBindingIDs(v.Configuration.Capabilities.Packages)) > 0 {
+		accounts, err := s.effectiveXiaohongshuAccounts(ctx, *v, actor)
+		if err != nil {
+			return err
+		}
+		xhsAuthorized = len(accounts) > 0
+	}
+	cliserver.Prepare(s.EngineToken, v, id, xhsAuthorized)
+	return nil
+}
+
+func (s *Server) signBusinessCredentials(v *service.HarnessConfig, id service.DelegationIdentity) error {
 	if v.ReportOnly || v.ConfirmationOnly {
 		return nil
 	}
-	if err := s.signContextCredentials(v, id); err != nil {
-		return err
-	}
-	return s.signXiaohongshuCredential(ctx, v, actor, id)
+	return s.signContextCredentials(v, id)
 }
 
 func (s *Server) signContextCredentials(v *service.HarnessConfig, id service.DelegationIdentity) error {
@@ -324,9 +330,6 @@ func (s *Server) signContextCredentials(v *service.HarnessConfig, id service.Del
 			contextID.InputID = v.InputID
 		}
 		v.AttachmentToken, err = service.SignInputAttachment(s.EngineToken, contextID)
-		if err == nil && v.TriggerID == "" {
-			v.GroupHistoryToken, err = service.SignGroupHistory(s.EngineToken, contextID)
-		}
 	}
 	if err == nil && v.Mode == "chat" {
 		v.WorkMCPToken, err = service.SignWorkTool(s.EngineToken, "mcp-chat-artifacts", v.InputID, id)
@@ -336,18 +339,6 @@ func (s *Server) signContextCredentials(v *service.HarnessConfig, id service.Del
 	}
 	if err == nil && (v.Mode == "task" || v.CardEnabled) {
 		v.TaskProgressToken, err = service.SignWorkTool(s.EngineToken, service.ProgressAudience, v.InputID, id)
-	}
-	if _, _, ok := videoPlugin.tool(*v); err == nil && ok {
-		v.VideoGenerationToken, err = signRelay(s.EngineToken, platform.CatalogID("plugin", "video-generation"), v.InputID, id)
-	}
-	if _, _, ok := imagePlugin.tool(*v); err == nil && ok {
-		_, _, v.ImageEditEnabled = editPlugin.tool(*v)
-		v.ImageGenerationToken, err = signRelay(s.EngineToken, platform.CatalogID("plugin", "image-generation"), v.InputID, id)
-	}
-	// A card handoff authorizes this card; it is not a grant to browse
-	// every other task in the source TaskSpace.
-	if err == nil && v.CardEnabled && v.Mode == "task" && v.TriggerID != "" && v.TaskSpaceID != "" && v.WorkAssignmentID == "" {
-		v.TaskSpaceHistoryToken, err = service.SignTaskSpaceHistory(s.EngineToken, service.TaskSpaceHistoryIdentity{DelegationIdentity: id, InputID: v.InputID})
 	}
 	return err
 }

@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
+	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
 	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
 	humanconfirmation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/humanconfirmation"
 	delegation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
-	taskspacehistory "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskspacehistory"
 	workitems "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/workitems"
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
@@ -96,9 +96,7 @@ func liveConnectionAcceptance(t *testing.T, market bool) {
 	if err := workitems.Register(mux, store, engineToken); err != nil {
 		t.Fatal(err)
 	}
-	if err := taskspacehistory.Register(mux, &manager.TaskSpaceHistory{Store: store, CursorSecret: svc.CursorSecret}, engineToken, nil); err != nil {
-		t.Fatal(err)
-	}
+	(&cliserver.Server{Secret: engineToken, Engines: store, TaskSpaceHistory: &manager.TaskSpaceHistory{Store: store, CursorSecret: svc.CursorSecret}}).Routes(mux)
 	if err := humanconfirmation.Register(mux, store, engineToken); err != nil {
 		t.Fatal(err)
 	}

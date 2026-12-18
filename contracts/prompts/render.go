@@ -105,3 +105,15 @@ func TaskBase() string {
 func TaskTodoStarted() string {
 	return render("session/task-policy", "todo", nil)
 }
+
+type KikoCLIScopes struct {
+	Schedule, Todo, TriggerResult bool
+	EmployeeSelf, EmployeeFull    bool
+	GroupHistory, SpaceHistory    bool
+	Image, ImageEdit, Video       bool
+	XhsComment, XhsNote           bool
+}
+
+func KikoCLI(scopes KikoCLIScopes) string {
+	return Render("turn/kiko-cli", scopes)
+}

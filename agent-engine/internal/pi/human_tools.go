@@ -23,13 +23,10 @@ type HumanToolsConfig struct {
 	StableMCP                  bool   `json:"stable_mcp,omitempty"`
 	FixedChatCatalog           bool   `json:"fixed_chat_catalog,omitempty"`
 	CapabilityToken            string `json:"capability_token,omitempty"`
-	TaskSpaceHistoryURL        string `json:"task_space_history_url,omitempty"`
-	TaskSpaceHistoryToken      string `json:"task_space_history_token,omitempty"`
 	RecipientsMCPURL           string `json:"recipients_mcp_url,omitempty"`
 	RecipientsMCPToken         string `json:"recipients_mcp_token,omitempty"`
 	AssistantMCPBaseURL        string `json:"assistant_mcp_base_url,omitempty"`
 	AssistantDemoToken         string `json:"assistant_demo_token,omitempty"`
-	EmployeeManagementToken    string `json:"employee_management_token,omitempty"`
 	URL                        string `json:"url"`
 	Token                      string `json:"token"`
 	Input                      string `json:"input"`
@@ -46,8 +43,7 @@ func (h HumanToolsConfig) validForPlan(enabled bool) bool {
 	}
 	return h.ReapprovalOnly && !h.FixedChatCatalog && h.CapabilityToken == "" && h.Mode == "task" && h.TurnContext == (harness.TurnContext{}) && h.URL != "" && h.Token != "" && h.Input != "" && !h.RecipientsMCP &&
 		h.RecipientsMCPURL == "" && h.RecipientsMCPToken == "" &&
-		h.TaskSpaceHistoryURL == "" && h.TaskSpaceHistoryToken == "" &&
-		h.AssistantMCPBaseURL == "" && h.AssistantDemoToken == "" && h.EmployeeManagementToken == ""
+		h.AssistantMCPBaseURL == "" && h.AssistantDemoToken == ""
 }
 
 func (c Config) humanToolsPath() string {

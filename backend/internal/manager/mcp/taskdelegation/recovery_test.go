@@ -16,7 +16,7 @@ func TestDelegationRecoveryUsesScopedReadBeforeWrite(t *testing.T) {
 		op, code, action, tool, outcome, hintText string
 	}{
 		{"get_session", "resource_not_found", "query", "task_delegation_list_sessions", "", "列表每项的 task_id"},
-		{"supplement_task", "task_not_started", "query", "task_delegation_get_session", "not_applied", "task_card_todo_update"},
+		{"supplement_task", "task_not_started", "query", "task_delegation_get_session", "not_applied", "kiko todo update"},
 		{"stop_session", "task_not_started", "query", "task_delegation_get_session", "not_applied", "不能把停止自动当成取消"},
 		{"supplement_todo", "version_conflict", "query", "task_delegation_get_session", "not_applied", "planning_version"},
 		{"supplement_task", "dependency_unavailable", "query", "task_delegation_get_session", "unknown", "不要重发"},
@@ -98,8 +98,8 @@ func TestCreateAndWorkItemRecoveryNeverSuggestsAnotherWrite(t *testing.T) {
 		op, code, action, tool, outcome, text string
 	}{
 		{"create_session", "dependency_unavailable", "query", "task_delegation_list_sessions", "unknown", "没有匹配不等于未受理"},
-		{"create_todo", "dependency_unavailable", "query", "task_card_todo_list", "unknown", "不重发"},
-		{"create_scheduled_task", "dependency_unavailable", "query", "task_card_schedule_list", "unknown", "不重发"},
+		{"create_todo", "dependency_unavailable", "query", "kiko todo list", "unknown", "不重发"},
+		{"create_scheduled_task", "dependency_unavailable", "query", "kiko schedule list", "unknown", "不重发"},
 		{"create_session", "invalid_argument", "clarify", "", "not_applied", "关键信息不明确时先澄清"},
 		{"create_session", "delegation_target_not_allowed", "stop", "", "not_applied", "不重试"},
 	} {
@@ -130,9 +130,12 @@ func TestCurrentRecoveryDoesNotSuggestHiddenOrWrongResourceTools(t *testing.T) {
 		{"ordinary card get", "send_task_detail_link", "dependency_unavailable", "query", "task_card_get", cards, true},
 		{"ordinary card list", "send_task_detail_link", "resource_not_found", "query", "task_card_list", cards, false},
 		{"todo before update", "supplement_todo", "version_conflict", "query", "task_card_get", cards, true},
-		{"todo not in view", "start_todo", "resource_not_found", "query", "task_card_todo_list", cards, false},
-		{"todo create unknown", "create_todo", "outcome_unknown", "query", "task_card_todo_list", cards, false},
-		{"schedule create unknown", "create_scheduled_task", "outcome_unknown", "query", "task_card_schedule_list", cards, false},
+		{"todo not in view", "start_todo", "resource_not_found", "query", "kiko todo list", cards, false},
+		{"todo create unknown", "create_todo", "outcome_unknown", "query", "kiko todo list", cards, false},
+		{"schedule create unknown", "create_scheduled_task", "outcome_unknown", "query", "kiko schedule list", cards, false},
+		{"schedule update unknown", "update_scheduled_task", "dependency_unavailable", "query", "kiko schedule list", cards, false},
+		{"schedule update missing", "update_scheduled_task", "resource_not_found", "query", "kiko schedule list", cards, false},
+		{"schedule update revoked", "update_scheduled_task", "access_revoked", "stop", "", cards, false},
 		{"report link unknown", "send_task_detail_link", "dependency_unavailable", "reply_text", "", report, false},
 		{"legacy lookup not exposed", "supplement_todo", "version_conflict", "reply_text", "", noCards, false},
 	} {
@@ -145,5 +148,10 @@ func TestCurrentRecoveryDoesNotSuggestHiddenOrWrongResourceTools(t *testing.T) {
 				t.Fatalf("unexpected recovery scope: %#v", hint.Arguments)
 			}
 		})
+	}
+
+	schedHint := recoveryForTask("update_scheduled_task", "dependency_unavailable", manager.DelegationArgs{ScheduleID: id}, nil, cards)
+	if schedHint == nil || schedHint.Action != "query" || schedHint.Outcome != "unknown" || schedHint.Tool != "kiko schedule list" || schedHint.Arguments["schedule_id"] != id {
+		t.Fatalf("unexpected schedule update unknown recovery: %#v", schedHint)
 	}
 }

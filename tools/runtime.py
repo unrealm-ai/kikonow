@@ -38,11 +38,15 @@ def run():
     for component in COMPONENTS:
         if not (ROOT / component / "bin" / component).is_file():
             raise ValueError("Run python3 tools/runtime.py prepare first")
+    if not (ROOT / "backend" / "bin" / "kiko").is_file():
+        raise ValueError("Run python3 tools/runtime.py prepare first")
     env.setdefault("KIKO_PUBLIC_ORIGIN", "http://localhost:8080")
     env.setdefault("KIKO_HTTP_ADDRESS", "127.0.0.1:8080")
     env.setdefault("KIKO_BACKEND_URL", "http://127.0.0.1:8080")
     env.setdefault("EVENT_HUB_DATABASE_URL", env["DATABASE_URL"])
     env["KIKO_REPO_ROOT"] = str(ROOT)
+    cli_dir = str(ROOT / "backend" / "bin")
+    env["PATH"] = cli_dir + os.pathsep + env.get("PATH", "")
     children = []
     stopping = False
 

@@ -1,4 +1,5 @@
 import { feishuCLIRequestBodyLimit, feishuShellEnvironment, relayFeishuCLI } from './feishu-cli.js';
+import { isKikoCLIPath, kikoCLIShellEnvironment, relayKikoCLI } from './kiko-cli.js';
 import { relayWecomToken, wecomShellEnvironment } from './wecom-cli.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { chmod } from 'node:fs/promises';
@@ -24,12 +25,20 @@ interface Window {
   turn_id: string;
   open: boolean;
   access_token: string;
+  kiko_cli_grant?: string;
   wecom_cli_grant?: string;
   feishu_cli_grant?: string;
   feishu_cli_app_id?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SIGNED_CLI_GRANT = /^[A-Za-z0-9_-]{32,1900}\.[A-Za-z0-9_-]{43}$/;
+const OPTIONAL_WINDOW_KEYS = [
+  'feishu_cli_grant',
+  'feishu_cli_app_id',
+  'wecom_cli_grant',
+  'kiko_cli_grant',
+];
 const WINDOW_KEYS = [
   'control_revision',
   'assignment_id',
@@ -40,15 +49,17 @@ const WINDOW_KEYS = [
   'access_token',
 ];
 
+function validateOptionalGrant(value: unknown, open: boolean): boolean {
+  return value === undefined || (open && typeof value === 'string' && SIGNED_CLI_GRANT.test(value));
+}
+
 function parseWindow(value: unknown): Window {
   if (!value || typeof value !== 'object' || Array.isArray(value))
     throw new Error('invalid_window');
   const input = value as Record<string, unknown>;
   if (
     Object.keys(input).some(
-      (key) =>
-        !WINDOW_KEYS.includes(key) &&
-        !['feishu_cli_grant', 'feishu_cli_app_id', 'wecom_cli_grant'].includes(key),
+      (key) => !WINDOW_KEYS.includes(key) && !OPTIONAL_WINDOW_KEYS.includes(key),
     ) ||
     WINDOW_KEYS.some((key) => !(key in input))
   )
@@ -68,19 +79,16 @@ function parseWindow(value: unknown): Window {
     throw new Error('invalid_window');
   if (input.feishu_cli_grant !== undefined || input.feishu_cli_app_id !== undefined) {
     if (
-      !input.open ||
+      !validateOptionalGrant(input.feishu_cli_grant, input.open) ||
       typeof input.feishu_cli_grant !== 'string' ||
-      !/^[A-Za-z0-9_-]{32,1900}\.[A-Za-z0-9_-]{43}$/.test(input.feishu_cli_grant) ||
       typeof input.feishu_cli_app_id !== 'string' ||
       !/^cli_[A-Za-z0-9_]{1,100}$/.test(input.feishu_cli_app_id)
     )
       throw new Error('invalid_window');
   }
   if (
-    input.wecom_cli_grant !== undefined &&
-    (!input.open ||
-      typeof input.wecom_cli_grant !== 'string' ||
-      !/^[A-Za-z0-9_-]{32,1900}\.[A-Za-z0-9_-]{43}$/.test(input.wecom_cli_grant))
+    !validateOptionalGrant(input.wecom_cli_grant, input.open) ||
+    !validateOptionalGrant(input.kiko_cli_grant, input.open)
   )
     throw new Error('invalid_window');
   // All properties have been validated at this boundary.
@@ -137,6 +145,7 @@ export async function startHttp(options: {
   discoveryToken: string;
   feishuCLIBackend?: string;
   wecomCLIBackend?: string;
+  kikoCLIBackend?: string;
 }) {
   const { config, processes, tools, guard, worker, log } = options;
   const source = config.activity_source;
@@ -173,26 +182,60 @@ export async function startHttp(options: {
     };
   }
 
-  async function mcp(request: IncomingMessage, response: ServerResponse) {
-    const host = new URL('http://' + (request.headers.host ?? '')).hostname;
-    const sidecar = request.headers['x-lark-proxy-version'] !== undefined;
-    // Lark rewrites the connection URL to loopback but retains the vendor Host.
-    const vendorHost = sidecar && (host === 'open.feishu.cn' || host === 'mcp.feishu.cn');
-    if (request.headers.origin || (!options.allowedHosts.includes(host) && !vendorHost))
-      return json(response, 403, { error: 'origin_or_host_denied' });
-    const captured = window;
+  async function handleKikoCLI(
+    request: IncomingMessage,
+    response: ServerResponse,
+    captured: Readonly<Window> | undefined,
+  ): Promise<void> {
+    if (
+      closing ||
+      !options.kikoCLIBackend ||
+      !captured?.open ||
+      !captured.kiko_cli_grant ||
+      !authorized(request.headers.authorization, captured.kiko_cli_grant)
+    ) {
+      json(response, 403, { error: 'kiko_cli_unavailable' });
+      return;
+    }
+    const payload = await body(request, 1024 * 1024);
+    if (window !== captured) {
+      json(response, 403, { error: 'execution_window_closed' });
+      return;
+    }
+    await relayKikoCLI(
+      request.url ?? '',
+      response,
+      options.kikoCLIBackend,
+      captured.kiko_cli_grant,
+      payload,
+      () => !closing && window === captured,
+    );
+  }
+
+  async function dispatchCLIRoute(
+    request: IncomingMessage,
+    response: ServerResponse,
+    captured: Readonly<Window> | undefined,
+    sidecar: boolean,
+  ): Promise<boolean> {
     if (sidecar) {
-      if (closing || !options.feishuCLIBackend || !captured?.open || !captured.feishu_cli_grant)
-        return json(response, 403, { error: 'feishu_binding_unavailable' });
+      if (closing || !options.feishuCLIBackend || !captured?.open || !captured.feishu_cli_grant) {
+        json(response, 403, { error: 'feishu_binding_unavailable' });
+        return true;
+      }
       const payload = await body(request, feishuCLIRequestBodyLimit(request.method, request.url));
-      if (window !== captured) return json(response, 403, { error: 'execution_window_closed' });
-      return relayFeishuCLI(
+      if (window !== captured) {
+        json(response, 403, { error: 'execution_window_closed' });
+        return true;
+      }
+      await relayFeishuCLI(
         request,
         response,
         options.feishuCLIBackend,
         captured.feishu_cli_grant,
         payload,
       );
+      return true;
     }
     if (request.method === 'POST' && request.url === '/wecom-cli/token') {
       if (
@@ -201,15 +244,34 @@ export async function startHttp(options: {
         !captured?.open ||
         !captured.wecom_cli_grant ||
         !authorized(request.headers.authorization, captured.wecom_cli_grant)
-      )
-        return json(response, 403, { error: 'wecom_binding_unavailable' });
-      return relayWecomToken(
+      ) {
+        json(response, 403, { error: 'wecom_binding_unavailable' });
+        return true;
+      }
+      await relayWecomToken(
         response,
         options.wecomCLIBackend,
         captured.wecom_cli_grant,
         () => !closing && window === captured,
       );
+      return true;
     }
+    if (request.method === 'POST' && isKikoCLIPath(request.url)) {
+      await handleKikoCLI(request, response, captured);
+      return true;
+    }
+    return false;
+  }
+
+  async function mcp(request: IncomingMessage, response: ServerResponse) {
+    const host = new URL('http://' + (request.headers.host ?? '')).hostname;
+    const sidecar = request.headers['x-lark-proxy-version'] !== undefined;
+    // Lark rewrites the connection URL to loopback but retains the vendor Host.
+    const vendorHost = sidecar && (host === 'open.feishu.cn' || host === 'mcp.feishu.cn');
+    if (request.headers.origin || (!options.allowedHosts.includes(host) && !vendorHost))
+      return json(response, 403, { error: 'origin_or_host_denied' });
+    const captured = window;
+    if (await dispatchCLIRoute(request, response, captured, sidecar)) return;
     if (request.url !== '/mcp') return json(response, 404, { error: 'not_found' });
     const token = captured?.access_token ?? options.discoveryToken;
     if (!authorized(request.headers.authorization, token))
@@ -415,7 +477,7 @@ export async function startHttp(options: {
   }
   const address = http.address();
   if (
-    (options.feishuCLIBackend || options.wecomCLIBackend) &&
+    (options.feishuCLIBackend || options.wecomCLIBackend || options.kikoCLIBackend) &&
     typeof address === 'object' &&
     address
   ) {
@@ -428,6 +490,9 @@ export async function startHttp(options: {
           : {}),
         ...(options.wecomCLIBackend && window.wecom_cli_grant
           ? wecomShellEnvironment(port, window.wecom_cli_grant)
+          : {}),
+        ...(options.kikoCLIBackend && window.kiko_cli_grant
+          ? kikoCLIShellEnvironment(port, window.kiko_cli_grant)
           : {}),
       };
     });

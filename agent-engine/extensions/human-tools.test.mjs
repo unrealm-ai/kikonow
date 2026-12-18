@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import registerHumanTools from "./human-tools.mjs";
 
-test("one task Pi rotates recipient, TaskSpace and plugin relay credentials", async (t) => {
+test("one task Pi rotates recipient and plugin relay credentials", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "kiko-task-credentials-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "config.json");
@@ -17,7 +17,6 @@ test("one task Pi rotates recipient, TaskSpace and plugin relay credentials", as
   });
   const names = {
     human_confirmation: ["task_card_confirmation_list_candidates"],
-    task_space_history: ["task_space_history_list_tasks", "task_space_history_get_task", "task_space_history_save_summary"],
     plugin_test: ["lookup"],
   };
   const hooks = new Map(), registrations = new Map();
@@ -30,7 +29,7 @@ test("one task Pi rotates recipient, TaskSpace and plugin relay credentials", as
   };
   const write = (input, token) => writeFileSync(path, JSON.stringify({
     mode: "task", input, recipients_mcp: true, recipients_mcp_url: "https://manager.test/human",
-    recipients_mcp_token: token, task_space_history_url: "https://manager.test/history", task_space_history_token: "history-" + input,
+    recipients_mcp_token: token,
     relay_servers: { plugin_test: { url: "https://manager.test/relay", toolExposure: { lookup: "direct" } } },
     relay_headers: { plugin_test: { Authorization: "Bearer relay-" + input } },
   }), { mode: 0o600 });
@@ -41,7 +40,6 @@ test("one task Pi rotates recipient, TaskSpace and plugin relay credentials", as
     write(input, "human-" + input);
     await start({}, { abort() { assert.fail("fresh credentials should be accepted"); } });
     assert.deepEqual(registrations.get("human_confirmation").headers, { Authorization: "Bearer human-" + input, "X-Kiko-Human-Input": input });
-    assert.deepEqual(registrations.get("task_space_history").headers, { Authorization: "Bearer history-" + input, "X-Kiko-Task-Space-Input": input });
     assert.deepEqual(registrations.get("plugin_test"), {
       url: "https://manager.test/relay", headers: { Authorization: "Bearer relay-" + input }, exposure: "hidden", toolExposure: { lookup: "direct" },
     });

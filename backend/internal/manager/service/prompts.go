@@ -1,6 +1,10 @@
 package service
 
-import "github.com/unrealm-ai/kikoteam/contracts/prompts"
+import (
+	"slices"
+
+	"github.com/unrealm-ai/kikoteam/contracts/prompts"
+)
 
 // PlatformChatInstruction is the stable shared policy stored with chat Sessions.
 var PlatformChatInstruction = prompts.ChatPolicy(false)
@@ -40,23 +44,45 @@ func ApplyHarnessPrompt(cfg *HarnessConfig) {
 		cfg.Configuration.Instruction = employeeSection(true, employee) + "\n\n" + prompts.Render("session/task-policy", policy)
 	}
 	if cfg.FeishuCLIGrant != "" {
-		block := prompts.Text("turn/feishu-cli")
-		if cfg.Mode == "chat" && cfg.ChatTurnInstruction != nil {
-			*cfg.ChatTurnInstruction = block
-		} else {
-			cfg.Configuration.Instruction += "\n\n" + block
-		}
+		appendTurnBlock(cfg, prompts.Text("turn/feishu-cli"))
 	}
 	if cfg.WecomCLIGrant != "" {
-		block := prompts.Text("turn/wecom-cli")
-		if cfg.Mode == "chat" && cfg.ChatTurnInstruction != nil {
-			if *cfg.ChatTurnInstruction != "" {
-				*cfg.ChatTurnInstruction += "\n\n"
-			}
-			*cfg.ChatTurnInstruction += block
-		} else {
-			cfg.Configuration.Instruction += "\n\n" + block
+		appendTurnBlock(cfg, prompts.Text("turn/wecom-cli"))
+	}
+	if cfg.KikoCLIGrant != "" && len(cfg.KikoCLIScopes) > 0 {
+		appendTurnBlock(cfg, prompts.KikoCLI(kikoCLIPromptScopes(cfg.KikoCLIScopes)))
+	}
+}
+
+func appendTurnBlock(cfg *HarnessConfig, block string) {
+	if block == "" {
+		return
+	}
+	if cfg.Mode == "chat" && cfg.ChatTurnInstruction != nil {
+		if *cfg.ChatTurnInstruction != "" {
+			*cfg.ChatTurnInstruction += "\n\n"
 		}
+		*cfg.ChatTurnInstruction += block
+		return
+	}
+	cfg.Configuration.Instruction += "\n\n" + block
+}
+
+func kikoCLIPromptScopes(scopes []string) prompts.KikoCLIScopes {
+	has := func(s string) bool { return slices.Contains(scopes, s) }
+	return prompts.KikoCLIScopes{
+		Schedule:      has("schedule"),
+		Todo:          has("todo"),
+		TriggerResult: has("trigger_result"),
+		EmployeeSelf:  has("employee_self"),
+		EmployeeFull:  has("employee_full"),
+		GroupHistory:  has("group_history"),
+		SpaceHistory:  has("space_history"),
+		Image:         has("image"),
+		ImageEdit:     has("image_edit"),
+		Video:         has("video"),
+		XhsComment:    has("xhs_comment"),
+		XhsNote:       has("xhs_note"),
 	}
 }
 

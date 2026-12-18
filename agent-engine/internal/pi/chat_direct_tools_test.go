@@ -24,13 +24,13 @@ func TestNativeChatShowsDirectToolsAndKeepsHiddenToolsOut(t *testing.T) {
 	}
 	var mu sync.Mutex
 	actions := map[string]string{
-		"有哪些没开始的待办": "task_card_todo_list",
-		"创建待办":      "task_card_todo_create", "启动已有待办": "task_card_todo_start",
-		"取消尚未启动的待办": "task_card_todo_cancel", "修改待办要求": "task_card_todo_update",
-		"创建定时任务": "task_card_schedule_create", "查询已有定时任务": "task_card_schedule_list",
-		"修改定时任务":       "task_card_schedule_update",
-		"查询群里通知过的执行结果": "get_trigger_run_result",
-		"发送任务详情链接":     "send_task_detail_link",
+		"拉起任务卡子会话": "task_card_start_sub_session",
+		"查看子会话状态":  "task_card_inspect_sub_session",
+		"给子会话发消息":  "task_card_send_to_sub_session",
+		"停止任务卡子会话": "task_card_stop_sub_session",
+		"发送任务详情链接": "send_task_detail_link",
+		"查看委派会话列表": "task_delegation_list_sessions",
+		"附带文件回复用户": "reply_with_files",
 	}
 	exposure := map[string]string{hidden: "hidden"}
 	for _, name := range actions {

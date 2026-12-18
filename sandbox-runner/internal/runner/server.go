@@ -261,6 +261,7 @@ func (s *server) prepare(r *http.Request) (any, error) {
 func (s *server) open(r *http.Request) (_ any, resultErr error) {
 	var in struct {
 		AssignmentID   string `json:"assignment_id"`
+		KikoCLIGrant   string `json:"kiko_cli_grant,omitempty"`
 		WecomCLIGrant  string `json:"wecom_cli_grant,omitempty"`
 		FeishuCLIGrant string `json:"feishu_cli_grant,omitempty"`
 		FeishuCLIAppID string `json:"feishu_cli_app_id,omitempty"`
@@ -316,7 +317,7 @@ func (s *server) open(r *http.Request) (_ any, resultErr error) {
 	}
 	old := b.window
 	if !old.Open || old.AssignmentID != in.AssignmentID || old.Generation != in.Generation || old.HarnessID != in.HarnessID || old.TurnID != in.TurnID {
-		b.window = window{Revision: old.Revision + 1, AssignmentID: in.AssignmentID, Generation: in.Generation, HarnessID: in.HarnessID, TurnID: in.TurnID, Open: true, Token: b.token, WecomCLIGrant: in.WecomCLIGrant, FeishuCLIGrant: in.FeishuCLIGrant, FeishuCLIAppID: in.FeishuCLIAppID}
+		b.window = window{Revision: old.Revision + 1, AssignmentID: in.AssignmentID, Generation: in.Generation, HarnessID: in.HarnessID, TurnID: in.TurnID, Open: true, Token: b.token, KikoCLIGrant: in.KikoCLIGrant, WecomCLIGrant: in.WecomCLIGrant, FeishuCLIGrant: in.FeishuCLIGrant, FeishuCLIAppID: in.FeishuCLIAppID}
 	}
 	publishStarted := time.Now()
 	result, err := b.call(r.Context(), "/execution-window", b.window)
@@ -343,7 +344,7 @@ func (s *server) closeWindow(r *http.Request) (any, error) {
 	}
 	if b.window.Open {
 		b.window.Open = false
-		b.window.WecomCLIGrant, b.window.FeishuCLIGrant, b.window.FeishuCLIAppID = "", "", ""
+		b.window.KikoCLIGrant, b.window.WecomCLIGrant, b.window.FeishuCLIGrant, b.window.FeishuCLIAppID = "", "", "", ""
 		b.window.Revision++
 	}
 	return b.call(r.Context(), "/execution-window", b.window)

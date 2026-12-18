@@ -1,0 +1,201 @@
+{
+  "group": "media",
+  "summary": "平台官方文生图、图生图与文生视频",
+  "workflow": "每次生成均须提供唯一 `--request-key`（同请求重试沿用原键，改版换新键）；生成的图片路径在任务交付时经由 MCP 工具 `save_artifact_to_task_card` + `task_card_submit_result` 提交，在主对话随回复附送用 `reply_with_files`。",
+  "actions": [
+    {
+      "action": "image",
+      "summary": "根据提示词生成一张 PNG 图片并返回项目内路径",
+      "description": "根据提示生成一张 PNG 图片。相同请求重试沿用 request_key，用户要求另一版时使用新键。生成后返回项目路径。任务交付用 `save_artifact_to_task_card` 后再用 `task_card_submit_result`；随主对话回复附送用 `reply_with_files`。结果待核对时不要重复生成。",
+      "usage": [
+        "kiko media image --prompt <text> --request-key <str> [--aspect-ratio <square|landscape|portrait>]",
+        "kiko media image --input-file - <<'EOF'",
+        "kiko media image --json '<JSON>'"
+      ],
+      "fields": [
+        {
+          "flag": "prompt",
+          "json_key": "prompt",
+          "type": "string",
+          "required": true,
+          "constraints": "1–16000 字符",
+          "description": "生成图片的详细画面描述与风格要求。"
+        },
+        {
+          "flag": "request-key",
+          "json_key": "request_key",
+          "type": "string",
+          "required": true,
+          "constraints": "1–128 字符",
+          "description": "本次生成的幂等键（自定义唯一短串）；相同请求重试沿用原键，生成新版本时换新键。"
+        },
+        {
+          "flag": "aspect-ratio",
+          "json_key": "aspect_ratio",
+          "type": "string",
+          "constraints": "枚举: square|landscape|portrait",
+          "description": "可选画幅比例：square（方形）、landscape（横版）或 portrait（竖版）。"
+        }
+      ],
+      "examples_hint": "提示词较长或包含引号/换行时优先使用 `--input-file - <<'EOF'`",
+      "examples": [
+        {
+          "label": "生成横版海报配图（推荐 heredoc）",
+          "command": "kiko media image --input-file - <<'EOF'\n{\n  \"prompt\": \"极简现代科技风格的产品发布横版主视觉，深蓝渐变背景与柔和光束，无文字\",\n  \"aspect_ratio\": \"landscape\",\n  \"request_key\": \"launch-banner-v1\"\n}\nEOF"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果（含项目内 PNG 路径）；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/业务拒绝 | 1 传输或服务暂不可用（沿用原 request_key 重试即可幂等查询/补取，勿换新键重复计费）。"
+    },
+    {
+      "action": "edit-image",
+      "summary": "基于当前获准的 PNG 参考图编辑生成一张方形 PNG",
+      "description": "用当前获准的 PNG 参考图编辑一张方形 PNG。用相同 request_key 重试。结果返回项目路径；留档或任务交付用 `save_artifact_to_task_card`，随当前主对话回复附送用 `reply_with_files`。",
+      "usage": [
+        "kiko media edit-image --source-kind <input_attachment|artifact|handoff_file> --source-id <id> --prompt <text> --request-key <str> [--aspect-ratio square]",
+        "kiko media edit-image --source '{\"kind\":\"...\",\"id\":\"...\"}' --prompt <text> --request-key <str> [--aspect-ratio square]",
+        "kiko media edit-image --input-file - <<'EOF'"
+      ],
+      "fields": [
+        {
+          "flag": "source-kind",
+          "json_key": "source.kind",
+          "type": "string",
+          "constraints": "枚举: input_attachment|artifact|handoff_file（与 --source-id 配对，或直接用 --source）",
+          "description": "来源引用类型：input_attachment 为用户附件，artifact 为已发布产物，handoff_file 为显式交接附件；不传项目路径或 URL。"
+        },
+        {
+          "flag": "source-id",
+          "json_key": "source.id",
+          "type": "string",
+          "constraints": "1–64 字符（与 --source-kind 配对，或直接用 --source）",
+          "description": "来源引用的完整 ID，不填文件名、URL 或路径。"
+        },
+        {
+          "flag": "source",
+          "json_key": "source",
+          "type": "object",
+          "description": "获准的源 PNG 图片引用对象（含 kind 与 id），可替代 --source-kind 与 --source-id；不传项目路径或 URL。"
+        },
+        {
+          "flag": "prompt",
+          "json_key": "prompt",
+          "type": "string",
+          "required": true,
+          "constraints": "1–16000 字符",
+          "description": "描述对参考图要做的具体修改要求。"
+        },
+        {
+          "flag": "request-key",
+          "json_key": "request_key",
+          "type": "string",
+          "required": true,
+          "constraints": "1–128 字符",
+          "description": "本次编辑请求的幂等键（自定义唯一短串）；同一请求重试沿用原键，改版时换新键。"
+        },
+        {
+          "flag": "aspect-ratio",
+          "json_key": "aspect_ratio",
+          "type": "string",
+          "constraints": "枚举: square（默认）",
+          "description": "输出画幅比例，当前仅支持 square（默认）。"
+        }
+      ],
+      "nested": [
+        {
+          "title": "source (object, additionalProperties=false, 必填)",
+          "fields": [
+            {
+              "name": "kind",
+              "spec": "string, 必填, 枚举: input_attachment|artifact|handoff_file",
+              "description": "来源引用类型：input_attachment 为用户附件，artifact 为已发布产物，handoff_file 为显式交接附件。"
+            },
+            {
+              "name": "id",
+              "spec": "string, 必填, 1–64 字符",
+              "description": "来源引用的完整 ID，不填文件名、URL 或路径。"
+            }
+          ]
+        }
+      ],
+      "examples_hint": "修改要求较长或使用嵌套 source 对象时优先使用 `--input-file - <<'EOF'`",
+      "examples": [
+        {
+          "label": "编辑用户附件 PNG（短参形式）",
+          "command": "kiko media edit-image --source-kind input_attachment --source-id att_123456 --prompt '将背景替换为纯白棚拍背景并保留主体光影' --request-key edit-whitebg-v1"
+        },
+        {
+          "label": "使用 JSON heredoc 提交编辑",
+          "command": "kiko media edit-image --input-file - <<'EOF'\n{\n  \"source\": {\"kind\": \"artifact\", \"id\": \"art_987654\"},\n  \"prompt\": \"增强画面暖色调并去除右下角杂物\",\n  \"aspect_ratio\": \"square\",\n  \"request_key\": \"edit-warm-v1\"\n}\nEOF"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果（含项目内 PNG 路径）；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/业务拒绝 | 1 传输或服务暂不可用（沿用原 request_key 重试）。"
+    },
+    {
+      "action": "video",
+      "summary": "提交一条短片生成任务（异步受理，可用同一 request_key 查询）",
+      "description": "提交一条短片，返回生成记录。主对话收到受理回执可先回复，平台处理成片回传；不要称视频已完成。任务将在成片保存后收到项目路径。待核对时不要重复创建，查询沿用原 request_key。",
+      "usage": [
+        "kiko media video --prompt <text> --request-key <str> [--aspect-ratio <square|landscape|portrait>] [--seconds <1-15>] [--task-id <uuid>]",
+        "kiko media video --input-file - <<'EOF'",
+        "kiko media video --json '<JSON>'"
+      ],
+      "fields": [
+        {
+          "flag": "prompt",
+          "json_key": "prompt",
+          "type": "string",
+          "required": true,
+          "constraints": "1–7000 字符",
+          "description": "描述短片的画面内容、镜头运动与风格要求。"
+        },
+        {
+          "flag": "request-key",
+          "json_key": "request_key",
+          "type": "string",
+          "required": true,
+          "constraints": "1–128 字符",
+          "description": "本次视频请求的幂等键（自定义唯一短串）；查询或重试同一请求沿用原键，生成新版本时换新键。"
+        },
+        {
+          "flag": "aspect-ratio",
+          "json_key": "aspect_ratio",
+          "type": "string",
+          "constraints": "枚举: square|landscape|portrait",
+          "description": "可选画幅比例：square（方形）、landscape（横版）或 portrait（竖版）。"
+        },
+        {
+          "flag": "seconds",
+          "json_key": "seconds",
+          "type": "integer",
+          "constraints": "1–15",
+          "description": "可选目标时长（秒，1–15）；省略使用平台默认值。"
+        },
+        {
+          "flag": "task-id",
+          "json_key": "task_id",
+          "type": "string",
+          "constraints": "uuid",
+          "description": "主对话有多个任务时明确填写要绑定的任务卡 ID；不绑卡时省略。"
+        }
+      ],
+      "examples_hint": "短片分镜描述较长时优先使用 `--input-file - <<'EOF'`",
+      "examples": [
+        {
+          "label": "提交 5 秒竖版短片（推荐 heredoc）",
+          "command": "kiko media video --input-file - <<'EOF'\n{\n  \"prompt\": \"缓慢推镜头拍摄清晨咖啡馆木桌上的拿铁拉花，热气轻盈升起，自然窗光\",\n  \"aspect_ratio\": \"portrait\",\n  \"seconds\": 5,\n  \"request_key\": \"coffee-clip-v1\"\n}\nEOF"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 生成记录（受理不等于成片完成）；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/业务拒绝 | 1 传输或服务暂不可用（沿用原 request_key 查询或重试，勿换新键重复创建）。",
+      "task_mode": {
+        "usage": [
+          "kiko media video --prompt <text> --request-key <str> [--aspect-ratio <square|landscape|portrait>] [--seconds <1-15>]",
+          "kiko media video --input-file - <<'EOF'",
+          "kiko media video --json '<JSON>'"
+        ],
+        "omit_flags": [
+          "task-id"
+        ]
+      }
+    }
+  ]
+}

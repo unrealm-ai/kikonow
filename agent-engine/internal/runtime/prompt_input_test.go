@@ -90,16 +90,17 @@ func TestTaskCardPromptShowsBusinessSpaceOnlyFromTrustedTriggerFacts(t *testing.
 	trigger := integration.HarnessConfig{CardContext: `{"task_id":"trigger-task","task_space_id":"business-space"}`}
 	work := repository.Work{Mode: "task", TaskSpaceID: "internal-handoff-group"}
 	plain := renderPromptInput(work, normal, repository.Input{Text: "new input"})
-	if strings.Contains(plain, "Space") || strings.Contains(plain, "internal-handoff-group") || strings.Contains(plain, "task_space_history_list_tasks") {
+	if strings.Contains(plain, "Space") || strings.Contains(plain, "internal-handoff-group") || strings.Contains(plain, "kiko space-history") {
 		t.Fatalf("internal grouping in normal prompt: %s", plain)
 	}
 	denied := renderPromptInput(work, trigger, repository.Input{Text: "new input"})
-	if !strings.Contains(denied, "business-space") || strings.Contains(denied, "task_space_history_list_tasks") {
+	if !strings.Contains(denied, "business-space") || strings.Contains(denied, "kiko space-history") {
 		t.Fatalf("missing trigger scope or leaked history tool: %s", denied)
 	}
-	trigger.TaskSpaceHistoryToken = "test-token-must-not-be-rendered"
+	trigger.KikoCLIScopes = []string{"space_history"}
+	trigger.KikoCLIGrant = "test-grant-must-not-be-rendered"
 	granted := renderPromptInput(work, trigger, repository.Input{Text: "new input"})
-	if !strings.Contains(granted, "task_space_history_list_tasks") || !strings.Contains(granted, "可以有多张相关但独立") || strings.Contains(granted, trigger.TaskSpaceHistoryToken) {
+	if !strings.Contains(granted, "kiko space-history list") || !strings.Contains(granted, "可以有多张相关但独立") || strings.Contains(granted, trigger.KikoCLIGrant) {
 		t.Fatalf("wrong authorized history guidance: %s", granted)
 	}
 }

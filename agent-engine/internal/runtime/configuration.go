@@ -6,7 +6,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/builtin"
@@ -140,7 +139,7 @@ func (w *Worker) prepareConfiguration(ctx context.Context, current repository.Wo
 			return out, "", err
 		}
 	}
-	w.configureEmployeeContext(&out, current, cfg)
+	w.configureEmployeeContext(&out, cfg)
 	configureBuiltin(&out, cfg, endpoint)
 	return configurationSignature(out, cfg.APIKey, cfg.Resources.Skills...)
 }
@@ -166,16 +165,8 @@ func (w *Worker) prepareRestrictedConfirmation(out preparedSession, input string
 	return configurationSignature(out, cfg.APIKey)
 }
 
-func (w *Worker) configureEmployeeContext(out *preparedSession, current repository.Work, cfg integration.HarnessConfig) {
+func (w *Worker) configureEmployeeContext(out *preparedSession, cfg integration.HarnessConfig) {
 	if cfg.EmployeeResourcesAllowed() && !cfg.ReportOnly && !cfg.ConfirmationOnly {
-		if cfg.TaskSpaceHistoryToken != "" && current.TaskSpaceID != "" && current.TaskSpaceID == cardBusinessSpace(cfg.CardContext) {
-			out.HumanTools.TaskSpaceHistoryURL = w.Backend.URL + "/mcp/task-space-history"
-			out.HumanTools.TaskSpaceHistoryToken = cfg.TaskSpaceHistoryToken
-			out.TaskSpaceHistory = harness.AuthorizedRoute{URL: out.HumanTools.TaskSpaceHistoryURL, Token: cfg.TaskSpaceHistoryToken, Input: out.HumanTools.Input}
-		}
-		if cfg.GroupHistoryToken != "" && current.ConversationID != "" {
-			configureContextMCP(out, "group_history", w.Backend.URL+"/mcp/group-history", cfg.GroupHistoryToken, "group_history_list_contexts")
-		}
 		w.configureBusinessTools(out, cfg)
 	}
 }
@@ -278,36 +269,33 @@ func (w *Worker) configureChatDelegation(out *preparedSession, input string, cfg
 	if !cfg.FixedChatCatalog {
 		return // Old delegate tool catalogues are not installed by the current Engine.
 	}
+	if !cfg.ChatCatalogTaskCards && cfg.ChatCatalogGroup && (cfg.ChatCatalogChannel == nil || !*cfg.ChatCatalogChannel) {
+		return // Web group has no remaining delegation MCP tools once schedule/todo/trigger moved to kiko CLI.
+	}
 	headers := chatCatalogHeaders(cfg.ChatDelegationCatalogToken, input)
 	if cfg.DelegationToken != "" {
 		headers["Authorization"] = "Bearer " + cfg.DelegationToken
 	}
-	spec := harness.ChatMCPServer{URL: w.Backend.URL + "/mcp/task-delegation?profile=conversation", Headers: headers,
-		RequiredTools: []string{"task_card_schedule_list"}, Revision: "reply-with-files-v1"}
+	spec := harness.ChatMCPServer{
+		URL:           w.Backend.URL + "/mcp/task-delegation?profile=conversation",
+		Headers:       headers,
+		RequiredTools: []string{"reply_with_files"},
+		Revision:      "reply-with-files-v1+kiko-cli-v1",
+		Exposure:      "hidden",
+		Description:   "子会话委派与当前渠道支持的结果交付工具",
+		ToolExposure: map[string]string{
+			"send_task_detail_link": "direct",
+			"reply_with_files":      "direct",
+		},
+	}
 	if cfg.TaskDetailCardEnabled {
 		spec.Revision += "+task-detail-enabled"
 	}
-	configureChatDiscovery(&spec)
 	if cfg.ChatCatalogTaskCards {
-		spec.RequiredTools = []string{"task_card_start_sub_session"}
+		spec.RequiredTools = []string{"task_card_start_sub_session", "reply_with_files"}
 		spec.ToolExposure["task_card_start_sub_session"] = "direct"
 	}
 	out.ChatMCP["task_delegation"] = spec
-}
-
-func configureChatDiscovery(spec *harness.ChatMCPServer) {
-	spec.Exposure = "hidden"
-	spec.Description = "任务卡、待办、定时执行及当前渠道支持的结果交付工具"
-	spec.ToolExposure = map[string]string{
-		"task_card_todo_list":   "direct",
-		"task_card_todo_create": "direct", "task_card_todo_start": "direct",
-		"task_card_todo_cancel": "direct", "task_card_todo_update": "direct",
-		"task_card_schedule_create": "direct", "task_card_schedule_list": "direct",
-		"task_card_schedule_update": "direct",
-		"task_card_schedule_cancel": "direct",
-		"get_trigger_run_result":    "direct", "send_task_detail_link": "direct",
-		"reply_with_files": "direct",
-	}
 }
 
 func (w *Worker) configureEmployeeResources(ctx context.Context, out *preparedSession, current repository.Work, cfg integration.HarnessConfig) error {
@@ -394,9 +382,6 @@ func (w *Worker) configureFixedChatWorkCatalogue(out *preparedSession, cfg integ
 	}
 }
 
-// Community publishing stays conversation-scoped in both native adapters.
-var nativeXiaohongshuTools = []string{"xhs_list_accounts", "xhs_propose_comment", "xhs_submit_comment", "xhs_propose_note", "xhs_submit_note"}
-
 func (w *Worker) configureBusinessTools(out *preparedSession, cfg integration.HarnessConfig) {
 	if cfg.CardToken != "" && !cfg.FixedChatCatalog {
 		w.configureCardTools(out, cfg)
@@ -404,18 +389,6 @@ func (w *Worker) configureBusinessTools(out *preparedSession, cfg integration.Ha
 	if cfg.Mode == "task" && cfg.TaskProgressToken != "" && !cfg.ReportOnly {
 		out.RelayServers["task_progress"] = harness.RelayServer{URL: w.Backend.URL + "/mcp/task-progress?profile=task", ToolExposure: map[string]string{"task_card_update_progress": "direct"}}
 		out.RelayHeaders["task_progress"] = map[string]string{"Authorization": "Bearer " + cfg.TaskProgressToken, "X-Kiko-Progress-Input": out.HumanTools.Input}
-	}
-	w.configureImageTool(out, cfg.ImageGenerationToken, cfg.ImageEditEnabled)
-	w.configureVideoTool(out, cfg.VideoGenerationToken)
-	if cfg.XiaohongshuToken != "" && !cfg.ReportOnly {
-		out.HumanToolsExtension = w.humanToolsExtension()
-		exposure := map[string]string{}
-		for _, name := range nativeXiaohongshuTools {
-			if (name != "xhs_propose_note" && name != "xhs_submit_note") || cfg.ConversationID != "" {
-				exposure[name] = "direct"
-			}
-		}
-		configureBusinessRelay(out, "xiaohongshu", w.Backend.URL+"/mcp/platform-plugins/xiaohongshu", cfg.XiaohongshuToken, 465, exposure)
 	}
 }
 
@@ -454,41 +427,6 @@ func configureContextMCP(out *preparedSession, name, url, token, tool string) {
 	out.MCP[name] = map[string]any{"url": url, "headers": headers, "exposure": "direct"}
 }
 
-func configureBusinessRelay(out *preparedSession, name, url, token string, timeout int, exposure map[string]string) {
-	headers := map[string]string{"Authorization": "Bearer " + token}
-	if out.Chat {
-		tools := make([]string, 0, len(exposure))
-		for tool := range exposure {
-			tools = append(tools, tool)
-		}
-		sort.Strings(tools)
-		out.ChatMCP[name] = harness.ChatMCPServer{URL: url, Headers: headers, RequiredTools: tools, Exposure: "hidden", ToolExposure: exposure, Timeout: timeout}
-		return
-	}
-	out.RelayServers[name] = harness.RelayServer{URL: url, Timeout: timeout, ToolExposure: exposure}
-	out.RelayHeaders[name] = headers
-}
-
-func (w *Worker) configureImageTool(out *preparedSession, token string, edit bool) {
-	if token == "" {
-		return
-	}
-	out.HumanToolsExtension = w.humanToolsExtension()
-	exposure := map[string]string{"generate_image": "direct"}
-	if edit {
-		exposure["edit_image"] = "direct"
-	}
-	configureBusinessRelay(out, "image_generation", w.Backend.URL+"/mcp/platform-plugins/image-generation", token, 340, exposure)
-}
-
-func (w *Worker) configureVideoTool(out *preparedSession, token string) {
-	if token == "" {
-		return
-	}
-	out.HumanToolsExtension = w.humanToolsExtension()
-	configureBusinessRelay(out, "video_generation", w.Backend.URL+"/mcp/platform-plugins/video-generation", token, 75, map[string]string{"generate_video": "direct"})
-}
-
 func (w *Worker) configureHumanTools(out *preparedSession, turn repository.Turn, cfg integration.HarnessConfig, recipientsMCP bool) {
 	out.HumanToolsExtension = w.humanToolsExtension()
 	out.HumanTools = pi.HumanToolsConfig{
@@ -507,11 +445,10 @@ func (w *Worker) configureAssistantTurnMCP(out *preparedSession, input string, c
 	if cfg.ReportOnly {
 		return
 	}
-	out.HumanTools.EmployeeManagementToken = cfg.EmployeeManagementToken
 	if cfg.AssistantToolSet == "demo" {
 		out.HumanTools.AssistantDemoToken = cfg.AssistantMCPToken
 	}
-	if out.HumanTools.EmployeeManagementToken != "" || out.HumanTools.AssistantDemoToken != "" {
+	if out.HumanTools.AssistantDemoToken != "" {
 		out.HumanTools.AssistantMCPBaseURL = w.Backend.URL + "/mcp/assistant"
 	}
 }
@@ -532,11 +469,10 @@ func configurationSignature(out preparedSession, key string, skills ...integrati
 		Environment map[string]string
 		// Local definitions are registered at startup. Only their shape and
 		// endpoint belong here; the input and bearer rotate between prompts.
-		HasHumanTools       bool
-		RecipientsMCPURL    string
-		RecipientsMCP       bool
-		TaskSpaceHistoryURL string
-	}{out.piConfig(), skills, key, out.Environment, out.HumanTools.Token != "", out.HumanTools.RecipientsMCPURL, out.HumanTools.RecipientsMCP, out.HumanTools.TaskSpaceHistoryURL})
+		HasHumanTools    bool
+		RecipientsMCPURL string
+		RecipientsMCP    bool
+	}{out.piConfig(), skills, key, out.Environment, out.HumanTools.Token != "", out.HumanTools.RecipientsMCPURL, out.HumanTools.RecipientsMCP})
 	if err != nil {
 		return out, "", err
 	}

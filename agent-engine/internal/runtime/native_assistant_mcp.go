@@ -1,8 +1,6 @@
 package runtime
 
 import (
-	"strings"
-
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/codexlab"
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
@@ -14,13 +12,6 @@ func configureNativeAssistantServers(servers map[string]codexlab.MCPServer, cfg 
 	if !cfg.EmployeeResourcesAllowed() || cfg.ReportOnly || cfg.ConfirmationOnly || turn.Input.CorrectionOnly ||
 		cfg.WorkRole == "assignee" || cfg.WorkRole == "review" || turn.Input.ID == "" {
 		return
-	}
-	if profile, _, signed := strings.Cut(cfg.EmployeeManagementToken, "."); signed && (profile == "ordinary" || profile == "full") {
-		tools := []string{"get_employee", "list_employee_resources", "update_employee"}
-		if profile == "full" {
-			tools = append(tools, "create_employee", "list_employees")
-		}
-		servers["employee_management"] = nativeAssistantServer(backend, "platform", cfg.EmployeeManagementToken, turn.Input.ID, tools)
 	}
 	if cfg.AssistantToolSet == "demo" && cfg.AssistantMCPToken != "" {
 		tools := []string{"get_order", "get_logistics", "get_support_history", "get_meeting_notes", "get_release_plan",

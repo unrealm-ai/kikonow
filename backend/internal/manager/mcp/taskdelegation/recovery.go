@@ -52,6 +52,8 @@ func recoveryForTask(op, code string, args manager.DelegationArgs, err error, ca
 	switch op {
 	case "create_session", "create_todo", "create_scheduled_task":
 		return recoveryForCreation(op, code, catalog)
+	case "update_scheduled_task":
+		return recoveryForScheduleUpdate(code, args)
 	}
 	if op == "send_task_detail_link" && catalog.report && (code == "resource_not_found" || code == "invalid_argument" || code == "dependency_unavailable") {
 		return &recoveryHint{Action: "reply_text", Instructions: "照常回告可确认的业务结果。链接发送未确认，不重发，不声称已发送。"}
@@ -65,7 +67,7 @@ func recoveryForTask(op, code string, args manager.DelegationArgs, err error, ca
 	if code == "resource_not_found" || (code == "invalid_argument" && !manager.ValidID(args.TaskID)) {
 		tool := catalog.list
 		if op == "supplement_todo" || op == "cancel_todo" || op == "start_todo" {
-			tool = "task_card_todo_list"
+			tool = "kiko todo list"
 		}
 		if tool == "" {
 			return &recoveryHint{Action: "clarify", Instructions: "当前不能定位对应任务，请澄清；不猜编号。"}
@@ -79,10 +81,10 @@ func recoveryForTask(op, code string, args manager.DelegationArgs, err error, ca
 			return &recoveryHint{Action: "stop", Outcome: "not_applied", Instructions: "这是已取消且未启动的待办，不要补充、启动或再次停止。"}
 		}
 		if op == "supplement_task" {
-			return catalog.queryTask(args, "not_applied", "这是未启动待办。先读取最新正文、planning_state 和 planning_version；仍未启动且用户明确要求修改正文时，用 task_card_todo_update 提交合并后的完整说明。")
+			return catalog.queryTask(args, "not_applied", "这是未启动待办。先读取最新正文、planning_state 和 planning_version；仍未启动且用户明确要求修改正文时，用 `kiko todo update` 提交合并后的完整说明。")
 		}
 		if op == "stop_session" {
-			return catalog.queryTask(args, "not_applied", "没有运行中的任务。先核实待办状态；仅在用户明确要取消这条待办时使用 task_card_todo_cancel，不能把停止自动当成取消。")
+			return catalog.queryTask(args, "not_applied", "没有运行中的任务。先核实待办状态；仅在用户明确要取消这条待办时使用 `kiko todo cancel`，不能把停止自动当成取消。")
 		}
 	}
 	switch code {
@@ -122,9 +124,9 @@ func recoveryForCreation(op, code string, catalog recoveryCatalog) *recoveryHint
 		tool := catalog.list
 		switch op {
 		case "create_todo":
-			tool = "task_card_todo_list"
+			tool = "kiko todo list"
 		case "create_scheduled_task":
-			tool = "task_card_schedule_list"
+			tool = "kiko schedule list"
 		}
 		if tool == "" {
 			return &recoveryHint{Action: "reply_text", Outcome: "unknown", Instructions: "创建结果尚未确认，当前也无法核对。如实说明，不重发或另建任务。"}
@@ -134,6 +136,29 @@ func recoveryForCreation(op, code string, catalog recoveryCatalog) *recoveryHint
 	case "invalid_argument", "missing_instruction":
 		return &recoveryHint{Action: "clarify", Outcome: "not_applied",
 			Instructions: "本次请求未受理。核对用户明确要求；关键信息不明确时先澄清，不自行补全或另建任务。"}
+	}
+	return deniedWriteRecovery(code)
+}
+
+func recoveryForScheduleUpdate(code string, args manager.DelegationArgs) *recoveryHint {
+	switch code {
+	case "resource_not_found":
+		return &recoveryHint{Action: "query", Outcome: "not_applied", Tool: "kiko schedule list",
+			Instructions: "先运行 `kiko schedule list` 核对当前对话的已有计划及 schedule_id；多个匹配请用户确认，不猜计划 ID。"}
+	case "invalid_argument":
+		if !manager.ValidID(args.ScheduleID) {
+			return &recoveryHint{Action: "query", Outcome: "not_applied", Tool: "kiko schedule list",
+				Instructions: "先运行 `kiko schedule list` 核对当前对话的已有计划及 schedule_id；多个匹配请用户确认，不猜计划 ID。"}
+		}
+		return &recoveryHint{Action: "clarify", Outcome: "not_applied",
+			Instructions: "本次计划修改未受理。核对用户明确要求与时间条件；关键信息不明确时先澄清，不自行补全。"}
+	case "dependency_unavailable", "outcome_unknown":
+		hint := &recoveryHint{Action: "query", Outcome: "unknown", Tool: "kiko schedule list",
+			Instructions: "计划修改结果尚未确认。先运行 `kiko schedule list` 核对当前计划状态与规则，确认是否已生效；无法确认前不要盲目重发或另建计划。"}
+		if manager.ValidID(args.ScheduleID) {
+			hint.Arguments = map[string]string{"schedule_id": args.ScheduleID}
+		}
+		return hint
 	}
 	return deniedWriteRecovery(code)
 }

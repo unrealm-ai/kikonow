@@ -5,16 +5,15 @@ import (
 	"database/sql"
 	"errors"
 	_ "github.com/jackc/pgx/v5/stdlib"
+	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
 	"github.com/unrealm-ai/kikoteam/backend/internal/config"
 	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
 	assistantmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/assistant"
 	demomcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/demo"
-	grouphistory "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/grouphistory"
 	humanconfirmation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/humanconfirmation"
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/inputattachments"
 	platformmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/platform"
 	delegation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
-	taskspacehistory "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskspacehistory"
 	workitems "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/workitems"
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
@@ -206,7 +205,6 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 		return 1
 	}
 	managementTools := platformmcp.Tools{Directory: &repository.EmployeeManagementStore{DB: db}, Agents: agents, Packages: packages}
-	assistantmcp.MountPlatform(mux, managerStore, engineToken, managementTools.Server(true), managementTools.Server(false))
 
 	assistantAllow := assistantStore.ToolAllowed
 	assistantmcp.Mount(mux, managerStore, assistantAllow, engineToken, "demo", "task", demomcp.Server(engineToken))
@@ -234,7 +232,19 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 		managerAPI.XiaohongshuWake = xhs.Wake
 	}
 	managerAPI.Routes(mux)
-	err = registerManagerMCP(mux, managerStore, managerService, secret, engineToken, log)
+	(&cliserver.Server{
+		Secret:           engineToken,
+		Engines:          managerStore,
+		Delegation:       &manager.Delegation{Manager: managerService, Store: managerStore, Secret: engineToken},
+		GroupHistory:     &manager.GroupHistoryRuntime{Store: managerStore, Secret: engineToken},
+		TaskSpaceHistory: &manager.TaskSpaceHistory{Store: managerStore, CursorSecret: []byte(secret)},
+		EmployeeTools:    &managementTools,
+		Images:           images,
+		Videos:           videos,
+		Xiaohongshu:      managerAPI,
+		Logger:           log,
+	}).Routes(mux)
+	err = registerManagerMCP(mux, managerStore, managerService, engineToken, log)
 	if err != nil {
 		log.Error("Manager MCP contract invalid", "event", "startup.invalid_contract")
 		return 1
@@ -418,21 +428,13 @@ func resolveModelProxyOrigin(publicOrigin, configured string) (string, error) {
 	return origin, nil
 }
 
-func registerManagerMCP(mux *http.ServeMux, store *managerrepo.Store, mgr *manager.Service, secret, engineToken string, log *slog.Logger) error {
+func registerManagerMCP(mux *http.ServeMux, store *managerrepo.Store, mgr *manager.Service, engineToken string, log *slog.Logger) error {
 	handler, err := delegation.Handler(&manager.Delegation{Manager: mgr, Store: store, Secret: engineToken}, log)
 	if err != nil {
 		return err
 	}
 	mux.Handle("/mcp/task-delegation", handler)
 	inputattachments.Register(mux, store, mgr, engineToken)
-	history, err := grouphistory.Handler(&manager.GroupHistoryRuntime{Store: store, Secret: engineToken}, log)
-	if err != nil {
-		return err
-	}
-	mux.Handle("/mcp/group-history", history)
-	if err := taskspacehistory.Register(mux, &manager.TaskSpaceHistory{Store: store, CursorSecret: []byte(secret)}, engineToken, log); err != nil {
-		return err
-	}
 	if err := humanconfirmation.Register(mux, store, engineToken); err != nil {
 		return err
 	}

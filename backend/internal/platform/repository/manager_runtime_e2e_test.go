@@ -21,14 +21,12 @@ import (
 	"testing"
 	"time"
 
+	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
 	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	assistantmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/assistant"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/grouphistory"
 	humanconfirmation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/humanconfirmation"
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/inputattachments"
 	platformmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/platform"
 	delegation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
-	taskspacehistory "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskspacehistory"
 	workitems "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/workitems"
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
@@ -242,7 +240,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 				if !chat || reportToolCatalog(body)["mcp__task_delegation__task_card_start_sub_session"] == "" {
 					t.Errorf("card tool exposed outside eligible private chat: %s", tool.Function.Name)
 				}
-			case "mcp__employee_management__get_employee", "mcp__employee_management__list_employee_resources", "mcp__employee_management__update_employee", "mcp__group_history__group_history_get_query", "mcp__group_history__group_history_list_contexts", "mcp__group_history__group_history_read_messages", "mcp__artifacts__save_artifact_to_task_card", "mcp__input_attachments__file_materialize", "tool_search", "mcp__human_confirmation__task_card_confirmation_list", "mcp__human_confirmation__task_card_confirmation_answer", "mcp__human_confirmation__task_card_confirmation_receipt":
+			case "mcp__artifacts__save_artifact_to_task_card", "mcp__input_attachments__file_materialize", "tool_search", "mcp__human_confirmation__task_card_confirmation_list", "mcp__human_confirmation__task_card_confirmation_answer", "mcp__human_confirmation__task_card_confirmation_receipt":
 			default:
 				if chat && strings.HasPrefix(tool.Function.Name, "mcp__builtin__") {
 					continue
@@ -432,22 +430,32 @@ func testManagerRuntime(t *testing.T, mode string) {
 		imageFixture.setup(t, db, capabilities, store, mux, auth, actor, origin)
 	}
 	mux.Handle("POST /api/v1/workspaces/{workspace_id}/agents/{agent_id}/capability-upgrades", (&platformcontroller.Server{Auth: auth, Packages: capabilities.Packages}).Handler())
-	(&managercontroller.Server{Videos: videoFixture.service, Images: imageFixture.service, Runtime: capabilities, Service: svc, Engines: store, EngineToken: engineToken, Origin: origin, Authenticate: func(ctx context.Context, raw string) (string, error) { v, err := auth.Me(ctx, raw); return v.ID, err }, ResolveModelKey: func(ctx context.Context, w, a string, c manager.Configuration) (string, error) {
+	mgrAPI := &managercontroller.Server{Videos: videoFixture.service, Images: imageFixture.service, Runtime: capabilities, Service: svc, Engines: store, EngineToken: engineToken, Origin: origin, Authenticate: func(ctx context.Context, raw string) (string, error) { v, err := auth.Me(ctx, raw); return v.ID, err }, ResolveModelKey: func(ctx context.Context, w, a string, c manager.Configuration) (string, error) {
 		return models.RuntimeModelKey(ctx, w, a, c.ModelProfileID, c.Protocol, c.BaseURL, c.ModelID)
-	}}).Routes(mux)
+	}}
+	mgrAPI.Routes(mux)
 	delegationHandler, err := delegation.Handler(&manager.Delegation{Manager: svc, Store: store, Secret: engineToken}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	mux.Handle("/mcp/task-delegation", delegationHandler)
 	inputattachments.Register(mux, store, svc, engineToken)
-	history, err := grouphistory.Handler(&manager.GroupHistoryRuntime{Store: store, Secret: engineToken}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mux.Handle("/mcp/group-history", history)
 	management := platformmcp.Tools{Directory: &EmployeeManagementStore{DB: db}, Agents: agents, Packages: capabilities.Packages}
-	assistantmcp.MountPlatform(mux, store, engineToken, management.Server(true), management.Server(false))
+	var spaceHist *manager.TaskSpaceHistory
+	if mode == "events" || mode == "debug" {
+		spaceHist = &manager.TaskSpaceHistory{Store: store, CursorSecret: svc.CursorSecret}
+	}
+	(&cliserver.Server{
+		Secret:           engineToken,
+		Engines:          store,
+		Delegation:       &manager.Delegation{Manager: svc, Store: store, Secret: engineToken},
+		GroupHistory:     &manager.GroupHistoryRuntime{Store: store, Secret: engineToken},
+		TaskSpaceHistory: spaceHist,
+		EmployeeTools:    &management,
+		Images:           imageFixture.service,
+		Videos:           videoFixture.service,
+		Xiaohongshu:      mgrAPI,
+	}).Routes(mux)
 	if err := humanconfirmation.Register(mux, store, engineToken); err != nil {
 		t.Fatal(err)
 	}
@@ -456,11 +464,6 @@ func testManagerRuntime(t *testing.T, mode string) {
 	}
 	if err := workitems.Register(mux, store, engineToken); err != nil {
 		t.Fatal(err)
-	}
-	if mode == "events" || mode == "debug" {
-		if err := taskspacehistory.Register(mux, &manager.TaskSpaceHistory{Store: store, CursorSecret: svc.CursorSecret}, engineToken, nil); err != nil {
-			t.Fatal(err)
-		}
 	}
 	hubToken := strings.Repeat("h", 40)
 	(&managercontroller.ChannelServer{Store: store, Manager: svc, Token: hubToken}).Routes(mux)
@@ -584,6 +587,20 @@ func testManagerRuntime(t *testing.T, mode string) {
 			t.Fatalf("Engine build: %v %s", err, output)
 		}
 	}
+	kikoBinary := os.Getenv("KIKO_CLI_BIN")
+	if kikoBinary == "" {
+		candidate := filepath.Join(root, "backend", "bin", "kiko")
+		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0 {
+			kikoBinary = candidate
+		} else {
+			kikoBinary = filepath.Join(temp, "kiko")
+			build := exec.CommandContext(ctx, "go", "build", "-o", kikoBinary, "./cli/cmd/kiko")
+			build.Dir = filepath.Join(root, "backend")
+			if output, err := build.CombinedOutput(); err != nil {
+				t.Fatalf("kiko CLI build: %v %s", err, output)
+			}
+		}
+	}
 	stopSignal := os.Interrupt
 	host := "runtime-test"
 	idleTimeout := "2s"
@@ -598,7 +615,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 			t.Fatal(err)
 		}
 		cmd := exec.CommandContext(ctx, binary)
-		cmd.Env = append(os.Environ(), "DATABASE_URL="+dsn.String(), "KIKO_BACKEND_URL="+backend.URL, "KIKO_ENGINE_TOKEN="+engineToken, "KIKO_REPO_ROOT="+fixtureRoot, "KIKO_STORAGE_LOCAL_ROOT="+store.RuntimeRoot, "KIKO_ENGINE_HOST_ID="+host, "KIKO_ENGINE_IDLE_TIMEOUT="+idleTimeout)
+		cmd.Env = append(os.Environ(), "DATABASE_URL="+dsn.String(), "KIKO_BACKEND_URL="+backend.URL, "KIKO_ENGINE_TOKEN="+engineToken, "KIKO_REPO_ROOT="+fixtureRoot, "KIKO_CLI_BIN="+kikoBinary, "KIKO_STORAGE_LOCAL_ROOT="+store.RuntimeRoot, "KIKO_ENGINE_HOST_ID="+host, "KIKO_ENGINE_IDLE_TIMEOUT="+idleTimeout)
 		cmd.Stderr = logs
 		if err = cmd.Start(); err != nil {
 			t.Fatal(err)

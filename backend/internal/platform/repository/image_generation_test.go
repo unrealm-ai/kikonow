@@ -13,11 +13,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
 	controller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
@@ -156,13 +158,14 @@ func TestImageGenerationTaskBillingAndReplay(t *testing.T) {
 	id, turn, input := activeImageWorker(t, store, w, task)
 	mux := http.NewServeMux()
 	(&controller.Server{Service: sessions, Images: &s, Engines: store, EngineToken: secret, ResolveModelKey: func(context.Context, string, string, manager.Configuration) (string, error) { return "model-test", nil }}).Routes(mux)
+	(&cliserver.Server{Secret: secret, Engines: store, Images: &s}).Routes(mux)
 	q := url.Values{"engine_id": {id.EngineID}, "assignment_id": {id.AssignmentID}, "generation": {"1"}, "input_id": {input}}
 	harness := httptest.NewRequest("GET", "/api/internal/v1/sessions/"+task.ID+"/harness-config?"+q.Encode(), nil)
 	harness.Header.Set("Authorization", "Bearer "+secret)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, harness)
 	var h manager.HarnessConfig
-	if json.Unmarshal(rec.Body.Bytes(), &h) != nil || h.ImageGenerationToken == "" || strings.Contains(rec.Body.String(), key) {
+	if json.Unmarshal(rec.Body.Bytes(), &h) != nil || h.KikoCLIGrant == "" || !slices.Contains(h.KikoCLIScopes, cliserver.ScopeImage) || slices.Contains(h.KikoCLIScopes, cliserver.ScopeImageEdit) || strings.Contains(rec.Body.String(), key) {
 		t.Fatal(rec.Code, rec.Body.String())
 	}
 	scope := imagegen.Scope{DelegationIdentity: id, Input: input, Version: h.Configuration.Capabilities.DefaultPlugins[0].VersionID}
@@ -188,25 +191,23 @@ func TestImageGenerationTaskBillingAndReplay(t *testing.T) {
 	if _, _, e = s.Grant(ctx, actor, actor, "first", "test", 1000000); e != nil {
 		t.Fatal(e)
 	}
-	rpc := func(name string, arg any) *httptest.ResponseRecorder {
-		payload, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": name, "params": arg})
+	cliCall := func(action string, arg any) *httptest.ResponseRecorder {
+		payload, err := json.Marshal(arg)
 		if err != nil {
 			panic(err)
 		}
-		r := httptest.NewRequest("POST", "/mcp/platform-plugins/image-generation", bytes.NewReader(payload))
-		r.Header.Set("Authorization", "Bearer "+h.ImageGenerationToken)
-		r.Header.Set("Accept", "application/json, text/event-stream")
+		r := httptest.NewRequest("POST", "/api/internal/v1/kiko-cli/media/"+action, bytes.NewReader(payload))
+		r.Header.Set("Authorization", "Bearer "+h.KikoCLIGrant)
 		r.Header.Set("Content-Type", "application/json")
 		out := httptest.NewRecorder()
 		mux.ServeHTTP(out, r)
 		return out
 	}
-	list := rpc("tools/list", map[string]any{})
-	if list.Code != 200 || strings.Contains(list.Body.String(), "edit_image") || !strings.Contains(list.Body.String(), "generate_image") {
-		t.Fatal(list.Code, list.Body.String())
+	if editDenied := cliCall("edit-image", map[string]any{"prompt": "x", "request_key": "rk", "source": map[string]string{"kind": "artifact", "id": "a"}}); editDenied.Code != http.StatusForbidden {
+		t.Fatal("edit-image should be forbidden when disabled", editDenied.Code, editDenied.Body.String())
 	}
 	done := make(chan *httptest.ResponseRecorder, 1)
-	go func() { done <- rpc("tools/call", map[string]any{"name": "generate_image", "arguments": args}) }()
+	go func() { done <- cliCall("image", args) }()
 	select {
 	case <-started:
 	case out := <-done:

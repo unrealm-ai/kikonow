@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
 	mc "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
 	assistantmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/assistant"
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/demo"
@@ -96,7 +97,7 @@ func modelProxyFixtureOnDB(t *testing.T, db *sql.DB) *proxyFixture {
 	}
 	mux.Handle("/mcp/task-delegation", delegate)
 	management := platformmcp.Tools{Directory: &EmployeeManagementStore{DB: db}, Agents: &service.AgentService{Store: &AgentStore{DB: db, EnsureKey: f.secrets.EnsureKey}}, Packages: &service.PackageService{Store: NewPackageStore(db)}}
-	assistantmcp.MountPlatform(mux, managerStore, f.engineToken, management.Server(true), management.Server(false))
+	(&cliserver.Server{Secret: f.engineToken, Engines: managerStore, EmployeeTools: &management}).Routes(mux)
 	assistantmcp.Mount(mux, managerStore, f.assistant.ToolAllowed, f.engineToken, "demo", "task", demo.Server(f.engineToken))
 	if err := humanconfirmation.Register(mux, managerStore, f.engineToken); err != nil {
 		t.Fatal(err)

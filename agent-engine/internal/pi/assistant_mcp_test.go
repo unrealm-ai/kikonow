@@ -16,7 +16,6 @@ import (
 )
 
 var nativeAssistantFixtureTools = map[string][]string{
-	"platform": {"get_employee", "list_employee_resources", "update_employee"},
 	"demo": {"get_order", "get_logistics", "get_support_history", "get_meeting_notes", "get_release_plan", "list_project_chat",
 		"get_incident_logs", "get_incident_metrics", "get_release_changes", "get_oncall_runbook", "rollback_release"},
 }
@@ -59,27 +58,22 @@ func TestUpstreamAssistantMCPRefreshUsesSamePiAndCurrentGrants(t *testing.T) {
 		mu.Lock()
 		modelInputs = append(modelInputs, phase)
 		mu.Unlock()
-		var haveManagement, haveDemo, haveCreate bool
+		var haveDemo bool
 		var toolCalls []any
 		for _, tool := range req.Tools {
 			name := tool.Function.Name
-			if strings.HasPrefix(name, "mcp__employee_management__") {
-				haveManagement = true
-			}
 			if strings.HasPrefix(name, "mcp__assistant_demo__") {
 				haveDemo = true
 			}
-			haveCreate = haveCreate || name == "mcp__employee_management__create_employee"
-			if name == "mcp__employee_management__get_employee" || name == "mcp__assistant_demo__get_order" {
+			if name == "mcp__assistant_demo__get_order" {
 				args := fixtureJSON(t, map[string]string{"fixture_input": phase})
 				toolCalls = append(toolCalls, map[string]any{"index": len(toolCalls), "id": fmt.Sprintf("%s-%d", phase, len(toolCalls)),
 					"type": "function", "function": map[string]any{"name": name, "arguments": string(args)}})
 			}
 		}
-		expectManagement := phase == "one" || phase == "two" || phase == "restored"
-		expectDemo := phase == "one" || phase == "two" || phase == "demo-only"
-		if haveManagement != expectManagement || haveDemo != expectDemo || haveCreate != (phase == "restored") {
-			t.Errorf("%s: model saw management=%v demo=%v create=%v", phase, haveManagement, haveDemo, haveCreate)
+		expectDemo := phase == "one" || phase == "two" || phase == "restored"
+		if haveDemo != expectDemo {
+			t.Errorf("%s: model saw demo=%v want %v", phase, haveDemo, expectDemo)
 		}
 		if len(toolCalls) == 0 {
 			writeAssistantFixtureResponse(t, w, map[string]any{"role": "assistant", "content": "done"}, "stop")
@@ -92,7 +86,7 @@ func TestUpstreamAssistantMCPRefreshUsesSamePiAndCurrentGrants(t *testing.T) {
 	mcp := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		family := filepath.Base(r.URL.Path)
 		input, auth := r.Header.Get("X-Kiko-Assistant-Input"), r.Header.Get("Authorization")
-		if !slices.Contains([]string{"platform", "demo"}, family) || auth != "Bearer "+family+"-"+input || input == "denied" {
+		if family != "demo" || auth != "Bearer "+family+"-"+input || input == "denied" {
 			w.WriteHeader(403)
 			return
 		}
@@ -122,9 +116,6 @@ func TestUpstreamAssistantMCPRefreshUsesSamePiAndCurrentGrants(t *testing.T) {
 				"serverInfo": map[string]string{"name": family, "version": "1.0.0"}}
 		case "tools/list":
 			names := nativeAssistantFixtureTools[family]
-			if family == "platform" && input == "restored" {
-				names = append(slices.Clone(names), "create_employee", "list_employees")
-			}
 			items := make([]any, 0, len(names))
 			for _, name := range names {
 				items = append(items, map[string]any{"name": name, "inputSchema": map[string]any{"type": "object",
@@ -166,13 +157,10 @@ func TestUpstreamAssistantMCPRefreshUsesSamePiAndCurrentGrants(t *testing.T) {
 	}
 	defer client.Close() //nolint:errcheck // Explicit test teardown.
 	for _, step := range []struct {
-		input            string
-		management, demo bool
-	}{{input: "initial"}, {"one", true, true}, {"two", true, true}, {"demo-only", false, true}, {input: "no-grants"}, {"restored", true, false}, {"denied", false, true}, {input: "after-denied"}} {
+		input string
+		demo  bool
+	}{{input: "initial"}, {"one", true}, {"two", true}, {input: "no-grants"}, {"restored", true}, {"denied", true}, {input: "after-denied"}} {
 		cfg.HumanTools = HumanToolsConfig{Input: step.input, Mode: "task", AssistantMCPBaseURL: mcp.URL}
-		if step.management {
-			cfg.HumanTools.EmployeeManagementToken = "platform-" + step.input
-		}
 		if step.demo {
 			cfg.HumanTools.AssistantDemoToken = "demo-" + step.input
 		}
@@ -198,10 +186,10 @@ func TestUpstreamAssistantMCPRefreshUsesSamePiAndCurrentGrants(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	slices.Sort(calls)
-	if want := []string{"demo:demo-only", "demo:one", "demo:two", "platform:one", "platform:restored", "platform:two"}; !slices.Equal(calls, want) {
+	if want := []string{"demo:one", "demo:restored", "demo:two"}; !slices.Equal(calls, want) {
 		t.Fatalf("wrong native calls after rotation: %v", calls)
 	}
-	if want := []string{"initial", "one", "two", "demo-only", "no-grants", "restored", "after-denied"}; !slices.Equal(modelInputs, want) {
+	if want := []string{"initial", "one", "two", "no-grants", "restored", "after-denied"}; !slices.Equal(modelInputs, want) {
 		t.Fatalf("wrong model requests after rotation: %v", modelInputs)
 	}
 }

@@ -21,7 +21,7 @@ func TestNativePiSeesSameCoreToolSchemasAcrossChatRounds(t *testing.T) {
 	lists := map[string]int{}
 	var executed []string
 	requested := map[string]bool{}
-	fixture := map[string]string{"/delegation": "task_card_start_sub_session", "/confirmation": "task_card_confirmation_answer", "/task-cards": "task_card_get", "/progress": "task_card_update_progress", "/artifacts": "save_artifact_to_task_card", "/builtin": "read", "/plugin": "search", "/attachments": "file_materialize", "/management": "get_employee"}
+	fixture := map[string]string{"/delegation": "task_card_start_sub_session", "/confirmation": "task_card_confirmation_answer", "/task-cards": "task_card_get", "/progress": "task_card_update_progress", "/artifacts": "save_artifact_to_task_card", "/builtin": "read", "/plugin": "search", "/attachments": "file_materialize", "/demo": "get_order"}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if name := fixture[r.URL.Path]; name != "" {
 			if r.Method != http.MethodPost {
@@ -118,8 +118,8 @@ func TestNativePiSeesSameCoreToolSchemasAcrossChatRounds(t *testing.T) {
 			cfg.HumanTools.CardConfirmationToken = "fixture-token"
 		}
 		cfg.ChatMCP = map[string]ChatMCPServer{}
-		for family, path := range map[string]string{"task_delegation": "/delegation", "human_confirmation": "/confirmation", "task_cards": "/task-cards", "task_progress": "/progress", "artifacts": "/artifacts", "builtin": "/builtin", "plugin": "/plugin", "input_attachments": "/attachments", "employee_management": "/management"} {
-			if (input == "comment" || strings.HasPrefix(input, "report")) && family == "employee_management" {
+		for family, path := range map[string]string{"task_delegation": "/delegation", "human_confirmation": "/confirmation", "task_cards": "/task-cards", "task_progress": "/progress", "artifacts": "/artifacts", "builtin": "/builtin", "plugin": "/plugin", "input_attachments": "/attachments", "assistant_demo": "/demo"} {
+			if (input == "comment" || strings.HasPrefix(input, "report")) && family == "assistant_demo" {
 				continue
 			}
 			if strings.HasPrefix(input, "report") && (family == "builtin" || family == "plugin" || family == "input_attachments") {
@@ -183,7 +183,7 @@ func TestNativePiSeesSameCoreToolSchemasAcrossChatRounds(t *testing.T) {
 	}
 	for path, count := range lists {
 		want := 2 // Core discovery is revalidated after Pi's restart.
-		if path == "/builtin" || path == "/plugin" || path == "/attachments" || path == "/management" {
+		if path == "/builtin" || path == "/plugin" || path == "/attachments" || path == "/demo" {
 			want = 1 // No stale execution endpoint is contacted by the report.
 		}
 		if count != want {
@@ -196,7 +196,7 @@ func TestNativePiSeesSameCoreToolSchemasAcrossChatRounds(t *testing.T) {
 	if len(catalogues) != 5 {
 		t.Fatalf("expected 5 provider requests, got %d", len(catalogues))
 	}
-	for _, required := range []string{"task_card_start_sub_session", "task_card_confirmation_answer", "task_card_confirmation_request", "task_card_handoff", "task_card_get", "task_card_update_progress", "save_artifact_to_task_card", "file_materialize", "__read", "__search", "__get_employee"} {
+	for _, required := range []string{"task_card_start_sub_session", "task_card_confirmation_answer", "task_card_confirmation_request", "task_card_handoff", "task_card_get", "task_card_update_progress", "save_artifact_to_task_card", "file_materialize", "__read", "__search", "__get_order"} {
 		if !bytes.Contains(catalogues[0], []byte(required)) {
 			t.Fatalf("missing %s in %s", required, catalogues[0])
 		}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
@@ -22,16 +23,16 @@ type Backend struct {
 	HTTP                 *http.Client
 }
 type HarnessConfig struct {
+	KikoCLIScopes              []string     `json:"kiko_cli_scopes,omitempty"`
+	KikoCLIGrant               string       `json:"kiko_cli_grant,omitempty"`
 	WecomCLIGrant              string       `json:"wecom_cli_grant,omitempty"`
 	FeishuCLIGrant             string       `json:"feishu_cli_grant,omitempty"`
 	FeishuCLIAppID             string       `json:"feishu_cli_app_id,omitempty"`
 	ChatCatalogGroup           bool         `json:"chat_catalog_group,omitempty"`
 	ChatAdmissionKey           string       `json:"chat_admission_key,omitempty"`
 	ReasoningEffort            string       `json:"reasoning_effort,omitempty"`
-	XiaohongshuToken           string       `json:"xiaohongshu_token,omitempty"`
 	ScheduleTimezone           string       `json:"schedule_timezone,omitempty"`
 	PreserveAssistantCatalogue bool         `json:"preserve_assistant_catalogue,omitempty"`
-	EmployeeManagementToken    string       `json:"employee_management_token"`
 	AssistantToolSet           string       `json:"assistant_tool_set"`
 	AssistantMCPToken          string       `json:"assistant_mcp_token"`
 	TaskDetailCardEnabled      bool         `json:"task_detail_card_enabled,omitempty"`
@@ -43,15 +44,10 @@ type HarnessConfig struct {
 	HumanToolsToken            string       `json:"human_tools_token"`
 	CardBoundaryMCPToken       string       `json:"card_boundary_mcp_token,omitempty"`
 	HumanMCPToken              string       `json:"human_mcp_token"`
-	GroupHistoryToken          string       `json:"group_history_token"`
-	TaskSpaceHistoryToken      string       `json:"task_space_history_token"`
 	CardToken                  string       `json:"task_card_token,omitempty"`
 	SubSessions                bool         `json:"sub_sessions,omitempty"`
 	CardContext                string       `json:"task_card_context,omitempty"`
 	TaskProgressToken          string       `json:"task_progress_token,omitempty"`
-	VideoGenerationToken       string       `json:"video_generation_token,omitempty"`
-	ImageEditEnabled           bool         `json:"image_edit_enabled,omitempty"`
-	ImageGenerationToken       string       `json:"image_generation_token,omitempty"`
 	AttachmentToken            string       `json:"attachment_token"`
 	CapabilityToken            string       `json:"capability_token"`
 	Resources                  Resources    `json:"resources"`
@@ -84,6 +80,10 @@ type HarnessConfig struct {
 
 func (c HarnessConfig) EmployeeResourcesAllowed() bool {
 	return c.Mode == "task" || (c.Mode == "chat" && c.ChatExecution && !c.ReportOnly && !c.ConfirmationOnly)
+}
+
+func (c HarnessConfig) HasKikoCLIScope(scope string) bool {
+	return slices.Contains(c.KikoCLIScopes, scope)
 }
 
 type WebhookFile struct {

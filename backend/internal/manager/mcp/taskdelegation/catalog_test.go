@@ -97,7 +97,6 @@ func TestStableDelegationCatalogPreservesScope(t *testing.T) {
 	}
 	const list = `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
 	const call = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_delegation_create_session","arguments":{"instruction":"test only"}}}`
-	const triggerQuery = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_trigger_run_result","arguments":{}}}`
 	const directoryCall = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_delegation_list_delegatable_capabilities","arguments":{"keyword":"订单","type":"mcp","limit":1}}}`
 	for _, audience := range []chatAudience{{}, {channel: true}, {group: true}, {channel: true, group: true}} {
 		isChannel := audience.channel
@@ -121,8 +120,9 @@ func TestStableDelegationCatalogPreservesScope(t *testing.T) {
 				"task_delegation_create_session": false, "task_delegation_get_session": false, "task_delegation_list_sessions": false,
 				"task_delegation_supplement_task": false, "task_delegation_stop_session": false,
 				"work_item_get_current": false, "work_item_amend_requirements": false,
-				"task_card_todo_create": true, "task_card_todo_list": true,
-				"task_card_schedule_create": true, "task_card_schedule_list": true,
+				"task_card_todo_create": false, "task_card_todo_list": false,
+				"task_card_schedule_create": false, "task_card_schedule_list": false,
+				"get_trigger_run_result": false,
 			} {
 				present := slices.ContainsFunc(cards, func(tool json.RawMessage) bool {
 					return strings.Contains(string(tool), `"name":"`+name+`"`)
@@ -142,20 +142,9 @@ func TestStableDelegationCatalogPreservesScope(t *testing.T) {
 		if len(ordinary) == 0 || !reflect.DeepEqual(ordinary, report) || len(legacy) != wantLegacy {
 			t.Fatalf("catalog mismatch: ordinary=%d report=%d legacy=%d", len(ordinary), len(report), len(legacy))
 		}
-		hasTriggerQuery := slices.ContainsFunc(ordinary, func(tool json.RawMessage) bool {
-			return strings.Contains(string(tool), `"name":"get_trigger_run_result"`)
-		})
-		if hasTriggerQuery != audience.group {
-			t.Fatalf("trigger task query visibility mismatch for %+v", audience)
-		}
 		for _, tool := range ordinary {
-			if strings.Contains(string(tool), `"name":"trigger_task_get_result"`) || strings.Contains(string(tool), `"name":"artifact_select"`) || strings.Contains(string(tool), `"name":"select_artifacts_for_delivery"`) || strings.Contains(string(tool), `"name":"reply_attach_files"`) {
-				t.Fatal("legacy alias must not appear in tools/list")
-			}
-		}
-		if audience.group {
-			if denied := request("?catalog=stable", token, "", "", triggerQuery, 200); !denied.Result.IsError || !catalogDenied(denied.Result.Structured) {
-				t.Fatal("an automatically triggered report authorized the trigger task query")
+			if strings.Contains(string(tool), `"name":"trigger_task_get_result"`) || strings.Contains(string(tool), `"name":"get_trigger_run_result"`) || strings.Contains(string(tool), `"name":"artifact_select"`) || strings.Contains(string(tool), `"name":"select_artifacts_for_delivery"`) || strings.Contains(string(tool), `"name":"reply_attach_files"`) {
+				t.Fatal("retired or legacy alias must not appear in tools/list")
 			}
 		}
 		if isChannel {
@@ -183,20 +172,7 @@ func TestStableDelegationCatalogPreservesScope(t *testing.T) {
 			}
 		}
 		store.scope.ReportOnly = false // A committed user steer must not widen the report endpoint.
-		oldTrigger := strings.Replace(triggerQuery, "get_trigger_run_result", "trigger_task_get_result", 1)
-		if newReply, oldReply := request("?catalog=stable", token, "", "", triggerQuery, 200),
-			request("?catalog=stable", token, "", "", oldTrigger, 200); !reflect.DeepEqual(newReply, oldReply) {
-			t.Fatal("legacy trigger alias changed lookup semantics")
-		}
 		reportCalls := []string{call}
-		if audience.group {
-			reportCalls = append(reportCalls, triggerQuery)
-		} else {
-			privateLookup := request("?catalog=stable", token, "", "", triggerQuery, 200)
-			if privateLookup.Error == nil || !strings.Contains(privateLookup.Error.Message, "unknown tool") {
-				t.Fatal("the trigger query is registered in a private chat")
-			}
-		}
 		for _, body := range reportCalls {
 			before := store.calls
 			denied := request("?catalog=stable&mode=report", token, "", "", body, 200)
@@ -321,7 +297,7 @@ func TestConversationProfileSchemasAndInputAuthority(t *testing.T) {
 		return got
 	}
 	const list = `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
-	const todo = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"task_card_todo_create","arguments":{"title":"fixture","user_requirements":"fixture"}}}`
+	const startSub = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"task_card_start_sub_session","arguments":{"task_id":"123e4567-e89b-42d3-a456-426614174000","instructions":"fixture"}}}`
 	var first []json.RawMessage
 	var priorBearer string
 	for _, mode := range []string{"ordinary", "report", "confirmation"} {
@@ -368,8 +344,8 @@ func TestConversationProfileSchemasAndInputAuthority(t *testing.T) {
 		if priorBearer != "" {
 			request(input, grant, priorBearer, list, http.StatusUnauthorized)
 		}
-		if mode != "ordinary" && !request(input, grant, bearer, todo, http.StatusOK).Result.IsError {
-			t.Fatalf("%s could create a todo", mode)
+		if mode != "ordinary" && !request(input, grant, bearer, startSub, http.StatusOK).Result.IsError {
+			t.Fatalf("%s could start a sub-session", mode)
 		}
 		priorBearer = bearer
 	}

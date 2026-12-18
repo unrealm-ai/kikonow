@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -26,13 +27,13 @@ import (
 // Sandboxes live independently of a Session worker, so idle assignment release
 // cannot orphan the environment manager or prevent later parent reclamation.
 type Sandboxes struct {
-	Backend               *integration.Backend
-	Lifetime              *os.File
-	Root, Binary, Builtin string
-	Podman                *Podman
-	Log                   *slog.Logger
-	mu                    sync.Mutex
-	slots                 map[string]*sandboxSlot
+	Backend                           *integration.Backend
+	Lifetime                          *os.File
+	Root, Binary, Builtin, KikoCLIDir string
+	Podman                            *Podman
+	Log                               *slog.Logger
+	mu                                sync.Mutex
+	slots                             map[string]*sandboxSlot
 }
 
 var errSandboxNotAssigned = errors.New("sandbox not registered for this Engine")
@@ -225,10 +226,18 @@ func (s *Sandboxes) startProcess(ctx context.Context, v environment.Descriptor, 
 		cmd.ExtraFiles = []*os.File{s.Lifetime}
 		cmd.Env = append(cmd.Env, fmt.Sprintf("KIKO_RUNNER_PARENT_PID=%d", os.Getpid()))
 	}
+	pathSet := false
 	for _, key := range []string{"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_PATH"} {
 		if value, ok := os.LookupEnv(key); ok {
+			if key == "PATH" {
+				pathSet = true
+				value = prependPathDir(value, s.KikoCLIDir)
+			}
 			cmd.Env = append(cmd.Env, key+"="+value)
 		}
+	}
+	if !pathSet && s.KikoCLIDir != "" {
+		cmd.Env = append(cmd.Env, "PATH="+filepath.Clean(s.KikoCLIDir))
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
@@ -408,4 +417,22 @@ func sandboxMatches(v environment.Descriptor, w repository.Work) bool {
 		return w.ConversationID == "" && w.TaskID != "" && v.ConversationID == "" && v.TaskSpaceID == w.TaskSpaceID && v.TaskID == w.TaskID && v.SessionID == w.SessionID && v.LegacyTaskDirectory == w.LegacyTaskSandbox
 	}
 	return w.ConversationID != "" && v.ConversationID == w.ConversationID && v.TaskSpaceID == "" && v.TaskID == "" && v.SessionID == "" && !v.LegacyTaskDirectory
+}
+
+// prependPathDir places dir first in a PATH-style list and strips any later
+// duplicate (including trailing-slash variants) so the managed CLI always wins
+// over earlier host PATH entries.
+func prependPathDir(pathEnv, dir string) string {
+	if dir == "" {
+		return pathEnv
+	}
+	clean := filepath.Clean(dir)
+	parts := []string{clean}
+	for _, entry := range filepath.SplitList(pathEnv) {
+		if entry == "" || filepath.Clean(entry) == clean {
+			continue
+		}
+		parts = append(parts, entry)
+	}
+	return strings.Join(parts, string(os.PathListSeparator))
 }

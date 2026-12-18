@@ -6,8 +6,9 @@
 
 根目录 `contracts/` 只存放面向模型的契约，只设 `prompts/` 与 `mcp/` 两个目录。允许在各目录内配套读取、校验和测试，不放模型不可见的运行策略、连接协议实现、凭证处理或内部 API 协议。Engine 和其 Pi 扩展共用的工具执行规则在 [Engine 运行时](../../agent-engine/internal/harness/tool-boundary.json)；本地 Codex 连接记录的读取与校验在 [shared/localcodex](../../shared/localcodex/)。对外或内部 HTTP 协议由服务自己的契约目录维护。
 
-- KIKO 自有工具的模型侧输入定义统一维护在 [`contracts/mcp`](../../contracts/mcp/)，每个工具名一个 `<tool_name>.json`。文件包含 `description` 和完整 `inputSchema`，包括字段说明、类型、必填项和枚举。可选的顶层 `source` 记录仓库内的注册和实现位置；它与 `taskBinding` 都不是模型参数，不随工具定义发给模型。
-- 仍在兼容入口提供的历史事项工具按原契约维护，不把同名不同义的历史定义登记为当前工具。员工管理原有的自助权限档案用顶层 `employeeSelf` 声明固定投影，不随工具定义发给模型。
+- KIKO 自有 MCP 工具的模型侧输入定义统一维护在 [`contracts/mcp`](../../contracts/mcp/)，每个工具名一个 `<tool_name>.json`。文件包含 `description` 和完整 `inputSchema`，包括字段说明、类型、必填项和枚举。可选的顶层 `source` 记录仓库内的注册和实现位置；它与 `taskBinding` 都不是模型参数，不随工具定义发给模型。
+- 平台受管 CLI（`kiko`）替代的低频业务操作（定时计划、待办、触发器通知查询、员工配置管理、跨群历史、TaskSpace 历史、文生图/图生图/文生视频、小红书提案发布）不再作为 MCP 暴露，其模型侧帮助契约、字段约束、示例与角色/模式投影统一维护在 [`backend/cli/client/docs/`](../../backend/cli/client/docs/)，由 `backend/cli` 单测强制校验与注册参数对齐。
+- 仍在兼容入口提供的历史事项工具按原契约维护，不把同名不同义的历史定义登记为当前工具。
 - 注册、参数转译、业务权限、执行和结果契约留在原组件。已迁移的工具从 `contracts/mcp` 读取定义，不接受运行时另写的描述或字段覆盖。迁移分批进行，旧定义在相应工具切换后移除，不维护并行副本。
 - Pi 上游工具从固定的上游版本生成，第三方 MCP 从各自的 `tools/list` 获取并按集成规则管理版本；不把两者的定义复制到 `contracts`。Runner 生成的混合目录随 Engine 构建集成保存在 `agent-engine/internal/builtin/catalog.json`，不是手写契约；目录变更需要同时通过 Runner 生成校验和 Engine 加载检查。
 

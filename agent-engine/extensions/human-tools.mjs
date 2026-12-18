@@ -89,20 +89,12 @@ function toBackendQuestion({
 
 const recipientsServer = "human_confirmation";
 const recipientsUnavailable = "[kiko_human_mcp_unavailable]";
-const historyUnavailable = "[kiko_task_space_history_mcp_unavailable]";
 const taskServers = [
   { name: recipientsServer, url: "recipients_mcp_url", token: "recipients_mcp_token", header: "X-Kiko-Human-Input",
     tools: ["task_card_confirmation_list_candidates"], error: recipientsUnavailable },
-  { name: "task_space_history", url: "task_space_history_url", token: "task_space_history_token", header: "X-Kiko-Task-Space-Input",
-    tools: ["task_space_history_list_tasks", "task_space_history_get_task", "task_space_history_save_summary"], error: historyUnavailable },
 ];
 const assistantUnavailable = "[kiko_assistant_mcp_unavailable]";
 const assistantFamilies = [
-  {
-    name: "employee_management", endpoint: "platform", token: "employee_management_token",
-    tools: ["get_employee", "list_employee_resources", "update_employee"],
-    assistantTools: ["create_employee", "list_employees"],
-  },
   {
     name: "assistant_demo", endpoint: "demo", token: "assistant_demo_token",
     tools: [
@@ -192,11 +184,8 @@ async function refreshAssistantMCP(pi, credentials, signal) {
       exposure: "direct",
     });
   }
-  // Manager decides whether the management catalogue is the 3-tool local one
-  // or the full 5-tool KIKO Web catalogue, using the signed current Input.
-  await waitForMCP(() => active.every(({ name, tools, assistantTools }) =>
-    catalogueReady(pi, name, tools) ||
-      (assistantTools && catalogueReady(pi, name, [...tools, ...assistantTools])),
+  await waitForMCP(() => active.every(({ name, tools }) =>
+    catalogueReady(pi, name, tools),
   ), signal, assistantUnavailable);
 }
 
