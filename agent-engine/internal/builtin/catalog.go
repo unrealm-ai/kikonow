@@ -15,7 +15,7 @@ import (
 var Catalog json.RawMessage
 
 // CodexCatalog keeps the shared Runner definitions byte-for-byte and replaces
-// only edit in the CX-facing catalogue. The Pi-only generated snapshot stays
+// edit and adds view_image in the CX-facing catalogue. The Pi-only generated snapshot stays
 // unchanged, including when discovery happens before the Runner starts.
 func CodexCatalog() json.RawMessage {
 	var catalog struct {
@@ -35,6 +35,7 @@ func CodexCatalog() json.RawMessage {
 			catalog.Tools[i] = toolcontract.MustWireJSON("apply_patch", false)
 		}
 	}
+	catalog.Tools = append(catalog.Tools, toolcontract.MustWireJSON("view_image", false))
 	result, err := json.Marshal(catalog)
 	if err != nil {
 		panic(err)

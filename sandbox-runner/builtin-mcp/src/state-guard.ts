@@ -95,7 +95,7 @@ export class StateGuard {
       return;
     }
     let path = typeof args.path === 'string' ? args.path : this.cwd;
-    if (tool === 'read') {
+    if (tool === 'read' || tool === 'view_image') {
       await this.path(path.startsWith('file://') ? fileURLToPath(path) : resolve(this.cwd, path));
       return;
     }

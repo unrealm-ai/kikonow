@@ -115,7 +115,8 @@ pending=$(mktemp "$CODEX_HOME/.kiko-config.XXXXXXXX")
 trap 'rm -f "$pending"' EXIT
 {
   printf '%s\n' "$marker"
-  sed -e '1d' "$here/../scripts/codex-app-server.toml"
+  # This optional feature key is unknown to older host CLIs under strict config.
+  sed -e '1d' -e '/^view_image[[:space:]]*=/d' "$here/../scripts/codex-app-server.toml"
 } > "$pending"
 mv -f "$pending" "$config"
 export HOME="$CODEX_HOME/process-home"
@@ -127,4 +128,10 @@ if [[ "$host_os" == Linux ]]; then
   bind=$(/bin/sh "$here/local-codex-linux-network.sh" bind "$root") || exit 2
 fi
 cd "$HOME"
-exec codex app-server --strict-config --listen "ws://$bind:$1" --ws-auth capability-token --ws-token-file "$token_file"
+set -- app-server --strict-config --listen "ws://$bind:$1" --ws-auth capability-token --ws-token-file "$token_file"
+# Both CX modes use Runner for images. Disable the native feature only when
+# this host CLI lists it; older CLIs do not accept the configuration key.
+if codex features list 2>/dev/null | awk '$1 == "view_image" && $2 != "removed" { found=1 } END { exit !found }'; then
+  set -- "$@" --disable view_image
+fi
+exec codex "$@"

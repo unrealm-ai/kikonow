@@ -7,6 +7,7 @@ on:
       - 'agent-engine/internal/builtin/catalog.json'
       - 'contracts/mcp/bash_*.json'
       - 'contracts/mcp/apply_patch.json'
+      - 'contracts/mcp/view_image.json'
       - '.github/workflows/builtin-mcp.yml'
       - '.github/scripts/install-runtime-packages.sh'
       - 'Makefile'

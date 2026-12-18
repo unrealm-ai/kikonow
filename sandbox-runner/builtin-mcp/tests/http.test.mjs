@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
-import { mkdtemp, mkdir, writeFile, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, stat, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer, request } from 'node:http';
@@ -566,9 +566,22 @@ test(
     const piTools = (await client.listTools()).tools;
     const cxTools = (await cx.listTools()).tools;
     assert.deepEqual(
-      cxTools.filter(({ name }) => name !== 'apply_patch'),
+      cxTools.filter(({ name }) => !['apply_patch', 'view_image'].includes(name)),
       piTools.filter(({ name }) => name !== 'edit'),
     );
+    const pixel =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC';
+    await writeFile(join(f.cwd, 'nested/pixel.png'), Buffer.from(pixel, 'base64'));
+    assert.ok(cxTools.some(({ name }) => name === 'view_image'));
+    await assert.rejects(call('view_image', { path: 'nested/pixel.png' }), /Unknown builtin tool/);
+    const view = (path) => cx.callTool({ name: 'view_image', arguments: { path } });
+    assert.deepEqual((await view('nested/pixel.png')).content, [
+      { type: 'image', mimeType: 'image/png', data: pixel },
+    ]);
+    assert.equal((await view('nested/demo.txt')).isError, true);
+    assert.equal((await view('../pixel.png')).isError, true);
+    await symlink('/etc/passwd', join(f.cwd, 'nested/outside.png'));
+    assert.equal((await view('nested/outside.png')).isError, true);
     const patch = [
       '*** Begin Patch',
       '*** Update File: nested/demo.txt',
