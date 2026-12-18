@@ -54,7 +54,7 @@ type Server struct {
 	MCPNetwork                mcpNetworkSettings
 	TaskLinks                 *service.TaskLinkSettingsService
 	LandingPage               *service.LandingPageSettingsService
-	Community                 *service.CommunitySettingsService
+	Site                      *service.SiteSettingsService
 	Channels                  *service.ChannelService
 	Skills                    *service.SkillService
 	Plugins                   *service.PluginService
@@ -96,7 +96,7 @@ func (s *Server) Handler() http.Handler {
 	s.wechatDraftSettingsRoutes(m)
 	s.mcpNetworkSettingsRoutes(m)
 	s.landingPageSettingsRoutes(m)
-	s.communitySettingsRoutes(m)
+	s.siteSettingsRoutes(m)
 	s.hostedAssistantRoutes(m)
 	s.localFirstRunRoutes(m)
 	s.referralRoutes(m)
@@ -245,9 +245,9 @@ func requestPolicy(route string) (time.Duration, int64) {
 		// Allow up to 2 MiB HTML plus JSON escaping overhead.
 		return 30 * time.Second, 4 << 20
 	}
-	if route == "PATCH /api/v1/platform/community-settings" {
-		// Allow up to 4 MiB decoded QR images across items plus base64/JSON overhead.
-		return 30 * time.Second, 6 << 20
+	if route == "PATCH /api/v1/platform/site-settings" {
+		// Allow up to 1 MiB decoded QR image plus base64/JSON overhead.
+		return 30 * time.Second, 2 << 20
 	}
 	if route == "POST /api/v1/workspaces/{workspace_id}/model-profiles/test" {
 		return 45 * time.Second, 16384

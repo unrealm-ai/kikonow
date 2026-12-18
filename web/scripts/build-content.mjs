@@ -888,14 +888,18 @@ function renderFooter(config, locale, localeDocs, localePosts) {
           ${l.templatesPath ? `<li><a href="${escapeHtml(l.templatesPath)}">${escapeHtml(ui.footerTemplates || ui.navTemplates)}</a></li>` : ''}
           <li><a href="${escapeHtml(registerHref)}">${escapeHtml(ui.navTry)}</a></li>
           <li><a href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer">GitHub ↗</a></li>
-          <li data-kiko-community-wrap><button type="button" class="k-footer-link-btn" data-kiko-community-trigger>${escapeHtml(ui.footerCommunity)}</button></li>
-          <li><a href="${escapeHtml(config.orgUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(locale === 'zh' ? config.org.nameZh : config.org.nameEn)} ↗</a></li>
+          <li data-kiko-site-contact-wrap><button type="button" class="k-footer-link-btn" data-kiko-site-contact-trigger>${escapeHtml(ui.footerContact)}</button></li>
+          <li data-kiko-site-company-wrap><a href="https://weizhilingyu.com" target="_blank" rel="noopener noreferrer" data-kiko-site-company>${escapeHtml(locale === 'zh' ? '杭州未知领域有限公司' : config.org.nameEn)}</a></li>
           <li><a href="${locale === 'zh' ? '/en/' : '/'}">${locale === 'zh' ? 'English site' : '中文站点'}</a></li>
         </ul>
       </div>
     </div>
     <div class="k-footer-bottom">
       <span>© 2026 KIKO (kikoteam.com) · ${escapeHtml(ui.footerCopyright)}</span>
+      <div class="k-footer-site-meta" data-kiko-site-meta>
+        <a href="mailto:public@weizhilingyu.com">public@weizhilingyu.com</a>
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2023040519号-3</a>
+      </div>
     </div>
   </div>
 </footer>`;
@@ -983,7 +987,7 @@ ${safeJsonLd(jsonLd)}
     ${renderFooter(config, locale, localeDocs, localePosts)}
     <div class="k-backdrop" data-k-drawer-close aria-hidden="true"></div>
     <script defer src="/content-assets/site.js?v=${escapeHtml(assetHash.js)}"></script>
-    <script defer src="/brand/community-widget.js"></script>
+    <script defer src="/brand/site-widget.js"></script>
   </body>
 </html>
 `;

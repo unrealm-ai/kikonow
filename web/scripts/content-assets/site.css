@@ -1990,6 +1990,21 @@ body.k-is-docs .k-cta-band {
   color: var(--ink-muted);
 }
 
+.k-footer-site-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.k-footer-site-meta a {
+  color: var(--ink-muted);
+}
+
+.k-footer-site-meta a:hover {
+  color: var(--ink);
+}
+
 .k-backdrop {
   display: none;
 }

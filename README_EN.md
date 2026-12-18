@@ -341,7 +341,7 @@ Want to contribute or run natively from source? See **[CONTRIBUTING.md](CONTRIBU
 
 - **Website & Templates**: Try KIKO Cloud at **[kikoteam.com](https://www.kikoteam.com/en/)** or browse the **[AI Employee Templates](https://www.kikoteam.com/en/templates/)**.
 - **Docs & Blog**: Read the **[Online Docs](https://www.kikoteam.com/en/docs/)**, **[Official Blog](https://www.kikoteam.com/en/blog/)**, or repository **[Docs Index](docs/README.md)** ([Design & Development Index](docs/design-index.md)).
-- **User Group & Contact**: Scan the QR code below with WeChat or WeCom to join **KikoTeam Official User Group 1** (self-hosted deployments can customize or hide user groups and contact channels under **Platform Admin → Community & Contact**).
+- **User Group & Contact**: Scan the QR code below with WeChat or WeCom to join **KikoTeam Official User Group 1** (self-hosted deployments can customize the WeChat group QR code, contact emails, phone, ICP/public security filings, and company details under **Platform Admin → Site Settings**).
 - **Feedback & Ideas**: Found a bug or missing something? Open a thread on **[GitHub Issues](https://github.com/unrealm-ai/kikoteam/issues)**.
 - **Conduct & Security**: Please read our **[Code of Conduct](CODE_OF_CONDUCT.md)** before contributing and **[SECURITY.md](SECURITY.md)** for the security model and disclosure process.
 - **Show Support**: **[Star](https://github.com/unrealm-ai/kikoteam)** this repository to follow along with new releases.

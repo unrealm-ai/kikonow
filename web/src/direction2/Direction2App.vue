@@ -31,8 +31,8 @@ import { activeWorkspaceId, pendingApprovalsCount, clearAuthToken, D2ApiError } 
 import { authApi, dashboardApi } from './api';
 import type { UserProfile, WorkspaceInfo, GlobalSearchResultItem, AuthSessionResponse } from './types';
 import LanguageSwitcher from './components/LanguageSwitcher.vue';
-import CommunityModal from './components/CommunityModal.vue';
-import { hasCommunityInfo, loadCommunityInfo } from './api/community';
+import SiteContactModal from './components/SiteContactModal.vue';
+import { hasSiteContactInfo, loadSiteInfo } from './api/site';
 import { provideWorkbenchFullscreen } from './composables/useWorkbenchFullscreen';
 import { useI18n } from './i18n';
 import { naiveLocale, naiveDateLocale } from './i18n/naive';
@@ -165,11 +165,11 @@ async function invitationCompleted(workspaceId?: string) {
 const subParam = ref<string | undefined>(undefined);
 const isMobileSidebarOpen = ref(false);
 const showAccountPopover = ref(false);
-const showCommunityModal = ref(false);
-function openCommunityModal() {
+const showSiteContactModal = ref(false);
+function openSiteContactModal() {
   showAccountPopover.value = false;
   isMobileSidebarOpen.value = false;
-  showCommunityModal.value = true;
+  showSiteContactModal.value = true;
 }
 const isMobileViewport = ref(
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -570,7 +570,7 @@ function handleViewportChange(e: MediaQueryListEvent) {
 }
 
 onMounted(() => {
-  void loadCommunityInfo();
+  void loadSiteInfo();
   if (localFirstRunToken) {
     // The fragment was stripped before any requests, and is only exchanged once.
     void platformAuth.redeemLocalFirstRun(localFirstRunToken).catch(() => {}).then(() => bootstrapShell());
@@ -1176,16 +1176,16 @@ function openApproval(id: string) {
               </nav>
             </div>
 
-            <!-- 下部：用户群入口与账号工作区切换 -->
+            <!-- 下部：联系入口与账号工作区切换 -->
             <div class="rail-footer">
-                <NTooltip v-if="hasCommunityInfo" placement="right" :disabled="!isRailCollapsed" :delay="80" :duration="80">
+                <NTooltip v-if="hasSiteContactInfo" placement="right" :disabled="!isRailCollapsed" :delay="80" :duration="80">
                   <template #trigger>
                     <button
                       type="button"
                       class="rail-item rail-community-btn"
-                      :aria-label="t('shell.community.entryLabel')"
-                      data-testid="rail-community-trigger"
-                      @click="openCommunityModal"
+                      :aria-label="t('shell.siteContact.entryLabel')"
+                      data-testid="rail-site-contact-trigger"
+                      @click="openSiteContactModal"
                     >
                       <span class="rail-icon" aria-hidden="true">
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1195,10 +1195,10 @@ function openApproval(id: string) {
                           <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                         </svg>
                       </span>
-                      <span class="rail-label">{{ t('shell.community.entryLabel') }}</span>
+                      <span class="rail-label">{{ t('shell.siteContact.entryLabel') }}</span>
                     </button>
                   </template>
-                  {{ t('shell.community.entryLabel') }}
+                  {{ t('shell.siteContact.entryLabel') }}
                 </NTooltip>
                 <NPopover
                   v-if="shellStatus === 'ready' && currentUser && currentWorkspace"
@@ -1281,7 +1281,7 @@ function openApproval(id: string) {
                       <button v-if="realPlatform" type="button" class="pop-nav-item pop-nav-item--btn" @click="navigate('credits')">{{ t('shell.nav.credits') }}</button>
                       <a :href="docsUrl()" class="pop-nav-item pop-nav-item--link" target="_blank" rel="noopener noreferrer" @click="showAccountPopover = false">{{ t('common.links.docs') }} ↗</a>
                       <a :href="blogUrl()" class="pop-nav-item pop-nav-item--link" target="_blank" rel="noopener noreferrer" @click="showAccountPopover = false">{{ t('common.links.blog') }} ↗</a>
-                      <button v-if="hasCommunityInfo" type="button" class="pop-nav-item pop-nav-item--btn" data-testid="account-community-trigger" @click="openCommunityModal">{{ t('shell.community.entryLabel') }}</button>
+                      <button v-if="hasSiteContactInfo" type="button" class="pop-nav-item pop-nav-item--btn" data-testid="account-site-contact-trigger" @click="openSiteContactModal">{{ t('shell.siteContact.entryLabel') }}</button>
                       <button
                         type="button"
                         class="pop-nav-item pop-nav-item--btn pop-nav-item--danger"
@@ -1486,7 +1486,7 @@ function openApproval(id: string) {
             </div>
           </template>
         </NModal>
-        <CommunityModal v-model:show="showCommunityModal" />
+        <SiteContactModal v-model:show="showSiteContactModal" />
       </div>
     </NMessageProvider>
     </NDialogProvider>

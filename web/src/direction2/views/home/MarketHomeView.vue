@@ -3,8 +3,16 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import D2EmployeeAvatar from '../../components/D2EmployeeAvatar.vue';
 import LanguageSwitcher from '../../components/LanguageSwitcher.vue';
-import CommunityModal from '../../components/CommunityModal.vue';
-import { hasCommunityInfo, loadCommunityInfo } from '../../api/community';
+import SiteContactModal from '../../components/SiteContactModal.vue';
+import {
+  ICP_FILING_URL,
+  hasSiteContactInfo,
+  hasSiteFilingInfo,
+  isSafeSiteLink,
+  loadSiteInfo,
+  publicSecurityFilingUrl,
+  siteInfo,
+} from '../../api/site';
 import HomeEmployeeOrbit, { type HeroOrbitEmployee } from './HomeEmployeeOrbit.vue';
 import HomeMissionTheater from './HomeMissionTheater.vue';
 import HomeTemplateDrawer from './HomeTemplateDrawer.vue';
@@ -44,7 +52,10 @@ const emit = defineEmits<{
 const { t, locale } = useI18n();
 const message = useMessage();
 const root = ref<HTMLElement>();
-const communityOpen = ref(false);
+const contactOpen = ref(false);
+const showFooterMeta = computed(() =>
+  Boolean(siteInfo.value.contact_emails.length > 0 || siteInfo.value.contact_phone || hasSiteFilingInfo.value),
+);
 
 // ---------- colour theme ----------
 const theme = ref<HomeTheme>(readHomeTheme());
@@ -301,7 +312,7 @@ watch([scope, () => locale.value], () => { industry.value = ''; });
 
 onMounted(() => {
   void refreshMedia();
-  void loadCommunityInfo();
+  void loadSiteInfo();
   document.addEventListener('click', onDocumentClick);
   document.addEventListener('scroll', onAnyScroll, { capture: true, passive: true });
   if (props.guest) {
@@ -660,20 +671,69 @@ const channels = computed(() => [
 
     <footer class="home-footer">
       <div class="container footer-inner">
-        <span class="footer-brand"><img src="/brand/mark.svg" alt="" width="22" height="18" /><strong>KIKO</strong> · {{ t('home.footer.company') }}</span>
+        <span class="footer-brand">
+          <img src="/brand/mark.svg" alt="" width="22" height="18" />
+          <strong>KIKO</strong>
+          <template v-if="siteInfo.company_name || isSafeSiteLink(siteInfo.company_website)">
+            <span aria-hidden="true">·</span>
+            <a
+              v-if="isSafeSiteLink(siteInfo.company_website)"
+              :href="siteInfo.company_website"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="footer-company-link"
+              data-testid="home-site-company"
+            >{{ siteInfo.company_name || siteInfo.company_website }}</a>
+            <span v-else data-testid="home-site-company">{{ siteInfo.company_name }}</span>
+          </template>
+        </span>
         <nav>
           <a :href="docsUrl()">{{ t('home.footer.docs') }}</a>
           <a :href="blogUrl()">{{ t('home.footer.blog') }}</a>
           <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener noreferrer">{{ t('home.footer.github') }}</a>
           <a :href="landingUrl()">{{ t('home.footer.about') }}</a>
           <button
-            v-if="hasCommunityInfo"
+            v-if="hasSiteContactInfo"
             type="button"
             class="footer-community-btn"
-            data-testid="home-community-trigger"
-            @click="communityOpen = true"
-          >{{ t('home.footer.community') }}</button>
+            data-testid="home-site-contact-trigger"
+            @click="contactOpen = true"
+          >{{ t('home.footer.contact') }}</button>
         </nav>
+      </div>
+      <div v-if="showFooterMeta" class="container footer-meta" data-testid="home-site-meta">
+        <a
+          v-for="email in siteInfo.contact_emails"
+          :key="email"
+          :href="`mailto:${email}`"
+          class="footer-meta-link"
+        >{{ email }}</a>
+        <a
+          v-if="siteInfo.contact_phone"
+          :href="`tel:${siteInfo.contact_phone.replace(/\s+/g, '')}`"
+          class="footer-meta-link"
+        >{{ siteInfo.contact_phone }}</a>
+        <a
+          v-if="siteInfo.icp_filing"
+          :href="ICP_FILING_URL"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="footer-meta-link"
+          data-testid="home-site-icp"
+        >{{ siteInfo.icp_filing }}</a>
+        <a
+          v-if="siteInfo.public_security_filing"
+          :href="publicSecurityFilingUrl(siteInfo.public_security_filing)"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="footer-meta-link footer-meta-link--mps"
+          data-testid="home-site-mps"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <span>{{ siteInfo.public_security_filing }}</span>
+        </a>
       </div>
     </footer>
 
@@ -684,7 +744,7 @@ const channels = computed(() => [
       :can-create="!guest && Boolean(drawerTemplate?.template)"
       @close="closeDrawer" @create="hire" @try="tryTemplate"
     />
-    <CommunityModal v-model:show="communityOpen" :theme="theme" />
+    <SiteContactModal v-model:show="contactOpen" :theme="theme" />
   </div>
 </template>
 
@@ -993,13 +1053,17 @@ const channels = computed(() => [
 
 /* footer */
 .home-footer { border-top: 1px solid var(--home-divider); }
-.footer-inner { padding-top: 28px; padding-bottom: 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--home-faint); }
-.footer-brand { display: inline-flex; align-items: center; gap: 8px; }
+.footer-inner { padding-top: 26px; padding-bottom: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--home-faint); }
+.footer-brand { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .footer-brand strong { color: var(--home-text); letter-spacing: 0.06em; }
+.footer-company-link:hover { color: var(--home-text); }
 .footer-inner nav { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
 .footer-inner nav a:hover,
-.footer-community-btn:hover { color: var(--home-text); }
+.footer-community-btn:hover,
+.footer-meta-link:hover { color: var(--home-text); }
 .footer-community-btn { appearance: none; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.footer-meta { padding-top: 0; padding-bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 12px; color: var(--home-faint); }
+.footer-meta-link { display: inline-flex; align-items: center; gap: 5px; }
 .to-top { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: 48px; height: 48px; border-radius: 999px; background: var(--home-surface-1) !important; border: 1px solid var(--home-line-2) !important; box-shadow: 0 10px 30px -12px var(--home-shadow); font-size: 18px; }
 .to-top:hover { background: var(--home-surface-2) !important; }
 
