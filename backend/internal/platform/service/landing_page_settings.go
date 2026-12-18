@@ -40,9 +40,8 @@ type PublicLandingPage struct {
 
 type LandingPageSettingsRepository interface {
 	ReadAdmin(context.Context, string) (LandingPageSettings, error)
-	SaveAdmin(context.Context, string, int64, bool, *bool, string, string) (LandingPageSettings, error)
+	SaveAdmin(context.Context, string, int64, bool, string, string) (LandingPageSettings, error)
 	ResolvePublic(context.Context, string) (PublicLandingPage, bool, error)
-	ResolveRoot(context.Context) (PublicLandingPage, bool, error)
 }
 
 type LandingPageSettingsService struct {
@@ -78,7 +77,7 @@ func (s *LandingPageSettingsService) Save(ctx context.Context, actor string, p L
 			return LandingPageSettings{}, Fail("landing_page_incomplete", 400, "启用落地页前请先填写或上传 HTML 内容")
 		}
 	}
-	out, err := s.Store.SaveAdmin(ctx, actor, *p.ExpectedVersion, *p.Enabled, p.ServeAtRoot, suffix, html)
+	out, err := s.Store.SaveAdmin(ctx, actor, *p.ExpectedVersion, *p.Enabled, suffix, html)
 	if err != nil {
 		return LandingPageSettings{}, err
 	}
@@ -89,11 +88,8 @@ func (s *LandingPageSettingsService) ResolvePublic(ctx context.Context, suffix s
 	return s.Store.ResolvePublic(ctx, suffix)
 }
 
-func (s *LandingPageSettingsService) ResolveRoot(ctx context.Context) (PublicLandingPage, bool, error) {
-	return s.Store.ResolveRoot(ctx)
-}
-
 func (s *LandingPageSettingsService) decorate(v LandingPageSettings) LandingPageSettings {
+	v.ServeAtRoot = false
 	origin := strings.TrimRight(strings.TrimSpace(s.PublicOrigin), "/")
 	v.PublicOrigin = origin
 	if origin != "" && v.PathSuffix != "" {
