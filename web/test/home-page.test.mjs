@@ -597,6 +597,7 @@ test('floating auth modal supports email verification login, forgot password, an
       submittedMethod = body.method;
       assert.equal(body.challenge_id, 'ch-register');
       assert.equal(body.code, '123456');
+      assert.equal(body.password, 'HomeModalPass123');
       signedIn = true;
       return Response.json({ user, workspaces: [ws] }, { status: 201 });
     }
@@ -654,7 +655,7 @@ test('floating auth modal supports email verification login, forgot password, an
     await m.cleanup();
   }
 
-  // 2. Register tab exposes email verification code + optional password and completes code registration on /.
+  // 2. Register tab exposes email verification code + required password and completes code registration on /.
   signedIn = false;
   submittedMethod = '';
   sentPurposes.length = 0;
@@ -669,7 +670,8 @@ test('floating auth modal supports email verification login, forgot password, an
     const regForm = modal.querySelector('form#kiko-register-form');
     assert.ok(regForm, 'register form renders inside floating modal');
     assert.match(regForm.textContent, /邮箱验证码/);
-    assert.match(regForm.textContent, /设置密码（可选）/);
+    assert.match(regForm.textContent, /设置密码/);
+    assert.doesNotMatch(regForm.textContent, /设置密码（可选）/);
 
     const nameEl = regForm.querySelector('input#kiko-register-name');
     const emailEl = regForm.querySelector('input#kiko-register-email');
@@ -686,6 +688,15 @@ test('floating auth modal supports email verification login, forgot password, an
     const otpEl = regForm.querySelector('input#kiko-register-otp');
     otpEl.value = '123456';
     otpEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    // Submitting without password must be rejected client-side.
+    regForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait();
+    assert.equal(submittedMethod, '', 'floating modal code registration without password must be blocked');
+    assert.match(regForm.textContent, /请设置登录密码/);
+
+    const passwordEl = regForm.querySelector('input#kiko-register-password');
+    passwordEl.value = 'HomeModalPass123';
+    passwordEl.dispatchEvent(new window.Event('input', { bubbles: true }));
     regForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await wait(160);
 

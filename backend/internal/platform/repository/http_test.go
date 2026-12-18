@@ -300,3 +300,62 @@ func TestHTTPPasswordLoginVerifiesLegacyEmailWithoutReset(t *testing.T) {
 	call("auth/sessions", request, 400)
 	call("auth/sessions", map[string]string{"email": email, "method": "password", "password": password}, 200)
 }
+
+func TestHTTPCodeRegistrationRequiresPasswordAndEnablesPasswordLogin(t *testing.T) {
+	db := workspaceTestDB(t)
+	enableMailFixture(t, db, "")
+	reviewExec(t, db, `UPDATE platform_mail_settings SET verification_required=true WHERE singleton`)
+	sink := &codeSink{}
+	const origin = "https://kiko.example"
+	h := (&controller.Server{
+		Auth:   &service.AuthService{Store: &AuthStore{DB: db}, Mailer: sink, Secret: []byte("test-only-code-reg-password-secret")},
+		Origin: origin,
+	}).Handler()
+	post := func(path string, body map[string]any) (*httptest.ResponseRecorder, map[string]any) {
+		t.Helper()
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPost, origin+"/api/v1"+path, bytes.NewReader(raw))
+		r.Header.Set("Origin", origin)
+		r.Header.Set("X-CSRF-Protection", "1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var out map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatalf("decode %s (%d): %v (%s)", path, w.Code, err, w.Body)
+		}
+		return w, out
+	}
+	const email = "otp-http@example.test"
+	codeRes, codeOut := post("/auth/email-codes", map[string]any{"email": email, "purpose": "register"})
+	if codeRes.Code != http.StatusOK {
+		t.Fatalf("send code = %d %+v", codeRes.Code, codeOut)
+	}
+	challengeID := codeOut["challenge_id"].(string)
+	for _, payload := range []map[string]any{
+		{"method": "code", "email": email, "name": "User", "code": sink.code, "challenge_id": challengeID},
+		{"method": "code", "email": email, "name": "User", "password": "", "code": sink.code, "challenge_id": challengeID},
+		{"email": email, "name": "User", "password": "123456789", "code": sink.code, "challenge_id": challengeID},
+	} {
+		w, out := post("/auth/registrations", payload)
+		errObj, _ := out["error"].(map[string]any)
+		if w.Code != http.StatusBadRequest || errObj["code"] != "invalid_password" {
+			t.Fatalf("payload %+v: got %d %+v, want 400 invalid_password", payload, w.Code, out)
+		}
+	}
+	const password = "strong-password-123"
+	regRes, regOut := post("/auth/registrations", map[string]any{
+		"method": "code", "email": email, "name": "User", "password": password, "code": sink.code, "challenge_id": challengeID,
+	})
+	if regRes.Code != http.StatusCreated {
+		t.Fatalf("register with password = %d %+v", regRes.Code, regOut)
+	}
+	loginRes, loginOut := post("/auth/sessions", map[string]any{
+		"method": "password", "email": email, "password": password,
+	})
+	if loginRes.Code != http.StatusOK {
+		t.Fatalf("password login after code registration = %d %+v", loginRes.Code, loginOut)
+	}
+}

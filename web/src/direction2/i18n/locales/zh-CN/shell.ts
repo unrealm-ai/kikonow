@@ -114,7 +114,6 @@ const shell = {
   'auth.field.confirmPassword': '确认新密码',
   'auth.field.name': '姓名 / 昵称',
   'auth.field.setPassword': '设置密码',
-  'auth.field.setPasswordOptional': '设置密码（可选）',
   'auth.placeholder.password': '请输入登录密码',
   'auth.placeholder.codeShort': '6 位数字验证码',
   'auth.placeholder.codeInput': '请输入 6 位验证码',

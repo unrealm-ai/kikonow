@@ -395,6 +395,12 @@ test('LanguageSwitcher, AuthView, and InvitationView update reactively between z
   assert.ok(host.textContent.includes('Enterprise AI Employee Cloud Platform'));
   const docsLink = [...host.querySelectorAll('a')].find((a) => a.getAttribute('href') === '/en/docs/');
   assert.ok(docsLink, 'AuthView docs link must switch to /en/docs/ in en-US');
+  const signUpTab = [...host.querySelectorAll('.n-tabs-tab')].find((el) => el.textContent.includes('Sign Up'));
+  assert.ok(signUpTab, 'AuthView must render Sign Up tab in en-US');
+  signUpTab.click();
+  await nextTick();
+  assert.ok(host.textContent.includes('Set password'), 'Register form must label password as Set password in en-US');
+  assert.equal(host.textContent.includes('optional'), false, 'Register password must not be labeled optional in en-US');
   app.unmount();
   host.remove();
 

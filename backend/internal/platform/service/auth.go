@@ -240,12 +240,9 @@ func (s *AuthService) Register(ctx context.Context, email, name, password, code,
 	if len(name) == 0 || len([]rune(name)) > 100 {
 		return Account{}, "", Fail("invalid_name", 400, "名称需要 1 至 100 个字")
 	}
-	hash := ""
-	if password != "" {
-		hash, err = passwordHash(password)
-		if err != nil {
-			return Account{}, "", err
-		}
+	hash, err := passwordHash(password)
+	if err != nil {
+		return Account{}, "", err
 	}
 	a := Account{ID: NewID(), Email: email, Name: name, EmailVerified: true, PasswordHash: hash}
 	token, err := newToken()

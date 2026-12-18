@@ -206,7 +206,8 @@ test('Registration opens the correct home for direct, referral and workspace inv
     const send=form.querySelector('.send-code-btn');send.click();
     await until(()=>send.textContent.includes('1s 后重发'));
     edit('input[autocomplete=one-time-code]','123456');
-   }else edit('input[type=password]','fixture-password');
+   }
+   edit('input[type=password]','fixture-password');
    form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
    await until(()=>host.querySelector('nav[aria-label="主导航"]'));
    assert.equal(window.location.pathname,'/');

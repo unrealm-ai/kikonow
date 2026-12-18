@@ -60,7 +60,7 @@ func TestOTPRegistrationAlsoCreatesPersonalWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, _, err := auth.Register(ctx, "otp-personal@example.test", "OTP", "", ""+sink.code, code.ID)
+	a, _, err := auth.Register(ctx, "otp-personal@example.test", "OTP", "long-password", ""+sink.code, code.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

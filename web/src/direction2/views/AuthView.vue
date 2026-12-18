@@ -291,9 +291,9 @@ const registerRules = computed<FormRules>(() => ({
     }
   ],
   password: [
-    { required: !realPlatform || !registrationNeedsCode.value, message: t('shell.auth.validation.setPasswordRequired'), trigger: ['blur', 'input'] },
+    { required: true, message: t('shell.auth.validation.setPasswordRequired'), trigger: ['blur', 'input'] },
     {
-      validator: (_rule, val: string) => realPlatform ? ((!val && registrationNeedsCode.value) || validPlatformPassword(val || '')) : (val || '').length >= 8,
+      validator: (_rule, val: string) => !val || (realPlatform ? validPlatformPassword(val) : val.length >= 8),
       message: realPlatform ? t('shell.auth.validation.passwordBytes') : t('shell.auth.validation.passwordMin'),
       trigger: ['blur', 'input']
     }
@@ -1067,7 +1067,7 @@ onUnmounted(() => {
               </div>
             </NAlert>
 
-            <NFormItem :label="realPlatform && registrationNeedsCode ? t('shell.auth.field.setPasswordOptional') : t('shell.auth.field.setPassword')" path="password">
+            <NFormItem :label="t('shell.auth.field.setPassword')" path="password">
               <NInput
                 v-model:value="registerModel.password"
                 :readonly="isBusy"

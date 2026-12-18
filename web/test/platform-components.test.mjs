@@ -37,12 +37,62 @@ test('Password-only registration shows required password and no code request',as
  const text=await renderAuth({password_registration_enabled:true,email_code_enabled:false,registration_verification_required:false});
  assert.match(text,/设置密码/);assert.doesNotMatch(text,/设置密码（可选）|发送验证码|邮箱验证码/);
 });
-test('SMTP mode retains code registration, password login is default',async()=>{
+test('SMTP mode retains code registration with required password, password login is default',async()=>{
  const text=await renderAuth({password_registration_enabled:false,email_code_enabled:true,registration_verification_required:true});
- assert.match(text,/邮箱验证码/);assert.match(text,/设置密码（可选）/);
+ assert.match(text,/邮箱验证码/);assert.match(text,/设置密码/);assert.doesNotMatch(text,/设置密码（可选）/);
  const login=await renderAuth({password_registration_enabled:true,email_code_enabled:false,registration_verification_required:false},'login');
  assert.match(login,/登录密码/);assert.doesNotMatch(login,/使用邮箱验证码登录|忘记密码？/);
  assert.match(login,/KIKO\s*企业级AI员工云平台/);
+});
+test('SMTP code registration requires a valid 10-72 byte password before submitting',async()=>{
+ const requests=[];
+ const sessions=[];
+ globalThis.fetch=async(url,init)=>{
+  if(url==='/api/v1/auth/options') return Response.json({password_registration_enabled:false,email_code_enabled:true,registration_verification_required:true});
+  if(url==='/api/v1/auth/email-codes') return Response.json({challenge_id:'ch-reg',expires_at:new Date(Date.now()+300000).toISOString(),resend_after:60});
+  if(url==='/api/v1/auth/registrations'){
+   const body=JSON.parse(init.body);
+   requests.push(body);
+   return Response.json({user:{id:'u-otp',email:body.email,name:body.name,email_verified:true}},{status:201});
+  }
+  return Response.json({});
+ };
+ const host=document.createElement('div');document.body.appendChild(host);
+ const app=createApp({render:()=>h(NMessageProvider,null,{default:()=>h(AuthView,{initialTab:'register',onAuthenticated:s=>sessions.push(s)})})});
+ app.provide('d2DraftGuard',{register(){},unregister(){}});app.mount(host);
+ const tick=async()=>{await new Promise(r=>setTimeout(r,45));await nextTick();};
+ try{
+  await tick();
+  const form=host.querySelector('form#kiko-register-form');assert.ok(form);
+  assert.match(form.textContent,/设置密码/);assert.doesNotMatch(form.textContent,/设置密码（可选）/);
+  const edit=(selector,value)=>{const el=form.querySelector(selector);assert.ok(el);el.value=value;el.dispatchEvent(new window.Event('input',{bubbles:true}));};
+  edit('input#kiko-register-name','Alice');
+  edit('input#kiko-register-email','alice@example.test');
+  await tick();
+  form.querySelector('button.send-code-btn').click();
+  await tick();
+  edit('input#kiko-register-otp','123456');
+  await nextTick();
+  // Empty password must be rejected without calling /api/v1/auth/registrations.
+  form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+  await tick();
+  assert.equal(requests.length,0);
+  assert.match(form.textContent,/请设置登录密码/);
+  assert.doesNotMatch(form.textContent,/密码需要 10–72 个 UTF-8 字节/);
+  // Short password (<10 bytes) must be rejected without calling /api/v1/auth/registrations.
+  edit('input#kiko-register-password','123456789');
+  form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+  await tick();
+  assert.equal(requests.length,0);
+  assert.match(form.textContent,/密码需要 10–72 个 UTF-8 字节/);
+  // Valid password submits with code + challenge_id + password.
+  edit('input#kiko-register-password','Password1234');
+  form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
+  await tick();
+  assert.equal(requests.length,1);
+  assert.deepEqual(requests[0],{email:'alice@example.test',name:'Alice',code:'123456',method:'code',password:'Password1234',challenge_id:'ch-reg'});
+  assert.equal(sessions.length,1);
+ }finally{app.unmount();host.remove();}
 });
 test('Invalid and overlong email blocks registration, password login and code delivery requests',async()=>{
  for (const tab of ['login','register']) {
@@ -155,7 +205,7 @@ test('Email invitation safely resets password then logs in before retrying same 
 });
 test('Email invitation registration prefers OTP when mail is available without changing global policy',async()=>{
  const text=await renderAuth({password_registration_enabled:true,email_code_enabled:true,registration_verification_required:false},'register',{preferCodeRegistration:true});
- assert.match(text,/邮箱验证码/);assert.match(text,/设置密码（可选）/);
+ assert.match(text,/邮箱验证码/);assert.match(text,/设置密码/);assert.doesNotMatch(text,/设置密码（可选）/);
 });
 test('Unknown delivery warns about duplicate email and retries same invitation explicitly',async()=>{
  const writes=[];
