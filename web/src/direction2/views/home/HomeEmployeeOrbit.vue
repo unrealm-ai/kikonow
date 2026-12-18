@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n, type MessageKey } from '../../i18n';
 import type { HomeTemplate, ScenarioKey } from '../../api/home';
+import { isWarmPeachAvatar, resolveD2AvatarUrl } from '../../types';
 
 export interface HeroOrbitEmployee {
   id: string;
@@ -47,18 +48,12 @@ interface CuratedRole {
 }
 
 const CURATED_ROLES: readonly CuratedRole[] = [
-  { id: 'support-agent', avatar: 'cn-v2-07', nameKey: 'home.orbit.role.support', hirePromptKey: 'home.orbit.prompt.support', scenario: 'complaints' },
-  { id: 'finance-ops', avatar: 'cn-v2-09', nameKey: 'home.orbit.role.finance', hirePromptKey: 'home.orbit.prompt.finance' },
-  { id: 'sre-oncall', avatar: 'cn-v2-08', nameKey: 'home.orbit.role.sre', hirePromptKey: 'home.orbit.prompt.sre', scenario: 'incident' },
-  { id: 'legal-reviewer', avatar: 'cn-v2-10', nameKey: 'home.orbit.role.legal', hirePromptKey: 'home.orbit.prompt.legal' },
-  { id: 'project-ops', avatar: 'cn-v2-11', nameKey: 'home.orbit.role.ops', hirePromptKey: 'home.orbit.prompt.ops', scenario: 'meeting' },
+  { id: 'support-agent', avatar: 'v3-013', nameKey: 'home.orbit.role.support', hirePromptKey: 'home.orbit.prompt.support', scenario: 'complaints' },
+  { id: 'finance-ops', avatar: 'v3-010', nameKey: 'home.orbit.role.finance', hirePromptKey: 'home.orbit.prompt.finance' },
+  { id: 'sre-oncall', avatar: 'v3-004', nameKey: 'home.orbit.role.sre', hirePromptKey: 'home.orbit.prompt.sre', scenario: 'incident' },
+  { id: 'legal-reviewer', avatar: 'v3-005', nameKey: 'home.orbit.role.legal', hirePromptKey: 'home.orbit.prompt.legal' },
+  { id: 'project-ops', avatar: 'v3-008', nameKey: 'home.orbit.role.ops', hirePromptKey: 'home.orbit.prompt.ops', scenario: 'meeting' },
 ];
-
-/** Warm-peach avatar presets vs cool-mint presets for balanced visual cadence across the field. */
-const PEACH_AVATARS = new Set([
-  'cn-v2-01', 'cn-v2-03', 'cn-v2-05', 'cn-v2-07', 'cn-v2-09', 'cn-v2-10',
-  'cn-v2-12', 'cn-v2-14', 'cn-v2-16', 'cn-v2-18', 'cn-v2-19', 'cn-v2-25',
-]);
 
 function shortName(item: HomeTemplate): string {
   const shortKey = item.key ? EN_SHORT_LABEL[item.key] : undefined;
@@ -70,7 +65,7 @@ function alternateByTone(items: HeroOrbitEmployee[]): HeroOrbitEmployee[] {
   const peach: HeroOrbitEmployee[] = [];
   const mint: HeroOrbitEmployee[] = [];
   for (const item of items) {
-    if (PEACH_AVATARS.has(item.avatar)) peach.push(item);
+    if (isWarmPeachAvatar(item.avatar)) peach.push(item);
     else mint.push(item);
   }
   const ordered: HeroOrbitEmployee[] = [];
@@ -344,7 +339,7 @@ onUnmounted(() => {
           @click="emit('preview', item.employee)"
         >
           <span class="orbit-frame">
-            <img :src="`/employee-avatars/${item.employee.avatar}.webp`" :alt="item.employee.fullName" width="88" height="88" loading="eager" />
+            <img :src="resolveD2AvatarUrl(item.employee.avatar)" :alt="item.employee.fullName" width="88" height="88" loading="eager" />
           </span>
           <span class="orbit-name">{{ item.employee.name }}</span>
         </button>
@@ -370,7 +365,7 @@ onUnmounted(() => {
           @click="emit('preview', employee)"
         >
           <span class="orbit-frame">
-            <img :src="`/employee-avatars/${employee.avatar}.webp`" :alt="employee.fullName" width="80" height="80" loading="lazy" />
+            <img :src="resolveD2AvatarUrl(employee.avatar)" :alt="employee.fullName" width="80" height="80" loading="lazy" />
           </span>
           <span class="orbit-name">{{ employee.name }}</span>
         </button>

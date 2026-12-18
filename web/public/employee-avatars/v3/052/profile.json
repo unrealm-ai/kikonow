@@ -1,0 +1,44 @@
+{
+  "id": "052",
+  "preset_id": "v3-052",
+  "codename": {
+    "zh-CN": "曹清漪",
+    "en-US": "Cao Qingyi"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "long_lob",
+  "demographics": {
+    "gender": "female",
+    "age_range": "33-39",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "灵动敏锐、创意十足、充满朝气",
+    "en-US": "bright, creative, energetic, and perceptive"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "36岁左右团队负责人气质，沉稳优雅的中国女性职场形象，气质灵动敏锐、创意十足、充满朝气。留着深栗棕色及肩锁骨微卷发配三七斜分空气刘海。饱满可爱微圆脸，清透自然暖白肤色带淡粉红晕，深棕色明亮大眼带温和笑意。无多余饰品，清爽利落，无眼镜。身穿浅薄荷绿条纹牛津纺休闲衬衫，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "饱满可爱微圆脸，清透自然暖白肤色带淡粉红晕，36岁左右团队负责人气质，沉稳优雅",
+      "hair": "深栗棕色及肩锁骨微卷发配三七斜分空气刘海",
+      "accessories": "无多余饰品，清爽利落，无眼镜",
+      "outfit": "浅薄荷绿条纹牛津纺休闲衬衫",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (33-39 years old, bright, creative, energetic, and perceptive). Hair: dark-chestnut layered shoulder-length lob with airy side-swept bangs. Face: warm approachable gently rounded face, clear natural light-warm skin with delicate rosy blush, composed leadership warmth, balanced refined features, trustworthy calm smile, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: no extra jewelry for a clean minimalist look; no glasses. Outfit: fresh pastel-mint and white fine-striped collared Oxford shirt. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "warm approachable gently rounded face, clear natural light-warm skin with delicate rosy blush, composed leadership warmth, balanced refined features, trustworthy calm smile",
+      "hair": "dark-chestnut layered shoulder-length lob with airy side-swept bangs",
+      "accessories": "no extra jewelry for a clean minimalist look; no glasses",
+      "outfit": "fresh pastel-mint and white fine-striped collared Oxford shirt",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

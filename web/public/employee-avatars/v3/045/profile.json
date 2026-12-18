@@ -1,0 +1,44 @@
+{
+  "id": "045",
+  "preset_id": "v3-045",
+  "codename": {
+    "zh-CN": "姜晚舟",
+    "en-US": "Jiang Wanzhou"
+  },
+  "tone": "peach",
+  "background_hex": "#FCE6D4",
+  "hair_style": "long_lob",
+  "demographics": {
+    "gender": "female",
+    "age_range": "23-26",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "冷静理性、条理清晰、专业沉稳",
+    "en-US": "calm, analytical, structured, and reassuringly professional"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "24岁左右青年新锐气质，面容清新朝气的中国女性职场形象，气质冷静理性、条理清晰、专业沉稳。留着干练黑茶色三七分耳下短发一侧别至耳后。精致小巧瓜子脸，清透自然暖白肤色带淡粉红晕，深棕色明亮大眼带温和笑意。轻盈浅琥珀玳瑁色细框方圆眼镜（镜片通透）；淡金色发侧简约一字细发夹。身穿柔雾灰粉简约西装外套内搭米白真丝上衣，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。",
+      "face": "精致小巧瓜子脸，清透自然暖白肤色带淡粉红晕，24岁左右青年新锐气质，面容清新朝气",
+      "hair": "干练黑茶色三七分耳下短发一侧别至耳后",
+      "accessories": "轻盈浅琥珀玳瑁色细框方圆眼镜（镜片通透）；淡金色发侧简约一字细发夹",
+      "outfit": "柔雾灰粉简约西装外套内搭米白真丝上衣",
+      "background": "纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (23-26 years old, calm, analytical, structured, and reassuringly professional). Hair: sleek dark-brown jaw-length asymmetrical bob neatly tucked behind one ear. Face: refined delicate oval-tapered face, clear natural light-warm skin with delicate rosy blush, youthful bright expression, smooth fresh complexion, lively modern vibe, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: lightweight amber-tortoiseshell thin rounded-square eyeglasses with clear non-glare lenses; a sleek minimalist pale-gold hairline bar clip on one side. Outfit: tailored dusty-rose blazer over an ivory silk round-neck top. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).",
+      "face": "refined delicate oval-tapered face, clear natural light-warm skin with delicate rosy blush, youthful bright expression, smooth fresh complexion, lively modern vibe",
+      "hair": "sleek dark-brown jaw-length asymmetrical bob neatly tucked behind one ear",
+      "accessories": "lightweight amber-tortoiseshell thin rounded-square eyeglasses with clear non-glare lenses; a sleek minimalist pale-gold hairline bar clip on one side",
+      "outfit": "tailored dusty-rose blazer over an ivory silk round-neck top",
+      "background": "clean smooth soft warm peach pastel studio backdrop (#FCE6D4)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

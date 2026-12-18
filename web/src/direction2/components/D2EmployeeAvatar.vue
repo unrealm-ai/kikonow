@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { resolveD2AvatarPreset } from '../types';
+import { resolveD2AvatarPreset, resolveD2AvatarUrl } from '../types';
 import { t } from '../i18n';
 
 const props = withDefaults(
@@ -12,11 +12,15 @@ const props = withDefaults(
     identityKey?: string | undefined;
     size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | undefined;
     rounded?: 'circle' | 'square' | undefined;
+    animated?: boolean | undefined;
+    angle?: 'front' | 'left' | 'right' | undefined;
   }>(),
   {
     assistantBusy: undefined,
     size: 'md',
-    rounded: 'circle'
+    rounded: 'circle',
+    animated: true,
+    angle: 'front'
   }
 );
 
@@ -31,7 +35,7 @@ watch(() => props.assistantBusy, (busy, previous) => {
 
 const selected = computed(() => resolveD2AvatarPreset(props.preset, props.identityKey ?? props.name));
 const src = computed(() => {
-  if (!props.assistant) return `/employee-avatars/${selected.value}.webp`;
+  if (!props.assistant) return resolveD2AvatarUrl(selected.value, { animated: props.animated, angle: props.angle });
   const face = props.assistantBusy === undefined ? 'nav' : props.assistantBusy ? 'work' : 'idle';
   return `/brand/kiko-assistant-${face}.svg`;
 });

@@ -1,0 +1,44 @@
+{
+  "id": "047",
+  "preset_id": "v3-047",
+  "codename": {
+    "zh-CN": "方峻熙",
+    "en-US": "Fang Junxi"
+  },
+  "tone": "peach",
+  "background_hex": "#FCE6D4",
+  "hair_style": "short_neat",
+  "demographics": {
+    "gender": "male",
+    "age_range": "33-39",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "资深厚重、从容豁达、经验丰富",
+    "en-US": "veteran, poised, generous, and deeply experienced"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "36岁左右团队负责人气质，沉稳优雅的中国男性职场形象，气质资深厚重、从容豁达、经验丰富。留着深咖啡色极简平直碎盖短发，干净柔和。敦厚亲切的圆润脸庞，阳光自然暖小麦肤色，深棕色清澈双眸配从容友善浅笑。无眼镜，领口细节整洁无杂饰。身穿深森林绿细针织V领开衫内搭纯白牛津衬衫，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。",
+      "face": "敦厚亲切的圆润脸庞，阳光自然暖小麦肤色，36岁左右团队负责人气质，沉稳优雅",
+      "hair": "深咖啡色极简平直碎盖短发，干净柔和",
+      "accessories": "无眼镜，领口细节整洁无杂饰",
+      "outfit": "深森林绿细针织V领开衫内搭纯白牛津衬衫",
+      "background": "纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (33-39 years old, veteran, poised, generous, and deeply experienced). Hair: minimalist espresso-brown soft textured flat-fringe short haircut. Face: warm approachable gently rounded face, warm sunlit medium-tan natural skin with soft healthy cheek tone, composed leadership warmth, balanced refined features, trustworthy calm smile, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: no glasses, clean collar styling with no extra accessories. Outfit: deep forest-green fine-knit cardigan layered over a crisp white Oxford shirt. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).",
+      "face": "warm approachable gently rounded face, warm sunlit medium-tan natural skin with soft healthy cheek tone, composed leadership warmth, balanced refined features, trustworthy calm smile",
+      "hair": "minimalist espresso-brown soft textured flat-fringe short haircut",
+      "accessories": "no glasses, clean collar styling with no extra accessories",
+      "outfit": "deep forest-green fine-knit cardigan layered over a crisp white Oxford shirt",
+      "background": "clean smooth soft warm peach pastel studio backdrop (#FCE6D4)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "id": "012",
+  "preset_id": "v3-012",
+  "codename": {
+    "zh-CN": "程念安",
+    "en-US": "Cheng Nianan"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "updo_bangs",
+  "demographics": {
+    "gender": "female",
+    "age_range": "33-39",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "资深稳重、温润睿智、兼具格局与温度",
+    "en-US": "seasoned, wise, warm-hearted, and reassuringly senior"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "36岁左右团队负责人气质，沉稳优雅的中国女性职场形象，气质资深稳重、温润睿智、兼具格局与温度。留着黑茶色柔顺低马尾配丝绒蝴蝶结与轻柔侧刘海。饱满可爱微圆脸，健康柔暖小麦浅肤色带阳光红晕，深棕色明亮大眼带温和笑意。极简小巧金色圆圈耳饰，无眼镜。身穿浅橄榄鼠尾草绿灯芯绒休闲衬衫内搭白T，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "饱满可爱微圆脸，健康柔暖小麦浅肤色带阳光红晕，36岁左右团队负责人气质，沉稳优雅",
+      "hair": "黑茶色柔顺低马尾配丝绒蝴蝶结与轻柔侧刘海",
+      "accessories": "极简小巧金色圆圈耳饰，无眼镜",
+      "outfit": "浅橄榄鼠尾草绿灯芯绒休闲衬衫内搭白T",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (33-39 years old, seasoned, wise, warm-hearted, and reassuringly senior). Hair: dark-tea sleek low ponytail with a subtle silk ribbon and soft side bangs. Face: warm approachable gently rounded face, healthy light-golden warm skin with gentle soft blush, composed leadership warmth, balanced refined features, trustworthy calm smile, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: delicate minimalist small gold hoop earrings; no glasses. Outfit: soft olive-sage overshirt layered over a clean white crewneck tee. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "warm approachable gently rounded face, healthy light-golden warm skin with gentle soft blush, composed leadership warmth, balanced refined features, trustworthy calm smile",
+      "hair": "dark-tea sleek low ponytail with a subtle silk ribbon and soft side bangs",
+      "accessories": "delicate minimalist small gold hoop earrings; no glasses",
+      "outfit": "soft olive-sage overshirt layered over a clean white crewneck tee",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

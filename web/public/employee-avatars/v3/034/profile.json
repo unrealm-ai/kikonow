@@ -1,0 +1,44 @@
+{
+  "id": "034",
+  "preset_id": "v3-034",
+  "codename": {
+    "zh-CN": "韩景初",
+    "en-US": "Han Jingchu"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "short_neat",
+  "demographics": {
+    "gender": "male",
+    "age_range": "33-39",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "温润风趣、创意开阔、亲和力强",
+    "en-US": "warm, witty, open-minded, and personable"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "36岁左右团队负责人气质，沉稳优雅的中国男性职场形象，气质温润风趣、创意开阔、亲和力强。留着乌黑经典美式侧分油头微蓬短发。清秀利落的瓜子椭圆脸，清朗白皙暖肤色，深棕色清澈双眸配从容友善浅笑。优雅枪灰色细金丝圆框眼镜（镜片通透）。身穿浅灰绿薄荷色精纺圆领羊绒针织衫，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "清秀利落的瓜子椭圆脸，清朗白皙暖肤色，36岁左右团队负责人气质，沉稳优雅",
+      "hair": "乌黑经典美式侧分油头微蓬短发",
+      "accessories": "优雅枪灰色细金丝圆框眼镜（镜片通透）",
+      "outfit": "浅灰绿薄荷色精纺圆领羊绒针织衫",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (33-39 years old, warm, witty, open-minded, and personable). Hair: classic jet-black polished side-parted pompadour short hair with natural soft sheen. Face: clean well-proportioned oval face, clean bright warm-fair skin with gentle natural warmth, composed leadership warmth, balanced refined features, trustworthy calm smile, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: refined gunmetal-gray thin round metal-wire eyeglasses with clear lenses. Outfit: soft sage-mint fine-knit cashmere crewneck sweater. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "clean well-proportioned oval face, clean bright warm-fair skin with gentle natural warmth, composed leadership warmth, balanced refined features, trustworthy calm smile",
+      "hair": "classic jet-black polished side-parted pompadour short hair with natural soft sheen",
+      "accessories": "refined gunmetal-gray thin round metal-wire eyeglasses with clear lenses",
+      "outfit": "soft sage-mint fine-knit cashmere crewneck sweater",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

@@ -1,0 +1,33 @@
+# 033 · 梁语彤（Liang Yutong）
+
+- **编号 / Preset ID**: `v3-033`
+- **色系 / Tone**: `peach` (`#FCE6D4`)
+- **性别与年龄段**: female · 27-32
+- **气质定位**: 冷静理性、条理清晰、专业沉稳
+
+## 外形描述（中文）
+
+29岁左右职场核心骨干气质，从容亲和的中国女性职场形象，气质冷静理性、条理清晰、专业沉稳。留着温柔浅亚麻棕慵懒微卷及胸长发配薄八字刘海。柔润鹅蛋脸，清透自然暖白肤色带淡粉红晕，深棕色明亮大眼带温和笑意。斯文深棕细椭圆金属框眼镜（镜片通透）；细巧银色几何耳钉。身穿经典黑白细条纹法式海魂针织圆领衫，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。
+
+- **面部与神态**: 柔润鹅蛋脸，清透自然暖白肤色带淡粉红晕，29岁左右职场核心骨干气质，从容亲和
+- **发型**: 温柔浅亚麻棕慵懒微卷及胸长发配薄八字刘海
+- **眼镜与配饰**: 斯文深棕细椭圆金属框眼镜（镜片通透）；细巧银色几何耳钉
+- **穿搭**: 经典黑白细条纹法式海魂针织圆领衫
+- **背景**: 纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景
+
+## Appearance Description (English)
+
+A Chinese woman (27-32 years old, calm, analytical, structured, and reassuringly professional). Hair: soft honey-brown relaxed wavy chest-length hair with airy curtain bangs. Face: soft oval face, clear natural light-warm skin with delicate rosy blush, confident prime-career poise, warm friendly features, bright focused eyes, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: refined slim dark-brown oval metal-frame eyeglasses with clear lenses; tiny minimalist silver geometric stud earrings. Outfit: classic refined navy-and-cream fine Breton-striped knit top. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).
+
+- **Face & Expression**: soft oval face, clear natural light-warm skin with delicate rosy blush, confident prime-career poise, warm friendly features, bright focused eyes
+- **Hair**: soft honey-brown relaxed wavy chest-length hair with airy curtain bangs
+- **Eyewear & Accessories**: refined slim dark-brown oval metal-frame eyeglasses with clear lenses; tiny minimalist silver geometric stud earrings
+- **Outfit**: classic refined navy-and-cream fine Breton-striped knit top
+- **Background**: clean smooth soft warm peach pastel studio backdrop (#FCE6D4)
+
+## 素材清单 / Assets
+
+- 3D 正面静态图：`front.webp` (1024×1024)
+- 3D 左侧面静态图：`left.webp` (1024×1024)
+- 3D 右侧面静态图：`right.webp` (1024×1024)
+- 3D 超高清循环动态图：`front.gif` (512×512 · 20fps · 眨眼 / 微笑 / 头发轻微飘动)

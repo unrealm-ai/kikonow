@@ -1,0 +1,44 @@
+{
+  "id": "028",
+  "preset_id": "v3-028",
+  "codename": {
+    "zh-CN": "白芷若",
+    "en-US": "Bai Zhiruo"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "long_wavy",
+  "demographics": {
+    "gender": "female",
+    "age_range": "27-32",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "灵动敏锐、创意十足、充满朝气",
+    "en-US": "bright, creative, energetic, and perceptive"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "29岁左右职场核心骨干气质，从容亲和的中国女性职场形象，气质灵动敏锐、创意十足、充满朝气。留着暖焦糖棕蓬松大波浪及肩卷发配中分八字刘海。饱满可爱微圆脸，清透自然暖白肤色带淡粉红晕，深棕色明亮大眼带温和笑意。极简小巧金色圆圈耳饰，无眼镜。身穿青瓷蓝灰立领棉麻质感衬衫，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "饱满可爱微圆脸，清透自然暖白肤色带淡粉红晕，29岁左右职场核心骨干气质，从容亲和",
+      "hair": "暖焦糖棕蓬松大波浪及肩卷发配中分八字刘海",
+      "accessories": "极简小巧金色圆圈耳饰，无眼镜",
+      "outfit": "青瓷蓝灰立领棉麻质感衬衫",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (27-32 years old, bright, creative, energetic, and perceptive). Hair: warm caramel-brown soft wavy shoulder-length curls with curtain bangs. Face: warm approachable gently rounded face, clear natural light-warm skin with delicate rosy blush, confident prime-career poise, warm friendly features, bright focused eyes, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: delicate minimalist small gold hoop earrings; no glasses. Outfit: refined celadon-blue-gray linen-cotton mandarin-collar shirt. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "warm approachable gently rounded face, clear natural light-warm skin with delicate rosy blush, confident prime-career poise, warm friendly features, bright focused eyes",
+      "hair": "warm caramel-brown soft wavy shoulder-length curls with curtain bangs",
+      "accessories": "delicate minimalist small gold hoop earrings; no glasses",
+      "outfit": "refined celadon-blue-gray linen-cotton mandarin-collar shirt",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

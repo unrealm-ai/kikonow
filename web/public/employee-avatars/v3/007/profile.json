@@ -1,0 +1,44 @@
+{
+  "id": "007",
+  "preset_id": "v3-007",
+  "codename": {
+    "zh-CN": "顾晏清",
+    "en-US": "Gu Yanqing"
+  },
+  "tone": "peach",
+  "background_hex": "#FCE6D4",
+  "hair_style": "short_fluffy",
+  "demographics": {
+    "gender": "male",
+    "age_range": "33-39",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "干练务实、果断高效、值得托付",
+    "en-US": "crisp, pragmatic, decisive, and dependable"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "36岁左右团队负责人气质，沉稳优雅的中国男性职场形象，气质干练务实、果断高效、值得托付。留着暖深棕阳光微翘前刺纹理短发，清爽有活力。敦厚亲切的圆润脸庞，健康自然浅暖肤色带极淡红晕，深棕色清澈双眸配从容友善浅笑。无眼镜，清爽无耳饰。身穿暖姜黄拼藏青学院风细针织圆领毛衣，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。",
+      "face": "敦厚亲切的圆润脸庞，健康自然浅暖肤色带极淡红晕，36岁左右团队负责人气质，沉稳优雅",
+      "hair": "暖深棕阳光微翘前刺纹理短发，清爽有活力",
+      "accessories": "无眼镜，清爽无耳饰",
+      "outfit": "暖姜黄拼藏青学院风细针织圆领毛衣",
+      "background": "纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (33-39 years old, crisp, pragmatic, decisive, and dependable). Hair: energetic dark-brown lightly tousled textured short crop with subtle lift at front. Face: warm approachable gently rounded face, warm healthy light-tan skin with subtle soft cheek warmth, composed leadership warmth, balanced refined features, trustworthy calm smile, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: no glasses, no jewelry, clean modern look. Outfit: warm muted-ochre fine-knit crewneck sweater over a clean white collar. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).",
+      "face": "warm approachable gently rounded face, warm healthy light-tan skin with subtle soft cheek warmth, composed leadership warmth, balanced refined features, trustworthy calm smile",
+      "hair": "energetic dark-brown lightly tousled textured short crop with subtle lift at front",
+      "accessories": "no glasses, no jewelry, clean modern look",
+      "outfit": "warm muted-ochre fine-knit crewneck sweater over a clean white collar",
+      "background": "clean smooth soft warm peach pastel studio backdrop (#FCE6D4)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

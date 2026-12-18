@@ -1,0 +1,44 @@
+{
+  "id": "051",
+  "preset_id": "v3-051",
+  "codename": {
+    "zh-CN": "袁知远",
+    "en-US": "Yuan Zhiyuan"
+  },
+  "tone": "peach",
+  "background_hex": "#FCE6D4",
+  "hair_style": "short_fluffy",
+  "demographics": {
+    "gender": "male",
+    "age_range": "27-32",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "活力充沛、思维敏捷、率真热忱",
+    "en-US": "energetic, quick-thinking, earnest, and approachable"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "29岁左右职场核心骨干气质，从容亲和的中国男性职场形象，气质活力充沛、思维敏捷、率真热忱。留着深栗棕复古蓬松大偏分丹迪短发。轮廓端正柔和的方圆脸，清朗白皙暖肤色，深棕色清澈双眸配从容友善浅笑。无眼镜，清爽无饰品，简洁干练。身穿浅薄荷绿纯棉翻领休闲Polo衫内搭白T领边，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。",
+      "face": "轮廓端正柔和的方圆脸，清朗白皙暖肤色，29岁左右职场核心骨干气质，从容亲和",
+      "hair": "深栗棕复古蓬松大偏分丹迪短发",
+      "accessories": "无眼镜，清爽无饰品，简洁干练",
+      "outfit": "浅薄荷绿纯棉翻领休闲Polo衫内搭白T领边",
+      "background": "纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (27-32 years old, energetic, quick-thinking, earnest, and approachable). Hair: warm dark-chestnut fluffy deep side-parted dandy short haircut. Face: balanced friendly oval-square face, clean bright warm-fair skin with gentle natural warmth, confident prime-career poise, warm friendly features, bright focused eyes, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: no glasses, minimalist clean look without accessories. Outfit: fresh soft pastel-mint cotton polo shirt with a crisp white inner tee edge. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).",
+      "face": "balanced friendly oval-square face, clean bright warm-fair skin with gentle natural warmth, confident prime-career poise, warm friendly features, bright focused eyes",
+      "hair": "warm dark-chestnut fluffy deep side-parted dandy short haircut",
+      "accessories": "no glasses, minimalist clean look without accessories",
+      "outfit": "fresh soft pastel-mint cotton polo shirt with a crisp white inner tee edge",
+      "background": "clean smooth soft warm peach pastel studio backdrop (#FCE6D4)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

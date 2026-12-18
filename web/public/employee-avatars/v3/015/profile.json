@@ -1,0 +1,44 @@
+{
+  "id": "015",
+  "preset_id": "v3-015",
+  "codename": {
+    "zh-CN": "江亦辰",
+    "en-US": "Jiang Yichen"
+  },
+  "tone": "peach",
+  "background_hex": "#FCE6D4",
+  "hair_style": "short_neat",
+  "demographics": {
+    "gender": "male",
+    "age_range": "23-26",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "活力充沛、思维敏捷、率真热忱",
+    "en-US": "energetic, quick-thinking, earnest, and approachable"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "24岁左右青年新锐气质，面容清新朝气的中国男性职场形象，气质活力充沛、思维敏捷、率真热忱。留着深黑干练三七分商务背头短发，双侧修剪利落。敦厚亲切的圆润脸庞，清朗白皙暖肤色，深棕色清澈双眸配从容友善浅笑。无眼镜，清爽无饰品，简洁干练。身穿温暖燕麦米色针织开衫内搭白衬衫，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。",
+      "face": "敦厚亲切的圆润脸庞，清朗白皙暖肤色，24岁左右青年新锐气质，面容清新朝气",
+      "hair": "深黑干练三七分商务背头短发，双侧修剪利落",
+      "accessories": "无眼镜，清爽无饰品，简洁干练",
+      "outfit": "温暖燕麦米色针织开衫内搭白衬衫",
+      "background": "纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (23-26 years old, energetic, quick-thinking, earnest, and approachable). Hair: neat jet-black executive side-parted swept-back short hair with clean tapered sides. Face: warm approachable gently rounded face, clean bright warm-fair skin with gentle natural warmth, youthful bright expression, smooth fresh complexion, lively modern vibe, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: no glasses, minimalist clean look without accessories. Outfit: warm oatmeal-beige ribbed knit cardigan over a crisp white collared shirt. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).",
+      "face": "warm approachable gently rounded face, clean bright warm-fair skin with gentle natural warmth, youthful bright expression, smooth fresh complexion, lively modern vibe",
+      "hair": "neat jet-black executive side-parted swept-back short hair with clean tapered sides",
+      "accessories": "no glasses, minimalist clean look without accessories",
+      "outfit": "warm oatmeal-beige ribbed knit cardigan over a crisp white collared shirt",
+      "background": "clean smooth soft warm peach pastel studio backdrop (#FCE6D4)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

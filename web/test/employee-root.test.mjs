@@ -469,15 +469,19 @@ test('KIKO avatar uses distinct fixed SVGs and animates busy transitions only in
  const app=createApp({render:()=>h('div',[
   h(EmployeeAvatar,{name:'KIKO',assistant:true,assistantBusy:busy.value}),
   h(EmployeeAvatar,{name:'KIKO',assistant:true}),
-  h(EmployeeAvatar,{name:'普通员工',preset:'cn-v2-01'})
+  h(EmployeeAvatar,{name:'普通员工',preset:'cn-v2-01'}),
+  h(EmployeeAvatar,{name:'林栖',preset:'v3-001'}),
+  h(EmployeeAvatar,{name:'林栖侧颜',preset:'v3-001',animated:false,angle:'left'})
  ])});
  app.mount(host);
  try{
-  const [chat,nav,normal]=host.querySelectorAll('.d2-emp-avatar');
+  const [chat,nav,normal,v3Anim,v3Static]=host.querySelectorAll('.d2-emp-avatar');
   const src=avatar=>avatar.querySelector('img').getAttribute('src');
   assert.equal(src(chat),'/brand/kiko-assistant-idle.svg');
   assert.equal(src(nav),'/brand/kiko-assistant-nav.svg');
   assert.equal(src(normal),'/employee-avatars/cn-v2-01.webp');
+  assert.equal(src(v3Anim),'/employee-avatars/v3/001/front.gif');
+  assert.equal(src(v3Static),'/employee-avatars/v3/001/left.webp');
   assert.equal(chat.classList.contains('kiko-avatar-to-idle'),false);
   busy.value=true;await nextTick();
   assert.equal(src(chat),'/brand/kiko-assistant-work.svg');

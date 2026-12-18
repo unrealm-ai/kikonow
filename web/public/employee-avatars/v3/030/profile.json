@@ -1,0 +1,44 @@
+{
+  "id": "030",
+  "preset_id": "v3-030",
+  "codename": {
+    "zh-CN": "秦子昂",
+    "en-US": "Qin Ziang"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "short_fluffy",
+  "demographics": {
+    "gender": "male",
+    "age_range": "23-26",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "儒雅谦和、细致耐心、条理分明",
+    "en-US": "gentlemanly, patient, thorough, and well-structured"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "24岁左右青年新锐气质，面容清新朝气的中国男性职场形象，气质儒雅谦和、细致耐心、条理分明。留着乌黑自然蓬松纹理短发配清爽偏分逗号刘海。立体舒展的儒雅长圆脸，阳光自然暖小麦肤色，深棕色清澈双眸配从容友善浅笑。哑光炭灰银细框圆角方形（威灵顿）眼镜（镜片通透）。身穿柔和灰紫靛蓝细格纹休闲衬衫，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "立体舒展的儒雅长圆脸，阳光自然暖小麦肤色，24岁左右青年新锐气质，面容清新朝气",
+      "hair": "乌黑自然蓬松纹理短发配清爽偏分逗号刘海",
+      "accessories": "哑光炭灰银细框圆角方形（威灵顿）眼镜（镜片通透）",
+      "outfit": "柔和灰紫靛蓝细格纹休闲衬衫",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (23-26 years old, gentlemanly, patient, thorough, and well-structured). Hair: textured jet-black short layered hair with airy volume and parted comma bangs. Face: refined relaxed gentle rectangular-oval face, warm sunlit medium-tan natural skin with soft healthy cheek tone, youthful bright expression, smooth fresh complexion, lively modern vibe, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: lightweight matte charcoal-silver thin rounded-square Wellington eyeglasses with clear lenses. Outfit: soft muted-indigo micro-check collared smart-casual shirt. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "refined relaxed gentle rectangular-oval face, warm sunlit medium-tan natural skin with soft healthy cheek tone, youthful bright expression, smooth fresh complexion, lively modern vibe",
+      "hair": "textured jet-black short layered hair with airy volume and parted comma bangs",
+      "accessories": "lightweight matte charcoal-silver thin rounded-square Wellington eyeglasses with clear lenses",
+      "outfit": "soft muted-indigo micro-check collared smart-casual shirt",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}
