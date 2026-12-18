@@ -21,7 +21,7 @@ import { getIndustryDef } from '../../constants/market-taxonomy';
 import { templatesApi, type AgentTemplate } from '../../api/templates';
 import { agentsApi, type Agent } from '../../api/agents';
 import type { AssistantCard } from '../../api/assistant';
-import type { UserProfile, WorkspaceInfo } from '../../types';
+import { resolveDistinctTemplateAvatars, type UserProfile, type WorkspaceInfo } from '../../types';
 import {
   SELF_HOST_COMMAND, fromAgentTemplate, loadHomeMedia, matchTemplates, officialCatalogCounts, officialCatalogTemplates,
   pickText, readHomeTheme, saveHomeTheme, takeHomeIntent,
@@ -94,10 +94,30 @@ const agents = ref<Agent[]>([]);
 const agentsState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
 let dataAbort: AbortController | undefined;
 
-const officialTemplates = computed<HomeTemplate[]>(() => props.guest
-  ? officialCatalogTemplates(locale.value)
-  : official.value.map(item => fromAgentTemplate(item, locale.value)));
-const workspaceTemplates = computed<HomeTemplate[]>(() => props.guest ? [] : workspace.value.map(item => fromAgentTemplate(item, locale.value)));
+const spreadTemplates = computed(() => {
+  const rawOfficial = props.guest
+    ? officialCatalogTemplates(locale.value)
+    : official.value.map(item => fromAgentTemplate(item, locale.value));
+  const rawWorkspace = props.guest
+    ? []
+    : workspace.value.map(item => fromAgentTemplate(item, locale.value));
+  const combined = [...rawOfficial, ...rawWorkspace];
+  const avatars = resolveDistinctTemplateAvatars(
+    combined,
+    item => item.avatar,
+    item => item.key || item.id,
+  );
+  const apply = (list: HomeTemplate[], offset: number) => list.map((item, idx) => {
+    const avatar = avatars[offset + idx]!;
+    return avatar === item.avatar ? item : { ...item, avatar };
+  });
+  return {
+    official: apply(rawOfficial, 0),
+    workspace: apply(rawWorkspace, rawOfficial.length),
+  };
+});
+const officialTemplates = computed<HomeTemplate[]>(() => spreadTemplates.value.official);
+const workspaceTemplates = computed<HomeTemplate[]>(() => spreadTemplates.value.workspace);
 const allTemplates = computed(() => [...officialTemplates.value, ...workspaceTemplates.value]);
 const scopeTemplates = computed(() => scope.value === 'official' ? officialTemplates.value : workspaceTemplates.value);
 const scopeState = computed(() => props.guest ? 'ready' : loadState.value[scope.value]);

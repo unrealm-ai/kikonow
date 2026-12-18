@@ -11,10 +11,76 @@ const LEGACY_PEACH_AVATARS = new Set([
   'cn-v2-12', 'cn-v2-14', 'cn-v2-16', 'cn-v2-18', 'cn-v2-19', 'cn-v2-25',
 ]);
 
+export const LEGACY_TEMPLATE_DEFAULT_AVATAR = 'cn-v2-01';
+
+export function isExplicitTemplateAvatar(preset: string | null | undefined): preset is string {
+  return Boolean(
+    preset &&
+    preset !== LEGACY_TEMPLATE_DEFAULT_AVATAR &&
+    ALL_AVATAR_PRESETS.includes(preset),
+  );
+}
+
+export function pickRandomV3AvatarPreset(exclude?: Iterable<string>): string {
+  const excluded = exclude ? new Set(exclude) : undefined;
+  const pool = excluded ? V3_AVATAR_PRESETS.filter(p => !excluded.has(p)) : V3_AVATAR_PRESETS;
+  const source = pool.length ? pool : V3_AVATAR_PRESETS;
+  return source[Math.floor(Math.random() * source.length)] || 'v3-001';
+}
+
 export function resolveD2AvatarPreset(preset: string | null | undefined, identityKey = ''): string {
   if (preset && ALL_AVATAR_PRESETS.includes(preset)) return preset;
   const hash = Array.from(identityKey || 'emp').reduce((n, c) => ((n * 31) + (c.codePointAt(0) || 0)) >>> 0, 0);
   return V3_AVATAR_PRESETS[hash % V3_AVATAR_PRESETS.length] || PORTRAIT_AVATAR_PRESETS[0] || 'v3-001';
+}
+
+export function resolveTemplateAvatarPreset(
+  preset: string | null | undefined,
+  identityKey: string,
+  used?: ReadonlySet<string>,
+): string {
+  if (isExplicitTemplateAvatar(preset) && (!used || !used.has(preset))) {
+    return preset;
+  }
+  const hash = Array.from(identityKey || 'template').reduce((n, c) => ((n * 31) + (c.codePointAt(0) || 0)) >>> 0, 0);
+  const total = V3_AVATAR_PRESETS.length;
+  const start = hash % total;
+  // Step by 7 (coprime to 72 and odd) so collisions jump visually far apart and alternate peach/mint tones.
+  for (let i = 0; i < total; i++) {
+    const candidate = V3_AVATAR_PRESETS[(start + i * 7) % total]!;
+    if (!used || !used.has(candidate)) {
+      return candidate;
+    }
+  }
+  return V3_AVATAR_PRESETS[start] || 'v3-001';
+}
+
+export function resolveDistinctTemplateAvatars<T>(
+  items: readonly T[],
+  getAvatar: (item: T) => string | null | undefined,
+  getIdentity: (item: T) => string,
+  initialUsed?: Iterable<string>,
+): string[] {
+  const used = new Set<string>(initialUsed);
+  // Reserve explicit distinct avatars first so fallback templates never steal a later built-in role's portrait.
+  const reserved = new Set<string>(used);
+  for (const item of items) {
+    const preset = getAvatar(item);
+    if (isExplicitTemplateAvatar(preset)) {
+      reserved.add(preset);
+    }
+  }
+  return items.map(item => {
+    const preset = getAvatar(item);
+    if (isExplicitTemplateAvatar(preset) && !used.has(preset)) {
+      used.add(preset);
+      return preset;
+    }
+    const resolved = resolveTemplateAvatarPreset('', getIdentity(item), reserved);
+    used.add(resolved);
+    reserved.add(resolved);
+    return resolved;
+  });
 }
 
 export function resolveD2AvatarUrl(

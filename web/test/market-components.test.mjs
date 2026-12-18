@@ -544,3 +544,22 @@ test('market onboarding renders flat without a nested card box, persists collaps
   assert.match(section.textContent, /服务暂不可用/);
  } finally { await mFail.cleanup(); }
 });
+
+test('template editor picks v3 portraits by default and supports choosing a different avatar', async () => {
+ const m = await mount('owner', undefined, fixture, { platformAdmin: true });
+ try {
+  button('工作区模板', document.querySelector('.template-toolbar')).click(); await pause();
+  button('新建模板', document.querySelector('.template-toolbar')).click(); await pause();
+  assert.ok(drawerButton('选择头像'), 'template edit drawer shows avatar selector');
+  assert.ok(drawerButton('随机换一个'), 'template edit drawer shows randomize button');
+  drawerButton('选择头像').click(); await pause();
+  const choice = document.querySelector('[aria-label="选择头像 v3-045"]');
+  assert.ok(choice, 'v3-045 preset option is available in template avatar picker');
+  choice.click(); await pause();
+  drawerButton('保存草稿').click(); await pause();
+  const created = m.calls.find(c => c.init.method === 'POST' && c.url.endsWith('/agent-templates'))?.body?.content;
+  assert.equal(created?.avatar, 'v3-045');
+ } finally {
+  await m.cleanup();
+ }
+});

@@ -14,7 +14,7 @@ import { channelLabels, type ChannelProvider } from '../api/channels';
 import AgentSetupPanel from './AgentSetupPanel.vue';
 import D2EmployeeAvatar from '../components/D2EmployeeAvatar.vue';
 import D2ChannelLogo from '../components/D2ChannelLogo.vue';
-import { PORTRAIT_AVATAR_PRESETS } from '../types';
+import { PORTRAIT_AVATAR_PRESETS, pickRandomV3AvatarPreset } from '../types';
 import { activeWorkspaceId } from '../api/client';
 import { platformRequest } from '../api/platform';
 import { agentsApi, type Agent, type AgentConfiguration } from '../api/agents';
@@ -79,7 +79,7 @@ const total = ref(0);
 const show = ref(false);
 const selected = ref<Agent>();
 const fresh = (): AgentConfiguration & { model_profile_id: string; reasoning_effort: string } => ({
-  name: '', role: '', avatar: 'cn-v2-01', instruction: '', model_profile_id: '', reasoning_effort: ''
+  name: '', role: '', avatar: pickRandomV3AvatarPreset(), instruction: '', model_profile_id: '', reasoning_effort: ''
 });
 const form = ref(fresh());
 const createHarness = ref<EmployeeHarness>('pi');

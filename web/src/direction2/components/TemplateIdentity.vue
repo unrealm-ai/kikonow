@@ -4,11 +4,13 @@ import D2EmployeeAvatar from './D2EmployeeAvatar.vue';
 import type { AgentTemplate } from '../api/templates';
 import { localizedTemplateContent } from '../api/template-display';
 import { normalizeIndustryKey } from '../constants/market-taxonomy';
+import { resolveTemplateAvatarPreset } from '../types';
 import { useI18n } from '../i18n';
 
-const props = defineProps<{ template: AgentTemplate; category?: string | undefined; industry?: string | undefined }>();
+const props = defineProps<{ template: AgentTemplate; avatar?: string | undefined; category?: string | undefined; industry?: string | undefined }>();
 const { locale, t } = useI18n();
 const display = computed(() => localizedTemplateContent(props.template, locale.value));
+const resolvedAvatar = computed(() => props.avatar ?? resolveTemplateAvatarPreset(display.value.avatar, props.template.id));
 const industryKey = computed(() => normalizeIndustryKey(display.value.industry, display.value.category));
 </script>
 
@@ -17,7 +19,7 @@ const industryKey = computed(() => normalizeIndustryKey(display.value.industry, 
     <D2EmployeeAvatar
       aria-hidden="true"
       :name="display.name"
-      :preset="display.avatar"
+      :preset="resolvedAvatar"
       :identity-key="template.id"
       size="xl"
     />
