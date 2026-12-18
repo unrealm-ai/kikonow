@@ -5,7 +5,7 @@ import { platformSettings, type LandingPageSettings } from '../api/platform-sett
 import { useVersionedPlatformSettings } from '../composables/useVersionedPlatformSettings';
 import { listSeparator, t } from '../i18n';
 
-type Draft = Pick<LandingPageSettings, 'enabled' | 'serve_at_root' | 'path_suffix' | 'html'>;
+type Draft = Pick<LandingPageSettings, 'enabled' | 'path_suffix' | 'html'>;
 
 const MAX_SUFFIX_LENGTH = 128;
 const MAX_HTML_BYTES = 2 * 1024 * 1024;
@@ -73,12 +73,11 @@ const { snapshot, draft, busy, error, notice, conflict, dirty, edit, load, save,
       return platformSettings.saveLandingPage({
         expected_version: current.version,
         enabled: d.enabled,
-        serve_at_root: d.serve_at_root,
         path_suffix: normalized.value,
         html: d.html.trim() ? d.html : '',
       }, signal);
     },
-    toDraft: s => ({ enabled: s.enabled, serve_at_root: s.serve_at_root, path_suffix: s.path_suffix, html: s.html }),
+    toDraft: s => ({ enabled: s.enabled, path_suffix: s.path_suffix, html: s.html }),
     validate,
     errors: () => ({
       invalid_landing_page_suffix: t('settings.landing.errorApiInvalidSuffix'),
@@ -112,10 +111,6 @@ const currentHtmlBytes = computed(() => htmlBytes(draft.value?.html || ''));
 function editEnabled(enabled: boolean) {
   fileError.value = '';
   edit({ enabled });
-}
-function editServeAtRoot(serve_at_root: boolean) {
-  fileError.value = '';
-  edit({ serve_at_root });
 }
 function editSuffix(path_suffix: string) {
   fileError.value = '';
@@ -191,10 +186,6 @@ defineExpose({ dirty, save, discard });
           <span class="status-dot" :class="snapshot.enabled ? 'dot--success' : 'dot--muted'"></span>
           <span>{{ snapshot.enabled ? t('common.state.enabled') : t('common.state.inactive') }}</span>
         </span>
-        <span v-if="snapshot?.enabled && snapshot?.serve_at_root" class="status-pill status-pill--info">
-          <span class="status-dot dot--info"></span>
-          <span>{{ t('settings.landing.rootActiveBadge') }}</span>
-        </span>
         <span v-if="dirty" class="status-pill status-pill--warning">
           <span class="status-dot dot--warning"></span>
           <span>{{ t('settings.shared.unsaved') }}</span>
@@ -223,21 +214,6 @@ defineExpose({ dirty, save, discard });
           </NCheckbox>
           <p id="landing-page-toggle-help" class="setting-toggle-help">
             {{ t('settings.landing.enableHelp') }}
-          </p>
-        </div>
-
-        <div class="setting-toggle-box" style="margin-top: 10px;">
-          <NCheckbox
-            :checked="draft.serve_at_root"
-            :disabled="!draft.enabled"
-            :aria-disabled="!draft.enabled"
-            aria-describedby="landing-page-root-help"
-            @update:checked="editServeAtRoot"
-          >
-            {{ t('settings.landing.serveAtRootLabel') }}
-          </NCheckbox>
-          <p id="landing-page-root-help" class="setting-toggle-help">
-            {{ t('settings.landing.rootHelp1') }}<code>{{ displayOrigin || 'https://kikoteam.com' }}/</code>{{ t('settings.landing.rootHelp2') }}<code>invitation_token</code>{{ t('settings.landing.rootHelp3') }}<code>/login</code>{{ t('settings.landing.rootHelp4') }}<code>/register</code>{{ t('settings.landing.rootHelp5') }}<code>/</code>{{ t('settings.landing.rootHelp6') }}
           </p>
         </div>
 

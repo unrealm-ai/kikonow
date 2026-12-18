@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"fmt"
@@ -18,16 +17,13 @@ import (
 
 type landingPageResolver interface {
 	ResolvePublic(context.Context, string) (service.PublicLandingPage, bool, error)
-	ResolveRoot(context.Context) (service.PublicLandingPage, bool, error)
 }
-
-type sessionValidator func(context.Context, string) (bool, error)
 
 func webFiles(dir string) http.Handler {
-	return webFilesWithLanding(dir, nil, nil, nil)
+	return webFilesWithLanding(dir, nil, nil)
 }
 
-func webFilesWithLanding(dir string, resolver landingPageResolver, isAuthenticated sessionValidator, log *slog.Logger) http.Handler {
+func webFilesWithLanding(dir string, resolver landingPageResolver, log *slog.Logger) http.Handler {
 	var files http.Handler
 	if dir != "" {
 		files = http.FileServer(http.Dir(dir))
@@ -50,9 +46,6 @@ func webFilesWithLanding(dir string, resolver landingPageResolver, isAuthenticat
 			w.Header().Set("Referrer-Policy", "no-referrer")
 			w.Header().Set("X-Robots-Tag", "noindex, nofollow, noarchive")
 			http.ServeFile(w, r, filepath.Join(dir, "index.html"))
-			return
-		}
-		if r.URL.Path == "/" && tryServeRootLandingPage(w, r, dir, resolver, isAuthenticated, log) {
 			return
 		}
 		if dir != "" && isLegacyHomePreviewPath(r.URL.Path) {
@@ -174,80 +167,6 @@ func serveSPAEntry(w http.ResponseWriter, r *http.Request, dir string) {
 		}
 	}
 	http.ServeFile(w, r, filepath.Join(dir, "index.html"))
-}
-
-// resolveRootLandingHTML returns the administrator-configured root landing
-// page. Without one, "/" falls through to the SPA, whose homepage serves both
-// guests and signed-in users; the built-in marketing page lives at /about/.
-func resolveRootLandingHTML(ctx context.Context, r *http.Request, resolver landingPageResolver, log *slog.Logger) ([]byte, bool, bool) {
-	if resolver == nil {
-		return nil, false, false
-	}
-	page, found, err := resolver.ResolveRoot(ctx)
-	if err != nil {
-		if log != nil {
-			log.ErrorContext(r.Context(), "Root landing page lookup failed", "event", "landing_page.root_lookup_failed", "error_code", "database_unavailable")
-		}
-		return nil, false, true
-	}
-	if !found {
-		return nil, false, false
-	}
-	return []byte(page.HTML), true, false
-}
-
-func tryServeRootLandingPage(w http.ResponseWriter, r *http.Request, dir string, resolver landingPageResolver, isAuthenticated sessionValidator, log *slog.Logger) bool {
-	if r.URL.Query().Has("invitation_token") {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-	html, found, failed := resolveRootLandingHTML(ctx, r, resolver, log)
-	if failed {
-		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
-		return true
-	}
-	if !found {
-		return false
-	}
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Add("Vary", "Cookie")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	rawToken := ""
-	if c, cookieErr := r.Cookie("kiko_session"); cookieErr == nil {
-		rawToken = c.Value
-	}
-	if rawToken != "" && isAuthenticated != nil {
-		authed, authErr := isAuthenticated(ctx, rawToken)
-		if authErr != nil {
-			if log != nil {
-				log.ErrorContext(r.Context(), "Root landing session check failed", "event", "landing_page.session_check_failed", "error_code", "database_unavailable")
-			}
-			http.Error(w, "service unavailable", http.StatusServiceUnavailable)
-			return true
-		}
-		if authed {
-			if dir == "" {
-				http.NotFound(w, r)
-				return true
-			}
-			serveNoStoreHTMLFile(w, r, filepath.Join(dir, "index.html"))
-			return true
-		}
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	http.ServeContent(w, r, "landing.html", time.Time{}, bytes.NewReader(html))
-	return true
-}
-
-func serveNoStoreHTMLFile(w http.ResponseWriter, r *http.Request, path string) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(data))
 }
 
 func tryServeLandingPage(w http.ResponseWriter, r *http.Request, resolver landingPageResolver, log *slog.Logger) bool {

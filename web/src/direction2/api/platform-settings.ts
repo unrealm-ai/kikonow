@@ -72,7 +72,7 @@ export interface LandingPageSettings {
 export interface LandingPageSettingsWrite {
   expected_version: number;
   enabled: boolean;
-  serve_at_root: boolean;
+  serve_at_root?: boolean;
   path_suffix: string;
   html: string;
 }
