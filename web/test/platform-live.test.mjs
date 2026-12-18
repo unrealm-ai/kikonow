@@ -13,7 +13,7 @@ test('real frontend client: OTP, workspace and invitation lifecycle', {skip:!ori
  const original=globalThis.fetch;let cookie='';
  globalThis.fetch=async(url,init={})=>{const headers=new Headers(init.headers);headers.set('Origin',origin);if(cookie)headers.set('Cookie',cookie);const response=await original(new URL(url,origin),{...init,headers});const value=response.headers.get('set-cookie');if(value)cookie=value.split(';')[0];return response;};
  const read=async email=>(await fs.readFile(path.join(mailDir,createHash('sha256').update(email).digest('hex')+'.code'),'utf8')).trim();
- async function register(email,name){const receipt=await a.sendEmailCode({email,purpose:'register'});assert.equal(receipt.debugCode,undefined);return a.registerWithEmail({email,name,code:await read(email),password:''});}
+ async function register(email,name){const receipt=await a.sendEmailCode({email,purpose:'register'});assert.equal(receipt.debugCode,undefined);return a.registerWithEmail({email,name,code:await read(email),password:'live-test-password-123'});}
  try{
   const id=Date.now(), owner=`web-owner-${id}@example.test`, member=`web-member-${id}@example.test`;
   assert.equal((await register(owner,'Web Owner')).user.email,owner);assert.equal((await a.getWorkspaces()).length,1);

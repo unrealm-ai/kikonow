@@ -118,15 +118,15 @@ func TestPostgresResendInvalidatesOldCodeAndAttemptLimit(t *testing.T) {
 		t.Fatal(e)
 	}
 	right := sink.code
-	if _, _, e = s.Register(ctx, "resend@example.test", "Name", "", oldCode, old.ID); e == nil {
+	if _, _, e = s.Register(ctx, "resend@example.test", "Name", "long-password", oldCode, old.ID); e == nil {
 		t.Fatal("old code accepted")
 	}
 	for range 5 {
-		if _, _, err := s.Register(ctx, "resend@example.test", "Name", "", "bad-code", c.ID); err == nil {
+		if _, _, err := s.Register(ctx, "resend@example.test", "Name", "long-password", "bad-code", c.ID); err == nil {
 			t.Fatal("bad code accepted")
 		}
 	}
-	if _, _, e = s.Register(ctx, "resend@example.test", "Name", "", right, c.ID); e == nil {
+	if _, _, e = s.Register(ctx, "resend@example.test", "Name", "long-password", right, c.ID); e == nil {
 		t.Fatal("attempt exhausted code accepted")
 	}
 }
@@ -303,5 +303,41 @@ func TestPostgresEmailCodeSendRetryFencesConcurrentAttempts(t *testing.T) {
 	_, err = s.RequestCode(ctx, email, "register", "local")
 	if !errors.As(err, &retry) || retry.Cause.Code != "resend_too_soon" || retry.Seconds <= 30 || retry.Seconds > 60 {
 		t.Fatalf("success cooldown missing: %v", err)
+	}
+}
+
+func TestPostgresCodeRegistrationRequiresPassword(t *testing.T) {
+	db := workspaceTestDB(t)
+	enableMailFixture(t, db, "")
+	sink := &codeSink{}
+	store := &AuthStore{DB: db}
+	s := &service.AuthService{Store: store, Mailer: sink, Secret: []byte("test-only-secret-test-only-secret")}
+	ctx := t.Context()
+	const email = "otp-requires-password@example.test"
+	receipt, err := s.RequestCode(ctx, email, "register", "local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []string{"", "123456789"} {
+		_, _, err = s.Register(ctx, email, "User", invalid, sink.code, receipt.ID, "local")
+		var failure *service.Error
+		if !errors.As(err, &failure) || failure.Code != "invalid_password" || failure.Status != 400 {
+			t.Fatalf("Register with password %q: got %v, want 400 invalid_password", invalid, err)
+		}
+	}
+	var count int
+	if err = db.QueryRowContext(ctx, `SELECT count(*) FROM platform_accounts WHERE email=$1`, email).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("invalid password unexpectedly created account: count=%d err=%v", count, err)
+	}
+	account, _, err := s.Register(ctx, email, "User", "valid-password-123", sink.code, receipt.ID, "local")
+	if err != nil {
+		t.Fatalf("retry with valid password failed: %v", err)
+	}
+	if !account.EmailVerified {
+		t.Fatal("code-registered account should be verified")
+	}
+	loggedIn, _, err := s.Login(ctx, email, "password", "valid-password-123", "", "", "local")
+	if err != nil || loggedIn.ID != account.ID {
+		t.Fatalf("password login after code registration failed: %v", err)
 	}
 }

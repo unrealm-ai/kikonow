@@ -116,7 +116,6 @@ const shell: Record<keyof typeof zh, string> = {
   'auth.field.confirmPassword': 'Confirm new password',
   'auth.field.name': 'Name / Display name',
   'auth.field.setPassword': 'Set password',
-  'auth.field.setPasswordOptional': 'Set password (optional)',
   'auth.placeholder.password': 'Enter your password',
   'auth.placeholder.codeShort': '6-digit code',
   'auth.placeholder.codeInput': 'Enter 6-digit code',
