@@ -30,6 +30,7 @@ import {
 
 const props = defineProps<{
   guest: boolean;
+  authOpen?: boolean | undefined;
   heroVariant?: HomeHeroVariant | undefined;
   user?: UserProfile | null | undefined;
   workspaces?: WorkspaceInfo[] | undefined;
@@ -40,7 +41,8 @@ const props = defineProps<{
   pendingApprovals?: number | undefined;
 }>();
 const emit = defineEmits<{
-  requestAuth: [intent: HomeIntent | null, tab: 'login' | 'register'];
+  requestAuth: [intent: HomeIntent | null, tab: 'login' | 'register', subjectName?: string];
+  themeChange: [theme: HomeTheme];
   navigate: [view: string, param?: string, targetId?: string];
   openTemplate: [launch: HomeTemplateLaunch];
   openAssistant: [draft?: string];
@@ -63,6 +65,7 @@ const themeToggleLabel = computed(() => theme.value === 'dark' ? t('home.theme.t
 function toggleTheme() {
   theme.value = theme.value === 'dark' ? 'light' : 'dark';
   saveHomeTheme(theme.value);
+  emit('themeChange', theme.value);
 }
 const theater = ref<InstanceType<typeof HomeMissionTheater>>();
 const composerInput = ref<HTMLTextAreaElement>();
@@ -176,19 +179,38 @@ const quickTasks = computed(() => [
   { key: 'content', label: t('home.quick.contentLabel'), text: t('home.quick.contentText') },
   { key: 'meeting', label: t('home.quick.meetingLabel'), text: t('home.quick.meetingText') },
 ]);
-function runMatch() {
-  const text = prompt.value.trim();
-  if (!text) { message.info(t('home.composer.empty')); composerInput.value?.focus(); return; }
+function previewMatch(text: string) {
   matches.value = matchTemplates(text, allTemplates.value);
   matchOpen.value = true;
 }
-function useQuick(text: string) { prompt.value = text; runMatch(); }
+function runMatch() {
+  const text = prompt.value.trim();
+  if (props.guest) {
+    if (text) {
+      previewMatch(text);
+      emit('requestAuth', { kind: 'task', prompt: text }, 'register');
+    } else {
+      emit('requestAuth', null, 'register');
+    }
+    return;
+  }
+  if (!text) { message.info(t('home.composer.empty')); composerInput.value?.focus(); return; }
+  previewMatch(text);
+}
+function useQuick(text: string) {
+  prompt.value = text;
+  if (props.guest) {
+    previewMatch(text);
+    return;
+  }
+  runMatch();
+}
 function dismissMatch() { matchOpen.value = false; matches.value = []; }
 function onComposerKey(event: KeyboardEvent) {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); runMatch(); }
 }
-function toAssistant(text = prompt.value.trim()) {
-  if (props.guest) { emit('requestAuth', { kind: 'task', prompt: text }, 'register'); return; }
+function toAssistant(text = prompt.value.trim(), subjectName?: string) {
+  if (props.guest) { emit('requestAuth', { kind: 'task', prompt: text }, 'register', subjectName); return; }
   if (!assistantReady.value) { message.warning(t('home.match.assistantUnavailable')); return; }
   emit('openAssistant', text || undefined);
 }
@@ -204,7 +226,7 @@ function onCardClick(event: MouseEvent, item: HomeTemplate) {
 }
 function hire(item: HomeTemplate) {
   if (props.guest) {
-    emit('requestAuth', item.key ? { kind: 'hire', templateKey: item.key } : null, 'register');
+    emit('requestAuth', item.key ? { kind: 'hire', templateKey: item.key } : null, 'register', item.name);
     return;
   }
   if (!item.template) return;
@@ -215,7 +237,7 @@ function tryTemplate(item: HomeTemplate, text: string) {
   const value = text.trim();
   if (!value) return;
   if (props.guest) {
-    emit('requestAuth', item.key ? { kind: 'task', prompt: value, templateKey: item.key } : { kind: 'task', prompt: value }, 'register');
+    emit('requestAuth', item.key ? { kind: 'task', prompt: value, templateKey: item.key } : { kind: 'task', prompt: value }, 'register', item.name);
     return;
   }
   if (!assistantReady.value) { message.warning(t('home.match.assistantUnavailable')); return; }
@@ -244,7 +266,7 @@ function onOrbitPreview(employee: HeroOrbitEmployee) {
 }
 function onOrbitHire(employee: HeroOrbitEmployee) {
   if (employee.template) { hire(employee.template); return; }
-  if (employee.hirePrompt) { toAssistant(employee.hirePrompt); return; }
+  if (employee.hirePrompt) { toAssistant(employee.hirePrompt, employee.fullName); return; }
   scrollToSection('home-templates');
 }
 function runReal(key: ScenarioKey) {
@@ -320,6 +342,11 @@ function restoreIntent() {
   }
 }
 watch(() => [loadState.value.official, props.assistantCards] as const, () => restoreIntent());
+watch(allTemplates, list => {
+  if (!props.guest && matchOpen.value && prompt.value.trim()) {
+    matches.value = matchTemplates(prompt.value.trim(), list);
+  }
+});
 let scenarioFallback: ReturnType<typeof setTimeout> | undefined;
 
 // Declared after every ref it touches: the immediate run happens during setup.
@@ -512,7 +539,7 @@ const channels = computed(() => [
         <HomeEmployeeOrbit
           v-if="heroVariant !== 'backdrop'"
           :templates="allTemplates"
-          :paused="matchOpen"
+          :paused="matchOpen || authOpen"
           @preview="onOrbitPreview"
           @hire="onOrbitHire"
         />

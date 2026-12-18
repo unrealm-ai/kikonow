@@ -12,7 +12,8 @@ import WorkforceView from './views/WorkforceView.vue';
 import { assistantApi, type AssistantEntry, type AssistantCard, type MarketOnboardingCollapseResult } from './api/assistant';
 import AgentMarketView from './views/AgentMarketView.vue';
 import MarketHomeView from './views/home/MarketHomeView.vue';
-import { saveHomeIntent, stageChatDraft, type HomeIntent, type HomeTemplateLaunch, type ScenarioKey } from './api/home';
+import HomeAuthModal from './views/home/HomeAuthModal.vue';
+import { clearHomeIntent, readHomeTheme, saveHomeIntent, stageChatDraft, type HomeIntent, type HomeTemplateLaunch, type HomeTheme, type ScenarioKey } from './api/home';
 import MyCreditsView from './views/MyCreditsView.vue';
 
 import { humanRequestsApi } from './api/human-requests';
@@ -897,16 +898,94 @@ function navigate(view: string, param?: string, targetId?: string, extraType?: s
 const authViewKey = computed(() => (registerEntry.value || referralEntry.value ? 'register' : 'login'));
 const isImmersiveHome = computed(() => realPlatform && shellStatus.value === 'ready' && !!currentWorkspace.value && currentView.value === 'market' && !isWorkbenchFullscreen.value);
 const templateLaunch = ref<HomeTemplateLaunch & { key: string }>();
-function requestAuthFromHome(intent: HomeIntent | null, tab: 'login' | 'register') {
+const homeTheme = ref<HomeTheme>(readHomeTheme());
+const homeAuthModalOpen = ref(false);
+const homeAuthModalTab = ref<'login' | 'register'>('login');
+const homeAuthCompleting = ref(false);
+const pendingHomeAuthIntent = ref<HomeIntent | null>(null);
+const pendingHomeAuthSubject = ref('');
+const homeAuthContextHint = computed(() => {
+  const intent = pendingHomeAuthIntent.value;
+  const subject = pendingHomeAuthSubject.value;
+  if (intent?.kind === 'hire') {
+    return subject
+      ? t('home.authModal.hintHire', { name: subject })
+      : t('home.authModal.hintHireGeneric');
+  }
+  if (intent?.kind === 'task') {
+    return subject
+      ? t('home.authModal.hintTaskNamed', { name: subject })
+      : t('home.authModal.hintTask');
+  }
+  if (intent?.kind === 'scenario') {
+    return t('home.authModal.hintScenario');
+  }
+  return homeAuthModalTab.value === 'register'
+    ? t('home.authModal.hintSignup')
+    : t('home.authModal.hintDefault');
+});
+function requestAuthFromHome(intent: HomeIntent | null, tab: 'login' | 'register', subjectName?: string) {
   if (intent) saveHomeIntent(intent);
-  window.history.pushState(null, '', (tab === 'register' ? '/register' : '/login') + window.location.search);
-  registerEntry.value = tab === 'register';
-  loginEntry.value = tab === 'login';
+  else clearHomeIntent();
+  pendingHomeAuthIntent.value = intent;
+  pendingHomeAuthSubject.value = subjectName || '';
+  homeAuthModalTab.value = tab;
+  homeTheme.value = readHomeTheme();
+  homeAuthModalOpen.value = true;
+}
+function closeHomeAuthModal() {
+  if (homeAuthCompleting.value) return;
+  homeAuthModalOpen.value = false;
+  pendingHomeAuthIntent.value = null;
+  pendingHomeAuthSubject.value = '';
+  clearHomeIntent();
+}
+async function handleHomeModalAuthenticated(session: AuthSessionResponse, entry?: 'registration') {
+  if (homeAuthCompleting.value) return;
+  homeAuthCompleting.value = true;
+  const keepScrollY = !pendingHomeAuthIntent.value && typeof window !== 'undefined'
+    ? (window.scrollY || document.scrollingElement?.scrollTop || 0)
+    : null;
+  shellError.value = '';
+  try {
+    const wsList = session.workspaces?.length ? session.workspaces : await authApi.getWorkspaces();
+    homeAuthModalOpen.value = false;
+    pendingHomeAuthIntent.value = null;
+    pendingHomeAuthSubject.value = '';
+    await enterAuthenticatedShell(session.user, wsList, { registration: entry === 'registration', fromAuthSubmit: true });
+    if (keepScrollY !== null && keepScrollY > 0) {
+      await nextTick();
+      const scroller = document.querySelector<HTMLElement>('.d2-main-content.is-immersive-home');
+      if (scroller) scroller.scrollTop = keepScrollY;
+      else window.scrollTo?.(0, keepScrollY);
+    }
+  } catch (err) {
+    homeAuthModalOpen.value = false;
+    pendingHomeAuthIntent.value = null;
+    pendingHomeAuthSubject.value = '';
+    currentUser.value = null;
+    workspaces.value = [];
+    activeWorkspaceId.value = '';
+    if (err instanceof D2ApiError && err.status === 401) {
+      clearAuthToken();
+      shellStatus.value = 'unauthenticated';
+      return;
+    }
+    shellStatus.value = 'error';
+    shellError.value = err instanceof Error ? err.message : t('shell.bootstrap.workspacesLoadFailed');
+  } finally {
+    homeAuthCompleting.value = false;
+  }
 }
 function syncAuthEntryFromPath() {
   if (shellStatus.value !== 'unauthenticated') return;
   registerEntry.value = realPlatform && /^\/register\/?$/.test(window.location.pathname);
   loginEntry.value = realPlatform && /^\/login\/?$/.test(window.location.pathname);
+  if (registerEntry.value || loginEntry.value) {
+    homeAuthModalOpen.value = false;
+    pendingHomeAuthIntent.value = null;
+    pendingHomeAuthSubject.value = '';
+  }
 }
 watch(currentView, view => { if (view !== 'templates') templateLaunch.value = undefined; });
 function openTemplateFromHome(launch: HomeTemplateLaunch) {
@@ -944,11 +1023,23 @@ function openApproval(id: string) {
     <NDialogProvider>
     <NMessageProvider placement="top-right" :container-style="{ top: isWorkbenchFullscreen ? '14px' : '56px' }">
       <InvitationView v-if="realPlatform && invitationToken" :token="invitationToken" :user="currentUser" @authenticated="handleAuthenticated" @session-invalidated="invalidateLocalSession" @completed="invitationCompleted" @signout="performLogout" />
-      <MarketHomeView
-        v-else-if="shellStatus === 'unauthenticated' && showGuestHome"
-        guest
-        @request-auth="requestAuthFromHome"
-      />
+      <template v-else-if="shellStatus === 'unauthenticated' && showGuestHome">
+        <MarketHomeView
+          guest
+          :auth-open="homeAuthModalOpen"
+          @request-auth="requestAuthFromHome"
+          @theme-change="homeTheme = $event"
+        />
+        <HomeAuthModal
+          :show="homeAuthModalOpen"
+          :initial-tab="homeAuthModalTab"
+          :theme="homeTheme"
+          :context-hint="homeAuthContextHint"
+          :completing="homeAuthCompleting"
+          @close="closeHomeAuthModal"
+          @authenticated="handleHomeModalAuthenticated"
+        />
+      </template>
       <AuthView
         v-else-if="shellStatus === 'unauthenticated'"
         :key="authViewKey"

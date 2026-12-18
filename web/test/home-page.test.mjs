@@ -117,11 +117,14 @@ test('template covers follow the wall tile that links to the template', () => {
   assert.ok(fallback.startsWith('/home-media/'));
 });
 
-test('pre-sign-in intent is read once, validated, and expires', () => {
+test('pre-sign-in intent is read once, validated, cleared, and expires', () => {
   const now = Date.now();
   home.saveHomeIntent({ kind: 'task', prompt: '  整理周报  ', templateKey: 'release-assistant' }, now);
   assert.deepEqual(home.takeHomeIntent(now + 1000), { kind: 'task', prompt: '整理周报', templateKey: 'release-assistant' });
   assert.equal(home.takeHomeIntent(now + 2000), undefined, 'intent must be consumed');
+  home.saveHomeIntent({ kind: 'hire', templateKey: 'business-analyst' }, now);
+  home.clearHomeIntent();
+  assert.equal(home.takeHomeIntent(now + 1000), undefined, 'cleared intent must not survive');
   home.saveHomeIntent({ kind: 'hire', templateKey: 'business-analyst' }, now);
   assert.equal(home.takeHomeIntent(now + 31 * 60 * 1000), undefined, 'stale intent must expire');
   sessionStorage.setItem('kiko:home-intent', JSON.stringify({ kind: 'scenario', scenario: 'unknown', at: now }));
@@ -187,24 +190,164 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
     assert.match(m.host.textContent, /已按授权续跑完成/);
     assert.equal(requested.length, before);
 
-    // Clicking 招聘我 on an orbital employee card gates behind sign-up, preserves the choice, and returns to /.
+    // Clicking 免费开启团队 opens the floating auth modal in place on / without navigating to /register.
+    button(m.host, '免费开启团队').click();
+    await wait();
+    assert.equal(window.location.pathname, '/', 'header signup keeps the user on /');
+    assert.ok(m.host.querySelector('.kiko-home.is-guest'), 'homepage stays mounted behind the floating auth modal');
+    const signupModal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(signupModal, 'floating auth modal opens on signup CTA');
+    assert.match(signupModal.textContent, /创建企业协同账号/);
+    assert.match(signupModal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /留在当前页面立即开启团队/);
+
+    // Pressing Escape dismisses the modal without leaving /.
+    window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await wait();
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'Escape closes the floating auth modal');
+
+    // Clicking 登录 opens the floating auth modal on the login tab.
+    button(m.host, '登录').click();
+    await wait();
+    assert.equal(window.location.pathname, '/', 'header login keeps the user on /');
+    const loginModal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(loginModal, 'floating auth modal opens on login CTA');
+    assert.match(loginModal.textContent, /登录到工作区/);
+    loginModal.querySelector('[data-testid="home-auth-modal-close"]').click();
+    await wait();
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null);
+
+    // Clicking 匹配员工并派活 → as a guest opens the floating auth modal directly on /.
+    const composerBtn = [...m.host.querySelectorAll('button')].find(b => b.textContent.includes('匹配员工并派活'));
+    assert.ok(composerBtn, 'composer submit button exists');
+    composerBtn.click();
+    await wait();
+    assert.equal(window.location.pathname, '/', 'composer submit keeps the user on /');
+    assert.ok(document.querySelector('[data-testid="home-auth-modal"]'), 'composer submit opens the floating auth modal');
+    document.querySelector('[data-testid="home-auth-modal-backdrop"]').click();
+    await wait();
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'clicking backdrop closes modal');
+
+    // Clicking a quick task chip previews matched employees locally without popping the modal yet.
+    button(m.host, '销售表对账出结论').click();
+    await wait();
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'quick task chip previews locally');
+    assert.match(m.host.textContent, /推荐的 AI 员工/);
+
+    // Dismissing a work-triggered modal clears the queued intent so it does not leak into a later login.
     const orbitCard = orbitCards.find(el => el.textContent.includes('经营数据分析师'));
     const hireButton = button(orbitCard, '招聘我');
     assert.ok(hireButton, 'orbital employee card exposes a 招聘我 button');
     hireButton.click();
     await wait();
-    assert.equal(window.location.pathname, '/register');
-    assert.match(m.host.textContent, /创建账号/);
+    assert.equal(window.location.pathname, '/', 'clicking 招聘我 stays on /');
+    const hireModal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(hireModal, 'clicking 招聘我 opens floating auth modal');
+    assert.match(hireModal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /经营数据分析师/);
+    hireModal.querySelector('[data-testid="home-auth-modal-close"]').click();
+    await wait();
+    assert.equal(home.takeHomeIntent(), undefined, 'dismissing floating auth modal clears saved intent');
 
-    const form = m.host.querySelector('form input[autocomplete=name]').closest('form');
+    // Opening the template drawer and clicking 登录后用此模板创建 opens the modal above the drawer; Escape closes only the modal.
+    m.host.querySelector('.dl-card').click();
+    await wait();
+    assert.ok(document.querySelector('.home-drawer-root.open'), 'template drawer opens');
+    button(document.querySelector('.home-drawer-root'), '登录后用此模板创建').click();
+    await wait();
+    assert.ok(document.querySelector('[data-testid="home-auth-modal"]'), 'drawer action opens floating auth modal');
+    window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await wait();
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'Escape closes modal');
+    assert.ok(document.querySelector('.home-drawer-root.open'), 'template drawer remains open after closing modal');
+    document.querySelector('.home-drawer-root .close').click();
+    await wait();
+
+    // Completing registration in the floating auth modal transitions directly into the signed-in homepage on /.
+    hireButton.click();
+    await wait();
+    const modal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(modal, 'floating auth modal reopens on 招聘我');
+    assert.match(modal.textContent, /创建账号/);
+    const form = modal.querySelector('form input[autocomplete=name]').closest('form');
     const set = (sel, val) => { const el = form.querySelector(sel); assert.ok(el, sel); el.value = val; el.dispatchEvent(new window.Event('input', { bubbles: true })); };
     set('input[autocomplete=name]', '王总');
     set('input[type=email]', 'boss@example.test');
     set('input[type=password]', 'StrongPass123!');
     form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await wait(160);
-    assert.equal(window.location.pathname, '/', 'registration from / returns to /');
-    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'), 'signed-in member lands on the / homepage');
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'modal closes after registration');
+    assert.equal(window.location.pathname, '/', 'registration from floating modal stays on /');
+    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'), 'signed-in member lands directly on the / homepage');
+  } finally {
+    await m.cleanup();
+  }
+});
+
+test('guest typing a task and signing in via the floating modal restores matched templates in place on /', async () => {
+  window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
+  setLocale('zh-CN', { persist: false });
+  let signedIn = false;
+  const ws = { id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 };
+  const user = { id: 'u1', name: '李总', email: 'li@example.test', is_platform_admin: false, email_verified: true };
+  const official = {
+    id: 'tpl-ba', builtin_key: 'business-analyst', scope: 'official', version: 1, sequence: 1, template_version_id: 'v1', latest_version_id: 'v1',
+    published_version_id: 'v1', has_unpublished_changes: false, is_listed: true, recommended_rank: 60, status: 'published', published_at: null,
+    content: { schema_version: 1, name: '经营数据分析师', avatar: 'cn-v2-01', role: '销售表汇总与对账，输出晨会结论', category: 'analytics', industry: 'retail', tags: ['数据分析'],
+      audience: '经营负责人', deliverables: '销售表对账与晨会结论', model_requirements: '', instruction_template: '', parameters: [], packages: [], resource_refs: [],
+      examples: [{ key: 'first', title: '首次试用', text: '销售表对账', output: '结论', package_keys: [] }] },
+  };
+  const m = await mount(async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
+    if (u.endsWith('/auth/sessions') && init.method === 'POST') { signedIn = true; return Response.json({ user, workspaces: [ws] }); }
+    if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/official-agent-templates')) return Response.json({ items: [official], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
+    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
+    if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
+    if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
+    if (u.includes('/referral-settings')) return Response.json({ enabled: false, version: 0 });
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({ items: [], total: 0 });
+  });
+  try {
+    await wait();
+    const textarea = m.host.querySelector('textarea');
+    textarea.value = '把 3 份销售表对账并出晨会结论';
+    textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await wait();
+
+    const submitBtn = [...m.host.querySelectorAll('button')].find(b => b.textContent.includes('匹配员工并派活'));
+    submitBtn.click();
+    await wait();
+    assert.equal(window.location.pathname, '/', 'submitting composer stays on /');
+    const modal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(modal, 'floating auth modal opens with task context');
+    assert.match(modal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /保留当前任务/);
+
+    // Switch to the Login tab inside the floating modal and sign in.
+    const loginTab = [...modal.querySelectorAll('[role="tab"], .n-tabs-tab')].find(el => el.textContent.trim() === '登录');
+    assert.ok(loginTab, 'login tab exists in floating auth modal');
+    loginTab.click();
+    await wait();
+
+    const loginForm = modal.querySelector('form#kiko-login-form');
+    assert.ok(loginForm, 'password login form renders inside floating modal');
+    const emailInput = loginForm.querySelector('input#kiko-login-email');
+    const passInput = loginForm.querySelector('input#kiko-login-password');
+    emailInput.value = 'li@example.test';
+    emailInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+    passInput.value = 'StrongPass123!';
+    passInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+    loginForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait(160);
+
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'modal closes after login');
+    assert.equal(window.location.pathname, '/');
+    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'), 'user stays directly on signed-in homepage');
+    assert.equal(m.host.querySelector('textarea').value, '把 3 份销售表对账并出晨会结论', 'typed task is restored');
+    assert.match(m.host.querySelector('.match')?.textContent || '', /经营数据分析师/, 'matched server template populates once loaded');
   } finally {
     await m.cleanup();
   }
@@ -283,6 +426,7 @@ test('homepage copy switches to English without reloading', async () => {
   setLocale('zh-CN', { persist: false });
   const m = await mount(async url => {
     if (String(url).endsWith('/me')) return Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (String(url).endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
     if (String(url) === '/home-media/manifest.json') return Response.json(manifest);
     return Response.json({});
   });
@@ -294,6 +438,16 @@ test('homepage copy switches to English without reloading', async () => {
     assert.ok([...m.host.querySelectorAll('.orbit-card')].every(card => button(card, 'Hire me')), 'orbital hire buttons switch to English');
     assert.ok(m.host.querySelector('a[href="/en/"]'), 'English about link points to /en/');
     assert.equal(/把最耗你的工作/.test(m.host.textContent), false);
+
+    button(m.host, 'Start your team free').click();
+    await wait();
+    const modal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(modal, 'English signup button opens floating auth modal');
+    assert.match(modal.textContent, /Create workspace account/);
+    assert.match(modal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /start your team right on this page/);
+    assert.equal(/[\u4e00-\u9fff]/.test(modal.textContent), false, 'English floating auth modal contains no Chinese text');
+    modal.querySelector('[data-testid="home-auth-modal-close"]').click();
+    await wait();
   } finally {
     setLocale('zh-CN', { persist: false });
     await m.cleanup();
@@ -322,10 +476,18 @@ test('homepage defaults to the light theme, switches to dark, and remembers the 
     assert.equal(toggle().getAttribute('aria-label'), '切换到亮色主题');
     assert.equal(localStorage.getItem('kiko:home-theme'), 'dark');
 
-    // The teleported template drawer follows the page theme.
+    // The teleported template drawer and floating auth modal follow the page theme.
     m.host.querySelector('.dl-card').click();
     await wait();
     assert.equal(document.querySelector('.home-drawer-root')?.dataset.theme, 'dark');
+    document.querySelector('.home-drawer-root .close').click();
+    await wait();
+
+    button(m.host, '免费开启团队').click();
+    await wait();
+    assert.equal(document.querySelector('[data-testid="home-auth-modal-backdrop"]')?.dataset.theme, 'dark');
+    document.querySelector('[data-testid="home-auth-modal-close"]').click();
+    await wait();
 
     // A fresh visit restores the saved theme.
     await m.cleanup();
@@ -392,6 +554,145 @@ test('homepage spreads distinct v3 portraits across legacy-default custom templa
     const hotSrcs = [...m.host.querySelectorAll('#home-hot-rail .portrait img')].map(img => img.getAttribute('src'));
     assert.equal(hotSrcs.length, 12);
     assert.equal(new Set(hotSrcs).size, 12, 'hot rail portraits must all be distinct');
+  } finally {
+    await m.cleanup();
+  }
+});
+
+test('floating auth modal supports email verification login, forgot password, and code registration identically to /login', async () => {
+  window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
+  setLocale('zh-CN', { persist: false });
+  let signedIn = false;
+  const sentPurposes = [];
+  let submittedMethod = '';
+  const ws = { id: 'ws1', name: '邮件验证团队', description: '', role: 'owner', version: 1 };
+  const user = { id: 'u-otp', name: '陈总', email: 'otp@example.test', is_platform_admin: false, email_verified: true };
+
+  const fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.endsWith('/auth/options')) {
+      return Response.json({
+        password_registration_enabled: false,
+        email_code_enabled: true,
+        registration_verification_required: true,
+      });
+    }
+    if (u.endsWith('/auth/email-codes') && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      sentPurposes.push(body.purpose);
+      return Response.json({ challenge_id: `ch-${body.purpose}`, expires_at: new Date(Date.now() + 300000).toISOString(), resend_after: 60 });
+    }
+    if (u.endsWith('/auth/sessions') && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      submittedMethod = body.method;
+      assert.equal(body.challenge_id, 'ch-login');
+      assert.equal(body.code, '654321');
+      signedIn = true;
+      return Response.json({ user, workspaces: [ws] });
+    }
+    if (u.endsWith('/auth/registrations') && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      submittedMethod = body.method;
+      assert.equal(body.challenge_id, 'ch-register');
+      assert.equal(body.code, '123456');
+      signedIn = true;
+      return Response.json({ user, workspaces: [ws] }, { status: 201 });
+    }
+    if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/official-agent-templates') || u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
+    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
+    if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
+    if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
+    if (u.includes('/referral-settings')) return Response.json({ enabled: false, version: 0 });
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({ items: [], total: 0 });
+  };
+
+  // 1. Login tab exposes email-code login & forgot password, and completes OTP login directly on /.
+  let m = await mount(fetchImpl);
+  try {
+    await wait();
+    button(m.host, '登录').click();
+    await wait();
+    const modal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(modal);
+    assert.match(modal.textContent, /支持邮箱密码或邮箱验证码登录/);
+    assert.ok(button(modal, '使用邮箱验证码登录'), 'floating modal exposes email code login switch');
+    assert.ok(button(modal, '忘记密码？'), 'floating modal exposes forgot password link');
+
+    // Forgot password view opens cleanly inside the modal.
+    button(modal, '忘记密码？').click();
+    await wait();
+    assert.ok(modal.querySelector('form#kiko-reset-password-form'), 'reset password form renders inside floating modal');
+
+    // Switch to email code login and complete login.
+    button(modal, '改用验证码直接登录').click();
+    await wait();
+    const codeForm = modal.querySelector('form#kiko-code-login-form');
+    assert.ok(codeForm, 'code login form renders inside floating modal');
+    const emailEl = codeForm.querySelector('input#kiko-code-login-email');
+    emailEl.value = 'otp@example.test';
+    emailEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await wait();
+    button(codeForm, '发送验证码').click();
+    await wait();
+    assert.deepEqual(sentPurposes, ['login']);
+
+    const otpEl = codeForm.querySelector('input#kiko-code-login-otp');
+    otpEl.value = '654321';
+    otpEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    codeForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait(160);
+
+    assert.equal(submittedMethod, 'code');
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null);
+    assert.equal(window.location.pathname, '/');
+    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'));
+  } finally {
+    await m.cleanup();
+  }
+
+  // 2. Register tab exposes email verification code + optional password and completes code registration on /.
+  signedIn = false;
+  submittedMethod = '';
+  sentPurposes.length = 0;
+  window.history.replaceState(null, '', '/');
+  m = await mount(fetchImpl);
+  try {
+    await wait();
+    button(m.host, '免费开启团队').click();
+    await wait();
+    const modal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(modal);
+    const regForm = modal.querySelector('form#kiko-register-form');
+    assert.ok(regForm, 'register form renders inside floating modal');
+    assert.match(regForm.textContent, /邮箱验证码/);
+    assert.match(regForm.textContent, /设置密码（可选）/);
+
+    const nameEl = regForm.querySelector('input#kiko-register-name');
+    const emailEl = regForm.querySelector('input#kiko-register-email');
+    nameEl.value = '陈总';
+    nameEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    emailEl.value = 'otp@example.test';
+    emailEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await wait();
+
+    button(regForm, '发送验证码').click();
+    await wait();
+    assert.deepEqual(sentPurposes, ['register']);
+
+    const otpEl = regForm.querySelector('input#kiko-register-otp');
+    otpEl.value = '123456';
+    otpEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    regForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait(160);
+
+    assert.equal(submittedMethod, 'code');
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null);
+    assert.equal(window.location.pathname, '/');
+    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'));
   } finally {
     await m.cleanup();
   }
