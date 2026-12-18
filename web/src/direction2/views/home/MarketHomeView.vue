@@ -3,6 +3,8 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import D2EmployeeAvatar from '../../components/D2EmployeeAvatar.vue';
 import LanguageSwitcher from '../../components/LanguageSwitcher.vue';
+import CommunityModal from '../../components/CommunityModal.vue';
+import { hasCommunityInfo, loadCommunityInfo } from '../../api/community';
 import HomeEmployeeOrbit, { type HeroOrbitEmployee } from './HomeEmployeeOrbit.vue';
 import HomeMissionTheater from './HomeMissionTheater.vue';
 import HomeTemplateDrawer from './HomeTemplateDrawer.vue';
@@ -42,6 +44,7 @@ const emit = defineEmits<{
 const { t, locale } = useI18n();
 const message = useMessage();
 const root = ref<HTMLElement>();
+const communityOpen = ref(false);
 
 // ---------- colour theme ----------
 const theme = ref<HomeTheme>(readHomeTheme());
@@ -298,6 +301,7 @@ watch([scope, () => locale.value], () => { industry.value = ''; });
 
 onMounted(() => {
   void refreshMedia();
+  void loadCommunityInfo();
   document.addEventListener('click', onDocumentClick);
   document.addEventListener('scroll', onAnyScroll, { capture: true, passive: true });
   if (props.guest) {
@@ -662,6 +666,13 @@ const channels = computed(() => [
           <a :href="blogUrl()">{{ t('home.footer.blog') }}</a>
           <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener noreferrer">{{ t('home.footer.github') }}</a>
           <a :href="landingUrl()">{{ t('home.footer.about') }}</a>
+          <button
+            v-if="hasCommunityInfo"
+            type="button"
+            class="footer-community-btn"
+            data-testid="home-community-trigger"
+            @click="communityOpen = true"
+          >{{ t('home.footer.community') }}</button>
         </nav>
       </div>
     </footer>
@@ -673,6 +684,7 @@ const channels = computed(() => [
       :can-create="!guest && Boolean(drawerTemplate?.template)"
       @close="closeDrawer" @create="hire" @try="tryTemplate"
     />
+    <CommunityModal v-model:show="communityOpen" :theme="theme" />
   </div>
 </template>
 
@@ -984,8 +996,10 @@ const channels = computed(() => [
 .footer-inner { padding-top: 28px; padding-bottom: 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--home-faint); }
 .footer-brand { display: inline-flex; align-items: center; gap: 8px; }
 .footer-brand strong { color: var(--home-text); letter-spacing: 0.06em; }
-.footer-inner nav { display: flex; flex-wrap: wrap; gap: 20px; }
-.footer-inner nav a:hover { color: var(--home-text); }
+.footer-inner nav { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.footer-inner nav a:hover,
+.footer-community-btn:hover { color: var(--home-text); }
+.footer-community-btn { appearance: none; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 .to-top { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: 48px; height: 48px; border-radius: 999px; background: var(--home-surface-1) !important; border: 1px solid var(--home-line-2) !important; box-shadow: 0 10px 30px -12px var(--home-shadow); font-size: 18px; }
 .to-top:hover { background: var(--home-surface-2) !important; }
 

@@ -1955,13 +1955,25 @@ body.k-is-docs .k-cta-band {
   gap: 9px;
 }
 
-.k-footer-col a {
+.k-footer-col a,
+.k-footer-link-btn {
   font-size: var(--text-sm);
   color: var(--ink-muted);
   line-height: 1.42;
 }
 
-.k-footer-col a:hover {
+.k-footer-link-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.k-footer-col a:hover,
+.k-footer-link-btn:hover {
   color: var(--ink);
 }
 

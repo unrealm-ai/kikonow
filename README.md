@@ -341,9 +341,19 @@ docker pull ghcr.io/unrealm-ai/kikoteam/backend:latest
 
 - **官方站点与模板**：访问 **[kikoteam.com](https://www.kikoteam.com/)** 在线体验，或浏览 **[AI 员工模板市场](https://www.kikoteam.com/templates/)**。
 - **文档与博客**：查阅 **[在线文档](https://www.kikoteam.com/docs/)**、**[官方博客](https://www.kikoteam.com/blog/)** 或仓库 **[文档中心](docs/README.md)**（[设计与开发索引](docs/design-index.md)）。
+- **官方用户群与联系**：欢迎使用微信或企业微信扫码加入「**KikoTeam 官方用户群1**」交流使用经验与获取更新（自托管实例可在「平台管理 → 用户群与联系」中自定义群二维码、联系方式或关闭展示）。
 - **反馈与建议**：遇到问题或需要新能力？欢迎在 **[GitHub Issues](https://github.com/unrealm-ai/kikoteam/issues)** 提交反馈与讨论。
 - **行为准则与安全**：提交贡献前请阅读 **[行为准则](CODE_OF_CONDUCT.md)**，安全边界与披露流程见 **[SECURITY.md](SECURITY.md)**。
 - **支持我们**：如果 KIKO 对你的团队有帮助，欢迎给仓库点个 **[Star](https://github.com/unrealm-ai/kikoteam)** 持续关注更新。
+
+<details>
+<summary>📱 展开查看 KikoTeam 官方用户群二维码</summary>
+
+<p align="center">
+  <img src="web/public/brand/community-group-qr.jpg" alt="KikoTeam 官方用户群1（微信/企业微信扫码加入）" width="280" />
+</p>
+
+</details>
 
 <a href="https://github.com/unrealm-ai/kikoteam/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=unrealm-ai/kikoteam" alt="KIKO Contributors" />

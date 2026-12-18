@@ -4510,6 +4510,25 @@ CREATE TABLE public.platform_channel_observed_chats (
 
 
 --
+-- Name: platform_community_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_community_settings (
+    singleton boolean DEFAULT true NOT NULL,
+    version bigint DEFAULT 0 NOT NULL,
+    enabled boolean DEFAULT true NOT NULL,
+    groups jsonb DEFAULT '[]'::jsonb NOT NULL,
+    contacts jsonb DEFAULT '[]'::jsonb NOT NULL,
+    updated_by uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT platform_community_settings_contacts_check CHECK ((jsonb_typeof(contacts) = 'array'::text)),
+    CONSTRAINT platform_community_settings_groups_check CHECK ((jsonb_typeof(groups) = 'array'::text)),
+    CONSTRAINT platform_community_settings_singleton_check CHECK (singleton),
+    CONSTRAINT platform_community_settings_version_check CHECK ((version >= 0))
+);
+
+
+--
 -- Name: platform_credit_ledger; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -7491,6 +7510,14 @@ ALTER TABLE ONLY public.platform_channel_observed_chats
 
 ALTER TABLE ONLY public.platform_channel_observed_chats
     ADD CONSTRAINT platform_channel_observed_chats_pkey PRIMARY KEY (binding_id, identity_epoch, external_tenant_id, external_chat_id);
+
+
+--
+-- Name: platform_community_settings platform_community_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_community_settings
+    ADD CONSTRAINT platform_community_settings_pkey PRIMARY KEY (singleton);
 
 
 --
@@ -12046,6 +12073,14 @@ ALTER TABLE ONLY public.platform_channel_group_candidates
 
 ALTER TABLE ONLY public.platform_channel_observed_chats
     ADD CONSTRAINT platform_channel_observed_chats_binding_id_fkey FOREIGN KEY (binding_id) REFERENCES public.platform_channel_bindings(id);
+
+
+--
+-- Name: platform_community_settings platform_community_settings_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_community_settings
+    ADD CONSTRAINT platform_community_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.platform_accounts(id) ON DELETE SET NULL;
 
 
 --

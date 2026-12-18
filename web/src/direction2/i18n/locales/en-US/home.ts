@@ -206,6 +206,7 @@ const home: Record<keyof typeof zhHome, string> = {
   'footer.blog': 'Blog',
   'footer.github': 'GitHub',
   'footer.about': 'About KIKO',
+  'footer.community': 'Community & Contact',
 
   'drawer.aria': 'AI employee details',
   'drawer.close': 'Close',

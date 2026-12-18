@@ -545,8 +545,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 .foot-brand .t{font-size:var(--fs-sm);color:var(--muted);margin-top:5px}
 .foot-links{display:flex;gap:44px;flex-wrap:wrap}
 .foot-col b{display:block;font-size:var(--fs-sm);font-weight:600;margin-bottom:10px}
-.foot-col a{display:block;font-size:var(--fs-sm);color:var(--muted);padding:3px 0;transition:color .18s var(--ease)}
-.foot-col a:hover{color:var(--ink)}
+.foot-col a,.foot-col button{display:block;font-size:var(--fs-sm);color:var(--muted);padding:3px 0;text-align:left;transition:color .18s var(--ease)}
+.foot-col a:hover,.foot-col button:hover{color:var(--ink)}
 .foot-bottom{
   margin-top:44px;padding-top:20px;border-top:1px solid var(--line);
   display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;
@@ -620,7 +620,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 }
 </style>
 </head>
-<body>
+<body data-kiko-community-fab="true">
 
 <header class="site-head" id="head">
   <div class="wrap">
@@ -1089,6 +1089,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
         <div class="foot-col">
           <b>项目</b>
           <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener">GitHub</a>
+          <button type="button" data-kiko-community-trigger>用户群与联系</button>
           <a href="https://github.com/unrealm-ai/kikoteam/blob/main/SECURITY.md" target="_blank" rel="noopener">安全说明</a>
           <a href="https://github.com/unrealm-ai/kikoteam/blob/main/LICENSE" target="_blank" rel="noopener">开源许可</a>
           <a href="/llms.txt">llms.txt</a>
@@ -1316,5 +1317,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   });
 })();
 </script>
+<script defer src="/brand/community-widget.js"></script>
 </body>
 </html>

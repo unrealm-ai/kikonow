@@ -1,4 +1,5 @@
 import { platformRequest, post } from './platform';
+import type { CommunitySettings, CommunitySettingsWrite } from './community';
 
 export interface MailSettingsFields {
   enabled: boolean;
@@ -76,6 +77,7 @@ export interface LandingPageSettingsWrite {
   html: string;
 }
 const landingPagePath = '/platform/landing-page-settings';
+const communityPath = '/platform/community-settings';
 const mailPath = '/platform/mail-settings';
 const githubPath = '/platform/oauth-apps/github';
 const channelDownloadPath = '/platform/channel-download-settings';
@@ -109,6 +111,8 @@ export const platformSettings = {
   saveTaskLinks: (data: TaskLinkSettingsWrite, signal: AbortSignal) => update<TaskLinkSettings>(taskLinkPath, data, signal),
   landingPage: (signal: AbortSignal) => platformRequest<LandingPageSettings>(landingPagePath, { signal: bounded(signal) }),
   saveLandingPage: (data: LandingPageSettingsWrite, signal: AbortSignal) => update<LandingPageSettings>(landingPagePath, data, signal),
+  community: (signal: AbortSignal) => platformRequest<CommunitySettings>(communityPath, { signal: bounded(signal) }),
+  saveCommunity: (data: CommunitySettingsWrite, signal: AbortSignal) => update<CommunitySettings>(communityPath, data, signal),
   channelDownloads: (signal: AbortSignal) => platformRequest<ChannelDownloadSettings>(channelDownloadPath, { signal: bounded(signal) }),
   saveChannelDownloads: (data: ChannelDownloadSettingsWrite, signal: AbortSignal) =>
     update<ChannelDownloadSettings>(channelDownloadPath, data, signal),
