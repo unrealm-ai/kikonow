@@ -71,7 +71,7 @@ func TestCorrectionConfigurationOnlyCarriesHumanReviewTools(t *testing.T) {
 	current := repository.Work{Assignment: repository.Assignment{SessionID: NewID()}, WorkspaceID: "workspace", AgentID: "employee", Mode: "task", TaskID: "task", ConversationID: "conversation"}
 	for _, role := range []string{"ordinary", "assignee", "review"} {
 		cfg := integration.HarnessConfig{SessionID: current.SessionID, WorkspaceID: current.WorkspaceID, AgentID: current.AgentID, Mode: current.Mode, TaskID: current.TaskID, ConversationID: current.ConversationID,
-			HumanMCPToken: "human-mcp", HumanToolsToken: "human-local", WorkRole: role, WorkMCPToken: "work-mcp", GroupHistoryToken: "history", CapabilityToken: "capability"}
+			HumanMCPToken: "human-mcp", HumanToolsToken: "human-local", WorkRole: role, WorkMCPToken: "work-mcp", CapabilityToken: "capability"}
 		turn := repository.Turn{Input: repository.Input{ID: "correction", CorrectionOnly: true}}
 		out, signature, e := w.prepareConfiguration(t.Context(), current, turn, cfg, integration.Endpoint{URL: "http://runner.invalid", Token: "builtin"})
 		if e != nil || signature == "" || !out.PlanOnly || len(out.MCP) != 0 || len(out.Skills) != 0 || out.PolicyExtension != "" || out.HumanToolsExtension == "" {
@@ -203,14 +203,14 @@ func TestChatBusinessToolsRotateAtTheTurnBoundary(t *testing.T) {
 	work := repository.Work{Assignment: repository.Assignment{SessionID: NewID()}, WorkspaceID: "w", AgentID: "a", ConversationID: "c", Mode: "chat"}
 	instruction := "ordinary"
 	cfg := integration.HarnessConfig{WorkspaceID: "w", AgentID: "a", ConversationID: "c", SessionID: work.SessionID, Mode: "chat", ChatExecution: true, ChatTurnInstruction: &instruction,
-		AttachmentToken: "attachment", GroupHistoryToken: "group", ImageGenerationToken: "image", VideoGenerationToken: "video", ImageEditEnabled: true, XiaohongshuToken: "xhs", WorkMCPToken: "file", TaskProgressToken: "must-stay-task-only"}
+		AttachmentToken: "attachment", WorkMCPToken: "file", TaskProgressToken: "must-stay-task-only"}
 	for _, kind := range []string{"ordinary", "report", "confirmation"} {
 		cfg.ReportOnly, cfg.ConfirmationOnly = kind == "report", kind == "confirmation"
 		out, _, err := w.prepareConfiguration(t.Context(), work, repository.Turn{Input: repository.Input{ID: kind}}, cfg, integration.Endpoint{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		for server, tool := range map[string]string{"input_attachments": "file_materialize", "group_history": "group_history_list_contexts", "artifacts": "save_artifact_to_task_card", "image_generation": "edit_image", "video_generation": "generate_video", "xiaohongshu": "publish_note"} {
+		for server, tool := range map[string]string{"input_attachments": "file_materialize", "artifacts": "save_artifact_to_task_card"} {
 			spec, ok := out.ChatMCP[server]
 			if ok != (kind == "ordinary") || (ok && !slices.Contains(spec.RequiredTools, tool)) {
 				t.Errorf("%s %s: %+v", kind, server, spec)
@@ -352,8 +352,9 @@ func TestCardDelegationVisibleInOrdinaryIM(t *testing.T) {
 	out := preparedSession{SessionConfig: harness.SessionConfig{ChatMCP: map[string]pi.ChatMCPServer{}}}
 	w.configureChatDelegation(&out, "input", cfg)
 	m := out.ChatMCP["task_delegation"]
+	wantRequired := []string{"task_card_start_sub_session", "reply_with_files"}
 	if !strings.Contains(m.URL, "profile=conversation") ||
-		!slices.Equal(m.RequiredTools, []string{"task_card_start_sub_session"}) {
+		!slices.Equal(m.RequiredTools, wantRequired) {
 		t.Fatalf("wrong IM card delegation catalog: %+v", m)
 	}
 	for _, name := range []string{"create_session", "list_sessions", "get_session", "supplement_task", "stop_session"} {
@@ -362,14 +363,19 @@ func TestCardDelegationVisibleInOrdinaryIM(t *testing.T) {
 		}
 	}
 	for _, name := range []string{"task_card_todo_create", "task_card_todo_list", "task_card_todo_start", "task_card_todo_cancel", "task_card_todo_update", "task_card_schedule_create", "task_card_schedule_list", "task_card_schedule_update", "task_card_schedule_cancel"} {
+		if m.ToolExposure[name] != "" {
+			t.Fatalf("retired CLI-migrated tool still exposed in MCP: %s", name)
+		}
+	}
+	for _, name := range []string{"task_card_start_sub_session", "send_task_detail_link", "reply_with_files"} {
 		if m.ToolExposure[name] != "direct" {
-			t.Fatalf("independent tool no longer searchable: %s", name)
+			t.Fatalf("core delegation tool no longer exposed: %s", name)
 		}
 	}
 	cfg.ReportOnly = true
 	w.configureChatDelegation(&out, "input", cfg)
 	m = out.ChatMCP["task_delegation"]
-	if !strings.Contains(m.URL, "profile=conversation") || !slices.Equal(m.RequiredTools, []string{"task_card_start_sub_session"}) {
+	if !strings.Contains(m.URL, "profile=conversation") || !slices.Equal(m.RequiredTools, wantRequired) {
 		t.Fatalf("fixed tool definitions changed in report-only turn: %+v", m)
 	}
 }
@@ -382,17 +388,16 @@ func TestAssistantTurnCredentialsDoNotReplacePi(t *testing.T) {
 		Mode: current.Mode, ConversationID: current.ConversationID, AssistantToolSet: "demo"}
 	var stable string
 	for _, step := range []struct {
-		input, management, demo string
-		report                  bool
+		input, demo string
+		report      bool
 	}{
 		{input: "initial-no-grant"},
-		{input: "first", management: "management-1", demo: "demo-1"},
-		{input: "second", management: "management-2", demo: "demo-2"},
-		{input: "demo-only", demo: "demo-3"},
+		{input: "first", demo: "demo-1"},
+		{input: "second", demo: "demo-2"},
 		{input: "revoked"},
-		{input: "pure-report", management: "stale-management", demo: "stale-demo", report: true},
+		{input: "pure-report", demo: "stale-demo", report: true},
 	} {
-		cfg.EmployeeManagementToken, cfg.AssistantMCPToken, cfg.ReportOnly = step.management, step.demo, step.report
+		cfg.AssistantMCPToken, cfg.ReportOnly = step.demo, step.report
 		out, signature, err := worker.prepareConfiguration(t.Context(), current, repository.Turn{Input: repository.Input{ID: step.input}}, cfg, integration.Endpoint{})
 		if err != nil || signature == "" || out.HumanToolsExtension == "" {
 			t.Fatalf("%s: configuration unusable: %v", step.input, err)
@@ -401,21 +406,17 @@ func TestAssistantTurnCredentialsDoNotReplacePi(t *testing.T) {
 			t.Fatalf("%s: per-turn credential changed the native Pi signature", step.input)
 		}
 		stable = signature
-		if _, exists := out.MCP["employee_management"]; exists {
-			t.Fatal("static Pi config contains employee management")
-		}
 		if _, exists := out.MCP["assistant_demo"]; exists {
 			t.Fatal("static Pi config contains assistant demo")
 		}
-		management, demo := step.management, step.demo
+		demo := step.demo
 		if step.report {
-			management, demo = "", ""
+			demo = ""
 		}
-		if out.HumanTools.Mode != "task" || out.HumanTools.Input != step.input ||
-			out.HumanTools.EmployeeManagementToken != management || out.HumanTools.AssistantDemoToken != demo {
+		if out.HumanTools.Mode != "task" || out.HumanTools.Input != step.input || out.HumanTools.AssistantDemoToken != demo {
 			t.Fatalf("%s: wrong per-turn Assistant authorization", step.input)
 		}
-		if (management != "" || demo != "") != (out.HumanTools.AssistantMCPBaseURL == "http://manager.invalid/mcp/assistant") {
+		if (demo != "") != (out.HumanTools.AssistantMCPBaseURL == "http://manager.invalid/mcp/assistant") {
 			t.Fatalf("%s: wrong per-turn Assistant endpoint", step.input)
 		}
 	}
@@ -427,11 +428,11 @@ func TestAssistantTurnCredentialsNotExposedToChatOrCorrection(t *testing.T) {
 	for _, mode := range []string{"task", "chat"} {
 		current := repository.Work{Assignment: repository.Assignment{SessionID: NewID()}, WorkspaceID: "workspace", AgentID: "employee", Mode: mode, ConversationID: "conversation"}
 		cfg := integration.HarnessConfig{SessionID: current.SessionID, WorkspaceID: current.WorkspaceID, AgentID: current.AgentID,
-			Mode: mode, ConversationID: current.ConversationID, EmployeeManagementToken: "fixture", AssistantToolSet: "demo", AssistantMCPToken: "fixture-demo",
+			Mode: mode, ConversationID: current.ConversationID, AssistantToolSet: "demo", AssistantMCPToken: "fixture-demo",
 			HumanToolsToken: "fixture-human"}
 		turn := repository.Turn{Input: repository.Input{ID: "bound-input", CorrectionOnly: mode == "task"}}
 		out, _, err := worker.prepareConfiguration(t.Context(), current, turn, cfg, integration.Endpoint{})
-		if err != nil || out.HumanTools.EmployeeManagementToken != "" || out.HumanTools.AssistantDemoToken != "" || out.HumanTools.AssistantMCPBaseURL != "" {
+		if err != nil || out.HumanTools.AssistantDemoToken != "" || out.HumanTools.AssistantMCPBaseURL != "" {
 			t.Fatalf("%s: Assistant authorization escaped ordinary task scope: %v", mode, err)
 		}
 	}
@@ -500,25 +501,17 @@ func TestTaskSignatureSeparatesRoundGrantsFromStartupModes(t *testing.T) {
 		cfg.HumanMCPToken = "recipients-" + input
 		cfg.WorkMCPToken = "work-" + input
 		cfg.TaskProgressToken = "progress-" + input
-		cfg.TaskSpaceHistoryToken = "history-" + input
 		out, signature, err := w.prepareConfiguration(t.Context(), work, repository.Turn{Input: repository.Input{ID: input}}, cfg, integration.Endpoint{})
 		if err != nil || signature == "" || (original != "" && original != signature) {
 			t.Fatalf("per-turn task grants changed the startup signature: %v", err)
 		}
 		if out.HumanTools.Input != input || out.HumanTools.RecipientsMCPToken != cfg.HumanMCPToken ||
-			out.HumanTools.TaskSpaceHistoryToken != cfg.TaskSpaceHistoryToken ||
 			out.RelayHeaders["task_progress"]["Authorization"] != "Bearer "+cfg.TaskProgressToken {
 			t.Fatal("task snapshot did not carry this Turn's grants")
 		}
 		original = signature
 	}
 
-	noBusiness := cfg
-	noBusiness.CardContext = `{"task_id":"` + work.TaskID + `"}`
-	without, _, err := w.prepareConfiguration(t.Context(), work, repository.Turn{Input: repository.Input{ID: "handoff"}}, noBusiness, integration.Endpoint{})
-	if err != nil || without.HumanTools.TaskSpaceHistoryURL != "" || without.HumanTools.TaskSpaceHistoryToken != "" {
-		t.Fatalf("internal handoff grouping advertised history: %v", err)
-	}
 	cfg.WorkRole = "review"
 	_, reviewSignature, err := w.prepareConfiguration(t.Context(), work, repository.Turn{Input: repository.Input{ID: "review"}}, cfg, integration.Endpoint{})
 	if err != nil || reviewSignature != original {
@@ -566,7 +559,10 @@ func TestChatDiscoveryTracksCurrentAuthorityWithoutChangingPi(t *testing.T) {
 			startup = signature
 			delegation := out.ChatMCP["task_delegation"]
 			if delegation.Exposure != "hidden" || delegation.ToolExposure["work_item_get_current"] == "direct" ||
-				delegation.ToolExposure["task_delegation_create_session"] == "direct" || delegation.ToolExposure["task_card_schedule_create"] != "direct" ||
+				delegation.ToolExposure["task_delegation_create_session"] == "direct" ||
+				delegation.ToolExposure["task_card_schedule_create"] != "" ||
+				delegation.ToolExposure["task_card_start_sub_session"] != "direct" ||
+				delegation.ToolExposure["reply_with_files"] != "direct" ||
 				(exposure != nil && !reflect.DeepEqual(exposure, delegation.ToolExposure)) {
 				t.Fatalf("%s: tool catalogue missing, varied or exposed legacy tools: %+v", mode, delegation)
 			}

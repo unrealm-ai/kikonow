@@ -1,0 +1,243 @@
+{
+  "group": "todo",
+  "summary": "当前会话的待办（延后启动任务）管理",
+  "workflow": "修改、启动或取消前先用 `kiko todo list` 定位 task_id，再用 MCP 工具 `task_card_get` 读取完整说明与最新 planning_version。",
+  "actions": [
+    {
+      "action": "list",
+      "summary": "列出当前会话有权查看的未启动待办",
+      "description": "查询本会话有权查看的未启动待办列表。只读，不启动或修改待办；不列已启动、取消或归档的待办，也不列定时计划。返回任务标题、task_id、状态和版本；需查看用户要求或修改时用 `task_card_get`。多项同名且指代不明确时请用户确认。",
+      "usage": [
+        "kiko todo list [--limit <1-20>] [--cursor <str>]",
+        "kiko todo list --json '<JSON>' | --input-file <path|->"
+      ],
+      "fields": [
+        {
+          "flag": "limit",
+          "json_key": "limit",
+          "type": "integer",
+          "constraints": "1–20，默认 20",
+          "description": "每页最多 20 项，默认 20。"
+        },
+        {
+          "flag": "cursor",
+          "json_key": "cursor",
+          "type": "string",
+          "constraints": "<=4096 字符",
+          "description": "继续翻页时原样使用本命令上一次返回的 next_cursor。"
+        }
+      ],
+      "examples": [
+        {
+          "label": "查询未启动待办列表",
+          "command": "kiko todo list --limit 20"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误或无权限 | 1 传输或服务暂不可用（只读命令可直接重试）。"
+    },
+    {
+      "action": "create",
+      "summary": "创建一项未启动待办（仅保存，不立即运行）",
+      "description": "用户明确要先记下、稍后做时，为当前员工和来源会话保存一项未启动待办。待办状态记录延后意图；用户明确要求启动并调用 `kiko todo start` 前，不运行模型、工具或任务输入。同一授权用户输入内参数完全一致时去重；后续消息问起结果不明的保存操作，先用 `kiko todo list` 查询。不写模型拟定的步骤、验收标准或尚未发生的进展。",
+      "usage": [
+        "kiko todo create --instruction <text> [--title <text>] [--files <json>]",
+        "kiko todo create --input-file - <<'EOF'",
+        "kiko todo create --json '<JSON>'"
+      ],
+      "fields": [
+        {
+          "flag": "instruction",
+          "json_key": "instruction",
+          "type": "string",
+          "required": true,
+          "constraints": "1–65536 字符",
+          "description": "按用户给出的粒度不重不漏地转述本任务有效要求（简单目标用短句、无固定栏目），写清用户明确要求什么、禁止什么和已确认前提；以用户最近确认的决定为准，舍弃被替代或拒绝的方案，保留未改要求。从会话解析指代，仅缺关键信息时澄清；不要编造要求、验收标准或授权，未约定的实施细节由执行者自行选择。若原话影响执行，直接逐字引用相关用户原话作为「原文证据」，无须单独分栏；助手的话、转述和推断不是原文证据，也不能把引用当成新授权。不写无关请求或未选文件。保留仍适用的业务截止时间和独立审批前提。「先记下」或「等明确启动」由待办状态记录，不写入执行说明。"
+        },
+        {
+          "flag": "title",
+          "json_key": "title",
+          "type": "string",
+          "constraints": "<=200 字符",
+          "description": "用简短短语概括未来要做的事；完整要求写在 instruction。"
+        },
+        {
+          "flag": "files",
+          "json_key": "files",
+          "type": "array[object]",
+          "constraints": "<=32 项，不可重复",
+          "description": "仅选本次所需、由当前用户通过结构化引用提供的文件。用户附件用 input_attachment + 完整 ID；用户选中的项目文件用 project_file + 相对路径。不猜 ID 或路径。"
+        }
+      ],
+      "nested": [
+        {
+          "title": "files[] (object, additionalProperties=false)",
+          "fields": [
+            {
+              "name": "kind",
+              "spec": "string, 必填, 枚举: input_attachment|project_file",
+              "description": "文件来源类型：用户附件填 input_attachment（配 id），项目文件填 project_file（配 path）。"
+            },
+            {
+              "name": "id",
+              "spec": "string, 仅 input_attachment 必填, 1–56 字符",
+              "description": "使用回执返回的完整 ID；kind=project_file 时不得传 id。"
+            },
+            {
+              "name": "path",
+              "spec": "string, 仅 project_file 必填, 1–4096 字符",
+              "description": "项目内相对路径；kind=input_attachment 时不得传 path。"
+            }
+          ]
+        }
+      ],
+      "examples_hint": "包含长说明或文件引用时优先使用 `--input-file - <<'EOF'`",
+      "examples": [
+        {
+          "label": "保存一条待办（推荐 heredoc）",
+          "command": "kiko todo create --input-file - <<'EOF'\n{\n  \"title\": \"整理 Q4 客户反馈\",\n  \"instruction\": \"按问题类型归类 Q4 客户反馈并提炼前三项高频痛点，截止本周五。\"\n}\nEOF"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/业务拒绝 | 1 传输或服务暂不可用（结果不明先执行 `kiko todo list` 核实；同一用户输入内参数完全一致自动去重）。"
+    },
+    {
+      "action": "start",
+      "summary": "显式启动一条尚未开始的待办",
+      "description": "用户明确要求开始已有待办时，启动尚未开始的那一项。重新核验当前权限和模型配置，提交已保存的业务要求。使用 `task_card_get` 提供的当前 planning_version；本轮用户同时明确要求修改后启动时，可直接使用同一未启动待办的非重放更新成功回执提供的新版本，不必再次查询。更新未确认、缺少版本、版本冲突或回执是重放时，先查同一待办的最新状态和完整正文；仅在确认要求已保存、仍符合用户意图且待办未启动时再启动。已启动或已取消不再启动。启动仅授权排入执行，不替代独立的业务审批。启动结果不明先查，同一用户输入内只有原样重试才保留原操作。受理不等于完成。",
+      "usage": [
+        "kiko todo start --task-id <uuid> --expected-version <positive-int-str>",
+        "kiko todo start --json '<JSON>' | --input-file <path|->"
+      ],
+      "fields": [
+        {
+          "flag": "task-id",
+          "json_key": "task_id",
+          "type": "string",
+          "required": true,
+          "constraints": "uuid",
+          "description": "要启动的未启动待办任务卡 UUID。"
+        },
+        {
+          "flag": "expected-version",
+          "json_key": "expected_version",
+          "type": "string",
+          "required": true,
+          "constraints": "十进制正整数字符串 ^[1-9][0-9]*$",
+          "description": "从 `task_card_get` 或本轮非重放更新回执取得的当前 planning_version（十进制正整数字符串）。"
+        }
+      ],
+      "examples": [
+        {
+          "label": "按版本号启动未启动待办",
+          "command": "kiko todo start --task-id 11111111-1111-1111-1111-111111111111 --expected-version 2"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果（受理不等于完成）；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/版本冲突或状态不符 | 1 传输或服务暂不可用（结果不明先用 `task_card_get` 核对状态，仅原样重试才保留原操作）。"
+    },
+    {
+      "action": "update",
+      "summary": "修改未启动待办的说明或附件（不启动执行）",
+      "description": "修改未启动待办，不启动执行。先用 `kiko todo list` 定位，再用 `task_card_get` 读取完整说明和 planning_version；有分页就读完整。instruction 与 files 至少提供一项。相同输入同参数去重。结果不明先查原待办，不另建一条。",
+      "usage": [
+        "kiko todo update --task-id <uuid> --expected-version <positive-int-str> [--instruction <text>] [--files <json>]",
+        "kiko todo update --input-file - <<'EOF'",
+        "kiko todo update --json '<JSON>'"
+      ],
+      "fields": [
+        {
+          "flag": "task-id",
+          "json_key": "task_id",
+          "type": "string",
+          "required": true,
+          "constraints": "uuid",
+          "description": "要修改的未启动待办任务卡 UUID。"
+        },
+        {
+          "flag": "expected-version",
+          "json_key": "expected_version",
+          "type": "string",
+          "required": true,
+          "constraints": "十进制正整数字符串 ^[1-9][0-9]*$",
+          "description": "使用 `task_card_get` 返回的 planning_version（十进制字符串）。遇到 version_conflict，重新读取最新版本和完整正文，合并后再提交；不只换版本号重发。变化有冲突时先澄清。"
+        },
+        {
+          "flag": "instruction",
+          "json_key": "instruction",
+          "type": "string",
+          "constraints": "1–65536 字符（与 files 至少填一项）",
+          "description": "传更新后的完整说明，整体替换已保存正文。删除已撤回的要求，保留其他要求、限制、业务截止时间和审批前提。只写用户明确要求、已确认结论和必要事实；需要时逐字引用原话作为原文证据，不补造计划、进展或授权。仅追加附件时省略。"
+        },
+        {
+          "flag": "files",
+          "json_key": "files",
+          "type": "array[object]",
+          "constraints": "1–32 项，不可重复（与 instruction 至少填一项）",
+          "description": "仅选本次所需、由当前用户通过结构化引用提供的文件。用户附件用 input_attachment + 完整 ID；用户选中的项目文件用 project_file + 相对路径。不猜 ID 或路径。"
+        }
+      ],
+      "nested": [
+        {
+          "title": "files[] (object, additionalProperties=false)",
+          "fields": [
+            {
+              "name": "kind",
+              "spec": "string, 必填, 枚举: input_attachment|project_file",
+              "description": "文件来源类型：用户附件填 input_attachment（配 id），项目文件填 project_file（配 path）。"
+            },
+            {
+              "name": "id",
+              "spec": "string, 仅 input_attachment 必填, 1–56 字符",
+              "description": "使用回执返回的完整 ID；kind=project_file 时不得传 id。"
+            },
+            {
+              "name": "path",
+              "spec": "string, 仅 project_file 必填, 1–4096 字符",
+              "description": "项目内相对路径；kind=input_attachment 时不得传 path。"
+            }
+          ]
+        }
+      ],
+      "examples_hint": "替换多行正文或附带文件引用时优先使用 `--input-file - <<'EOF'`",
+      "examples": [
+        {
+          "label": "整体更新待办说明",
+          "command": "kiko todo update --input-file - <<'EOF'\n{\n  \"task_id\": \"11111111-1111-1111-1111-111111111111\",\n  \"expected_version\": \"1\",\n  \"instruction\": \"按问题类型归类 Q4 客户反馈并提炼前五项高频痛点，保留本周五截止。\"\n}\nEOF"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果（含新 planning_version）；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/version_conflict（须重读合并后再提交） | 1 传输或服务暂不可用（结果不明先查原待办，勿另建）。"
+    },
+    {
+      "action": "cancel",
+      "summary": "取消一条尚未启动的待办（不停止运行中的工作）",
+      "description": "取消尚未启动的待办（撤销待办）。用户明确要取消时，仅取消未启动的待办，不停止、暂停或取消运行中的工作。返回 already_started 表示没有停止正在运行的工作。先读取当前 planning_version；结果不明先核对状态，同一用户输入内相同参数去重。",
+      "usage": [
+        "kiko todo cancel --task-id <uuid> --expected-version <positive-int-str>",
+        "kiko todo cancel --json '<JSON>' | --input-file <path|->"
+      ],
+      "fields": [
+        {
+          "flag": "task-id",
+          "json_key": "task_id",
+          "type": "string",
+          "required": true,
+          "constraints": "uuid",
+          "description": "要取消的未启动待办任务卡 UUID。"
+        },
+        {
+          "flag": "expected-version",
+          "json_key": "expected_version",
+          "type": "string",
+          "required": true,
+          "constraints": "十进制正整数字符串 ^[1-9][0-9]*$",
+          "description": "从 `task_card_get` 读取的当前 planning_version（十进制正整数字符串），用于防并发覆盖。"
+        }
+      ],
+      "examples": [
+        {
+          "label": "按版本号取消未启动待办",
+          "command": "kiko todo cancel --task-id 11111111-1111-1111-1111-111111111111 --expected-version 2"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/版本冲突或状态不符 | 1 传输或服务暂不可用（结果不明先核对状态，相同输入同参数去重）。"
+    }
+  ]
+}

@@ -51,28 +51,22 @@ paths:
         '401': {$ref: '#/components/responses/Error'}
         '409': {$ref: '#/components/responses/Error'}
         '503': {$ref: '#/components/responses/Error'}
-  /mcp/platform-plugins/image-generation:
+  /api/internal/v1/kiko-cli/{group}/{action}:
     post:
-      operationId: imageGenerationMCP
-      security: [{imageToolBearer: []}]
-      description: Streamable HTTP MCP for the tools pinned to a task turn. generate_image accepts prompt, aspect_ratio and a stable request_key. Returns a project path and billing status.
+      operationId: invokeKikoCLI
+      security: [{kikoCLIBearer: []}]
+      description: Unified managed platform CLI endpoint invoked by the Sandbox Runner local proxy. Validates the signed turn-scoped grant and rechecks live HarnessConfig and capability permissions on every call.
+      parameters:
+        - {name: group, in: path, required: true, schema: {type: string, enum: [schedule, todo, trigger, employee, group-history, space-history, media, xhs]}}
+        - {name: action, in: path, required: true, schema: {type: string}}
       requestBody: {required: true, content: {application/json: {schema: {type: object}}}}
       responses:
-        '200': {description: JSON-RPC discovery or tool result}
-        '202': {description: Notification accepted}
-        '401': {description: Invalid runtime credential}
-        '403': {description: Turn or access is no longer valid}
-  /mcp/platform-plugins/video-generation:
-    post:
-      operationId: videoGenerationMCP
-      security: [{videoToolBearer: []}]
-      description: Streamable HTTP MCP for the tools pinned to a task turn. generate_video accepts prompt, optional seconds and aspect_ratio, and a stable request_key. Returns a durable asynchronous generation receipt.
-      requestBody: {required: true, content: {application/json: {schema: {type: object}}}}
-      responses:
-        '200': {description: JSON-RPC discovery or tool result}
-        '202': {description: Notification accepted}
-        '401': {description: Invalid runtime credential}
-        '403': {description: Turn or access is no longer valid}
+        '200': {description: Structured JSON tool result}
+        '400': {$ref: '#/components/responses/Error'}
+        '401': {$ref: '#/components/responses/Error'}
+        '403': {$ref: '#/components/responses/Error'}
+        '409': {$ref: '#/components/responses/Error'}
+        '503': {$ref: '#/components/responses/Error'}
   /mcp/plugin-connections/{connection_id}:
     post:
       operationId: pluginConnectionMCP
@@ -426,6 +420,8 @@ paths:
                   task_space_id: {type: string, format: uuid}
                   task_id: {type: string, format: uuid}
                   mode: {enum: [chat, task]}
+                  kiko_cli_scopes: {type: array, items: {type: string}, description: Authorized kiko platform CLI scopes for the active turn.}
+                  kiko_cli_grant: {type: string, description: Sensitive input-scoped grant for the managed kiko platform CLI proxy. Never persist or render it.}
                   wecom_cli_grant: {type: string, description: Sensitive input-scoped grant for the bound WeCom robot. Never persist or render it.}
                   feishu_cli_grant: {type: string, description: Sensitive input-scoped sidecar grant; never persist or render it.}
                   feishu_cli_app_id: {type: string, description: Verified Feishu application ID; present only when the CLI is admitted.}
@@ -443,16 +439,10 @@ paths:
                   chat_human_catalog_token: {type: string, description: Sensitive schema-discovery grant for the confirmation family in supported private chats. Does not authorize any tool execution.}
                   schedule_timezone: {type: string, description: Trusted platform IANA timezone for interpreting relative chat schedule times.}
                   delegation_token: {type: string, description: Sensitive chat-only assignment-bound MCP credential. Source actor is resolved from the current started Input for every call; no task recursion.}
-                  employee_management_token: {type: string, description: Sensitive input-bound employee management MCP credential. The signed profile selects metadata only; actual calls recheck live input and management permission.}
-                  group_history_token: {type: string, description: Sensitive purpose-bound group-history MCP credential. Discovery verifies the signature only; actual calls recheck the current input and direct sharing grants. No TaskSpace or system result authority.}
                   task_card_token: {type: string, description: Input-scoped Web private task card MCP credential.}
                   sub_sessions: {type: boolean, description: Both the Engine and Manager support the sub-session tool vocabulary for this task card.}
                   task_card_context: {type: string, description: Authorized selected task or immutable file information for this input.}
                   task_progress_token: {type: string, description: Input-scoped credential for task progress.}
-                  video_generation_token: {type: string, description: Input and assignment scoped video tool credential.}
-                  image_edit_enabled: {type: boolean, description: Current turn pins the image edit tool.}
-                  image_generation_token: {type: string, description: Sensitive assignment and input scoped credential for the official image generation MCP. Issued for authorized task turns.}
-                  task_space_history_token: {type: string, description: Sensitive TaskSpace summary MCP credential bound to the current execution assignment and Input. Issued only for TaskSpace task sessions.}
                   webhook_file:
                     type: object
                     required: [event_id, sha256, body]
@@ -557,8 +547,7 @@ components:
               lifecycle: {enum: [active, archived]}
               engine_id: {type: [string, 'null'], format: uuid}
   securitySchemes:
-    videoToolBearer: {type: http, scheme: bearer, description: Task scoped video tool credential.}
-    imageToolBearer: {type: http, scheme: bearer, description: Input and assignment scoped platform image tool credential.}
+    kikoCLIBearer: {type: http, scheme: bearer, description: Turn-scoped signed kiko platform CLI grant forwarded by the Sandbox Runner proxy.}
     humanToolBearer: {type: http, scheme: bearer, description: Scoped to one trusted Engine assignment and active Input.}
     hubBearer: {type: http, scheme: bearer, description: Dedicated KIKO_HUB_TOKEN. Never accepts browser cookies or Engine credentials.}
     capabilityBearer: {type: http, scheme: bearer, description: Purpose-bound Pi policy credential; never accepts browser/Engine/Runner/PluginAuth tokens.}

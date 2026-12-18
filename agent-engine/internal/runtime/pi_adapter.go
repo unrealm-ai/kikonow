@@ -13,7 +13,6 @@ import (
 type preparedSession struct {
 	harness.SessionConfig
 	TurnContext           harness.TurnContext
-	TaskSpaceHistory      harness.AuthorizedRoute
 	Lifetime              *os.File
 	Directory             string
 	RuntimeDirectory      string

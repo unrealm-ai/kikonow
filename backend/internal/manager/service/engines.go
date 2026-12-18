@@ -22,17 +22,14 @@ type Assignment struct {
 	Generation   int64  `json:"generation,string"`
 }
 type HarnessConfig struct {
+	KikoCLIGrant               string                    `json:"kiko_cli_grant,omitempty"`
+	KikoCLIScopes              []string                  `json:"kiko_cli_scopes,omitempty"`
 	WecomCLIGrant              string                    `json:"wecom_cli_grant,omitempty"`
 	FeishuCLIGrant             string                    `json:"feishu_cli_grant,omitempty"`
 	FeishuCLIAppID             string                    `json:"feishu_cli_app_id,omitempty"`
 	FrozenTaskAdmission        bool                      `json:"-"`
 	ReasoningEffort            string                    `json:"reasoning_effort,omitempty"`
-	XiaohongshuToken           string                    `json:"xiaohongshu_token,omitempty"`
 	ScheduleTimezone           string                    `json:"schedule_timezone,omitempty"`
-	VideoGenerationToken       string                    `json:"video_generation_token,omitempty"`
-	ImageEditEnabled           bool                      `json:"image_edit_enabled,omitempty"`
-	ImageGenerationToken       string                    `json:"image_generation_token,omitempty"`
-	EmployeeManagementToken    string                    `json:"employee_management_token,omitempty"`
 	PreserveAssistantCatalogue bool                      `json:"preserve_assistant_catalogue,omitempty"`
 	EmployeeManagementEligible bool                      `json:"-"`
 	KikoAssistant              bool                      `json:"-"`
@@ -55,8 +52,6 @@ type HarnessConfig struct {
 	HumanTools                 bool                      `json:"-"`
 	HumanToolsToken            string                    `json:"human_tools_token,omitempty"`
 	HumanMCPToken              string                    `json:"human_mcp_token,omitempty"`
-	GroupHistoryToken          string                    `json:"group_history_token,omitempty"`
-	TaskSpaceHistoryToken      string                    `json:"task_space_history_token,omitempty"`
 	CardEnabled                bool                      `json:"-"`
 	SubSessions                bool                      `json:"sub_sessions,omitempty"`
 	CardToken                  string                    `json:"task_card_token,omitempty"`

@@ -854,7 +854,7 @@ func promptSetupFailure(u hruntime.Event) error {
 	if u.Kind != hruntime.SetupFailed {
 		return nil
 	}
-	for _, err := range [...]promptSetupError{"assistant_mcp_unavailable", "human_mcp_unavailable", "task_space_history_mcp_unavailable"} {
+	for _, err := range [...]promptSetupError{"assistant_mcp_unavailable", "human_mcp_unavailable"} {
 		if u.Text == err.Error() {
 			return err
 		}

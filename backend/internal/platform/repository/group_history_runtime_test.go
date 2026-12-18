@@ -4,10 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	grouphistory "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/grouphistory"
+	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -125,7 +126,7 @@ func TestSharedHistoryRuntimeLineageAndFrozenGrants(t *testing.T) {
 	if _, e = request(cRun, cContexts[0].Ref); e == nil {
 		t.Fatal("new policy bypassed frozen grant")
 	}
-	newC, _ := sharingTask(t, db, b, refs[2])
+	newC, newCInput := sharingTask(t, db, b, refs[2])
 	newContexts := contexts(newC)
 	if len(newContexts) != 3 {
 		t.Fatal("new input missing new direct authorization", newContexts)
@@ -154,45 +155,40 @@ func TestSharedHistoryRuntimeLineageAndFrozenGrants(t *testing.T) {
 		t.Fatal("revoked cached page leaked")
 	}
 	secret := strings.Repeat("g", 40)
-	token, e := manager.SignGroupHistory(secret, newC)
-	if e != nil {
-		t.Fatal(e)
-	}
 	runtime := manager.GroupHistoryRuntime{Store: store, Secret: secret}
-	if _, e = runtime.Authorize(ctx, token); e != nil {
-		t.Fatal(e)
-	}
-	handler, e := grouphistory.Handler(&runtime, nil)
-	if e != nil {
-		t.Fatal(e)
-	}
+	mux := http.NewServeMux()
+	(&cliserver.Server{Secret: secret, Engines: store, GroupHistory: &runtime}).Routes(mux)
+	cliID := newC
+	cliID.InputID = newCInput
+	grant := cliserver.EncodeGrant(secret, cliserver.Grant{
+		Identity: cliID,
+		Scopes:   []string{cliserver.ScopeGroupHistory},
+		Mode:     "task",
+		Until:    time.Now().Add(time.Hour).Unix(),
+	})
 	call := func(body, cookie, credential string) (int, string) {
-		r := httptest.NewRequest("POST", "http://localhost/mcp/group-history", strings.NewReader(body))
+		r := httptest.NewRequest("POST", "http://localhost/api/internal/v1/kiko-cli/group-history/contexts", strings.NewReader(body))
 		r.Header.Set("Authorization", "Bearer "+credential)
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Accept", "application/json, text/event-stream")
-		r.Header.Set("MCP-Protocol-Version", "2025-11-25")
 		if cookie != "" {
 			r.Header.Set("Cookie", cookie)
 		}
 		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
+		mux.ServeHTTP(w, r)
 		return w.Code, w.Body.String()
 	}
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"group_history_list_contexts","arguments":{}}}`
-	if code, text := call(body, "", token); code != 200 || strings.Contains(text, `"isError":true`) {
-		t.Fatal("MCP authorized list failed", code, text)
+	if code, text := call(`{}`, "", grant); code != 200 || strings.Contains(text, `"error"`) {
+		t.Fatal("CLI authorized list failed", code, text)
 	}
-	if code, _ := call(body, "session=x", token); code != 401 {
+	if code, _ := call(`{}`, "session=x", grant); code != 401 {
 		t.Fatal("cookie credential allowed", code)
 	}
-	badBody := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"group_history_list_contexts","arguments":{"workspace_id":"forged"}}}`
-	if code, text := call(badBody, "", token); code != 200 || !strings.Contains(text, `"isError":true`) {
-		t.Fatal("MCP identity injection allowed", code, text)
+	if code, text := call(`{"workspace_id":"forged"}`, "", grant); code != 400 {
+		t.Fatal("CLI identity injection allowed", code, text)
 	}
 	reviewExec(t, db, `UPDATE manager_sessions SET stop_revision=stop_revision+1 WHERE id=$1`, newC.SessionID)
-	if _, e = runtime.Authorize(ctx, token); e == nil {
-		t.Fatal("stopped run reused token")
+	if code, _ := call(`{}`, "", grant); code != 403 {
+		t.Fatal("stopped run reused grant", code)
 	}
 }
 

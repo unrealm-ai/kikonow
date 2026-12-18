@@ -23,6 +23,16 @@ COPY sandbox-runner/cmd ./cmd
 COPY sandbox-runner/internal ./internal
 RUN go build -trimpath -o /out/sandbox-runner ./cmd/sandbox-runner
 
+FROM go-base AS kiko-cli-build
+WORKDIR /src/backend
+COPY backend/go.mod backend/go.sum ./
+COPY contracts /src/contracts
+COPY shared/localcodex /src/shared/localcodex
+COPY shared/trigger /src/shared/trigger
+COPY backend/cli/cmd ./cli/cmd
+COPY backend/cli/client ./cli/client
+RUN go build -trimpath -o /out/kiko ./cli/cmd/kiko
+
 FROM go-base AS feishu-cli-build
 RUN go mod download -json github.com/larksuite/cli@v1.0.101 >/tmp/cli-module.json \
     && grep -Fq 'h1:+XFXRDojKPWvUZYdHsNSmQc2v3iTwmauBgSSLMUMSTI=' /tmp/cli-module.json \
@@ -97,8 +107,9 @@ COPY --chmod=755 sandbox-runner/bin-lark-cli.sh /usr/local/bin/lark-cli
 COPY --from=wecom-cli-build /out/wecom-cli /opt/kikoteam/bin/wecom-cli-native
 COPY sandbox-runner/wecom-cli-wrapper.mjs /opt/kikoteam/bin/wecom-cli-wrapper.mjs
 COPY --chmod=755 sandbox-runner/bin-wecom-cli.sh /usr/local/bin/wecom-cli
-RUN wecom-cli --version
-LABEL io.kikoteam.feishu-cli=authsidecar-v1 io.kikoteam.wecom-cli=token-v1
+COPY --from=kiko-cli-build /out/kiko /opt/kikoteam/backend/bin/kiko
+RUN ln -s /opt/kikoteam/backend/bin/kiko /usr/local/bin/kiko && wecom-cli --version && kiko --version
+LABEL io.kikoteam.feishu-cli=authsidecar-v1 io.kikoteam.wecom-cli=token-v1 io.kikoteam.kiko-cli=v1
 COPY --from=node-build /src/agent-engine/node_modules ./agent-engine/node_modules
 WORKDIR /opt/kikoteam/sandbox-runner/builtin-mcp
 COPY --from=node-build /src/sandbox-runner/builtin-mcp/package.json ./

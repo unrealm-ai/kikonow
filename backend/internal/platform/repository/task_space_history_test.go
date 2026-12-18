@@ -7,13 +7,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
 	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskspacehistory"
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
@@ -41,32 +42,31 @@ func TestTaskSpaceHistoryMCPPaginationAndExecutionAuthority(t *testing.T) {
 
 	secret := strings.Repeat("h", 40)
 	mux := http.NewServeMux()
-	if err := taskspacehistory.Register(mux, &manager.TaskSpaceHistory{Store: store, CursorSecret: []byte(secret)}, secret, nil); err != nil {
-		t.Fatal(err)
-	}
+	(&cliserver.Server{Secret: secret, Engines: store, TaskSpaceHistory: &manager.TaskSpaceHistory{Store: store, CursorSecret: []byte(secret)}}).Routes(mux)
 	(&managercontroller.Server{Service: m, Engines: store, EngineToken: secret, ResolveModelKey: func(context.Context, string, string, manager.Configuration) (string, error) {
 		return "fixture-model-key", nil
 	}}).Routes(mux)
-	if got := historyTestHarness(t, mux, secret, manualID).TaskSpaceHistoryToken; got != "" {
-		t.Fatal("ordinary manual task received a TaskSpace history token")
+	if got := historyTestHarness(t, mux, secret, manualID); slices.Contains(got.KikoCLIScopes, cliserver.ScopeSpaceHistory) {
+		t.Fatal("ordinary manual task received space_history scope")
 	}
-	token := historyTestHarness(t, mux, secret, id).TaskSpaceHistoryToken
+	hCfg := historyTestHarness(t, mux, secret, id)
+	token := hCfg.KikoCLIGrant
 	sourceIdentity, sourceToken := id, token
-	if token == "" {
-		t.Fatal("harness did not issue a TaskSpace history token")
+	if token == "" || !slices.Contains(hCfg.KikoCLIScopes, cliserver.ScopeSpaceHistory) {
+		t.Fatal("harness did not issue a TaskSpace history CLI grant")
 	}
-	post := func(method, token, input, cookie string, params any) *httptest.ResponseRecorder {
+	post := func(action, token, cookie string, args any) *httptest.ResponseRecorder {
 		t.Helper()
-		body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+		if args == nil {
+			args = map[string]any{}
+		}
+		body, err := json.Marshal(args)
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := httptest.NewRequest(http.MethodPost, "/mcp/task-space-history", strings.NewReader(string(body)))
+		r := httptest.NewRequest(http.MethodPost, "/api/internal/v1/kiko-cli/space-history/"+action, strings.NewReader(string(body)))
 		r.Header.Set("Authorization", "Bearer "+token)
-		r.Header.Set("X-Kiko-Task-Space-Input", input)
 		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Accept", "application/json, text/event-stream")
-		r.Header.Set("MCP-Protocol-Version", "2025-11-25")
 		if cookie != "" {
 			r.Header.Set("Cookie", cookie)
 		}
@@ -74,33 +74,34 @@ func TestTaskSpaceHistoryMCPPaginationAndExecutionAuthority(t *testing.T) {
 		mux.ServeHTTP(res, r)
 		return res
 	}
+	actionFor := func(name string) string {
+		switch name {
+		case "list_tasks":
+			return "list"
+		case "get_task":
+			return "get"
+		case "save_summary":
+			return "save"
+		default:
+			return name
+		}
+	}
 	call := func(name string, args map[string]any, wantError string) json.RawMessage {
 		t.Helper()
-		res := post("tools/call", token, id.InputID, "", map[string]any{"name": "task_space_history_" + name, "arguments": args})
-		var rpc struct {
-			Error  *json.RawMessage
-			Result struct {
-				IsError           bool
-				StructuredContent json.RawMessage
-			}
-		}
-		if err := json.Unmarshal(res.Body.Bytes(), &rpc); err != nil || res.Code != 200 || (rpc.Result.IsError || rpc.Error != nil) != (wantError != "") || (wantError != "any-error" && !strings.Contains(res.Body.String(), wantError)) {
+		res := post(actionFor(name), token, "", args)
+		isErr := res.Code < 200 || res.Code >= 300
+		if isErr != (wantError != "") || (wantError != "" && wantError != "any-error" && !strings.Contains(res.Body.String(), wantError)) {
 			t.Fatalf("call %s: %d %s, expected error %q", name, res.Code, res.Body, wantError)
 		}
-		return rpc.Result.StructuredContent
-	}
-	list := post("tools/list", token, id.InputID, "", map[string]any{})
-	if list.Code != 200 || !strings.Contains(list.Body.String(), `"name":"task_space_history_list_tasks"`) || !strings.Contains(list.Body.String(), `"name":"task_space_history_get_task"`) || !strings.Contains(list.Body.String(), `"name":"task_space_history_save_summary"`) {
-		t.Fatalf("tool discovery: %d %s", list.Code, list.Body)
+		return res.Body.Bytes()
 	}
 	foreign, err := manager.SignDelegation(secret, id.DelegationIdentity)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, res := range []*httptest.ResponseRecorder{
-		post("tools/list", token, manager.NewID(), "", map[string]any{}),
-		post("tools/list", foreign, id.InputID, "", map[string]any{}),
-		post("tools/list", token, id.InputID, "session=browser", map[string]any{}),
+		post("list", foreign, "", map[string]any{}),
+		post("list", token, "session=browser", map[string]any{}),
 	} {
 		if res.Code != 401 {
 			t.Fatalf("mismatched credential accepted: %d %s", res.Code, res.Body)
@@ -117,14 +118,14 @@ func TestTaskSpaceHistoryMCPPaginationAndExecutionAuthority(t *testing.T) {
 	}
 	historyTestSummaryLifecycle(t, db, targetID, turn, target.TaskID, call, func(source manager.TaskSpaceHistoryIdentity) {
 		id = source
-		token = historyTestHarness(t, mux, secret, id).TaskSpaceHistoryToken
+		token = historyTestHarness(t, mux, secret, id).KikoCLIGrant
 	}, func() { id, token = sourceIdentity, sourceToken })
 	call("get_task", map[string]any{"task_id": *manual.TaskID}, "resource_not_found")
 	call("get_task", map[string]any{"task_id": other.TaskID}, "resource_not_found")
-	call("get_task", map[string]any{"task_id": target.TaskID, "cursor": "legacy"}, "cursor")
-	call("list_tasks", map[string]any{"task_space_id": otherSpace.ID}, "task_space_id")
+	call("get_task", map[string]any{"task_id": target.TaskID, "cursor": "legacy"}, "invalid_argument")
+	call("list_tasks", map[string]any{"task_space_id": otherSpace.ID}, "invalid_argument")
 	reviewExec(t, db, `UPDATE manager_sessions SET stop_revision=stop_revision+1 WHERE id=$1`, source.SessionID)
-	call("list_tasks", map[string]any{}, "task_space_history_forbidden")
+	call("list_tasks", map[string]any{}, "cli_turn_unauthorized")
 }
 
 func historyTestSummaryLifecycle(t *testing.T, db *sql.DB, target manager.TaskSpaceHistoryIdentity, turn, task string, call func(string, map[string]any, string) json.RawMessage, use func(manager.TaskSpaceHistoryIdentity), restore func()) {
@@ -162,7 +163,7 @@ func historyTestSummaryLifecycle(t *testing.T, db *sql.DB, target manager.TaskSp
 	}
 	check(false, false)
 	use(target)
-	call("save_summary", map[string]any{"task_id": manager.NewID(), "progress": "spoof"}, "task_id")
+	call("save_summary", map[string]any{"task_id": manager.NewID(), "progress": "spoof"}, "invalid_argument")
 	call("save_summary", map[string]any{"progress": strings.Repeat("改", 601)}, "any-error")
 	call("save_summary", map[string]any{"result": strings.Repeat("改", 1601)}, "any-error")
 	var saved struct{ Saved bool }
@@ -174,8 +175,8 @@ func historyTestSummaryLifecycle(t *testing.T, db *sql.DB, target manager.TaskSp
 	reviewExec(t, db, `UPDATE manager_turns SET status='completed',has_unknown_tool_results=true,result_summary='finished result',finished_at=now() WHERE id=$1`, turn)
 	reviewExec(t, db, `UPDATE manager_sessions SET active_turn_id=NULL WHERE id=$1`, target.SessionID)
 	reviewExec(t, db, `UPDATE manager_inputs SET status='processed',finished_at=now() WHERE id=$1`, target.InputID)
-	call("save_summary", map[string]any{"progress": "after completion"}, "task_space_history_forbidden")
-	call("get_task", args, "task_space_history_forbidden")
+	call("save_summary", map[string]any{"progress": "after completion"}, "cli_turn_unauthorized")
+	call("get_task", args, "cli_turn_unauthorized")
 	restore()
 	check(true, false)
 	reviewExec(t, db, `UPDATE manager_turns SET has_unknown_tool_results=false WHERE id=$1`, turn)
@@ -283,8 +284,8 @@ func TestTaskSpaceHistoryDoesNotGrantHandoffReceiverAccess(t *testing.T) {
 	(&managercontroller.Server{Service: m, Engines: store, EngineToken: secret, ResolveModelKey: func(context.Context, string, string, manager.Configuration) (string, error) {
 		return "fixture-model-key", nil
 	}}).Routes(mux)
-	if token := historyTestHarness(t, mux, secret, receiverID).TaskSpaceHistoryToken; token != "" {
-		t.Fatal("handoff receiver received a TaskSpace history token")
+	if got := historyTestHarness(t, mux, secret, receiverID); slices.Contains(got.KikoCLIScopes, cliserver.ScopeSpaceHistory) {
+		t.Fatal("handoff receiver received space_history scope")
 	}
 	history := manager.TaskSpaceHistory{Store: store, CursorSecret: []byte(secret)}
 	if _, err := history.Get(ctx, receiverID, manager.TaskSpaceHistoryDetailArgs{TaskID: sibling.TaskID}); err == nil {

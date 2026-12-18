@@ -98,14 +98,17 @@ func (r *Runner) Open(ctx context.Context, w repository.Work, turn, harness stri
 		if cli[0].WecomGrant != "" {
 			in["wecom_cli_grant"] = cli[0].WecomGrant
 		}
+		if cli[0].KikoGrant != "" {
+			in["kiko_cli_grant"] = cli[0].KikoGrant
+		}
 	}
 	return r.Call(ctx, "POST", "/sessions/"+w.SessionID+"/execution-window", in, nil)
 }
 
-type ChannelCLIWindow struct{ FeishuGrant, FeishuAppID, WecomGrant string }
+type ChannelCLIWindow struct{ FeishuGrant, FeishuAppID, WecomGrant, KikoGrant string }
 
 func (c HarnessConfig) CLIWindow() ChannelCLIWindow {
-	return ChannelCLIWindow{FeishuGrant: c.FeishuCLIGrant, FeishuAppID: c.FeishuCLIAppID, WecomGrant: c.WecomCLIGrant}
+	return ChannelCLIWindow{FeishuGrant: c.FeishuCLIGrant, FeishuAppID: c.FeishuCLIAppID, WecomGrant: c.WecomCLIGrant, KikoGrant: c.KikoCLIGrant}
 }
 func (r *Runner) CloseWindow(ctx context.Context, id, turn string) error {
 	return r.Call(ctx, "POST", "/sessions/"+id+"/close-window", map[string]string{"turn_id": turn}, nil)

@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"maps"
 	"net/http"
 	"os"
@@ -193,19 +194,29 @@ func (c *reportReminderCalls) assertProviderRequests(t *testing.T, persisted, qu
 	if !maps.Equal(definitions, reportToolCatalog(quoted)) {
 		t.Fatalf("ordinary tools changed after receiving a report: %v", slices.Sorted(maps.Keys(definitions)))
 	}
-	for _, name := range []string{scheduleFixtureTool, "mcp__task_cards__task_card_list", "mcp__task_delegation__task_card_start_sub_session", "mcp__human_confirmation__task_card_confirmation_list"} {
+	for _, name := range []string{"mcp__builtin__bash_start", "mcp__task_cards__task_card_list", "mcp__task_delegation__task_card_start_sub_session", "mcp__human_confirmation__task_card_confirmation_list"} {
 		if definitions[name] == "" {
 			t.Fatalf("missing upfront chat tool %s", name)
 		}
 	}
-	for _, name := range []string{"tool_search", "mcp__task_delegation__task_delegation_create_session", "mcp__task_delegation__work_item_amend_requirements"} {
+	for _, name := range []string{
+		"tool_search",
+		"mcp__task_delegation__task_delegation_create_session",
+		"mcp__task_delegation__work_item_amend_requirements",
+		"mcp__task_delegation__task_card_schedule_create",
+		"mcp__task_delegation__task_card_schedule_update",
+		"mcp__task_delegation__task_card_todo_update",
+	} {
 		if definitions[name] != "" {
-			t.Fatalf("unexpected legacy chat tool %s", name)
+			t.Fatalf("unexpected legacy or retired chat tool %s", name)
+		}
+	}
+	for _, token := range []string{"kiko schedule", "kiko todo"} {
+		if !strings.Contains(ordinarySystem, token) {
+			t.Errorf("ordinary chat prompt is missing managed CLI hint %q", token)
 		}
 	}
 	for name, instructions := range map[string][]string{
-		"mcp__task_delegation__task_card_schedule_update":        {"取消用 task_card_schedule_cancel", "全量替换未来执行的已保存说明", "恢复且不补跑", "结果不明先查计划"},
-		"mcp__task_delegation__task_card_todo_update":            {"整体替换已保存正文", "不只换版本号重发"},
 		"mcp__human_confirmation__task_card_confirmation_answer": {"不填 H- 短码或任务卡 ID", "不只换版本再提交旧答复"},
 	} {
 		for _, instruction := range instructions {
@@ -248,7 +259,7 @@ func (c *reportReminderCalls) assertProviderRequests(t *testing.T, persisted, qu
 	}
 }
 
-const scheduleFixtureTool = "mcp__task_delegation__task_card_schedule_create"
+const scheduleFixtureTool = "mcp__builtin__bash_start"
 
 func (c *reportReminderCalls) deferredProbe(t *testing.T, w http.ResponseWriter, req runtimeRequest) bool {
 	t.Helper()
@@ -279,16 +290,16 @@ func (c *reportReminderCalls) deferredProbe(t *testing.T, w http.ResponseWriter,
 	switch {
 	case last.Role == "user" && text == "明天定时提醒我做联调回顾":
 		tools := reportToolCatalog(req)
-		if tools[scheduleFixtureTool] == "" || tools["tool_search"] != "" {
-			t.Error("ordinary chat should expose the schedule without tool search")
+		if tools[scheduleFixtureTool] == "" || tools["tool_search"] != "" || tools["mcp__task_delegation__task_card_schedule_create"] != "" {
+			t.Error("ordinary chat should run schedule via kiko CLI on bash_start without tool_search or retired schedule MCP")
 		}
 		c.mu.Lock()
 		c.calledSchedule = true
 		c.mu.Unlock()
 		at := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Minute)
+		cmd := fmt.Sprintf(`kiko schedule create --title 'deferred fixture' --instruction '回报提醒：做联调回顾' --schedule '{"frequency":"once","at":"%s"}'`, at.Format(time.RFC3339))
 		humanToolStream(t, w, []string{scheduleFixtureTool}, []any{map[string]any{
-			"title": "deferred fixture", "instruction": "回报提醒：做联调回顾",
-			"schedule": map[string]string{"frequency": "once", "at": at.Format(time.RFC3339)},
+			"command": cmd, "yield_time_ms": 10000,
 		}})
 	case last.Role == "tool" && strings.Contains(text, "deferred fixture"):
 		humanTextStream(t, w, "Schedule fixture completed.")

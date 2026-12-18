@@ -35,11 +35,7 @@ func TestTaskBriefDescriptionsPreserveFullAndIncrementalContracts(t *testing.T) 
 		phrases     []string
 	}{
 		{"create_session", "user_requirements", []string{"user_requirements"}, full, []string{noRecap, "执行者自行"}},
-		{"task_card_schedule_create", "instruction", []string{"instruction", "schedule"}, full, []string{"时间放在 schedule", "向原会话回传的提醒内容"}},
-		{"task_card_todo_create", "instruction", []string{"instruction"}, full, []string{"业务截止时间", "等明确启动"}},
 		{"supplement_task", "user_requirements", []string{"task_id"}, incremental, []string{noRecap}},
-		{"task_card_todo_update", "instruction", []string{"task_id", "expected_version"}, nil, []string{"更新后的完整说明", "整体替换", "删除已撤回", "保留其他要求", "仅追加附件时省略", "原文证据"}},
-		{"task_card_schedule_update", "instruction", []string{"schedule_id"}, nil, []string{"全量替换未来执行的已保存说明", "按最新确认合并变化", "删掉被替代或撤回", "限制及审批前提保留", "用户明确要求和禁止的事", "不编计划、进展、验收或授权", "逐字引用用户原话", "时间放在 schedule", "业务内容不变时省略"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			name := tc.name

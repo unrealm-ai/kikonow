@@ -53,7 +53,7 @@ func (w *Worker) planClaudeCode(current repository.Work, turn repository.Turn, c
 	if !cfg.EmployeeResourcesAllowed() {
 		*endpoint = integration.Endpoint{}
 	}
-	servers := labServers(config.SessionConfig, config.TaskSpaceHistory, *endpoint, w.Backend.URL,
+	servers := labServers(config.SessionConfig, *endpoint, w.Backend.URL,
 		current.Mode == "chat" && cfg.SubSessions && cfg.CardToken != "" && !cfg.ReportOnly)
 	if turn.Input.CorrectionOnly {
 		servers = map[string]codexlab.MCPServer{}

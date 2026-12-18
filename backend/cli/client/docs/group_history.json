@@ -1,0 +1,109 @@
+{
+  "group": "group-history",
+  "summary": "已授权跨群历史消息只读检索",
+  "workflow": "先执行 `kiko group-history contexts` 获取授权 context_ref → 再用 `kiko group-history messages` 发起有界查询拿到 query_id → 持续轮询 `kiko group-history query` 直到 completed 或 failed（pending 不等于完成），需要下一页时加 `--next`。",
+  "actions": [
+    {
+      "action": "contexts",
+      "summary": "列出本轮活跃任务输入直接获授权的群历史上下文及 context_ref",
+      "description": "列出当前活跃任务输入直接获授权的群历史上下文（context_ref）。引用集合在本轮输入期间冻结；只有受控的群历史读取接口才会强制执行继承的来源限制。不得传入任意目标群或用户身份。",
+      "usage": [
+        "kiko group-history contexts"
+      ],
+      "examples": [
+        {
+          "label": "查看本轮获授权的群上下文",
+          "command": "kiko group-history contexts"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果（含授权 context_ref 列表）；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误或无权限 | 1 传输或服务暂不可用（只读命令可直接重试）。"
+    },
+    {
+      "action": "messages",
+      "summary": "按授权 context_ref 发起有界纯文本群历史消息查询（返回 query_id）",
+      "description": "从已列出的 context_ref 请求有界的纯文本历史消息。返回 query_id；pending 不等于完成，结束任务前须持续调用 `kiko group-history query` 轮询直到 completed 或 failed；结束当前活跃输入会立即撤销此查询访问权。不返回文件，也不自动展开话题/线程。时间范围 [start_ms, end_ms) 存在固定截断窗口：企业微信（WeCom）仅允许查询最近 7 天，其他受支持的渠道允许更早范围。单页上限 50 条。共享历史限制不对通用 shell 或外部 MCP 做数据防泄漏控制。",
+      "usage": [
+        "kiko group-history messages --context-ref <uuid> [--start-ms <unix_ms>] [--end-ms <unix_ms>] [--limit <1-50>]",
+        "kiko group-history messages --json '<JSON>' | --input-file <path|->"
+      ],
+      "fields": [
+        {
+          "flag": "context-ref",
+          "json_key": "context_ref",
+          "type": "string",
+          "required": true,
+          "constraints": "uuid",
+          "description": "由 `kiko group-history contexts` 返回的已授权群上下文 UUID。"
+        },
+        {
+          "flag": "start-ms",
+          "json_key": "start_ms",
+          "type": "integer",
+          "constraints": ">=0，Unix 毫秒时间戳",
+          "description": "可选，时间范围起点（闭区间，Unix 毫秒时间戳）。"
+        },
+        {
+          "flag": "end-ms",
+          "json_key": "end_ms",
+          "type": "integer",
+          "constraints": ">=0，Unix 毫秒时间戳",
+          "description": "可选，时间范围终点（开区间，Unix 毫秒时间戳）。"
+        },
+        {
+          "flag": "limit",
+          "json_key": "limit",
+          "type": "integer",
+          "constraints": "1–50",
+          "description": "可选，每页最多返回的消息条数（1–50）。"
+        }
+      ],
+      "examples": [
+        {
+          "label": "按 context_ref 拉取最近 50 条文本历史",
+          "command": "kiko group-history messages --context-ref 11111111-1111-1111-1111-111111111111 --limit 50"
+        },
+        {
+          "label": "按时间窗口查询群历史",
+          "command": "kiko group-history messages --context-ref 11111111-1111-1111-1111-111111111111 --start-ms 1765900800000 --end-ms 1765987200000 --limit 30"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果（含 query_id 及状态；pending 时必须用 `kiko group-history query` 轮询至 completed/failed）；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误或无权限 | 1 传输或服务暂不可用。"
+    },
+    {
+      "action": "query",
+      "summary": "轮询已有群历史检索 query_id 的当前页，或在完成后翻取下一页",
+      "description": "读取当前活跃输入对应的查询页，或在当前页完成后传 `--next`（next=true）请求下一页。pending 不等于成功：结束任务前须继续轮询本查询。上游渠道游标仅保留在服务端。每次读取都会重新核验策略、执行状态与继承的来源权限；权限被撤销时即使已缓存的页也会被拒绝。",
+      "usage": [
+        "kiko group-history query --query-id <uuid> [--next]",
+        "kiko group-history query --json '<JSON>' | --input-file <path|->"
+      ],
+      "fields": [
+        {
+          "flag": "query-id",
+          "json_key": "query_id",
+          "type": "string",
+          "required": true,
+          "constraints": "uuid",
+          "description": "由 `kiko group-history messages` 为当前活跃输入返回的查询 UUID。"
+        },
+        {
+          "flag": "next",
+          "json_key": "next",
+          "type": "boolean",
+          "description": "当前页完成后设为 true 以翻取下一页；省略或 false 表示轮询当前页。"
+        }
+      ],
+      "examples": [
+        {
+          "label": "轮询当前页状态",
+          "command": "kiko group-history query --query-id 22222222-2222-2222-2222-222222222222"
+        },
+        {
+          "label": "当前页 completed 后翻取下一页",
+          "command": "kiko group-history query --query-id 22222222-2222-2222-2222-222222222222 --next"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果（pending 非完成，需继续轮询）；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误或权限已撤销 | 1 传输或服务暂不可用。"
+    }
+  ]
+}

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import registerHumanTools from "./human-tools.mjs";
 
-test("one task Pi rotates recipient, TaskSpace and plugin relay credentials", async (t) => {
+test("one task Pi rotates recipient and plugin relay credentials", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "kiko-task-credentials-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, "config.json");
@@ -17,7 +17,6 @@ test("one task Pi rotates recipient, TaskSpace and plugin relay credentials", as
   });
   const names = {
     human_confirmation: ["task_card_confirmation_list_candidates"],
-    task_space_history: ["task_space_history_list_tasks", "task_space_history_get_task", "task_space_history_save_summary"],
     plugin_test: ["lookup"],
   };
   const hooks = new Map(), registrations = new Map();
@@ -30,7 +29,7 @@ test("one task Pi rotates recipient, TaskSpace and plugin relay credentials", as
   };
   const write = (input, token) => writeFileSync(path, JSON.stringify({
     mode: "task", input, recipients_mcp: true, recipients_mcp_url: "https://manager.test/human",
-    recipients_mcp_token: token, task_space_history_url: "https://manager.test/history", task_space_history_token: "history-" + input,
+    recipients_mcp_token: token,
     relay_servers: { plugin_test: { url: "https://manager.test/relay", toolExposure: { lookup: "direct" } } },
     relay_headers: { plugin_test: { Authorization: "Bearer relay-" + input } },
   }), { mode: 0o600 });
@@ -41,7 +40,6 @@ test("one task Pi rotates recipient, TaskSpace and plugin relay credentials", as
     write(input, "human-" + input);
     await start({}, { abort() { assert.fail("fresh credentials should be accepted"); } });
     assert.deepEqual(registrations.get("human_confirmation").headers, { Authorization: "Bearer human-" + input, "X-Kiko-Human-Input": input });
-    assert.deepEqual(registrations.get("task_space_history").headers, { Authorization: "Bearer history-" + input, "X-Kiko-Task-Space-Input": input });
     assert.deepEqual(registrations.get("plugin_test"), {
       url: "https://manager.test/relay", headers: { Authorization: "Bearer relay-" + input }, exposure: "hidden", toolExposure: { lookup: "direct" },
     });
@@ -96,8 +94,8 @@ test("task_card_confirmation_request rejects a duplicate approval choice without
     assert.match(tool.description, /同意／拒绝是确认决定，不得作为一道题/);
     assert.match(tool.description, /type=form，questions 至少一道/);
     assert.match(tool.parameters.properties.goal.description, /审批写要决定什么/);
-    assert.match(tool.parameters.properties.proposedAction.description, /获批后拟执行的具体动作/);
-    assert.match(tool.parameters.properties.impactScope.description, /涉及的对象和影响范围/);
+    assert.match(tool.parameters.properties.proposed_action.description, /获批后拟执行的具体动作/);
+    assert.match(tool.parameters.properties.impact_scope.description, /涉及的对象和影响范围/);
     assert.match(tool.parameters.properties.background.description, /独立的背景说明/);
     const calls = [];
     globalThis.fetch = async (_url, request) => {
@@ -105,7 +103,7 @@ test("task_card_confirmation_request rejects a duplicate approval choice without
       calls.push(body);
       return Response.json(body.operation === "request" ? {id: "demo", question: {task_id: "trusted-task-card"}} : {fenced: true});
     };
-    const questions = [{id: "approve", text: "是否批准", required: true, answerType: "choice", options: [
+    const questions = [{id: "approve", text: "是否批准", required: true, answer_type: "choice", options: [
       {id: "approve", label: "同意"}, {id: "reject", label: "拒绝"},
     ]}];
     const mixed = await tool.execute("", { type: "approval", questions });
@@ -154,8 +152,8 @@ test("ordinary tasks and reapproval publish identical confirmation schemas; Mana
       }
       return Response.json({id:"demo", question:{task_id:"trusted-task-card"}});
     };
-    const form = { type: "form", candidateId: "recipient", rules_version: "3",
-      questions: [{ id: "slot", text: "几点？", required: true, answerType: "number" }] };
+    const form = { type: "form", candidate_id: "recipient", rules_version: "3",
+      questions: [{ id: "slot", text: "几点？", required: true, answer_type: "number" }] };
     const reapproval = ask({ reapproval_only: true });
     const ordinary = ask({});
     assert.deepEqual(reapproval.parameters, ordinary.parameters);
@@ -167,7 +165,8 @@ test("ordinary tasks and reapproval publish identical confirmation schemas; Mana
     assert.equal((await reapproval.execute("", {type:"approval"})).terminate, true);
     correction = false;
     assert.equal((await ordinary.execute("", form)).terminate, undefined);
-    const { type: _type, ...expected } = form;
+    const expected = { candidateId: "recipient", rules_version: "3",
+      questions: [{ id: "slot", text: "几点？", required: true, answerType: "number" }] };
     assert.deepEqual(calls, [
       { operation: "request", question: { ...expected, decisionRequired: false } },
       { operation: "request", question: { decisionRequired: true } },
@@ -203,7 +202,11 @@ test("legacy chat exposes the same model values and forwards them for Manager va
       assert.deepEqual(JSON.parse(request.body), { operation: "propose", request_id: "fixture", operationId: "submit-1", answer, modelAnswers });
       return Response.json({ state: "approved" });
     };
-    const result = await tool.execute("", { request_id: "fixture", operationId: "submit-1", ...answer, answers: modelAnswers });
+    const result = await tool.execute("", {
+      request_id: "fixture", operation_id: "submit-1", decision: "information", version: "1",
+      association: "current_message", question_digest: "a".repeat(64),
+      answers: [{ question_id: "time_slot", values: ["1"] }, { question_id: "locations", values: ["east", "west"] }],
+    });
     assert.equal(JSON.parse(result.content[0].text).state, "approved");
   } finally {
     globalThis.fetch = priorFetch;
@@ -480,7 +483,7 @@ test("card confirmation is turn-scoped, exclusive, and leaves the next chat turn
     assert.equal(handlers.get("tool_call")({toolName:"other_tool"}, branch(["other_tool","task_card_confirmation_replace"])).block,true);
     const replacement = await tools.get("task_card_confirmation_replace").execute("replacement", {
       request_id:"old-request",request_version:"7",task_id:"original-card",goal:"修改后重新确认",type:"form",
-      questions:[{id:"detail",text:"原因",required:true,answerType:"text"}],
+      questions:[{id:"detail",text:"原因",required:true,answer_type:"text"}],
     });
     assert(!replacement.terminate); // The earlier execution was already fenced.
     assert.deepEqual(operations, ["request", "replace"]);

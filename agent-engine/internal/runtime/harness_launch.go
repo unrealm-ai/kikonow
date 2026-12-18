@@ -59,7 +59,7 @@ func validateHarness(cfg integration.HarnessConfig) error {
 func (w *Worker) planHarness(current repository.Work, turn repository.Turn, cfg integration.HarnessConfig, endpoint *integration.Endpoint,
 	config preparedSession, signature string, lane groupNativeLane) (turnLaunch, error) {
 	if cfg.Configuration.Harness == "codex" {
-		return w.planCodex(current, turn, cfg, endpoint, config.SessionConfig, config.TurnContext, config.TaskSpaceHistory, config.RuntimeDirectory, lane)
+		return w.planCodex(current, turn, cfg, endpoint, config.SessionConfig, config.TurnContext, config.RuntimeDirectory, lane)
 	}
 	if cfg.Configuration.Harness == claudeCodeHarness {
 		return w.planClaudeCode(current, turn, cfg, endpoint, config, lane)

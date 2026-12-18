@@ -12,12 +12,13 @@ CONTRACT_PYTHON ?= $(if $(findstring /,$(OPENAPI_VALIDATOR)),$(dir $(OPENAPI_VAL
 
 build:
 	$(GO) build -trimpath -ldflags '-X main.version=$(VERSION)' -o bin/backend ./cmd/backend
+	$(GO) build -trimpath -ldflags '-X main.version=$(VERSION)' -o bin/kiko ./cli/cmd/kiko
 
 fmt:
-	gofmt -w ../contracts ../shared/localcodex cmd internal contracts/taskdelegation
+	gofmt -w ../contracts ../shared/localcodex cmd internal contracts/taskdelegation cli
 
 check-fmt:
-	@files="$$(gofmt -l ../shared/trigger ../shared/localcodex ../contracts cmd internal contracts/taskdelegation)" || exit $$?; test -z "$$files" || { echo "$$files"; exit 1; }
+	@files="$$(gofmt -l ../shared/trigger ../shared/localcodex ../contracts cmd internal contracts/taskdelegation cli)" || exit $$?; test -z "$$files" || { echo "$$files"; exit 1; }
 
 vet:
 	$(GO) vet ./...

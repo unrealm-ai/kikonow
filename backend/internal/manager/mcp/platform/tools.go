@@ -1,16 +1,17 @@
 package platform
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand/v2"
+	"net/http"
 	"slices"
 
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/defaultplugins"
 	ps "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	toolcontract "github.com/unrealm-ai/kikoteam/contracts/mcp"
 )
 
 type Directory interface {
@@ -39,31 +40,6 @@ type toolResponse struct {
 	Msg     string `json:"msg"`
 	Code    string `json:"code,omitempty"`
 	Data    any    `json:"data,omitempty"`
-}
-
-func addTool[I any](sv *sdk.Server, name string, assistant bool, run func(context.Context, ps.EmployeeManagementCaller, I) (any, error)) {
-	spec, err := toolcontract.LoadEmployee(name, assistant)
-	if err != nil {
-		panic(err)
-	}
-	sdk.AddTool(sv, &sdk.Tool{Name: name, Description: spec.Description, InputSchema: spec.InputSchema}, func(ctx context.Context, _ *sdk.CallToolRequest, in I) (*sdk.CallToolResult, toolResponse, error) {
-		caller, ok := ps.EmployeeManagementFrom(ctx)
-		if !ok {
-			return nil, toolResponse{Msg: "缺少有效的员工管理身份", Code: "employee_management_forbidden"}, nil
-		}
-		data, err := run(ctx, caller, in)
-		if err == nil {
-			return nil, toolResponse{Success: true, Msg: "操作成功", Data: data}, nil
-		}
-		var business *ps.Error
-		if errors.As(err, &business) {
-			return nil, toolResponse{Msg: business.Message, Code: business.Code}, nil
-		}
-		if errors.Is(err, ps.ErrWorkspaceMissing) {
-			return nil, toolResponse{Msg: "找不到请求的资源", Code: "not_found"}, nil
-		}
-		return nil, toolResponse{Msg: "员工管理操作未完成，请稍后重试", Code: "employee_management_unavailable"}, nil
-	})
 }
 
 type targetInput struct {
@@ -125,30 +101,6 @@ type updateInput struct {
 	updateFields
 }
 
-func (t Tools) Server(assistant bool) *sdk.Server {
-	sv := sdk.NewServer(&sdk.Implementation{Name: "employee-management", Version: "1.0.0"}, nil)
-	if !assistant {
-		addTool(sv, "get_employee", false, func(ctx context.Context, c ps.EmployeeManagementCaller, i getFields) (any, error) {
-			return t.get(ctx, c, getInput{getFields: i})
-		})
-		addTool(sv, "list_employee_resources", false, func(ctx context.Context, c ps.EmployeeManagementCaller, i resourceFields) (any, error) {
-			return t.resources(ctx, c, resourceInput{resourceFields: i})
-		})
-		addTool(sv, "update_employee", false, func(ctx context.Context, c ps.EmployeeManagementCaller, i updateFields) (any, error) {
-			return t.update(ctx, c, updateInput{updateFields: i})
-		})
-	} else {
-		addTool(sv, "get_employee", true, t.get)
-		addTool(sv, "list_employee_resources", true, t.resources)
-		addTool(sv, "update_employee", true, t.update)
-		addTool(sv, "list_employees", true, func(ctx context.Context, c ps.EmployeeManagementCaller, i ps.ManagementQuery) (any, error) {
-			return t.Directory.Employees(ctx, c, i)
-		})
-		addTool(sv, "create_employee", true, t.create)
-	}
-	return sv
-}
-
 type configOption struct {
 	Key         string `json:"key"`
 	Description string `json:"description"`
@@ -206,7 +158,7 @@ func configSection(a ps.Agent, key string) (any, error) {
 		d["model_id"], d["model_source"] = modelIdentity(a)
 		d["name"], d["available"], d["writable"] = a.ModelName, a.ModelAvailable, false
 	default:
-		return nil, invalid("请使用 get_employee 返回的配置 key")
+		return nil, invalid("请使用 kiko employee get 返回的配置 key")
 	}
 	return d, nil
 }
@@ -414,4 +366,94 @@ func changeBindings[T comparable](items []T, id func(T) string, add T, b binding
 	}
 	items = slices.Delete(items, idx, idx+1)
 	return &items, nil
+}
+
+// Call executes an employee management CLI action with ordinary-vs-assistant
+// profile enforcement and injects the verified management caller into ctx.
+func (t Tools) Call(ctx context.Context, caller ps.EmployeeManagementCaller, assistant bool, action string, rawArgs []byte) (any, int) {
+	ctx = ps.WithEmployeeManagement(ctx, caller)
+	decode := func(dst any) error {
+		if len(bytes.TrimSpace(rawArgs)) == 0 {
+			return nil
+		}
+		dec := json.NewDecoder(bytes.NewReader(rawArgs))
+		dec.DisallowUnknownFields()
+		return dec.Decode(dst)
+	}
+	var (
+		data any
+		err  error
+	)
+	switch action {
+	case "get":
+		if assistant {
+			var in getInput
+			if err = decode(&in); err == nil {
+				data, err = t.get(ctx, caller, in)
+			}
+		} else {
+			var in getFields
+			if err = decode(&in); err == nil {
+				data, err = t.get(ctx, caller, getInput{getFields: in})
+			}
+		}
+	case "resources":
+		if assistant {
+			var in resourceInput
+			if err = decode(&in); err == nil {
+				data, err = t.resources(ctx, caller, in)
+			}
+		} else {
+			var in resourceFields
+			if err = decode(&in); err == nil {
+				data, err = t.resources(ctx, caller, resourceInput{resourceFields: in})
+			}
+		}
+	case "update":
+		if assistant {
+			var in updateInput
+			if err = decode(&in); err == nil {
+				data, err = t.update(ctx, caller, in)
+			}
+		} else {
+			var in updateFields
+			if err = decode(&in); err == nil {
+				data, err = t.update(ctx, caller, updateInput{updateFields: in})
+			}
+		}
+	case "list":
+		if !assistant {
+			return toolResponse{Msg: "当前员工无权列出工作区员工", Code: "employee_management_forbidden"}, http.StatusForbidden
+		}
+		var in ps.ManagementQuery
+		if err = decode(&in); err == nil {
+			data, err = t.Directory.Employees(ctx, caller, in)
+		}
+	case "create":
+		if !assistant {
+			return toolResponse{Msg: "当前员工无权创建新员工", Code: "employee_management_forbidden"}, http.StatusForbidden
+		}
+		var in createInput
+		if err = decode(&in); err == nil {
+			data, err = t.create(ctx, caller, in)
+		}
+	default:
+		return toolResponse{Msg: "不支持的员工管理命令", Code: "invalid_employee_management_request"}, http.StatusBadRequest
+	}
+	if err == nil {
+		return toolResponse{Success: true, Msg: "操作成功", Data: data}, http.StatusOK
+	}
+	var business *ps.Error
+	if errors.As(err, &business) {
+		return toolResponse{Msg: business.Message, Code: business.Code}, business.Status
+	}
+	if errors.Is(err, ps.ErrWorkspaceMissing) {
+		return toolResponse{Msg: "找不到请求的资源", Code: "not_found"}, http.StatusNotFound
+	}
+	var syntaxErr *json.SyntaxError
+	var typeErr *json.UnmarshalTypeError
+	if errors.As(err, &syntaxErr) || errors.As(err, &typeErr) || err.Error() != "" && bytes.Contains([]byte(err.Error()), []byte("unknown field")) {
+		return toolResponse{Msg: "请求参数无效", Code: "invalid_employee_management_request"}, http.StatusBadRequest
+	}
+	return toolResponse{Msg: "员工管理操作未完成，请稍后重试", Code: "employee_management_unavailable"}, http.StatusServiceUnavailable
 }

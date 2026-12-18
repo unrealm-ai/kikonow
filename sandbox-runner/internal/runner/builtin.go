@@ -29,6 +29,7 @@ type window struct {
 	TurnID         string `json:"turn_id"`
 	Open           bool   `json:"open"`
 	Token          string `json:"access_token"`
+	KikoCLIGrant   string `json:"kiko_cli_grant,omitempty"`
 	WecomCLIGrant  string `json:"wecom_cli_grant,omitempty"`
 	FeishuCLIGrant string `json:"feishu_cli_grant,omitempty"`
 	FeishuCLIAppID string `json:"feishu_cli_app_id,omitempty"`
@@ -108,6 +109,7 @@ func (s *server) startBuiltin(ctx context.Context, id string, timing *builtinTim
 	config := map[string]any{"host": "127.0.0.1", "port": 0, "allowed_hosts": []string{"127.0.0.1"}, "discovery_token": string(data), "launch_args": args}
 	config["feishu_cli_backend"] = s.config.BackendURL
 	config["wecom_cli_backend"] = s.config.BackendURL
+	config["kiko_cli_backend"] = s.config.BackendURL
 	if err = writePrivate(path, config); err != nil {
 		return nil, err
 	}
@@ -226,7 +228,7 @@ func (b *binding) call(ctx context.Context, path string, v any) (activity, error
 func (b *binding) stop(ctx context.Context) (activity, error) {
 	b.window.Revision++
 	b.window.Open = false
-	b.window.WecomCLIGrant, b.window.FeishuCLIGrant, b.window.FeishuCLIAppID = "", "", ""
+	b.window.KikoCLIGrant, b.window.WecomCLIGrant, b.window.FeishuCLIGrant, b.window.FeishuCLIAppID = "", "", "", ""
 	out, err := b.call(ctx, "/stop", b.window)
 	if err != nil {
 		return out, err

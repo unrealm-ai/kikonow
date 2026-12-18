@@ -1,0 +1,337 @@
+{
+  "group": "employee",
+  "summary": "AI 员工配置、共享能力目录与工作区员工管理",
+  "workflow": "修改员工配置前，先执行 `kiko employee get --config-key <key>` 读取当前 version；需查询可挂载模型/Skill/MCP 时使用 `kiko employee resources`，最后通过 `kiko employee update` 按乐观锁版本保存。",
+  "actions": [
+    {
+      "action": "get",
+      "summary": "查询员工概览或指定配置项（profile/instruction/model/capability_packages）",
+      "description": "查询员工能力时同时查看 default_plugins（平台默认继承）和 capability_packages（手动挂载）。用户要求安装默认插件时直接说明已继承，无需挂载，不调用 `kiko employee update`。图片插件 edit_enabled=true 时也支持基于用户图片进行编辑。available 表示可在后台任务使用，platform_enabled 表示平台已启用；其余状态如实说明。可管理时 available_configs 列出配置 key。",
+      "usage": [
+        "kiko employee get [--config-key <key>] [--page <int>] [--employee-id <uuid>]",
+        "kiko employee get --json '<JSON>' | --input-file <path|->"
+      ],
+      "fields": [
+        {
+          "flag": "config-key",
+          "json_key": "config_key",
+          "type": "string",
+          "description": "省略只返回概览；配置 key 以概览返回的 available_configs 为准（如 profile、instruction、model、capability_packages）。"
+        },
+        {
+          "flag": "page",
+          "json_key": "page",
+          "type": "integer",
+          "constraints": "默认 1",
+          "description": "只用于能力包分页，默认 1。"
+        },
+        {
+          "flag": "employee-id",
+          "json_key": "employee_id",
+          "type": "string",
+          "description": "仅 KIKO 助手可指定同工作区其他员工的 ID；省略则是当前员工。"
+        }
+      ],
+      "examples": [
+        {
+          "label": "查询当前员工概览与默认插件状态",
+          "command": "kiko employee get"
+        },
+        {
+          "label": "查询能力包配置及版本",
+          "command": "kiko employee get --config-key capability_packages --page 1"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误或无权限 | 1 传输或服务暂不可用（只读命令可直接重试）。",
+      "employee_self": {
+        "description": "仅当前员工。查询员工能力时同时查看 default_plugins（平台默认继承）和 capability_packages（手动挂载）。用户要求安装默认插件时直接说明已继承，无需挂载，不调用 `kiko employee update`。图片插件 edit_enabled=true 时也支持基于用户图片进行编辑。available 表示可在后台任务使用，platform_enabled 表示平台已启用；其余状态如实说明。可管理时 available_configs 列出配置 key。",
+        "usage": [
+          "kiko employee get [--config-key <key>] [--page <int>]",
+          "kiko employee get --json '<JSON>' | --input-file <path|->"
+        ],
+        "omit_flags": [
+          "employee-id"
+        ]
+      }
+    },
+    {
+      "action": "resources",
+      "summary": "分页查询共享模型、Skill 或 MCP 资源目录",
+      "description": "分页查共享模型、Skill 或 MCP，支持名称搜索或 ID 精确过滤。MCP 的 distribution=all_agents 表示全员默认继承，请用 `kiko employee get` 查看状态并直接答复；manual 才可按权限挂载。创建员工前可用 `--purpose create --resource-type model` 查询，返回的短 id 可直接作为 `kiko employee create` 的可选 `--model-id`。",
+      "usage": [
+        "kiko employee resources --resource-type <model|skill|mcp> [--name <str>] [--id <str>] [--page <int>] [--page-size <int>] [--purpose <create|update>] [--employee-id <uuid>]",
+        "kiko employee resources --json '<JSON>' | --input-file <path|->"
+      ],
+      "fields": [
+        {
+          "flag": "resource-type",
+          "json_key": "resource_type",
+          "type": "string",
+          "required": true,
+          "constraints": "枚举: model|skill|mcp",
+          "description": "要查询的资源类型：model、skill 或 mcp。"
+        },
+        {
+          "flag": "name",
+          "json_key": "name",
+          "type": "string",
+          "description": "按资源名称关键词模糊搜索。"
+        },
+        {
+          "flag": "id",
+          "json_key": "id",
+          "type": "string",
+          "description": "按资源 ID（或模型短 ID）精确过滤。"
+        },
+        {
+          "flag": "page",
+          "json_key": "page",
+          "type": "integer",
+          "constraints": "从 1 开始",
+          "description": "页码（从 1 开始）。"
+        },
+        {
+          "flag": "page-size",
+          "json_key": "page_size",
+          "type": "integer",
+          "description": "每页返回条数。"
+        },
+        {
+          "flag": "purpose",
+          "json_key": "purpose",
+          "type": "string",
+          "constraints": "枚举: create|update",
+          "description": "为创建员工选模型时填 create（仅配合 --resource-type model 且不传 --employee-id）；修改已有员工时填 update 或省略。"
+        },
+        {
+          "flag": "employee-id",
+          "json_key": "employee_id",
+          "type": "string",
+          "description": "仅 KIKO 助手可指定同工作区其他员工的 ID；省略则是当前员工。"
+        }
+      ],
+      "examples": [
+        {
+          "label": "按名称搜索可挂载的 Skill",
+          "command": "kiko employee resources --resource-type skill --name 运营"
+        },
+        {
+          "label": "列出可用 MCP 目录",
+          "command": "kiko employee resources --resource-type mcp --page 1 --page-size 20"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误或无权限 | 1 传输或服务暂不可用（只读命令可直接重试）。",
+      "employee_self": {
+        "description": "分页查共享模型、Skill 或 MCP，支持名称搜索或 ID 精确过滤。MCP 的 distribution=all_agents 表示全员默认继承，请用 `kiko employee get` 查看状态并直接答复；manual 才可按权限挂载。渠道私聊仍按当前员工管理权限查询。",
+        "usage": [
+          "kiko employee resources --resource-type <model|skill|mcp> [--name <str>] [--id <str>] [--page <int>] [--page-size <int>]",
+          "kiko employee resources --json '<JSON>' | --input-file <path|->"
+        ],
+        "omit_flags": [
+          "employee-id",
+          "purpose"
+        ]
+      }
+    },
+    {
+      "action": "update",
+      "summary": "按 config_key 保存员工配置或增删能力包资源（乐观锁版本）",
+      "description": "按 config_key 保存用户明确要求的一项配置，先用 `kiko employee get` 读取对应版本。仅手动分发的 MCP 可增删。平台预置 MCP 已由全员继承，直接向用户说明当前状态。",
+      "usage": [
+        "kiko employee update --config-key <profile|instruction|capability_packages> --version <int> [--name <str>] [--role <str>] [--instruction <str>] [--binding <json>] [--employee-id <uuid>]",
+        "kiko employee update --input-file - <<'EOF'",
+        "kiko employee update --json '<JSON>'"
+      ],
+      "fields": [
+        {
+          "flag": "config-key",
+          "json_key": "config_key",
+          "type": "string",
+          "required": true,
+          "constraints": "枚举: profile|instruction|capability_packages",
+          "description": "要修改的配置项：profile、instruction 或 capability_packages。"
+        },
+        {
+          "flag": "version",
+          "json_key": "version",
+          "type": "integer",
+          "required": true,
+          "description": "从同一 config_key 读取的当前版本；能力包填该包版本。"
+        },
+        {
+          "flag": "name",
+          "json_key": "name",
+          "type": "string",
+          "description": "仅 config_key=profile 时可选，新的员工显示名称。"
+        },
+        {
+          "flag": "role",
+          "json_key": "role",
+          "type": "string",
+          "description": "仅 config_key=profile 时可选，新的职责简介。"
+        },
+        {
+          "flag": "instruction",
+          "json_key": "instruction",
+          "type": "string",
+          "description": "仅 config_key=instruction 时填写，新的岗位行为规范全文。"
+        },
+        {
+          "flag": "binding",
+          "json_key": "binding",
+          "type": "object",
+          "description": "仅 config_key=capability_packages 时填写，表示一项共享 Skill 或 MCP 的增删动作。"
+        },
+        {
+          "flag": "employee-id",
+          "json_key": "employee_id",
+          "type": "string",
+          "description": "仅 KIKO 助手可指定同工作区其他员工的 ID；省略则是当前员工。"
+        }
+      ],
+      "nested": [
+        {
+          "title": "binding (object, additionalProperties=false, 仅 config_key=capability_packages)",
+          "fields": [
+            {
+              "name": "package_id",
+              "spec": "string, 必填",
+              "description": "从 `kiko employee get --config-key capability_packages` 取目标能力包的 id。"
+            },
+            {
+              "name": "resource_type",
+              "spec": "string, 必填, 枚举: skill|mcp",
+              "description": "资源类型：skill 或 mcp。"
+            },
+            {
+              "name": "action",
+              "spec": "string, 必填, 枚举: add|remove",
+              "description": "增删动作：add 或 remove。"
+            },
+            {
+              "name": "resource_id",
+              "spec": "string, 必填",
+              "description": "添加时用 `kiko employee resources` 返回的资源 id；移除时用目标包已挂载的 skill_id 或 plugin_id。"
+            },
+            {
+              "name": "resource_version_id",
+              "spec": "string, 添加时填、移除时省略",
+              "description": "添加时填写查询到的资源版本 ID，移除时省略。"
+            }
+          ]
+        }
+      ],
+      "examples_hint": "更新长岗位规范或能力包 binding 时优先使用 `--input-file - <<'EOF'`",
+      "examples": [
+        {
+          "label": "向能力包挂载一项共享 Skill",
+          "command": "kiko employee update --input-file - <<'EOF'\n{\n  \"config_key\": \"capability_packages\",\n  \"version\": 3,\n  \"binding\": {\n    \"package_id\": \"pkg_123\",\n    \"resource_type\": \"skill\",\n    \"action\": \"add\",\n    \"resource_id\": \"skill_456\",\n    \"resource_version_id\": \"ver_789\"\n  }\n}\nEOF"
+        },
+        {
+          "label": "修改当前员工职责简介",
+          "command": "kiko employee update --config-key profile --version 2 --role '负责客户工单分诊与周报汇总'"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/版本冲突（先用 `kiko employee get` 重新读取最新版本） | 1 传输或服务暂不可用（结果不明先查询确认）。",
+      "employee_self": {
+        "description": "仅当前员工。按 config_key 保存用户明确要求的一项配置，先用 `kiko employee get` 读取对应版本。仅手动分发的 MCP 可增删。平台预置 MCP 已由全员继承，直接向用户说明当前状态。",
+        "usage": [
+          "kiko employee update --config-key <profile|instruction|capability_packages> --version <int> [--name <str>] [--role <str>] [--instruction <str>] [--binding <json>]",
+          "kiko employee update --input-file - <<'EOF'",
+          "kiko employee update --json '<JSON>'"
+        ],
+        "omit_flags": [
+          "employee-id"
+        ]
+      }
+    },
+    {
+      "action": "list",
+      "summary": "分页查找当前工作区 AI 员工概览（仅 KIKO 助手 Web 会话）",
+      "description": "在当前工作区分页查找员工；可按名称搜索或用 ID 精确过滤，只返回概览。仅 KIKO 助手 Web 会话可用。",
+      "usage": [
+        "kiko employee list [--id <str>] [--name <str>] [--page <int>] [--page-size <int>]",
+        "kiko employee list --json '<JSON>' | --input-file <path|->"
+      ],
+      "fields": [
+        {
+          "flag": "id",
+          "json_key": "id",
+          "type": "string",
+          "description": "按员工 ID 精确过滤。"
+        },
+        {
+          "flag": "name",
+          "json_key": "name",
+          "type": "string",
+          "description": "按员工名称关键词模糊搜索。"
+        },
+        {
+          "flag": "page",
+          "json_key": "page",
+          "type": "integer",
+          "constraints": "从 1 开始",
+          "description": "页码（从 1 开始）。"
+        },
+        {
+          "flag": "page-size",
+          "json_key": "page_size",
+          "type": "integer",
+          "description": "每页返回条数。"
+        }
+      ],
+      "examples": [
+        {
+          "label": "按名称查找工作区员工",
+          "command": "kiko employee list --name 财务 --page 1 --page-size 20"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误或无权限 | 1 传输或服务暂不可用（只读命令可直接重试）。"
+    },
+    {
+      "action": "create",
+      "summary": "按用户明确要求创建新的 AI 员工（仅 KIKO 助手 Web 会话）",
+      "description": "按用户明确要求创建 AI 员工，仅 Web 身份支持；平台会自动选头像。如需指定模型，先用 `kiko employee resources --purpose create --resource-type model` 获取短 ID。",
+      "usage": [
+        "kiko employee create --name <str> [--role <str>] [--instruction <str>] [--model-id <str>]",
+        "kiko employee create --input-file - <<'EOF'",
+        "kiko employee create --json '<JSON>'"
+      ],
+      "fields": [
+        {
+          "flag": "name",
+          "json_key": "name",
+          "type": "string",
+          "required": true,
+          "description": "新员工的显示名称。"
+        },
+        {
+          "flag": "role",
+          "json_key": "role",
+          "type": "string",
+          "description": "员工的职责简介。"
+        },
+        {
+          "flag": "instruction",
+          "json_key": "instruction",
+          "type": "string",
+          "description": "员工的岗位行为规范与执行约束。"
+        },
+        {
+          "flag": "model-id",
+          "json_key": "model_id",
+          "type": "string",
+          "description": "不指定时省略。指定时用模型列表返回的短 ID（如 m42）；省略时优先工作区默认模型，其次平台默认模型。"
+        }
+      ],
+      "examples_hint": "包含多行岗位规范时优先使用 `--input-file - <<'EOF'`",
+      "examples": [
+        {
+          "label": "创建一名新员工（推荐 heredoc）",
+          "command": "kiko employee create --input-file - <<'EOF'\n{\n  \"name\": \"周报助手\",\n  \"role\": \"负责收集与整理项目周报\",\n  \"instruction\": \"按模块汇总进展、风险与下周计划，结论须有事实依据。\"\n}\nEOF"
+        }
+      ],
+      "output_hint": "stdout 返回 JSON 结果；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/业务拒绝 | 1 传输或服务暂不可用（结果不明先用 `kiko employee list` 核实，避免重复创建）。"
+    }
+  ]
+}

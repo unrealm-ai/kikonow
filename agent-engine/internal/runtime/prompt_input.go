@@ -33,7 +33,7 @@ func renderPromptInput(work repository.Work, cfg integration.HarnessConfig, inpu
 	if cfg.CardContext != "" {
 		if cardBusinessSpace(cfg.CardContext) != "" {
 			guidance := ""
-			if cfg.TaskSpaceHistoryToken != "" {
+			if cfg.HasKikoCLIScope("space_history") {
 				guidance = prompts.Text("input/task-card-trigger-history")
 			}
 			return prompts.Fill("input/task-card-trigger-context", map[string]string{"card_json": cfg.CardContext, "history_guidance": guidance, "user_input": text})

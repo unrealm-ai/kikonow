@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -100,13 +101,22 @@ func TestFeishuReplyAfterSameActorSteerKeepsToolCatalogue(t *testing.T) {
 	if err = s.MaterializeChannelReplies(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if body := call("task_card_todo_list", `{}`); !strings.Contains(body, `"items"`) || strings.Contains(body, `"isError":true`) {
-		t.Fatal(body)
+	callCLI := func(op, args string) (int, string) {
+		t.Helper()
+		out, code := delegationmcp.InvokeCLI(ctx, delegate, identity, op, false, true, []byte(args))
+		raw, err := json.Marshal(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code, string(raw)
+	}
+	if code, body := callCLI("list_todos", `{}`); code != http.StatusOK || !strings.Contains(body, `"items"`) {
+		t.Fatal(code, body)
 	}
 	const schedule = `{"instruction":"repeat the reminder","schedule":{"frequency":"daily","times":["08:30"],"timezone":"UTC"}}`
 	for range 2 {
-		if body := call("task_card_schedule_create", schedule); !strings.Contains(body, `"schedule_id"`) || strings.Contains(body, `"isError":true`) {
-			t.Fatal(body)
+		if code, body := callCLI("create_scheduled_task", schedule); code != http.StatusOK || !strings.Contains(body, `"schedule_id"`) {
+			t.Fatal(code, body)
 		}
 	}
 	var plans int
@@ -148,8 +158,8 @@ func TestFeishuReplyAfterSameActorSteerKeepsToolCatalogue(t *testing.T) {
 	if body := call("reply_with_files", `{"files":[{"kind":"artifact","id":"`+artifact+`"}]}`); !strings.Contains(body, "delegation_input_changed") || strings.Contains(body, "queued_for_reply") {
 		t.Fatal(body)
 	}
-	if body := call("task_card_schedule_create", schedule); !strings.Contains(body, "delegation_input_changed") || !strings.Contains(body, `"isError":true`) {
-		t.Fatal(body)
+	if code, body := callCLI("create_scheduled_task", schedule); code != http.StatusConflict || !strings.Contains(body, "delegation_input_changed") {
+		t.Fatal(code, body)
 	}
 
 	// A valid signature with a previous-turn anchor cannot follow the next turn.

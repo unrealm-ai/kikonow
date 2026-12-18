@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -8,14 +9,56 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 	"time"
 
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 	xhs "github.com/unrealm-ai/kikoteam/backend/internal/platform/xiaohongshu"
 )
+
+type xiaohongshuAccountStore interface {
+	RuntimeAccounts(context.Context, string, string, []string) ([]platform.XiaohongshuBinding, error)
+}
+
+type xiaohongshuPublicAccount struct {
+	AccountID string `json:"account_id"`
+	Name      string `json:"name"`
+}
+
+func (s *Server) effectiveXiaohongshuAccounts(ctx context.Context, cfg manager.HarnessConfig, actor string) ([]platform.XiaohongshuBinding, error) {
+	if s.XiaohongshuAccounts == nil || s.Runtime == nil || !xiaohongshuExecution(cfg) {
+		return nil, nil
+	}
+	packs, err := s.Runtime.Effective(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities)
+	if err != nil {
+		return nil, err
+	}
+	ids := xiaohongshuBindingIDs(packs)
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	return s.XiaohongshuAccounts.RuntimeAccounts(ctx, cfg.WorkspaceID, cfg.AgentID, ids)
+}
+
+func xiaohongshuExecution(cfg manager.HarnessConfig) bool {
+	return cfg.EmployeeResourcesAllowed() && !cfg.ReportOnly && !cfg.ConfirmationOnly && cfg.Configuration.Capabilities != nil
+}
+
+func xiaohongshuBindingIDs(packs []platform.CapabilityPackage) []string {
+	seen := make(map[string]bool)
+	var ids []string
+	for _, pack := range packs {
+		for _, id := range pack.XiaohongshuBindingIDs {
+			if !seen[id] && manager.ValidID(id) {
+				seen[id] = true
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids
+}
 
 type xiaohongshuWriter interface {
 	Write(context.Context, string, xhs.Write) error
@@ -39,19 +82,20 @@ type xiaohongshuPayload struct {
 	Images    []xiaohongshuMediaRef `json:"images,omitempty"`
 	Video     *xiaohongshuMediaRef  `json:"video,omitempty"`
 }
-type xiaohongshuCommentInput struct {
+type xhsProposeCommentInput struct {
 	AccountID string `json:"account_id,omitempty"`
-	NoteURL   string `json:"note_url,omitempty"`
-	Text      string `json:"text,omitempty"`
-	Proposal  string `json:"proposal_id,omitempty"`
+	NoteURL   string `json:"note_url"`
+	Text      string `json:"text"`
 }
-type xiaohongshuPublishInput struct {
+type xhsProposeNoteInput struct {
 	AccountID string   `json:"account_id,omitempty"`
-	Title     string   `json:"title,omitempty"`
-	Content   string   `json:"content,omitempty"`
+	Title     string   `json:"title"`
+	Content   string   `json:"content"`
 	Paths     []string `json:"image_paths,omitempty"`
 	VideoPath string   `json:"video_path,omitempty"`
-	Proposal  string   `json:"proposal_id,omitempty"`
+}
+type xhsSubmitProposalInput struct {
+	ProposalID string `json:"proposal_id"`
 }
 
 type xiaohongshuOperation struct {
@@ -60,40 +104,6 @@ type xiaohongshuOperation struct {
 	config   manager.HarnessConfig
 	scope    manager.HumanRuntimeScope
 	accounts []platform.XiaohongshuBinding
-}
-
-func (s *Server) registerXiaohongshuActions(mcp *sdk.Server, cfg manager.HarnessConfig, scope manager.HumanRuntimeScope, accounts []platform.XiaohongshuBinding) {
-	store, ok := s.Engines.(xiaohongshuDispatchStore)
-	if !ok || s.XiaohongshuRuntime == nil {
-		return
-	}
-	op := xiaohongshuOperation{server: s, store: store, config: cfg, scope: scope, accounts: accounts}
-	sdk.AddTool(mcp, xiaohongshuPostCommentTool,
-		func(ctx context.Context, _ *sdk.CallToolRequest, in xiaohongshuCommentInput) (*sdk.CallToolResult, any, error) {
-			out, err := op.comment(ctx, in)
-			return xiaohongshuToolResult(out, err)
-		})
-	// The regular project file API does not yet cover task-space media.
-	if cfg.ConversationID == "" || s.Service == nil {
-		return
-	}
-	sdk.AddTool(mcp, xiaohongshuPublishNoteTool,
-		func(ctx context.Context, _ *sdk.CallToolRequest, in xiaohongshuPublishInput) (*sdk.CallToolResult, any, error) {
-			out, err := op.publish(ctx, in)
-			return xiaohongshuToolResult(out, err)
-		})
-}
-
-func xiaohongshuToolResult(out manager.XiaohongshuProposal, err error) (*sdk.CallToolResult, any, error) {
-	if err == nil {
-		return nil, out, nil
-	}
-	code, message := "xiaohongshu_unavailable", "小红书操作暂时不可用；无法核对结果时不要重发"
-	var failure *manager.Error
-	if errors.As(err, &failure) {
-		code, message = failure.Code, failure.Message
-	}
-	return &sdk.CallToolResult{IsError: true}, map[string]string{"code": code, "message": message}, nil
 }
 
 func (op xiaohongshuOperation) account(id string) (platform.XiaohongshuBinding, error) {
@@ -108,14 +118,7 @@ func (op xiaohongshuOperation) account(id string) (platform.XiaohongshuBinding, 
 	return platform.XiaohongshuBinding{}, manager.Fail("xiaohongshu_account_required", 403, "请从本轮账号列表选择已获授权的账号")
 }
 
-func (op xiaohongshuOperation) comment(ctx context.Context, in xiaohongshuCommentInput) (manager.XiaohongshuProposal, error) {
-	const action = "post_comment"
-	if in.Proposal != "" {
-		if in.AccountID != "" || in.NoteURL != "" || in.Text != "" {
-			return manager.XiaohongshuProposal{}, invalidXiaohongshu()
-		}
-		return op.dispatch(ctx, in.Proposal, action)
-	}
+func (op xiaohongshuOperation) proposeComment(ctx context.Context, in xhsProposeCommentInput) (manager.XiaohongshuProposal, error) {
 	acct, err := op.account(in.AccountID)
 	if err != nil {
 		return manager.XiaohongshuProposal{}, err
@@ -131,17 +134,15 @@ func (op xiaohongshuOperation) comment(ctx context.Context, in xiaohongshuCommen
 	p := xiaohongshuPayload{AccountID: acct.AccountID, Comment: &comment}
 	review := fmt.Sprintf("使用小红书账号 %q（%q）发表评论。\n目标：https://www.xiaohongshu.com/explore/%s\n评论全文：%s",
 		acct.AccountName, acct.AccountID, target.ID, in.Text)
-	return op.propose(ctx, acct.ID, action, review, p)
+	return op.propose(ctx, acct.ID, "post_comment", review, p)
 }
 
-func (op xiaohongshuOperation) publish(ctx context.Context, in xiaohongshuPublishInput) (manager.XiaohongshuProposal, error) {
+func (op xiaohongshuOperation) submitComment(ctx context.Context, in xhsSubmitProposalInput) (manager.XiaohongshuProposal, error) {
+	return op.dispatch(ctx, in.ProposalID, "post_comment")
+}
+
+func (op xiaohongshuOperation) proposeNote(ctx context.Context, in xhsProposeNoteInput) (manager.XiaohongshuProposal, error) {
 	const action = "publish_note"
-	if in.Proposal != "" {
-		if in.AccountID != "" || in.Title != "" || in.Content != "" || len(in.Paths) != 0 || in.VideoPath != "" {
-			return manager.XiaohongshuProposal{}, invalidXiaohongshu()
-		}
-		return op.dispatch(ctx, in.Proposal, action)
-	}
 	acct, err := op.account(in.AccountID)
 	if err != nil {
 		return manager.XiaohongshuProposal{}, err
@@ -179,6 +180,10 @@ func (op xiaohongshuOperation) publish(ctx context.Context, in xiaohongshuPublis
 		lines = append(lines, fmt.Sprintf("%q (%s)", path, sum))
 	}
 	return op.propose(ctx, acct.ID, action, strings.Join(lines, "\n"), p)
+}
+
+func (op xiaohongshuOperation) submitNote(ctx context.Context, in xhsSubmitProposalInput) (manager.XiaohongshuProposal, error) {
+	return op.dispatch(ctx, in.ProposalID, "publish_note")
 }
 
 // Size and signature are checked from the authorized project descriptor. Hash
@@ -348,4 +353,85 @@ func (op xiaohongshuOperation) writePayload(record manager.XiaohongshuDispatch) 
 
 func invalidXiaohongshu() error {
 	return manager.Fail("xiaohongshu_invalid_action", 400, "小红书操作参数、媒体文件或提案无效")
+}
+
+// CallXiaohongshuCLI executes a CLI-routed Xiaohongshu action using the same
+// live account authorization, SHA256 media validation, and proposal state machine
+// as the Xiaohongshu MCP endpoint.
+func (s *Server) CallXiaohongshuCLI(ctx context.Context, cfg manager.HarnessConfig, actor string, id manager.DelegationIdentity, action string, rawArgs []byte) (any, int) {
+	if s.XiaohongshuAccounts == nil || s.Runtime == nil || s.Engines == nil {
+		return map[string]any{"error": map[string]string{"code": "xiaohongshu_unavailable", "message": "小红书服务暂不可用"}}, http.StatusServiceUnavailable
+	}
+	if !xiaohongshuExecution(cfg) {
+		return map[string]any{"error": map[string]string{"code": "xiaohongshu_forbidden", "message": "当前轮次无小红书操作权限"}}, http.StatusForbidden
+	}
+	accounts, err := s.effectiveXiaohongshuAccounts(cfg.ExecutionContext(ctx), cfg, actor)
+	if err != nil || len(accounts) == 0 {
+		return map[string]any{"error": map[string]string{"code": "xiaohongshu_forbidden", "message": "当前员工没有已授权的小红书账号"}}, http.StatusForbidden
+	}
+	if action == "accounts" {
+		out := make([]xiaohongshuPublicAccount, 0, len(accounts))
+		for _, a := range accounts {
+			out = append(out, xiaohongshuPublicAccount{AccountID: a.AccountID, Name: a.AccountName})
+		}
+		return map[string]any{"accounts": out}, http.StatusOK
+	}
+	store, ok := s.Engines.(xiaohongshuDispatchStore)
+	if !ok || s.XiaohongshuRuntime == nil {
+		return map[string]any{"error": map[string]string{"code": "xiaohongshu_unavailable", "message": "小红书发布服务暂不可用"}}, http.StatusServiceUnavailable
+	}
+	op := xiaohongshuOperation{server: s, store: store, config: cfg, scope: manager.HumanRuntimeScope{Identity: id, InputID: cfg.InputID}, accounts: accounts}
+	decode := func(dst any) error {
+		dec := json.NewDecoder(bytes.NewReader(rawArgs))
+		dec.DisallowUnknownFields()
+		return dec.Decode(dst)
+	}
+	var out manager.XiaohongshuProposal
+	switch action {
+	case "propose-comment":
+		var in xhsProposeCommentInput
+		if err = decode(&in); err == nil {
+			out, err = op.proposeComment(ctx, in)
+		} else {
+			err = invalidXiaohongshu()
+		}
+	case "submit-comment":
+		var in xhsSubmitProposalInput
+		if err = decode(&in); err == nil {
+			out, err = op.submitComment(ctx, in)
+		} else {
+			err = invalidXiaohongshu()
+		}
+	case "propose-note":
+		if cfg.ConversationID == "" || s.Service == nil {
+			return map[string]any{"error": map[string]string{"code": "xiaohongshu_forbidden", "message": "当前场景不支持发布小红书笔记"}}, http.StatusForbidden
+		}
+		var in xhsProposeNoteInput
+		if err = decode(&in); err == nil {
+			out, err = op.proposeNote(ctx, in)
+		} else {
+			err = invalidXiaohongshu()
+		}
+	case "submit-note":
+		if cfg.ConversationID == "" || s.Service == nil {
+			return map[string]any{"error": map[string]string{"code": "xiaohongshu_forbidden", "message": "当前场景不支持发布小红书笔记"}}, http.StatusForbidden
+		}
+		var in xhsSubmitProposalInput
+		if err = decode(&in); err == nil {
+			out, err = op.submitNote(ctx, in)
+		} else {
+			err = invalidXiaohongshu()
+		}
+	default:
+		return map[string]any{"error": map[string]string{"code": "invalid_argument", "message": "不支持的小红书命令"}}, http.StatusBadRequest
+	}
+	if err == nil {
+		return out, http.StatusOK
+	}
+	code, status, message := "xiaohongshu_unavailable", http.StatusServiceUnavailable, "小红书操作暂时不可用；无法核对结果时不要重发"
+	var failure *manager.Error
+	if errors.As(err, &failure) {
+		code, status, message = failure.Code, failure.Status, failure.Message
+	}
+	return map[string]any{"error": map[string]string{"code": code, "message": message}}, status
 }

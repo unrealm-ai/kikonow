@@ -3,10 +3,12 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	delegation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
 	repository "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -407,11 +409,23 @@ func TestPlannedTaskMCPProtocolAndRemovedTargetTool(t *testing.T) {
 		return w.Body.String()
 	}
 	list := call("tools/list", `{}`)
-	if strings.Contains(list, "task_delegation_list_targets") || strings.Contains(list, `"session_id"`) || !strings.Contains(list, "task_card_todo_cancel") {
+	if strings.Contains(list, "task_delegation_list_targets") || strings.Contains(list, `"session_id"`) || strings.Contains(list, "task_card_todo_cancel") {
 		t.Fatal("wrong tool surface", list)
 	}
-	result := call("tools/call", `{"name":"task_card_todo_create","arguments":{"instruction":"deferred"}}`)
-	if strings.Contains(result, `"isError":true`) || !strings.Contains(result, "planned") || strings.Contains(result, `"accepted":true`) {
+	callCLI := func(op, rawArgs string) string {
+		t.Helper()
+		out, status := delegation.InvokeCLI(context.Background(), d, scope.Identity, op, false, true, []byte(rawArgs))
+		raw, e := json.Marshal(out)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if status != http.StatusOK {
+			t.Fatalf("%s status=%d body=%s", op, status, raw)
+		}
+		return string(raw)
+	}
+	result := callCLI("create_todo", `{"instruction":"deferred"}`)
+	if !strings.Contains(result, "planned") || strings.Contains(result, `"accepted":true`) {
 		t.Fatal(result)
 	}
 	var task string
@@ -422,12 +436,12 @@ func TestPlannedTaskMCPProtocolAndRemovedTargetTool(t *testing.T) {
 	if strings.Contains(result, `"isError":true`) || !strings.Contains(result, `"instruction":"deferred"`) {
 		t.Fatal(result)
 	}
-	result = call("tools/call", `{"name":"task_card_todo_update","arguments":{"task_id":"`+task+`","expected_version":"1","instruction":"replacement"} }`)
-	if strings.Contains(result, `"isError":true`) || !strings.Contains(result, `"instruction":"replacement"`) {
+	result = callCLI("supplement_todo", `{"task_id":"`+task+`","expected_version":"1","instruction":"replacement"}`)
+	if !strings.Contains(result, `"instruction":"replacement"`) {
 		t.Fatal(result)
 	}
-	result = call("tools/call", `{"name":"task_card_todo_start","arguments":{"task_id":"`+task+`","expected_version":"2"}}`)
-	if strings.Contains(result, `"isError":true`) || !strings.Contains(result, "started") {
+	result = callCLI("start_todo", `{"task_id":"`+task+`","expected_version":"2"}`)
+	if !strings.Contains(result, "started") {
 		t.Fatal(result)
 	}
 

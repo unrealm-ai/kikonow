@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
+	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
 	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
@@ -131,14 +133,16 @@ func checkXiaohongshuMCPAuth(t *testing.T, f *xhsCatalogFixture) {
 	reviewExec(t, f.store.DB, `UPDATE manager_sessions SET configuration=configuration||jsonb_build_object('capabilities',$2::jsonb) WHERE id=$1`, identity.SessionID, raw)
 	secret := strings.Repeat("s", 32)
 	mux := http.NewServeMux()
-	(&managercontroller.Server{Service: f.service, Engines: f.store, EngineToken: secret,
+	mgr := &managercontroller.Server{Service: f.service, Engines: f.store, EngineToken: secret,
 		Runtime: &service.RuntimeService{Packages: packages}, XiaohongshuAccounts: &XiaohongshuBindingStore{DB: f.store.DB},
 		ResolveModelKey: func(context.Context, string, string, manager.Configuration) (string, error) {
 			return "test-fixture", nil
 		},
-	}).Routes(mux)
+	}
+	mgr.Routes(mux)
+	(&cliserver.Server{Secret: secret, Engines: f.store, Xiaohongshu: mgr}).Routes(mux)
 	q := url.Values{"engine_id": {identity.EngineID}, "assignment_id": {identity.AssignmentID}, "input_id": {f.scope.InputID}, "generation": {"1"}}
-	harness := func() string {
+	harness := func() (string, []string) {
 		t.Helper()
 		req := httptest.NewRequest("GET", "/api/internal/v1/sessions/"+identity.SessionID+"/harness-config?"+q.Encode(), nil)
 		req.Header.Set("Authorization", "Bearer "+secret)
@@ -148,24 +152,23 @@ func checkXiaohongshuMCPAuth(t *testing.T, f *xhsCatalogFixture) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &cfg); err != nil || rec.Code != 200 {
 			t.Fatalf("harness returned %d: %s", rec.Code, rec.Body.String())
 		}
-		return cfg.XiaohongshuToken
+		return cfg.KikoCLIGrant, cfg.KikoCLIScopes
 	}
-	token := harness()
-	if token == "" {
-		t.Fatal("authorized task did not receive MCP token")
+	token, scopes := harness()
+	if token == "" || !slices.Contains(scopes, cliserver.ScopeXhsComment) {
+		t.Fatalf("authorized task did not receive xhs CLI grant: token=%q scopes=%v", token, scopes)
 	}
 	call := func(token string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest("POST", "/mcp/platform-plugins/xiaohongshu", strings.NewReader(`{"jsonrpc":"2.0","id":"test","method":"tools/call","params":{"name":"list_accounts","arguments":{}}}`))
+		req := httptest.NewRequest("POST", "/api/internal/v1/kiko-cli/xhs/accounts", strings.NewReader(`{}`))
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "application/json, text/event-stream")
 		out := httptest.NewRecorder()
 		mux.ServeHTTP(out, req)
 		return out
 	}
 	out := call(token)
 	if out.Code != 200 || !strings.Contains(out.Body.String(), "user-fixture") || strings.Contains(out.Body.String(), f.binding) {
-		t.Fatalf("MCP account response %d %s", out.Code, out.Body.String())
+		t.Fatalf("CLI account response %d %s", out.Code, out.Body.String())
 	}
 	if out := call(secret); out.Code != 401 {
 		t.Fatalf("unscoped credential accepted: %d", out.Code)
@@ -177,7 +180,7 @@ func checkXiaohongshuMCPAuth(t *testing.T, f *xhsCatalogFixture) {
 	if out := call(token); out.Code != 403 {
 		t.Fatalf("revoked grant accepted: %d %s", out.Code, out.Body.String())
 	}
-	if harness() != "" {
-		t.Fatal("disabled package was injected")
+	if _, afterScopes := harness(); slices.Contains(afterScopes, cliserver.ScopeXhsComment) {
+		t.Fatalf("disabled package was still granted xhs scope: %v", afterScopes)
 	}
 }

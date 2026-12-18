@@ -3,98 +3,109 @@ package controller
 import (
 	"context"
 	"encoding/json"
-	"reflect"
-	"slices"
+	"net/http"
 	"strings"
 	"testing"
 
-	"github.com/google/jsonschema-go/jsonschema"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
-
-func requireXiaohongshuWireSchema[T any](t *testing.T, tool *sdk.Tool) {
-	t.Helper()
-	// Before the migration the MCP SDK inferred this exact input from T.
-	schema, err := jsonschema.For[T](&jsonschema.ForOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	decode := func(v any) any {
-		t.Helper()
-		raw, err := json.Marshal(v)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var decoded any
-		if err := json.Unmarshal(raw, &decoded); err != nil {
-			t.Fatal(err)
-		}
-		return decoded
-	}
-	if got, want := decode(tool.InputSchema), decode(schema); !reflect.DeepEqual(got, want) {
-		t.Fatalf("%s input changed: got %v, want %v", tool.Name, got, want)
-	}
-}
-
-func TestXiaohongshuMovedContractsPreserveToolInputs(t *testing.T) {
-	requireXiaohongshuWireSchema[struct{}](t, xiaohongshuListAccountsTool)
-	requireXiaohongshuWireSchema[xiaohongshuCommentInput](t, xiaohongshuPostCommentTool)
-	requireXiaohongshuWireSchema[xiaohongshuPublishInput](t, xiaohongshuPublishNoteTool)
-}
 
 type xhsContractDispatch struct {
 	manager.EngineStore
 	*xhsDispatchFixture
 }
 
-func TestXiaohongshuStandaloneContractsKeepRuntimeBoundaries(t *testing.T) {
+type xhsFakeAccountStore struct {
+	accounts []platform.XiaohongshuBinding
+}
+
+func (f xhsFakeAccountStore) RuntimeAccounts(context.Context, string, string, []string) ([]platform.XiaohongshuBinding, error) {
+	return f.accounts, nil
+}
+
+type xhsFakePackageTx struct {
+	platform.PackageTx
+	pkg platform.CapabilityPackage
+}
+
+func (tx xhsFakePackageTx) Member(context.Context, string) (platform.Member, error) {
+	return platform.Member{Role: "admin", Status: "active"}, nil
+}
+func (tx xhsFakePackageTx) AuthorizeWebEmployee(context.Context, string, string) error { return nil }
+func (tx xhsFakePackageTx) Get(context.Context, string, string) (platform.CapabilityPackage, error) {
+	return tx.pkg, nil
+}
+
+type xhsFakePackageStore struct {
+	platform.PackageStore
+	pkg platform.CapabilityPackage
+}
+
+func (f xhsFakePackageStore) WithWorkspace(_ context.Context, _ string, fn func(platform.PackageTx) error) error {
+	return fn(xhsFakePackageTx{pkg: f.pkg})
+}
+
+func TestXiaohongshuCLIKeepsRuntimeBoundaries(t *testing.T) {
 	for _, conversation := range []string{"", manager.NewID()} {
 		t.Run("conversation="+conversation, func(t *testing.T) {
+			bindingID := manager.NewID()
 			fixture := &xhsDispatchFixture{}
 			writer := &xhsWriteFixture{}
-			s := &Server{Engines: xhsContractDispatch{xhsDispatchFixture: fixture}, XiaohongshuRuntime: writer, Service: &manager.Service{}}
-			m := sdk.NewServer(&sdk.Implementation{Name: "test", Version: "1"}, nil)
-			s.registerXiaohongshuActions(m, manager.HarnessConfig{ConversationID: conversation}, manager.HumanRuntimeScope{},
-				[]platform.XiaohongshuBinding{{ID: manager.NewID(), AccountID: "test-account"}})
-			a, b := sdk.NewInMemoryTransports()
-			ctx, cancel := context.WithCancel(t.Context())
-			defer cancel()
-			server, err := m.Connect(ctx, a, nil)
-			if err != nil {
-				t.Fatal(err)
+			pkg := platform.CapabilityPackage{ID: manager.NewID(), Enabled: true, Scope: platform.PackageScope{Mode: "inherit_with_blacklist"}, XiaohongshuBindingIDs: []string{bindingID}}
+			s := &Server{
+				Engines:             xhsContractDispatch{xhsDispatchFixture: fixture},
+				Runtime:             &platform.RuntimeService{Packages: &platform.PackageService{Store: xhsFakePackageStore{pkg: pkg}}},
+				XiaohongshuAccounts: xhsFakeAccountStore{accounts: []platform.XiaohongshuBinding{{ID: bindingID, AccountID: "test-account", AccountName: "测试号"}}},
+				XiaohongshuRuntime:  writer,
+				Service:             &manager.Service{},
 			}
-			defer func() { _ = server.Close() }()
-			client, err := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx, b, nil)
-			if err != nil {
-				t.Fatal(err)
+			cfg := manager.HarnessConfig{
+				WorkspaceID:    manager.NewID(),
+				AgentID:        manager.NewID(),
+				ConversationID: conversation,
+				InputID:        manager.NewID(),
+				Mode:           "task",
+				Configuration:  manager.Configuration{Capabilities: &platform.ExecutionCapabilities{Packages: []platform.CapabilityPackage{pkg}}},
 			}
-			defer func() { _ = client.Close() }()
-			list, err := client.ListTools(ctx, nil)
-			if err != nil {
-				t.Fatal(err)
+			id := manager.DelegationIdentity{SessionID: manager.NewID(), EngineID: manager.NewID(), AssignmentID: manager.NewID(), Generation: 1}
+
+			// List accounts succeeds in both modes.
+			out, status := s.CallXiaohongshuCLI(t.Context(), cfg, manager.NewID(), id, "accounts", []byte(`{}`))
+			if status != http.StatusOK {
+				t.Fatalf("accounts failed: %d %#v", status, out)
 			}
-			var names []string
-			for _, tool := range list.Tools {
-				names = append(names, tool.Name)
+			rawOut, err := json.Marshal(out)
+			if err != nil || !strings.Contains(string(rawOut), "test-account") {
+				t.Fatalf("unexpected accounts response: %s (%v)", rawOut, err)
 			}
-			want := []string{"post_comment"}
-			if conversation != "" {
-				want = append(want, "publish_note")
+
+			// propose-note requires a conversation (forbidden in task-space without conversation).
+			_, noteStatus := s.CallXiaohongshuCLI(t.Context(), cfg, manager.NewID(), id, "propose-note", []byte(`{"title":"t","content":"c"}`))
+			if conversation == "" && noteStatus != http.StatusForbidden {
+				t.Fatalf("expected 403 for propose-note without conversation, got %d", noteStatus)
 			}
-			if !slices.Equal(names, want) {
-				t.Fatalf("advertised tools: %v, want %v", names, want)
-			}
-			result, err := client.CallTool(ctx, &sdk.CallToolParams{Name: "post_comment", Arguments: map[string]string{
-				"note_url": "https://www.xiaohongshu.com/explore/123456789012345678901234?xsec_token=fixture-token",
-				"text":     "合成测试，仅生成提案",
-			}})
-			if err != nil || result.IsError || fixture.next.Status != "proposed" || writer.sends != 0 {
-				t.Fatalf("MCP did not produce an inert proposal: %#v %v", result, err)
+
+			// propose-comment creates an inert proposal without sending and strips xsec_token from review.
+			proposeArgs := []byte(`{"note_url":"https://www.xiaohongshu.com/explore/123456789012345678901234?xsec_token=fixture-token","text":"合成测试，仅生成提案"}`)
+			_, status = s.CallXiaohongshuCLI(t.Context(), cfg, manager.NewID(), id, "propose-comment", proposeArgs)
+			if status != http.StatusOK || fixture.next.Status != "proposed" || writer.sends != 0 {
+				t.Fatalf("CLI did not produce an inert proposal: status=%d next=%#v sends=%d", status, fixture.next, writer.sends)
 			}
 			if strings.Contains(fixture.next.Review, "fixture-token") {
 				t.Fatal("proposal exposed the source URL's token")
+			}
+
+			// Submitting extra content fields to submit-comment must be rejected (DisallowUnknownFields).
+			badSubmit := []byte(`{"proposal_id":"` + fixture.next.ID + `","text":"tampered"}`)
+			if _, status = s.CallXiaohongshuCLI(t.Context(), cfg, manager.NewID(), id, "submit-comment", badSubmit); status != http.StatusBadRequest || writer.sends != 0 {
+				t.Fatalf("submit-comment accepted extra content field: status=%d sends=%d", status, writer.sends)
+			}
+
+			// Valid submission dispatches the proposal once.
+			goodSubmit := []byte(`{"proposal_id":"` + fixture.next.ID + `"}`)
+			if _, status = s.CallXiaohongshuCLI(t.Context(), cfg, manager.NewID(), id, "submit-comment", goodSubmit); status != http.StatusOK || writer.sends != 1 {
+				t.Fatalf("submit-comment did not dispatch valid proposal: status=%d sends=%d", status, writer.sends)
 			}
 		})
 	}

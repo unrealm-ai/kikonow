@@ -55,8 +55,8 @@ func TestEmployeeManagementMCPWebPermissionMatrix(t *testing.T) {
 		if _, err = usage.Update(ctx, workspace, owner, id, v); err != nil {
 			t.Fatal(err)
 		}
-		if status, _ := staleGrant.rpc(t, "tools/list", "", nil); status != 403 {
-			t.Fatal("revoked use permission still allowed the MCP entry", status)
+		if status, _ := staleGrant.call(t, "get_employee", nil); status != 403 {
+			t.Fatal("revoked use permission still allowed the CLI entry", status)
 		}
 	}
 	for _, role := range []struct {
@@ -89,17 +89,10 @@ func TestEmployeeManagementMCPWebPermissionMatrix(t *testing.T) {
 					t.Fatal(err)
 				}
 				client := managementMCP(t, db, workspace, session.ID, *session.InitialInputID)
-				status, list := client.rpc(t, "tools/list", "", nil)
-				if status != 200 || len(list["tools"].([]any)) != surface.tools {
-					t.Fatal(status, list)
-				}
-				names := map[string]bool{}
-				for _, item := range list["tools"].([]any) {
-					names[item.(map[string]any)["name"].(string)] = true
-				}
-				if !names["get_employee"] || !names["list_employee_resources"] || !names["update_employee"] ||
-					names["create_employee"] != (surface.tools == 5) || names["list_employees"] != (surface.tools == 5) {
-					t.Fatal("unexpected tools", names)
+				client.isFull = surface.tools == 5
+				status, _ := client.call(t, "list_employees", nil)
+				if (status == 200) != (surface.tools == 5) {
+					t.Fatalf("list_employees status=%d for tools=%d", status, surface.tools)
 				}
 				target := map[string]any{}
 				if surface.tools == 5 {

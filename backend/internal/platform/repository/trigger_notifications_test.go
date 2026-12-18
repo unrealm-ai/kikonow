@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -183,11 +181,8 @@ func TestChatTriggerTaskResultScope(t *testing.T) {
 	if err := store.RegisterEngine(ctx, manager.Engine{ID: engine, HostID: "trigger-results", Endpoint: "http://127.0.0.1:1", Capacity: 10}); err != nil {
 		t.Fatal(err)
 	}
-	h, err := taskdelegation.Handler(&manager.Delegation{Manager: m, Store: store, Secret: secret}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	startChat := func(g string) string {
+	delegate := &manager.Delegation{Manager: m, Store: store, Secret: secret}
+	startChat := func(g string) manager.DelegationIdentity {
 		t.Helper()
 		msg, _, e := m.PostWebGroupMessage(ctx, w, member, g, "ask-for-trigger-result", manager.WebGroupPost{Text: "刚才那次任务为什么失败", MentionAgentIDs: []string{agent}})
 		if e != nil {
@@ -208,25 +203,17 @@ func TestChatTriggerTaskResultScope(t *testing.T) {
 			t.Fatal(e)
 		}
 		reviewStartTurn(t, db, w, id.SessionID, input, id.AssignmentID, id.Generation)
-		token, e := manager.SignDelegation(secret, id)
-		if e != nil {
-			t.Fatal(e)
-		}
-		return token
+		id.InputID = input
+		return id
 	}
-	call := func(token, args string) string {
+	call := func(id manager.DelegationIdentity, args string) string {
 		t.Helper()
-		body := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_trigger_run_result","arguments":%s}}`, args)
-		r := httptest.NewRequest(http.MethodPost, "/mcp/task-delegation?catalog=stable", strings.NewReader(body))
-		r.Header.Set("Accept", "application/json, text/event-stream")
-		r.Header.Set("Content-Type", "application/json")
-		r.Header.Set("Authorization", "Bearer "+token)
-		out := httptest.NewRecorder()
-		h.ServeHTTP(out, r)
-		if out.Code != http.StatusOK {
-			t.Fatalf("status %d: %s", out.Code, out.Body)
+		out, _ := taskdelegation.InvokeCLI(ctx, delegate, id, "get_trigger_run_result", false, false, []byte(args))
+		raw, err := json.Marshal(out)
+		if err != nil {
+			t.Fatal(err)
 		}
-		return out.Body.String()
+		return string(raw)
 	}
 	token := startChat(group)
 	exact := fmt.Sprintf(`{"notification_id":%q}`, notice)
