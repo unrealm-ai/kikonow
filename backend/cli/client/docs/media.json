@@ -132,8 +132,8 @@
     },
     {
       "action": "video",
-      "summary": "提交一条短片生成任务（异步受理，可用同一 request_key 查询）",
-      "description": "提交一条短片，返回生成记录。主对话收到受理回执可先回复，平台处理成片回传；不要称视频已完成。任务将在成片保存后收到项目路径。待核对时不要重复创建，查询沿用原 request_key。",
+      "summary": "生成 1–15 秒的单镜头视频素材并返回项目路径",
+      "description": "只为确实需要模型生成的镜头调用。完整视频优先复用已有素材，并用 FFmpeg 剪辑合成。命令最多等待 30 分钟。用 bash_start 执行时设置 max_runtime_ms: 1860000。若返回 running，等待 Bash 退出回告后用 bash_poll 读取素材路径。超时或待核对时保留原 request_key，勿重复提交。",
       "usage": [
         "kiko media video --prompt <text> --request-key <str> [--aspect-ratio <square|landscape|portrait>] [--seconds <1-15>] [--task-id <uuid>]",
         "kiko media video --input-file - <<'EOF'",
@@ -146,7 +146,7 @@
           "type": "string",
           "required": true,
           "constraints": "1–7000 字符",
-          "description": "描述短片的画面内容、镜头运动与风格要求。"
+          "description": "描述一个镜头的画面内容、镜头运动与视觉风格。"
         },
         {
           "flag": "request-key",
@@ -154,7 +154,7 @@
           "type": "string",
           "required": true,
           "constraints": "1–128 字符",
-          "description": "本次视频请求的幂等键（自定义唯一短串）；查询或重试同一请求沿用原键，生成新版本时换新键。"
+          "description": "本次视频请求的幂等键（自定义唯一短串）。重试同一请求须保留原键和参数，并在同一主对话输入或同一后台任务会话中执行。"
         },
         {
           "flag": "aspect-ratio",
@@ -168,7 +168,7 @@
           "json_key": "seconds",
           "type": "integer",
           "constraints": "1–15",
-          "description": "可选目标时长（秒，1–15）；省略使用平台默认值。"
+          "description": "这条素材的目标时长（秒，1–15）；省略使用平台默认值。"
         },
         {
           "flag": "task-id",
@@ -178,14 +178,14 @@
           "description": "主对话有多个任务时明确填写要绑定的任务卡 ID；不绑卡时省略。"
         }
       ],
-      "examples_hint": "短片分镜描述较长时优先使用 `--input-file - <<'EOF'`",
+      "examples_hint": "单镜头描述较长时优先使用 `--input-file - <<'EOF'`",
       "examples": [
         {
-          "label": "提交 5 秒竖版短片（推荐 heredoc）",
+          "label": "生成 5 秒竖版镜头素材（推荐 heredoc）",
           "command": "kiko media video --input-file - <<'EOF'\n{\n  \"prompt\": \"缓慢推镜头拍摄清晨咖啡馆木桌上的拿铁拉花，热气轻盈升起，自然窗光\",\n  \"aspect_ratio\": \"portrait\",\n  \"seconds\": 5,\n  \"request_key\": \"coffee-clip-v1\"\n}\nEOF"
         }
       ],
-      "output_hint": "stdout 返回 JSON 生成记录（受理不等于成片完成）；stderr 返回错误详情。退出码: 0 成功 | 2 参数错误/无权限/业务拒绝 | 1 传输或服务暂不可用（沿用原 request_key 查询或重试，勿换新键重复创建）。",
+      "output_hint": "stdout 返回含 generation_id、status=ready 和素材项目路径 path 的 JSON。stderr 返回错误详情。退出码 0 表示素材已生成，2 表示参数错误、无权限、生成失败或待核对，1 表示等待超时、连接中断或服务暂不可用。等待超时后，已受理的生成仍可能继续。",
       "task_mode": {
         "usage": [
           "kiko media video --prompt <text> --request-key <str> [--aspect-ratio <square|landscape|portrait>] [--seconds <1-15>]",

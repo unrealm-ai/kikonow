@@ -5582,6 +5582,7 @@ CREATE TABLE public.platform_video_generations (
     notified boolean DEFAULT false NOT NULL,
     card_task_id uuid,
     card_edition integer,
+    cli_wait boolean DEFAULT false NOT NULL,
     CONSTRAINT platform_video_generations_billing_status_check CHECK ((billing_status = ANY (ARRAY['pending'::text, 'settled'::text, 'no_charge'::text]))),
     CONSTRAINT platform_video_generations_check CHECK (((status = 'ready'::text) = (asset_version IS NOT NULL))),
     CONSTRAINT platform_video_generations_check1 CHECK (((status = 'failed'::text) = (billing_status = 'no_charge'::text))),

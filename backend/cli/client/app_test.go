@@ -303,7 +303,7 @@ func TestTransportFailureEmitsCLIRecoveryForMutatingCommands(t *testing.T) {
 		{[]string{"todo", "create", "--instruction", "整理周报"}, true, "kiko todo list", "query"},
 		{[]string{"schedule", "create", "--instruction", "每日巡检", "--schedule", `{"frequency":"daily","times":["09:00"]}`}, true, "kiko schedule list", "query"},
 		{[]string{"schedule", "update", "--schedule-id", "sched-1", "--enabled", "false"}, true, "kiko schedule list", "query"},
-		{[]string{"media", "video", "--prompt", "日出", "--request-key", "rk-1"}, true, "kiko media video", "query"},
+		{[]string{"media", "video", "--prompt", "日出", "--request-key", "rk-1"}, true, "", "reply_text"},
 		{[]string{"xhs", "submit-note", "--proposal-id", "prop-1"}, true, "", "reply_text"},
 		{[]string{"schedule", "list"}, false, "", ""},
 	} {

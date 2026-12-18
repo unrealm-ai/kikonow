@@ -1,5 +1,5 @@
 import { feishuCLIRequestBodyLimit, feishuShellEnvironment, relayFeishuCLI } from './feishu-cli.js';
-import { isKikoCLIPath, kikoCLIShellEnvironment, relayKikoCLI } from './kiko-cli.js';
+import { isKikoCLIPath, kikoCLIShellEnvironment, relayKikoCLI, videoCLIPath } from './kiko-cli.js';
 import { relayWecomToken, wecomShellEnvironment } from './wecom-cli.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { chmod } from 'node:fs/promises';
@@ -202,13 +202,15 @@ export async function startHttp(options: {
       json(response, 403, { error: 'execution_window_closed' });
       return;
     }
+    const path = request.url ?? '';
+    // Only this already-admitted video request may finish in a later turn.
     await relayKikoCLI(
-      request.url ?? '',
+      path,
       response,
       options.kikoCLIBackend,
       captured.kiko_cli_grant,
       payload,
-      () => !closing && window === captured,
+      () => !closing && (window === captured || (path === videoCLIPath && sameOwner(captured))),
     );
   }
 

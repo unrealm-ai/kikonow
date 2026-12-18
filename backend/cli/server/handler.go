@@ -100,7 +100,7 @@ func routeTimeout(group, action string) time.Duration {
 	switch group {
 	case "media":
 		if action == "video" {
-			return 70 * time.Second
+			return videogen.CLIWaitTimeout + 10*time.Second
 		}
 		return 330 * time.Second
 	case "xhs":

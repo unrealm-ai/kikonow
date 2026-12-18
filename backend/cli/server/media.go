@@ -79,7 +79,17 @@ func (s *Server) handleMedia(ctx context.Context, cfg manager.HarnessConfig, gra
 		if args.TaskID != "" && !cfg.CardEnabled {
 			return errorBody("card_changed", "当前执行不能绑定任务卡"), http.StatusForbidden
 		}
-		out, err = s.Videos.Run(ctx, manager.GenerationScope{DelegationIdentity: baseID, Input: cfg.InputID, Version: version}, args)
+		var result videogen.Result
+		result, err = s.Videos.RunAndWait(ctx, manager.GenerationScope{DelegationIdentity: baseID, Input: cfg.InputID, Version: version}, args)
+		if err == nil {
+			switch {
+			case result.Error == "video_wait_timeout":
+				return result, http.StatusGatewayTimeout
+			case result.Status == "failed" || result.Status == "pending_review":
+				return result, http.StatusUnprocessableEntity
+			}
+			return result, http.StatusOK
+		}
 	default:
 		return errorBody("invalid_argument", "不支持的 media 子命令"), http.StatusBadRequest
 	}
@@ -87,6 +97,9 @@ func (s *Server) handleMedia(ctx context.Context, cfg manager.HarnessConfig, gra
 		return out, http.StatusOK
 	}
 	code, status, message := "dependency_unavailable", http.StatusServiceUnavailable, "生成服务暂时不可用，请使用同一 request_key 查询"
+	if action == "video" {
+		message = "视频请求结果尚未确认，请保留原 request_key"
+	}
 	var failure *platform.Error
 	if errors.As(err, &failure) {
 		code, status, message = failure.Code, failure.Status, failure.Message

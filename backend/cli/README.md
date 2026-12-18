@@ -33,11 +33,13 @@ backend/cli/
 | `image` / `image_edit` / `video` | `kiko media` | `image`, `edit-image`, `video` | 官方文生图、图生图、文生视频（按 `request_key` 幂等） |
 | `xhs_comment` / `xhs_note` | `kiko xhs` | `accounts`, `propose-comment`, `submit-comment`（会话内另含 `propose-note`, `submit-note`） | 小红书账号查询与两阶段提案发布 |
 
+`kiko media video` 最多等待 30 分钟，后台 worker 保存成片并结算后返回项目内 MP4 路径。通过 `bash_start` 执行时使用 `max_runtime_ms: 1860000`，由 Bash 退出回告继续原会话。超时后已受理的供应商任务仍可继续。Event Hub 迁移 168 区分新旧请求，升级前已经受理的任务沿原平台回告链路完成。
+
 ## 鉴权与隔离链路
 
 1. **Turn 级授权下发**：Backend 在 `harness-config` 中统一计算本轮可用的 `kiko_cli_scopes`，签发短期 `kiko_cli_grant`（HMAC-SHA256 绑定本轮 `DelegationIdentity + InputID + Scopes`），并注入精简的 `turn/kiko-cli` 提示词块；不再为上述 29 项能力下发独立 MCP 凭据或挂载旧 MCP 端点。
-2. **沙箱代理转发**：Engine 打开 Runner 执行窗口时传入 `kiko_cli_grant`（以及模式标识）；Runner 仅在活跃窗口内向受管 Bash 子进程注入 `KIKO_CLI_RUNNER_PORT`、`KIKO_CLI_GRANT` 等环境变量，`kiko` 二进制通过 `127.0.0.1` 回环代理将请求转交 Runner，再由 Runner 转发至 Backend `POST /api/internal/v1/kiko-cli/{group}/{action}`；窗口关闭后立即拒绝。沙箱内不接触 Backend 地址与长期密钥。
-3. **Backend 实时复验**：每次 CLI 请求到达 Backend 都会重新调用 `Engines.HarnessConfig` 核验当前 Session / Turn / 员工与能力包实时权限（并注入如 `EmployeeManagementFrom(ctx)` 等上下文身份），确保撤权、停用或轮次结束后立即失效，底层直接复用既有 `service` 与核心业务实现。
+2. **沙箱代理转发**：Engine 打开 Runner 执行窗口时传入 `kiko_cli_grant`（以及模式标识）；Runner 仅在活跃窗口内向受管 Bash 子进程注入 `KIKO_CLI_RUNNER_PORT`、`KIKO_CLI_GRANT` 等环境变量，`kiko` 二进制通过 `127.0.0.1` 回环代理将请求转交 Runner，再由 Runner 转发至 Backend `POST /api/internal/v1/kiko-cli/{group}/{action}`。窗口关闭后拒绝新请求，已经准入的视频等待可在同一运行实例和执行分配下继续。沙箱内不接触 Backend 地址与长期密钥。
+3. **Backend 实时复验**：每次 CLI 请求到达 Backend 都会重新调用 `Engines.HarnessConfig` 核验当前 Session、Turn、员工与能力包权限，并注入所需的上下文身份。视频等待期间持续核验原输入权限、停止与执行分配边界。
 
 ## 构建与测试
 

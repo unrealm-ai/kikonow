@@ -30,7 +30,10 @@ function manage(socketPath, method, path, value) {
   });
 }
 
-async function fixture(t, { recoveryOnly = false, feishuCLIBackend, wecomCLIBackend } = {}) {
+async function fixture(
+  t,
+  { recoveryOnly = false, feishuCLIBackend, wecomCLIBackend, kikoCLIBackend } = {},
+) {
   const root = await mkdtemp('/tmp/builtin-http-');
   const cwd = join(root, 'work');
   await mkdir(cwd);
@@ -73,6 +76,7 @@ async function fixture(t, { recoveryOnly = false, feishuCLIBackend, wecomCLIBack
         discovery_token: discovery,
         ...(feishuCLIBackend ? { feishu_cli_backend: feishuCLIBackend } : {}),
         ...(wecomCLIBackend ? { wecom_cli_backend: wecomCLIBackend } : {}),
+        ...(kikoCLIBackend ? { kiko_cli_backend: kikoCLIBackend } : {}),
       }),
       { mode: 0o600 },
     );
@@ -734,6 +738,82 @@ test(
     f.child.kill('SIGTERM');
     const [exit] = await once(f.child, 'exit');
     assert.equal(exit, 0, f.logs());
+  },
+);
+
+test(
+  'an admitted video CLI can finish after a turn change and report through Bash',
+  { ...supported, timeout: 20_000 },
+  async (t) => {
+    const admitted = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    const video = { status: 'ready', path: 'outputs/videos/test.mp4' };
+    const backend = createServer((req, res) => {
+      req.resume();
+      req.once('end', () => {
+        admitted.resolve(req.url);
+        void finish.promise.then(() => res.end(JSON.stringify(video)));
+      });
+    });
+    await new Promise((resolve) => backend.listen(0, '127.0.0.1', resolve));
+    t.after(() => {
+      finish.resolve();
+      backend.closeAllConnections();
+      backend.close();
+    });
+    const f = await fixture(t, { kikoCLIBackend: `http://127.0.0.1:${backend.address().port}` });
+    const grant = `${'a'.repeat(48)}.${'b'.repeat(43)}`;
+    assert.equal(
+      (await f.manage('POST', '/execution-window', { ...f.window, kiko_cli_grant: grant })).status,
+      200,
+    );
+    const client = await f.client(f.window.access_token);
+    await writeFile(
+      join(f.cwd, 'video-cli-probe.mjs'),
+      `
+const response = await fetch('http://127.0.0.1:' + process.env.KIKO_CLI_RUNNER_PORT + '/kiko-cli/media/video', {
+  method: 'POST',
+  headers: { Authorization: 'Bearer ' + process.env.KIKO_CLI_GRANT },
+  body: '{}',
+});
+console.log(await response.text());
+if (!response.ok) process.exitCode = 1;
+`,
+    );
+    const start = await client.callTool({
+      name: 'bash_start',
+      arguments: {
+        command: 'node video-cli-probe.mjs',
+        yield_time_ms: 0,
+        max_runtime_ms: 1_860_000,
+      },
+    });
+    assert.equal(start.structuredContent.state, 'running');
+    assert.equal(await admitted.promise, '/api/internal/v1/kiko-cli/media/video');
+    const closed = { ...f.window, control_revision: 3, open: false };
+    assert.ok([200, 202].includes((await f.manage('POST', '/execution-window', closed)).status));
+    const next = { ...f.window, control_revision: 4, turn_id: randomUUID() };
+    assert.ok([200, 202].includes((await f.manage('POST', '/execution-window', next)).status));
+    const oldGrant = await fetch(new URL('/kiko-cli/media/video', f.url), {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + grant },
+      body: '{}',
+      signal: AbortSignal.timeout(2000),
+    });
+    assert.equal(oldGrant.status, 403);
+    finish.resolve();
+    const id = start.structuredContent.process_id;
+    let completions;
+    for (let i = 0; i < 100; i++) {
+      completions = (await f.manage('GET', '/state')).body.completions;
+      if (completions) break;
+      await delay(50);
+    }
+    assert.deepEqual(completions, [
+      { process_id: id, origin_turn_id: f.window.turn_id, outcome: 'succeeded', exit_code: 0 },
+    ]);
+    const poll = await client.callTool({ name: 'bash_poll', arguments: { process_id: id } });
+    assert.match(JSON.stringify(poll.structuredContent), /outputs\/videos\/test\.mp4/);
   },
 );
 

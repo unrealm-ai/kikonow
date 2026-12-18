@@ -69,7 +69,7 @@ func routeTimeout(group, action string) time.Duration {
 	switch group {
 	case "media":
 		if action == "video" {
-			return 90 * time.Second
+			return 30*time.Minute + 30*time.Second
 		}
 		return 360 * time.Second
 	case "xhs":

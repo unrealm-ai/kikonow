@@ -43,7 +43,8 @@ func (s *Store) NotifyVideo(ctx context.Context, tx *sql.Tx, id, status string) 
 		return err
 	}
 	var card cardBinding
-	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(card_task_id::text,''),COALESCE(card_edition,0) FROM platform_video_generations WHERE id=$1", id).Scan(&card.ID, &card.Edition); err != nil {
+	var cliWait bool
+	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(card_task_id::text,''),COALESCE(card_edition,0),cli_wait FROM platform_video_generations WHERE id=$1", id).Scan(&card.ID, &card.Edition, &cliWait); err != nil {
 		return err
 	}
 	if status == "failed" && card.ID != "" {
@@ -53,6 +54,15 @@ func (s *Store) NotifyVideo(ctx context.Context, tx *sql.Tx, id, status string) 
 		if err = cardVersion(ctx, tx, card); err != nil {
 			return err
 		}
+	}
+	if cliWait {
+		// Keep the artifact available for delivery. The CLI reports the result
+		// to the originating turn or through the Bash completion input.
+		if status == "ready" && (mode == "chat" || card.ID != "") {
+			_, err = s.recordCardVideo(ctx, tx, workspace, turn, id, card)
+			return err
+		}
+		return nil
 	}
 	if mode == "chat" {
 		if err = s.publishChatVideo(ctx, tx, workspace, session, conversation, source, turn, id, status, card); err != nil {

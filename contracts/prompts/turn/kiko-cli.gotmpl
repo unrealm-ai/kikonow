@@ -7,6 +7,9 @@
 {{else if .EmployeeSelf}}- `kiko employee get|resources|update`：查看或修改当前员工配置与能力包资源。
 {{end}}{{if .GroupHistory}}- `kiko group-history contexts|messages|query`：只读检索已授权的跨群历史消息。
 {{end}}{{if .SpaceHistory}}- `kiko space-history list|get|save`：查询同 TaskSpace 历史任务并保存本任务进展/结果摘要。
-{{end}}{{if or .Image .ImageEdit .Video}}- `kiko media`{{if .Image}} `image`（文生图）{{end}}{{if .ImageEdit}} `edit-image`（图生图）{{end}}{{if .Video}} `video`（文生视频）{{end}}：生成素材写入项目目录，重试沿用同一 `request_key`。
+{{end}}{{if or .Image .ImageEdit}}- `kiko media`{{if .Image}} `image`（文生图）{{end}}{{if .ImageEdit}} `edit-image`（图生图）{{end}}：生成素材写入项目目录，重试沿用同一 `request_key`。
+{{end}}{{if .Video}}- `kiko media video`：生成 1–15 秒的单镜头素材。模型生成耗时较长，优先复用已有图片、录屏和视频，只为确实需要模型生成的镜头调用。
+  制作完整视频时，先按目标时长拆分镜头和素材。标题、图表和界面演示优先用本地工具制作。简单三维示意可用 Python 定义几何、透视和相机运动，投影后用 Pillow 输出帧序列。用受管 Bash 运行 `ffmpeg` 剪辑、拼接、合成音轨和字幕并导出 MP4，再用 `ffprobe` 核对成片的时长和音视频流。用户只要单镜头素材时，可直接交付该素材。
+  视频命令最多等待 30 分钟。通过 `bash_start` 运行视频命令时，设置 `max_runtime_ms: 1860000`，给命令留出返回结果的时间。若返回 running，可先告知用户正在处理，等 Bash 退出回告后用 `bash_poll` 读取结果。超时或待核对时保留原 `request_key`，勿重复提交。
 {{end}}{{if or .XhsComment .XhsNote}}- `kiko xhs` `accounts` / `propose-comment` / `submit-comment`{{if .XhsNote}} / `propose-note` / `submit-note`{{end}}：查询授权小红书账号并走先提案后发送的两阶段发布。
 {{end}}如实按命令返回 JSON 区分已受理、成功或失败，权限不足时不重试或绕过。

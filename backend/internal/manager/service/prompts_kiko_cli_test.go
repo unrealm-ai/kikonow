@@ -23,7 +23,7 @@ func TestApplyHarnessPromptInjectsKikoCLIScopes(t *testing.T) {
 			t.Fatalf("expected %q in chat turn instruction:\n%s", want, got)
 		}
 	}
-	for _, unwanted := range []string{"kiko xhs", "kiko space-history", "kiko trigger", "edit-image", "video", "create"} {
+	for _, unwanted := range []string{"kiko xhs", "kiko space-history", "kiko trigger", "edit-image", "video", "ffmpeg", "create"} {
 		if strings.Contains(got, unwanted) && unwanted != "create" {
 			t.Fatalf("did not expect unauthorized %q in chat turn instruction:\n%s", unwanted, got)
 		}
@@ -39,7 +39,7 @@ func TestApplyHarnessPromptInjectsKikoCLIScopes(t *testing.T) {
 		Employee:      EmployeePrompt{Name: "KIKO 助手"},
 	}
 	ApplyHarnessPrompt(&task)
-	for _, want := range []string{"employee list|create|get|resources|update", "kiko space-history", "`video`", "propose-note"} {
+	for _, want := range []string{"employee list|create|get|resources|update", "kiko space-history", "kiko media video", "单镜头素材", "Python", "Pillow", "ffmpeg", "ffprobe", "max_runtime_ms: 1860000", "propose-note"} {
 		if !strings.Contains(task.Configuration.Instruction, want) {
 			t.Fatalf("expected %q in task instruction:\n%s", want, task.Configuration.Instruction)
 		}

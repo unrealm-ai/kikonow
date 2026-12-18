@@ -51,7 +51,7 @@ func authority(ctx context.Context, db repo.RowReader, scope Scope) (o owner, er
 	}
 	return
 }
-func (s *Service) admit(ctx context.Context, scope Scope, a Arguments) (id string, c Settings, fresh bool, err error) {
+func (s *Service) admit(ctx context.Context, scope Scope, a Arguments, cliWait bool) (id string, o owner, c Settings, fresh bool, err error) {
 	raw, e := json.Marshal(a)
 	if e != nil {
 		err = e
@@ -59,7 +59,8 @@ func (s *Service) admit(ctx context.Context, scope Scope, a Arguments) (id strin
 	}
 	fingerprint := sha256.Sum256(raw)
 	err = s.Transaction(ctx, func(tx *sql.Tx) error {
-		o, e := authority(ctx, tx, scope)
+		var e error
+		o, e = authority(ctx, tx, scope)
 		if e != nil {
 			return e
 		}
@@ -113,7 +114,7 @@ func (s *Service) admit(ctx context.Context, scope Scope, a Arguments) (id strin
 			return e
 		}
 		id = service.NewID()
-		_, e = tx.ExecContext(ctx, `INSERT INTO platform_video_generations(id,workspace_id,agent_id,payer_account_id,task_id,session_id,input_id,stop_revision,request_key,request_fingerprint,plugin_id,config_version,unit_price_units,seconds,aspect_ratio,status,next_check_at,card_task_id,card_edition)VALUES($1,$2,$3,$4,NULLIF($5,'')::uuid,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'submitting',now()+interval '2 minutes',$16,$17)`, id, o.workspace, o.agent, payer, o.task, o.session, scope.Input, o.stop, a.Key, fingerprint[:], pluginID, c.config, price, a.Seconds, a.Ratio, card, edition)
+		_, e = tx.ExecContext(ctx, `INSERT INTO platform_video_generations(id,workspace_id,agent_id,payer_account_id,task_id,session_id,input_id,stop_revision,request_key,request_fingerprint,plugin_id,config_version,unit_price_units,seconds,aspect_ratio,status,next_check_at,card_task_id,card_edition,cli_wait)VALUES($1,$2,$3,$4,NULLIF($5,'')::uuid,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'submitting',now()+interval '2 minutes',$16,$17,$18)`, id, o.workspace, o.agent, payer, o.task, o.session, scope.Input, o.stop, a.Key, fingerprint[:], pluginID, c.config, price, a.Seconds, a.Ratio, card, edition, cliWait)
 		fresh = e == nil
 		return e
 	})
@@ -151,7 +152,7 @@ func videoCard(ctx context.Context, tx *sql.Tx, input, session, selected string)
 	}
 	return id, edition, nil
 }
-func (s *Service) Run(ctx context.Context, scope Scope, a Arguments) (Result, error) {
+func (s *Service) submitGeneration(ctx context.Context, scope Scope, a Arguments, cliWait bool) (string, owner, error) {
 	a.Prompt = strings.TrimSpace(a.Prompt)
 	if a.Seconds == 0 {
 		a.Seconds = 5
@@ -160,18 +161,18 @@ func (s *Service) Run(ctx context.Context, scope Scope, a Arguments) (Result, er
 		a.Ratio = "landscape"
 	}
 	if a.Prompt == "" || utf8.RuneCountInString(a.Prompt) > 7000 || ratios[a.Ratio] == "" || a.Seconds < 1 || a.Seconds > 15 || !ids.MatchString(a.Key) {
-		return Result{}, service.Fail("invalid_arguments", 400, "提示词、画幅、秒数或请求键无效")
+		return "", owner{}, service.Fail("invalid_arguments", 400, "提示词、画幅、秒数或请求键无效")
 	}
-	id, c, fresh, err := s.admit(ctx, scope, a)
+	id, o, c, fresh, err := s.admit(ctx, scope, a, cliWait)
 	if err != nil {
-		return Result{}, err
+		return "", owner{}, err
 	}
 	if fresh {
 		active, cancel := context.WithTimeout(context.WithoutCancel(ctx), 65*time.Second)
 		defer cancel()
 		key, e := s.Secrets.Open("video-provider", pluginID, c.cipher)
 		if e != nil {
-			return Result{}, e
+			return "", owner{}, e
 		}
 		upstream, e := s.submit(active, c, key, a)
 		status, billing, code := "queued", "pending", ""
@@ -182,29 +183,44 @@ func (s *Service) Run(ctx context.Context, scope Scope, a Arguments) (Result, er
 		}
 		_, err = s.DB.ExecContext(active, `UPDATE platform_video_generations SET upstream_id=nullif($2,''),status=$3,billing_status=$4,error_code=nullif($5,''),next_check_at=now() WHERE id=$1 AND status='submitting'`, id, upstream, status, billing, code)
 		if err != nil {
-			return Result{}, err
+			return "", owner{}, err
 		}
+	}
+	return id, o, nil
+}
+
+func (s *Service) Run(ctx context.Context, scope Scope, a Arguments) (Result, error) {
+	id, _, err := s.submitGeneration(ctx, scope, a, false)
+	if err != nil {
+		return Result{}, err
 	}
 	o, err := authority(ctx, s.DB, scope)
 	if err != nil {
 		return Result{}, err
 	}
-	r, err := s.result(ctx, id)
+	r, _, err := s.result(ctx, id)
 	if err != nil || r.Status != "ready" {
 		return r, err
 	}
-	b, err := manager.VideoOriginal(s.Root, o.workspace, id)
-	if err != nil {
-		return Result{}, err
-	}
-	if err = manager.MaterializeVideo(s.Root, o.workspace, o.agent, o.conversation, o.space, o.task, id, b, o.sessionSandbox); err != nil {
+	if err = s.materialize(ctx, o, id); err != nil {
 		return Result{}, err
 	}
 	return r, nil
 }
-func (s *Service) result(ctx context.Context, id string) (r Result, err error) {
+
+func (s *Service) materialize(ctx context.Context, o owner, id string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	b, err := manager.VideoOriginal(s.Root, o.workspace, id)
+	if err != nil {
+		return err
+	}
+	return manager.MaterializeVideo(s.Root, o.workspace, o.agent, o.conversation, o.space, o.task, id, b, o.sessionSandbox)
+}
+func (s *Service) result(ctx context.Context, id string) (r Result, finalized bool, err error) {
 	var price int64
-	err = s.DB.QueryRowContext(ctx, `SELECT id,status,seconds,billing_status,unit_price_units,coalesce(error_code,'') FROM platform_video_generations WHERE id=$1`, id).Scan(&r.ID, &r.Status, &r.Seconds, &r.Billing, &price, &r.Error)
+	err = s.DB.QueryRowContext(ctx, `SELECT id,status,seconds,billing_status,unit_price_units,coalesce(error_code,''),notified FROM platform_video_generations WHERE id=$1`, id).Scan(&r.ID, &r.Status, &r.Seconds, &r.Billing, &price, &r.Error, &finalized)
 	r.Price = proxy.Amount(price)
 	if r.Status == "ready" {
 		r.Path = videoPath(id)

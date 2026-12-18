@@ -240,7 +240,14 @@ func transportRecovery(group, action string, payload map[string]any) map[string]
 			}
 		}
 	case "media":
-		if action == "image" || action == "edit-image" || action == "video" {
+		if action == "video" {
+			return map[string]any{
+				"action":       "reply_text",
+				"outcome":      "unknown",
+				"instructions": "视频请求结果尚未确认。保留原 request_key，请勿直接重跑或更换请求键重复提交。",
+			}
+		}
+		if action == "image" || action == "edit-image" {
 			return map[string]any{
 				"action":       "query",
 				"outcome":      "unknown",
