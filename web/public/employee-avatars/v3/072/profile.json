@@ -1,0 +1,44 @@
+{
+  "id": "072",
+  "preset_id": "v3-072",
+  "codename": {
+    "zh-CN": "范听南",
+    "en-US": "Fan Tingnan"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "long_wavy",
+  "demographics": {
+    "gender": "female",
+    "age_range": "33-39",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "资深稳重、温润睿智、兼具格局与温度",
+    "en-US": "seasoned, wise, warm-hearted, and reassuringly senior"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "36岁左右团队负责人气质，沉稳优雅的中国女性职场形象，气质资深稳重、温润睿智、兼具格局与温度。留着温柔浅亚麻棕慵懒微卷及胸长发配薄八字刘海。圆润亲和心形脸，健康柔暖小麦浅肤色带阳光红晕，深棕色明亮大眼带温和笑意。温润珍珠小吊坠耳环，无眼镜。身穿米白色小翻领衬衫叠穿浅鼠尾草薄荷绿针织马甲，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "圆润亲和心形脸，健康柔暖小麦浅肤色带阳光红晕，36岁左右团队负责人气质，沉稳优雅",
+      "hair": "温柔浅亚麻棕慵懒微卷及胸长发配薄八字刘海",
+      "accessories": "温润珍珠小吊坠耳环，无眼镜",
+      "outfit": "米白色小翻领衬衫叠穿浅鼠尾草薄荷绿针织马甲",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (33-39 years old, seasoned, wise, warm-hearted, and reassuringly senior). Hair: soft honey-brown relaxed wavy chest-length hair with airy curtain bangs. Face: friendly soft heart-shaped face, healthy light-golden warm skin with gentle soft blush, composed leadership warmth, balanced refined features, trustworthy calm smile, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: subtle small cream-pearl drop earrings; no glasses. Outfit: crisp cream-white collared blouse layered under a soft sage-mint (#9FD8C3) fine-knit V-neck vest. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "friendly soft heart-shaped face, healthy light-golden warm skin with gentle soft blush, composed leadership warmth, balanced refined features, trustworthy calm smile",
+      "hair": "soft honey-brown relaxed wavy chest-length hair with airy curtain bangs",
+      "accessories": "subtle small cream-pearl drop earrings; no glasses",
+      "outfit": "crisp cream-white collared blouse layered under a soft sage-mint (#9FD8C3) fine-knit V-neck vest",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

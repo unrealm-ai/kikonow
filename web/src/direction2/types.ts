@@ -1,6 +1,6 @@
 // Direction 2 shared domain contracts, API DTO types, and avatar preset utilities.
 
-export const V3_AVATAR_COUNT = 52;
+export const V3_AVATAR_COUNT = 70;
 export const V3_AVATAR_PRESETS = Array.from({ length: V3_AVATAR_COUNT }, (_, i) => `v3-${String(i + 1).padStart(3, '0')}`);
 export const LEGACY_AVATAR_PRESETS = Array.from({ length: 27 }, (_, i) => `cn-v2-${String(i + 1).padStart(2, '0')}`);
 export const PORTRAIT_AVATAR_PRESETS = [...V3_AVATAR_PRESETS, ...LEGACY_AVATAR_PRESETS];

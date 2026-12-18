@@ -1,0 +1,44 @@
+{
+  "id": "064",
+  "preset_id": "v3-064",
+  "codename": {
+    "zh-CN": "崔曼宁",
+    "en-US": "Cui Manning"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "long_lob",
+  "demographics": {
+    "gender": "female",
+    "age_range": "33-39",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "灵动敏锐、创意十足、充满朝气",
+    "en-US": "bright, creative, energetic, and perceptive"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "36岁左右团队负责人气质，沉稳优雅的中国女性职场形象，气质灵动敏锐、创意十足、充满朝气。留着冷黑棕利落一刀切齐肩直发配清爽露额中分。圆润亲和心形脸，清透自然暖白肤色带淡粉红晕，深棕色明亮大眼带温和笑意。小巧翠绿玉石感点缀耳钉，无眼镜。身穿暖姜黄色针织背心叠穿浅蓝白条纹衬衫，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "圆润亲和心形脸，清透自然暖白肤色带淡粉红晕，36岁左右团队负责人气质，沉稳优雅",
+      "hair": "冷黑棕利落一刀切齐肩直发配清爽露额中分",
+      "accessories": "小巧翠绿玉石感点缀耳钉，无眼镜",
+      "outfit": "暖姜黄色针织背心叠穿浅蓝白条纹衬衫",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (33-39 years old, bright, creative, energetic, and perceptive). Hair: sleek dark espresso blunt-cut shoulder-length straight hair with clean center part. Face: friendly soft heart-shaped face, clear natural light-warm skin with delicate rosy blush, composed leadership warmth, balanced refined features, trustworthy calm smile, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: delicate tiny jade-mint stud earrings; no glasses. Outfit: warm muted-mustard knit vest layered over a pale blue-and-white striped shirt. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "friendly soft heart-shaped face, clear natural light-warm skin with delicate rosy blush, composed leadership warmth, balanced refined features, trustworthy calm smile",
+      "hair": "sleek dark espresso blunt-cut shoulder-length straight hair with clean center part",
+      "accessories": "delicate tiny jade-mint stud earrings; no glasses",
+      "outfit": "warm muted-mustard knit vest layered over a pale blue-and-white striped shirt",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

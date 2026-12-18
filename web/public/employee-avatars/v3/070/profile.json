@@ -1,0 +1,44 @@
+{
+  "id": "070",
+  "preset_id": "v3-070",
+  "codename": {
+    "zh-CN": "范承志",
+    "en-US": "Fan Chengzhi"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "short_fluffy",
+  "demographics": {
+    "gender": "male",
+    "age_range": "23-26",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "温润风趣、创意开阔、亲和力强",
+    "en-US": "warm, witty, open-minded, and personable"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "24岁左右青年新锐气质，面容清新朝气的中国男性职场形象，气质温润风趣、创意开阔、亲和力强。留着黑茶色文艺中分微卷括号刘海中短发。立体舒展的儒雅长圆脸，清朗白皙暖肤色，深棕色清澈双眸配从容友善浅笑。经典深黑板材复古圆框眼镜（镜片通透）。身穿复古暖陶土橙棕休闲灯芯绒外套内搭米白T恤，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "立体舒展的儒雅长圆脸，清朗白皙暖肤色，24岁左右青年新锐气质，面容清新朝气",
+      "hair": "黑茶色文艺中分微卷括号刘海中短发",
+      "accessories": "经典深黑板材复古圆框眼镜（镜片通透）",
+      "outfit": "复古暖陶土橙棕休闲灯芯绒外套内搭米白T恤",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (23-26 years old, warm, witty, open-minded, and personable). Hair: artistic dark-tea-brown center-parted soft wavy curtain-bangs medium-short hair. Face: refined relaxed gentle rectangular-oval face, clean bright warm-fair skin with gentle natural warmth, youthful bright expression, smooth fresh complexion, lively modern vibe, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: classic slim matte-black vintage round eyeglasses with clear lenses. Outfit: warm muted-terracotta corduroy overshirt layered over a cream crewneck tee. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "refined relaxed gentle rectangular-oval face, clean bright warm-fair skin with gentle natural warmth, youthful bright expression, smooth fresh complexion, lively modern vibe",
+      "hair": "artistic dark-tea-brown center-parted soft wavy curtain-bangs medium-short hair",
+      "accessories": "classic slim matte-black vintage round eyeglasses with clear lenses",
+      "outfit": "warm muted-terracotta corduroy overshirt layered over a cream crewneck tee",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}
