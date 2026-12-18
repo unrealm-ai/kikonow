@@ -9,6 +9,8 @@ import { realPlatform, validPlatformPassword, platformAuth, type AuthConfig, typ
 import { D2ApiError, setAuthToken } from '../api/client';
 import type { AuthSessionResponse } from '../types';
 import LanguageSwitcher from '../components/LanguageSwitcher.vue';
+import CommunityModal from '../components/CommunityModal.vue';
+import { hasCommunityInfo, loadCommunityInfo } from '../api/community';
 import { storePasswordCredential } from '../utils/password-credential';
 import { useI18n } from '../i18n';
 
@@ -118,6 +120,7 @@ let countdownTimer: ReturnType<typeof setInterval> | null = null;
 // Google OAuth interactive account picker (when local mock server returns isMock: true)
 const showMockGoogleModal = ref(false);
 const isConfirmingMockGoogle = ref(false);
+const showCommunityModal = ref(false);
 const pendingGoogleState = ref('');
 const pendingGoogleRedirectUri = ref('');
 const mockGoogleFormRef = ref<FormInst | null>(null);
@@ -637,6 +640,7 @@ async function checkAndConsumeOAuthCallbackOnMount() {
 
 onMounted(() => {
   void loadAuthConfig();
+  void loadCommunityInfo();
   checkAndConsumeOAuthCallbackOnMount();
 });
 
@@ -1084,6 +1088,15 @@ onUnmounted(() => {
           <a :href="isZh ? docsUrl('', 'en-US') : docsUrl('', 'zh-CN')">{{ isZh ? t('common.lang.en') : t('common.lang.zh') }}</a>
           <span aria-hidden="true">·</span>
           <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener noreferrer">{{ t('common.links.github') }}</a>
+          <template v-if="hasCommunityInfo">
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              class="auth-public-link-btn"
+              data-testid="auth-community-trigger"
+              @click="showCommunityModal = true"
+            >{{ t('common.links.community') }}</button>
+          </template>
         </nav>
       </div>
     </div>
@@ -1126,6 +1139,7 @@ onUnmounted(() => {
         </div>
       </template>
     </NModal>
+    <CommunityModal v-model:show="showCommunityModal" />
   </div>
 </template>
 
@@ -1348,9 +1362,20 @@ onUnmounted(() => {
   text-decoration: none;
 }
 
-.auth-public-links a:hover {
+.auth-public-links a:hover,
+.auth-public-link-btn:hover {
   color: var(--id-accent-primary);
   text-decoration: underline;
+}
+
+.auth-public-link-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: var(--id-text-secondary);
+  cursor: pointer;
 }
 
 .google-picker-body {

@@ -282,6 +282,28 @@ const shell = {
   'referral.copied': '邀请链接已复制',
   'referral.manualCopy': '请手动复制选中的链接',
   'referral.createFailed': '无法创建邀请链接，请重试',
+
+  // Community & contact modal
+  'community.entryLabel': '用户群与联系',
+  'community.modalTitle': '用户群与联系方式',
+  'community.modalSubtitle': '扫码加入官方交流群，或通过以下方式联系我们',
+  'community.groupsHeading': '用户交流群',
+  'community.contactsHeading': '联系方式',
+  'community.joinGroup': '前往入群',
+  'community.openLink': '打开链接',
+  'community.sendEmail': '发送邮件',
+  'community.callPhone': '拨打电话',
+  'community.copy': '复制',
+  'community.copied': '已复制',
+  'community.copyFailed': '复制失败，请手动复制',
+  'community.qrAlt': '{name} 二维码',
+  'community.kindWechat': '微信 / 企微',
+  'community.kindEmail': '电子邮箱',
+  'community.kindPhone': '联系电话',
+  'community.kindLink': '链接',
+  'community.kindOther': '联系',
+  'community.empty': '当前未配置用户群或联系方式。',
+  'community.close': '关闭',
 } as const;
 
 export default shell;

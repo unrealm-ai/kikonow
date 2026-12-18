@@ -204,6 +204,7 @@ const home = {
   'footer.blog': '博客',
   'footer.github': 'GitHub',
   'footer.about': '关于 KIKO',
+  'footer.community': '用户群与联系',
 
   'drawer.aria': 'AI 员工详情',
   'drawer.close': '关闭',

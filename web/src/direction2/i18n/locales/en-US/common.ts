@@ -117,6 +117,7 @@ const common: Record<keyof typeof zh, string> = {
   'links.templates': 'Templates',
   'links.github': 'GitHub',
   'links.rss': 'RSS',
+  'links.community': 'Community & Contact',
 };
 
 export default common;

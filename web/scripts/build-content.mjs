@@ -888,6 +888,7 @@ function renderFooter(config, locale, localeDocs, localePosts) {
           ${l.templatesPath ? `<li><a href="${escapeHtml(l.templatesPath)}">${escapeHtml(ui.footerTemplates || ui.navTemplates)}</a></li>` : ''}
           <li><a href="${escapeHtml(registerHref)}">${escapeHtml(ui.navTry)}</a></li>
           <li><a href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer">GitHub ↗</a></li>
+          <li data-kiko-community-wrap><button type="button" class="k-footer-link-btn" data-kiko-community-trigger>${escapeHtml(ui.footerCommunity)}</button></li>
           <li><a href="${escapeHtml(config.orgUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(locale === 'zh' ? config.org.nameZh : config.org.nameEn)} ↗</a></li>
           <li><a href="${locale === 'zh' ? '/en/' : '/'}">${locale === 'zh' ? 'English site' : '中文站点'}</a></li>
         </ul>
@@ -982,6 +983,7 @@ ${safeJsonLd(jsonLd)}
     ${renderFooter(config, locale, localeDocs, localePosts)}
     <div class="k-backdrop" data-k-drawer-close aria-hidden="true"></div>
     <script defer src="/content-assets/site.js?v=${escapeHtml(assetHash.js)}"></script>
+    <script defer src="/brand/community-widget.js"></script>
   </body>
 </html>
 `;

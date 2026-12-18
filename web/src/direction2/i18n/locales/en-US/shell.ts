@@ -284,6 +284,28 @@ const shell: Record<keyof typeof zh, string> = {
   'referral.copied': 'Invite link copied',
   'referral.manualCopy': 'Please copy the selected link manually',
   'referral.createFailed': 'Unable to create invite link. Please try again.',
+
+  // Community & contact modal
+  'community.entryLabel': 'Community & Contact',
+  'community.modalTitle': 'Community & Contact',
+  'community.modalSubtitle': 'Scan to join our user groups or reach out directly',
+  'community.groupsHeading': 'User Groups',
+  'community.contactsHeading': 'Contact Us',
+  'community.joinGroup': 'Join group',
+  'community.openLink': 'Open link',
+  'community.sendEmail': 'Send email',
+  'community.callPhone': 'Call',
+  'community.copy': 'Copy',
+  'community.copied': 'Copied',
+  'community.copyFailed': 'Copy failed. Please copy manually.',
+  'community.qrAlt': '{name} QR code',
+  'community.kindWechat': 'WeChat / WeCom',
+  'community.kindEmail': 'Email',
+  'community.kindPhone': 'Phone',
+  'community.kindLink': 'Link',
+  'community.kindOther': 'Contact',
+  'community.empty': 'No user groups or contact channels are configured.',
+  'community.close': 'Close',
 };
 
 export default shell;
