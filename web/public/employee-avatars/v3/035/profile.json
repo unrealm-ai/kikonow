@@ -1,0 +1,44 @@
+{
+  "id": "035",
+  "preset_id": "v3-035",
+  "codename": {
+    "zh-CN": "罗思齐",
+    "en-US": "Luo Siqi"
+  },
+  "tone": "peach",
+  "background_hex": "#FCE6D4",
+  "hair_style": "short_neat",
+  "demographics": {
+    "gender": "male",
+    "age_range": "23-26",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "资深厚重、从容豁达、经验丰富",
+    "en-US": "veteran, poised, generous, and deeply experienced"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "24岁左右青年新锐气质，面容清新朝气的中国男性职场形象，气质资深厚重、从容豁达、经验丰富。留着乌黑清爽短寸渐变层次短发，精神干练。轮廓端正柔和的方圆脸，阳光自然暖小麦肤色，深棕色清澈双眸配从容友善浅笑。无眼镜，领口细节整洁无杂饰。身穿深咖色极简拉链针织开衫内搭燕麦色T恤，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。",
+      "face": "轮廓端正柔和的方圆脸，阳光自然暖小麦肤色，24岁左右青年新锐气质，面容清新朝气",
+      "hair": "乌黑清爽短寸渐变层次短发，精神干练",
+      "accessories": "无眼镜，领口细节整洁无杂饰",
+      "outfit": "深咖色极简拉链针织开衫内搭燕麦色T恤",
+      "background": "纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (23-26 years old, veteran, poised, generous, and deeply experienced). Hair: crisp jet-black short cropped fade haircut with subtle textured top. Face: balanced friendly oval-square face, warm sunlit medium-tan natural skin with soft healthy cheek tone, youthful bright expression, smooth fresh complexion, lively modern vibe, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: no glasses, clean collar styling with no extra accessories. Outfit: dark cocoa-brown sleek zip knit cardigan over a warm oatmeal tee. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).",
+      "face": "balanced friendly oval-square face, warm sunlit medium-tan natural skin with soft healthy cheek tone, youthful bright expression, smooth fresh complexion, lively modern vibe",
+      "hair": "crisp jet-black short cropped fade haircut with subtle textured top",
+      "accessories": "no glasses, clean collar styling with no extra accessories",
+      "outfit": "dark cocoa-brown sleek zip knit cardigan over a warm oatmeal tee",
+      "background": "clean smooth soft warm peach pastel studio backdrop (#FCE6D4)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

@@ -258,7 +258,7 @@ func (t Tools) resources(ctx context.Context, c ps.EmployeeManagementCaller, i r
 }
 
 // Keep the preset range in sync with the numbered v3 portraits served under web/public/employee-avatars/v3.
-const portraitPresetCount = 34
+const portraitPresetCount = 52
 
 func (t Tools) create(ctx context.Context, c ps.EmployeeManagementCaller, i createInput) (any, error) {
 	if c.Channel {
