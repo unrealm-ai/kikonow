@@ -44,6 +44,8 @@ func TestNormalizeLandingPageSuffix(t *testing.T) {
 		{`landing\page`, "invalid_landing_page_suffix"},
 		{"落地页", "invalid_landing_page_suffix"},
 		{strings.Repeat("a", MaxLandingPageSuffixLength+1), "invalid_landing_page_suffix"},
+		{"about", "reserved_landing_page_suffix"},
+		{"about/team", "reserved_landing_page_suffix"},
 		{"angel", "reserved_landing_page_suffix"},
 		{"angel/apply", "reserved_landing_page_suffix"},
 		{"en/angel", "reserved_landing_page_suffix"},

@@ -128,8 +128,8 @@ test('pre-sign-in intent is read once, validated, and expires', () => {
   assert.equal(home.takeHomeIntent(now), undefined);
 });
 
-test('signed-out visitors on /new see the shared homepage, keep their choice through sign-up, and return to /new', async () => {
-  window.history.replaceState(null, '', '/');
+test('signed-out visitors on / see the shared homepage, keep their choice through sign-up, and deep links still open auth', async () => {
+  window.history.replaceState(null, '', '/#/?ws=ws1&view=settings');
   sessionStorage.clear();
   setLocale('zh-CN', { persist: false });
   let signedIn = false;
@@ -152,18 +152,18 @@ test('signed-out visitors on /new see the shared homepage, keep their choice thr
     return Response.json({ items: [], total: 0 });
   };
 
-  // Live "/" stays on the existing auth view when unauthenticated.
+  // Deep link to another view keeps opening AuthView directly so the destination survives sign-in.
   let m = await mount(fetchImpl);
   try {
     await wait();
-    assert.equal(m.host.querySelector('.kiko-home'), null, 'live "/" does not mount the /new preview');
-    assert.ok(m.host.querySelector('form'), 'live "/" keeps the existing auth flow');
+    assert.equal(m.host.querySelector('.kiko-home'), null, 'deep link does not mount guest homepage');
+    assert.ok(m.host.querySelector('form'), 'deep link keeps the auth form');
   } finally {
     await m.cleanup();
   }
 
   requested.length = 0;
-  window.history.replaceState(null, '', '/new');
+  window.history.replaceState(null, '', '/');
   m = await mount(fetchImpl);
   try {
     await wait();
@@ -171,12 +171,13 @@ test('signed-out visitors on /new see the shared homepage, keep their choice thr
     assert.match(m.host.textContent, /按交付物挑选 AI 员工/);
     assert.match(m.host.textContent, /经营数据分析师/);
     assert.match(m.host.textContent, /先当一次老板/);
-    assert.ok(m.host.querySelector('.hero.is-orbit'), '/new renders the orbital employee hero');
+    assert.ok(m.host.querySelector('.hero.is-orbit'), '/ renders the orbital employee hero');
     assert.equal(m.host.querySelector('.hero-sub'), null, 'hero keeps the subtitle line removed');
     const orbitCards = [...m.host.querySelectorAll('.orbit-card')];
     assert.equal(orbitCards.length, 12, 'orbital ring shows 12 distinct AI employee cards');
     assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, 'horizontal scrolling marquee is replaced');
     assert.ok(orbitCards.every(card => button(card, '招聘我')), 'every employee card exposes a 招聘我 button below it');
+    assert.equal(m.host.querySelector('a[href="/about/"]')?.textContent.trim(), '关于 KIKO');
     assert.ok(!requested.some(url => url.includes('agent-templates')), 'guests must not call authenticated template APIs');
 
     // The static demo approves locally without any request.
@@ -186,7 +187,7 @@ test('signed-out visitors on /new see the shared homepage, keep their choice thr
     assert.match(m.host.textContent, /已按授权续跑完成/);
     assert.equal(requested.length, before);
 
-    // Clicking 招聘我 on an orbital employee card gates behind sign-up, preserves the choice, and returns to /new.
+    // Clicking 招聘我 on an orbital employee card gates behind sign-up, preserves the choice, and returns to /.
     const orbitCard = orbitCards.find(el => el.textContent.includes('经营数据分析师'));
     const hireButton = button(orbitCard, '招聘我');
     assert.ok(hireButton, 'orbital employee card exposes a 招聘我 button');
@@ -194,7 +195,6 @@ test('signed-out visitors on /new see the shared homepage, keep their choice thr
     await wait();
     assert.equal(window.location.pathname, '/register');
     assert.match(m.host.textContent, /创建账号/);
-    assert.equal(sessionStorage.getItem('kiko:home-return'), '/new');
 
     const form = m.host.querySelector('form input[autocomplete=name]').closest('form');
     const set = (sel, val) => { const el = form.querySelector(sel); assert.ok(el, sel); el.value = val; el.dispatchEvent(new window.Event('input', { bubbles: true })); };
@@ -203,16 +203,15 @@ test('signed-out visitors on /new see the shared homepage, keep their choice thr
     set('input[type=password]', 'StrongPass123!');
     form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await wait(160);
-    assert.equal(window.location.pathname, '/new', 'registration from /new returns to /new');
-    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'), 'signed-in member lands on the /new homepage');
-    assert.equal(sessionStorage.getItem('kiko:home-return'), null);
+    assert.equal(window.location.pathname, '/', 'registration from / returns to /');
+    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'), 'signed-in member lands on the / homepage');
   } finally {
     await m.cleanup();
   }
 });
 
-test('signed-in members on /new get workspace data and restored work while / keeps the live market', async () => {
-  window.history.replaceState(null, '', '/new#/?ws=ws1&view=market');
+test('signed-in members on / get workspace data, restored work, and view=templates management', async () => {
+  window.history.replaceState(null, '', '/#/?ws=ws1&view=market');
   sessionStorage.clear();
   setLocale('zh-CN', { persist: false });
   home.saveHomeIntent({ kind: 'task', prompt: '把这周的工单整理成周报' });
@@ -230,6 +229,7 @@ test('signed-in members on /new get workspace data and restored work while / kee
     if (u.endsWith('/me')) return signedIn
       ? Response.json({ user: { id: 'u1', name: '王总', email: 'boss@example.test', is_platform_admin: false, email_verified: true }, workspaces: [{ id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 }] })
       : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
     if (u.includes('/workspaces?')) return Response.json({ items: [{ id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 }], total: 1, page: 1, page_size: 50 });
     if (u.includes('/official-agent-templates')) return Response.json({ items: [official], total: 1, page: 1, page_size: 50 });
     if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
@@ -246,39 +246,39 @@ test('signed-in members on /new get workspace data and restored work while / kee
     assert.match(m.host.textContent, /王总，今天把哪件工作交给 AI 团队？/);
     assert.match(m.host.textContent, /研发交付助理/);
     assert.match(m.host.textContent, /周报助手/);
-    assert.ok(m.host.querySelector('.d2-main-content.is-immersive-home'), 'homepage takes over the shell on /new');
+    assert.ok(m.host.querySelector('.d2-main-content.is-immersive-home'), 'homepage takes over the shell on /');
     assert.equal(m.host.querySelector('textarea').value, '把这周的工单整理成周报', 'work typed before sign-in is restored');
     assert.match(m.host.textContent, /推荐的 AI 员工/);
 
-    // Leaving /new for template management switches to live "/" view=market (AgentMarketView).
+    // Template management moves to view=templates (AgentMarketView) inside the workbench shell.
     button(m.host, '模板管理').click();
     await wait(100);
     assert.equal(window.location.pathname, '/');
-    assert.match(window.location.hash, /view=market/);
+    assert.match(window.location.hash, /view=templates/);
     assert.equal(m.host.querySelector('.d2-main-content.is-immersive-home'), null);
     assert.equal(m.host.querySelector('.kiko-home'), null);
     assert.equal(m.host.querySelector('.market-section-title')?.textContent, 'AI 员工市场');
 
-    // Browser Back returns to /new.
-    window.history.replaceState(null, '', '/new#/?ws=ws1&view=market');
-    window.dispatchEvent(new window.Event('popstate'));
+    // Navigating back to view=market returns to the unified homepage.
+    window.history.replaceState(null, '', '/#/?ws=ws1&view=market');
+    window.dispatchEvent(new window.Event('hashchange'));
     await wait(100);
     assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'));
 
-    // Signing out from /new stays on /new as a guest.
+    // Signing out routes cleanly to /login.
     m.host.querySelector('.avatar-btn').click();
     await wait();
     button(m.host, '退出登录').click();
     await wait(100);
-    assert.equal(window.location.pathname, '/new');
-    assert.ok(m.host.querySelector('.kiko-home.is-guest'));
+    assert.equal(window.location.pathname, '/login');
+    assert.ok(m.host.querySelector('form'));
   } finally {
     await m.cleanup();
   }
 });
 
 test('homepage copy switches to English without reloading', async () => {
-  window.history.replaceState(null, '', '/new');
+  window.history.replaceState(null, '', '/');
   sessionStorage.setItem('kiko:home-perk-dismissed', '1');
   setLocale('zh-CN', { persist: false });
   const m = await mount(async url => {
@@ -292,6 +292,7 @@ test('homepage copy switches to English without reloading', async () => {
     assert.match(m.host.textContent, /Hand your most draining work to a dedicated AI employee/);
     assert.match(m.host.textContent, /Business Data Analyst/);
     assert.ok([...m.host.querySelectorAll('.orbit-card')].every(card => button(card, 'Hire me')), 'orbital hire buttons switch to English');
+    assert.ok(m.host.querySelector('a[href="/en/"]'), 'English about link points to /en/');
     assert.equal(/把最耗你的工作/.test(m.host.textContent), false);
   } finally {
     setLocale('zh-CN', { persist: false });
@@ -300,7 +301,7 @@ test('homepage copy switches to English without reloading', async () => {
 });
 
 test('homepage defaults to the light theme, switches to dark, and remembers the choice', async () => {
-  window.history.replaceState(null, '', '/new');
+  window.history.replaceState(null, '', '/');
   sessionStorage.setItem('kiko:home-perk-dismissed', '1');
   localStorage.removeItem('kiko:home-theme');
   setLocale('zh-CN', { persist: false });
@@ -336,56 +337,6 @@ test('homepage defaults to the light theme, switches to dark, and remembers the 
     assert.equal(localStorage.getItem('kiko:home-theme'), 'light');
   } finally {
     localStorage.removeItem('kiko:home-theme');
-    await m.cleanup();
-  }
-});
-
-test('/new1 renders the editorial backdrop hero without flowing cards and returns to /new1 after sign-up', async () => {
-  window.history.replaceState(null, '', '/new1');
-  sessionStorage.clear();
-  sessionStorage.setItem('kiko:home-perk-dismissed', '1');
-  setLocale('zh-CN', { persist: false });
-  let signedIn = false;
-  const ws = { id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 };
-  const user = { id: 'u1', name: '王总', email: 'boss@example.test', is_platform_admin: false, email_verified: true };
-  const m = await mount(async (url, init = {}) => {
-    const u = String(url);
-    if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
-    if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
-    if (u.endsWith('/auth/registrations') && init.method === 'POST') { signedIn = true; return Response.json({ user, workspaces: [ws] }); }
-    if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
-    if (u.includes('/official-agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
-    if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
-    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
-    if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
-    if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
-    if (u === '/home-media/manifest.json') return Response.json(manifest);
-    return Response.json({ items: [], total: 0 });
-  });
-  try {
-    await wait();
-    assert.ok(m.host.querySelector('.hero.is-backdrop'), '/new1 mounts the backdrop hero');
-    assert.ok(m.host.querySelector('.hero-backdrop'), '/new1 renders the visual backdrop layer');
-    assert.equal(m.host.querySelectorAll('.orbit-card').length, 0, '/new1 keeps the hero free of orbital employee cards');
-    assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, '/new1 has no marquee cards');
-    assert.equal(m.host.querySelector('.hero-eyebrow'), null, '/new1 keeps the hero free of eyebrow pills');
-    assert.match(m.host.textContent, /把最耗你的工作，交给专属 AI 员工/);
-
-    button(m.host, '免费开启团队').click();
-    await wait();
-    assert.equal(window.location.pathname, '/register');
-    assert.equal(sessionStorage.getItem('kiko:home-return'), '/new1');
-
-    const form = m.host.querySelector('form input[autocomplete=name]').closest('form');
-    const set = (sel, val) => { const el = form.querySelector(sel); assert.ok(el, sel); el.value = val; el.dispatchEvent(new window.Event('input', { bubbles: true })); };
-    set('input[autocomplete=name]', '王总');
-    set('input[type=email]', 'boss@example.test');
-    set('input[type=password]', 'StrongPass123!');
-    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    await wait(160);
-    assert.equal(window.location.pathname, '/new1', 'registration from /new1 returns to /new1');
-    assert.ok(m.host.querySelector('.hero.is-backdrop'), 'signed-in /new1 keeps the backdrop hero');
-  } finally {
     await m.cleanup();
   }
 });

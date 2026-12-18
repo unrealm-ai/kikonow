@@ -11,7 +11,7 @@ const MAX_SUFFIX_LENGTH = 128;
 const MAX_HTML_BYTES = 2 * 1024 * 1024;
 const SEGMENT_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 const RESERVED_SEGMENTS = new Set([
-  'angel', 'api', 'assets', 'blog', 'brand', 'channel-logos', 'content-assets', 'directory-guides', 'docs',
+  'about', 'angel', 'api', 'assets', 'blog', 'brand', 'channel-logos', 'content-assets', 'directory-guides', 'docs',
   'employee-avatars', 'en', 'healthz', 'home-media', 'invite', 'livez', 'login', 'mcp', 'model-proxy', 'new', 'new1', 'r',
   'readyz', 'register', 'status', 'tasks', 'templates', 'webhooks',
 ]);
