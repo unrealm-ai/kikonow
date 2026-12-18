@@ -1,0 +1,44 @@
+{
+  "id": "060",
+  "preset_id": "v3-060",
+  "codename": {
+    "zh-CN": "丁乐瑶",
+    "en-US": "Ding Leyao"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "long_lob",
+  "demographics": {
+    "gender": "female",
+    "age_range": "42-52",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "资深稳重、温润睿智、兼具格局与温度",
+    "en-US": "seasoned, wise, warm-hearted, and reassuringly senior"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "46岁左右资深专家气质，眼角带温和笑意与厚重信任感的中国女性职场形象，气质资深稳重、温润睿智、兼具格局与温度。留着深栗色成熟知性大偏分柔顺波浪短发。饱满可爱微圆脸，健康柔暖小麦浅肤色带阳光红晕，深棕色明亮大眼带温和笑意。极简小巧金色圆圈耳饰，无眼镜。身穿深海藏青双排扣精纺小西装内搭浅米色针织衫，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "饱满可爱微圆脸，健康柔暖小麦浅肤色带阳光红晕，46岁左右资深专家气质，眼角带温和笑意与厚重信任感",
+      "hair": "深栗色成熟知性大偏分柔顺波浪短发",
+      "accessories": "极简小巧金色圆圈耳饰，无眼镜",
+      "outfit": "深海藏青双排扣精纺小西装内搭浅米色针织衫",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (42-52 years old, seasoned, wise, warm-hearted, and reassuringly senior). Hair: mature polished dark-chestnut deep side-parted smooth wavy bob. Face: warm approachable gently rounded face, healthy light-golden warm skin with gentle soft blush, distinguished senior warmth, subtle gentle laugh lines around warm eyes, seasoned trustworthy charm, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: delicate minimalist small gold hoop earrings; no glasses. Outfit: refined navy tailored blazer layered over a light cream fine-knit top. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "warm approachable gently rounded face, healthy light-golden warm skin with gentle soft blush, distinguished senior warmth, subtle gentle laugh lines around warm eyes, seasoned trustworthy charm",
+      "hair": "mature polished dark-chestnut deep side-parted smooth wavy bob",
+      "accessories": "delicate minimalist small gold hoop earrings; no glasses",
+      "outfit": "refined navy tailored blazer layered over a light cream fine-knit top",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

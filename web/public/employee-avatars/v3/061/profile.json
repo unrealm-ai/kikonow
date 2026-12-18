@@ -1,0 +1,44 @@
+{
+  "id": "061",
+  "preset_id": "v3-061",
+  "codename": {
+    "zh-CN": "钟映月",
+    "en-US": "Zhong Yingyue"
+  },
+  "tone": "peach",
+  "background_hex": "#FCE6D4",
+  "hair_style": "long_wavy",
+  "demographics": {
+    "gender": "female",
+    "age_range": "23-26",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "温暖知性、清爽干练、富有亲和力",
+    "en-US": "warm, articulate, poised, and approachable"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "24岁左右青年新锐气质，面容清新朝气的中国女性职场形象，气质温暖知性、清爽干练、富有亲和力。留着暖棕色干练齐下巴蛋卷微烫短发配自然偏分。精致小巧瓜子脸，暖象牙白肤色带自然蜜桃腮红，深棕色明亮大眼带温和笑意。极简透明香槟茶色板材细框眼镜（镜片通透）；淡金色发侧简约一字细发夹。身穿浅薰衣草紫柔顺缎面翻领职场衬衫，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。",
+      "face": "精致小巧瓜子脸，暖象牙白肤色带自然蜜桃腮红，24岁左右青年新锐气质，面容清新朝气",
+      "hair": "暖棕色干练齐下巴蛋卷微烫短发配自然偏分",
+      "accessories": "极简透明香槟茶色板材细框眼镜（镜片通透）；淡金色发侧简约一字细发夹",
+      "outfit": "浅薰衣草紫柔顺缎面翻领职场衬衫",
+      "background": "纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (23-26 years old, warm, articulate, poised, and approachable). Hair: warm brown chin-length soft wave textured bob with natural side part. Face: refined delicate oval-tapered face, warm fair-ivory skin with soft peach cheek blush, youthful bright expression, smooth fresh complexion, lively modern vibe, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: minimalist crystal-champagne translucent thin acetate eyeglasses with clear lenses; a sleek minimalist pale-gold hairline bar clip on one side. Outfit: soft pastel-lavender smooth collared office blouse. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).",
+      "face": "refined delicate oval-tapered face, warm fair-ivory skin with soft peach cheek blush, youthful bright expression, smooth fresh complexion, lively modern vibe",
+      "hair": "warm brown chin-length soft wave textured bob with natural side part",
+      "accessories": "minimalist crystal-champagne translucent thin acetate eyeglasses with clear lenses; a sleek minimalist pale-gold hairline bar clip on one side",
+      "outfit": "soft pastel-lavender smooth collared office blouse",
+      "background": "clean smooth soft warm peach pastel studio backdrop (#FCE6D4)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

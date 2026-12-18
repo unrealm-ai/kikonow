@@ -1,0 +1,44 @@
+{
+  "id": "065",
+  "preset_id": "v3-065",
+  "codename": {
+    "zh-CN": "姚锦书",
+    "en-US": "Yao Jinshu"
+  },
+  "tone": "peach",
+  "background_hex": "#FCE6D4",
+  "hair_style": "long_wavy",
+  "demographics": {
+    "gender": "female",
+    "age_range": "23-26",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "从容优雅、细致严谨、值得信赖",
+    "en-US": "composed, refined, detail-oriented, and trustworthy"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "24岁左右青年新锐气质，面容清新朝气的中国女性职场形象，气质从容优雅、细致严谨、值得信赖。留着暖焦糖棕蓬松大波浪及肩卷发配中分八字刘海。柔润鹅蛋脸，健康柔暖小麦浅肤色带阳光红晕，深棕色明亮大眼带温和笑意。柔和玫瑰金多边形细金属框眼镜（镜片通透）；细巧银色几何耳钉。身穿奶茶色格纹精纺西装外套内搭象牙白圆领衫，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。",
+      "face": "柔润鹅蛋脸，健康柔暖小麦浅肤色带阳光红晕，24岁左右青年新锐气质，面容清新朝气",
+      "hair": "暖焦糖棕蓬松大波浪及肩卷发配中分八字刘海",
+      "accessories": "柔和玫瑰金多边形细金属框眼镜（镜片通透）；细巧银色几何耳钉",
+      "outfit": "奶茶色格纹精纺西装外套内搭象牙白圆领衫",
+      "background": "纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (23-26 years old, composed, refined, detail-oriented, and trustworthy). Hair: warm caramel-brown soft wavy shoulder-length curls with curtain bangs. Face: soft oval face, healthy light-golden warm skin with gentle soft blush, youthful bright expression, smooth fresh complexion, lively modern vibe, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: delicate rose-gold thin geometric octagonal wire eyeglasses with clear lenses; tiny minimalist silver geometric stud earrings. Outfit: warm milk-tea subtle plaid blazer over a clean ivory crewneck top. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).",
+      "face": "soft oval face, healthy light-golden warm skin with gentle soft blush, youthful bright expression, smooth fresh complexion, lively modern vibe",
+      "hair": "warm caramel-brown soft wavy shoulder-length curls with curtain bangs",
+      "accessories": "delicate rose-gold thin geometric octagonal wire eyeglasses with clear lenses; tiny minimalist silver geometric stud earrings",
+      "outfit": "warm milk-tea subtle plaid blazer over a clean ivory crewneck top",
+      "background": "clean smooth soft warm peach pastel studio backdrop (#FCE6D4)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

@@ -43,7 +43,7 @@ def main() -> None:
         "schema_version": 1,
         "series": "v3",
         "count": len(entries),
-        "target_count": 100,
+        "target_count": len(entries),
         "specs": {
             "static_angles": ["left", "front", "right"],
             "static_format": "webp (1024x1024, q92)",

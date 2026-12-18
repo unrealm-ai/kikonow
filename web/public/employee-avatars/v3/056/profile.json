@@ -1,0 +1,44 @@
+{
+  "id": "056",
+  "preset_id": "v3-056",
+  "codename": {
+    "zh-CN": "严初夏",
+    "en-US": "Yan Chuxia"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "long_wavy",
+  "demographics": {
+    "gender": "female",
+    "age_range": "27-32",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "阳光热情、沟通力强、亲切自然",
+    "en-US": "sunny, communicative, friendly, and naturally welcoming"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "29岁左右职场核心骨干气质，从容亲和的中国女性职场形象，气质阳光热情、沟通力强、亲切自然。留着自然暖棕半扎公主头配柔和微卷披肩发尾。圆润亲和心形脸，暖象牙白肤色带自然蜜桃腮红，深棕色明亮大眼带温和笑意。温润珍珠小吊坠耳环，无眼镜。身穿深炭灰极简高领毛衣配浅灰西装翻领外套，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "圆润亲和心形脸，暖象牙白肤色带自然蜜桃腮红，29岁左右职场核心骨干气质，从容亲和",
+      "hair": "自然暖棕半扎公主头配柔和微卷披肩发尾",
+      "accessories": "温润珍珠小吊坠耳环，无眼镜",
+      "outfit": "深炭灰极简高领毛衣配浅灰西装翻领外套",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (27-32 years old, sunny, communicative, friendly, and naturally welcoming). Hair: warm chestnut half-up half-down hair with gentle wavy shoulder ends. Face: friendly soft heart-shaped face, warm fair-ivory skin with soft peach cheek blush, confident prime-career poise, warm friendly features, bright focused eyes, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: subtle small cream-pearl drop earrings; no glasses. Outfit: minimalist charcoal mock-neck knit under a soft dove-gray tailored blazer. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "friendly soft heart-shaped face, warm fair-ivory skin with soft peach cheek blush, confident prime-career poise, warm friendly features, bright focused eyes",
+      "hair": "warm chestnut half-up half-down hair with gentle wavy shoulder ends",
+      "accessories": "subtle small cream-pearl drop earrings; no glasses",
+      "outfit": "minimalist charcoal mock-neck knit under a soft dove-gray tailored blazer",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

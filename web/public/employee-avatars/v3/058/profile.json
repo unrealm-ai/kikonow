@@ -1,0 +1,44 @@
+{
+  "id": "058",
+  "preset_id": "v3-058",
+  "codename": {
+    "zh-CN": "丁云深",
+    "en-US": "Ding Yunshen"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "short_neat",
+  "demographics": {
+    "gender": "male",
+    "age_range": "27-32",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "温润风趣、创意开阔、亲和力强",
+    "en-US": "warm, witty, open-minded, and personable"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "29岁左右职场核心骨干气质，从容亲和的中国男性职场形象，气质温润风趣、创意开阔、亲和力强。留着乌黑经典美式侧分油头微蓬短发。清秀利落的瓜子椭圆脸，清朗白皙暖肤色，深棕色清澈双眸配从容友善浅笑。优雅枪灰色细金丝圆框眼镜（镜片通透）。身穿清爽海盐蓝纯棉Polo衫，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "清秀利落的瓜子椭圆脸，清朗白皙暖肤色，29岁左右职场核心骨干气质，从容亲和",
+      "hair": "乌黑经典美式侧分油头微蓬短发",
+      "accessories": "优雅枪灰色细金丝圆框眼镜（镜片通透）",
+      "outfit": "清爽海盐蓝纯棉Polo衫",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (27-32 years old, warm, witty, open-minded, and personable). Hair: classic jet-black polished side-parted pompadour short hair with natural soft sheen. Face: clean well-proportioned oval face, clean bright warm-fair skin with gentle natural warmth, confident prime-career poise, warm friendly features, bright focused eyes, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: refined gunmetal-gray thin round metal-wire eyeglasses with clear lenses. Outfit: fresh sea-salt-blue fine-pique collared polo shirt. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "clean well-proportioned oval face, clean bright warm-fair skin with gentle natural warmth, confident prime-career poise, warm friendly features, bright focused eyes",
+      "hair": "classic jet-black polished side-parted pompadour short hair with natural soft sheen",
+      "accessories": "refined gunmetal-gray thin round metal-wire eyeglasses with clear lenses",
+      "outfit": "fresh sea-salt-blue fine-pique collared polo shirt",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}
