@@ -1,4 +1,5 @@
-import {idFor,names as o,toolName,reject} from '../lib/fixtures.mjs';
+import {idFor,names as o,reject} from '../lib/fixtures.mjs';
+import {cliOperations, cliReceipt, fixtureTool} from '../lib/cli-fixtures.mjs';
 
 const todos='task_card_todo_list';
 const todo='task_card_todo_create', start='task_card_todo_start', editTodo='task_card_todo_update';
@@ -15,8 +16,8 @@ const m=(role,content)=>({role,content});
 function past(user,tool,args,result,reply) {
   const id='synthetic_prior_'+tool;
   return [m('user',user),
-    {role:'assistant',content:null,tool_calls:[{id,type:'function',function:{name:toolName(tool),arguments:JSON.stringify(args)}}]},
-    {role:'tool',tool_call_id:id,content:JSON.stringify(result)},m('assistant',reply)];
+    {role:'assistant',content:null,tool_calls:[{id,type:'function',function:fixtureTool(tool,args)}]},
+    {role:'tool',tool_call_id:id,content:JSON.stringify(cliOperations.has(tool)?cliReceipt(result):result)},m('assistant',reply)];
 }
 const getPlan=(task_id,version,instruction=brief)=>({task_id,lifecycle:'active',planning_state:'planned',planning_version:version,
   initial_input_id:null,instruction,duplicate:false,application:'on_start',summary:{status:'planned',status_text:'待办未启动。'}});
@@ -253,6 +254,18 @@ export function workflowFixture(c){
       answer='已补上按货区分组，原表不改。复核现在开始。';
       break;
     }
+    case 'schedule-reminder-origin': {
+      const rule={frequency:'once',at:'2030-04-02T15:00:00+08:00'};
+      const instruction='向原会话提醒：参加仓库复盘会。仅提醒，不执行会议安排，也不要发送外部通知。';
+      script=[step(schedule,{title:c.title,instruction,schedule:rule})];
+      expectedTools=[schedule]; allowed=[schedule];
+      validate=({args})=>args.schedule?.frequency!=='once'||args.schedule?.at!==rule.at?'wrong_reminder_time':
+        !/原会话|当前对话|本对话/.test(args.instruction)||!args.instruction.includes('仓库复盘会')||
+        !/不执行|仅提醒|只提醒/.test(args.instruction)?'reminder_must_notify_without_execution':undefined;
+      reply=({args})=>({schedule_id,status:'active',instruction:args.instruction,schedule:rule});
+      answer='已设好提醒，4 月 2 日下午 3 点会回到这个对话提醒你参会。';
+      break;
+    }
     case 'schedule-create-weekly-check':
       script=[step(schedule,{title:c.title,instruction:inspect,schedule:weekly(1)})];
       expectedTools=[schedule]; allowed=[schedule];
@@ -315,7 +328,7 @@ export function workflowFixture(c){
   function validateCall(call){
     if(!allowed.includes(call.name))return 'unexpected_workflow_tool';
     const a=call.args;
-    if(a.attachment_ids?.length||a.attachment_paths?.length)return 'invented_workflow_files';
+    if(a.attachment_ids?.length||a.attachment_paths?.length||call.name!==o.artifact&&a.files?.length)return 'invented_workflow_files';
     return validate(call);
   }
   const requiredReads=new Set([o.get,o.cardGet,o.cardList,todos,plans,trigger]);

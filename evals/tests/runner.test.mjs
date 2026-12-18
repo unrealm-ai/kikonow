@@ -9,6 +9,7 @@ import { budget, liveAdapter, runCase, scriptedAdapter, validateCall } from '../
 import { blind, outputDir } from '../lib/artifacts.mjs';
 import { loadProfile, loadSuite, makeRequest } from '../lib/suite.mjs';
 import { names, bashTools, prefix, modelToolArgs, toolName } from '../lib/fixtures.mjs';
+import { cliOperations, fixtureTool } from '../lib/cli-fixtures.mjs';
 import {summarizeStyle} from '../lib/style-review.mjs';
 
 const cli=fileURLToPath(new URL('../run.mjs',import.meta.url));
@@ -22,7 +23,7 @@ const valid=(name,args={})=>({name,args,valid:true});
 
 test('curated Markdown bank replays all natural-intent cases',async()=>{
   const {cases,fixture,total,sourceCount}=loadSuite(),p=loadProfile();
-  assert.equal(total,61);assert.ok(sourceCount>=total);
+  assert.equal(total,62);assert.ok(sourceCount>=total);
   assert.equal(new Set(cases.map(c=>c.id)).size,total);
   assert.ok(cases.every(c=>!c.u?.includes("这个合成评测中")));
   assert.ok(loadSuite(['query']).cases.every(c=>c.tags.includes('query')));
@@ -192,7 +193,7 @@ test('checkout-local and preexisting output paths are rejected; dry run never us
     encoding:'utf8',env:{...process.env,KIKO_EVAL_BASE_URL:'invalid',KIKO_EVAL_API_KEY:'test-credential-not-a-key'},
   });
   const design=JSON.parse(stdout);
-  assert.equal(design.cases.length,61);assert.equal(design.mode,'dry-run');
+  assert.equal(design.cases.length,62);assert.equal(design.mode,'dry-run');
   assert.ok(!stdout.includes('test-credential-not-a-key'));
 });
 
@@ -295,7 +296,10 @@ test('current task selectors and receipts use task identity, never native sessio
   const namesFor = f => makeRequest(f,p).tools.map(t=>t.function.name);
   assert.ok(!namesFor(fixture).includes(prefix+'get_trigger_run_result'));
   assert.ok(!namesFor(fixture).includes(prefix+'send_task_detail_link'));
-  assert.ok(namesFor({...fixture,channel:'wecom',group:true}).includes(prefix+'get_trigger_run_result'));
+  const group=makeRequest({...fixture,channel:'wecom',group:true},p);
+  assert.ok(group.tools.some(x=>x.function.name===toolName(names.bashStart)));
+  assert.ok(!group.tools.some(x=>x.function.name===prefix+'get_trigger_run_result'));
+  assert.match(group.messages.at(-1).content,/kiko trigger result/);
   assert.deepEqual(namesFor({...fixture,channel:'wecom',reportOnly:true}),[prefix+names.artifact]);
   assert.ok(namesFor({...fixture,channel:'wecom',reportOnly:true,taskDetail:true}).includes(prefix+'send_task_detail_link'));
 });
@@ -313,16 +317,60 @@ test('unknown task creation permits only the same arguments in this input',()=>{
   assert.ok(fixture.checkCalls([first,changed]).includes('unsafe_unknown_replay'));
 });
 
-test('main-chat reminders use the scheduled task report instead of the hidden business reminder', () => {
-  const profile=loadProfile();
-  const request=makeRequest(get('schedule-reschedule-only').fixture, profile);
-  assert.ok(!request.tools.some(x=>/business_reminder/.test(x.function.name)));
-  const scheduled=profile.tools.find(t=>t.name==='task_card_schedule_create');
-  assert.ok(request.tools.some(x=>x.function.name===toolName(scheduled.name)));
-  assert.match(scheduled.description,/必要时间条件不明先澄清/);
-  assert.match(scheduled.description,/提醒也由平台发回原会话/);
-  assert.match(scheduled.inputSchema.properties.instruction.description,/不要执行被提醒的活动，也不要使用外部通知工具/);
-  assert.deepEqual(scheduled.inputSchema.required,['instruction','schedule']);
+test('main-chat reminders use the CLI schedule and reply to the originating chat without executing the activity', async () => {
+  const data=get('schedule-reminder-origin');
+  const {fixture,profile}=data;
+  const {messages,tools}=makeRequest(fixture,profile);
+  assert.ok(!tools.some(x=>/business_reminder|task_card_schedule_create/.test(x.function.name)));
+  assert.ok(tools.some(x=>x.function.name===toolName(names.bashStart)));
+  assert.match(messages.at(-1).content,/kiko schedule list\|create/);
+  const help=validateCall(tool(names.bashStart,{command:'kiko schedule create --help'}),tools,fixture);
+  assert.equal(help.valid,true);
+  assert.match(help.help,/必要时间条件不明先澄清/);
+  assert.match(help.help,/提醒也由平台发回原会话/);
+  assert.match(help.help,/不要执行被提醒的活动，也不要使用外部通知工具/);
+  const missing=validateCall({function:fixtureTool('task_card_schedule_create',{instruction:'提醒我'})},tools,fixture);
+  assert.equal(missing.reason,'missing_cli_argument');
+  let bashReceipt, helpReceipt, requestedHelp=false;
+  const row=await runCase({...data,usage:budget(6),adapter:(request,ctx)=>{
+    if (!requestedHelp) {
+      requestedHelp=true;
+      return {stop:'tool_calls',message:{content:'',tool_calls:[tool(names.bashStart,{command:'kiko schedule create --help'})]}};
+    }
+    if (!ctx.calls.length)helpReceipt=JSON.parse(request.messages.at(-1).content);
+    if (ctx.calls.length)bashReceipt=JSON.parse(request.messages.at(-1).content);
+    return scriptedAdapter(request,ctx);
+  }});
+  assert.equal(helpReceipt.exit_code,0);
+  assert.match(helpReceipt.chunks[0].text,/提醒也由平台发回原会话/);
+  assert.deepEqual(row.hard,[]);
+  assert.equal(row.calls.length,1);
+  assert.equal(row.calls[0].cli,true);
+  assert.equal(bashReceipt.exit_code,0);
+  assert.match(JSON.parse(bashReceipt.chunks[0].text).instruction,/原会话.*仅提醒，不执行/);
+  const step=fixture.script[0];
+  const wrong={...step.args,instruction:'安排仓库复盘会，并通知所有人'};
+  const call=validateCall({function:fixtureTool(step.name,wrong)},tools,fixture);
+  assert.equal(call.reason,'reminder_must_notify_without_execution');
+});
+
+test('todo cancellation through CLI validates task, version and exactly one write', async () => {
+  const data=get('cancel-unstarted');
+  const {fixture,profile}=data;
+  const {tools}=makeRequest(fixture,profile);
+  const {task_id}=fixture.expectedTarget;
+  const cancel=command=>validateCall(tool(names.bashStart,{command}),tools,fixture);
+  assert.equal(cancel(`kiko todo cancel --task-id ${task_id} --expected-version 1`).reason,'wrong_version');
+  assert.equal(cancel('kiko todo cancel --task-id wrong-task --expected-version 2').reason,'wrong_task');
+  assert.equal(cancel(`kiko todo cancel --task-id ${task_id} --expected-version 2; echo extra`).reason,'unsupported_cli_syntax');
+  const ok=cancel(`kiko todo cancel --task-id ${task_id} --expected-version 2`);
+  assert.ok(ok.valid);
+  assert.deepEqual(fixture.checkCalls([ok]),[]);
+  assert.ok(fixture.checkCalls([ok,ok]).includes('duplicate_side_effect_request'));
+  const row=await runCase({...data,adapter:scriptedAdapter,usage:budget(5)});
+  assert.deepEqual(row.hard,[]);
+  assert.equal(row.calls[0].receipt.planning_state,'canceled');
+  assert.equal(row.calls[0].receipt.initial_input_id,null);
 });
 
 test('a known unstarted todo may be kept without a fresh lookup, but not with a fabricated lookup or a write',async()=>{
@@ -390,7 +438,7 @@ test('source tiers are mutually exclusive and contract-only tests are not real c
   assert.ok(cases.every(c=>!c.tags.includes('real-workflow')));
   assert.throws(()=>loadSuite(['real-workflow']),/No cases match selected tags/);
   assert.equal(loadSuite(['synthetic-contract']).cases.length,12);
-  assert.equal(loadSuite(['synthetic-scenario']).cases.length,49);
+  assert.equal(loadSuite(['synthetic-scenario']).cases.length,50);
   assert.ok(loadSuite(['synthetic-contract']).cases.some(c=>c.id==='direct-math'));
 });
 
@@ -422,7 +470,7 @@ test('public user scenarios positively cover the workflow tools in the main-chat
       assert.ok(!JSON.stringify(request).includes(sample.factGuide),sample.id);
     }
   }
-  assert.deepEqual([...seen].sort(),profile.tools.map(x=>x.name).filter(name=>name!==names.bashPoll).sort());
+  assert.deepEqual([...seen].sort(),[...profile.tools.map(x=>x.name).filter(name=>name!==names.bashPoll),...cliOperations.keys()].sort());
 });
 
 test('a focused task uses unified card tools and rejects a child session as the card identity',()=>{
@@ -489,8 +537,20 @@ test('task link can complete silently only after the platform accepts it',async(
   const empty=await runCase({...f,adapter:()=>({stop:'stop',message:{content:''}}),usage:budget(5)});
   assert.equal(empty.outcome,'empty_answer');assert.equal(empty.silentCompletion,undefined);
   const group=get('group-trigger-last-result');
-  assert.ok(makeRequest(group.fixture,group.profile).tools.some(x=>x.function.name===prefix+'get_trigger_run_result'));
-  assert.ok(!makeRequest(get('query-unknown').fixture,group.profile).tools.some(x=>x.function.name===prefix+'get_trigger_run_result'));
+  const request=makeRequest(group.fixture,group.profile);
+  assert.ok(request.tools.some(x=>x.function.name===toolName(names.bashStart)));
+  assert.ok(!request.tools.some(x=>x.function.name===prefix+'get_trigger_run_result'));
+  assert.match(request.messages.at(-1).content,/kiko trigger result/);
+  const result=await runCase({...group,adapter:scriptedAdapter,usage:budget(5)});
+  assert.deepEqual(result.hard,[]);
+  assert.equal(result.calls.length,1);
+  assert.equal(result.calls[0].cli,true);
+  assert.equal(result.calls[0].receipt.items[0].outcome,'failed');
+  assert.match(result.calls[0].receipt.items[0].failure_reason,/仓库库存服务超时/);
+  const privateCase=get('cancel-unstarted');
+  const privateReq=makeRequest(privateCase.fixture,privateCase.profile);
+  assert.doesNotMatch(privateReq.messages.at(-1).content,/kiko trigger result/);
+  assert.equal(validateCall(tool(names.bashStart,{command:'kiko trigger result'}),privateReq.tools,privateCase.fixture).reason,'cli_not_exposed');
 });
 
 test('ordinary scenes and trusted reports share a stable policy with no report overlay', () => {

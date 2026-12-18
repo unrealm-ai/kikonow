@@ -5,6 +5,7 @@ import { historicalFixture } from '../fixtures/historical.mjs';
 import { followupFixture } from '../fixtures/followup.mjs';
 import { workflowFixture } from '../fixtures/workflows.mjs';
 import { names, bashTools, cardTools, toolName } from './fixtures.mjs';
+import { cliScopes } from './cli-fixtures.mjs';
 import { renderPrompt as prompt } from './prompts.mjs';
 
 const manager = new URL('../../backend/', import.meta.url);
@@ -39,7 +40,8 @@ export function buildSuite(tags,{id,label,fixtures,fixtureDirectory,bank,rubric}
   const {cases,total,sourceCount}=loadBank(tags,{...bank,allowedMocks:Object.keys(fixtures)});
   const fixture=(sample,p)=>fixtures[sample.mock](sample,p);
   const sources=Object.keys(fixtures).map(name=>fs.readFileSync(new URL(name+'.mjs',fixtureDirectory),'utf8'));
-  sources.push(fs.readFileSync(new URL('./fixtures.mjs',import.meta.url),'utf8'));
+  for(const source of ['./fixtures.mjs','./cli-fixtures.mjs'])sources.push(fs.readFileSync(new URL(source,import.meta.url),'utf8'));
+  for(const group of ['todo','schedule','trigger'])sources.push(fs.readFileSync(new URL('../../backend/cli/client/docs/'+group+'.json',import.meta.url),'utf8'));
   const sharedRubric=fs.readFileSync(new URL('../rubrics/main-chat.md',import.meta.url),'utf8');
   const rubricTexts=rubric?[sharedRubric,fs.readFileSync(rubric,'utf8')]:[sharedRubric];
   return {id,label,cases,total,sourceCount,fixture,
@@ -67,7 +69,15 @@ export function loadProfile(spec = {}) {
     systemHash:digest(system),
     reportHash:digest(checkoutReport ? [system, reportFormat] : reportCopy), toolsHash:digest(tools) };
 }
+const cliHints = new Map();
+function cliHint({planning,trigger}) {
+  const key = `${planning}:${trigger}`;
+  if (!cliHints.has(key))cliHints.set(key,prompt('turn/kiko-cli',{planning:String(planning),trigger:String(trigger)}));
+  return cliHints.get(key);
+}
 export function makeRequest(fixture, profile) {
+  const scopes = cliScopes(fixture);
+  const hasCLI = scopes.planning || scopes.trigger;
   const channel = fixture.channel !== 'web';
   const detail = channel && fixture.taskDetail === true;
   const currentCards = fixture.currentCards === true || fixture.taskCard !== undefined;
@@ -76,16 +86,16 @@ export function makeRequest(fixture, profile) {
     if (t.name === 'send_task_detail_link') return detail;
     if (t.name === names.artifact) return channel;
     if (fixture.reportOnly) return false;
-    if (bashTools.has(t.name)) return fixture.allowBash === true;
+    if (bashTools.has(t.name)) return (fixture.allowBash === true || hasCLI);
     if (t.name === names.startSub || cardTools.has(t.name)) return currentCards;
     if (legacyCardTools.has(t.name) && currentCards) return false;
-    if (t.name === 'get_trigger_run_result') return fixture.group === true;
     return true;
   });
   const system = [fixture.employeePrompt ?? employee, profile.system];
   if (fixture.reportOnly && !profile.checkoutReport) system.push(profile.reportCopy);
   let input = fixture.reportOnly && !fixture.input.startsWith('[系统消息]')
     ? prompt('input/report-body', {result_json: JSON.stringify(fixture.input)}) : fixture.input;
+  if (hasCLI) input = cliHint(scopes) + '\n\n' + input;
   if (cardTurn) input = prompt('input/task-card-context', {card_json: JSON.stringify(fixture.taskCard), user_input: input});
   return {
     messages:[{ role:'system', content:system.join('\n\n') },

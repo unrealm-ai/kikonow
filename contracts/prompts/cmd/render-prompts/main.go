@@ -36,6 +36,14 @@ func main() {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}
+	case "turn/kiko-cli":
+		if _, err := fmt.Print(prompts.KikoCLI(prompts.KikoCLIScopes{
+			Schedule: input.Values["planning"] == "true", Todo: input.Values["planning"] == "true",
+			TriggerResult: input.Values["trigger"] == "true",
+		})); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	case "input/report-body", "input/task-card-context":
 		if _, err := fmt.Print(prompts.Fill(input.Template, input.Values)); err != nil {
 			fmt.Fprintln(os.Stderr, err)

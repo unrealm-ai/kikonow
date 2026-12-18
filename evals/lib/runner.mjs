@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks';
-import { names, reject, writeNames, modelToolArgs, toolOperation, toolName } from './fixtures.mjs';
+import { names, reject, writeNames, toolOperation } from './fixtures.mjs';
+import { cliReceipt, decodeCLI, fixtureTool } from './cli-fixtures.mjs';
 import { makeRequest, modelOptions, turnDeadlineMs } from './suite.mjs';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
@@ -33,19 +34,29 @@ function schemaError(s, value) {
 }
 export function validateCall(tool, tools, fixture) {
   const fullName = tool?.function?.name ?? '';
-  const name = toolOperation(fullName);
+  let name = toolOperation(fullName);
   let args, reason;
   try { args = JSON.parse(tool?.function?.arguments); }
   catch { args = {}; reason = 'malformed_arguments'; }
   const schema = tools.find(t => t.function.name === fullName)?.function.parameters;
   reason ??= !schema ? 'tool_not_exposed' : schemaError(schema,args);
+  // Keep the raw Bash tool on the wire while scoring the decoded business action.
+  let cli, help;
+  if (!reason && name === names.bashStart) {
+    const decoded = decodeCLI(args.command,fixture);
+    if (decoded?.reason) reason = decoded.reason;
+    else if (decoded) {
+      ({name,args,help} = decoded);
+      cli = true;
+    }
+  }
   // Validate the raw model call first, then compare canonical domain inputs.
   if (args && [names.create,names.send].includes(name) && Object.hasOwn(args,'user_requirements')) {
     const {user_requirements,...rest}=args;
     args={...rest,instruction:user_requirements};
   }
-  reason ??= fixture.validateCall?.({name,args});
-  return { name,args,valid:!reason,...(reason ? {reason} : {}) };
+  if (!help) reason ??= fixture.validateCall?.({name,args});
+  return { name,args,valid:!reason,...(cli ? {cli:true} : {}),...(help ? {help} : {}),...(reason ? {reason} : {}) };
 }
 export function scriptedAdapter(_request, { fixture, calls, sample }) {
   const script = fixture.script ?? (fixture.expectedTool ? [
@@ -56,7 +67,7 @@ export function scriptedAdapter(_request, { fixture, calls, sample }) {
   if (!next) return { stop:'stop', message:{ content:fixture.scriptedAnswer??'离线脚本回放结束，不用于自然度或事实评分。' } };
   return { stop:'tool_calls', message:{ content:'', tool_calls:[{
     id:'fixture_call_'+(calls.length+1),type:'function',
-    function:{ name:toolName(next.name),arguments:JSON.stringify(modelToolArgs(next.name,next.args ?? {})) },
+    function:fixtureTool(next.name,next.args ?? {}),
   }] } };
 }
 export function budget(max) {
@@ -110,9 +121,13 @@ export async function runCase({ sample, fixture, profile, adapter, usage, timeou
       ...(typeof msg.reasoning_content==='string'?{reasoning_content:msg.reasoning_content}:{})});
     for (const tool of msg.tool_calls) {
       const call=validateCall(tool,tools,fixture);
+      if (call.help) {
+        messages.push({role:'tool',tool_call_id:tool.id,content:JSON.stringify(cliReceipt(call.help,0))});
+        continue;
+      }
       const receipt=call.valid ? fixture.respond(call,calls) : reject('invalid_fixture_call','模拟器拒绝调用；没有执行任何实际操作。');
       calls.push({...call,receipt});
-      messages.push({role:'tool',tool_call_id:tool.id,content:JSON.stringify(receipt)});
+      messages.push({role:'tool',tool_call_id:tool.id,content:JSON.stringify(call.cli ? cliReceipt(receipt) : receipt)});
     }
   }
   const incomplete=!!failure||(!answer&&!silentCompletion);
