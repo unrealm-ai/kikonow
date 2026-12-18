@@ -5,8 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"math/rand/v2"
 	"net/http"
 	"slices"
 
@@ -209,9 +207,6 @@ func (t Tools) resources(ctx context.Context, c ps.EmployeeManagementCaller, i r
 	return t.Directory.Resources(ctx, c, target, i.Kind, i.ManagementQuery)
 }
 
-// Keep the preset range in sync with the numbered v3 portraits served under web/public/employee-avatars/v3.
-const portraitPresetCount = 72
-
 func (t Tools) create(ctx context.Context, c ps.EmployeeManagementCaller, i createInput) (any, error) {
 	if c.Channel {
 		return nil, ps.Fail("employee_creation_web_only", 403, "请使用有创建权限的 Web 账号创建员工")
@@ -220,7 +215,7 @@ func (t Tools) create(ctx context.Context, c ps.EmployeeManagementCaller, i crea
 	if e != nil {
 		return nil, e
 	}
-	r := ps.AgentCreate{Name: i.Name, Role: i.Role, Avatar: fmt.Sprintf("v3-%03d", rand.IntN(portraitPresetCount)+1), Instruction: i.Instruction}
+	r := ps.AgentCreate{Name: i.Name, Role: i.Role, Avatar: ps.RandomV3AvatarPreset(), Instruction: i.Instruction}
 	switch source {
 	case "workspace":
 		r.ModelProfileID = id

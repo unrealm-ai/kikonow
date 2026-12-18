@@ -340,3 +340,59 @@ test('homepage defaults to the light theme, switches to dark, and remembers the 
     await m.cleanup();
   }
 });
+
+test('homepage spreads distinct v3 portraits across legacy-default custom templates without duplicates', async () => {
+  window.history.replaceState(null, '', '/#/?ws=ws1&view=market');
+  sessionStorage.clear();
+  setLocale('zh-CN', { persist: false });
+  const makeTpl = (id, name, avatar, builtin_key = '') => ({
+    id, builtin_key, scope: 'official', version: 1, sequence: 1, template_version_id: `v-${id}`, latest_version_id: `v-${id}`,
+    published_version_id: `v-${id}`, has_unpublished_changes: false, is_listed: true, recommended_rank: 10, status: 'published', published_at: null,
+    content: {
+      schema_version: 1, name, avatar, role: `${name}职责`, category: 'general_meeting', industry: 'general', tags: ['流程跟进'],
+      audience: '业务团队', deliverables: '交付物', model_requirements: '', instruction_template: '', parameters: [], packages: [], resource_refs: [], examples: [],
+    },
+  });
+  const officialItems = [
+    makeTpl('o-1', '经营数据分析师', 'v3-005', 'business-analyst'),
+    makeTpl('o-2', '行情简报员', 'v3-022', 'market-reporter'),
+    makeTpl('o-3', '会议跟进专员', 'v3-032', 'meeting-coordinator'),
+    makeTpl('o-4', '内容运营编辑', 'v3-041', 'content-editor'),
+    makeTpl('o-5', '客户跟进助理', 'v3-051', 'customer-followup'),
+    makeTpl('o-6', '用户反馈分析师', 'v3-060', 'feedback-analyst'),
+    makeTpl('o-7', '研发交付助理', 'v3-067', 'release-assistant'),
+    makeTpl('c-1', '爆款选题雷达', 'cn-v2-01'),
+    makeTpl('c-2', 'SEO / GEO 内容增长', 'cn-v2-01'),
+    makeTpl('c-3', '盘前盘后异动监控', 'cn-v2-01'),
+    makeTpl('c-4', '跨平台会议纪要', 'cn-v2-01'),
+    makeTpl('c-5', '产品用户群答疑小助手', 'cn-v2-01'),
+  ];
+  const m = await mount(async url => {
+    const u = String(url);
+    if (u.endsWith('/me')) return Response.json({ user: { id: 'u1', name: '王清', email: 'wq@example.test', is_platform_admin: true, email_verified: true }, workspaces: [{ id: 'ws1', name: '111', description: '', role: 'owner', version: 1 }] });
+    if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
+    if (u.includes('/workspaces?')) return Response.json({ items: [{ id: 'ws1', name: '111', description: '', role: 'owner', version: 1 }], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/official-agent-templates')) return Response.json({ items: officialItems, total: officialItems.length, page: 1, page_size: 50 });
+    if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
+    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20, status_counts: { enabled: 0, disabled: 0 } });
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
+    if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
+    if (u.includes('/referral-settings')) return Response.json({ enabled: false, version: 0 });
+    return Response.json({ items: [], total: 0 });
+  });
+  try {
+    await wait(120);
+    const orbitSrcs = [...m.host.querySelectorAll('.orbit-card img')].map(img => img.getAttribute('src'));
+    assert.equal(orbitSrcs.length, 12, 'renders all 12 constellation cards');
+    assert.equal(new Set(orbitSrcs).size, 12, `constellation portraits must all be distinct, got ${orbitSrcs.join(', ')}`);
+    for (const src of orbitSrcs) {
+      assert.match(src, /^\/employee-avatars\/v3\/0(0[1-9]|[1-6][0-9]|7[0-2])\/front\.gif$/, `expected v3 gif portrait, got ${src}`);
+    }
+    const hotSrcs = [...m.host.querySelectorAll('#home-hot-rail .portrait img')].map(img => img.getAttribute('src'));
+    assert.equal(hotSrcs.length, 12);
+    assert.equal(new Set(hotSrcs).size, 12, 'hot rail portraits must all be distinct');
+  } finally {
+    await m.cleanup();
+  }
+});

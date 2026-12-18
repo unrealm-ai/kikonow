@@ -18,7 +18,7 @@ import {
   getExecutionEngineMeta,
   resolveCompatibleModelId
 } from '../../utils/presentation';
-import { PORTRAIT_AVATAR_PRESETS, type DigitalEmployee, type ExecutionEngine, type EmployeeModelOption } from '../../types';
+import { V3_AVATAR_PRESETS, type DigitalEmployee, type ExecutionEngine, type EmployeeModelOption } from '../../types';
 
 const props = defineProps<{
   canManage: boolean;
@@ -54,15 +54,15 @@ function shuffleList(items: string[]): string[] {
 
 function buildNextAvatarBatch(excludeList: string[] = []): string[] {
   const excluded = new Set(excludeList);
-  const unseen = shuffleList(PORTRAIT_AVATAR_PRESETS.filter(av => !excluded.has(av)));
+  const unseen = shuffleList(V3_AVATAR_PRESETS.filter(av => !excluded.has(av)));
   if (unseen.length >= CREATE_AVATAR_BATCH_SIZE) {
     return unseen.slice(0, CREATE_AVATAR_BATCH_SIZE);
   }
-  const rest = shuffleList(PORTRAIT_AVATAR_PRESETS.filter(av => excluded.has(av)));
+  const rest = shuffleList(V3_AVATAR_PRESETS.filter(av => excluded.has(av)));
   return [...unseen, ...rest].slice(0, CREATE_AVATAR_BATCH_SIZE);
 }
 
-const createAvatarBatch = ref<string[]>(PORTRAIT_AVATAR_PRESETS.slice(0, CREATE_AVATAR_BATCH_SIZE));
+const createAvatarBatch = ref<string[]>(buildNextAvatarBatch());
 
 function initialModelId(engine: ExecutionEngine = 'pi') {
   return realPlatform
@@ -73,7 +73,7 @@ function initialModelId(engine: ExecutionEngine = 'pi') {
 const createForm = ref({
   name: '',
   role: '',
-  avatar: PORTRAIT_AVATAR_PRESETS[0] || 'cn-v2-01',
+  avatar: createAvatarBatch.value[0] || 'v3-001',
   executionEngine: 'pi' as ExecutionEngine,
   modelId: initialModelId(),
   thinkingLevel: 'medium' as const
@@ -132,7 +132,7 @@ const createRules = computed<FormRules>(() => ({
 function shuffleCreateAvatarBatch() {
   const nextBatch = buildNextAvatarBatch(createAvatarBatch.value);
   createAvatarBatch.value = nextBatch;
-  createForm.value.avatar = nextBatch[0] || 'cn-v2-01';
+  createForm.value.avatar = nextBatch[0] || 'v3-001';
 }
 
 function resetCreateFormState() {
@@ -141,7 +141,7 @@ function resetCreateFormState() {
   createForm.value = {
     name: '',
     role: '',
-    avatar: initialBatch[0] || 'cn-v2-01',
+    avatar: initialBatch[0] || 'v3-001',
     executionEngine: 'pi',
     modelId: initialModelId(),
     thinkingLevel: 'medium'
@@ -246,7 +246,7 @@ function close() {
               </button>
             </div>
             <div class="av-mini-actions">
-              <span class="av-batch-hint">{{ t('workforce.create.avatarBatchHint', { count: PORTRAIT_AVATAR_PRESETS.length }) }}</span>
+              <span class="av-batch-hint">{{ t('workforce.create.avatarBatchHint', { count: V3_AVATAR_PRESETS.length }) }}</span>
               <NButton size="tiny" secondary @click="shuffleCreateAvatarBatch">
                 {{ t('workforce.create.shuffleAvatars') }}
               </NButton>

@@ -294,7 +294,11 @@ func (s *AgentService) Create(ctx context.Context, w, a string, r AgentCreate) (
 	if r.DefaultHumanRecipientID != "" && !ValidWorkspaceSubject(r.DefaultHumanRecipientID) {
 		return Agent{}, Fail("invalid_recipient", 400, "默认确认人标识无效")
 	}
-	v := Agent{DefaultHumanRecipientID: r.DefaultHumanRecipientID, ID: NewID(), Name: r.Name, Role: r.Role, Avatar: r.Avatar, Instruction: r.Instruction, ModelProfileID: r.ModelProfileID, PlatformModelID: r.PlatformModelID, Harness: r.Harness, Enabled: true, Version: 1, ConfigVersion: 1, AdmissionEpoch: 1}
+	avatar := strings.TrimSpace(r.Avatar)
+	if avatar == "" {
+		avatar = RandomV3AvatarPreset()
+	}
+	v := Agent{DefaultHumanRecipientID: r.DefaultHumanRecipientID, ID: NewID(), Name: r.Name, Role: r.Role, Avatar: avatar, Instruction: r.Instruction, ModelProfileID: r.ModelProfileID, PlatformModelID: r.PlatformModelID, Harness: r.Harness, Enabled: true, Version: 1, ConfigVersion: 1, AdmissionEpoch: 1}
 	if e := validateAgent(&v); e != nil {
 		return Agent{}, e
 	}

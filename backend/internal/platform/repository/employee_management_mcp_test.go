@@ -291,7 +291,7 @@ func TestEmployeeManagementMCPRealWebAndSharedSkill(t *testing.T) {
 		return a
 	}
 	preset := readWebRecord().Avatar
-	if !regexp.MustCompile(`^cn-v2-(0[1-9]|1[0-9]|2[0-7])$`).MatchString(preset) {
+	if !regexp.MustCompile(`^v3-(00[1-9]|0[1-6][0-9]|07[0-2])$`).MatchString(preset) {
 		t.Fatal("create must save a supported portrait", preset)
 	}
 	if _, included := created["avatar"]; included {
@@ -310,9 +310,9 @@ func TestEmployeeManagementMCPRealWebAndSharedSkill(t *testing.T) {
 	if after := readWebRecord(); after.Version != 1 || after.Avatar != preset {
 		t.Fatal("MCP avatar write changed employee", after)
 	}
-	webPreset := "cn-v2-01"
+	webPreset := "v3-001"
 	if preset == webPreset {
-		webPreset = "cn-v2-02"
+		webPreset = "v3-002"
 	}
 	agents := &ps.AgentService{Store: NewAgentStore(db)}
 	if _, err = agents.Update(ctx, w, member, employeeID, ps.AgentPatch{Version: 1, Avatar: &webPreset}); err != nil {

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -205,5 +206,29 @@ func TestTemplateExamplesOptionalOnPublish(t *testing.T) {
 	err := validateTemplate(missingInstruction, true)
 	if err == nil || !strings.Contains(err.Error(), "请补齐岗位、分类和指令") {
 		t.Fatalf("expected updated missing fields error, got %v", err)
+	}
+}
+
+func TestBuiltinCatalogAvatarsAreDistinctV3Presets(t *testing.T) {
+	catalog, err := BuiltinCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	v3Pattern := regexp.MustCompile(`^v3-(00[1-9]|0[1-6][0-9]|07[0-2])$`)
+	seen := map[string]string{}
+	for _, entry := range catalog.Entries {
+		if !v3Pattern.MatchString(entry.Content.Avatar) {
+			t.Fatalf("template %s has non-v3 avatar %q", entry.Key, entry.Content.Avatar)
+		}
+		if prev, dup := seen[entry.Content.Avatar]; dup {
+			t.Fatalf("templates %s and %s share avatar %q", prev, entry.Key, entry.Content.Avatar)
+		}
+		seen[entry.Content.Avatar] = entry.Key
+	}
+	for range 100 {
+		preset := RandomV3AvatarPreset()
+		if !v3Pattern.MatchString(preset) {
+			t.Fatalf("RandomV3AvatarPreset() returned out-of-range preset %q", preset)
+		}
 	}
 }
