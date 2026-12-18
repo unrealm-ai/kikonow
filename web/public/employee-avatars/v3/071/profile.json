@@ -1,0 +1,44 @@
+{
+  "id": "071",
+  "preset_id": "v3-071",
+  "codename": {
+    "zh-CN": "廖思远",
+    "en-US": "Liao Siyuan"
+  },
+  "tone": "peach",
+  "background_hex": "#FCE6D4",
+  "hair_style": "long_lob",
+  "demographics": {
+    "gender": "female",
+    "age_range": "27-32",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "温暖知性、清爽干练、富有亲和力",
+    "en-US": "warm, articulate, poised, and approachable"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "29岁左右职场核心骨干气质，从容亲和的中国女性职场形象，气质温暖知性、清爽干练、富有亲和力。留着栗褐色层次感蓬松狼尾中短发配轻盈空气刘海。柔润鹅蛋脸，暖象牙白肤色带自然蜜桃腮红，深棕色明亮大眼带温和笑意。极细淡金色圆框眼镜（镜片通透）；极简玫瑰金细圆珠耳钉。身穿雾霾蓝轻盈翻领雪纺衬衫配珍珠小扣，搭配纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景。",
+      "face": "柔润鹅蛋脸，暖象牙白肤色带自然蜜桃腮红，29岁左右职场核心骨干气质，从容亲和",
+      "hair": "栗褐色层次感蓬松狼尾中短发配轻盈空气刘海",
+      "accessories": "极细淡金色圆框眼镜（镜片通透）；极简玫瑰金细圆珠耳钉",
+      "outfit": "雾霾蓝轻盈翻领雪纺衬衫配珍珠小扣",
+      "background": "纯净柔和的暖杏桃粉（#FCE6D4）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese woman (27-32 years old, warm, articulate, poised, and approachable). Hair: chestnut layered airy medium wolf-bob cut with feathered bangs. Face: soft oval face, warm fair-ivory skin with soft peach cheek blush, confident prime-career poise, warm friendly features, bright focused eyes, expressive dark-brown eyes and welcoming gentle closed-lip smile. Accessories: ultra-thin champagne-gold round wire-rim eyeglasses with crystal-clear lenses; tiny rose-gold bead stud earrings. Outfit: soft dusty-sky-blue collared blouse with subtle mother-of-pearl buttons. Background: clean smooth soft warm peach pastel studio backdrop (#FCE6D4).",
+      "face": "soft oval face, warm fair-ivory skin with soft peach cheek blush, confident prime-career poise, warm friendly features, bright focused eyes",
+      "hair": "chestnut layered airy medium wolf-bob cut with feathered bangs",
+      "accessories": "ultra-thin champagne-gold round wire-rim eyeglasses with crystal-clear lenses; tiny rose-gold bead stud earrings",
+      "outfit": "soft dusty-sky-blue collared blouse with subtle mother-of-pearl buttons",
+      "background": "clean smooth soft warm peach pastel studio backdrop (#FCE6D4)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}
