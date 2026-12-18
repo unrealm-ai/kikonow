@@ -255,6 +255,17 @@ const home = {
   'backToTop': '回到顶部',
   'intent.restored': '已保留你登录前的任务，可以继续派活',
   'intent.templateMissing': '登录前选择的模板已不可用',
+
+  'authModal.aria': '登录或注册',
+  'authModal.close': '关闭登录弹窗',
+  'authModal.hintDefault': '完成登录或注册后，将留在当前页面立即使用',
+  'authModal.hintSignup': '完成注册或登录后，将留在当前页面立即开启团队',
+  'authModal.hintHire': '完成登录或注册后，将继续为你创建「{name}」',
+  'authModal.hintHireGeneric': '完成登录或注册后，将继续为你创建所选 AI 员工',
+  'authModal.hintTask': '完成登录或注册后，将保留当前任务并继续派活',
+  'authModal.hintTaskNamed': '完成登录或注册后，将保留「{name}」的需求并继续',
+  'authModal.hintScenario': '完成登录或注册后，将用 KIKO 助手真实运行该场景',
+  'authModal.completing': '认证成功，正在进入当前页面…',
 } as const;
 
 export default home;

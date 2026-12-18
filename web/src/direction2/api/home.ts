@@ -220,6 +220,10 @@ export function saveHomeIntent(intent: HomeIntent, now = Date.now()): void {
   try { sessionStore()?.setItem(INTENT_KEY, JSON.stringify({ ...intent, at: now })); } catch { /* storage unavailable */ }
 }
 
+export function clearHomeIntent(): void {
+  try { sessionStore()?.removeItem(INTENT_KEY); } catch { /* storage unavailable */ }
+}
+
 export function takeHomeIntent(now = Date.now()): HomeIntent | undefined {
   const store = sessionStore();
   if (!store) return undefined;
