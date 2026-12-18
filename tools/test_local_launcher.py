@@ -94,7 +94,20 @@ case "$*" in
     [ "${CACHED_RELEASE:-}" = yes ] && printf 'linux/arm64\n'
     exit 0 ;;
   'pull --platform '*'/kikoteam/'*)
-    case "$*" in */event-hub@*) [ "${FAIL_IMAGE:-}" != yes ] || exit 1 ;; esac
+    case "$*" in
+      */agent-engine@*)
+        case "${FAIL_IMAGE:-}" in
+          yes) exit 1 ;;
+          once)
+            if [ ! -f home/pull-timed-out ]; then
+                touch home/pull-timed-out
+                printf '%s\n' 'net/http: timeout awaiting response headers' >&2
+                exit 1
+            fi
+            ;;
+        esac
+        ;;
+    esac
     exit 0 ;;
   'volume ls'*) [ "${OLD_VOLUME:-}" != yes ] || printf '%s\n' kikoteam-local-postgres-data; exit 0 ;;
   'volume inspect '*) [ "${OLD_VOLUME:-}" = yes ]; exit $? ;;
@@ -189,9 +202,23 @@ exit 0
         self.assertFalse(any(" stop " in line for line in self.commands()))
 
     def test_partial_pull_cannot_stop_the_old_stack_without_a_cached_batch(self):
-        self.launch(FAIL_IMAGE="yes", success=False)
+        result = self.launch(FAIL_IMAGE="yes", success=False)
+        pulls = [line for line in self.commands() if line.startswith("pull --platform")]
+        self.assertEqual(sum("/agent-engine@" in line for line in pulls), 2)
+        self.assertIn("镜像拉取失败", result.stderr)
+        self.assertNotIn("docker login", result.stderr)
         self.assertFalse((self.runtime.parent / "release").exists())
         self.assertFalse(any(" stop " in line for line in self.commands()))
+
+    def test_image_timeout_retries_the_same_digest_before_stopping_services(self):
+        self.launch(FAIL_IMAGE="once")
+        commands = self.commands()
+        pulls = [(i, line) for i, line in enumerate(commands)
+                 if line.startswith("pull --platform") and "/agent-engine@" in line]
+        self.assertEqual(len(pulls), 2)
+        self.assertEqual(pulls[0][1], pulls[1][1])
+        self.assertLess(pulls[1][0], next(i for i, line in enumerate(commands) if " stop " in line))
+        self.assertTrue((self.runtime.parent / "release").exists())
 
     def test_old_host_batch_is_rejected_before_stopping_services(self):
         result = self.launch("--host", FIXTURE_OLD_RELEASE="yes", success=False)

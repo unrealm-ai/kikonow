@@ -97,27 +97,40 @@ configure_release() {
     done
 }
 
+pull_release_image() {
+    if "$DOCKER" pull --platform "$release_platform" "$1"; then
+        return 0
+    fi
+    printf '[重试] 拉取 %s\n' "$1" >&2
+    sleep 2
+    "$DOCKER" pull --platform "$release_platform" "$1"
+}
+
 release_images_ready() {
     while IFS= read -r ref; do
         found=$("$DOCKER" image inspect --format '{{.Os}}/{{.Architecture}}' "$ref" 2>/dev/null) || found=
         [ "$found" = "$release_platform" ] && continue
         [ "$1" = pull ] || return 1
-        run_step "拉取 $ref" 600 "$DOCKER" pull --platform "$release_platform" "$ref" || return 1
+        run_step "拉取 $ref" 1200 pull_release_image "$ref" || return 1
     done < "$release_refs"
 }
 
 select_release() {
     selected=$scratch/selected-release
+    if [ -n "$release_version" ]; then
+        release_error='指定版本不可用或不兼容当前启动脚本，未停止现有服务。'
+    else
+        release_error='没有可用且兼容当前启动脚本的完整 GHCR 发布批次。若镜像私有，请先 docker login ghcr.io；现有服务未被停止。'
+    fi
     if read_remote_release && validate_release "$scratch/remote-release"; then
         configure_release "$scratch/remote-release"
         if release_images_ready pull; then
             cp "$scratch/remote-release" "$selected"
             return
         fi
+        release_error="发布批次 $selected_version 的镜像拉取失败。请检查上方 Docker 错误后重试，现有服务未被停止。"
     fi
-    [ -z "$release_version" ] || die '指定版本不可用或不兼容当前启动脚本，未停止现有服务。'
-    validate_release "$state/release" ||
-        die '没有可用且兼容当前启动脚本的完整 GHCR 发布批次。若镜像私有，请先 docker login ghcr.io；现有服务未被停止。'
+    [ -z "$release_version" ] && validate_release "$state/release" || die "$release_error"
     configure_release "$state/release"
     release_images_ready cached || die '上次成功的镜像批次在本机不齐全，未停止现有服务。'
     cp "$state/release" "$selected"
