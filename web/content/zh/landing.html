@@ -553,6 +553,9 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   font-size:var(--fs-sm);color:var(--muted);
 }
 .foot-bottom p{max-width:52em}
+.foot-site-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.foot-site-meta a{color:var(--muted);transition:color .18s var(--ease)}
+.foot-site-meta a:hover{color:var(--ink)}
 
 /* ---------- reveal ---------- */
 .rv{opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
@@ -620,7 +623,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 }
 </style>
 </head>
-<body data-kiko-community-fab="true">
+<body data-kiko-site-contact-fab="true">
 
 <header class="site-head" id="head">
   <div class="wrap">
@@ -1089,17 +1092,21 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
         <div class="foot-col">
           <b>项目</b>
           <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener">GitHub</a>
-          <button type="button" data-kiko-community-trigger>用户群与联系</button>
+          <button type="button" data-kiko-site-contact-trigger>联系我们</button>
           <a href="https://github.com/unrealm-ai/kikoteam/blob/main/SECURITY.md" target="_blank" rel="noopener">安全说明</a>
           <a href="https://github.com/unrealm-ai/kikoteam/blob/main/LICENSE" target="_blank" rel="noopener">开源许可</a>
           <a href="/llms.txt">llms.txt</a>
-          <a href="https://www.weizhilingyu.com/" target="_blank" rel="noopener">未知领域 AI</a>
+          <a href="https://weizhilingyu.com" target="_blank" rel="noopener" data-kiko-site-company>杭州未知领域有限公司</a>
           <a href="/en/" hreflang="en" lang="en">EN</a>
         </div>
       </div>
     </div>
     <div class="foot-bottom">
       <p>基于 KIKO Open Source License 发布，Apache 2.0 附加商业限制条款。第三方依赖与渠道商标归属见 NOTICE。</p>
+      <div class="foot-site-meta" data-kiko-site-meta>
+        <a href="mailto:public@weizhilingyu.com">public@weizhilingyu.com</a>
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2023040519号-3</a>
+      </div>
       <p>© 2026 KikoTeam</p>
     </div>
   </div>
@@ -1317,6 +1324,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   });
 })();
 </script>
-<script defer src="/brand/community-widget.js"></script>
+<script defer src="/brand/site-widget.js"></script>
 </body>
 </html>

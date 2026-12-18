@@ -9,8 +9,17 @@ import { realPlatform, validPlatformPassword, platformAuth, type AuthConfig, typ
 import { D2ApiError, setAuthToken } from '../api/client';
 import type { AuthSessionResponse } from '../types';
 import LanguageSwitcher from '../components/LanguageSwitcher.vue';
-import CommunityModal from '../components/CommunityModal.vue';
-import { hasCommunityInfo, loadCommunityInfo } from '../api/community';
+import SiteContactModal from '../components/SiteContactModal.vue';
+import {
+  ICP_FILING_URL,
+  hasSiteCompanyInfo,
+  hasSiteContactInfo,
+  hasSiteFilingInfo,
+  isSafeSiteLink,
+  loadSiteInfo,
+  publicSecurityFilingUrl,
+  siteInfo,
+} from '../api/site';
 import { storePasswordCredential } from '../utils/password-credential';
 import { useI18n } from '../i18n';
 
@@ -120,7 +129,7 @@ let countdownTimer: ReturnType<typeof setInterval> | null = null;
 // Google OAuth interactive account picker (when local mock server returns isMock: true)
 const showMockGoogleModal = ref(false);
 const isConfirmingMockGoogle = ref(false);
-const showCommunityModal = ref(false);
+const showSiteContactModal = ref(false);
 const pendingGoogleState = ref('');
 const pendingGoogleRedirectUri = ref('');
 const mockGoogleFormRef = ref<FormInst | null>(null);
@@ -640,7 +649,7 @@ async function checkAndConsumeOAuthCallbackOnMount() {
 
 onMounted(() => {
   void loadAuthConfig();
-  void loadCommunityInfo();
+  void loadSiteInfo();
   checkAndConsumeOAuthCallbackOnMount();
 });
 
@@ -1088,16 +1097,39 @@ onUnmounted(() => {
           <a :href="isZh ? docsUrl('', 'en-US') : docsUrl('', 'zh-CN')">{{ isZh ? t('common.lang.en') : t('common.lang.zh') }}</a>
           <span aria-hidden="true">·</span>
           <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener noreferrer">{{ t('common.links.github') }}</a>
-          <template v-if="hasCommunityInfo">
+          <template v-if="hasSiteContactInfo">
             <span aria-hidden="true">·</span>
             <button
               type="button"
               class="auth-public-link-btn"
-              data-testid="auth-community-trigger"
-              @click="showCommunityModal = true"
-            >{{ t('common.links.community') }}</button>
+              data-testid="auth-site-contact-trigger"
+              @click="showSiteContactModal = true"
+            >{{ t('common.links.contact') }}</button>
           </template>
         </nav>
+        <div v-if="hasSiteCompanyInfo || hasSiteFilingInfo" class="auth-site-meta" data-testid="auth-site-meta">
+          <a
+            v-if="isSafeSiteLink(siteInfo.company_website)"
+            :href="siteInfo.company_website"
+            target="_blank"
+            rel="noopener noreferrer"
+          >{{ siteInfo.company_name || siteInfo.company_website }}</a>
+          <span v-else-if="siteInfo.company_name">{{ siteInfo.company_name }}</span>
+          <a
+            v-if="siteInfo.icp_filing"
+            :href="ICP_FILING_URL"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="auth-site-icp"
+          >{{ siteInfo.icp_filing }}</a>
+          <a
+            v-if="siteInfo.public_security_filing"
+            :href="publicSecurityFilingUrl(siteInfo.public_security_filing)"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="auth-site-mps"
+          >{{ siteInfo.public_security_filing }}</a>
+        </div>
       </div>
     </div>
 
@@ -1139,7 +1171,7 @@ onUnmounted(() => {
         </div>
       </template>
     </NModal>
-    <CommunityModal v-model:show="showCommunityModal" />
+    <SiteContactModal v-model:show="showSiteContactModal" />
   </div>
 </template>
 
@@ -1376,6 +1408,27 @@ onUnmounted(() => {
   font: inherit;
   color: var(--id-text-secondary);
   cursor: pointer;
+}
+
+.auth-site-meta {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--id-text-muted);
+}
+
+.auth-site-meta a {
+  color: var(--id-text-muted);
+  text-decoration: none;
+}
+
+.auth-site-meta a:hover {
+  color: var(--id-accent-primary);
+  text-decoration: underline;
 }
 
 .google-picker-body {

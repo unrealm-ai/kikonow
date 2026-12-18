@@ -59,7 +59,7 @@ test('Invalid and overlong email blocks registration, password login and code de
    }
    await nextTick();form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
    await new Promise(resolve=>setTimeout(resolve,40));await nextTick();
-   assert.deepEqual(requests.filter(url => url !== '/api/v1/community'),['/api/v1/auth/options']);
+   assert.deepEqual(requests.filter(url => url !== '/api/v1/site'),['/api/v1/auth/options']);
    assert.match(host.textContent,/格式正确的邮箱/);
    if(tab==='login') {
     [...host.querySelectorAll('button')].find(b=>b.textContent.includes('使用邮箱验证码登录')).click();
@@ -67,7 +67,7 @@ test('Invalid and overlong email blocks registration, password login and code de
     const input=host.querySelector('input[type=email]');input.value=email;input.dispatchEvent(new window.Event('input',{bubbles:true}));await nextTick();
     const send=[...host.querySelectorAll('button')].find(b=>b.textContent.includes('发送验证码'));assert.ok(send);send.click();
     await new Promise(resolve=>setTimeout(resolve,30));
-    assert.deepEqual(requests.filter(url => url !== '/api/v1/community'),['/api/v1/auth/options']);
+    assert.deepEqual(requests.filter(url => url !== '/api/v1/site'),['/api/v1/auth/options']);
     assert.match(host.textContent,/请先输入格式正确的邮箱地址/);
    }
    app.unmount();host.remove();

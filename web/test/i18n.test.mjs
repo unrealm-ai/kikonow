@@ -172,6 +172,11 @@ test('production web/src files contain no unintended hardcoded Chinese UI text',
     ['direction2/i18n/index.ts', ["shortLabel: '中'", "label: '简体中文'"]],
     ['direction2/i18n/locales/en-US/common.ts', ["'lang.zh': '简体中文'"]],
     ['direction2/product-brand.ts', ["export const productDescriptor = '企业级AI员工云平台'"]],
+    // Canonical MIIT ICP filing number and registered legal entity defaults (restored verbatim in admin settings).
+    ['direction2/api/site.ts', [
+      "export const DEFAULT_SITE_ICP_FILING = '浙ICP备2023040519号-3'",
+      "export const DEFAULT_SITE_COMPANY_NAME = '杭州未知领域有限公司'",
+    ]],
     ['direction2/views/HomeDashboard.vue', ["err.message === '接口不存在'"]],
   ]);
 
