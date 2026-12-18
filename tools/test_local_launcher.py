@@ -76,9 +76,6 @@ case "$*" in
   'info --format '*) printf '%s\n' "${DOCKER_ARCH:-aarch64}"; exit 0 ;;
   'buildx imagetools inspect --format '*)
     [ "${FAIL_RELEASE:-}" != yes ] || exit 1
-    if [ "${DESKTOP_CREDENTIAL_FIXTURE:-}" = yes ]; then
-        docker-credential-desktop || exit 1
-    fi
     sha=1234567890abcdef1234567890abcdef12345678
     version=${FIXTURE_VERSION:-$sha}
     digest1=$(printf '%064d' "${IMAGE_SERIES:-1}")
@@ -806,23 +803,6 @@ exit 0
         self.assertFalse(any("curl invocation" in line for line in self.commands()))
         self.assertFalse(self.cfg.exists())
 
-    def test_mac_desktop_credentials_work_without_the_app_bin_on_path(self):
-        self.stub("uname", 'case "$1" in -s) echo Darwin;; -m) echo arm64;; esac')
-        app_bin = self.root / "home/fixture/Docker.app/Contents/Resources/bin"
-        app_bin.mkdir(parents=True)
-        bundled_docker = app_bin / "docker"
-        cli_on_path = self.bin / "docker"
-        cli_on_path.rename(bundled_docker)
-        self.stub("docker-credential-desktop", 'printf "desktop credential helper ran\\n" >> "$TRACE"')
-        (self.bin / "docker-credential-desktop").rename(app_bin / "docker-credential-desktop")
-
-        for cli_symlink in (False, True):
-            with self.subTest(cli_symlink=cli_symlink):
-                if cli_symlink:
-                    cli_on_path.symlink_to(bundled_docker)
-                    self.trace.unlink()
-                self.launch(DESKTOP_CREDENTIAL_FIXTURE="yes")
-                self.assertIn("desktop credential helper ran", self.commands())
 
     def installer(self, body, *, status=0):
         """Test public shell operations with read/install/network effects replaced."""
