@@ -130,11 +130,11 @@ test('Market is the first and default destination, but explicit links still open
    assert.ok(rail.some(button=>button.getAttribute('aria-label')==='AI 员工'));
    assert.equal(document.title,`${expected} · Workspace · KIKO 企业级AI员工云平台`);
    assert.equal(window.location.hash,`#/?ws=w&view=${view}`);
-   if(view==='market')assert.equal(host.querySelector('.market-section-title')?.textContent,'AI 员工市场');
+   if(view==='market')assert.ok(host.querySelector('.kiko-home:not(.is-guest)'),'member homepage');
    if(view==='home'){
     host.querySelector('.brand-logo').click();await pause();
     assert.equal(window.location.hash,'#/?ws=w&view=market');
-    assert.equal(host.querySelector('.market-section-title')?.textContent,'AI 员工市场');
+    assert.ok(host.querySelector('.kiko-home:not(.is-guest)'),'member homepage');
     assert.ok(sidebar.classList.contains('collapsed')); // Desktop rail remains fixed collapsed across navigation.
    }
    assert.deepEqual(errors,[]);
@@ -216,7 +216,7 @@ test('Registration opens the correct home for direct, referral and workspace inv
    assert.equal(requests.length,1);
    assert.equal(requests[0][0],entry==='login'?'/api/v1/auth/sessions':'/api/v1/auth/registrations');
    if(entry==='referral')assert.equal(requests[0][1].referral_code,'34a8a019-934c-4ae2-9300-12aae338a4cf');
-   if(entry!=='login')assert.equal(host.querySelector('.market-section-title')?.textContent,'AI 员工市场');
+   if(entry!=='login')assert.ok(host.querySelector('.kiko-home:not(.is-guest)'),'member homepage');
    assert.deepEqual(errors,[]);
   }finally{app.unmount();host.remove();await pause()}
  }
@@ -413,7 +413,7 @@ test('KIKO assistant shortcut renders in global topbar-right instead of left mai
   if(url.includes('/sessions?'))return Response.json({items:[],next_cursor:null});
   return Response.json({error:{code:'not_found',message:'接口不存在'}},{status:404});
  };
- window.history.replaceState(null,'','/#/?ws=w&view=market');
+ window.history.replaceState(null,'','/#/?ws=w&view=templates');
  const host=document.createElement('div');document.body.appendChild(host);
  const errors=[];
  const mount=()=>{const app=createApp(RootApp);app.config.errorHandler=e=>errors.push(String(e));app.mount(host);return app};
@@ -552,7 +552,7 @@ test('avatar menu separates workspace selection and creation from account action
   createButton.click();await pause();await pause();
   assert.equal(activeWorkspaceId.value,created.id);
   assert.equal(window.location.hash,'#/?ws=new-workspace&view=market');
-  assert.equal(host.querySelector('.market-section-title')?.textContent,'AI 员工市场');
+  assert.ok(host.querySelector('.kiko-home:not(.is-guest)'),'member homepage');
   const request=requests.find(r=>r.url==='/api/v1/workspaces'&&r.init.method==='POST');
   assert.deepEqual(JSON.parse(request.init.body),{name:created.name,description:''});
  }finally{app.unmount();host.remove();await pause()}
@@ -590,7 +590,7 @@ test('accepting link and email invitations lands on the invited workspace home w
    assert.equal(accepts,1);
    assert.equal(activeWorkspaceId.value,invited.id);
    assert.equal(window.location.pathname+window.location.search+window.location.hash,'/#/?ws=invited&view=market');
-   assert.equal(host.querySelector('.market-section-title')?.textContent,'AI 员工市场');
+   assert.ok(host.querySelector('.kiko-home:not(.is-guest)'),'member homepage');
    assert.doesNotMatch(document.body.textContent,/已加入|加入成功/);
    assert.ok(!requests.slice(acceptedAt).some(url=>url.includes('/workspaces/personal/')));
    assert.deepEqual(errors,[]);
