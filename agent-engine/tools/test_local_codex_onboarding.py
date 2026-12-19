@@ -335,6 +335,23 @@ class Onboarding(unittest.TestCase):
         self.assert_no_listener()
 
     @unittest.skipUnless(SUPPORTED_HOST, "managed host Codex")
+    def test_watcher_finds_cli_installed_outside_its_path_after_startup(self):
+        root = Path(self.paths().stdout.strip())
+        package = (self.bin / "codex").rename(self.bin / "codex-package")
+        mail, proc = self.watcher(root, PATH=f"{self.bin}:/usr/bin:/bin:/usr/sbin:/sbin")
+        self.assertFalse(self.calls.exists())
+
+        install = self.home / ".local" / "bin"
+        install.mkdir(parents=True)
+        package.rename(install / "codex")
+        (mail / "requested").touch(0o600)
+        offer = root / "connection" / "app-server.env"
+        self.wait_until(lambda: offer.exists() and not (mail / "starting").exists(),
+                        host_log=root / "last-auto-start.log")
+        self.assertEqual(self.calls.read_text(), "login\napp-server\n")
+        self.assertEqual((root / ".activation-watcher" / "pid").read_text().strip(), str(proc.pid))
+
+    @unittest.skipUnless(SUPPORTED_HOST, "managed host Codex")
     def test_watcher_never_opens_login(self):
         root = Path(self.paths().stdout.strip())
         mail, _ = self.watcher(root, FAKE_CODEX_AUTHORIZED="no")

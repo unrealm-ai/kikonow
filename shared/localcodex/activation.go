@@ -58,7 +58,8 @@ func AwaitConnection(ctx context.Context, connectionDir, activationDir string, v
 	if !activationMarker(root, "enabled", 0) {
 		return Connection{}, ErrUnavailable
 	}
-	if err = activationFailure(root); err != nil {
+	// The CLI can appear between attempts without a KIKO restart.
+	if err = activationFailure(root, false); err != nil {
 		return Connection{}, err
 	}
 	// Fixed, empty and coalesced. No client input, address or secret crosses
@@ -90,7 +91,10 @@ func AwaitConnection(ctx context.Context, connectionDir, activationDir string, v
 			if !activationMarker(root, "enabled", 0) {
 				return Connection{}, ErrUnavailable
 			}
-			if err = activationFailure(root); err != nil {
+			// A pending or active request can still carry the previous result.
+			_, requestErr := root.Lstat("requested")
+			requestDone := errors.Is(requestErr, os.ErrNotExist) && !activationMarker(root, "starting", 0)
+			if err = activationFailure(root, requestDone); err != nil {
 				return Connection{}, err
 			}
 		}
@@ -103,12 +107,12 @@ func activationMarker(root *os.Root, name string, maxAge time.Duration) bool {
 		(maxAge == 0 || time.Since(info.ModTime()) < maxAge)
 }
 
-func activationFailure(root *os.Root) error {
+func activationFailure(root *os.Root, reportCLIMissing bool) error {
 	const cooldown = 5 * time.Second
 	switch {
 	case activationMarker(root, "login-required", cooldown):
 		return ErrLoginRequired
-	case activationMarker(root, "cli-missing", cooldown):
+	case reportCLIMissing && activationMarker(root, "cli-missing", cooldown):
 		return ErrCLIMissing
 	case activationMarker(root, "auth-not-shareable", cooldown):
 		return ErrAuthNotShareable

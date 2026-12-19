@@ -10,6 +10,29 @@ case "$host_os" in
   Linux) marker='# KIKO managed Linux Codex App Server config' ;;
   *) echo 'Managed local Codex requires macOS or Linux' >&2; exit 2 ;;
 esac
+
+find_codex() {
+  local binary candidate
+  local candidates=("$HOME/.local/bin/codex" /usr/local/bin/codex)
+  if binary=$(type -P codex); then
+    [[ "$binary" == /* ]] || binary=$PWD/$binary
+    printf '%s\n' "$binary"
+    return
+  fi
+  if [[ "$host_os" == Darwin ]]; then
+    local bundle='ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
+    candidates+=(/opt/homebrew/bin/codex "/Applications/$bundle" "$HOME/Applications/$bundle")
+  fi
+  for candidate in "${candidates[@]}"; do
+    if [[ -f "$candidate" && -x "$candidate" ]]; then
+      printf '%s\n' "$candidate"
+      return
+    fi
+  done
+  return 1
+}
+
+codex_bin=$(find_codex) || { echo 'Install the Codex CLI on this host first.' >&2; exit 21; }
 # Use the same saved login as an ordinary terminal invocation, not an
 # injected API key and not the KIKO-specific configuration/home.
 unset OPENAI_API_KEY OPENAI_ACCESS_TOKEN CODEX_API_KEY CODEX_ACCESS_TOKEN KIKO_MODEL_KEY
@@ -49,12 +72,12 @@ native_auth_file() {
 case "${1:-}" in
   login)
     [[ $# == 1 ]] || exit 2
-    exec codex login
+    exec "$codex_bin" login
     ;;
   login-status)
     [[ $# == 1 ]] || exit 2
     result=0
-    status=$(codex login status 2>&1) || result=$?
+    status=$("$codex_bin" login status 2>&1) || result=$?
     if (( result != 0 )); then
       [[ "$status" == 'Not logged in' ]] && exit 20
       echo 'The native Codex login status could not be verified.' >&2
@@ -131,7 +154,7 @@ cd "$HOME"
 set -- app-server --strict-config --listen "ws://$bind:$1" --ws-auth capability-token --ws-token-file "$token_file"
 # Both CX modes use Runner for images. Disable the native feature only when
 # this host CLI lists it; older CLIs do not accept the configuration key.
-if codex features list 2>/dev/null | awk '$1 == "view_image" && $2 != "removed" { found=1 } END { exit !found }'; then
+if "$codex_bin" features list 2>/dev/null | awk '$1 == "view_image" && $2 != "removed" { found=1 } END { exit !found }'; then
   set -- "$@" --disable view_image
 fi
-exec codex "$@"
+exec "$codex_bin" "$@"

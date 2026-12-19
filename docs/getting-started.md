@@ -43,6 +43,8 @@ cd kikoteam
 - 小红书：点「扫码添加账号」或使用已绑定的小红书账号时，启动器会自动准备服务。只浏览插件列表不启动。
 - 本地 Codex（macOS 或 Linux 原生 Docker）：在「资源库 → 模型 → 新建模型」选「本地 Codex」，或使用已绑定本地 Codex 的员工时，启动器会自动拉起 App Server。默认复用宿主机 Codex CLI 已保存的文件登录，不重复登录。只有宿主机 Codex 未登录或登录失效，才在终端运行 `codex login`。Linux 宿主机还需 `iproute2` 和 `lsof`；内置 API Codex 不受影响。
 
+KIKO 启动后也可以安装 Codex。重新打开「本地 Codex」页签时，启动器会按 `PATH`、`~/.local/bin`、`/usr/local/bin` 的顺序查找。macOS 上还会检查 `/opt/homebrew/bin` 和「应用程序」中的 ChatGPT.app 自带的 CLI。
+
 `./start.sh xhs` 和 `./start.sh codex` 只留作排障。
 
 已有安装若还没接入可选服务，在下次计划升级时补齐配置，之后再按需启动。
@@ -51,6 +53,8 @@ The first startup prepares credentials but leaves both optional services stopped
 Start Xiaohongshu by requesting a QR code or using an already bound account.
 On macOS and Linux with native Docker, opening the Local Codex tab or using an employee with a verified local
 Codex model starts the App Server. KIKO reuses the host Codex CLI’s existing file-based login. Run `codex login` in the host terminal only if the CLI is signed out or the login has expired. Linux host Codex requires `iproute2` and `lsof`; hosted/API Codex does not.
+
+You can install Codex after starting KIKO. When you reopen the Local Codex tab, the launcher looks in `PATH`, `~/.local/bin`, and `/usr/local/bin` in that order. On macOS, it also checks `/opt/homebrew/bin` and the CLI bundled with ChatGPT.app in Applications.
 `./start.sh xhs` and `./start.sh codex` are troubleshooting commands, not setup steps.
 These actions do not restart KIKO or affect hosted/API Codex. An existing local installation
 that was not configured for an optional service needs its initial wiring on a
