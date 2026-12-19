@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -19,8 +20,23 @@ type BackendError struct{ Status int }
 
 func (e *BackendError) Error() string { return fmt.Sprintf("channel backend status %d", e.Status) }
 
+type liveBindingEntry struct {
+	binding              Binding
+	filter               *Filter
+	reportedStatus       string
+	reportedGeneration   int64
+	reportedRulesVersion int64
+	reportedRevision     int64
+}
+
+type liveBindingStore struct {
+	mu    sync.RWMutex
+	items map[string]liveBindingEntry
+}
+
 type Backend struct {
 	dingReplies          *dingSessionReplies
+	live                 *liveBindingStore
 	Logger               *slog.Logger
 	notificationDelivery bool
 	humanNoticeDelivery  bool
@@ -29,12 +45,104 @@ type Backend struct {
 	HTTP                 *http.Client
 }
 
+func (b *Backend) setLiveBinding(v Binding) {
+	if b == nil || b.live == nil {
+		return
+	}
+	f, err := Compile(v.Trigger)
+	if err != nil {
+		return
+	}
+	b.live.mu.Lock()
+	if b.live.items == nil {
+		b.live.items = map[string]liveBindingEntry{}
+	}
+	entry := liveBindingEntry{binding: v, filter: f}
+	if prev, ok := b.live.items[v.ID]; ok && prev.reportedGeneration == v.Generation {
+		entry.reportedStatus = prev.reportedStatus
+		entry.reportedGeneration = prev.reportedGeneration
+		entry.reportedRulesVersion = prev.reportedRulesVersion
+		entry.reportedRevision = prev.reportedRevision
+	}
+	b.live.items[v.ID] = entry
+	b.live.mu.Unlock()
+}
+
+func (b *Backend) recordApplied(id string, v Applied) {
+	if b == nil || b.live == nil {
+		return
+	}
+	b.live.mu.Lock()
+	if entry, ok := b.live.items[id]; ok && entry.binding.Generation == v.Generation {
+		if entry.reportedGeneration != v.Generation || v.Revision >= entry.reportedRevision {
+			entry.reportedStatus = v.Status
+			entry.reportedGeneration = v.Generation
+			entry.reportedRulesVersion = v.RulesVersion
+			entry.reportedRevision = v.Revision
+			b.live.items[id] = entry
+		}
+	}
+	b.live.mu.Unlock()
+}
+
+func (b *Backend) pendingHotApplyStatus(v Binding) (string, bool) {
+	if b == nil || b.live == nil {
+		return "", false
+	}
+	b.live.mu.RLock()
+	defer b.live.mu.RUnlock()
+	entry, ok := b.live.items[v.ID]
+	if !ok || entry.reportedGeneration != v.Generation {
+		return "", false
+	}
+	if entry.reportedStatus == "" || entry.reportedStatus == "failed" {
+		return "", false
+	}
+	if entry.reportedRevision == v.Revision && entry.reportedRulesVersion == v.RulesVersion {
+		return "", false
+	}
+	return entry.reportedStatus, true
+}
+
+func (b *Backend) deleteLiveBinding(id string) {
+	if b == nil || b.live == nil {
+		return
+	}
+	b.live.mu.Lock()
+	delete(b.live.items, id)
+	b.live.mu.Unlock()
+}
+
+func (b *Backend) currentLiveBinding(fallback Binding, fallbackFilter *Filter) (Binding, *Filter) {
+	if b == nil || b.live == nil {
+		return fallback, fallbackFilter
+	}
+	b.live.mu.RLock()
+	entry, ok := b.live.items[fallback.ID]
+	b.live.mu.RUnlock()
+	if !ok || entry.binding.Generation != fallback.Generation {
+		return fallback, fallbackFilter
+	}
+	out := entry.binding
+	if out.BotOpenID == "" {
+		out.BotOpenID = fallback.BotOpenID
+	}
+	if out.TenantID == "" {
+		out.TenantID = fallback.TenantID
+	}
+	f := entry.filter
+	if f == nil {
+		f = fallbackFilter
+	}
+	return out, f
+}
+
 func NewBackend(base, token string) (*Backend, error) {
 	u, e := url.Parse(base)
 	if e != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.RawQuery != "" || u.Fragment != "" || token == "" {
 		return nil, errors.New("invalid channel backend configuration")
 	}
-	return &Backend{dingReplies: &dingSessionReplies{}, URL: strings.TrimRight(base, "/"), Token: token, HTTP: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &Backend{dingReplies: &dingSessionReplies{}, live: &liveBindingStore{}, URL: strings.TrimRight(base, "/"), Token: token, HTTP: &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 
 // ReconcileTaskReports carries no task content; Manager owns the transaction.
@@ -100,8 +208,11 @@ func (b *Backend) Snapshot(ctx context.Context) (Snapshot, error) {
 }
 func (b *Backend) Applied(ctx context.Context, id string, v Applied) error {
 	err := b.request(ctx, "POST", "/api/internal/v1/channel-bindings/"+url.PathEscape(id)+"/applied", v, nil)
-	if err == nil && b.OnObserved != nil && (v.BotOpenID != "" || v.TenantID != "") {
-		b.OnObserved()
+	if err == nil {
+		b.recordApplied(id, v)
+		if b.OnObserved != nil && (v.BotOpenID != "" || v.TenantID != "") {
+			b.OnObserved()
+		}
 	}
 	return err
 }

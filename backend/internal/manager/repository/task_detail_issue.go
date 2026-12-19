@@ -14,11 +14,15 @@ import (
 // IssueTaskDetailGrantTx binds issuance to the same transaction as the
 // outgoing Delivery. It never sends and accepts no caller-supplied scope.
 func (s *Store) IssueTaskDetailGrantTx(ctx context.Context, tx *sql.Tx, issue service.TaskDetailIssue) (service.IssuedTaskDetailGrant, error) {
-	var issued service.IssuedTaskDetailGrant
 	origin, err := s.TaskDetailLinkOriginTx(ctx, tx)
 	if err != nil {
-		return issued, err
+		return service.IssuedTaskDetailGrant{}, err
 	}
+	return s.issueTaskDetailGrantTx(ctx, tx, issue, origin, false)
+}
+
+func (s *Store) issueTaskDetailGrantTx(ctx context.Context, tx *sql.Tx, issue service.TaskDetailIssue, origin string, sourceLocked bool) (service.IssuedTaskDetailGrant, error) {
+	var issued service.IssuedTaskDetailGrant
 	if origin == "" {
 		return issued, service.Fail("task_detail_links_disabled", 409, "当前未启用任务详情链接")
 	}
@@ -26,8 +30,9 @@ func (s *Store) IssueTaskDetailGrantTx(ctx context.Context, tx *sql.Tx, issue se
 		return issued, invalidTaskDetailGrant()
 	}
 	g := service.TaskDetailGrant{ID: service.NewID(), SessionID: issue.SessionID, Scope: "read", TriggerNotificationID: issue.TriggerNotificationID}
+	var err error
 	if issue.Source != nil {
-		err = s.prepareOrdinaryTaskDetailGrant(ctx, tx, &g, *issue.Source)
+		err = s.prepareOrdinaryTaskDetailGrant(ctx, tx, &g, *issue.Source, sourceLocked)
 	} else {
 		err = prepareTriggerTaskDetailGrant(ctx, tx, &g)
 	}
@@ -62,17 +67,19 @@ func matchingTaskDetailDestination(request, trusted service.TaskDetailDestinatio
 	return request == trusted
 }
 
-func (s *Store) prepareOrdinaryTaskDetailGrant(ctx context.Context, tx *sql.Tx, g *service.TaskDetailGrant, scope service.DelegationScope) error {
+func (s *Store) prepareOrdinaryTaskDetailGrant(ctx context.Context, tx *sql.Tx, g *service.TaskDetailGrant, scope service.DelegationScope, sourceLocked bool) error {
 	if !service.ValidID(scope.InputID) || scope.ReportOnly && scope.ReportTaskID == "" {
 		return service.Fail("user_authorization_required", 403, "只有普通主对话输入可发送任务详情链接")
 	}
-	target := service.Target{Source: &scope.Identity, SourceInputID: scope.InputID, Workspace: scope.WorkspaceID, Actor: scope.ActorID, Conversation: scope.ConversationID}
-	if scope.ReportTaskID == "" {
-		if err := s.lockDelegationSource(ctx, tx, target); err != nil {
+	if !sourceLocked {
+		target := service.Target{Source: &scope.Identity, SourceInputID: scope.InputID, Workspace: scope.WorkspaceID, Actor: scope.ActorID, Conversation: scope.ConversationID}
+		if scope.ReportTaskID == "" {
+			if err := s.lockDelegationSource(ctx, tx, target); err != nil {
+				return err
+			}
+		} else if _, err := lockTaskDetailDispatchTarget(ctx, tx, scope, scope.ReportTaskID); err != nil {
 			return err
 		}
-	} else if _, err := lockTaskDetailDispatchTarget(ctx, tx, scope, scope.ReportTaskID); err != nil {
-		return err
 	}
 	// Bind the verified inbox to the effective user input or the reported
 	// task’s original user input, never to a caller-selected chat or tenant.
@@ -138,7 +145,7 @@ func prepareTriggerTaskDetailGrant(ctx context.Context, tx *sql.Tx, g *service.T
  FROM manager_trigger_notifications n JOIN manager_tasks k ON k.id=n.task_id AND k.trigger_id=n.trigger_id AND k.trigger_version=n.trigger_version
  JOIN manager_sessions s ON s.task_id=n.task_id AND s.workspace_id=k.workspace_id AND s.trigger_id=n.trigger_id
  JOIN manager_conversations c ON c.id=n.conversation_id AND c.workspace_id=s.workspace_id
- JOIN manager_trigger_notification_targets nt ON nt.task_id=k.id AND nt.conversation_id=c.id AND nt.target=n.target
+ JOIN manager_trigger_notification_targets nt ON nt.task_id=k.id AND nt.conversation_id=c.id AND (nt.target-'generation'-'group_watermark')=(n.target-'generation'-'group_watermark')
  WHERE n.id=$1 AND s.id=$2 AND s.mode='task' AND n.source_input_id IS NOT NULL AND n.reminder_event_id IS NULL
  AND n.status IN ('pending','leased','sending','sent') AND (c.channel_chat_type='group' OR c.web_group_id IS NOT NULL)
  AND EXISTS(SELECT 1 FROM manager_inputs i WHERE i.id=n.source_input_id AND i.session_id=s.id AND i.workspace_id=s.workspace_id)`,

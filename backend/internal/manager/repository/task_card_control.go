@@ -118,7 +118,7 @@ func cardStopSettled(ctx context.Context, tx *sql.Tx, id string, edition int) (b
 	err := tx.QueryRowContext(ctx, `SELECT CASE
  WHEN ex.id IS NOT NULL THEN ex.lifecycle='active' AND ex.applied_stop_revision=ex.stop_revision
    AND ex.active_turn_id IS NULL AND ex.background_process_count=0 AND ex.block_reason IS NULL
-   AND NOT COALESCE((SELECT z.has_unknown_tool_results FROM manager_turns z WHERE z.session_id=ex.id ORDER BY z.turn_no DESC LIMIT 1),false)
+   AND NOT COALESCE((SELECT z.status<>'canceled' AND z.has_unknown_tool_results FROM manager_turns z WHERE z.session_id=ex.id ORDER BY z.turn_no DESC LIMIT 1),false)
  WHEN EXISTS(SELECT FROM manager_sessions prior WHERE prior.task_id=k.id) THEN false
  ELSE EXISTS(SELECT FROM manager_sessions origin JOIN manager_conversations c ON c.id=origin.conversation_id
   WHERE origin.id=k.source_chat_session_id AND origin.lifecycle='active' AND c.lifecycle='active'

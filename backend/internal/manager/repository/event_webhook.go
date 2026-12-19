@@ -52,19 +52,36 @@ func (s *Store) ReceiveNativeEvent(ctx context.Context, id string, r service.Eve
 		return out, false, err
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
-	b, err := lockTriggerAcceptance(ctx, tx, id)
+	// Verify HMAC before acquiring FOR UPDATE on manager_triggers so
+	// unauthenticated requests cannot serialize or block legitimate traffic.
+	kind, rawCfg, err := readTriggerMeta(ctx, tx, id)
 	if err != nil {
 		return out, false, hookLookupError(err)
 	}
-	c := eventConfig(b.Config)
-	if b.Kind != "webhook" || c.Adapter != "event" {
+	c := eventConfig(rawCfg)
+	if kind != "webhook" || c.Adapter != "event" {
 		return out, false, denied
 	}
-	ok, err := s.matchTriggerCredential(ctx, tx, id, func(secret []byte) bool { return r.Matches(c.Source, secret, now) })
+	beforeSource := c.Source
+	matchedKey, ok, err := s.matchTriggerCredential(ctx, tx, id, func(secret []byte) bool { return r.Matches(beforeSource, secret, now) })
 	if err != nil {
 		return out, false, err
 	}
 	if !ok {
+		return out, false, denied
+	}
+	b, err := lockTriggerAcceptance(ctx, tx, id)
+	if err != nil {
+		return out, false, hookLookupError(err)
+	}
+	// Recheck under the trigger row lock so a concurrent credential revocation
+	// or source change cannot race with pre-lock HMAC verification.
+	active, err := triggerCredentialActive(ctx, tx, id, matchedKey)
+	if err != nil {
+		return out, false, err
+	}
+	c = eventConfig(b.Config)
+	if !active || b.Kind != "webhook" || c.Adapter != "event" || c.Source != beforeSource {
 		return out, false, denied
 	}
 	err = finishHookIngress(ctx, tx, b, func() error {

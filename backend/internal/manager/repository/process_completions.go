@@ -145,9 +145,10 @@ func (s *Store) reconcileProcessCompletion(ctx context.Context, key pendingProce
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE manager_process_completions SET next_attempt_at=
- CASE WHEN $3 THEN now()+$4*interval '1 second' END WHERE session_id=$1 AND process_id=$2`,
-		key.session, key.process, wait, processReceiptRetry.Seconds())
+	_, err = tx.ExecContext(ctx, `UPDATE manager_process_completions p SET next_attempt_at=
+ CASE WHEN $3 THEN now()+LEAST(30,GREATEST($4::int,floor(extract(epoch FROM now()-COALESCE((SELECT t.finished_at FROM manager_turns t WHERE t.id=p.origin_turn_id),now()))/5)::int*2))*interval '1 second' END
+ WHERE p.session_id=$1 AND p.process_id=$2`,
+		key.session, key.process, wait, int(processReceiptRetry.Seconds()))
 	if err != nil {
 		return err
 	}

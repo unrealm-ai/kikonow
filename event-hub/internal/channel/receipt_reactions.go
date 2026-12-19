@@ -63,10 +63,7 @@ func (b *Backend) processReaction(ctx context.Context, current func(string) (Bin
 		return true, nil
 	}
 	check := func() bool {
-		// Refresh the same Manager proof immediately before a provider write,
-		// rather than relying on the earlier queue claim or token acquisition.
-		v, e := b.authorizeReaction(ctx, *out.Claim)
-		if e != nil || v == nil || *v != *t || ctx.Err() != nil {
+		if ctx.Err() != nil {
 			return false
 		}
 		c, ok := current(t.BindingID)
@@ -102,7 +99,7 @@ func (s *Supervisor) runReceiptReactions(ctx context.Context) {
 func sendReceiptReaction(ctx context.Context, b Binding, t reactionTarget, allowed func() bool) error {
 	switch t.Provider {
 	case "feishu":
-		api := lark.NewClient(b.Credentials.AppID, b.Credentials.AppSecret, lark.WithLogger(quietLogger{}), lark.WithReqTimeout(8*time.Second))
+		api := cachedLarkClient(b.Credentials.AppID, b.Credentials.AppSecret, false)
 		return sendFeishuReceipt(ctx, api, t, allowed)
 	case "dingtalk":
 		return sendDingReceipt(ctx, newDingHTTP(), b, t, allowed)

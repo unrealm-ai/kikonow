@@ -13,14 +13,15 @@ import (
 )
 
 type ChannelServer struct {
-	Store     service.ChannelStore
-	Manager   *service.Service
-	Token     string
-	Logger    *slog.Logger
-	replyOnce sync.Once
-	replyWake chan struct{}
-	inboxOnce sync.Once
-	inboxWake chan struct{}
+	Store              service.ChannelStore
+	Manager            *service.Service
+	Token              string
+	Logger             *slog.Logger
+	replyOnce          sync.Once
+	replyWake          chan struct{}
+	secondaryReplyWake chan struct{}
+	inboxOnce          sync.Once
+	inboxWake          chan struct{}
 }
 
 func (s *ChannelServer) Routes(mux *http.ServeMux) {
@@ -159,22 +160,47 @@ func (s *ChannelServer) WakeReplies() {
 	case s.replyWake <- struct{}{}:
 	default:
 	}
+	select {
+	case s.secondaryReplyWake <- struct{}{}:
+	default:
+	}
 }
 func (s *ChannelServer) initReplyWake() {
-	s.replyOnce.Do(func() { s.replyWake = make(chan struct{}, 1) })
+	s.replyOnce.Do(func() {
+		s.replyWake = make(chan struct{}, 1)
+		s.secondaryReplyWake = make(chan struct{}, 1)
+	})
 }
 func (s *ChannelServer) runReplies(ctx context.Context) {
 	s.initReplyWake()
+	split, ok := s.Store.(interface {
+		MaterializePrimaryChannelReplies(context.Context) error
+		MaterializeSecondaryChannelReplies(context.Context) error
+	})
+	if !ok {
+		s.runReplyLane(ctx, s.replyWake, "channel.reply_retry", s.Store.MaterializeChannelReplies)
+		return
+	}
+	secondaryDone := make(chan struct{})
+	go func() {
+		defer close(secondaryDone)
+		s.runReplyLane(ctx, s.secondaryReplyWake, "channel.secondary_reply_retry", split.MaterializeSecondaryChannelReplies)
+	}()
+	defer func() { <-secondaryDone }()
+	s.runReplyLane(ctx, s.replyWake, "channel.reply_retry", split.MaterializePrimaryChannelReplies)
+}
+
+func (s *ChannelServer) runReplyLane(ctx context.Context, wake <-chan struct{}, event string, run func(context.Context) error) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
-		if e := s.Store.MaterializeChannelReplies(ctx); e != nil && s.Logger != nil && ctx.Err() == nil {
-			s.Logger.Warn("Channel replies pending", "event", "channel.reply_retry")
+		if e := run(ctx); e != nil && s.Logger != nil && ctx.Err() == nil {
+			s.Logger.Warn("Channel replies pending", "event", event)
 		}
 		select {
 		case <-ctx.Done():
 		case <-ticker.C:
-		case <-s.replyWake:
+		case <-wake:
 		}
 	}
 }

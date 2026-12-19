@@ -206,7 +206,7 @@ func testUpstreamQueues(t *testing.T, mode string) {
 func TestNativeHistoryValidation(t *testing.T) {
 	for _, tc := range []struct{ name, body string }{
 		{"empty", ""}, {"missing_header", "{\"type\":\"message\",\"id\":\"user\"}\n"},
-		{"torn", "{\"type\":\"session\",\"id\":\"native\"}\n{"},
+		{"corrupt_middle", "{\"type\":\"session\",\"id\":\"native\"}\n{\n{\"type\":\"message\",\"id\":\"x\"}\n"},
 		{"wrong_identity", "{\"type\":\"session\",\"id\":\"other\"}\n"},
 		{"broken_ancestry", "{\"type\":\"session\",\"id\":\"native\"}\n{\"type\":\"message\",\"id\":\"x\",\"parentId\":\"missing\"}\n"},
 		{"duplicate_entries", "{\"type\":\"session\",\"id\":\"native\"}\n{\"type\":\"message\",\"id\":\"x\"}\n{\"type\":\"message\",\"id\":\"x\"}\n"},
@@ -225,6 +225,24 @@ func TestNativeHistoryValidation(t *testing.T) {
 			}
 		})
 	}
+	t.Run("torn_trailing_line_recovered", func(t *testing.T) {
+		dir := t.TempDir()
+		file := filepath.Join(dir, "history.jsonl")
+		if err := os.WriteFile(file, []byte("{\"type\":\"session\",\"id\":\"native\"}\n{"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := saveSession(dir, sessionRecord{ID: "alias", NativeID: "native", File: file}); err != nil {
+			t.Fatal(err)
+		}
+		rec, err := loadSession(dir, "alias")
+		if err != nil || rec.NativeID != "native" {
+			t.Fatalf("torn trailing line should be truncated and recovered: %+v %v", rec, err)
+		}
+		repaired, err := os.ReadFile(file)
+		if err != nil || string(repaired) != "{\"type\":\"session\",\"id\":\"native\"}\n" {
+			t.Fatalf("history was not cleanly truncated: %q %v", string(repaired), err)
+		}
+	})
 	dir := t.TempDir()
 	outside := filepath.Join(t.TempDir(), "outside.jsonl")
 	if err := os.WriteFile(outside, []byte("{\"type\":\"session\",\"id\":\"native\"}\n"), 0600); err != nil {

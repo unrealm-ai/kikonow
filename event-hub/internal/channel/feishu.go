@@ -5,11 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"strconv"
-	"time"
+	"sync"
 
 	"github.com/unrealm-ai/kikoteam/event-hub/internal/feishucontent"
 
-	lark "github.com/larksuite/oapi-sdk-go/v3"
 	larkcore "github.com/larksuite/oapi-sdk-go/v3/core"
 	"github.com/larksuite/oapi-sdk-go/v3/event/dispatcher"
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
@@ -149,7 +148,7 @@ func Feishu(ctx context.Context, b Binding, backend *Backend) error {
 	if err != nil {
 		return err
 	}
-	api := lark.NewClient(b.Credentials.AppID, b.Credentials.AppSecret, lark.WithLogger(quietLogger{}), lark.WithReqTimeout(10*time.Second))
+	api := cachedLarkClient(b.Credentials.AppID, b.Credentials.AppSecret, false)
 	resp, err := api.Get(ctx, "/open-apis/bot/v3/info", nil, larkcore.AccessTokenTypeTenant)
 	if err != nil {
 		return errors.New("feishu identity lookup failed")
@@ -167,13 +166,35 @@ func Feishu(ctx context.Context, b Binding, backend *Backend) error {
 		return errors.New("feishu bot identity mismatch")
 	}
 	b.BotOpenID = info.Bot.OpenID
-	applied := status(b, "applied", "")
+	current, _ := backend.currentLiveBinding(b, filter)
+	applied := status(current, "applied", "")
 	applied.BotOpenID = b.BotOpenID
-	if err = backend.Applied(ctx, b.ID, applied); err != nil {
+	if err = backend.Applied(ctx, current.ID, applied); err != nil {
 		return err
 	}
+	var pinMu sync.Mutex
+	pinnedTenant := b.TenantID
+	ensurePinned := func(call context.Context, current Binding, tenant string) error {
+		pinMu.Lock()
+		already := pinnedTenant != "" && pinnedTenant == tenant && current.BotOpenID != ""
+		pinMu.Unlock()
+		if already {
+			return nil
+		}
+		pin := status(current, "connected", "")
+		pin.BotOpenID = current.BotOpenID
+		pin.TenantID = tenant
+		if e := backend.Applied(call, current.ID, pin); e != nil {
+			return e
+		}
+		pinMu.Lock()
+		pinnedTenant = tenant
+		pinMu.Unlock()
+		return nil
+	}
 	handler := dispatcher.NewEventDispatcher("", "").OnP2MessageReceiveV1(func(call context.Context, e *larkim.P2MessageReceiveV1) error {
-		incoming := Inbound{BindingID: b.ID, Generation: b.Generation}
+		current, activeFilter := backend.currentLiveBinding(b, filter)
+		incoming := Inbound{BindingID: current.ID, Generation: current.Generation}
 		if e != nil {
 			if e.EventV2Base != nil && e.EventV2Base.Header != nil {
 				incoming.EventID = e.EventV2Base.Header.EventID
@@ -192,7 +213,7 @@ func Feishu(ctx context.Context, b Binding, backend *Backend) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		v, match, err := normalize(b, filter, e)
+		v, match, err := normalize(current, activeFilter, e)
 		if err != nil {
 			return err
 		}
@@ -203,11 +224,8 @@ func Feishu(ctx context.Context, b Binding, backend *Backend) error {
 		if v.ChatType == "p2p" {
 			v.ChatType = "direct"
 		}
-		pin := status(b, "connected", "")
-		pin.BotOpenID = b.BotOpenID
-		pin.TenantID = v.TenantID
-		backend.traceInbound(call, "channel.callback.identity_check", "feishu", incoming, "started")
-		if err = backend.Applied(call, b.ID, pin); err != nil {
+		if err = ensurePinned(call, current, v.TenantID); err != nil {
+			backend.traceInbound(call, "channel.callback.identity_check", "feishu", incoming, "failed")
 			outcome = "identity_check_failed"
 			return err
 		}
@@ -217,12 +235,13 @@ func Feishu(ctx context.Context, b Binding, backend *Backend) error {
 		}
 		return err
 	})
-	registerLifecycle(ctx, handler, b, backend)
+	registerLifecycle(ctx, handler, b, backend, ensurePinned)
 	registerFeishuHumanCardHandler(handler, b, backend)
 	var client *larkws.Client
 	reportConnected := func() {
-		if err := backend.Applied(ctx, b.ID, status(b, "connected", "")); err != nil {
-			client.Close()
+		current, _ := backend.currentLiveBinding(b, filter)
+		if err := backend.Applied(ctx, current.ID, status(current, "connected", "")); err != nil && backend.Logger != nil {
+			backend.Logger.Warn("Feishu connected status report failed", "event", "channel.status_failed", "binding_id", current.ID)
 		}
 	}
 	client = larkws.NewClient(b.Credentials.AppID, b.Credentials.AppSecret,
@@ -230,8 +249,9 @@ func Feishu(ctx context.Context, b Binding, backend *Backend) error {
 		larkws.WithOnReady(reportConnected), larkws.WithOnReconnected(reportConnected),
 		larkws.WithOnDisconnected(func() {
 			if ctx.Err() == nil {
-				if err := backend.Applied(ctx, b.ID, status(b, "disconnected", "")); err != nil {
-					client.Close()
+				current, _ := backend.currentLiveBinding(b, filter)
+				if err := backend.Applied(ctx, current.ID, status(current, "disconnected", "")); err != nil && backend.Logger != nil {
+					backend.Logger.Warn("Feishu disconnected status report failed", "event", "channel.status_failed", "binding_id", current.ID)
 				}
 			}
 		}))

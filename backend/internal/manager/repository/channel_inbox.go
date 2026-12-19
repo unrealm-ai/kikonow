@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	"github.com/unrealm-ai/kikoteam/shared/trigger"
 )
@@ -198,32 +199,69 @@ func (s *Store) ProcessChannelInboxOne(ctx context.Context, m *service.Service, 
 	if _, err = tx.ExecContext(ctx, `SAVEPOINT channel_admission`); err != nil {
 		return false, err
 	}
-	if err = s.processClaimedInbox(ctx, tx, m, w, kind, tenant, chat, sender, thread, mentioned, directed); err == nil {
+	if err = s.processClaimedInbox(ctx, tx, m, &w, kind, tenant, chat, sender, thread, mentioned, directed); err == nil {
 		return true, nil
 	}
 	if ctx.Err() != nil {
 		return true, err
 	}
+	const maxInboxAttempts = 5
 	if _, rollbackErr := tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT channel_admission`); rollbackErr != nil {
-		// Already committed/closed: the existing processing lease and
-		// admission idempotency handle any failed or ambiguous submission.
+		// Already committed/closed (e.g. submitChannelInput returned a 5xx/DB error):
+		// still count attempts and dead-letter after maxInboxAttempts so a failing
+		// submission cannot permanently head-of-line block this chat/thread.
 		if errors.Is(rollbackErr, sql.ErrTxDone) {
-			return true, err
+			if s.recordInboxSubmissionFailure(ctx, w, err, maxInboxAttempts) {
+				return true, nil
+			}
+			return false, err
 		}
 		return false, errors.Join(err, rollbackErr)
 	}
-	// This is a delay, not a renewed claim. Do not extend the token
-	// of an expired worker whose processing row was selected.
-	if _, deferErr := tx.ExecContext(ctx, `UPDATE manager_channel_inbox SET lease_token=NULL,lease_until=clock_timestamp()+interval '30 seconds' WHERE id=$1`, w.ID); deferErr != nil {
+	// Transient PostgreSQL lock/serialization contention or submission timeouts
+	// defer without counting toward the permanent poison-pill rejection cap.
+	var attempts int
+	if isTransientInboxError(err) {
+		if deferErr := tx.QueryRowContext(ctx, `UPDATE manager_channel_inbox SET
+ lease_token=NULL,
+ lease_until=clock_timestamp()+interval '30 seconds',
+ updated_at=clock_timestamp()
+ WHERE id=$1 RETURNING process_attempts`, w.ID).Scan(&attempts); deferErr != nil {
+			return false, errors.Join(err, deferErr)
+		}
+		if deferErr := tx.Commit(); deferErr != nil {
+			return false, errors.Join(err, deferErr)
+		}
+		s.channelInboxLog(ctx, w, "channel.inbox_processing_failed", "error_code", channelErrorCode(err), "deferred", true, "attempts", attempts)
+		return true, nil
+	}
+	// Cap persistent non-lock failures so one poison-pill message cannot
+	// permanently head-of-line block an entire chat/thread inbox forever.
+	if deferErr := tx.QueryRowContext(ctx, `UPDATE manager_channel_inbox SET
+ process_attempts=process_attempts+1,
+ status=CASE WHEN process_attempts+1>=$2 THEN 'rejected' ELSE status END,
+ error_code=CASE WHEN process_attempts+1>=$2 THEN 'inbox_processing_failed' ELSE error_code END,
+ lease_token=NULL,
+ lease_until=CASE WHEN process_attempts+1>=$2 THEN NULL ELSE clock_timestamp()+interval '30 seconds' END,
+ updated_at=clock_timestamp()
+ WHERE id=$1 RETURNING process_attempts`, w.ID, maxInboxAttempts).Scan(&attempts); deferErr != nil {
 		return false, errors.Join(err, deferErr)
 	}
 	if deferErr := tx.Commit(); deferErr != nil {
 		return false, errors.Join(err, deferErr)
 	}
-	s.channelInboxLog(ctx, w, "channel.inbox_processing_failed", "error_code", channelErrorCode(err), "deferred", true)
+	s.channelInboxLog(ctx, w, "channel.inbox_processing_failed", "error_code", channelErrorCode(err), "deferred", attempts < maxInboxAttempts, "attempts", attempts)
 	return true, nil
 }
-func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.Service, w inboxWork, kind, tenant, chat, sender, thread string, mentioned, directed bool) error {
+
+func isTransientInboxError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && (pg.Code == "55P03" || pg.Code == "40P01" || pg.Code == "40001" || pg.Code == "57014")
+}
+func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.Service, w *inboxWork, kind, tenant, chat, sender, thread string, mentioned, directed bool) error {
 	var err error
 	var enabled, agentEnabled bool
 	var generation, identityEpoch int64
@@ -233,7 +271,7 @@ func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.
 		return err
 	}
 	w.Provider = provider
-	finish := func(code, text string) error { return s.finishChannelInbox(ctx, tx, w, code, text) }
+	finish := func(code, text string) error { return s.finishChannelInbox(ctx, tx, *w, code, text) }
 
 	if !channelBindingCurrent(enabled, generation, w.Generation, boundTenant, tenant) {
 		return finish("binding_unavailable", "")
@@ -276,8 +314,8 @@ func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.
 	if err = tx.QueryRowContext(ctx, `SELECT manager_channel_actor_allowed($1,$2,$3)`, w.Principal, w.Conversation, w.Generation).Scan(&allowed); err != nil {
 		return err
 	}
-	if agentEnabled && isHumanMainDM(w, kind, thread, allowed) {
-		if err = captureRecentHumanDMNotices(ctx, tx, w); err != nil {
+	if agentEnabled && isHumanMainDM(*w, kind, thread, allowed) {
+		if err = captureRecentHumanDMNotices(ctx, tx, *w); err != nil {
 			return err
 		}
 	}
@@ -289,13 +327,13 @@ func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.
 			}
 		}
 		if !w.confirmationOnly {
-			return s.finishChannelAccessDenied(ctx, tx, w, kind, provider, mentioned, directed)
+			return s.finishChannelAccessDenied(ctx, tx, *w, kind, provider, mentioned, directed)
 		}
 	}
 	if !agentEnabled {
 		return finish("agent_disabled", "此 AI 员工已停用，暂时无法处理消息。")
 	}
-	if ready, e := s.prepareInboxContent(ctx, tx, &w, provider, kind, thread); !ready || e != nil {
+	if ready, e := s.prepareInboxContent(ctx, tx, w, provider, kind, thread); !ready || e != nil {
 		return e
 	}
 	if kind == "group" {
@@ -306,7 +344,7 @@ func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.
 		if waiting {
 			err = tx.Commit()
 			if err == nil {
-				s.channelInboxLog(ctx, w, "channel.inbox_waiting_history")
+				s.channelInboxLog(ctx, *w, "channel.inbox_waiting_history")
 			}
 			return err
 		}
@@ -321,12 +359,12 @@ func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.
 	if err = tx.Commit(); err != nil {
 		return err
 	}
-	s.channelInboxLog(ctx, w, "channel.inbox_claimed", "queue_wait_ms", max(0, time.Since(w.CreatedAt).Milliseconds()))
+	s.channelInboxLog(ctx, *w, "channel.inbox_claimed", "queue_wait_ms", max(0, time.Since(w.CreatedAt).Milliseconds()))
 	// The durable processing lease and replay key still own the outcome if
 	// submission takes too long; don't pin this drainer to one conversation.
 	submit, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	return s.submitChannelInput(submit, m, w)
+	return s.submitChannelInput(submit, m, *w)
 }
 
 func (s *Store) finishChannelAccessDenied(ctx context.Context, tx *sql.Tx, w inboxWork, kind, provider string, mentioned, directed bool) error {
@@ -377,6 +415,40 @@ func (s *Store) submitChannelInput(ctx context.Context, m *service.Service, w in
 		"inbox_to_input_ms", max(0, time.Since(w.CreatedAt).Milliseconds()))
 	_, err = s.DB.ExecContext(ctx, `UPDATE manager_channel_inbox SET status='accepted',input_id=$3,lease_token=NULL,lease_until=NULL,updated_at=now() WHERE id=$1 AND lease_token=$2 AND status='processing'`, w.ID, w.Lease, input.ID)
 	return err
+}
+
+func (s *Store) recordInboxSubmissionFailure(ctx context.Context, w inboxWork, cause error, maxAttempts int) bool {
+	if w.ID == "" || w.Lease == "" {
+		return false
+	}
+	step, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	var attempts int
+	if isTransientInboxError(cause) {
+		err := s.DB.QueryRowContext(step, `UPDATE manager_channel_inbox SET
+ lease_token=NULL,
+ lease_until=clock_timestamp()+interval '30 seconds',
+ updated_at=clock_timestamp()
+ WHERE id=$1 AND lease_token=$2 AND status='processing' RETURNING process_attempts`, w.ID, w.Lease).Scan(&attempts)
+		if err != nil {
+			return false
+		}
+		s.channelInboxLog(step, w, "channel.inbox_submission_failed", "error_code", channelErrorCode(cause), "deferred", true, "attempts", attempts)
+		return true
+	}
+	err := s.DB.QueryRowContext(step, `UPDATE manager_channel_inbox SET
+ process_attempts=process_attempts+1,
+ status=CASE WHEN process_attempts+1>=$3 THEN 'rejected' ELSE status END,
+ error_code=CASE WHEN process_attempts+1>=$3 THEN 'inbox_processing_failed' ELSE error_code END,
+ lease_token=NULL,
+ lease_until=CASE WHEN process_attempts+1>=$3 THEN NULL ELSE clock_timestamp()+interval '30 seconds' END,
+ updated_at=clock_timestamp()
+ WHERE id=$1 AND lease_token=$2 AND status='processing' RETURNING process_attempts`, w.ID, w.Lease, maxAttempts).Scan(&attempts)
+	if err != nil {
+		return false
+	}
+	s.channelInboxLog(step, w, "channel.inbox_submission_failed", "error_code", channelErrorCode(cause), "deferred", attempts < maxAttempts, "attempts", attempts)
+	return true
 }
 func (s *Store) finishChannelFailure(ctx context.Context, w inboxWork, code string) error {
 	tx, e := s.DB.BeginTx(ctx, nil)

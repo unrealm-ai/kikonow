@@ -37,11 +37,18 @@ func assertHumanCardRefreshAfterText(t *testing.T, db *sql.DB, store *managerrep
 		t.Fatal("stale pre-reissue card was still authorized")
 	}
 	reviewExec(t, db, `UPDATE manager_human_requests SET version=version-1 WHERE id=$1`, request)
+	// Unrelated config_revision edits do not block refreshing an already-sent card,
+	// while a binding connection_generation change still fences mutation.
 	reviewExec(t, db, `UPDATE platform_channel_bindings SET config_revision=config_revision+1 WHERE id=$1`, j.BindingID)
+	if _, err = store.AuthorizeHumanCardRefresh(ctx, j.ID, j.LeaseToken); err != nil {
+		t.Fatal("unrelated config_revision bump blocked card refresh", err)
+	}
+	reviewExec(t, db, `UPDATE platform_channel_bindings SET config_revision=config_revision-1 WHERE id=$1`, j.BindingID)
+	reviewExec(t, db, `UPDATE platform_channel_bindings SET connection_generation=connection_generation+1 WHERE id=$1`, j.BindingID)
 	if _, err = store.AuthorizeHumanCardRefresh(ctx, j.ID, j.LeaseToken); err == nil {
 		t.Fatal("stale binding authorized an original card mutation")
 	}
-	reviewExec(t, db, `UPDATE platform_channel_bindings SET config_revision=config_revision-1 WHERE id=$1`, j.BindingID)
+	reviewExec(t, db, `UPDATE platform_channel_bindings SET connection_generation=connection_generation-1 WHERE id=$1`, j.BindingID)
 	if _, err = store.AuthorizeHumanCardRefresh(ctx, j.ID, j.LeaseToken); err != nil {
 		t.Fatal("same original not authorized", err)
 	}

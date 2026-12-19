@@ -144,3 +144,66 @@ func receiveHubTestValue[T any](t *testing.T, ctx context.Context, in <-chan T, 
 	}
 	return zero
 }
+
+type failingAuxWork struct {
+	runs atomic.Int32
+	seen chan int32
+}
+
+func (*failingAuxWork) Recover(context.Context, *election.Session) error { return nil }
+func (w *failingAuxWork) Run(ctx context.Context, _ *election.Session) error {
+	n := w.runs.Add(1)
+	select {
+	case w.seen <- n:
+	default:
+	}
+	if n == 1 {
+		return errors.New("unexpected non-retryable failure")
+	}
+	<-ctx.Done()
+	return nil
+}
+
+func TestSuperviseRestartsAuxiliaryWorkerWithoutStoppingSibling(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	aux := &failingAuxWork{seen: make(chan int32, 4)}
+	siblingReady := make(chan struct{})
+	siblingStopped := make(chan struct{})
+	sibling := WorkFunc{
+		run: func(ctx context.Context, _ *election.Session) error {
+			close(siblingReady)
+			<-ctx.Done()
+			close(siblingStopped)
+			return nil
+		},
+	}
+	group := WorkGroup{sibling, Supervise("aux", aux, testLogger())}
+	done := make(chan error, 1)
+	go func() { done <- group.Run(ctx, nil) }()
+	<-siblingReady
+	if first := receiveHubTestValue(t, ctx, aux.seen, done); first != 1 {
+		t.Fatalf("expected first aux run, got %d", first)
+	}
+	if second := receiveHubTestValue(t, ctx, aux.seen, done); second != 2 {
+		t.Fatalf("expected local restart of aux worker, got %d", second)
+	}
+	select {
+	case <-siblingStopped:
+		t.Fatal("sibling worker was cancelled by auxiliary worker failure")
+	default:
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("unexpected group shutdown error: %v", err)
+	}
+}
+
+type WorkFunc struct {
+	run func(context.Context, *election.Session) error
+}
+
+func (WorkFunc) Recover(context.Context, *election.Session) error { return nil }
+func (w WorkFunc) Run(ctx context.Context, s *election.Session) error {
+	return w.run(ctx, s)
+}

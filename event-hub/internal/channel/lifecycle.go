@@ -71,20 +71,27 @@ func normalizeLifecycle(b Binding, event any, kind string) (lifecycleEvent, erro
 	}
 	return v, nil
 }
-func registerLifecycle(ctx context.Context, d *dispatcher.EventDispatcher, b Binding, backend *Backend) {
+func registerLifecycle(ctx context.Context, d *dispatcher.EventDispatcher, b Binding, backend *Backend, ensurePinned func(context.Context, Binding, string) error) {
 	send := func(call context.Context, e any, kind string) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		v, err := normalizeLifecycle(b, e, kind)
+		current, _ := backend.currentLiveBinding(b, nil)
+		v, err := normalizeLifecycle(current, e, kind)
 		if err != nil {
 			return err
 		}
-		pin := status(b, "connected", "")
-		pin.BotOpenID = b.BotOpenID
-		pin.TenantID = v.TenantID
-		if err = backend.Applied(call, b.ID, pin); err != nil {
-			return err
+		if ensurePinned != nil {
+			if err = ensurePinned(call, current, v.TenantID); err != nil {
+				return err
+			}
+		} else if current.TenantID == "" || current.TenantID != v.TenantID {
+			pin := status(current, "connected", "")
+			pin.BotOpenID = current.BotOpenID
+			pin.TenantID = v.TenantID
+			if err = backend.Applied(call, current.ID, pin); err != nil {
+				return err
+			}
 		}
 		var receipt struct {
 			ID     string `json:"id"`
@@ -122,7 +129,7 @@ type groupCheck struct {
 type membershipCheck func(context.Context, Binding, string) (bool, error)
 
 func checkFeishuMembership(ctx context.Context, b Binding, chat string) (bool, error) {
-	api := lark.NewClient(b.Credentials.AppID, b.Credentials.AppSecret, lark.WithLogger(quietLogger{}), lark.WithReqTimeout(10*time.Second))
+	api := cachedLarkClient(b.Credentials.AppID, b.Credentials.AppSecret, false)
 	return checkFeishuMembershipWithClient(ctx, api, chat)
 }
 func checkFeishuMembershipWithClient(ctx context.Context, api *lark.Client, chat string) (bool, error) {
@@ -134,7 +141,7 @@ func checkFeishuMembershipWithClient(ctx context.Context, api *lark.Client, chat
 }
 func groupBinding(ctx context.Context, lookup func(string) (Binding, bool), j groupCheck) (Binding, bool) {
 	b, ok := lookup(j.BindingID)
-	return b, ctx.Err() == nil && ok && b.Enabled && b.Provider == "feishu" && b.Generation == j.Generation && b.Revision == j.Revision && j.TenantID != "" && b.TenantID == j.TenantID
+	return b, ctx.Err() == nil && ok && b.Enabled && b.Provider == "feishu" && b.Generation == j.Generation && j.TenantID != "" && b.TenantID == j.TenantID
 }
 func processGroupCheck(ctx context.Context, backend *Backend, lookup func(string) (Binding, bool), check membershipCheck, j groupCheck) error {
 	b, ok := groupBinding(ctx, lookup, j)

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	lark "github.com/larksuite/oapi-sdk-go/v3"
 	larkcore "github.com/larksuite/oapi-sdk-go/v3/core"
 	"github.com/unrealm-ai/kikoteam/event-hub/internal/channelhistory"
 	"github.com/unrealm-ai/kikoteam/event-hub/internal/feishucontent"
@@ -18,7 +17,7 @@ import (
 )
 
 func fetchSharedFeishuHistory(ctx context.Context, b Binding, s sharedHistorySource, j sharedHistoryJob, gate func(context.Context) error) (sharedHistoryPage, error) {
-	api := lark.NewClient(b.Credentials.AppID, b.Credentials.AppSecret, lark.WithLogger(quietLogger{}), lark.WithReqTimeout(10*time.Second))
+	api := cachedLarkClient(b.Credentials.AppID, b.Credentials.AppSecret, false)
 	return readSharedFeishuPage(ctx, s, j, gate, func(call context.Context, path string) ([]byte, error) {
 		r, e := api.Get(call, path, nil, larkcore.AccessTokenTypeTenant)
 		if e != nil {
@@ -29,8 +28,10 @@ func fetchSharedFeishuHistory(ctx context.Context, b Binding, s sharedHistorySou
 }
 func readSharedFeishuPage(ctx context.Context, s sharedHistorySource, j sharedHistoryJob, gate func(context.Context) error, get func(context.Context, string) ([]byte, error)) (sharedHistoryPage, error) {
 	out := sharedHistoryPage{Items: []sharedHistoryItem{}, Coverage: "authorized_query"}
-	if e := gate(ctx); e != nil {
-		return out, e
+	if gate != nil {
+		if e := gate(ctx); e != nil {
+			return out, e
+		}
 	}
 	q := url.Values{"container_id_type": {"chat"}, "container_id": {s.ExternalID}, "start_time": {strconv.FormatInt(j.StartMS/1000, 10)}, "end_time": {strconv.FormatInt((j.EndMS+999)/1000, 10)}, "sort_type": {"ByCreateTimeDesc"}, "page_size": {strconv.Itoa(j.Limit)}}
 	if j.Cursor != "" {
@@ -102,13 +103,25 @@ func readSharedFeishuPage(ctx context.Context, s sharedHistorySource, j sharedHi
 		}
 		out.Next = page.Data.Token
 	}
-	return out, gate(ctx)
+	if gate != nil {
+		return out, gate(ctx)
+	}
+	return out, nil
 }
 func fetchSharedWecomHistory(ctx context.Context, b Binding, s sharedHistorySource, j sharedHistoryJob, gate func(context.Context) error) (sharedHistoryPage, error) {
-	h := wecomHistoryHTTP{client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, origin: wecomAPIOrigin, gate: func(c context.Context, _ channelhistory.Job) error { return gate(c) }}
+	var wrapped channelhistory.Gate
+	if gate != nil {
+		wrapped = func(c context.Context, _ channelhistory.Job) error { return gate(c) }
+	}
+	h := wecomHistoryHTTP{client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, origin: wecomAPIOrigin, gate: wrapped}
 	out := sharedHistoryPage{Items: []sharedHistoryItem{}, Coverage: "recent_query_local_ids"}
 	if j.StartMS < time.Now().UnixMilli()-604800000 {
 		return out, errors.New("wecom_history_range_expired")
+	}
+	if gate != nil {
+		if e := gate(ctx); e != nil {
+			return out, e
+		}
 	}
 	token, e := h.connect(ctx, b, "messages")
 	if e != nil {
@@ -153,5 +166,8 @@ func fetchSharedWecomHistory(ctx context.Context, b Binding, s sharedHistorySour
 		}
 		out.Next = page.Cursor
 	}
-	return out, gate(ctx)
+	if gate != nil {
+		return out, gate(ctx)
+	}
+	return out, nil
 }

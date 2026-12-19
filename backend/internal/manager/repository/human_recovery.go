@@ -11,12 +11,12 @@ import (
 	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
-const humanRecoveryOpen = `r.state='pending' AND r.fenced_at IS NOT NULL AND r.answer IS NULL
- AND s.active_turn_id IS NULL AND s.stop_revision=s.applied_stop_revision AND (` + humanRequestActive + `)
+const humanRecoveryOpen = `r.state IN ('pending','blocked') AND r.answer IS NULL
+ AND (r.card_task_id IS NOT NULL OR s.active_turn_id IS NULL) AND s.stop_revision=s.applied_stop_revision AND (` + humanRequestActive + `)
  AND NOT EXISTS(SELECT 1 FROM manager_human_clarifications x WHERE x.request_id=r.id AND x.question_version=r.version)
  AND NOT EXISTS(SELECT 1 FROM manager_human_numbered_answers x WHERE x.request_id=r.id AND x.question_version=r.version)`
 
-const humanRecoverySafe = `(n.id IS NULL OR n.status IN ('pending','failed','cancelled') AND n.attempt_id IS NULL
+const humanRecoveryRetrySafe = `(n.id IS NULL OR n.status IN ('pending','failed','cancelled') AND n.attempt_id IS NULL
  OR n.status='failed' AND n.evidence_type='not_dispatched')`
 
 const humanRecoveryJoin = ` FROM manager_human_requests r JOIN manager_sessions s ON s.id=r.session_id
@@ -49,8 +49,8 @@ func (s *Store) HumanRecoveryList(ctx context.Context, w, actor, agent string) (
 	out.Recipients = recipients.Recipients
 	query := `SELECT r.id,r.version,r.recipient->>'provider',
  COALESCE(n.status,CASE WHEN r.state<>'pending' THEN r.state WHEN r.recipient->>'provider'='web' THEN 'web_inbox' ELSE 'not_sent' END),
- COALESCE(n.error_code,''), COALESCE((` + humanRecoveryOpen + `) AND ` + humanRecoverySafe + `,false),
- (` + humanRecipientStillConfigured + `) AND manager_human_recipient_name(r.workspace_id,r.agent_id,r.recipient) IS NOT NULL ` +
+ COALESCE(n.error_code,''), COALESCE((` + humanRecoveryOpen + `),false), COALESCE(` + humanRecoveryRetrySafe + `,false),
+ (` + humanRecipientStillConfigured + `) AND manager_human_recipient_name(r.workspace_id,r.agent_id,r.recipient,false) IS NOT NULL ` +
 		humanRecoveryJoin + ` WHERE r.workspace_id=$1 AND r.agent_id=$2 AND r.state IN ('pending','blocked') ORDER BY r.created_at DESC,r.id DESC LIMIT 100`
 	rows, err := tx.QueryContext(ctx, query, w, agent)
 	if err != nil {
@@ -59,12 +59,12 @@ func (s *Store) HumanRecoveryList(ctx context.Context, w, actor, agent string) (
 	defer rows.Close() //nolint:errcheck // Iteration reports read failures.
 	for rows.Next() {
 		var item service.HumanRecoveryItem
-		var safe, valid bool
-		if err = rows.Scan(&item.ID, &item.Version, &item.Provider, &item.Status, &item.ErrorCode, &safe, &valid); err != nil {
+		var open, retrySafe, valid bool
+		if err = rows.Scan(&item.ID, &item.Version, &item.Provider, &item.Status, &item.ErrorCode, &open, &retrySafe, &valid); err != nil {
 			return out, err
 		}
-		item.CanRetry = safe && valid && item.Provider != "web"
-		item.CanReassign = safe && len(out.Recipients) > 0
+		item.CanRetry = open && retrySafe && valid && item.Provider != "web"
+		item.CanReassign = open && len(out.Recipients) > 0
 		out.Items = append(out.Items, item)
 	}
 	if err = rows.Err(); err != nil {
@@ -94,7 +94,7 @@ func (s *Store) RecoverHumanRequest(ctx context.Context, w, actor, agent, id str
 	if err = humanRecoveryAdmin(ctx, tx, w, actor, agent); err != nil {
 		return out, err
 	}
-	target, err := lockHumanRecovery(ctx, tx, w, agent, id, action.Version)
+	target, err := lockHumanRecovery(ctx, tx, w, agent, id, action.Version, action.Action)
 	if err != nil {
 		return out, err
 	}
@@ -118,7 +118,7 @@ func validHumanRecoveryAction(a service.HumanRecoveryAction) bool {
 		(a.Action == "retry" && a.RecipientID == "" || a.Action == "reassign" && service.ValidID(a.RecipientID))
 }
 
-func lockHumanRecovery(ctx context.Context, tx *sql.Tx, w, agent, id string, expected int64) (humanRecoveryTarget, error) {
+func lockHumanRecovery(ctx context.Context, tx *sql.Tx, w, agent, id string, expected int64, action string) (humanRecoveryTarget, error) {
 	var target humanRecoveryTarget
 	var session string
 	if err := tx.QueryRowContext(ctx, `SELECT s.id FROM manager_human_requests r JOIN manager_sessions s ON r.session_id=s.id
@@ -139,12 +139,12 @@ func lockHumanRecovery(ctx context.Context, tx *sql.Tx, w, agent, id string, exp
 	if _, err := tx.ExecContext(ctx, `SELECT id FROM manager_human_notices WHERE request_id=$1 AND request_version=$2 FOR UPDATE`, id, expected); err != nil {
 		return target, err
 	}
-	var safe bool
-	query := `SELECT COALESCE((` + humanRecoveryOpen + `) AND ` + humanRecoverySafe + `,false) ` + humanRecoveryJoin + ` WHERE r.id=$1`
-	if err := tx.QueryRowContext(ctx, query, id).Scan(&safe); err != nil {
+	var open, retrySafe bool
+	query := `SELECT COALESCE((` + humanRecoveryOpen + `),false), COALESCE(` + humanRecoveryRetrySafe + `,false) ` + humanRecoveryJoin + ` WHERE r.id=$1`
+	if err := tx.QueryRowContext(ctx, query, id).Scan(&open, &retrySafe); err != nil {
 		return target, err
 	}
-	if !safe {
+	if !open || (action == "retry" && !retrySafe) {
 		return target, service.Fail("human_recovery_blocked", 409, "不能证明通知未发送，或确认已开始处理；不能重试或改派")
 	}
 	return target, nil
@@ -171,9 +171,14 @@ func applyHumanRecovery(ctx context.Context, tx *sql.Tx, id, actor string, actio
 	if out.Provider == "web" {
 		out.Status = "web_inbox"
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE manager_human_requests SET version=$2,recipient=$3,rules_version=$5,
+	_, err = tx.ExecContext(ctx, `UPDATE manager_human_requests SET state='pending',fenced_at=COALESCE(fenced_at,now()),version=$2,recipient=$3,rules_version=$5,
  question=question||jsonb_build_object('recipient_id',$4::text,'rules_version',$5::bigint::text),proactive_notice_enabled=true WHERE id=$1`,
 		id, out.Version, raw, selected.ID, rulesVersion)
+	if err != nil {
+		return out, err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE manager_human_notices SET status='cancelled',error_code='reassigned'
+ WHERE request_id=$1 AND request_version=$2 AND status IN ('pending','leased')`, id, target.version)
 	if err != nil {
 		return out, err
 	}

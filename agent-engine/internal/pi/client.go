@@ -2,6 +2,7 @@ package pi
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -136,8 +137,15 @@ func (c *Client) read(r io.Reader) {
 	c.readErr = errors.Join(errors.New("pi RPC stream closed"), scanner.Err())
 }
 func (c *Client) dispatch(data []byte) error {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return nil // Ignore stray non-JSON stdout lines rather than killing Pi.
+	}
 	var envelope reply
-	if json.Unmarshal(data, &envelope) != nil || envelope.Type == "" {
+	if json.Unmarshal(trimmed, &envelope) != nil {
+		return nil
+	}
+	if envelope.Type == "" {
 		return errors.New("invalid Pi RPC record")
 	}
 	if envelope.Type == "response" {

@@ -12,20 +12,45 @@ import (
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 )
 
-// The order still prefers intermediate text before final text and files, but
-// each stage's own provenance and pending predicates decide what is eligible.
+type channelReplyStage struct {
+	name string
+	run  func(context.Context) error
+}
+
+// MaterializeChannelReplies runs all reply stages in canonical order for callers
+// and tests expecting a single synchronous sweep.
 func (s *Store) MaterializeChannelReplies(ctx context.Context) error {
-	stages := []struct {
-		name string
-		run  func(context.Context) error
-	}{
+	return s.runChannelReplyStages(ctx, []channelReplyStage{
 		{"intermediate", s.materializeChannelIntermediates},
 		{"task_detail_context", s.materializeTaskDetailContexts},
 		{"task_reply", s.materializeTaskReplies},
 		{"process_reply", s.materializeProcessCompletionReplies},
 		{"final_reply", s.materializeFinalChannelReplies},
 		{"artifact", s.materializeArtifactReplies},
-	}
+	})
+}
+
+// MaterializePrimaryChannelReplies is the low-latency lane for main chat prose
+// so interactive replies never wait behind task reports, cards, or artifacts.
+func (s *Store) MaterializePrimaryChannelReplies(ctx context.Context) error {
+	return s.runChannelReplyStages(ctx, []channelReplyStage{
+		{"intermediate", s.materializeChannelIntermediates},
+		{"final_reply", s.materializeFinalChannelReplies},
+	})
+}
+
+// MaterializeSecondaryChannelReplies handles task detail contexts, background
+// task/process reports, and file/media artifacts independently of chat text.
+func (s *Store) MaterializeSecondaryChannelReplies(ctx context.Context) error {
+	return s.runChannelReplyStages(ctx, []channelReplyStage{
+		{"task_detail_context", s.materializeTaskDetailContexts},
+		{"task_reply", s.materializeTaskReplies},
+		{"process_reply", s.materializeProcessCompletionReplies},
+		{"artifact", s.materializeArtifactReplies},
+	})
+}
+
+func (s *Store) runChannelReplyStages(ctx context.Context, stages []channelReplyStage) error {
 	var result error
 	for _, stage := range stages {
 		if ctx.Err() != nil {
@@ -269,14 +294,18 @@ func dingSessionReply(kind, format string, artifact bool) bool {
 	return ordinaryReplyKind(kind) && !artifact && (format == "text" || format == "markdown")
 }
 
-// Each claim spends one attachment attempt, including a lease that expires
-// before dispatch. Ordinary text deliveries retain their existing behavior.
-const maxArtifactDeliveryAttempts = 3
+// Each claim spends one attempt, including a lease that expires before dispatch.
+// Cap both artifact and text deliveries so a permanently unsendable row cannot
+// freeze a strict-FIFO chat lane forever.
+const (
+	maxArtifactDeliveryAttempts = 3
+	maxTextDeliveryAttempts     = 8
+)
 
 // Eligibility is shared by candidate selection and the lane head guard so a
 // payload unsupported by a legacy consumer cannot block its supported replies.
 const claimableChannelPayload = `(d.content_format='text' OR ($2 AND d.content_format='markdown') OR ($3 AND d.artifact_id IS NOT NULL))
- AND (d.artifact_id IS NULL OR d.attempts<$4)
+ AND ((d.artifact_id IS NOT NULL AND d.attempts<$4) OR (d.artifact_id IS NULL AND d.attempts<$8))
  AND ($5 OR d.kind NOT LIKE 'task_detail:%')
  AND ($6 OR d.kind NOT LIKE 'task_detail:body:%')
  AND (d.artifact_id IS NULL OR NOT EXISTS(
@@ -326,6 +355,12 @@ func (s *Store) settleChannelDeliveries(ctx context.Context) {
  ORDER BY created_at,id LIMIT $2 FOR UPDATE SKIP LOCKED
  ) UPDATE manager_channel_deliveries d SET status='failed',error_code='artifact_attempts_exhausted',lease_until=NULL,confirmed_at=now(),updated_at=now()
  FROM picked WHERE d.id=picked.id`, maxArtifactDeliveryAttempts, channelMaintenanceBatch)
+	s.runChannelMaintenance(ctx, "exhaust_deliveries", `WITH picked AS MATERIALIZED (
+ SELECT id FROM manager_channel_deliveries WHERE artifact_id IS NULL AND attempts >= $1
+ AND (status='pending' OR (status='leased' AND lease_until<now()))
+ ORDER BY created_at,id LIMIT $2 FOR UPDATE SKIP LOCKED
+ ) UPDATE manager_channel_deliveries d SET status='failed',error_code='delivery_attempts_exhausted',lease_until=NULL,confirmed_at=now(),updated_at=now()
+ FROM picked WHERE d.id=picked.id`, maxTextDeliveryAttempts, channelMaintenanceBatch)
 }
 
 func (s *Store) ClaimChannelDeliveries(ctx context.Context, limit int, supportsMarkdown bool, supportsMedia ...bool) ([]service.ChannelDelivery, error) {
@@ -342,7 +377,7 @@ func (s *Store) ClaimChannelDeliveries(ctx context.Context, limit int, supportsM
 	taskDetail := len(supportsMedia) > 1 && supportsMedia[1]
 	taskDetailBody := len(supportsMedia) > 2 && supportsMedia[2]
 	ordered := len(supportsMedia) > 3 && supportsMedia[3]
-	rows, e := tx.QueryContext(ctx, claimChannelDeliveriesSQL, limit, supportsMarkdown, media, maxArtifactDeliveryAttempts, taskDetail, taskDetailBody, ordered)
+	rows, e := tx.QueryContext(ctx, claimChannelDeliveriesSQL, limit, supportsMarkdown, media, maxArtifactDeliveryAttempts, taskDetail, taskDetailBody, ordered, maxTextDeliveryAttempts)
 	if e != nil {
 		return nil, e
 	}

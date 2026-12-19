@@ -68,6 +68,12 @@ func decodeDingResponse(body io.Reader, out any) error {
 	return nil
 }
 func (h dingHTTP) token(ctx context.Context, b Binding) (string, error) {
+	cacheable := h.origin == "https://api.dingtalk.com" && b.Credentials.AppID != "" && b.Credentials.AppSecret != ""
+	if cacheable {
+		if tok, ok := getCachedDingToken(b.Credentials.AppID, b.Credentials.AppSecret, time.Now()); ok {
+			return tok, nil
+		}
+	}
 	var v struct {
 		Token  string          `json:"accessToken"`
 		Expire int64           `json:"expireIn"`
@@ -78,6 +84,9 @@ func (h dingHTTP) token(ctx context.Context, b Binding) (string, error) {
 	}
 	if len(v.Code) != 0 || v.Token == "" || len(v.Token) > 8192 || strings.ContainsAny(v.Token, "\r\n\x00") || v.Expire <= 0 {
 		return "", errors.New("invalid dingtalk credentials")
+	}
+	if cacheable {
+		putCachedDingToken(b.Credentials.AppID, b.Credentials.AppSecret, v.Token, v.Expire, time.Now())
 	}
 	return v.Token, nil
 }

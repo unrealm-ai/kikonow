@@ -244,13 +244,20 @@ func cardHandoffReceiverReady(piProtocols, codexProtocols, claudeCodeProtocols s
 }
 
 func (s *Store) ReconcileCardHandoffs(ctx context.Context) error {
+	var failures error
 	for range 20 {
+		if ctx.Err() != nil {
+			return errors.Join(failures, ctx.Err())
+		}
 		processed, err := s.commitNextCardHandoff(ctx)
-		if err != nil || !processed {
-			return err
+		if err != nil {
+			failures = errors.Join(failures, err)
+		}
+		if !processed {
+			break
 		}
 	}
-	return nil
+	return failures
 }
 
 func (s *Store) commitNextCardHandoff(ctx context.Context) (bool, error) {
@@ -258,11 +265,12 @@ func (s *Store) commitNextCardHandoff(ctx context.Context) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
 	var h cardHandoff
 	err = tx.QueryRowContext(ctx, `SELECT h.id,h.task_id,h.edition,h.source_session_id,h.source_agent_id,h.target_agent_id,k.workspace_id,h.facts,h.target_capabilities
  FROM manager_task_card_handoffs h JOIN manager_tasks k ON k.id=h.task_id
- WHERE h.state='safe' ORDER BY h.created_at,h.id FOR UPDATE OF h SKIP LOCKED LIMIT 1`).Scan(&h.id, &h.task, &h.edition, &h.session, &h.sender, &h.receiver, &h.workspace, &h.facts, &h.capabilities)
+ WHERE h.state='safe' AND (h.retry_at IS NULL OR h.retry_at<=clock_timestamp())
+ ORDER BY h.created_at,h.id FOR UPDATE OF h SKIP LOCKED LIMIT 1`).Scan(&h.id, &h.task, &h.edition, &h.session, &h.sender, &h.receiver, &h.workspace, &h.facts, &h.capabilities)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -273,15 +281,20 @@ func (s *Store) commitNextCardHandoff(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	if err = s.dispatchCardHandoff(ctx, tx, h); err != nil {
+		if _, rbErr := tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT card_handoff_dispatch`); rbErr != nil {
+			return false, errors.Join(err, rbErr)
+		}
 		var denied *service.Error
 		var deniedPlatform *platform.Error
 		if !errors.As(err, &denied) && !errors.As(err, &deniedPlatform) && !errors.Is(err, sql.ErrNoRows) {
-			return false, err
+			// Defer only this handoff on transient/unexpected failures so healthy
+			// handoffs behind it in the queue still progress.
+			if _, deferErr := tx.ExecContext(ctx, `UPDATE manager_task_card_handoffs SET retry_at=clock_timestamp()+interval '15 seconds' WHERE id=$1`, h.id); deferErr != nil {
+				return false, errors.Join(err, deferErr)
+			}
+			return true, errors.Join(err, tx.Commit())
 		}
-		if _, err = tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT card_handoff_dispatch`); err != nil {
-			return false, err
-		}
-		if _, err = tx.ExecContext(ctx, `UPDATE manager_task_card_handoffs SET state='blocked',error_code='card_handoff_unavailable' WHERE id=$1`, h.id); err != nil {
+		if _, err = tx.ExecContext(ctx, `UPDATE manager_task_card_handoffs SET state='blocked',error_code='card_handoff_unavailable',retry_at=NULL WHERE id=$1`, h.id); err != nil {
 			return false, err
 		}
 		if err = cardVersion(ctx, tx, cardBinding{ID: h.task}); err != nil {

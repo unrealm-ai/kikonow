@@ -517,7 +517,7 @@ func (s *Service) controlTarget(ctx context.Context, target Target, archive, web
 				return err
 			}
 		}
-		if archive && ownerLifecycle(st) != "archived" && (st.Session.Execution.ActiveTurnID != nil || st.Session.Execution.QueuedInputCount > 0 || st.Session.Execution.BackgroundProcessCount == nil || *st.Session.Execution.BackgroundProcessCount != 0 || (st.Session.Execution.BlockReason != nil && *st.Session.Execution.BlockReason != "remote_tool_outcome_unknown") || st.StopRevision > st.AppliedStopRevision) {
+		if archive && ownerLifecycle(st) != "archived" && (st.Session.Execution.ActiveTurnID != nil || st.Session.Execution.QueuedInputCount > 0 || ((st.Session.Execution.BackgroundProcessCount == nil || *st.Session.Execution.BackgroundProcessCount != 0) && (st.Session.Execution.BlockReason == nil || *st.Session.Execution.BlockReason != "native_identity_uncommitted")) || (st.Session.Execution.BlockReason != nil && *st.Session.Execution.BlockReason != "remote_tool_outcome_unknown" && *st.Session.Execution.BlockReason != "native_identity_uncommitted") || st.StopRevision > st.AppliedStopRevision) {
 			return Fail("session_busy", 409, "执行会话仍在运行、排队或等待停止确认，请先停止并等待收尾；存在未知活动时须先核对处理后再归档")
 		}
 		if !archive {

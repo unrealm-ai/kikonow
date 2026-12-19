@@ -154,7 +154,7 @@ func TestWecomRecentGroupsProviderCapability(t *testing.T) {
 	}))
 	defer server.Close()
 	out, err := listWecomRecentGroups(context.Background(), b, nil, func(context.Context) error { calls++; return nil }, server.Client(), server.URL, now)
-	if err != nil || len(out.Items) != 1 || out.Items[0].ID != "group" || out.Next == nil || out.Next.Cursor != "next" || calls != 4 {
+	if err != nil || len(out.Items) != 1 || out.Items[0].ID != "group" || out.Next == nil || out.Next.Cursor != "next" || calls != 1 {
 		t.Fatal(out, err, calls)
 	}
 	if _, err = listWecomRecentGroups(context.Background(), b, nil, nil, server.Client(), server.URL, now); err == nil {

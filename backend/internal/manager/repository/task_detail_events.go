@@ -29,6 +29,5 @@ func (s *Store) TaskDetailEvents(ctx context.Context, grant service.TaskDetailGr
 	if err = tx.Commit(); err != nil {
 		return nil, 0, err
 	}
-	_, err = s.RecheckTaskDetailGrant(ctx, g.ID, false)
-	return items, high, err
+	return items, high, nil
 }

@@ -326,6 +326,23 @@ func (s *Store) InterruptPreviousTurn(ctx context.Context, w Work) (bool, error)
 	return true, s.Complete(ctx, w, t, "interrupted", "engine_restarted", "")
 }
 
+// InterruptAbandonedTurn settles any active running Turn observed by a freshly
+// started Worker loop (including an orphaned Turn from the same assignment
+// after an earlier failed Complete), preventing a permanent zombie deadlock.
+func (s *Store) InterruptAbandonedTurn(ctx context.Context, w Work) (bool, error) {
+	var t Turn
+	err := s.DB.QueryRowContext(ctx, `SELECT t.id,t.input_id,i.seq FROM manager_turns t
+		JOIN manager_inputs i ON i.id=t.input_id WHERE t.id=$1 AND t.session_id=$2
+		AND t.status='running' AND t.generation<=$3`, w.ActiveTurnID, w.SessionID, w.Generation).Scan(&t.ID, &t.Input.ID, &t.Input.Seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, s.Complete(ctx, w, t, "interrupted", "engine_restarted", "")
+}
+
 func (s *Store) Complete(ctx context.Context, w Work, t Turn, status, code, summary string) error {
 	return retryTurnCompletion(ctx, func() error {
 		return s.completeTurn(ctx, w, t, status, code, summary)
@@ -453,13 +470,13 @@ func (s *Store) AppliedStop(ctx context.Context, w Work, revision int64) error {
 // zero, and only a changed observation emits a reliable Session snapshot.
 func (s *Store) Activity(ctx context.Context, w Work, count *int, reason *string) error {
 	return s.transaction(ctx, w, func(tx *sql.Tx) error {
-		// A remote receipt and the local Runner count are independent. Keep
-		// the remote block while recording only changes to the observed count.
+		// A remote receipt or uncommitted native identity and the local Runner
+		// count are independent. Keep those blocks while recording observed count.
 		result, err := tx.ExecContext(ctx, `UPDATE manager_sessions SET background_process_count=$2,
-			block_reason=CASE WHEN block_reason='remote_tool_outcome_unknown' THEN block_reason ELSE $3 END
-			WHERE id=$1 AND (block_reason IS NULL OR block_reason IN ('sandbox_activity_unknown','remote_tool_outcome_unknown') OR $3::text IS NOT NULL)
+			block_reason=CASE WHEN block_reason IN ('remote_tool_outcome_unknown','native_identity_uncommitted') THEN block_reason ELSE $3 END
+			WHERE id=$1 AND (block_reason IS NULL OR block_reason IN ('sandbox_activity_unknown','remote_tool_outcome_unknown','native_identity_uncommitted') OR $3::text IS NOT NULL)
 			AND (background_process_count IS DISTINCT FROM $2::integer OR
-				(block_reason IS DISTINCT FROM 'remote_tool_outcome_unknown' AND block_reason IS DISTINCT FROM $3::text))`, w.SessionID, count, reason)
+				(block_reason IS DISTINCT FROM 'remote_tool_outcome_unknown' AND block_reason IS DISTINCT FROM 'native_identity_uncommitted' AND block_reason IS DISTINCT FROM $3::text))`, w.SessionID, count, reason)
 		if err != nil {
 			return err
 		}

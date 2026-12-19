@@ -81,7 +81,7 @@ func prepareChannelHistory(ctx context.Context, tx *sql.Tx, inbox string, config
 func channelHistoryItems(ctx context.Context, tx *sql.Tx, inbox string) ([]service.ChannelHistoryItem, error) {
 	var enabled bool
 	var limit int
-	if e := tx.QueryRowContext(ctx, `SELECT COALESCE((b.history->>'enabled')::boolean,false) AND b.config_revision=n.config_revision AND b.rules_version=n.rules_version,COALESCE((b.history->>'limit')::integer,0) FROM manager_channel_inbox n JOIN platform_channel_bindings b ON b.id=n.binding_id WHERE n.id=$1`, inbox).Scan(&enabled, &limit); e != nil {
+	if e := tx.QueryRowContext(ctx, `SELECT COALESCE((b.history->>'enabled')::boolean,false),COALESCE((b.history->>'limit')::integer,0) FROM manager_channel_inbox n JOIN platform_channel_bindings b ON b.id=n.binding_id WHERE n.id=$1`, inbox).Scan(&enabled, &limit); e != nil {
 		return nil, e
 	}
 	if !enabled {
@@ -97,7 +97,9 @@ func channelHistoryItems(ctx context.Context, tx *sql.Tx, inbox string) ([]servi
 		return nil, e
 	}
 	if previous != current {
-		return nil, service.Fail("history_boundary_changed", 409, "群历史边界已变化")
+		// Boundary moved concurrently; degrade gracefully to current message
+		// instead of rejecting the user's message with 409.
+		return nil, nil
 	}
 	var snapshot service.ChannelHistorySnapshot
 	if e = json.Unmarshal(raw, &snapshot); e != nil {
@@ -216,7 +218,7 @@ func (s *Store) CompleteChannelHistory(ctx context.Context, id string, v service
 
 	// Recheck permission after provider I/O; revoked snapshots are discarded.
 	var allowed bool
-	e = tx.QueryRowContext(ctx, `SELECT a.enabled AND COALESCE((b.history->>'enabled')::boolean,false) AND b.config_revision=n.config_revision AND b.rules_version=n.rules_version AND COALESCE((b.history->>'limit')::integer,0)>=$2 AND manager_channel_actor_allowed(n.principal_id,n.conversation_id,n.connection_generation) FROM manager_channel_inbox n JOIN platform_channel_bindings b ON b.id=n.binding_id JOIN platform_agents a ON a.id=b.agent_id WHERE n.id=$1 FOR SHARE OF b,a`, inbox, limit).Scan(&allowed)
+	e = tx.QueryRowContext(ctx, `SELECT a.enabled AND COALESCE((b.history->>'enabled')::boolean,false) AND COALESCE((b.history->>'limit')::integer,0)>=$2 AND manager_channel_actor_allowed(n.principal_id,n.conversation_id,n.connection_generation) FROM manager_channel_inbox n JOIN platform_channel_bindings b ON b.id=n.binding_id JOIN platform_agents a ON a.id=b.agent_id WHERE n.id=$1 FOR SHARE OF b,a`, inbox, limit).Scan(&allowed)
 	if e != nil {
 		return e
 	}

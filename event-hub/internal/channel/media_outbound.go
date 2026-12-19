@@ -153,7 +153,7 @@ func (s *wecomSession) uploadMedia(ctx context.Context, d Delivery) (string, err
 	if count == 0 || count > 100 {
 		return "", errors.New("invalid media size")
 	}
-	raw, e := s.mediaCommand(ctx, "aibot_upload_media_init", map[string]any{"type": d.Format, "filename": d.Media.Name, "total_size": len(data), "total_chunks": count, "md5": fmt.Sprintf("%x", md5.Sum(data))}, d.BeforeDispatch)
+	raw, e := s.mediaCommand(ctx, "aibot_upload_media_init", map[string]any{"type": d.Format, "filename": d.Media.Name, "total_size": len(data), "total_chunks": count, "md5": fmt.Sprintf("%x", md5.Sum(data))}, nil)
 	var upload struct {
 		ID string `json:"upload_id"`
 	}
@@ -166,7 +166,7 @@ func (s *wecomSession) uploadMedia(ctx context.Context, d Delivery) (string, err
 			return "", e
 		}
 	}
-	raw, e = s.mediaCommand(ctx, "aibot_upload_media_finish", map[string]string{"upload_id": upload.ID}, d.BeforeDispatch)
+	raw, e = s.mediaCommand(ctx, "aibot_upload_media_finish", map[string]string{"upload_id": upload.ID}, nil)
 	var out struct {
 		ID   string `json:"media_id"`
 		Type string `json:"type"`

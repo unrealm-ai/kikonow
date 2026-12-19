@@ -2,6 +2,8 @@ package channel
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -355,5 +357,76 @@ func TestFeishuTopicReplyChecksSourceAndDestination(t *testing.T) {
 				t.Fatalf("expected a single reply, got %d", writes.Load())
 			}
 		})
+	}
+}
+
+func TestArtifactDeliveryRechecksDispatchBeforeSend(t *testing.T) {
+	var dispatchChecks atomic.Int32
+	d := Delivery{ID: "delivery", LeaseToken: "lease", BindingID: "binding", Generation: 1, ChatID: "chat", Format: "file", ArtifactID: "art-1", IdempotencyKey: "stable-artifact"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/authorize"):
+			v := d
+			v.TargetDigest = "digest"
+			if err := json.NewEncoder(w).Encode(struct {
+				Delivery
+				Allowed bool `json:"allowed"`
+			}{v, true}); err != nil {
+				t.Error(err)
+			}
+		case strings.HasSuffix(r.URL.Path, "/content"):
+			payload := []byte("data")
+			sum := sha256.Sum256(payload)
+			if err := json.NewEncoder(w).Encode(map[string]any{
+				"artifact": map[string]any{
+					"artifact_id": d.ArtifactID,
+					"name":        "report.pdf",
+					"version":     hex.EncodeToString(sum[:]),
+					"media_type":  "application/pdf",
+					"size_bytes":  len(payload),
+				},
+				"bytes": payload,
+			}); err != nil {
+				t.Error(err)
+			}
+		case strings.HasSuffix(r.URL.Path, "/dispatch-check"):
+			dispatchChecks.Add(1)
+			w.WriteHeader(http.StatusConflict)
+		case strings.HasSuffix(r.URL.Path, "/complete"):
+			var rec deliveryReceipt
+			if err := json.NewDecoder(r.Body).Decode(&rec); err != nil {
+				t.Error(err)
+			}
+			if rec.Status != "failed" || rec.EvidenceType != "not_dispatched" || rec.ErrorCode != "dispatch_revoked" {
+				t.Errorf("unexpected receipt %+v", rec)
+			}
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	backend, err := NewBackend(srv.URL, "internal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lookup := func(string) (Binding, bool) {
+		return Binding{ID: "binding", Enabled: true, Provider: "feishu", Generation: 1, Credentials: Credentials{AppID: "app", AppSecret: "secret"}}, true
+	}
+	sent := false
+	send := func(_ context.Context, _ Binding, v Delivery) deliveryReceipt {
+		if err := v.BeforeDispatch(); err != nil {
+			return deliveryReceipt{Status: "failed", EvidenceType: "not_dispatched", ErrorCode: "dispatch_revoked"}
+		}
+		sent = true
+		return deliveryReceipt{Status: "sent", MessageID: "msg"}
+	}
+	if err := deliver(context.Background(), backend, lookup, send, d); err != nil {
+		t.Fatal(err)
+	}
+	if dispatchChecks.Load() != 1 || sent {
+		t.Fatalf("dispatchChecks=%d sent=%v, want 1 and false", dispatchChecks.Load(), sent)
 	}
 }

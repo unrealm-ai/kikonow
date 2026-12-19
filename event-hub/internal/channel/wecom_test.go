@@ -369,7 +369,11 @@ func TestWecomAuthTakeoverAndDurableAdmissionFailure(t *testing.T) {
 		f := setupWecom(t, true, true)
 		f.push(t, wecomIncoming("message", "callback", "hello"))
 		<-f.inbound
-		awaitWecom(t, func() bool { return !wecomReady(f.b) })
+		// Single inbound persistence failure must not tear down the live WeCom WebSocket
+		// or fabricate an ACK frame.
+		if !wecomReady(f.b) {
+			t.Fatal("single inbound failure tore down live wecom socket")
+		}
 		for len(f.frames) > 0 {
 			frame := <-f.frames
 			if frame.Cmd != "aibot_subscribe" && frame.Cmd != "ping" {

@@ -142,7 +142,7 @@ func commitConfirmationReplacement(ctx context.Context, tx *sql.Tx, scope servic
 	}
 	var active bool
 	err = tx.QueryRowContext(ctx, `SELECT s.applied_stop_revision=s.stop_revision AND (`+humanRequestActive+`)
- AND (r.continuation_context IS NULL OR r.continuation_context->'source'=manager_human_continuation_context(r,s,NULL)->'source')
+ AND (r.continuation_context IS NULL OR (r.continuation_context->'source')-'nativeSessionId'=(manager_human_continuation_context(r,s,NULL)->'source')-'nativeSessionId')
  AND (`+humanRecipientStillConfigured+`) AND manager_human_recipient_name(r.workspace_id,r.agent_id,r.recipient,false) IS NOT NULL
  FROM manager_human_requests r JOIN manager_sessions s ON s.id=r.session_id
  LEFT JOIN manager_conversations c ON c.id=s.conversation_id LEFT JOIN manager_task_spaces p ON p.id=s.task_space_id

@@ -114,10 +114,11 @@ func TestRepeatedCursorAndLargeContextFail(t *testing.T) {
 	}
 	m.Body.Content = string(body)
 	r.Get = func(context.Context, string) ([]byte, error) {
-		return page([]wireMessage{message("anchor", "10000"), m}, false, ""), nil
+		return page([]wireMessage{message("anchor", "10000"), message("recent", "9999"), m}, false, ""), nil
 	}
-	if _, err := r.Fetch(context.Background(), job()); err == nil {
-		t.Fatal("oversized context")
+	got, err := r.Fetch(context.Background(), job())
+	if err != nil || !got.Truncated || len(got.Messages) != 1 || got.Messages[0].ID != "recent" {
+		t.Fatalf("expected truncated context fitting 32KB budget, got %+v (%v)", got, err)
 	}
 }
 func TestSnapshotDigestDoesNotDependOnLease(t *testing.T) {
@@ -165,8 +166,8 @@ func TestMissingPreviousAnchorNeverFallsBackToRecent(t *testing.T) {
 		return page([]wireMessage{message("anchor", "10000"), message("between", "9999"), message("old", "9997")}, false, ""), nil
 	}}
 	got, err := r.Fetch(context.Background(), j)
-	if err == nil || len(got.Messages) != 0 {
-		t.Fatalf("%+v %v", got, err)
+	if err != nil || !got.Truncated || len(got.Messages) != 1 || got.Messages[0].ID != "between" {
+		t.Fatalf("expected bounded truncation before deleted prior anchor without older messages: %+v %v", got, err)
 	}
 }
 func TestTruncationStillVerifiesPreviousAnchor(t *testing.T) {

@@ -16,7 +16,8 @@ func startTriggerScheduleInitialization(ctx context.Context, store *repository.S
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		runRuntimeLane(ctx, nil, time.Second, "trigger.schedule_initialization_unavailable", func(work context.Context) error {
+		// SaveTrigger computes next_due inline; this lane only backfills timezone resets or legacy rows.
+		runRuntimeLane(ctx, nil, 30*time.Second, "trigger.schedule_initialization_unavailable", func(work context.Context) error {
 			return store.InitializeTriggerSchedules(work, func(retry repository.TriggerScheduleInitRetry) {
 				log.WarnContext(work, "Schedule initialization deferred", "event", "trigger.schedule_initialization_deferred",
 					"schedule_id", retry.ScheduleID, "version", retry.Version, "error_code", retry.Code, "retry_at", retry.RetryAt)

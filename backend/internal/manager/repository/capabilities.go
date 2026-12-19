@@ -9,6 +9,20 @@ import (
 	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
+// TurnAcceptsToolCalls verifies that the active turn matches the signed input
+// and still accepts tool calls without reloading full HarnessConfig.
+func (s *Store) TurnAcceptsToolCalls(ctx context.Context, v service.DelegationIdentity, input string) (bool, error) {
+	var ok bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(
+ SELECT 1 FROM manager_sessions s JOIN manager_turns t ON t.id=s.active_turn_id
+ WHERE s.id=$1 AND s.engine_id=$2 AND s.assignment_id=$3 AND s.generation=$4
+ AND t.input_id=$5 AND t.status='running' AND t.assignment_id=s.assignment_id
+ AND t.generation=s.generation AND s.stop_revision=s.applied_stop_revision
+ AND manager_turn_accepts_tool_calls(t.id)
+)`, v.SessionID, v.EngineID, v.AssignmentID, v.Generation, input).Scan(&ok)
+	return ok, err
+}
+
 func (s *Store) CapabilityContext(ctx context.Context, v service.DelegationIdentity) (service.HarnessConfig, string, string, error) {
 	var input string
 	err := s.DB.QueryRowContext(ctx, `SELECT t.input_id FROM manager_sessions s JOIN manager_turns t ON t.id=s.active_turn_id WHERE s.id=$1 AND s.engine_id=$2 AND s.assignment_id=$3 AND s.generation=$4 AND manager_turn_accepts_tool_calls(t.id) AND t.status='running' AND t.assignment_id=s.assignment_id AND t.generation=s.generation AND s.stop_revision=s.applied_stop_revision`, v.SessionID, v.EngineID, v.AssignmentID, v.Generation).Scan(&input)
@@ -95,7 +109,13 @@ func (s *Store) FinishRelayCall(ctx context.Context, v service.DelegationIdentit
 	return s.finishCapabilityCall(ctx, v, id, status, "", true)
 }
 func (s *Store) finishCapabilityCall(ctx context.Context, v service.DelegationIdentity, id, status, input string, relay bool) error {
-	result, err := s.DB.ExecContext(ctx, `UPDATE manager_capability_calls c SET status=$6,finished_at=now() FROM manager_sessions s,manager_turns t WHERE c.id=$5 AND c.session_id=s.id AND c.turn_id=t.id AND s.id=$1 AND s.engine_id=$2 AND s.assignment_id=$3 AND s.generation=$4 AND t.assignment_id=$3 AND t.generation=$4 AND c.status='authorized' AND (c.native_tool_call_id LIKE 'relay:%')=$7 AND ($8='' OR t.input_id::text=$8)`, v.SessionID, v.EngineID, v.AssignmentID, v.Generation, id, status, relay, input)
+	// The signed scope identifies the original assignment. Its Turn retains that
+	// identity even when the Session releases its slot or receives a new assignment.
+	result, err := s.DB.ExecContext(ctx, `UPDATE manager_capability_calls c SET status=$5,finished_at=now()
+ FROM manager_turns t WHERE c.id=$4 AND c.session_id=$1 AND c.turn_id=t.id
+ AND t.assignment_id=$2 AND t.generation=$3 AND c.status='authorized'
+ AND (c.native_tool_call_id LIKE 'relay:%')=$6 AND ($7='' OR t.input_id::text=$7)`,
+		v.SessionID, v.AssignmentID, v.Generation, id, status, relay, input)
 	if err != nil {
 		return err
 	}

@@ -38,16 +38,20 @@ func (s *Store) ClaimTriggerNotifications(ctx context.Context, limit int) ([]ser
 	if err := noticeBatchValid(limit); err != nil {
 		return nil, err
 	}
+	s.runChannelMaintenance(ctx, "expire_trigger_notice_sends", `WITH picked AS MATERIALIZED (
+ SELECT id FROM manager_trigger_notifications WHERE status='sending' AND lease_until<now()
+ ORDER BY lease_until,id LIMIT $1 FOR UPDATE SKIP LOCKED
+ ) UPDATE manager_trigger_notifications n SET status='unknown',error_code='send_outcome_unknown',updated_at=now()
+ FROM picked WHERE n.id=picked.id`, channelMaintenanceBatch)
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
-	_, err = tx.ExecContext(ctx, `UPDATE manager_trigger_notifications SET status='unknown',error_code='send_outcome_unknown',updated_at=now()WHERE status='sending' AND lease_until<now()`)
-	if err != nil {
-		return nil, err
-	}
-	rows, err := tx.QueryContext(ctx, `WITH pick AS(SELECT id FROM manager_trigger_notifications WHERE target->>'provider'<>'web' AND (status='pending' OR (status='leased' AND lease_until<now())) ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT $1), upd AS(UPDATE manager_trigger_notifications n SET status='leased',lease_token=gen_random_uuid(),lease_until=now()+interval '30 seconds',updated_at=now()FROM pick WHERE n.id=pick.id RETURNING n.*) SELECT `+noticeDeliverySelect+` FROM upd n`, limit)
+	// Refresh generation on pending/reclaimed notifications whose channel secret rotated
+	// while the binding identity (id, workspace, agent, provider, identity_epoch, tenant)
+	// remains intact, so Hub does not skip them in deliveryBinding before /authorize.
+	rows, err := tx.QueryContext(ctx, `WITH pick AS(SELECT id FROM manager_trigger_notifications WHERE target->>'provider'<>'web' AND (status='pending' OR (status='leased' AND lease_until<now())) ORDER BY created_at,id FOR UPDATE SKIP LOCKED LIMIT $1), upd AS(UPDATE manager_trigger_notifications n SET status='leased',lease_token=gen_random_uuid(),lease_until=now()+interval '30 seconds',target=COALESCE((SELECT jsonb_set(n.target,'{generation}',to_jsonb(b.connection_generation)) FROM platform_channel_bindings b WHERE b.id=NULLIF(n.target->>'binding_id','')::uuid AND b.workspace_id=NULLIF(n.target->>'workspace_id','')::uuid AND b.agent_id=NULLIF(n.target->>'agent_id','')::uuid AND b.enabled AND b.provider=n.target->>'provider' AND b.identity_epoch=(n.target->>'identity_epoch')::bigint AND b.external_tenant_id=n.target->>'tenant_id' AND b.external_tenant_id<>'' AND (b.provider='feishu' OR b.identity_verified_generation=b.connection_generation) AND b.connection_generation<>(n.target->>'generation')::bigint),n.target),updated_at=now() FROM pick WHERE n.id=pick.id RETURNING n.*) SELECT `+noticeDeliverySelect+` FROM upd n`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +89,8 @@ func (s *Store) authorizeTriggerNotification(ctx context.Context, id, lease stri
 		return out, err
 	}
 	var locked string
-	if err = tx.QueryRowContext(ctx, `SELECT id FROM platform_channel_bindings WHERE id=$1 FOR SHARE`, binding).Scan(&locked); err != nil {
+	var liveGen int64
+	if err = tx.QueryRowContext(ctx, `SELECT id,connection_generation FROM platform_channel_bindings WHERE id=$1 FOR SHARE`, binding).Scan(&locked, &liveGen); err != nil {
 		return out, err
 	}
 	allowed, err := noticeAllowed(ctx, tx, id)
@@ -105,6 +110,17 @@ func (s *Store) authorizeTriggerNotification(ctx context.Context, id, lease stri
 	out, err = scanDelivery(tx.QueryRowContext(ctx, `SELECT `+noticeDeliverySelect+` FROM manager_trigger_notifications n WHERE id=$1`, id))
 	if err != nil {
 		return out, err
+	}
+	if liveGen != out.ConnectionGeneration {
+		// Secret rotated between claim and authorize while identity remains valid:
+		// update the stored generation and release the lease so Hub reclaims with the new generation.
+		if _, err = tx.ExecContext(ctx, `UPDATE manager_trigger_notifications SET status='pending',lease_token=NULL,lease_until=NULL,target=jsonb_set(target,'{generation}',to_jsonb($2::bigint)),updated_at=now() WHERE id=$1`, id, liveGen); err != nil {
+			return out, err
+		}
+		if err = tx.Commit(); err != nil {
+			return out, err
+		}
+		return out, service.Fail("lease_lost", 409, "渠道连接代次已更新")
 	}
 	if detail {
 		out.TaskDetailURL, err = s.optionalTriggerTaskDetailURL(ctx, tx, out)
@@ -160,7 +176,7 @@ func (s *Store) CompleteTriggerNotification(ctx context.Context, id string, v se
 	if err = validateNoticeAnchor(ctx, tx, id, provider, v); err != nil {
 		return err
 	}
-	allowed, err := noticeAllowed(ctx, tx, id)
+	allowed, err := noticeAllowedWithLock(ctx, tx, id, false)
 	if err != nil {
 		return err
 	}
@@ -207,15 +223,16 @@ func (s *Store) ClaimTriggerNotificationQueries(ctx context.Context, limit int) 
 	if err := noticeBatchValid(limit); err != nil {
 		return nil, err
 	}
+	s.runChannelMaintenance(ctx, "expire_trigger_notice_queries", `WITH picked AS MATERIALIZED (
+ SELECT id FROM manager_trigger_notifications WHERE status='accepted' AND (query_attempts>=5 OR authorized_at<now()-interval '5 minutes')
+ ORDER BY authorized_at,id LIMIT $1 FOR UPDATE SKIP LOCKED
+ ) UPDATE manager_trigger_notifications n SET status='unknown',next_query_at=NULL,error_code='confirmation_window_exhausted'
+ FROM picked WHERE n.id=picked.id`, channelMaintenanceBatch)
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
-	_, err = tx.ExecContext(ctx, `UPDATE manager_trigger_notifications SET status='unknown',next_query_at=NULL,error_code='confirmation_window_exhausted'WHERE status='accepted'AND(query_attempts>=5 OR authorized_at<now()-interval '5 minutes')`)
-	if err != nil {
-		return nil, err
-	}
 	rows, err := tx.QueryContext(ctx, `WITH pick AS(SELECT id FROM manager_trigger_notifications WHERE target->>'provider'='dingtalk' AND status IN ('accepted','unknown')AND provider_request_id IS NOT NULL AND attempt_target_digest IS NOT NULL AND query_attempts<5 AND authorized_at>=now()-interval '5 minutes'AND(query_until IS NULL OR query_until<now())AND next_query_at<=now()ORDER BY next_query_at,id FOR UPDATE SKIP LOCKED LIMIT $1),upd AS(UPDATE manager_trigger_notifications n SET query_token=COALESCE(query_token,gen_random_uuid()),query_until=now()+interval '30 seconds',next_query_at=now()+interval '30 seconds',query_attempts=query_attempts+1 FROM pick WHERE n.id=pick.id RETURNING n.*)SELECT `+noticeDeliverySelect+` FROM upd n`, limit)
 	if err != nil {
 		return nil, err

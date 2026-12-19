@@ -76,12 +76,21 @@ func (s *Store) MaterializeTriggerNotifications(ctx context.Context) error {
 	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
+	var firstErr error
 	for _, id := range ids {
 		if err = s.materializeTriggerNotice(ctx, id); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
 		}
 	}
-	return s.materializeWebTriggerNotices(ctx)
+	if err = s.materializeWebTriggerNotices(ctx); err != nil && firstErr == nil {
+		firstErr = err
+	}
+	return firstErr
 }
 func (s *Store) materializeTriggerNotice(ctx context.Context, id string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -92,7 +101,11 @@ func (s *Store) materializeTriggerNotice(ctx context.Context, id string) error {
 	var task, status, text string
 	var turn sql.NullString
 	var ready bool
-	err = tx.QueryRowContext(ctx, `SELECT s.task_id,i.turn_id,COALESCE(t.status,i.status),COALESCE(t.result_summary,''),`+ordinaryTaskResult+` AND s.active_turn_id IS NULL AND COALESCE(s.background_process_count=0,false) AND s.block_reason IS NULL AND s.stop_revision=s.applied_stop_revision AND NOT COALESCE(t.has_unknown_tool_results,false) AND NOT EXISTS(SELECT 1 FROM manager_inputs q WHERE q.session_id=s.id AND q.status IN ('queued','started')) AND i.seq=(SELECT max(q.seq) FROM manager_inputs q WHERE q.session_id=s.id AND q.trigger_agent_loop) FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id LEFT JOIN manager_turns t ON t.id=i.turn_id WHERE i.id=$1 FOR SHARE OF s`, id).Scan(&task, &turn, &status, &text, &ready)
+	err = tx.QueryRowContext(ctx, `SELECT s.task_id,i.turn_id,COALESCE(t.status,i.status),COALESCE(t.result_summary,''),`+ordinaryTaskResult+` AND s.active_turn_id IS NULL AND COALESCE(s.background_process_count=0,false) AND s.block_reason IS NULL AND s.stop_revision=s.applied_stop_revision AND NOT COALESCE(t.has_unknown_tool_results,false) AND NOT EXISTS(SELECT 1 FROM manager_inputs q WHERE q.session_id=s.id AND q.status IN ('queued','started')) AND i.seq=(SELECT max(q.seq) FROM manager_inputs q WHERE q.session_id=s.id AND q.trigger_agent_loop) FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id LEFT JOIN manager_turns t ON t.id=i.turn_id WHERE i.id=$1 FOR SHARE OF s SKIP LOCKED`, id).Scan(&task, &turn, &status, &text, &ready)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Contended sources remain eligible for the next sweep.
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -115,7 +128,13 @@ func (s *Store) materializeTriggerNotice(ctx context.Context, id string) error {
 	return tx.Commit()
 }
 func (s *Store) materializeWebTriggerNotices(ctx context.Context) error {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM manager_trigger_notifications WHERE status='pending' AND target->>'provider'='web' ORDER BY created_at,id LIMIT 50`)
+	// Cap pending candidates per conversation so one locked Web group with a
+	// backlog cannot fill the batch and starve notifications for other groups.
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM (
+ SELECT id,created_at,row_number() OVER (PARTITION BY conversation_id ORDER BY created_at,id) AS rn
+ FROM manager_trigger_notifications
+ WHERE status='pending' AND target->>'provider'='web'
+ ) ranked WHERE rn<=2 ORDER BY created_at,id LIMIT 50`)
 	if err != nil {
 		return err
 	}
@@ -131,12 +150,18 @@ func (s *Store) materializeWebTriggerNotices(ctx context.Context) error {
 	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
+	var firstErr error
 	for _, id := range ids {
 		if err = s.sendWebTriggerNotice(ctx, id); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
 		}
 	}
-	return nil
+	return firstErr
 }
 func (s *Store) sendWebTriggerNotice(ctx context.Context, id string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -153,15 +178,31 @@ func (s *Store) sendWebTriggerNotice(ctx context.Context, id string) error {
 		return nil
 	}
 	var locked string
-	if err = tx.QueryRowContext(ctx, `SELECT id FROM platform_web_groups WHERE id=$1 FOR UPDATE`, group).Scan(&locked); err != nil {
+	err = tx.QueryRowContext(ctx, `SELECT id FROM platform_web_groups WHERE id=$1 FOR UPDATE SKIP LOCKED`, group).Scan(&locked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	// Recheck after the group lock; concurrent workers cannot send twice.
-	if err = tx.QueryRowContext(ctx, `SELECT status FROM manager_trigger_notifications WHERE id=$1 FOR UPDATE`, id).Scan(&status); err != nil {
+	err = tx.QueryRowContext(ctx, `SELECT status FROM manager_trigger_notifications WHERE id=$1 FOR UPDATE SKIP LOCKED`, id).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	if status != "pending" {
 		return nil
+	}
+	var triggerLocked int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM manager_triggers t JOIN manager_trigger_notifications n ON n.trigger_id=t.id WHERE n.id=$1 FOR SHARE OF t SKIP LOCKED`, id).Scan(&triggerLocked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
 	}
 	allowed, err := noticeAllowed(ctx, tx, id)
 	if err != nil {
@@ -187,15 +228,11 @@ func (s *Store) sendWebTriggerNotice(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if err = s.admitNotificationContextTx(ctx, tx, id); err != nil {
+	// Deliver the user-visible Web group notification regardless of whether the
+	// non-critical AI context queue is temporarily full or its conversation lock
+	// is busy; pending context rows will be admitted asynchronously.
+	if err = s.admitNotificationContextTx(ctx, tx, id, true); err != nil {
 		return err
-	}
-	var contextStatus string
-	if err = tx.QueryRowContext(ctx, `SELECT context_status FROM manager_trigger_notifications WHERE id=$1`, id).Scan(&contextStatus); err != nil {
-		return err
-	}
-	if contextStatus == "pending" {
-		return service.Fail("notification_context_backpressure", 409, "群上下文队列暂满，通知未送出")
 	}
 	return tx.Commit()
 }

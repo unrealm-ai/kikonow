@@ -117,6 +117,169 @@ func TestPiGroupShardsNeverReadLegacyOrAnotherActor(t *testing.T) {
 	}
 }
 
+func TestGroupLaneMigratesLegacyMCPSchemaDigestDirectory(t *testing.T) {
+	base := t.TempDir()
+	w := repository.Work{Mode: "chat", ChatGroup: true}
+	actor := repository.Input{PrincipalType: "web", SubmittedBy: NewID()}
+	cfg := integration.HarnessConfig{
+		ChatAdmissionKey: "admitted-scope",
+		Resources: integration.Resources{
+			Plugins: []integration.Plugin{{
+				PluginID:       NewID(),
+				VersionID:      NewID(),
+				AccountID:      NewID(),
+				AccountVersion: 3,
+				Tools:          []integration.PluginTool{{Name: "search_docs", SchemaDigest: "sha256:old-schema"}},
+			}},
+		},
+	}
+	lane := groupLane(w, cfg, actor)
+	if !lane.persistent || lane.key == "" || lane.legacyKey == "" || lane.key == lane.legacyKey {
+		t.Fatalf("expected distinct new and legacy MCP lane keys: %+v", lane)
+	}
+
+	// Simulate an existing pre-upgrade Pi group context stored under legacyKey.
+	legacyDir := filepath.Join(base, "group-contexts", lane.legacyKey)
+	legacySessions := filepath.Join(legacyDir, "sessions")
+	if err := os.MkdirAll(legacySessions, 0700); err != nil {
+		t.Fatal(err)
+	}
+	legacyHistory := filepath.Join(legacySessions, "hist.jsonl")
+	if err := os.WriteFile(legacyHistory, []byte(`{"type":"session","id":"native-1"}`+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	piID := NewID()
+	raw, err := json.Marshal(map[string]string{
+		"id":          piID,
+		"nativeId":    "native-1",
+		"sessionFile": legacyHistory,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(legacyDir, "session.json"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Resolving directory migrates the legacy shard and rewrites sessionFile.
+	dir, err := lane.directory(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantDir := filepath.Join(base, "group-contexts", lane.key)
+	if dir != wantDir {
+		t.Fatalf("directory = %q, want %q", dir, wantDir)
+	}
+	if _, err := os.Lstat(legacyDir); !os.IsNotExist(err) {
+		t.Fatalf("expected legacy dir to be moved, stat err = %v", err)
+	}
+	gotID, err := groupNativeRecord(dir, "")
+	if err != nil || gotID != piID {
+		t.Fatalf("groupNativeRecord = (%q, %v), want (%q, nil)", gotID, err, piID)
+	}
+	migratedRaw, err := os.ReadFile(filepath.Join(dir, "session.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec struct {
+		SessionFile string `json:"sessionFile"`
+	}
+	if err := json.Unmarshal(migratedRaw, &rec); err != nil {
+		t.Fatal(err)
+	}
+	resolvedWant, err := filepath.EvalSymlinks(wantDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantHistory := filepath.Join(resolvedWant, "sessions", "hist.jsonl")
+	if rec.SessionFile != wantHistory {
+		t.Fatalf("migrated sessionFile = %q, want %q", rec.SessionFile, wantHistory)
+	}
+	if _, err := os.Stat(rec.SessionFile); err != nil {
+		t.Fatalf("migrated history file missing: %v", err)
+	}
+
+	// Subsequent upstream SchemaDigest change keeps the exact same stable directory.
+	cfg.Resources.Plugins[0].Tools[0].SchemaDigest = "sha256:new-schema"
+	nextLane := groupLane(w, cfg, actor)
+	if nextLane.key != lane.key {
+		t.Fatalf("lane.key changed on schema tweak: %q != %q", nextLane.key, lane.key)
+	}
+	nextDir, err := nextLane.directory(base)
+	if err != nil || nextDir != wantDir {
+		t.Fatalf("next directory = (%q, %v), want %q", nextDir, err, wantDir)
+	}
+}
+
+func TestGroupLaneMigrationResumesAfterCrashBeforeSessionFileRewrite(t *testing.T) {
+	base := t.TempDir()
+	w := repository.Work{Mode: "chat", ChatGroup: true}
+	actor := repository.Input{PrincipalType: "web", SubmittedBy: NewID()}
+	cfg := integration.HarnessConfig{
+		ChatAdmissionKey: "admitted-scope",
+		Resources: integration.Resources{
+			Plugins: []integration.Plugin{{
+				PluginID:       NewID(),
+				VersionID:      NewID(),
+				AccountID:      NewID(),
+				AccountVersion: 3,
+				Tools:          []integration.PluginTool{{Name: "search_docs", SchemaDigest: "sha256:old-schema"}},
+			}},
+		},
+	}
+	lane := groupLane(w, cfg, actor)
+	legacyDir := filepath.Join(base, "group-contexts", lane.legacyKey)
+	newDir := filepath.Join(base, "group-contexts", lane.key)
+
+	// Simulate a crash right after os.Rename(legacyDir, newDir):
+	// newDir already contains sessions/hist.jsonl and session.json,
+	// but session.json still points at the moved-away legacyDir path.
+	if err := os.MkdirAll(filepath.Join(newDir, "sessions"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(newDir, "sessions", "hist.jsonl"), []byte(`{"type":"session","id":"native-2"}`+"\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	piID := NewID()
+	raw, err := json.Marshal(map[string]string{
+		"id":          piID,
+		"nativeId":    "native-2",
+		"sessionFile": filepath.Join(legacyDir, "sessions", "hist.jsonl"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = os.WriteFile(filepath.Join(newDir, "session.json"), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	dir, err := lane.directory(base)
+	if err != nil || dir != newDir {
+		t.Fatalf("directory = (%q, %v), want %q", dir, err, newDir)
+	}
+	migratedRaw, err := os.ReadFile(filepath.Join(dir, "session.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec struct {
+		SessionFile string `json:"sessionFile"`
+	}
+	if err := json.Unmarshal(migratedRaw, &rec); err != nil {
+		t.Fatal(err)
+	}
+	resolvedNew, err := filepath.EvalSymlinks(newDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantHistory := filepath.Join(resolvedNew, "sessions", "hist.jsonl")
+	if rec.SessionFile != wantHistory {
+		t.Fatalf("repaired sessionFile = %q, want %q", rec.SessionFile, wantHistory)
+	}
+	if _, err := os.Stat(rec.SessionFile); err != nil {
+		t.Fatalf("repaired history file missing: %v", err)
+	}
+}
+
 func TestCodexGroupWireIsolation(t *testing.T) {
 	for _, protocol := range []string{"openai_responses", "codex_local"} {
 		t.Run(protocol, func(t *testing.T) {

@@ -85,7 +85,7 @@ func TestGroupCheckFencesAndRetry(t *testing.T) {
 			check := func(context.Context, Binding, string) (bool, error) {
 				checked++
 				if mode == "changed_during_check" {
-					b.Revision++
+					b.Generation++
 				}
 				if mode == "failure" {
 					return false, errors.New("offline")

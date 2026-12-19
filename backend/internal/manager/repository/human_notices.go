@@ -19,7 +19,7 @@ const humanNoticeReady = `r.state='pending' AND r.fenced_at IS NOT NULL AND r.ve
  AND manager_runtime_input_actor_allowed(r.authority_input_id)
  AND (` + humanRecipientStillConfigured + `)
  AND manager_human_recipient_name(r.workspace_id,r.agent_id,r.recipient,false) IS NOT NULL
- AND b.enabled AND b.external_tenant_id=n.tenant_id AND b.connection_generation=n.connection_generation AND b.config_revision=n.config_revision AND b.identity_epoch=n.identity_epoch`
+ AND b.enabled AND b.external_tenant_id=n.tenant_id AND b.connection_generation=n.connection_generation AND b.identity_epoch=n.identity_epoch`
 
 const humanNoticeSelect = `SELECT n.id,n.lease_token,n.binding_id,n.connection_generation,n.config_revision,n.provider,n.tenant_id,
  n.recipient->>'external_id',COALESCE(n.attempt_target_digest,''),COALESCE(n.provider_request_id,''),COALESCE(n.query_token::text,''),
@@ -217,40 +217,44 @@ func (s *Store) ClaimHumanNotices(ctx context.Context, limit int, query bool) ([
 	if limit < 1 || limit > 50 {
 		return nil, service.Fail("invalid_argument", 400, "投递批量无效")
 	}
+	if query {
+		s.runChannelMaintenance(ctx, "expire_human_notice_queries", `WITH picked AS MATERIALIZED (
+ SELECT id FROM manager_human_notices WHERE status='accepted' AND (authorized_at<now()-interval '5 minutes' OR (query_attempts>=5 AND query_until<now()))
+ ORDER BY authorized_at,id LIMIT $1 FOR UPDATE SKIP LOCKED
+ ) UPDATE manager_human_notices n SET status='unknown',next_query_at=NULL,error_code='confirmation_window_exhausted'
+ FROM picked WHERE n.id=picked.id`, channelMaintenanceBatch)
+	} else {
+		s.runChannelMaintenance(ctx, "expire_human_notice_sends", `WITH picked AS MATERIALIZED (
+ SELECT id FROM manager_human_notices WHERE status='sending' AND lease_until<now()
+ ORDER BY lease_until,id LIMIT $1 FOR UPDATE SKIP LOCKED
+ ) UPDATE manager_human_notices n SET status='unknown',error_code='send_outcome_unknown'
+ FROM picked WHERE n.id=picked.id`, channelMaintenanceBatch)
+		s.runChannelMaintenance(ctx, "cancel_stale_human_notices", `WITH picked AS MATERIALIZED (
+ SELECT n.id FROM manager_human_notices n JOIN manager_human_requests r ON r.id=n.request_id
+ JOIN platform_channel_bindings b ON b.id=n.binding_id
+ WHERE n.attempt_id IS NULL AND (n.status='pending' OR n.status='leased' AND n.lease_until<now())
+ AND (r.state<>'pending' OR r.version<>n.request_version OR r.recipient<>n.recipient OR NOT b.enabled
+ OR b.connection_generation<>n.connection_generation
+ OR b.identity_epoch<>n.identity_epoch OR b.external_tenant_id<>n.tenant_id)
+ ORDER BY n.created_at,n.id LIMIT $1 FOR UPDATE OF n SKIP LOCKED
+ ) UPDATE manager_human_notices n SET status='cancelled',error_code='notice_target_changed'
+ FROM picked WHERE n.id=picked.id`, channelMaintenanceBatch)
+	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
-	if !query {
-		if err = materializeWebHumanNotices(ctx, tx); err != nil {
-			return nil, err
-		}
-	}
 	statement := leaseHumanNotice
 	if query {
 		statement = leaseHumanNoticeQuery
-		_, err = tx.ExecContext(ctx, `UPDATE manager_human_notices SET status='unknown',next_query_at=NULL,error_code='confirmation_window_exhausted'
- WHERE status='accepted' AND (authorized_at<now()-interval '5 minutes' OR (query_attempts>=5 AND query_until<now()))`)
 	} else {
+		if err = materializeWebHumanNotices(ctx, tx); err != nil {
+			return nil, err
+		}
 		if _, err = tx.ExecContext(ctx, populateHumanNotices); err != nil {
 			return nil, err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE manager_human_notices SET status='unknown',error_code='send_outcome_unknown'
- WHERE status='sending' AND lease_until<now()`)
-		if err == nil {
-			_, err = tx.ExecContext(ctx, `UPDATE manager_human_notices n SET status='cancelled',error_code='notice_target_changed'
- FROM manager_human_requests r, platform_channel_bindings b
- WHERE r.id=n.request_id AND b.id=n.binding_id AND n.attempt_id IS NULL
- AND (n.status='pending' OR n.status='leased' AND n.lease_until<now())
- AND (r.state<>'pending' OR r.version<>n.request_version OR r.recipient<>n.recipient OR NOT b.enabled
- OR b.connection_generation<>n.connection_generation OR b.config_revision<>n.config_revision
- OR b.identity_epoch<>n.identity_epoch OR b.external_tenant_id<>n.tenant_id)`)
-		}
-
-	}
-	if err != nil {
-		return nil, err
 	}
 	rows, err := tx.QueryContext(ctx, statement, limit)
 	if err != nil {

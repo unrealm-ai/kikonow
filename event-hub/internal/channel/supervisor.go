@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"reflect"
 	"sync"
 	"time"
 
@@ -60,31 +59,50 @@ func (s *Supervisor) Current(id string) (Binding, bool) {
 	}
 	return b, true
 }
-func validateSnapshot(v Snapshot) error {
+func filterValidBindings(v Snapshot, logger *slog.Logger) (Snapshot, error) {
 	if v.Revision < 0 || v.Items == nil || len(v.Items) > 10000 {
-		return errors.New("invalid channel snapshot")
+		return Snapshot{}, errors.New("invalid channel snapshot")
 	}
 	seen := map[string]bool{}
+	valid := make([]Binding, 0, len(v.Items))
 	for _, b := range v.Items {
 		if b.ID == "" || seen[b.ID] || !supportedProvider(b.Provider) || b.Generation < 1 || b.Revision < 1 || b.RulesVersion < 1 {
-			return errors.New("invalid channel binding")
+			if logger != nil {
+				logger.Warn("Skipping invalid channel binding in snapshot", "event", "channel.binding_skipped", "binding_id", b.ID)
+			}
+			continue
 		}
-		seen[b.ID] = true
 		if _, e := Compile(b.Trigger); e != nil {
-			return e
+			if logger != nil {
+				logger.Warn("Skipping channel binding with invalid trigger rules", "event", "channel.binding_skipped", "binding_id", b.ID)
+			}
+			continue
 		}
 		if b.Enabled && (b.Credentials.AppID == "" || b.Credentials.AppSecret == "") {
-			return errors.New("missing channel credentials")
+			if logger != nil {
+				logger.Warn("Skipping enabled channel binding missing credentials", "event", "channel.binding_skipped", "binding_id", b.ID)
+			}
+			continue
 		}
+		seen[b.ID] = true
+		valid = append(valid, b)
 	}
-	return nil
+	v.Items = valid
+	return v, nil
+}
+func bindingNeedsReconnect(current, next Binding) bool {
+	return current.Provider != next.Provider ||
+		current.Generation != next.Generation ||
+		current.Credentials != next.Credentials ||
+		current.AppID != next.AppID
 }
 func (s *Supervisor) fetch(ctx context.Context) error {
 	v, e := s.Backend.Snapshot(ctx)
 	if e != nil {
 		return e
 	}
-	if e = validateSnapshot(v); e != nil {
+	v, e = filterValidBindings(v, s.Logger)
+	if e != nil {
 		return e
 	}
 	s.mu.Lock()
@@ -95,7 +113,23 @@ func (s *Supervisor) fetch(ctx context.Context) error {
 	s.snapshot = v
 	return nil
 }
-func (s *Supervisor) Recover(ctx context.Context, _ *election.Session) error { return s.fetch(ctx) }
+func (s *Supervisor) Recover(ctx context.Context, _ *election.Session) error {
+	var err error
+	delays := []time.Duration{50 * time.Millisecond, 150 * time.Millisecond}
+	for attempt := 0; ; attempt++ {
+		err = s.fetch(ctx)
+		if err == nil || !retryableChannelPoll(err) || attempt >= len(delays) {
+			return err
+		}
+		timer := time.NewTimer(delays[attempt])
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+}
 func (s *Supervisor) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -136,28 +170,46 @@ func (s *Supervisor) reconcile(ctx context.Context) {
 			desired[b.ID] = b
 		}
 	}
+	type hotApplyItem struct {
+		binding Binding
+		state   string
+	}
 	s.mu.Lock()
 	var stopped []*running
+	var hotApply []hotApplyItem
 	for id, r := range s.active {
 		b, ok := desired[id]
 		current := r.binding
-		// The first durable WeCom callback fills these two fields without changing
-		// configuration. Keep its original socket and pending reply correlations.
-		if current.Provider == "wecom" && current.TenantID == "" && current.BotOpenID == "" &&
-			b.TenantID == current.Credentials.AppID && b.BotOpenID == b.TenantID {
-			current.TenantID, current.BotOpenID = b.TenantID, b.BotOpenID
-		}
-		if !ok || !reflect.DeepEqual(b, current) {
+		if !ok || bindingNeedsReconnect(current, b) {
 			r.cancel()
 			stopped = append(stopped, r)
 			delete(s.active, id)
+			s.Backend.deleteLiveBinding(id)
 		} else {
+			if b.BotOpenID == "" {
+				b.BotOpenID = current.BotOpenID
+			}
+			if b.TenantID == "" {
+				b.TenantID = current.TenantID
+			}
 			r.binding = b
+			s.Backend.setLiveBinding(b)
+			if state, pending := s.Backend.pendingHotApplyStatus(b); pending {
+				hotApply = append(hotApply, hotApplyItem{binding: b, state: state})
+			}
 		}
 	}
 	s.mu.Unlock()
 	for _, r := range stopped {
 		<-r.done
+	}
+	for _, item := range hotApply {
+		if ctx.Err() != nil {
+			return
+		}
+		if e := s.Backend.Applied(ctx, item.binding.ID, status(item.binding, item.state, "")); e != nil {
+			s.warn("channel.status_failed")
+		}
 	}
 	for _, b := range items {
 		if ctx.Err() != nil {
@@ -175,6 +227,7 @@ func (s *Supervisor) reconcile(ctx context.Context) {
 			runCtx, cancel := context.WithCancel(ctx)
 			r := &running{binding: b, cancel: cancel, done: make(chan struct{})}
 			s.active[b.ID] = r
+			s.Backend.setLiveBinding(b)
 			go s.runBinding(runCtx, r)
 		}
 		s.mu.Unlock()
@@ -202,6 +255,9 @@ func (s *Supervisor) runBinding(ctx context.Context, r *running) {
 		case err != nil:
 			code = "connection_failed"
 		}
+		s.mu.RLock()
+		b = r.binding
+		s.mu.RUnlock()
 		if e := s.Backend.Applied(ctx, b.ID, status(b, "failed", code)); e != nil {
 			s.warn("channel.status_failed")
 		}
@@ -269,19 +325,28 @@ func (s *Supervisor) Run(ctx context.Context, _ *election.Session) error {
 		defer func() { cancel(); <-wakeDone }()
 	}
 	deliveryDone := make(chan struct{})
-	var deliveryErr error
 	go func() {
 		defer close(deliveryDone)
-		deliveryErr = RunDeliveries(ctx, s.Backend, s.Current, deliveryWake)
+		s.superviseWorker(ctx, "reply", func(workCtx context.Context) error {
+			return RunDeliveries(workCtx, s.Backend, s.Current, deliveryWake)
+		})
 	}()
 	defer func() { cancel(); <-deliveryDone }()
 	historyDone := make(chan struct{})
-	var historyErr error
-	go func() { defer close(historyDone); historyErr = RunHistory(ctx, s.Backend, s.Current) }()
+	go func() {
+		defer close(historyDone)
+		s.superviseWorker(ctx, "history", func(workCtx context.Context) error {
+			return RunHistory(workCtx, s.Backend, s.Current)
+		})
+	}()
 	defer func() { cancel(); <-historyDone }()
 	groupDone := make(chan struct{})
-	var groupErr error
-	go func() { defer close(groupDone); groupErr = RunGroupChecks(ctx, s.Backend, s.Current) }()
+	go func() {
+		defer close(groupDone)
+		s.superviseWorker(ctx, "group_checks", func(workCtx context.Context) error {
+			return RunGroupChecks(workCtx, s.Backend, s.Current)
+		})
+	}()
 	defer func() { cancel(); <-groupDone }()
 	ticker := time.NewTicker(s.Interval)
 	defer ticker.Stop()
@@ -289,12 +354,6 @@ func (s *Supervisor) Run(ctx context.Context, _ *election.Session) error {
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-deliveryDone:
-			return workerFailure("reply", "run", deliveryErr)
-		case <-historyDone:
-			return workerFailure("history", "run", historyErr)
-		case <-groupDone:
-			return workerFailure("group_checks", "run", groupErr)
 		case err := <-done:
 			if !errors.Is(err, http.ErrServerClosed) {
 				return errors.New("channel control server failed")
@@ -311,5 +370,31 @@ func (s *Supervisor) Run(ctx context.Context, _ *election.Session) error {
 			continue
 		}
 		s.reconcile(ctx)
+	}
+}
+
+// superviseWorker isolates background channel pollers (history, group_checks,
+// reply) so an unexpected non-retryable poll error restarts only that worker
+// instead of cancelling the elected Supervisor and all active connections.
+func (s *Supervisor) superviseWorker(ctx context.Context, name string, run func(context.Context) error) {
+	delay := channelPollInterval
+	for ctx.Err() == nil {
+		started := time.Now()
+		err := run(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if time.Since(started) >= channelMaxBackoff {
+			delay = channelPollInterval
+		}
+		logChannelWorkerFailure(ctx, s.Logger, "Channel background worker restarting", "channel.worker_restart", workerFailure(name, "run", err), "retry_ms", delay.Milliseconds())
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		delay = min(delay*2, channelMaxBackoff)
 	}
 }

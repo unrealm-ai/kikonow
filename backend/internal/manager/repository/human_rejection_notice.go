@@ -23,38 +23,60 @@ func queueHumanRejectionNotice(ctx context.Context, tx *sql.Tx, id string, versi
 // initiator's private route. Request, recipient and arbitrary reply routing
 // data are never used to select a destination.
 func (s *Store) MaterializeHumanRejectionNotices(ctx context.Context) error {
-	for range 20 {
-		ok, err := s.materializeHumanRejectionNotice(ctx)
-		if err != nil || !ok {
-			return err
+	rows, err := s.DB.QueryContext(ctx, `SELECT request_id FROM manager_human_rejection_notices
+ WHERE outcome IS NULL ORDER BY created_at,request_id LIMIT 20`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close() //nolint:errcheck // Explicit close checked below.
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return errors.Join(err, rows.Close())
+		}
+		ids = append(ids, id)
+	}
+	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	var firstErr error
+	for _, id := range ids {
+		if err = s.materializeHumanRejectionNotice(ctx, id); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
 		}
 	}
-	return nil
+	return firstErr
 }
 
-func (s *Store) materializeHumanRejectionNotice(ctx context.Context) (bool, error) {
+func (s *Store) materializeHumanRejectionNotice(ctx context.Context, requestID string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer tx.Rollback() //nolint:errcheck // Commit owns success.
 	var id string
 	err = tx.QueryRowContext(ctx, `SELECT request_id FROM manager_human_rejection_notices
- WHERE outcome IS NULL ORDER BY created_at,request_id LIMIT 1 FOR UPDATE SKIP LOCKED`).Scan(&id)
+ WHERE request_id=$1 AND outcome IS NULL FOR UPDATE SKIP LOCKED`, requestID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return false, nil
+		return nil
 	}
 	if err != nil {
-		return false, err
+		return err
 	}
 	outcome, err := publishHumanRejectionNotice(ctx, tx, id)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE manager_human_rejection_notices SET outcome=$2 WHERE request_id=$1`, id, outcome); err != nil {
-		return false, err
+		return err
 	}
-	return true, tx.Commit()
+	return tx.Commit()
 }
 
 // Use the delegation's originating user input, or the task's actual initial

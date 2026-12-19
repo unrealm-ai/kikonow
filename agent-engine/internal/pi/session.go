@@ -2,11 +2,13 @@ package pi
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,7 +27,11 @@ func prepareSession(directory, id string) (sessionRecord, error) {
 	if id != "" {
 		return loadSession(directory, id)
 	}
-	if _, err := os.Stat(filepath.Join(directory, "session.json")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(directory, "session.json")); err == nil {
+		// Recover an uncommitted on-disk session (e.g. Engine crashed right before
+		// persisting native_session_id in DB) instead of bricking the session.
+		return adoptSession(directory)
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return sessionRecord{}, errors.New("native session already exists or cannot be inspected")
 	}
 	var nonce [16]byte
@@ -47,6 +53,29 @@ func prepareSession(directory, id string) (sessionRecord, error) {
 		return sessionRecord{}, err
 	}
 	return sessionRecord{File: path}, nil
+}
+func adoptSession(directory string) (sessionRecord, error) {
+	data, err := os.ReadFile(filepath.Join(directory, "session.json"))
+	var record sessionRecord
+	if err != nil {
+		return record, err
+	}
+	if json.Unmarshal(data, &record) != nil || record.NativeID == "" || record.File == "" {
+		return record, errors.New("native session already exists or cannot be inspected")
+	}
+	path, err := containedHistory(directory, record.File)
+	if err != nil {
+		return record, err
+	}
+	nativeID, err := historyIdentity(path)
+	if err != nil {
+		return record, err
+	}
+	if record.NativeID != nativeID {
+		return record, errors.New("native history identity mismatch")
+	}
+	record.File, record.NativeID = path, nativeID
+	return record, nil
 }
 func loadSession(directory, id string) (sessionRecord, error) {
 	data, err := os.ReadFile(filepath.Join(directory, "session.json"))
@@ -91,32 +120,58 @@ func historyIdentity(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = f.Close() }() //nolint:errcheck // Read-only validation; Scanner reports read errors.
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 65536), 16<<20)
+	reader := bufio.NewReaderSize(f, 65536)
 	id := ""
 	seen := map[string]bool{}
-	for scanner.Scan() {
-		var entry struct {
-			Type, ID string
-			ParentID *string `json:"parentId"`
-		}
-		if json.Unmarshal(scanner.Bytes(), &entry) != nil {
-			return "", errors.New("invalid native history")
-		}
-		if id == "" {
-			if entry.Type != "session" || entry.ID == "" {
-				return "", errors.New("missing native history header")
+	var offset, validOffset int64
+	for {
+		line, readErr := reader.ReadBytes('\n')
+		if len(line) > 0 {
+			offset += int64(len(line))
+			trimmed := bytes.TrimRight(line, "\r\n")
+			var entry struct {
+				Type, ID string
+				ParentID *string `json:"parentId"`
 			}
-			id = entry.ID
-			continue
+			if json.Unmarshal(trimmed, &entry) != nil {
+				// Only truncate an incomplete non-newline-terminated tail left by a
+				// crash mid-write; a complete newline-terminated corrupted line must
+				// fail without mutating the file.
+				if errors.Is(readErr, io.EOF) && !bytes.HasSuffix(line, []byte("\n")) && id != "" {
+					_ = f.Close() //nolint:errcheck // Closing before truncating partial tail.
+					if os.Truncate(path, validOffset) == nil {
+						return id, nil
+					}
+					return "", errors.New("invalid native history")
+				}
+				_ = f.Close() //nolint:errcheck // Read-only cleanup on invalid history.
+				return "", errors.New("invalid native history")
+			}
+			if id == "" {
+				if entry.Type != "session" || entry.ID == "" {
+					_ = f.Close() //nolint:errcheck // Read-only cleanup on invalid header.
+					return "", errors.New("missing native history header")
+				}
+				id = entry.ID
+			} else {
+				if entry.Type == "" || entry.Type == "session" || entry.ID == "" || seen[entry.ID] || entry.ParentID != nil && !seen[*entry.ParentID] {
+					_ = f.Close() //nolint:errcheck // Read-only cleanup on invalid ancestry.
+					return "", errors.New("invalid native history ancestry")
+				}
+				seen[entry.ID] = true
+			}
+			validOffset = offset
 		}
-		if entry.Type == "" || entry.Type == "session" || entry.ID == "" || seen[entry.ID] || entry.ParentID != nil && !seen[*entry.ParentID] {
-			return "", errors.New("invalid native history ancestry")
+		if errors.Is(readErr, io.EOF) {
+			break
 		}
-		seen[entry.ID] = true
+		if readErr != nil {
+			_ = f.Close() //nolint:errcheck // Read-only cleanup on read failure.
+			return "", errors.New("native history unreadable or empty")
+		}
 	}
-	if scanner.Err() != nil || id == "" {
+	_ = f.Close() //nolint:errcheck // Read-only validation completed.
+	if id == "" {
 		return "", errors.New("native history unreadable or empty")
 	}
 	return id, nil
