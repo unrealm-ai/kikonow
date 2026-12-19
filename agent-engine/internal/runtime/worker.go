@@ -31,7 +31,7 @@ func (w *Worker) Run(ctx context.Context, a repository.Assignment, wake <-chan s
 	var runner *integration.Runner
 	var warmup *chatRunnerWarmup
 	var bridge *chatToolBridge
-	var verifiedQuiet bool
+	var verifiedQuiet, verifiedSettled bool
 	relay := processCompletionRelay{backend: w.Backend, log: w.Log}
 	harnessID := NewID()
 	var current repository.Work
@@ -141,16 +141,16 @@ func (w *Worker) Run(ctx context.Context, a repository.Assignment, wake <-chan s
 		// A proven quiet chat may proceed without waiting for speculative
 		// sandbox preparation. Actual admission still occurs at tools/call.
 		if lazy && runner == nil {
-			verifiedQuiet = true
-		} else if !w.refreshRunnerState(ctx, &current, runner, &verifiedQuiet, &relay) {
+			verifiedQuiet, verifiedSettled = true, true
+		} else if !w.refreshRunnerState(ctx, &current, runner, &verifiedQuiet, &verifiedSettled, &relay) {
 			wait(ctx, ticker)
 			continue
 		}
 		if !canAttemptClaim(current) {
-			if idleReleasable(current, lastWork, w.Idle, verifiedQuiet) {
+			if idleReleasable(current, lastWork, w.Idle, verifiedQuiet, verifiedSettled) {
 				return
 			}
-			if !waitForWork(ctx, wake, verifiedQuiet || relay.backoffActive()) {
+			if !waitForWork(ctx, wake, workerWaitQuiet(current, verifiedQuiet, verifiedSettled, &relay)) {
 				return
 			}
 			continue
@@ -167,15 +167,15 @@ func (w *Worker) Run(ctx context.Context, a repository.Assignment, wake <-chan s
 			continue
 		}
 		if turn == nil {
-			if idleReleasable(current, lastWork, w.Idle, verifiedQuiet) {
+			if idleReleasable(current, lastWork, w.Idle, verifiedQuiet, verifiedSettled) {
 				return
 			}
-			if !waitForWork(ctx, wake, verifiedQuiet || relay.backoffActive()) {
+			if !waitForWork(ctx, wake, workerWaitQuiet(current, verifiedQuiet, verifiedSettled, &relay)) {
 				return
 			}
 			continue
 		}
-		verifiedQuiet = false // Tool execution may now add work to the Runner.
+		verifiedQuiet, verifiedSettled = false, false // Tool execution may now add work to the Runner.
 		w.logInputClaim(current, *turn, turn.Input, "turn")
 		lastWork = time.Now()
 		var ok bool
@@ -221,7 +221,7 @@ func (w *Worker) prepareRunner(ctx context.Context, current repository.Work) (*i
 	return runner, err
 }
 
-func (w *Worker) refreshRunnerState(ctx context.Context, current *repository.Work, runner *integration.Runner, verifiedQuiet *bool, relay *processCompletionRelay) bool {
+func (w *Worker) refreshRunnerState(ctx context.Context, current *repository.Work, runner *integration.Runner, verifiedQuiet, verifiedSettled *bool, relay *processCompletionRelay) bool {
 	if runner == nil || (!current.PendingInput && *verifiedQuiet && sessionLocallyQuiet(*current)) {
 		return true
 	}
@@ -230,8 +230,10 @@ func (w *Worker) refreshRunnerState(ctx context.Context, current *repository.Wor
 	// permission to execute another model turn (e.g. an unknown exit).
 	settled := err == nil && state.Verified && relay.flush(ctx, *current, runner, state.Completions)
 	if !w.ready(ctx, current, state, err) {
+		*verifiedQuiet, *verifiedSettled = false, false
 		return false
 	}
+	*verifiedSettled = settled
 	*verifiedQuiet = sessionLocallyQuiet(*current) && settled
 	return true
 }
@@ -240,16 +242,24 @@ func canAttemptClaim(current repository.Work) bool {
 	return current.PendingInput && current.BlockReason == nil && current.BackgroundCount != nil
 }
 
-func idleReleasable(current repository.Work, lastWork time.Time, idle time.Duration, verifiedQuiet bool) bool {
+func idleReleasable(current repository.Work, lastWork time.Time, idle time.Duration, verifiedQuiet, verifiedSettled bool) bool {
 	if time.Since(lastWork) <= idle || current.PendingInput || current.ActiveTurnID != nil {
 		return false
 	}
 	if verifiedQuiet && sessionLocallyQuiet(current) {
 		return true
 	}
-	// Blocked sessions with no active turn or background processes should release
-	// their Engine slot instead of pinning capacity until operator intervention.
-	return releasableBlockReason(current.BlockReason) && (current.BackgroundCount == nil || *current.BackgroundCount == 0)
+	// Blocked sessions with no active turn, settled completions, and verified
+	// zero background processes should release their Engine slot instead of
+	// pinning capacity until operator intervention.
+	return verifiedSettled && releasableBlockReason(current.BlockReason) && current.BackgroundCount != nil && *current.BackgroundCount == 0
+}
+
+func workerWaitQuiet(current repository.Work, verifiedQuiet, verifiedSettled bool, relay *processCompletionRelay) bool {
+	if verifiedQuiet || relay.backoffActive() {
+		return true
+	}
+	return verifiedSettled && releasableBlockReason(current.BlockReason) && current.BackgroundCount != nil && *current.BackgroundCount == 0
 }
 
 func releasableBlockReason(reason *string) bool {
@@ -298,7 +308,7 @@ func (w *Worker) ready(ctx context.Context, current *repository.Work, state inte
 	}
 	count := state.Active
 	current.BackgroundCount = &count
-	return current.BlockReason == nil
+	return true
 }
 
 func activityKnown(state integration.Activity, err error) bool {
@@ -311,7 +321,7 @@ func activityAlreadyRecorded(work repository.Work, state integration.Activity, e
 	if !activityKnown(state, err) {
 		return work.BackgroundCount == nil && work.BlockReason != nil && *work.BlockReason == "sandbox_activity_unknown"
 	}
-	return work.BackgroundCount != nil && *work.BackgroundCount == state.Active && work.BlockReason == nil
+	return work.BackgroundCount != nil && *work.BackgroundCount == state.Active && (work.BlockReason == nil || *work.BlockReason != "sandbox_activity_unknown")
 }
 
 func (w *Worker) cleanupSession(ctx context.Context, current repository.Work, client harnessClient, runner *integration.Runner) {

@@ -218,10 +218,10 @@ func (s *Store) ProcessChannelInboxOne(ctx context.Context, m *service.Service, 
 		}
 		return false, errors.Join(err, rollbackErr)
 	}
-	// Transient PostgreSQL lock/serialization contention defers without counting
-	// toward the permanent poison-pill rejection cap.
+	// Transient PostgreSQL lock/serialization contention or submission timeouts
+	// defer without counting toward the permanent poison-pill rejection cap.
 	var attempts int
-	if isTransientLockError(err) {
+	if isTransientInboxError(err) {
 		if deferErr := tx.QueryRowContext(ctx, `UPDATE manager_channel_inbox SET
  lease_token=NULL,
  lease_until=clock_timestamp()+interval '30 seconds',
@@ -254,9 +254,12 @@ func (s *Store) ProcessChannelInboxOne(ctx context.Context, m *service.Service, 
 	return true, nil
 }
 
-func isTransientLockError(err error) bool {
+func isTransientInboxError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
 	var pg *pgconn.PgError
-	return errors.As(err, &pg) && (pg.Code == "55P03" || pg.Code == "40P01" || pg.Code == "40001")
+	return errors.As(err, &pg) && (pg.Code == "55P03" || pg.Code == "40P01" || pg.Code == "40001" || pg.Code == "57014")
 }
 func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.Service, w *inboxWork, kind, tenant, chat, sender, thread string, mentioned, directed bool) error {
 	var err error
@@ -421,7 +424,7 @@ func (s *Store) recordInboxSubmissionFailure(ctx context.Context, w inboxWork, c
 	step, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	var attempts int
-	if isTransientLockError(cause) {
+	if isTransientInboxError(cause) {
 		err := s.DB.QueryRowContext(step, `UPDATE manager_channel_inbox SET
  lease_token=NULL,
  lease_until=clock_timestamp()+interval '30 seconds',

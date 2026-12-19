@@ -55,47 +55,113 @@ func (s *Store) admitNotificationContext(ctx context.Context, id string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
-	if err = s.admitNotificationContextTx(ctx, tx, id); err != nil {
+	if err = s.admitNotificationContextTx(ctx, tx, id, true); err != nil {
 		return err
 	}
 	return tx.Commit()
 }
-func (s *Store) admitNotificationContextTx(ctx context.Context, tx *sql.Tx, id string) error {
-	var err error
-	var provider, conversation, agent, workspace, groupLock string
-	err = tx.QueryRowContext(ctx, `SELECT n.target->>'provider',c.id,c.agent_id,c.workspace_id,COALESCE(c.web_group_id::text,'') FROM manager_trigger_notifications n JOIN manager_conversations c ON c.id=n.conversation_id WHERE n.id=$1 AND n.status='sent' AND n.context_status='pending'`, id).Scan(&provider, &conversation, &agent, &workspace, &groupLock)
+
+type noticeContextTarget struct {
+	provider     string
+	conversation string
+	agent        string
+	workspace    string
+	epoch        int64
+	boundary     int64
+	group        *string
+	text         string
+	reminder     bool
+	message      *string
+}
+
+func lockNotificationContextRows(ctx context.Context, tx *sql.Tx, id string, skipLocked bool) (noticeContextTarget, bool, error) {
+	var out noticeContextTarget
+	var groupLock string
+	err := tx.QueryRowContext(ctx, `SELECT n.target->>'provider',c.id,c.agent_id,c.workspace_id,COALESCE(c.web_group_id::text,'') FROM manager_trigger_notifications n JOIN manager_conversations c ON c.id=n.conversation_id WHERE n.id=$1 AND n.status='sent' AND n.context_status='pending'`, id).Scan(&out.provider, &out.conversation, &out.agent, &out.workspace, &groupLock)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return out, false, nil
 	}
 	if err != nil {
-		return err
+		return out, false, err
+	}
+	skipSuffix := ""
+	if skipLocked {
+		skipSuffix = " SKIP LOCKED"
 	}
 	// Web delivery and context serialize with normal group admission before
 	// allocating a sequence or advancing its history boundary.
 	if groupLock != "" {
 		var locked string
-		if err = tx.QueryRowContext(ctx, `SELECT id FROM platform_web_groups WHERE id=$1 FOR UPDATE`, groupLock).Scan(&locked); err != nil {
-			return err
+		err = tx.QueryRowContext(ctx, `SELECT id FROM platform_web_groups WHERE id=$1 FOR UPDATE`+skipSuffix, groupLock).Scan(&locked)
+		if skipLocked && errors.Is(err, sql.ErrNoRows) {
+			return out, false, nil
+		}
+		if err != nil {
+			return out, false, err
 		}
 	}
 	// Lock employee and conversation before the session and context ledger.
-	var epoch int64
-	if err = tx.QueryRowContext(ctx, `SELECT admission_epoch FROM platform_agents WHERE id=$1 FOR SHARE`, agent).Scan(&epoch); err != nil {
-		return err
-	}
-	var boundary int64
-	var group *string
-	if err = tx.QueryRowContext(ctx, `SELECT web_group_boundary,web_group_id FROM manager_conversations WHERE id=$1 FOR UPDATE`, conversation).Scan(&boundary, &group); err != nil {
-		return err
-	}
-	var text string
-	var reminder bool
-	var message *string
-	err = tx.QueryRowContext(ctx, `SELECT text,web_message_id,(to_jsonb(manager_trigger_notifications)->>'reminder_event_id') IS NOT NULL FROM manager_trigger_notifications WHERE id=$1 AND status='sent' AND context_status='pending' FOR UPDATE`, id).Scan(&text, &message, &reminder)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+	err = tx.QueryRowContext(ctx, `SELECT admission_epoch FROM platform_agents WHERE id=$1 FOR SHARE`+skipSuffix, out.agent).Scan(&out.epoch)
+	if skipLocked && errors.Is(err, sql.ErrNoRows) {
+		return out, false, nil
 	}
 	if err != nil {
+		return out, false, err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT web_group_boundary,web_group_id FROM manager_conversations WHERE id=$1 FOR UPDATE`+skipSuffix, out.conversation).Scan(&out.boundary, &out.group)
+	if skipLocked && errors.Is(err, sql.ErrNoRows) {
+		return out, false, nil
+	}
+	if err != nil {
+		return out, false, err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT text,web_message_id,(to_jsonb(manager_trigger_notifications)->>'reminder_event_id') IS NOT NULL FROM manager_trigger_notifications WHERE id=$1 AND status='sent' AND context_status='pending' FOR UPDATE`+skipSuffix, id).Scan(&out.text, &out.message, &out.reminder)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, false, nil
+	}
+	if err != nil {
+		return out, false, err
+	}
+	if skipLocked {
+		var triggerLocked int
+		err = tx.QueryRowContext(ctx, `SELECT 1 FROM manager_triggers t JOIN manager_trigger_notifications n ON n.trigger_id=t.id WHERE n.id=$1 FOR SHARE OF t SKIP LOCKED`, id).Scan(&triggerLocked)
+		if errors.Is(err, sql.ErrNoRows) {
+			return out, false, nil
+		}
+		if err != nil {
+			return out, false, err
+		}
+	}
+	return out, true, nil
+}
+
+func lockNotificationChatSession(ctx context.Context, tx *sql.Tx, conversation string, skipLocked bool) (sessionID string, unavailable bool, locked bool, err error) {
+	if !skipLocked {
+		err = tx.QueryRowContext(ctx, `SELECT id FROM manager_sessions WHERE conversation_id=$1 AND mode='chat' AND lifecycle='active' FOR UPDATE`, conversation).Scan(&sessionID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", true, false, nil
+		}
+		return sessionID, false, err == nil, err
+	}
+	// Distinguish an absent/archived chat session from a temporarily locked
+	// active session so lock contention never marks context unavailable.
+	err = tx.QueryRowContext(ctx, `SELECT id FROM manager_sessions WHERE conversation_id=$1 AND mode='chat' AND lifecycle='active'`, conversation).Scan(&sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", true, false, nil
+	}
+	if err != nil {
+		return "", false, false, err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT id FROM manager_sessions WHERE id=$1 AND lifecycle='active' FOR UPDATE SKIP LOCKED`, sessionID).Scan(&sessionID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, false, nil
+	}
+	return sessionID, false, err == nil, err
+}
+
+func (s *Store) admitNotificationContextTx(ctx context.Context, tx *sql.Tx, id string, skipLocked bool) error {
+	row, ok, err := lockNotificationContextRows(ctx, tx, id, skipLocked)
+	if err != nil || !ok {
 		return err
 	}
 	allowed, err := noticeAllowed(ctx, tx, id)
@@ -105,43 +171,48 @@ func (s *Store) admitNotificationContextTx(ctx context.Context, tx *sql.Tx, id s
 	if !allowed {
 		return finishNoticeContext(ctx, tx, id, "suppressed", "authorization_changed")
 	}
-	if provider != "web" {
+	if row.provider != "web" {
 		return finishNoticeContext(ctx, tx, id, "unavailable", "provider_history_anchor_unavailable")
 	}
-	if group == nil || message == nil {
+	if row.group == nil || row.message == nil {
 		return finishNoticeContext(ctx, tx, id, "unavailable", "web_anchor_missing")
 	}
 	var seq int64
-	if err = tx.QueryRowContext(ctx, `SELECT seq FROM manager_web_group_messages WHERE id=$1 AND group_id=$2 AND workspace_id=$3 AND author_kind='system' AND agent_id=$4`, *message, *group, workspace, agent).Scan(&seq); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT seq FROM manager_web_group_messages WHERE id=$1 AND group_id=$2 AND workspace_id=$3 AND author_kind='system' AND agent_id=$4`, *row.message, *row.group, row.workspace, row.agent).Scan(&seq); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return finishNoticeContext(ctx, tx, id, "unavailable", "web_anchor_mismatch")
 		}
 		return err
 	}
-	if seq <= boundary {
+	if seq <= row.boundary {
 		return finishNoticeContext(ctx, tx, id, "unavailable", "context_boundary_already_passed")
 	}
-	t := &sessionTx{ctx: ctx, tx: tx, store: s, target: service.Target{Workspace: workspace, Conversation: conversation}}
-	if err = tx.QueryRowContext(ctx, `SELECT id FROM manager_sessions WHERE conversation_id=$1 AND mode='chat' AND lifecycle='active' FOR UPDATE`, conversation).Scan(&t.target.Session); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return finishNoticeContext(ctx, tx, id, "unavailable", "group_chat_session_unavailable")
-		}
+	t := &sessionTx{ctx: ctx, tx: tx, store: s, target: service.Target{Workspace: row.workspace, Conversation: row.conversation}}
+	sessionID, unavailable, locked, err := lockNotificationChatSession(ctx, tx, row.conversation, skipLocked)
+	if err != nil {
 		return err
 	}
+	if unavailable {
+		return finishNoticeContext(ctx, tx, id, "unavailable", "group_chat_session_unavailable")
+	}
+	if !locked {
+		return nil
+	}
+	t.target.Session = sessionID
 	if err = t.refresh(); err != nil {
 		return err
 	}
 	if t.state.Session.Execution.QueuedInputCount >= 100 {
 		return nil
 	}
-	limit, err := notificationHistoryLimit(ctx, tx, agent, "web")
+	limit, err := notificationHistoryLimit(ctx, tx, row.agent, "web")
 	if err != nil {
 		return err
 	}
 	if limit > 99-t.state.Session.Execution.QueuedInputCount {
 		limit = 99 - t.state.Session.Execution.QueuedInputCount
 	}
-	items, err := notificationWebHistory(ctx, tx, *group, boundary, seq, limit)
+	items, err := notificationWebHistory(ctx, tx, *row.group, row.boundary, seq, limit)
 	if err != nil {
 		return err
 	}
@@ -154,19 +225,19 @@ func (s *Store) admitNotificationContextTx(ctx context.Context, tx *sql.Tx, id s
 		if item.Kind != "user" {
 			kind = "system"
 		}
-		if _, e = insertNotificationContext(t, id, body, kind, epoch); e != nil {
+		if _, e = insertNotificationContext(t, id, body, kind, row.epoch); e != nil {
 			return e
 		}
 	}
 	kind := "task_result"
-	if reminder {
+	if row.reminder {
 		kind = "system"
 	}
-	result, err := insertNotificationContext(t, id, triggerNotificationContextText(text, ""), kind, epoch)
+	result, err := insertNotificationContext(t, id, triggerNotificationContextText(row.text, ""), kind, row.epoch)
 	if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE manager_conversations SET web_group_boundary=$2 WHERE id=$1`, conversation, seq); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE manager_conversations SET web_group_boundary=$2 WHERE id=$1`, row.conversation, seq); err != nil {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `UPDATE manager_trigger_notifications SET context_status='admitted',context_error=NULL,context_input_id=$2,updated_at=now() WHERE id=$1`, id, result.ID); err != nil {
