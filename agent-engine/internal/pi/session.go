@@ -134,12 +134,10 @@ func historyIdentity(path string) (string, error) {
 				ParentID *string `json:"parentId"`
 			}
 			if json.Unmarshal(trimmed, &entry) != nil {
-				atEnd := errors.Is(readErr, io.EOF)
-				if !atEnd {
-					_, peekErr := reader.Peek(1)
-					atEnd = errors.Is(peekErr, io.EOF)
-				}
-				if atEnd && id != "" {
+				// Only truncate an incomplete non-newline-terminated tail left by a
+				// crash mid-write; a complete newline-terminated corrupted line must
+				// fail without mutating the file.
+				if errors.Is(readErr, io.EOF) && !bytes.HasSuffix(line, []byte("\n")) && id != "" {
 					_ = f.Close() //nolint:errcheck // Closing before truncating partial tail.
 					if os.Truncate(path, validOffset) == nil {
 						return id, nil

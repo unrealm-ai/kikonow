@@ -213,8 +213,8 @@ func TestFeishuDeliveryOfficialUUIDAndUnknown(t *testing.T) {
 				d.ChatID, d.ThreadID, d.ReplyToMessageID = "", "thread-id", "original"
 			}
 			got := sendFeishuWithClient(context.Background(), client, d)
-			if lookups != 0 {
-				t.Fatalf("unexpected preflight lookup count %d", lookups)
+			if thread && lookups != 1 || !thread && lookups != 0 {
+				t.Fatalf("incorrect lookup count %d", lookups)
 			}
 			if mode == "missing_thread_target" || mode == "missing_chat_target" {
 				if got.Status != "failed" || got.ErrorCode != "thread_reply_target_missing" || sends != 0 {
@@ -295,7 +295,16 @@ func TestFeishuTopicReplyChecksSourceAndDestination(t *testing.T) {
 		name, lookup, reply, status, code string
 	}{
 		{"verified", validSource, confirmed, "sent", ""},
-		{"binding changed before send", validSource, "", "failed", "binding_changed_before_send"},
+		{"wrong original", strings.Replace(validSource, "original", "other", 1), "", "failed", "thread_reply_source_mismatch"},
+		{"original in other chat", strings.Replace(validSource, `"chat"`, `"other"`, 1), "", "failed", "thread_reply_source_mismatch"},
+		{"original in other topic", strings.Replace(validSource, `"thread"`, `"other"`, 1), "", "failed", "thread_reply_source_mismatch"},
+		{"original in main chat", strings.Replace(validSource, `,"thread_id":"thread"`, "", 1), "", "failed", "thread_reply_source_mismatch"},
+		{"source lookup denied", `{"code":99991672}`, "", "failed", "thread_reply_source_unavailable"},
+		{"source lookup malformed", `{`, "", "failed", "thread_reply_source_unavailable"},
+		{"source missing", `{"code":0,"data":{"items":[]}}`, "", "failed", "thread_reply_source_unavailable"},
+		{"source ambiguous", strings.Replace(validSource, source, source+","+source, 1), "", "failed", "thread_reply_source_unavailable"},
+		{"source recalled", strings.Replace(validSource, `"message_id"`, `"deleted":true,"message_id"`, 1), "", "failed", "thread_reply_source_unavailable"},
+		{"binding changed after lookup", validSource, "", "failed", "binding_changed_before_send"},
 		{"receipt in other chat", validSource, strings.Replace(confirmed, `"chat"`, `"other"`, 1), "unknown", "thread_reply_receipt_unconfirmed"},
 		{"receipt in other topic", validSource, strings.Replace(confirmed, `"thread"`, `"other"`, 1), "unknown", "thread_reply_receipt_unconfirmed"},
 		{"receipt missing chat", validSource, strings.Replace(confirmed, `,"chat_id":"chat"`, "", 1), "unknown", "thread_reply_receipt_unconfirmed"},
@@ -328,13 +337,16 @@ func TestFeishuTopicReplyChecksSourceAndDestination(t *testing.T) {
 			client := lark.NewClient("app", "secret", lark.WithOpenBaseUrl(srv.URL), lark.WithEnableTokenCache(false), lark.WithLogger(quietLogger{}))
 			d := Delivery{ChatID: "chat", ThreadID: "thread", ReplyToMessageID: "original", IdempotencyKey: "attempt", Text: "reply"}
 			d.BeforeDispatch = func() error {
+				if reads.Load() != 1 {
+					t.Error("binding check ran before source lookup")
+				}
 				if tc.code == "binding_changed_before_send" {
 					return errors.New("revoked")
 				}
 				return nil
 			}
 			got := sendFeishuWithClient(context.Background(), client, d)
-			if got.Status != tc.status || got.ErrorCode != tc.code || reads.Load() != 0 {
+			if got.Status != tc.status || got.ErrorCode != tc.code || reads.Load() != 1 {
 				t.Fatalf("receipt=%+v reads=%d", got, reads.Load())
 			}
 			if tc.status == "failed" {

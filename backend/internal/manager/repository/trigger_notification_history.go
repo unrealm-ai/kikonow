@@ -92,6 +92,14 @@ func (s *Store) claimNotificationContext(ctx context.Context, id string) (*servi
 	if err != nil {
 		return nil, err
 	}
+	var triggerLocked int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM manager_triggers t JOIN manager_trigger_notifications n ON n.trigger_id=t.id WHERE n.id=$1 FOR SHARE OF t SKIP LOCKED`, id).Scan(&triggerLocked)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
 	allowed, err := noticeAllowed(ctx, tx, id)
 	if err != nil {
 		return nil, err

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	"github.com/unrealm-ai/kikoteam/shared/trigger"
 )
@@ -217,9 +218,25 @@ func (s *Store) ProcessChannelInboxOne(ctx context.Context, m *service.Service, 
 		}
 		return false, errors.Join(err, rollbackErr)
 	}
-	// Cap persistent failures so one poison-pill message cannot permanently
-	// head-of-line block an entire chat/thread inbox forever.
+	// Transient PostgreSQL lock/serialization contention defers without counting
+	// toward the permanent poison-pill rejection cap.
 	var attempts int
+	if isTransientLockError(err) {
+		if deferErr := tx.QueryRowContext(ctx, `UPDATE manager_channel_inbox SET
+ lease_token=NULL,
+ lease_until=clock_timestamp()+interval '30 seconds',
+ updated_at=clock_timestamp()
+ WHERE id=$1 RETURNING process_attempts`, w.ID).Scan(&attempts); deferErr != nil {
+			return false, errors.Join(err, deferErr)
+		}
+		if deferErr := tx.Commit(); deferErr != nil {
+			return false, errors.Join(err, deferErr)
+		}
+		s.channelInboxLog(ctx, w, "channel.inbox_processing_failed", "error_code", channelErrorCode(err), "deferred", true, "attempts", attempts)
+		return true, nil
+	}
+	// Cap persistent non-lock failures so one poison-pill message cannot
+	// permanently head-of-line block an entire chat/thread inbox forever.
 	if deferErr := tx.QueryRowContext(ctx, `UPDATE manager_channel_inbox SET
  process_attempts=process_attempts+1,
  status=CASE WHEN process_attempts+1>=$2 THEN 'rejected' ELSE status END,
@@ -235,6 +252,11 @@ func (s *Store) ProcessChannelInboxOne(ctx context.Context, m *service.Service, 
 	}
 	s.channelInboxLog(ctx, w, "channel.inbox_processing_failed", "error_code", channelErrorCode(err), "deferred", attempts < maxInboxAttempts, "attempts", attempts)
 	return true, nil
+}
+
+func isTransientLockError(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && (pg.Code == "55P03" || pg.Code == "40P01" || pg.Code == "40001")
 }
 func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.Service, w *inboxWork, kind, tenant, chat, sender, thread string, mentioned, directed bool) error {
 	var err error
@@ -360,7 +382,7 @@ func (s *Store) submitChannelInput(ctx context.Context, m *service.Service, w in
 	if err = json.Unmarshal(w.History, &history); err != nil {
 		return err
 	}
-	channelCtx := service.WithChannelActor(ctx, service.ChannelActor{ID: w.Principal, Generation: w.Generation, NeedsContextReceipt: w.Kind == "group" && history.Enabled, InboxID: w.ID, ConfirmationOnly: w.confirmationOnly, ActorVerified: !w.confirmationOnly, Attachments: w.Attachments})
+	channelCtx := service.WithChannelActor(ctx, service.ChannelActor{ID: w.Principal, Generation: w.Generation, NeedsContextReceipt: w.Kind == "group" && history.Enabled, InboxID: w.ID, ConfirmationOnly: w.confirmationOnly, Attachments: w.Attachments})
 	var session string
 	err = s.DB.QueryRowContext(ctx, `SELECT id FROM manager_sessions WHERE conversation_id=$1 AND mode='chat'`, w.Conversation).Scan(&session)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -399,6 +421,18 @@ func (s *Store) recordInboxSubmissionFailure(ctx context.Context, w inboxWork, c
 	step, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	var attempts int
+	if isTransientLockError(cause) {
+		err := s.DB.QueryRowContext(step, `UPDATE manager_channel_inbox SET
+ lease_token=NULL,
+ lease_until=clock_timestamp()+interval '30 seconds',
+ updated_at=clock_timestamp()
+ WHERE id=$1 AND lease_token=$2 AND status='processing' RETURNING process_attempts`, w.ID, w.Lease).Scan(&attempts)
+		if err != nil {
+			return false
+		}
+		s.channelInboxLog(step, w, "channel.inbox_submission_failed", "error_code", channelErrorCode(cause), "deferred", true, "attempts", attempts)
+		return true
+	}
 	err := s.DB.QueryRowContext(step, `UPDATE manager_channel_inbox SET
  process_attempts=process_attempts+1,
  status=CASE WHEN process_attempts+1>=$3 THEN 'rejected' ELSE status END,

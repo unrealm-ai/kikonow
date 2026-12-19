@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -231,6 +232,43 @@ func (s *Sandboxes) startProcess(ctx context.Context, v environment.Descriptor, 
 	if err = os.WriteFile(config, data, 0600); err != nil {
 		return nil, err
 	}
+	cmd := s.buildRunnerCommand(ctx, config)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
+	cmd.Stderr = os.Stderr
+	if err = cmd.Start(); err != nil {
+		return nil, err
+	}
+	started = true
+	p := &runnerInstance{env: v, done: make(chan struct{}), dir: dir}
+	slot.instance = p // Retain startup failures; never race a second Runner.
+	ready := make(chan string, 1)
+	go s.scanRunnerReady(out, ready)
+	go func() {
+		if e := cmd.Wait(); e != nil {
+			s.Log.Warn("Runner process exited", "event", "runner.exited", "environment_id", v.ID)
+		}
+		close(p.done)
+	}()
+	select {
+	case address := <-ready:
+		p.runner = &integration.Runner{URL: address, Token: token, HTTP: &http.Client{Timeout: 27 * time.Second}}
+		return p, nil
+	case <-p.done:
+		slot.instance = nil
+		if err := os.RemoveAll(dir); err != nil && s.Log != nil {
+			s.Log.Warn("Failed runner cleanup failed", "error", err)
+		}
+		return nil, errors.New("runner startup failed")
+	case <-ctx.Done():
+	case <-time.After(20 * time.Second):
+	}
+	return nil, s.terminateTimedOutRunner(cmd, p, slot, dir)
+}
+
+func (s *Sandboxes) buildRunnerCommand(ctx context.Context, config string) *exec.Cmd {
 	// A detached cancel context lets worker cleanup finish before Runner exit.
 	cmd := exec.CommandContext(context.WithoutCancel(ctx), s.Binary, "--config", config)
 	cmd.Env = []string{}
@@ -251,57 +289,31 @@ func (s *Sandboxes) startProcess(ctx context.Context, v environment.Descriptor, 
 	if !pathSet && s.KikoCLIDir != "" {
 		cmd.Env = append(cmd.Env, "PATH="+filepath.Clean(s.KikoCLIDir))
 	}
-	out, err := cmd.StdoutPipe()
-	if err != nil {
-		return nil, err
-	}
-	cmd.Stderr = os.Stderr
-	if err = cmd.Start(); err != nil {
-		return nil, err
-	}
-	started = true
-	p := &runnerInstance{env: v, done: make(chan struct{}), dir: dir}
-	slot.instance = p // Retain startup failures; never race a second Runner.
-	ready := make(chan string, 1)
-	go func() {
-		scan := bufio.NewScanner(out)
-		for scan.Scan() {
-			var msg struct {
-				Event string `json:"event"`
-				URL   string `json:"url"`
-			}
-			if json.Unmarshal(scan.Bytes(), &msg) == nil && msg.Event == "runner.ready" {
-				select {
-				case ready <- msg.URL:
-				default:
-				}
+	return cmd
+}
+
+func (s *Sandboxes) scanRunnerReady(out io.Reader, ready chan<- string) {
+	scan := bufio.NewScanner(out)
+	for scan.Scan() {
+		var msg struct {
+			Event string `json:"event"`
+			URL   string `json:"url"`
+		}
+		if json.Unmarshal(scan.Bytes(), &msg) == nil && msg.Event == "runner.ready" {
+			select {
+			case ready <- msg.URL:
+			default:
 			}
 		}
-		if scan.Err() != nil {
-			s.Log.Warn("runner startup stream closed", "event", "runner.log_closed")
-		}
-	}()
-	go func() {
-		if e := cmd.Wait(); e != nil {
-			s.Log.Warn("Runner process exited", "event", "runner.exited", "environment_id", v.ID)
-		}
-		close(p.done)
-	}()
-	select {
-	case address := <-ready:
-		p.runner = &integration.Runner{URL: address, Token: token, HTTP: &http.Client{Timeout: 27 * time.Second}}
-		return p, nil
-	case <-p.done:
-		slot.instance = nil
-		if err := os.RemoveAll(dir); err != nil && s.Log != nil {
-			s.Log.Warn("Failed runner cleanup failed", "error", err)
-		}
-		return nil, errors.New("runner startup failed")
-	case <-ctx.Done():
-	case <-time.After(20 * time.Second):
 	}
-	if err = cmd.Process.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
-		return nil, err
+	if scan.Err() != nil {
+		s.Log.Warn("runner startup stream closed", "event", "runner.log_closed")
+	}
+}
+
+func (s *Sandboxes) terminateTimedOutRunner(cmd *exec.Cmd, p *runnerInstance, slot *sandboxSlot, dir string) error {
+	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
+		return err
 	}
 	select {
 	case <-p.done:
@@ -320,7 +332,7 @@ func (s *Sandboxes) startProcess(ctx context.Context, v environment.Descriptor, 
 		}
 	default:
 	}
-	return nil, errors.New("runner startup timed out")
+	return errors.New("runner startup timed out")
 }
 
 func (s *Sandboxes) Reap(ctx context.Context) error {

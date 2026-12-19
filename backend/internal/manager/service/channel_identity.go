@@ -8,7 +8,6 @@ type ChannelActor struct {
 	Attachments         []Attachment
 	InboxID             string
 	ConfirmationOnly    bool
-	ActorVerified       bool
 	NeedsContextReceipt bool
 	ID                  string
 	Generation          int64

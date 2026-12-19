@@ -198,29 +198,19 @@ func (s *Store) withSessionAttempt(ctx context.Context, target service.Target, f
 		return err
 	}
 	if isChannel {
-		var enabled bool
-		var generation int64
-		if err = tx.QueryRowContext(ctx, `SELECT b.id,b.enabled,b.connection_generation FROM platform_channel_bindings b JOIN manager_channel_principals p ON p.binding_id=b.id WHERE p.id=$1 FOR SHARE OF b`, target.Actor).Scan(&workspace, &enabled, &generation); err != nil {
+		if err = tx.QueryRowContext(ctx, `SELECT b.id FROM platform_channel_bindings b JOIN manager_channel_principals p ON p.binding_id=b.id WHERE p.id=$1 FOR SHARE OF b`, target.Actor).Scan(&workspace); err != nil {
 			return visibleError(err)
 		}
 		if !frozenSource {
-			if channel.ActorVerified && !channel.ConfirmationOnly {
-				// Inbox just evaluated manager_channel_actor_allowed synchronously;
-				// keep the binding lock and verify it was neither disabled nor rotated.
-				if !enabled || generation != channel.Generation {
-					return service.Fail("access_revoked", 403, "渠道权限已撤销")
-				}
-			} else {
-				var allowed bool
-				if err = tx.QueryRowContext(ctx, `SELECT CASE WHEN $4 THEN EXISTS(SELECT 1 FROM manager_channel_inbox n
+			var allowed bool
+			if err = tx.QueryRowContext(ctx, `SELECT CASE WHEN $4 THEN EXISTS(SELECT 1 FROM manager_channel_inbox n
  WHERE n.id=$5 AND n.conversation_id=$2 AND n.connection_generation=$3
  AND manager_human_inbox_confirmation_allowed(n.id,$1))
  ELSE manager_channel_actor_allowed($1,$2,$3) END`, target.Actor, target.Conversation, channel.Generation, channel.ConfirmationOnly, nullID(channel.InboxID)).Scan(&allowed); err != nil {
-					return err
-				}
-				if !allowed {
-					return service.Fail("access_revoked", 403, "渠道权限已撤销")
-				}
+				return err
+			}
+			if !allowed {
+				return service.Fail("access_revoked", 403, "渠道权限已撤销")
 			}
 		}
 	}

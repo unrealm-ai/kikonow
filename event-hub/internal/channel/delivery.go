@@ -108,12 +108,17 @@ func runDeliveries(ctx context.Context, b *Backend, lookup func(string) (Binding
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		for range 4 {
+		// Claim one notice per iteration to match sequential dispatch concurrency
+		// so a slow notice cannot burn another binding's 30s lease while queued.
+		for range 8 {
 			var batch struct {
 				Items []Delivery `json:"items"`
 			}
-			if err := b.request(ctx, "POST", b.deliveryPath()+"/claim", map[string]int{"limit": 8}, &batch); err != nil {
+			if err := b.request(ctx, "POST", b.deliveryPath()+"/claim", map[string]int{"limit": 1}, &batch); err != nil {
 				return err
+			}
+			if len(batch.Items) == 0 {
+				break
 			}
 			for _, d := range batch.Items {
 				if err := deliver(ctx, b, lookup, send, d); err != nil {
@@ -126,9 +131,6 @@ func runDeliveries(ctx context.Context, b *Backend, lookup func(string) (Binding
 					}
 					logChannelWorkerFailure(ctx, b.Logger, "Channel notice delivery item failed", "channel.worker_item_pending", err)
 				}
-			}
-			if len(batch.Items) < 8 {
-				break
 			}
 		}
 		if err := reconcileDeliveryQueries(ctx, b, lookup, queryDingTalkDelivery); err != nil {
@@ -290,11 +292,11 @@ func sendFeishuWithClient(ctx context.Context, api *lark.Client, d Delivery) del
 		return deliveryReceipt{Status: "failed", EvidenceType: "not_dispatched", ErrorCode: "invalid_text"}
 	}
 	if d.ThreadID != "" {
-		if d.ReplyToMessageID == "" || d.ChatID == "" {
-			return deliveryReceipt{Status: "failed", EvidenceType: "not_dispatched", ErrorCode: "thread_reply_target_missing"}
+		if code := checkFeishuTopicSource(ctx, api, d); code != "" {
+			return deliveryReceipt{Status: "failed", EvidenceType: "not_dispatched", ErrorCode: code}
 		}
 	}
-	// Recheck local binding state immediately before the write.
+	// Recheck the binding after the source lookup and immediately before the write.
 	if d.BeforeDispatch != nil {
 		if err := d.BeforeDispatch(); err != nil {
 			return deliveryReceipt{Status: "failed", EvidenceType: "not_dispatched", ErrorCode: "binding_changed_before_send"}
@@ -367,6 +369,24 @@ func feishuMessageRejected(checkAmbiguous bool, kind string, code, status int, h
 		}
 	}
 	return deliveryReceipt{Status: "failed", EvidenceType: "send_response", ErrorCode: "provider_rejected"}
+}
+
+func checkFeishuTopicSource(ctx context.Context, api *lark.Client, d Delivery) string {
+	if d.ReplyToMessageID == "" || d.ChatID == "" {
+		return "thread_reply_target_missing"
+	}
+	resp, err := api.Im.Message.Get(ctx, larkim.NewGetMessageReqBuilder().MessageId(d.ReplyToMessageID).Build())
+	if err != nil || resp == nil || !resp.Success() || resp.Data == nil || len(resp.Data.Items) != 1 || resp.Data.Items[0] == nil {
+		return "thread_reply_source_unavailable"
+	}
+	source := resp.Data.Items[0]
+	if value(source.MessageId) != d.ReplyToMessageID || value(source.ChatId) != d.ChatID || value(source.ThreadId) != d.ThreadID {
+		return "thread_reply_source_mismatch"
+	}
+	if source.Deleted != nil && *source.Deleted {
+		return "thread_reply_source_unavailable"
+	}
+	return ""
 }
 
 func feishuSentReceipt(d Delivery, id, created, chat, thread string) deliveryReceipt {
