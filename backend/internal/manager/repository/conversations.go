@@ -6,7 +6,9 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
@@ -22,6 +24,9 @@ type Store struct {
 	DB                      *sql.DB
 	EnsureAssistantModelKey func(context.Context, *sql.Tx, string, string) error
 	SnapshotCapabilities    func(context.Context, *sql.Tx, string, string, string) (platform.ExecutionCapabilities, error)
+	MaintenanceInterval     time.Duration
+	maintenanceMu           sync.Mutex
+	maintenanceAt           map[string]time.Time
 }
 type scanner interface{ Scan(...any) error }
 

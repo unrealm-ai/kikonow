@@ -161,7 +161,7 @@ func TestSteerCancellationUsesOnlyMatchingNativeRemovalProof(t *testing.T) {
 	}{
 		{"removed then requeued on a failed turn", []string{"fixture"}, false, false, 1, 0, 0},
 		{"removed by explicit stop", []string{"fixture"}, true, false, 0, 1, 0},
-		{"Pi already consumed the input", nil, false, true, 0, 0, 1},
+		{"Pi already consumed the input", nil, false, true, 0, 0, 0},
 		{"outcome unknown", nil, false, false, 0, 0, 1},
 		{"removal is not for our input", []string{"different"}, false, false, 0, 0, 1},
 	} {

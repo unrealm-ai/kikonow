@@ -13,7 +13,14 @@ import (
 // ProcessTriggerNotificationContexts never invents inbound messages. Delivery
 // success and context admission are independent durable facts.
 func (s *Store) ProcessTriggerNotificationContexts(ctx context.Context) error {
-	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM manager_trigger_notifications WHERE status='sent' AND context_status='pending' AND COALESCE(target->>'provider','')<>'feishu' ORDER BY created_at,id LIMIT 20`)
+	// Pick up to 2 oldest pending items per conversation (capped at 50 total) so
+	// one group with a saturated input queue (>=100) can never fill the batch
+	// and starve other workspaces' notification context writebacks.
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM (
+ SELECT id,created_at,row_number() OVER (PARTITION BY conversation_id ORDER BY created_at,id) AS rn
+ FROM manager_trigger_notifications
+ WHERE status='sent' AND context_status='pending' AND COALESCE(target->>'provider','')<>'feishu'
+ ) ranked WHERE rn<=2 ORDER BY created_at,id LIMIT 50`)
 	if err != nil {
 		return err
 	}
@@ -29,12 +36,18 @@ func (s *Store) ProcessTriggerNotificationContexts(ctx context.Context) error {
 	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
+	var firstErr error
 	for _, id := range ids {
 		if err = s.admitNotificationContext(ctx, id); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
 		}
 	}
-	return nil
+	return firstErr
 }
 func (s *Store) admitNotificationContext(ctx context.Context, id string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)

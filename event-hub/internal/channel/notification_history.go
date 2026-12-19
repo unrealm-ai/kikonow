@@ -3,7 +3,6 @@ package channel
 import (
 	"context"
 	"errors"
-	lark "github.com/larksuite/oapi-sdk-go/v3"
 	larkcore "github.com/larksuite/oapi-sdk-go/v3/core"
 	"github.com/unrealm-ai/kikoteam/event-hub/internal/channelhistory"
 	"net/url"
@@ -20,7 +19,10 @@ func (w *TriggerNotifications) runContexts(ctx context.Context, b *Backend) erro
 	}
 	for _, j := range batch.Items {
 		if err := w.processContext(ctx, b, j); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			logChannelWorkerFailure(ctx, b.Logger, "Trigger notification context item pending", "channel.worker_item_pending", err)
 		}
 	}
 	return nil
@@ -29,7 +31,7 @@ func (w *TriggerNotifications) processContext(ctx context.Context, b *Backend, j
 	path := "/api/internal/v1/trigger-notification-contexts/" + url.PathEscape(j.ID)
 	gate := func(call context.Context, _ channelhistory.Job) error {
 		binding, ok := w.Lookup(j.BindingID)
-		if !ok || !binding.Enabled || binding.Provider != "feishu" || binding.Generation != j.Generation || binding.Revision != j.Revision || binding.RulesVersion != j.RulesVersion || binding.TenantID != j.TenantID {
+		if !ok || !binding.Enabled || binding.Provider != "feishu" || binding.Generation != j.Generation || binding.TenantID != j.TenantID {
 			return errors.New("notification_binding_changed")
 		}
 		var authorized struct {
@@ -48,8 +50,20 @@ func (w *TriggerNotifications) processContext(ctx context.Context, b *Backend, j
 		return err
 	}
 	binding, _ := w.Lookup(j.BindingID)
-	api := lark.NewClient(binding.Credentials.AppID, binding.Credentials.AppSecret, lark.WithLogger(quietLogger{}), lark.WithReqTimeout(10*time.Second))
-	reader := channelhistory.Reader{Authorize: gate, Get: func(call context.Context, path string) ([]byte, error) {
+	api := cachedLarkClient(binding.Credentials.AppID, binding.Credentials.AppSecret, false)
+	// Already authorized above; verify local binding continuity during pagination
+	// without repeatedly calling Backend /authorize on every page.
+	localGate := func(call context.Context, _ channelhistory.Job) error {
+		if call.Err() != nil {
+			return call.Err()
+		}
+		cur, ok := w.Lookup(j.BindingID)
+		if !ok || !cur.Enabled || cur.Provider != "feishu" || cur.Generation != j.Generation || cur.TenantID != j.TenantID {
+			return errors.New("notification_binding_changed")
+		}
+		return nil
+	}
+	reader := channelhistory.Reader{Authorize: localGate, Get: func(call context.Context, path string) ([]byte, error) {
 		r, e := api.Get(call, path, nil, larkcore.AccessTokenTypeTenant)
 		if e != nil {
 			return nil, errors.New("notification_provider_unavailable")
@@ -58,7 +72,11 @@ func (w *TriggerNotifications) processContext(ctx context.Context, b *Backend, j
 	}}
 	budget, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	at, err := reader.ResolveNotificationAnchor(budget, j, binding.Credentials.AppID)
+	at := j.TriggerTimeMS
+	var err error
+	if at <= 0 {
+		at, err = reader.ResolveNotificationAnchor(budget, j, binding.Credentials.AppID)
+	}
 	result := historyResult{Status: "unavailable", Items: []historyItem{}, ErrorCode: "notification_anchor_unavailable"}
 	if err == nil {
 		resolved := j

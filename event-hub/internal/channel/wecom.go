@@ -205,6 +205,13 @@ func (s *wecomSession) write(ctx context.Context, cmd, id string, body any) erro
 	return s.writeGuard(ctx, cmd, id, body, nil)
 }
 func (s *wecomSession) writeGuard(ctx context.Context, cmd, id string, body any, guard func() error) error {
+	// Run external dispatch checks BEFORE taking writeMu so Backend latency
+	// cannot stall heartbeats or other outbound frames on this WebSocket.
+	if guard != nil {
+		if err := guard(); err != nil {
+			return errWecomNotDispatched
+		}
+	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	s.mu.Lock()
@@ -212,11 +219,6 @@ func (s *wecomSession) writeGuard(ctx context.Context, cmd, id string, body any,
 	s.mu.Unlock()
 	if closed || ctx.Err() != nil {
 		return errWecomNotDispatched
-	}
-	if guard != nil {
-		if err := guard(); err != nil {
-			return errWecomNotDispatched
-		}
 	}
 	deadline := time.Now().Add(s.timeout)
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
@@ -292,10 +294,11 @@ func runWecom(ctx context.Context, b Binding, backend *Backend, address string, 
 	defer unregisterWecom(s)
 	// The subscribe ACK authenticates the transport. The first trusted inbound
 	// event establishes identity separately, as for DingTalk.
-	if err = backend.Applied(ctx, b.ID, status(b, "connected", "")); err != nil {
+	current, _ := backend.currentLiveBinding(b, nil)
+	if err = backend.Applied(ctx, current.ID, status(current, "connected", "")); err != nil {
 		return errWecomStatusUpdate
 	}
-	events := make(chan wecomFrame, 32)
+	events := make(chan wecomFrame, 256)
 	workers := sync.WaitGroup{}
 	workers.Add(2)
 	go func() { defer workers.Done(); s.ingest(ctx, backend, events) }()
@@ -429,8 +432,9 @@ func (s *wecomSession) ingest(ctx context.Context, backend *Backend, events <-ch
 			receipt, err := backend.receiveInbound(ctx, v)
 			if err != nil {
 				backend.traceInbound(ctx, "channel.callback.result", "wecom", v, "forward_failed")
-				s.close()
-				return
+				// Keep the live WeCom WebSocket and pending reply map intact on
+				// a single inbound failure instead of dropping all in-flight replies.
+				continue
 			}
 			if s.binding.TenantID == "" && !s.identityConfirmed.Swap(true) && backend.OnObserved != nil {
 				backend.OnObserved()
@@ -444,7 +448,7 @@ func currentWecomSession(b Binding) *wecomSession {
 	wecomSessions.Lock()
 	defer wecomSessions.Unlock()
 	s := wecomSessions.items[b.ID]
-	if s == nil || s.binding.Generation != b.Generation || s.binding.Revision != b.Revision || s.binding.Credentials != b.Credentials {
+	if s == nil || s.binding.Generation != b.Generation || s.binding.Credentials != b.Credentials {
 		return nil
 	}
 	return s
@@ -578,11 +582,15 @@ func (s *wecomSession) poisonReply(messageID, id string) {
 			delete(s.replies, message)
 		}
 	}
-	full := len(s.poisoned) >= 1024 || len(s.poisonedMessages) >= 1024
-	s.mu.Unlock()
-	if full {
-		s.close()
+	if len(s.poisoned) >= 1024 {
+		clear(s.poisoned)
+		s.poisoned[id] = true
 	}
+	if len(s.poisonedMessages) >= 1024 {
+		clear(s.poisonedMessages)
+		s.poisonedMessages[messageID] = true
+	}
+	s.mu.Unlock()
 }
 
 func wecomReady(b Binding) bool {

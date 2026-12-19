@@ -116,7 +116,7 @@ func TestReceiptReactionWorkerRechecksAndDoesNotRetry(t *testing.T) {
 					_, _ = fmt.Fprint(w, `{"claim":null}`) //nolint:errcheck // fixture
 					return
 				}
-				if checks.Add(1) == 2 && tc == "revoked" {
+				if checks.Add(1) == 1 && tc == "revoked" {
 					_, _ = fmt.Fprint(w, `{"target":null}`) //nolint:errcheck // fixture
 					return
 				}

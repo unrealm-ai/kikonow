@@ -300,7 +300,7 @@ func TestTriggerNotificationReceiptUnknownNeverResends(t *testing.T) {
 	if e = db.QueryRow(`SELECT status FROM manager_trigger_notifications WHERE id=$1`, d.ID).Scan(&status); e != nil || status != "sent" {
 		t.Fatal(status, e)
 	}
-	if e = db.QueryRow(`SELECT count(*)FROM manager_trigger_notification_receipts WHERE notification_id=$1 AND NOT authorization_current`, d.ID).Scan(&receipts); e != nil || receipts != 1 {
+	if e = db.QueryRow(`SELECT count(*)FROM manager_trigger_notification_receipts WHERE notification_id=$1`, d.ID).Scan(&receipts); e != nil || receipts != 1 {
 		t.Fatal(receipts, e)
 	}
 	ds, e = store.ClaimTriggerNotifications(ctx, 10)

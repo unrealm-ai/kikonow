@@ -142,17 +142,29 @@ func (s *Sandboxes) forSandbox(ctx context.Context, v environment.Descriptor, la
 	}
 	if p := slot.instance; p != nil && p.env.Generation == v.Generation {
 		if p.runner == nil {
-			return nil, "unresolved", errors.New("runner startup unresolved; inspect environment before retry")
-		}
-		if v.Mode != environment.Podman {
 			select {
 			case <-p.done:
-				return nil, "exited", errors.New("runner exited unexpectedly; environment unresolved")
+				slot.instance = nil
 			default:
+				return nil, "unresolved", errors.New("runner startup unresolved; inspect environment before retry")
 			}
+		} else if v.Mode != environment.Podman {
+			select {
+			case <-p.done:
+				if p.dir != "" {
+					if err := os.RemoveAll(p.dir); err != nil && s.Log != nil {
+						s.Log.Warn("Exited runner cleanup failed", "error", err)
+					}
+				}
+				slot.instance = nil
+			default:
+				runner, err := reportReady(ctx, p)
+				return runner, "warm", err
+			}
+		} else {
+			runner, err := reportReady(ctx, p)
+			return runner, "warm", err
 		}
-		runner, err := reportReady(ctx, p)
-		return runner, "warm", err
 	}
 	p, err := launch(ctx, v, slot)
 	if err != nil {
@@ -280,12 +292,33 @@ func (s *Sandboxes) startProcess(ctx context.Context, v environment.Descriptor, 
 		p.runner = &integration.Runner{URL: address, Token: token, HTTP: &http.Client{Timeout: 27 * time.Second}}
 		return p, nil
 	case <-p.done:
+		slot.instance = nil
+		if err := os.RemoveAll(dir); err != nil && s.Log != nil {
+			s.Log.Warn("Failed runner cleanup failed", "error", err)
+		}
 		return nil, errors.New("runner startup failed")
 	case <-ctx.Done():
 	case <-time.After(20 * time.Second):
 	}
 	if err = cmd.Process.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
 		return nil, err
+	}
+	select {
+	case <-p.done:
+	case <-time.After(2 * time.Second):
+		_ = cmd.Process.Kill() //nolint:errcheck // Best-effort cleanup of timed-out startup.
+		select {
+		case <-p.done:
+		case <-time.After(time.Second):
+		}
+	}
+	select {
+	case <-p.done:
+		slot.instance = nil
+		if err := os.RemoveAll(dir); err != nil && s.Log != nil {
+			s.Log.Warn("Timed-out runner cleanup failed", "error", err)
+		}
+	default:
 	}
 	return nil, errors.New("runner startup timed out")
 }

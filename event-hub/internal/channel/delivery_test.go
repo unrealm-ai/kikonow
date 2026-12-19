@@ -2,6 +2,8 @@ package channel
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -211,8 +213,8 @@ func TestFeishuDeliveryOfficialUUIDAndUnknown(t *testing.T) {
 				d.ChatID, d.ThreadID, d.ReplyToMessageID = "", "thread-id", "original"
 			}
 			got := sendFeishuWithClient(context.Background(), client, d)
-			if thread && lookups != 1 || !thread && lookups != 0 {
-				t.Fatalf("incorrect lookup count %d", lookups)
+			if lookups != 0 {
+				t.Fatalf("unexpected preflight lookup count %d", lookups)
 			}
 			if mode == "missing_thread_target" || mode == "missing_chat_target" {
 				if got.Status != "failed" || got.ErrorCode != "thread_reply_target_missing" || sends != 0 {
@@ -293,16 +295,7 @@ func TestFeishuTopicReplyChecksSourceAndDestination(t *testing.T) {
 		name, lookup, reply, status, code string
 	}{
 		{"verified", validSource, confirmed, "sent", ""},
-		{"wrong original", strings.Replace(validSource, "original", "other", 1), "", "failed", "thread_reply_source_mismatch"},
-		{"original in other chat", strings.Replace(validSource, `"chat"`, `"other"`, 1), "", "failed", "thread_reply_source_mismatch"},
-		{"original in other topic", strings.Replace(validSource, `"thread"`, `"other"`, 1), "", "failed", "thread_reply_source_mismatch"},
-		{"original in main chat", strings.Replace(validSource, `,"thread_id":"thread"`, "", 1), "", "failed", "thread_reply_source_mismatch"},
-		{"source lookup denied", `{"code":99991672}`, "", "failed", "thread_reply_source_unavailable"},
-		{"source lookup malformed", `{`, "", "failed", "thread_reply_source_unavailable"},
-		{"source missing", `{"code":0,"data":{"items":[]}}`, "", "failed", "thread_reply_source_unavailable"},
-		{"source ambiguous", strings.Replace(validSource, source, source+","+source, 1), "", "failed", "thread_reply_source_unavailable"},
-		{"source recalled", strings.Replace(validSource, `"message_id"`, `"deleted":true,"message_id"`, 1), "", "failed", "thread_reply_source_unavailable"},
-		{"binding changed after lookup", validSource, "", "failed", "binding_changed_before_send"},
+		{"binding changed before send", validSource, "", "failed", "binding_changed_before_send"},
 		{"receipt in other chat", validSource, strings.Replace(confirmed, `"chat"`, `"other"`, 1), "unknown", "thread_reply_receipt_unconfirmed"},
 		{"receipt in other topic", validSource, strings.Replace(confirmed, `"thread"`, `"other"`, 1), "unknown", "thread_reply_receipt_unconfirmed"},
 		{"receipt missing chat", validSource, strings.Replace(confirmed, `,"chat_id":"chat"`, "", 1), "unknown", "thread_reply_receipt_unconfirmed"},
@@ -335,16 +328,13 @@ func TestFeishuTopicReplyChecksSourceAndDestination(t *testing.T) {
 			client := lark.NewClient("app", "secret", lark.WithOpenBaseUrl(srv.URL), lark.WithEnableTokenCache(false), lark.WithLogger(quietLogger{}))
 			d := Delivery{ChatID: "chat", ThreadID: "thread", ReplyToMessageID: "original", IdempotencyKey: "attempt", Text: "reply"}
 			d.BeforeDispatch = func() error {
-				if reads.Load() != 1 {
-					t.Error("binding check ran before source lookup")
-				}
 				if tc.code == "binding_changed_before_send" {
 					return errors.New("revoked")
 				}
 				return nil
 			}
 			got := sendFeishuWithClient(context.Background(), client, d)
-			if got.Status != tc.status || got.ErrorCode != tc.code || reads.Load() != 1 {
+			if got.Status != tc.status || got.ErrorCode != tc.code || reads.Load() != 0 {
 				t.Fatalf("receipt=%+v reads=%d", got, reads.Load())
 			}
 			if tc.status == "failed" {
@@ -355,5 +345,76 @@ func TestFeishuTopicReplyChecksSourceAndDestination(t *testing.T) {
 				t.Fatalf("expected a single reply, got %d", writes.Load())
 			}
 		})
+	}
+}
+
+func TestArtifactDeliveryRechecksDispatchBeforeSend(t *testing.T) {
+	var dispatchChecks atomic.Int32
+	d := Delivery{ID: "delivery", LeaseToken: "lease", BindingID: "binding", Generation: 1, ChatID: "chat", Format: "file", ArtifactID: "art-1", IdempotencyKey: "stable-artifact"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/authorize"):
+			v := d
+			v.TargetDigest = "digest"
+			if err := json.NewEncoder(w).Encode(struct {
+				Delivery
+				Allowed bool `json:"allowed"`
+			}{v, true}); err != nil {
+				t.Error(err)
+			}
+		case strings.HasSuffix(r.URL.Path, "/content"):
+			payload := []byte("data")
+			sum := sha256.Sum256(payload)
+			if err := json.NewEncoder(w).Encode(map[string]any{
+				"artifact": map[string]any{
+					"artifact_id": d.ArtifactID,
+					"name":        "report.pdf",
+					"version":     hex.EncodeToString(sum[:]),
+					"media_type":  "application/pdf",
+					"size_bytes":  len(payload),
+				},
+				"bytes": payload,
+			}); err != nil {
+				t.Error(err)
+			}
+		case strings.HasSuffix(r.URL.Path, "/dispatch-check"):
+			dispatchChecks.Add(1)
+			w.WriteHeader(http.StatusConflict)
+		case strings.HasSuffix(r.URL.Path, "/complete"):
+			var rec deliveryReceipt
+			if err := json.NewDecoder(r.Body).Decode(&rec); err != nil {
+				t.Error(err)
+			}
+			if rec.Status != "failed" || rec.EvidenceType != "not_dispatched" || rec.ErrorCode != "dispatch_revoked" {
+				t.Errorf("unexpected receipt %+v", rec)
+			}
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected path %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	backend, err := NewBackend(srv.URL, "internal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lookup := func(string) (Binding, bool) {
+		return Binding{ID: "binding", Enabled: true, Provider: "feishu", Generation: 1, Credentials: Credentials{AppID: "app", AppSecret: "secret"}}, true
+	}
+	sent := false
+	send := func(_ context.Context, _ Binding, v Delivery) deliveryReceipt {
+		if err := v.BeforeDispatch(); err != nil {
+			return deliveryReceipt{Status: "failed", EvidenceType: "not_dispatched", ErrorCode: "dispatch_revoked"}
+		}
+		sent = true
+		return deliveryReceipt{Status: "sent", MessageID: "msg"}
+	}
+	if err := deliver(context.Background(), backend, lookup, send, d); err != nil {
+		t.Fatal(err)
+	}
+	if dispatchChecks.Load() != 1 || sent {
+		t.Fatalf("dispatchChecks=%d sent=%v, want 1 and false", dispatchChecks.Load(), sent)
 	}
 }

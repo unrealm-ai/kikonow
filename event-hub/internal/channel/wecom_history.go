@@ -42,12 +42,6 @@ type wecomHistoryHTTP struct {
 }
 
 func (h wecomHistoryHTTP) post(ctx context.Context, path string, payload any, token string) ([]byte, error) {
-	if h.gate == nil {
-		return nil, errors.New("wecom_history_authorization_missing")
-	}
-	if err := h.gate(ctx, h.job); err != nil {
-		return nil, err
-	}
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return nil, err
@@ -102,6 +96,12 @@ func (h wecomHistoryHTTP) call(ctx context.Context, path string, payload any, to
 	return nil
 }
 func (h wecomHistoryHTTP) connect(ctx context.Context, b Binding, resource string) (string, error) {
+	cacheable := h.origin == wecomAPIOrigin && b.Credentials.AppID != "" && b.Credentials.AppSecret != ""
+	if cacheable {
+		if tok, ok := getCachedWecomCLIToken(b.Credentials.AppID, b.Credentials.AppSecret, resource, time.Now()); ok {
+			return tok, nil
+		}
+	}
 	now := time.Now().Unix()
 	nonce := wireID("cli_")
 	hash := sha256.Sum256([]byte(fmt.Sprintf("%s%s%d%s", b.Credentials.AppSecret, b.Credentials.AppID, now, nonce)))
@@ -131,6 +131,9 @@ func (h wecomHistoryHTTP) connect(ctx context.Context, b Binding, resource strin
 	method := discovery.Resources[resource].Methods["list"]
 	if (discovery.Base != "" && discovery.Base != wecomAPIOrigin+"/cli") || method.Method != "POST" || method.Path != "/chat/"+resource+"/list" {
 		return "", errors.New("wecom_history_discovery_mismatch")
+	}
+	if cacheable {
+		putCachedWecomCLIToken(b.Credentials.AppID, b.Credentials.AppSecret, resource, auth.Token, time.Now())
 	}
 	return auth.Token, nil
 }
@@ -185,7 +188,13 @@ func fetchWecomHistoryWithHTTP(ctx context.Context, b Binding, j channelhistory.
 	if !validWecomHistoryJob(b, j, name) {
 		return empty, errors.New("wecom_recent_context_unavailable")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	if gate == nil {
+		return empty, errors.New("wecom_history_authorization_missing")
+	}
+	if err := gate(ctx, j); err != nil {
+		return empty, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	h := wecomHistoryHTTP{client: client, origin: origin, gate: gate, job: j}
 	token, err := h.connect(ctx, b, "messages")
@@ -211,6 +220,9 @@ func fetchWecomHistoryWithHTTP(ctx context.Context, b Binding, j channelhistory.
 			payload["cursor"] = cursor
 		}
 		if err = h.call(ctx, "/cli/chat/messages/list", payload, token, &page); err != nil {
+			if origin == wecomAPIOrigin {
+				invalidateWecomCLIToken(b.Credentials.AppID, b.Credentials.AppSecret, "messages")
+			}
 			return empty, err
 		}
 		if page.HasMore == nil || page.Messages == nil || len(descending)+len(page.Messages) > 10000 || (*page.HasMore && (page.Cursor == "" || seen[page.Cursor])) || len(page.Cursor) > 8192 {
@@ -336,6 +348,9 @@ func listWecomRecentGroups(ctx context.Context, b Binding, range_ *WecomGroupRan
 	if r.BeginMS < now.UnixMilli()-7*86400000 || r.EndMS > now.UnixMilli()+1000 || r.EndMS <= r.BeginMS || r.BeginMS%1000 != 0 || r.EndMS%1000 != 0 || len(r.Cursor) > 8192 || strings.ContainsAny(r.Cursor, "\x00\r\n") {
 		return out, errors.New("wecom_group_range_invalid")
 	}
+	if err := authorize(ctx); err != nil {
+		return out, err
+	}
 	h := wecomHistoryHTTP{client: client, origin: origin, gate: func(call context.Context, _ channelhistory.Job) error { return authorize(call) }}
 	token, err := h.connect(ctx, b, "groups")
 	if err != nil {
@@ -351,6 +366,9 @@ func listWecomRecentGroups(ctx context.Context, b Binding, range_ *WecomGroupRan
 		Cursor  string             `json:"next_cursor"`
 	}
 	if err = h.call(ctx, "/cli/chat/groups/list", payload, token, &page); err != nil {
+		if origin == wecomAPIOrigin {
+			invalidateWecomCLIToken(b.Credentials.AppID, b.Credentials.AppSecret, "groups")
+		}
 		return out, err
 	}
 	if page.Groups == nil || page.HasMore == nil || len(page.Groups) > 10000 || len(page.Cursor) > 8192 || (*page.HasMore && (page.Cursor == "" || page.Cursor == r.Cursor)) {
@@ -365,9 +383,6 @@ func listWecomRecentGroups(ctx context.Context, b Binding, range_ *WecomGroupRan
 	if *page.HasMore {
 		r.Cursor = page.Cursor
 		out.Next = &r
-	}
-	if err = authorize(ctx); err != nil {
-		return WecomRecentGroups{}, err
 	}
 	return out, nil
 }

@@ -79,8 +79,8 @@ func useHumanResume(ctx context.Context, tx *sql.Tx, input *Input) error {
 	// snapshot. Rebuild their payload while still checking any saved fence.
 	err := tx.QueryRowContext(ctx, `SELECT ((CASE WHEN r.continuation_context->>'answer' IS NULL THEN fresh.context
  ELSE r.continuation_context END)-'source')::text,r.state,
- (CASE WHEN r.continuation_context->>'answer' IS NULL THEN COALESCE(r.continuation_context->'source'=fresh.context->'source',true)
- ELSE r.continuation_context=fresh.context END) AND r.stop_revision=s.stop_revision
+ (CASE WHEN r.continuation_context->>'answer' IS NULL THEN COALESCE((r.continuation_context->'source')-'nativeSessionId'=(fresh.context->'source')-'nativeSessionId',true)
+ ELSE (r.continuation_context-'source')=(fresh.context-'source') AND (r.continuation_context->'source')-'nativeSessionId'=(fresh.context->'source')-'nativeSessionId' END) AND r.stop_revision=s.stop_revision
  AND r.fenced_at IS NOT NULL AND r.answer IS NOT NULL
  AND r.card_task_id IS NOT NULL AND manager_task_card_confirmation_current(r,s)
  FROM manager_human_requests r JOIN manager_sessions s ON s.id=r.session_id

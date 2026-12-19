@@ -53,7 +53,7 @@ func (s *Store) ReceiveChannelLifecycle(ctx context.Context, v service.ChannelLi
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Preserve operation error.
 	var epoch int64
-	err = tx.QueryRowContext(ctx, `SELECT identity_epoch FROM platform_channel_bindings WHERE id=$1 AND enabled AND provider='feishu' AND connection_generation=$2 AND config_revision=$3 AND external_tenant_id=$4 AND external_tenant_id<>'' FOR UPDATE`, v.BindingID, v.Generation, v.Revision, v.TenantID).Scan(&epoch)
+	err = tx.QueryRowContext(ctx, `SELECT identity_epoch FROM platform_channel_bindings WHERE id=$1 AND enabled AND provider='feishu' AND connection_generation=$2 AND external_tenant_id=$3 AND external_tenant_id<>'' FOR SHARE`, v.BindingID, v.Generation, v.TenantID).Scan(&epoch)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, service.Fail("binding_generation_stale", 409, "渠道身份已过期")
 	}
@@ -132,7 +132,7 @@ func (s *Store) CompleteChannelGroupCheck(ctx context.Context, id string, v serv
 			state = "present"
 		}
 	}
-	result, err := s.DB.ExecContext(ctx, `UPDATE manager_channel_groups g SET state=$3,last_error_code=CASE WHEN $3='pending' THEN 'membership_verification_unavailable' ELSE '' END,attempts=g.attempts+1,retry_at=now()+interval '30 seconds'*LEAST(10,g.attempts+1),lease_token=NULL,lease_until=NULL FROM platform_channel_bindings b WHERE g.id=$1 AND g.lease_token=$2 AND g.lease_until>now() AND g.state='pending' AND b.id=g.binding_id AND b.enabled AND b.identity_epoch=g.identity_epoch AND b.external_tenant_id=g.external_tenant_id AND b.connection_generation=g.connection_generation AND b.config_revision=g.config_revision`, id, v.LeaseToken, state)
+	result, err := s.DB.ExecContext(ctx, `UPDATE manager_channel_groups g SET state=$3,last_error_code=CASE WHEN $3='pending' THEN 'membership_verification_unavailable' ELSE '' END,attempts=g.attempts+1,retry_at=now()+interval '30 seconds'*LEAST(10,g.attempts+1),lease_token=NULL,lease_until=NULL FROM platform_channel_bindings b WHERE g.id=$1 AND g.lease_token=$2 AND g.lease_until>now() AND g.state='pending' AND b.id=g.binding_id AND b.enabled AND b.identity_epoch=g.identity_epoch AND b.external_tenant_id=g.external_tenant_id AND b.connection_generation=g.connection_generation`, id, v.LeaseToken, state)
 	if err != nil {
 		return err
 	}
@@ -152,7 +152,7 @@ func queueGroupRecheck(ctx context.Context, tx *sql.Tx, v service.ChannelInbound
 	if v.ChatType != "group" || v.CreatedAtMS <= 0 {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE manager_channel_groups SET state='pending',watermark_ms=$5,version=version+1,connection_generation=$6,config_revision=$7,retry_at=now(),attempts=0,lease_token=NULL,lease_until=NULL WHERE binding_id=$1 AND identity_epoch=$2 AND external_tenant_id=$3 AND external_chat_id=$4 AND state='absent' AND watermark_ms<$5 AND EXISTS(SELECT 1 FROM platform_channel_bindings b WHERE b.id=$1 AND b.enabled AND b.connection_generation=$6 AND b.config_revision=$7 AND b.identity_epoch=$2 AND b.external_tenant_id=$3)`, v.BindingID, epoch, v.ExternalTenantID, v.ExternalChatID, v.CreatedAtMS, v.ConnectionGeneration, v.ConfigRevision)
+	_, err := tx.ExecContext(ctx, `UPDATE manager_channel_groups SET state='pending',watermark_ms=$5,version=version+1,connection_generation=$6,config_revision=$7,retry_at=now(),attempts=0,lease_token=NULL,lease_until=NULL WHERE binding_id=$1 AND identity_epoch=$2 AND external_tenant_id=$3 AND external_chat_id=$4 AND state='absent' AND watermark_ms<$5 AND EXISTS(SELECT 1 FROM platform_channel_bindings b WHERE b.id=$1 AND b.enabled AND b.connection_generation=$6 AND b.identity_epoch=$2 AND b.external_tenant_id=$3)`, v.BindingID, epoch, v.ExternalTenantID, v.ExternalChatID, v.CreatedAtMS, v.ConnectionGeneration, v.ConfigRevision)
 	return err
 }
 

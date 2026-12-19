@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"slices"
@@ -97,6 +98,11 @@ func (s *Server) relayIdentity(r *http.Request, conn string) (service.Delegation
 	}
 	return v, parts[0], true
 }
+
+type relayToolWindowChecker interface {
+	TurnAcceptsToolCalls(context.Context, service.DelegationIdentity, string) (bool, error)
+}
+
 func (s *Server) serveRelayRPC(w http.ResponseWriter, r *http.Request, store relayStore, v service.DelegationIdentity, cfg service.HarnessConfig, actor, input, conn, plugin string, rpc relayRPC) {
 	ctx := cfg.ExecutionContext(r.Context())
 	w.Header().Set("Content-Type", "application/json")
@@ -130,16 +136,33 @@ func (s *Server) serveRelayRPC(w http.ResponseWriter, r *http.Request, store rel
 		return
 	}
 	if rpc.Method == "tools/call" {
-		_, _, active, err := store.CapabilityContext(ctx, v)
-		if err != nil || active != input {
-			fail(-32001, "Execution window closed")
-			return
+		if checker, ok := store.(relayToolWindowChecker); ok {
+			open, err := checker.TurnAcceptsToolCalls(ctx, v, input)
+			if err != nil || !open {
+				fail(-32001, "Execution window closed")
+				return
+			}
+		} else {
+			_, _, active, err := store.CapabilityContext(ctx, v)
+			if err != nil || active != input {
+				fail(-32001, "Execution window closed")
+				return
+			}
 		}
 	}
 	if rpc.Method == "tools/list" && cfg.Mode == "chat" && cfg.ChatCatalogGroup {
 		ctx = platform.WithGroupToolCatalog(ctx)
 	}
-	resources, e := s.Runtime.Resolve(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID, rpc.Method == "tools/call")
+	// Use persisted validated tool catalog instead of executing a live external
+	// MCP tools/list probe before every single tools/call; unvalidated connectors
+	// still probe live inside ResolveCatalog.
+	var resources platform.RuntimeResources
+	var e error
+	if rpc.Method == "tools/call" {
+		resources, e = s.Runtime.ResolveCatalog(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID)
+	} else {
+		resources, e = s.Runtime.Resolve(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID, false)
+	}
 	if e != nil {
 		fail(-32001, "Connection unavailable")
 		return
@@ -212,7 +235,25 @@ func (s *Server) serveRelayRPC(w http.ResponseWriter, r *http.Request, store rel
 	if outcome.Error {
 		status = "failed"
 	}
-	if e = store.FinishRelayCall(ctx, v, call.ID, status); e != nil {
+	for attempt, delay := range []time.Duration{0, 50 * time.Millisecond, 150 * time.Millisecond} {
+		if attempt > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+			case <-timer.C:
+			}
+		}
+		e = store.FinishRelayCall(ctx, v, call.ID, status)
+		if e == nil {
+			break
+		}
+		var conflict *service.Error
+		if errors.As(e, &conflict) && conflict.Status == 409 {
+			break
+		}
+	}
+	if e != nil {
 		fail(-32000, "Remote outcome could not be recorded")
 		return
 	}

@@ -150,7 +150,7 @@ func (w *Worker) Run(ctx context.Context, a repository.Assignment, wake <-chan s
 			if idleReleasable(current, lastWork, w.Idle, verifiedQuiet) {
 				return
 			}
-			if !waitForWork(ctx, wake, verifiedQuiet) {
+			if !waitForWork(ctx, wake, verifiedQuiet || relay.backoffActive()) {
 				return
 			}
 			continue
@@ -170,7 +170,7 @@ func (w *Worker) Run(ctx context.Context, a repository.Assignment, wake <-chan s
 			if idleReleasable(current, lastWork, w.Idle, verifiedQuiet) {
 				return
 			}
-			if !waitForWork(ctx, wake, verifiedQuiet) {
+			if !waitForWork(ctx, wake, verifiedQuiet || relay.backoffActive()) {
 				return
 			}
 			continue
@@ -190,15 +190,13 @@ func (w *Worker) reconcilePreviousTurn(ctx context.Context, current repository.W
 	if current.ActiveTurnID == nil {
 		return false
 	}
-	interrupted, err := w.Store.InterruptPreviousTurn(ctx, current)
+	interrupted, err := w.Store.InterruptAbandonedTurn(ctx, current)
 	if err != nil {
 		w.Log.Warn("Interrupted Turn reconciliation pending", "event", "turn.recovery_pending", "session_id", current.SessionID)
 		return true
 	}
 	if interrupted && current.ReportToChat != nil {
-		if err := w.Backend.ReportTask(ctx, *current.ActiveTurnID); err != nil {
-			w.Log.Warn("Task report awaits Hub reconciliation", "event", "task.report_pending", "turn_id", *current.ActiveTurnID)
-		}
+		w.reportTaskAsync(ctx, current.SessionID, *current.ActiveTurnID)
 	}
 	return interrupted
 }
@@ -243,7 +241,19 @@ func canAttemptClaim(current repository.Work) bool {
 }
 
 func idleReleasable(current repository.Work, lastWork time.Time, idle time.Duration, verifiedQuiet bool) bool {
-	return time.Since(lastWork) > idle && verifiedQuiet && sessionLocallyQuiet(current) && !current.PendingInput
+	if time.Since(lastWork) <= idle || current.PendingInput || current.ActiveTurnID != nil {
+		return false
+	}
+	if verifiedQuiet && sessionLocallyQuiet(current) {
+		return true
+	}
+	// Blocked sessions with no active turn or background processes should release
+	// their Engine slot instead of pinning capacity until operator intervention.
+	return releasableBlockReason(current.BlockReason) && (current.BackgroundCount == nil || *current.BackgroundCount == 0)
+}
+
+func releasableBlockReason(reason *string) bool {
+	return reason != nil && (*reason == "remote_tool_outcome_unknown" || *reason == "native_identity_uncommitted")
 }
 
 func sessionLocallyQuiet(work repository.Work) bool {
@@ -591,13 +601,17 @@ func (w *Worker) execute(ctx context.Context, current repository.Work, turn repo
 	if phase != nil {
 		runner = phase.seal()
 	}
+	windowFailed := false
 	if phase != nil && runner != nil || phase == nil && endpoint.URL != "" && current.Mode == "chat" {
 		if e := runner.CloseWindow(finish, current.SessionID, turn.ID); e != nil {
+			windowFailed = true
 			w.Log.Error("Execution window close unresolved", "session_id", current.SessionID, "error", e)
-			return client, prior, harness, false
+			if actErr := w.recordActivity(finish, current, integration.Activity{}, e); actErr != nil {
+				w.Log.Warn("Activity report pending", "event", "session.activity_pending", "session_id", current.SessionID)
+			}
 		}
 	}
-	if runner != nil {
+	if runner != nil && !windowFailed {
 		state, e := runner.State(finish, current.SessionID)
 		if e = w.recordActivity(finish, current, state, e); e != nil {
 			w.Log.Warn("Activity report pending", "event", "session.activity_pending", "session_id", current.SessionID)
@@ -609,7 +623,7 @@ func (w *Worker) execute(ctx context.Context, current repository.Work, turn repo
 			return client, prior, harness, false
 		}
 	}
-	if err = w.Store.Complete(finish, current, turn, status, code, summary); err != nil {
+	if err = w.completeTurnWithRetry(finish, current, turn, status, code, summary); err != nil {
 		var sqlFailure interface{ SQLState() string }
 		state := ""
 		if errors.As(err, &sqlFailure) {
@@ -620,11 +634,42 @@ func (w *Worker) execute(ctx context.Context, current repository.Work, turn repo
 	}
 	w.Log.Info("Turn finished", "event", "turn.finished", "session_id", current.SessionID, "turn_id", turn.ID, "input_id", turn.Input.ID, "status", status, "error_code", code)
 	if current.Mode == "task" && current.ReportToChat != nil && code != "awaiting_work_commit" && code != "work_boundary_unresolved" {
-		if err = w.Backend.ReportTask(finish, turn.ID); err != nil {
-			w.Log.Warn("Task report awaits Hub reconciliation", "event", "task.report_pending", "session_id", current.SessionID, "turn_id", turn.ID)
-		}
+		w.reportTaskAsync(ctx, current.SessionID, turn.ID)
 	}
-	return client, prior, harness, true
+	return client, prior, harness, !windowFailed
+}
+
+func (w *Worker) completeTurnWithRetry(ctx context.Context, current repository.Work, turn repository.Turn, status, code, summary string) error {
+	err := w.Store.Complete(ctx, current, turn, status, code, summary)
+	if err == nil || errors.Is(err, repository.ErrStale) || ctx.Err() != nil {
+		return err
+	}
+	// Check whether the previous attempt actually committed before retrying once.
+	timer := time.NewTimer(200 * time.Millisecond)
+	select {
+	case <-ctx.Done():
+		timer.Stop()
+		return err
+	case <-timer.C:
+	}
+	if latest, refreshErr := w.Store.Refresh(ctx, current.Assignment); refreshErr == nil &&
+		(latest.ActiveTurnID == nil || *latest.ActiveTurnID != turn.ID) {
+		return nil
+	}
+	return w.Store.Complete(ctx, current, turn, status, code, summary)
+}
+
+func (w *Worker) reportTaskAsync(ctx context.Context, sessionID, turnID string) {
+	if w.Backend == nil {
+		return
+	}
+	go func() {
+		reportCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		if err := w.Backend.ReportTask(reportCtx, turnID); err != nil && w.Log != nil {
+			w.Log.Warn("Task report awaits reconciliation", "event", "task.report_pending", "session_id", sessionID, "turn_id", turnID)
+		}
+	}()
 }
 
 func (w *Worker) recordActivity(ctx context.Context, work repository.Work, state integration.Activity, err error) error {
@@ -683,9 +728,10 @@ func (w *Worker) prompt(ctx context.Context, work repository.Work, turn reposito
 	go func() {
 		done <- w.readPrompt(ctx, promptCtx, cancel, writer, client, runtimeDirectory, inputText, requests, steeringState, entered, refresh)
 	}()
-	check := time.NewTicker(250 * time.Millisecond)
+	check := time.NewTicker(500 * time.Millisecond)
 	defer check.Stop()
 	stopped := false
+	refreshFailures := 0
 	for {
 		select {
 		case update := <-requests:
@@ -747,12 +793,18 @@ func (w *Worker) prompt(ctx context.Context, work repository.Work, turn reposito
 		case <-check.C:
 			latest, err := w.Store.Refresh(ctx, work.Assignment)
 			if err != nil {
-				cancel(promptFailure("assignment_refresh", err))
 				if errors.Is(err, repository.ErrStale) {
 					stopped = true
+					cancel(promptFailure("assignment_refresh", err))
+					continue
+				}
+				refreshFailures++
+				if refreshFailures >= 3 {
+					cancel(promptFailure("assignment_refresh", err))
 				}
 				continue
 			}
+			refreshFailures = 0
 			if promptStopped(latest, turn) {
 				stopped = true
 				cancel(nil)

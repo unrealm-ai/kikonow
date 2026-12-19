@@ -85,11 +85,15 @@ export function installPolicy(pi, policy, request = fetch) {
     // structured server/tool metadata. A transport exception does not prove
     // the remote operation stopped, so leave its outcome unknown.
     if (event.isError && (!entry || event.details?.server !== (entry.plugin.server ?? `plugin_${entry.plugin.plugin_id}`) || event.details?.tool !== entry.tool.name)) return;
-    try {
-      await call({ phase: "finish", call_id: id, status: event.isError ? "failed" : "succeeded" }, undefined, 3000);
-    } catch {
-      // Leave the authorized record without a final outcome. Never rerun a
-      // remote tool or replace its real result to repair an audit write.
+    const payload = { phase: "finish", call_id: id, status: event.isError ? "failed" : "succeeded" };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await call(payload, undefined, 8000);
+        return;
+      } catch {
+        // Retry once on transient failure before leaving the outcome unknown.
+        if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 200));
+      }
     }
   });
 }

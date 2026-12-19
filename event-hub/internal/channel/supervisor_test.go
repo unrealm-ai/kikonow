@@ -129,3 +129,100 @@ func TestDurableReceiptRequired(t *testing.T) {
 		})
 	}
 }
+
+func TestHotUpdatedRulesReportAppliedWithoutReconnect(t *testing.T) {
+	var failApplied atomic.Bool
+	appliedCh := make(chan Applied, 8)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/applied") {
+			if failApplied.Load() {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
+			var a Applied
+			if err := json.NewDecoder(r.Body).Decode(&a); err != nil {
+				t.Error(err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			appliedCh <- a
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	b, err := NewBackend(srv.URL, "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewSupervisor(b, "", time.Second, nil)
+	var connects atomic.Int32
+	connected := make(chan struct{}, 2)
+	s.Connect = func(ctx context.Context, binding Binding, backend *Backend) error {
+		connects.Add(1)
+		if err := backend.Applied(ctx, binding.ID, status(binding, "connected", "")); err != nil {
+			return err
+		}
+		connected <- struct{}{}
+		<-ctx.Done()
+		return nil
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	v1 := fixtureBinding()
+	s.mu.Lock()
+	s.snapshot = Snapshot{Revision: 1, Items: []Binding{v1}}
+	s.mu.Unlock()
+	s.reconcile(ctx)
+	<-connected
+	first := <-appliedCh
+	if first.Status != "connected" || first.Revision != 1 || first.RulesVersion != 1 {
+		t.Fatalf("initial applied = %+v, want connected rev=1 rules=1", first)
+	}
+
+	// Hot-update rules/revision on the same generation/credentials: must not reconnect,
+	// and must report the new revision while preserving connected status.
+	v2 := v1
+	v2.RulesVersion = 2
+	v2.Revision = 2
+	v2.Trigger.Keywords = []string{"ping"}
+	s.mu.Lock()
+	s.snapshot = Snapshot{Revision: 2, Items: []Binding{v2}}
+	s.mu.Unlock()
+	s.reconcile(ctx)
+	if connects.Load() != 1 {
+		t.Fatalf("connect count = %d, want 1 (no reconnect on rule update)", connects.Load())
+	}
+	second := <-appliedCh
+	if second.Status != "connected" || second.Revision != 2 || second.RulesVersion != 2 || second.Generation != 1 {
+		t.Fatalf("hot-updated applied = %+v, want connected rev=2 rules=2 gen=1", second)
+	}
+
+	// Reconciling the same version again must not emit duplicate Applied calls.
+	s.reconcile(ctx)
+	select {
+	case extra := <-appliedCh:
+		t.Fatalf("unexpected duplicate applied report: %+v", extra)
+	default:
+	}
+
+	// Transient Applied failure on Revision 3 must be retried on the next reconcile.
+	v3 := v2
+	v3.RulesVersion = 3
+	v3.Revision = 3
+	failApplied.Store(true)
+	s.mu.Lock()
+	s.snapshot = Snapshot{Revision: 3, Items: []Binding{v3}}
+	s.mu.Unlock()
+	s.reconcile(ctx)
+	failApplied.Store(false)
+	s.reconcile(ctx)
+	third := <-appliedCh
+	if third.Status != "connected" || third.Revision != 3 || third.RulesVersion != 3 {
+		t.Fatalf("retried applied = %+v, want connected rev=3 rules=3", third)
+	}
+	s.stop()
+}

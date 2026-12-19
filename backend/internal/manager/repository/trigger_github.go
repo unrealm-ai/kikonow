@@ -29,22 +29,38 @@ func (s *Store) ReceiveTriggerGithub(ctx context.Context, id, signature, event, 
 		return out, false, e
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
-	b, e := lockTriggerAcceptance(ctx, tx, id)
+	// Authenticate the webhook signature before taking FOR UPDATE row locks.
+	kind, rawCfg, e := readTriggerMeta(ctx, tx, id)
 	if e != nil {
 		return out, false, hookLookupError(e)
 	}
-	if b.Kind != "webhook" {
+	if kind != "webhook" {
 		return bad()
 	}
 	var c service.TriggerWebhookConfig
-	if e = strictJSON(b.Config, &c); e != nil || c.Adapter != "github_issue" {
+	if e = strictJSON(rawCfg, &c); e != nil || c.Adapter != "github_issue" {
 		return bad()
 	}
-	match, e := s.verifyGithubCredential(ctx, tx, id, body, sig)
+	matchedKey, match, e := s.verifyGithubCredential(ctx, tx, id, body, sig)
 	if e != nil {
 		return out, false, e
 	}
 	if !match {
+		return bad()
+	}
+	b, e := lockTriggerAcceptance(ctx, tx, id)
+	if e != nil {
+		return out, false, hookLookupError(e)
+	}
+	if b.Kind != "webhook" || strictJSON(b.Config, &c) != nil || c.Adapter != "github_issue" {
+		return bad()
+	}
+	// Recheck credential status under the trigger row lock to close TOCTOU with RevokeTriggerCredential.
+	active, e := triggerCredentialActive(ctx, tx, id, matchedKey)
+	if e != nil {
+		return out, false, e
+	}
+	if !active {
 		return bad()
 	}
 	if !b.Enabled {
@@ -66,29 +82,29 @@ func (s *Store) ReceiveTriggerGithub(ctx context.Context, id, signature, event, 
 	})
 	return out, ignored && e == nil, e
 }
-func (s *Store) verifyGithubCredential(ctx context.Context, tx *sql.Tx, id string, body, sig []byte) (bool, error) {
+func (s *Store) verifyGithubCredential(ctx context.Context, tx *sql.Tx, id string, body, sig []byte) (string, bool, error) {
 	return s.matchTriggerCredential(ctx, tx, id, func(secret []byte) bool {
 		mac := hmac.New(sha256.New, secret)
 		_, _ = mac.Write(body)
 		return hmac.Equal(sig, mac.Sum(nil))
 	})
 }
-func (s *Store) matchTriggerCredential(ctx context.Context, tx *sql.Tx, id string, matches func([]byte) bool) (bool, error) {
+func (s *Store) matchTriggerCredential(ctx context.Context, tx *sql.Tx, id string, matches func([]byte) bool) (string, bool, error) {
 	a, e := s.triggerCipher()
 	if e != nil {
-		return false, e
+		return "", false, e
 	}
 	rows, e := tx.QueryContext(ctx, `SELECT key_id,ciphertext FROM manager_trigger_credentials WHERE trigger_id=$1 AND status='active' ORDER BY key_id LIMIT 5`, id)
 	if e != nil {
-		return false, e
+		return "", false, e
 	}
 	defer func() { _ = rows.Close() }() //nolint:errcheck // Explicit close below.
-	found := false
+	matchedKey := ""
 	for rows.Next() {
 		var key string
 		var raw []byte
 		if e = rows.Scan(&key, &raw); e != nil {
-			return false, errors.Join(e, rows.Close())
+			return "", false, errors.Join(e, rows.Close())
 		}
 		if len(raw) < a.NonceSize() {
 			continue
@@ -98,8 +114,8 @@ func (s *Store) matchTriggerCredential(ctx context.Context, tx *sql.Tx, id strin
 			continue
 		}
 		if matches(secret) {
-			found = true
+			matchedKey = key
 		}
 	}
-	return found, errors.Join(rows.Err(), rows.Close())
+	return matchedKey, matchedKey != "", errors.Join(rows.Err(), rows.Close())
 }

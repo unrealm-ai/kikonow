@@ -193,7 +193,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 		default:
 		}
 	}, ReconcileImages: images.Reconcile, Calls: proxyStore, Secrets: proxySecrets, Upstream: proxyUpstream, Log: log}).Routes(mux, hubToken)
-	managerStore := &managerrepo.Store{DB: db, WorkAssets: assets, ChannelLog: log, RuntimeRoot: assetConfig.LocalRoot, TriggerSecret: []byte(secret), ConsumeWecomControl: repository.ConsumeWecomControl([]byte(secret)), SnapshotCapabilities: repository.SnapshotCapabilities, EnsureAssistantModelKey: proxySecrets.EnsureKey}
+	managerStore := &managerrepo.Store{DB: db, WorkAssets: assets, ChannelLog: log, RuntimeRoot: assetConfig.LocalRoot, TriggerSecret: []byte(secret), ConsumeWecomControl: repository.ConsumeWecomControl([]byte(secret)), SnapshotCapabilities: repository.SnapshotCapabilities, EnsureAssistantModelKey: proxySecrets.EnsureKey, MaintenanceInterval: 10 * time.Second}
 	images.Sources = managerStore
 	videos.Notify = managerStore.NotifyVideo
 	managerService := &manager.Service{ProjectRoot: assetConfig.LocalRoot, Store: managerStore, CursorSecret: []byte(secret)}
@@ -288,6 +288,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 		return 1
 	}
 	defer startVideoWorker(ctx, videoWake, videos, log)()
+	defer startBackendReconcilers(ctx, managerStore, proxyStore, images, log)()
 	stopCatalog := startTemplateCatalog(ctx, db, catalog, assets, log)
 	defer stopCatalog()
 	defer startHostedAssistant(ctx, assistantStore, log)()

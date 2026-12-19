@@ -107,35 +107,50 @@ func (s *Store) claimNotificationContext(ctx context.Context, id string) (*servi
 	}
 	return &j, tx.Commit()
 }
-func (s *Store) notificationContextJob(ctx context.Context, tx *sql.Tx, id, token string) (service.ChannelHistoryJob, error) {
+func (s *Store) notificationContextJob(ctx context.Context, tx *sql.Tx, id, token string, lock bool) (service.ChannelHistoryJob, error) {
 	var j service.ChannelHistoryJob
 	var raw []byte
-	err := tx.QueryRowContext(ctx, `SELECT context_job FROM manager_trigger_notifications WHERE id=$1 AND context_lease_token=$2 AND context_lease_until>now() AND status='sent' AND context_status='pending' FOR UPDATE`, id, token).Scan(&raw)
+	q := `SELECT context_job FROM manager_trigger_notifications WHERE id=$1 AND context_lease_token=$2 AND context_lease_until>now() AND status='sent' AND context_status='pending'`
+	if lock {
+		q += ` FOR UPDATE`
+	}
+	err := tx.QueryRowContext(ctx, q, id, token).Scan(&raw)
 	if err != nil {
 		return j, visibleError(err)
 	}
 	if err = json.Unmarshal(raw, &j); err != nil {
 		return j, err
 	}
-	allowed, err := noticeAllowed(ctx, tx, id)
+	allowed, err := noticeAllowedWithLock(ctx, tx, id, lock)
 	if err != nil {
 		return j, err
 	}
 	if !allowed {
 		return j, service.Fail("conflict", 409, "通知授权已变化")
 	}
+	var agent string
 	var current bool
-	err = tx.QueryRowContext(ctx, `SELECT b.enabled AND b.connection_generation=$2 AND b.config_revision=$3 AND b.rules_version=$4 AND b.external_tenant_id=$5 AND COALESCE(h.trigger_message_id,'')=$6 AND COALESCE(h.trigger_created_at_ms,0)=$7 FROM manager_trigger_notifications n JOIN manager_conversations c ON c.id=n.conversation_id JOIN platform_channel_bindings b ON b.id=c.channel_binding_id LEFT JOIN manager_channel_history_boundaries h ON h.conversation_id=c.id WHERE n.id=$1`, id, j.ConnectionGeneration, j.ConfigRevision, j.RulesVersion, j.ExternalTenantID, j.PreviousTriggerMessageID, j.PreviousTriggerCreatedAtMS).Scan(&current)
+	err = tx.QueryRowContext(ctx, `SELECT c.agent_id,b.enabled AND b.connection_generation=$2 AND b.external_tenant_id=$3 AND COALESCE(h.trigger_message_id,'')=$4 AND COALESCE(h.trigger_created_at_ms,0)=$5 FROM manager_trigger_notifications n JOIN manager_conversations c ON c.id=n.conversation_id JOIN platform_channel_bindings b ON b.id=c.channel_binding_id LEFT JOIN manager_channel_history_boundaries h ON h.conversation_id=c.id WHERE n.id=$1`, id, j.ConnectionGeneration, j.ExternalTenantID, j.PreviousTriggerMessageID, j.PreviousTriggerCreatedAtMS).Scan(&agent, &current)
 	if err != nil {
 		return j, err
 	}
 	if !current {
 		return j, service.Fail("conflict", 409, "通知历史边界已变化")
 	}
+	currentLimit, err := notificationHistoryLimit(ctx, tx, agent, "feishu")
+	if err != nil {
+		return j, err
+	}
+	if currentLimit > 99 {
+		currentLimit = 99
+	}
+	if currentLimit != j.Limit {
+		return j, service.Fail("conflict", 409, "通知历史配置已变化")
+	}
 	return j, nil
 }
 func (s *Store) AuthorizeNotificationContext(ctx context.Context, id, token string) (service.ChannelHistoryJob, error) {
-	tx, err := s.DB.BeginTx(ctx, nil)
+	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return service.ChannelHistoryJob{}, err
 	}
@@ -143,10 +158,7 @@ func (s *Store) AuthorizeNotificationContext(ctx context.Context, id, token stri
 	if !service.ValidID(id) || !service.ValidID(token) {
 		return service.ChannelHistoryJob{}, service.Fail("invalid_argument", 400, "身份无效")
 	}
-	if _, _, err = s.lockNotificationConversation(ctx, tx, id); err != nil {
-		return service.ChannelHistoryJob{}, err
-	}
-	return s.notificationContextJob(ctx, tx, id, token)
+	return s.notificationContextJob(ctx, tx, id, token, false)
 }
 func (s *Store) CompleteNotificationContext(ctx context.Context, id string, v service.NotificationContextCompletion) error {
 	if !service.ValidID(id) || !service.ValidID(v.LeaseToken) {
@@ -161,7 +173,7 @@ func (s *Store) CompleteNotificationContext(ctx context.Context, id string, v se
 	if err != nil {
 		return err
 	}
-	j, err := s.notificationContextJob(ctx, tx, id, v.LeaseToken)
+	j, err := s.notificationContextJob(ctx, tx, id, v.LeaseToken, true)
 	if err != nil {
 		return err
 	}

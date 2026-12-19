@@ -93,7 +93,7 @@ func (w *Worker) newChatToolPhase(ctx context.Context, work repository.Work, tur
 }
 
 type chatToolPhase struct {
-	mu          sync.Mutex
+	mu          sync.RWMutex
 	ctx         context.Context
 	cancel      context.CancelFunc
 	work        repository.Work
@@ -112,16 +112,29 @@ type chatToolPhase struct {
 }
 
 func (p *chatToolPhase) endpoint(ctx context.Context) (integration.Endpoint, error) {
+	if p.ctx.Err() != nil || ctx.Err() != nil {
+		return integration.Endpoint{}, context.Canceled
+	}
+	// Fast path: once this turn's execution window is open, avoid per-tool DB
+	// queries and write-lock contention. Closing or stopping cancels p.ctx.
+	p.mu.RLock()
+	if p.openErr == nil && p.opened.URL != "" {
+		ep := p.opened
+		p.mu.RUnlock()
+		return ep, nil
+	}
+	p.mu.RUnlock()
+
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.ctx.Err() != nil || ctx.Err() != nil {
 		return integration.Endpoint{}, context.Canceled
 	}
-	if err := p.check(ctx); err != nil {
-		return integration.Endpoint{}, err
-	}
 	if p.openErr != nil || p.opened.URL != "" {
 		return p.opened, p.openErr
+	}
+	if err := p.check(ctx); err != nil {
+		return integration.Endpoint{}, err
 	}
 	runner, err := p.waitRunner(ctx)
 	if err != nil {
@@ -158,8 +171,8 @@ func (p *chatToolPhase) seal() *integration.Runner {
 }
 
 func (p *chatToolPhase) usedRunner() *integration.Runner {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.mu.RLock()
+	defer p.mu.RUnlock()
 	return p.runner
 }
 

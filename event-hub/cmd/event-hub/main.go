@@ -30,7 +30,17 @@ func main() {
 	var work app.Work
 	if channels != nil {
 		channels.DeliveryWakeDSN = cfg.Election.DSN
-		work = app.WorkGroup{channels, &channel.SharedGroupHistoryWorker{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}, &channel.WecomGroupRefreshWorker{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}, &scheduler.TaskReports{Backend: channels.Backend, Logger: logger}, &scheduler.ModelUsage{Backend: channels.Backend, Logger: logger}, &scheduler.Triggers{Backend: channels.Backend, Logger: logger}, &channel.HumanNotices{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}, &channel.TriggerNotifications{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}, &channel.TriggerNotificationContexts{TriggerNotifications: channel.TriggerNotifications{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}}}
+		work = app.WorkGroup{
+			channels,
+			app.Supervise("shared_group_history", &channel.SharedGroupHistoryWorker{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}, logger),
+			app.Supervise("wecom_group_refresh", &channel.WecomGroupRefreshWorker{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}, logger),
+			app.Supervise("task_reports", &scheduler.TaskReports{Backend: channels.Backend, Logger: logger}, logger),
+			app.Supervise("model_usage", &scheduler.ModelUsage{Backend: channels.Backend, Logger: logger}, logger),
+			app.Supervise("triggers", &scheduler.Triggers{Backend: channels.Backend, Logger: logger}, logger),
+			app.Supervise("human_notices", &channel.HumanNotices{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}, logger),
+			app.Supervise("trigger_notifications", &channel.TriggerNotifications{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}, logger),
+			app.Supervise("trigger_notification_contexts", &channel.TriggerNotificationContexts{TriggerNotifications: channel.TriggerNotifications{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}}, logger),
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

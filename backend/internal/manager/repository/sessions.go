@@ -198,20 +198,30 @@ func (s *Store) withSessionAttempt(ctx context.Context, target service.Target, f
 		return err
 	}
 	if isChannel {
-		if err = tx.QueryRowContext(ctx, `SELECT b.id FROM platform_channel_bindings b JOIN manager_channel_principals p ON p.binding_id=b.id WHERE p.id=$1 FOR SHARE OF b`, target.Actor).Scan(&workspace); err != nil {
+		var enabled bool
+		var generation int64
+		if err = tx.QueryRowContext(ctx, `SELECT b.id,b.enabled,b.connection_generation FROM platform_channel_bindings b JOIN manager_channel_principals p ON p.binding_id=b.id WHERE p.id=$1 FOR SHARE OF b`, target.Actor).Scan(&workspace, &enabled, &generation); err != nil {
 			return visibleError(err)
 		}
-	}
-	if isChannel && !frozenSource {
-		var allowed bool
-		if err = tx.QueryRowContext(ctx, `SELECT CASE WHEN $4 THEN EXISTS(SELECT 1 FROM manager_channel_inbox n
+		if !frozenSource {
+			if channel.ActorVerified && !channel.ConfirmationOnly {
+				// Inbox just evaluated manager_channel_actor_allowed synchronously;
+				// keep the binding lock and verify it was neither disabled nor rotated.
+				if !enabled || generation != channel.Generation {
+					return service.Fail("access_revoked", 403, "渠道权限已撤销")
+				}
+			} else {
+				var allowed bool
+				if err = tx.QueryRowContext(ctx, `SELECT CASE WHEN $4 THEN EXISTS(SELECT 1 FROM manager_channel_inbox n
  WHERE n.id=$5 AND n.conversation_id=$2 AND n.connection_generation=$3
  AND manager_human_inbox_confirmation_allowed(n.id,$1))
  ELSE manager_channel_actor_allowed($1,$2,$3) END`, target.Actor, target.Conversation, channel.Generation, channel.ConfirmationOnly, nullID(channel.InboxID)).Scan(&allowed); err != nil {
-			return err
-		}
-		if !allowed {
-			return service.Fail("access_revoked", 403, "渠道权限已撤销")
+					return err
+				}
+				if !allowed {
+					return service.Fail("access_revoked", 403, "渠道权限已撤销")
+				}
+			}
 		}
 	}
 	if err = s.lockSessionSource(ctx, tx, target); err != nil {
@@ -720,7 +730,7 @@ func (t *sessionTx) ArchiveConversation() ([]string, error) {
 	// Lock children before reading activity so an in-flight Engine write is visible.
 	if t.state.Conversation.Lifecycle != "archived" {
 		var busy bool
-		err = t.tx.QueryRowContext(t.ctx, `SELECT EXISTS(SELECT 1 FROM manager_sessions s WHERE conversation_id=$1 AND (active_turn_id IS NOT NULL OR COALESCE(background_process_count,1)<>0 OR (block_reason IS NOT NULL AND block_reason<>'remote_tool_outcome_unknown') OR stop_revision>applied_stop_revision OR EXISTS(SELECT 1 FROM manager_inputs i WHERE i.session_id=s.id AND i.status='queued')))`, t.target.Conversation).Scan(&busy)
+		err = t.tx.QueryRowContext(t.ctx, `SELECT EXISTS(SELECT 1 FROM manager_sessions s WHERE conversation_id=$1 AND (active_turn_id IS NOT NULL OR (COALESCE(background_process_count,1)<>0 AND COALESCE(block_reason,'')<>'native_identity_uncommitted') OR (block_reason IS NOT NULL AND block_reason NOT IN ('remote_tool_outcome_unknown','native_identity_uncommitted')) OR stop_revision>applied_stop_revision OR EXISTS(SELECT 1 FROM manager_inputs i WHERE i.session_id=s.id AND i.status='queued')))`, t.target.Conversation).Scan(&busy)
 		if err != nil {
 			return nil, err
 		}

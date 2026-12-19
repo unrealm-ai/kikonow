@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
-	"time"
 
 	lark "github.com/larksuite/oapi-sdk-go/v3"
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
@@ -45,7 +44,10 @@ func refreshTerminalHumanCards(ctx context.Context, b *Backend, lookup func(stri
 	}
 	for _, j := range batch.Items {
 		if err := runHumanCardRefresh(ctx, b, lookup, writer, j); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			logChannelWorkerFailure(ctx, b.Logger, "Human confirmation card refresh item pending", "channel.worker_item_pending", err)
 		}
 	}
 	return nil
@@ -76,13 +78,13 @@ func runHumanCardRefresh(ctx context.Context, b *Backend, lookup func(string) (B
 func (j humanCardRefresh) matches(b Binding) bool {
 	return (j.Provider == "feishu" || j.Provider == "dingtalk") && b.Provider == j.Provider &&
 		j.BindingID == b.ID && b.Enabled && b.TenantID != "" && j.TenantID == b.TenantID &&
-		b.Generation == j.Generation && b.Revision == j.Revision && b.Credentials.AppID != "" && b.Credentials.AppSecret != ""
+		b.Generation == j.Generation && b.Credentials.AppID != "" && b.Credentials.AppSecret != ""
 }
 
 func refreshHumanCardProvider(ctx context.Context, b Binding, j humanCardRefresh, check func() bool) string {
 	switch j.Provider {
 	case "feishu":
-		api := lark.NewClient(b.Credentials.AppID, b.Credentials.AppSecret, lark.WithLogger(quietLogger{}), lark.WithReqTimeout(8*time.Second), lark.WithHttpClient(noRedirectTaskDetailHTTP()))
+		api := cachedLarkClient(b.Credentials.AppID, b.Credentials.AppSecret, true)
 		return refreshFeishuHumanCard(ctx, api, j, check)
 	case "dingtalk":
 		return refreshDingHumanCard(ctx, b, newDingHTTP(), j, check)

@@ -170,7 +170,9 @@ func TestTriggerSchedulePollOnlyDueAndDoesNotWaitForLocks(t *testing.T) {
 	due, future, uninitialized, lockedNull := create(), create(), create(), create()
 	reviewExec(t, db, `UPDATE manager_triggers SET next_due=clock_timestamp()-interval '1 minute' WHERE id=$1`, due.ID)
 	reviewExec(t, db, `UPDATE manager_triggers SET next_due=clock_timestamp()+interval '1 hour' WHERE id=$1`, future.ID)
-	reviewExec(t, db, `UPDATE manager_triggers SET updated_at=clock_timestamp()+interval '1 hour' WHERE id=$1`, uninitialized.ID)
+	// Simulate timezone-reset or legacy rows awaiting background next_due backfill.
+	reviewExec(t, db, `UPDATE manager_triggers SET next_due=NULL,updated_at=clock_timestamp()+interval '1 hour' WHERE id=$1`, uninitialized.ID)
+	reviewExec(t, db, `UPDATE manager_triggers SET next_due=NULL WHERE id=$1`, lockedNull.ID)
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)

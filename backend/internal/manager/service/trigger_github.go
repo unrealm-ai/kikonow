@@ -62,7 +62,8 @@ func GithubTriggerCommand(raw []byte, event, delivery string, c TriggerWebhookCo
 		description += *v.Issue.Body
 	}
 	if utf8.RuneCountInString(description) > 8000 {
-		return out, false, Fail("trigger_description_too_large", 400, "任务描述过长")
+		runes := []rune(description)
+		description = string(runes[:7990]) + "\n[已截断]"
 	}
 	key := fmt.Sprintf("[%d,%d]", v.Repository.ID, v.Issue.Number)
 	out = TriggerCommand{Version: 1, EventID: fmt.Sprintf("github-issue-opened-%d-%d", v.Repository.ID, v.Issue.ID), Action: "create_task", Description: description, BusinessKey: &key}

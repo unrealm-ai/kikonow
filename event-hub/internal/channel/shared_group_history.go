@@ -76,7 +76,12 @@ func (w *SharedGroupHistoryWorker) pollSharedHistory(ctx context.Context) error 
 	}
 	for _, j := range batch.Items {
 		if e := w.readSharedHistory(ctx, j); e != nil {
-			return e
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if w.Logger != nil {
+				w.Logger.Warn("Shared group history item pending", "event", "group.history_item_pending", "job_id", j.ID)
+			}
 		}
 	}
 	return nil
@@ -89,7 +94,7 @@ func (w *SharedGroupHistoryWorker) readSharedHistory(ctx context.Context, j shar
 	path := "/api/internal/v1/shared-group-history/" + url.PathEscape(j.ID)
 	gate := func(call context.Context) error {
 		b, ok := w.Lookup(source.BindingID)
-		if !ok || !b.Enabled || b.Provider != source.Provider || b.TenantID != source.TenantID || b.Generation != source.Generation || b.Revision != source.Revision {
+		if !ok || !b.Enabled || b.Provider != source.Provider || b.TenantID != source.TenantID || b.Generation != source.Generation {
 			return errors.New("shared_history_binding_changed")
 		}
 		var current sharedHistoryJob
@@ -115,9 +120,9 @@ func (w *SharedGroupHistoryWorker) readSharedHistory(ctx context.Context, j shar
 	} else {
 		switch source.Provider {
 		case "feishu":
-			page, err = fetchSharedFeishuHistory(budget, binding, source, j, gate)
+			page, err = fetchSharedFeishuHistory(budget, binding, source, j, nil)
 		case "wecom":
-			page, err = fetchSharedWecomHistory(budget, binding, source, j, gate)
+			page, err = fetchSharedWecomHistory(budget, binding, source, j, nil)
 		default:
 			err = errors.New("shared_history_provider_unsupported")
 		}
@@ -125,9 +130,6 @@ func (w *SharedGroupHistoryWorker) readSharedHistory(ctx context.Context, j shar
 	if len(page.Items) > j.Limit {
 		page.Pending = append([]sharedHistoryItem{}, page.Items[j.Limit:]...)
 		page.Items = page.Items[:j.Limit]
-	}
-	if e := gate(ctx); e != nil {
-		return e
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()

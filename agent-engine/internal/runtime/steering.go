@@ -138,13 +138,17 @@ func (w *Worker) steer(ctx context.Context, work repository.Work, turn repositor
 }
 
 func (w *Worker) steeringProbeError(ctx context.Context, work repository.Work, turn repository.Turn, stage string, err error, safe bool) error {
-	if !safe || !errors.Is(err, context.DeadlineExceeded) {
+	if !safe || errors.Is(err, repository.ErrStale) {
 		return promptFailure(stage, err)
 	}
 	if w.Log != nil {
+		kind := "transient"
+		if errors.Is(err, context.DeadlineExceeded) {
+			kind = "deadline_exceeded"
+		}
 		w.Log.WarnContext(ctx, "Steering check deferred", "event", "input.steer_deferred",
 			"session_id", work.SessionID, "turn_id", turn.ID, "input_id", turn.Input.ID,
-			"stage", stage, "kind", "deadline_exceeded")
+			"stage", stage, "kind", kind)
 	}
 	return nil
 }
@@ -165,12 +169,15 @@ func (s *steering) recordCancelRemoval(turn repository.Turn, removed []string) {
 
 func finishSteering(ctx context.Context, work repository.Work, turn repository.Turn, client steeringQueue, state *steering, stopped bool, store steeringStore, logRequeued func(string)) error {
 	input := state.pending.Load()
-	if input == nil || input.ID == turn.Input.ID || state.removedDuringCancel.Load() != input {
+	if input == nil || input.ID == turn.Input.ID {
+		return nil
+	}
+	if state.removedDuringCancel.Load() != input {
 		removed, err := client.TakeQueue(ctx)
 		if err != nil {
 			return err
 		}
-		if input == nil || input.ID == turn.Input.ID || len(removed) != 1 || removed[0] != input.Text {
+		if len(removed) != 1 || removed[0] != input.Text {
 			return nil
 		}
 	}

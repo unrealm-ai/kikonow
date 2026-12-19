@@ -84,11 +84,12 @@ func runChannelPoll[T any](ctx context.Context, b *Backend, worker string, claim
 						return ctx.Err()
 					}
 					failure := workerFailure(worker, "process", e)
-					if !retryableChannelPoll(failure) {
+					var api *BackendError
+					if errors.As(failure, &api) && (api.Status == http.StatusUnauthorized || api.Status == http.StatusForbidden) {
 						return failure
 					}
-					// This lease is recovered by Manager. The claim succeeded,
-					// so a failed item must not back off the whole claim loop.
+					// Isolate individual item failures (including 4xx validation or config
+					// race mismatches) so one bad job never tears down the entire Event Hub.
 					logChannelWorkerFailure(ctx, b.Logger, "Channel worker left item for lease recovery",
 						"channel.worker_item_pending", failure)
 				}

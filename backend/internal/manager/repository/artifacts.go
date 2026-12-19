@@ -298,6 +298,7 @@ const channelArtifactReplyCandidate = ` FROM manager_artifact_selections sel JOI
  SELECT FROM platform_video_generations g JOIN manager_sessions s ON s.id=g.session_id WHERE g.input_id=reply.input_id AND g.task_id IS NULL AND g.status='ready' AND g.notified
  AND s.stop_revision=g.stop_revision AND a.turn_id=reply.id AND a.path='outputs/videos/'||g.id||'.mp4' AND a.version=g.asset_version)))
  AND NOT EXISTS(SELECT FROM manager_chat_intermediate_replies p WHERE p.turn_id=reply.id)
+ AND (reply.status<>'completed' OR sel.report_id IS NOT NULL OR EXISTS(SELECT 1 FROM manager_channel_deliveries d WHERE d.inbox_id=n.id AND (d.kind='reply' OR d.kind LIKE 'task_reply:%' OR d.kind LIKE 'process_reply:%')) OR reply.finished_at<now()-interval '2 seconds')
  AND NOT EXISTS(SELECT FROM manager_channel_deliveries d WHERE d.inbox_id=n.id AND d.kind='artifact:'||sel.chat_turn_id||':'||a.id)`
 
 func (s *Store) materializeArtifactReplies(ctx context.Context) error {

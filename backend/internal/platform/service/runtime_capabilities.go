@@ -208,18 +208,18 @@ func (s *RuntimeService) resolve(ctx context.Context, w, actor, employee string,
 	if err != nil {
 		return RuntimeResources{}, err
 	}
-	out, err := s.resolveResources(ctx, w, actor, employee, snapshot, session, packs, probe, preferSaved)
+	out, probed, err := s.resolveResources(ctx, w, actor, employee, snapshot, session, packs, probe, preferSaved)
 	if err != nil {
 		return out, err
 	}
-	if probe {
-		// Re-evaluate package provenance as well as resources after discovery.
-		// A shared tool can remain usable after revocation of one of its packages.
+	if probed {
+		// Only re-evaluate package provenance after an actual live network probe;
+		// skip the redundant second pass when all tools came from saved catalog.
 		packs, err = s.Effective(ctx, w, actor, employee, snapshot)
 		if err != nil {
 			return RuntimeResources{}, err
 		}
-		current, e := s.resolveResources(ctx, w, actor, employee, snapshot, session, packs, false, preferSaved)
+		current, _, e := s.resolveResources(ctx, w, actor, employee, snapshot, session, packs, false, preferSaved)
 		if e != nil {
 			return RuntimeResources{}, e
 		}
@@ -276,15 +276,16 @@ func runtimePluginPins(packs []CapabilityPackage, snapshot *ExecutionCapabilitie
 	return plugins
 }
 
-func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, packs []CapabilityPackage, probe, preferSaved bool) (RuntimeResources, error) {
+func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, packs []CapabilityPackage, probe, preferSaved bool) (RuntimeResources, bool, error) {
 	out := RuntimeResources{Skills: []RuntimeSkill{}, Plugins: []RuntimePlugin{}, Problems: []string{}}
+	probed := false
 	probeCtx, cancel := context.WithTimeout(ctx, 18*time.Second)
 	defer cancel()
 	skills := map[string]PackageSkill{}
 	for _, pack := range packs {
 		for _, pin := range pack.Skills {
 			if old, ok := skills[pin.SkillID]; ok && old.VersionID != pin.VersionID {
-				return out, Fail("capability_version_conflict", 422, "同一技能绑定了不同版本")
+				return out, false, Fail("capability_version_conflict", 422, "同一技能绑定了不同版本")
 			}
 			skills[pin.SkillID] = pin
 		}
@@ -300,13 +301,13 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 		v, e := s.Skills.RuntimeSkill(ctx, w, actor, skills[id])
 		if e != nil {
 			if !runtimeUnavailable(e) {
-				return out, e
+				return out, false, e
 			}
 			out.Problems = append(out.Problems, "skill_unavailable:"+id)
 			continue
 		}
 		if other := names[v.Name]; other != "" && other != id {
-			return out, Fail("skill_name_conflict", 422, "获准技能名称重复，请调整能力包")
+			return out, false, Fail("skill_name_conflict", 422, "获准技能名称重复，请调整能力包")
 		}
 		names[v.Name] = id
 		out.Skills = append(out.Skills, v)
@@ -335,6 +336,9 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 			continue
 		}
 		if account.Source == ChannelPluginSource {
+			if probe {
+				probed = true
+			}
 			v, e := s.channelPluginTools(probeCtx, w, actor, employee, session, snapshot.ID, account, probe, preferSaved)
 			if e != nil {
 				out.Problems = append(out.Problems, "plugin_probe_failed:"+pin.PluginID)
@@ -346,7 +350,7 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 		v, e := s.Plugins.runtimePlugin(ctx, w, actor, employee, account, pin.VersionID, preferSaved)
 		if e != nil {
 			if !runtimeUnavailable(e) {
-				return out, e
+				return out, false, e
 			}
 			out.Problems = append(out.Problems, "plugin_authorization_changed:"+pin.PluginID)
 			continue
@@ -360,6 +364,9 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 				return e
 			})
 		default:
+			if probe {
+				probed = true
+			}
 			tools, e = s.Plugins.sessionTools(probeCtx, w, actor, employee, session, snapshot.ID, account, v, probe)
 		}
 		v.Tools = tools
@@ -371,7 +378,8 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 			out.Plugins = append(out.Plugins, v)
 		}
 	}
-	return s.addRuntimeWechat(ctx, w, actor, employee, packs, out)
+	res, err := s.addRuntimeWechat(ctx, w, actor, employee, packs, out)
+	return res, probed, err
 }
 
 func intersectRuntime(discovered, current RuntimeResources) RuntimeResources {

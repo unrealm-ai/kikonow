@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
+
+	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 )
 
 const triggerColumns = `id,workspace_id,agent_id,kind,enabled,version,config,allowed_actions,created_by,created_at,updated_at,next_due,notification_targets,name,last_verified_at`
@@ -161,7 +163,19 @@ func (s *Store) createTrigger(ctx context.Context, tx *sql.Tx, w, actor, agent, 
 	if count >= 100 {
 		return nil, service.Fail("trigger_limit", 409, "触发器数量达到上限")
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO manager_triggers(id,workspace_id,agent_id,kind,enabled,config,allowed_actions,created_by,notification_targets,name) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, id, w, agent, q.Kind, q.Enabled, q.Config, actions, actor, q.NotificationTargets, q.Name)
+	var now time.Time
+	if err := tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
+		return nil, err
+	}
+	var nextDue *time.Time
+	if q.Kind == "schedule" && q.Enabled {
+		at, dueErr := nextUninitializedTriggerDue(q.Config, now)
+		if dueErr != nil {
+			return nil, dueErr
+		}
+		nextDue = &at
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO manager_triggers(id,workspace_id,agent_id,kind,enabled,config,allowed_actions,created_by,notification_targets,name,created_at,updated_at,next_due) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,$12)`, id, w, agent, q.Kind, q.Enabled, q.Config, actions, actor, q.NotificationTargets, q.Name, now, nextDue)
 	if err != nil || q.Kind != "webhook" || imported {
 		return nil, err
 	}
@@ -200,8 +214,20 @@ func (s *Store) updateTrigger(ctx context.Context, tx *sql.Tx, w, agent, id stri
 			return service.Fail("trigger_credential_required", 409, "缺少有效凭据")
 		}
 	}
+	var now time.Time
+	if err = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
+		return err
+	}
+	var nextDue *time.Time
+	if q.Kind == "schedule" && q.Enabled {
+		at, dueErr := nextUninitializedTriggerDue(q.Config, now)
+		if dueErr != nil {
+			return dueErr
+		}
+		nextDue = &at
+	}
 	_, err = tx.ExecContext(ctx, `UPDATE manager_triggers SET enabled=$2,config=$3,allowed_actions=$4,notification_targets=$5,name=$6,version=version+1,
- min_execution_version=CASE WHEN $7 THEN version+1 ELSE min_execution_version END,next_due=NULL,schedule_init_retry_at=NULL,updated_at=clock_timestamp() WHERE id=$1`, id, q.Enabled, q.Config, actions, q.NotificationTargets, q.Name, q.SigningToken != nil)
+ min_execution_version=CASE WHEN $7 THEN version+1 ELSE min_execution_version END,next_due=$8,schedule_init_retry_at=NULL,schedule_retry_at=NULL,schedule_failure_count=0,updated_at=$9 WHERE id=$1`, id, q.Enabled, q.Config, actions, q.NotificationTargets, q.Name, q.SigningToken != nil, nextDue, now)
 	if err != nil {
 		return err
 	}

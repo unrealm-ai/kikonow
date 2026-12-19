@@ -49,7 +49,12 @@ func (w *WecomGroupRefreshWorker) poll(ctx context.Context) error {
 	}
 	for _, j := range batch.Items {
 		if e := w.refresh(ctx, j, ListWecomRecentGroups); e != nil {
-			return e
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if w.Logger != nil {
+				w.Logger.Warn("Wecom recent group refresh item pending", "event", "wecom.groups_item_pending", "job_id", j.ID)
+			}
 		}
 	}
 	return nil
@@ -62,7 +67,7 @@ func (w *WecomGroupRefreshWorker) refresh(ctx context.Context, j wecomGroupJob, 
 	var binding Binding
 	gate := func(call context.Context) error {
 		b, ok := w.Lookup(j.BindingID)
-		if !ok || !b.Enabled || b.Provider != "wecom" || b.Generation != j.Generation || b.Revision != j.Revision || b.TenantID != j.TenantID {
+		if !ok || !b.Enabled || b.Provider != "wecom" || b.Generation != j.Generation || b.TenantID != j.TenantID {
 			return errors.New("wecom_group_binding_changed")
 		}
 		binding = b
@@ -80,7 +85,18 @@ func (w *WecomGroupRefreshWorker) refresh(ctx context.Context, j wecomGroupJob, 
 	}
 	budget, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
-	items, err := collectWecomGroups(budget, binding, list, gate)
+	// Already authorized above; check local binding state between pages without hammering /authorize.
+	pageGate := func(call context.Context) error {
+		if call.Err() != nil {
+			return call.Err()
+		}
+		b, ok := w.Lookup(j.BindingID)
+		if !ok || !b.Enabled || b.Provider != "wecom" || b.Generation != j.Generation || b.TenantID != j.TenantID {
+			return errors.New("wecom_group_binding_changed")
+		}
+		return nil
+	}
+	items, err := collectWecomGroups(budget, binding, list, pageGate)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}

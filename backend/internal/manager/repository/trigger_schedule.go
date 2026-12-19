@@ -25,6 +25,7 @@ func (s *Store) PollTriggerSchedules(ctx context.Context, limit int) (service.Tr
 	rows, err := s.DB.QueryContext(ctx, `
 SELECT id,version,next_due FROM manager_triggers
  WHERE enabled AND kind='schedule' AND next_due <= $1
+   AND (schedule_retry_at IS NULL OR schedule_retry_at <= $1)
  ORDER BY next_due,id LIMIT $2`, out.ServerTime, limit)
 	if err != nil {
 		return out, err
@@ -167,20 +168,47 @@ func (s *Store) TickTriggerSchedule(ctx context.Context, id string, q service.Tr
 	}
 	cfg, err := service.ParseTriggerSchedule(b.Config)
 	if err != nil {
+		_ = tx.Rollback() //nolint:errcheck // Release row lock before persisting per-schedule backoff.
+		s.deferTriggerScheduleTick(ctx, id, q.Version, err)
 		return out, err
 	}
 	next, err := service.NextTriggerSchedule(cfg.Cron, cfg.Timezone, now)
 	if err != nil {
+		_ = tx.Rollback() //nolint:errcheck // Release row lock before persisting per-schedule backoff.
+		s.deferTriggerScheduleTick(ctx, id, q.Version, err)
 		return out, err
 	}
 	out, err = s.admitTriggerSchedule(ctx, tx, b, cfg, q.RecoveryStartedAt)
 	if err != nil {
+		_ = tx.Rollback() //nolint:errcheck // Release row lock before persisting per-schedule backoff.
+		s.deferTriggerScheduleTick(ctx, id, q.Version, err)
 		return out, err
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE manager_triggers SET next_due=$2 WHERE id=$1`, id, next); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE manager_triggers SET next_due=$2,schedule_retry_at=NULL,schedule_failure_count=0 WHERE id=$1`, id, next); err != nil {
 		return out, err
 	}
 	return out, tx.Commit()
+}
+
+// Back off a single schedule on non-domain tick failures (e.g. corrupt config
+// or transient admission errors) so it does not repeatedly pin the oldest due page.
+func (s *Store) deferTriggerScheduleTick(ctx context.Context, id string, version int64, cause error) {
+	if ctx.Err() != nil {
+		return
+	}
+	step, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	var failures int
+	var retryAt time.Time
+	err := s.DB.QueryRowContext(step, `UPDATE manager_triggers
+ SET schedule_failure_count=schedule_failure_count+1,
+     schedule_retry_at=clock_timestamp()+make_interval(secs=>LEAST(300,15*(1<<LEAST(schedule_failure_count,4))))
+ WHERE id=$1 AND version=$2 AND enabled AND kind='schedule'
+ RETURNING schedule_failure_count,schedule_retry_at`, id, version).Scan(&failures, &retryAt)
+	if err == nil {
+		s.channelLog(step, "trigger.schedule_tick_deferred", "trigger_id", id, "version", version,
+			"error_code", channelErrorCode(cause), "failures", failures, "retry_at", retryAt)
+	}
 }
 
 func (s *Store) admitTriggerSchedule(ctx context.Context, tx *sql.Tx, b service.Trigger, cfg service.TriggerScheduleConfig, recovery time.Time) (service.TriggerScheduleResult, error) {

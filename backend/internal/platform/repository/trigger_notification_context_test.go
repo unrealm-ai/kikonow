@@ -164,20 +164,21 @@ func TestNotificationWebSendContextRollbackTogether(t *testing.T) {
 
 func TestNotificationWebQueueBackpressureDoesNotSend(t *testing.T) {
 	db, s, id, session, _, group := noticeContextFixture(t)
-	reviewExec(t, db, `UPDATE manager_trigger_notifications SET status='pending',web_message_id=NULL WHERE id=$1`, id)
+	reviewExec(t, db, `UPDATE manager_trigger_notifications SET status='pending',context_status='pending',web_message_id=NULL WHERE id=$1`, id)
 	reviewExec(t, db, `DELETE FROM manager_web_group_messages WHERE group_id=$1 AND seq=3`, group)
 	reviewExec(t, db, `UPDATE manager_web_group_streams SET last_seq=2 WHERE group_id=$1`, group)
 	reviewExec(t, db, `INSERT INTO manager_inputs(id,workspace_id,session_id,submitted_by,admission_epoch,seq,text)SELECT gen_random_uuid(),workspace_id,session_id,submitted_by,admission_epoch,n,'queued' FROM manager_inputs CROSS JOIN generate_series(2,100)n WHERE session_id=$1 AND seq=1`, session)
 	reviewExec(t, db, `UPDATE manager_sessions SET last_input_seq=100 WHERE id=$1`, session)
-	if err := s.MaterializeTriggerNotifications(context.Background()); err == nil {
-		t.Fatal("full context queue did not backpressure")
+	// Visible Web group delivery must not be blocked when only the AI context queue is saturated.
+	if err := s.MaterializeTriggerNotifications(context.Background()); err != nil {
+		t.Fatal("saturated AI context queue blocked visible Web notification:", err)
 	}
-	var state string
+	var state, ctxState string
 	var count int
-	if err := db.QueryRow(`SELECT status FROM manager_trigger_notifications WHERE id=$1`, id).Scan(&state); err != nil || state != "pending" {
-		t.Fatal(state, err)
+	if err := db.QueryRow(`SELECT status,context_status FROM manager_trigger_notifications WHERE id=$1`, id).Scan(&state, &ctxState); err != nil || state != "sent" || ctxState != "pending" {
+		t.Fatal(state, ctxState, err)
 	}
-	if err := db.QueryRow(`SELECT count(*) FROM manager_web_group_messages WHERE group_id=$1 AND seq>2`, group).Scan(&count); err != nil || count != 0 {
+	if err := db.QueryRow(`SELECT count(*) FROM manager_web_group_messages WHERE group_id=$1 AND seq>2`, group).Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
 }

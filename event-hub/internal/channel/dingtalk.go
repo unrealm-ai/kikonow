@@ -175,7 +175,8 @@ func runDingStream(ctx context.Context, b Binding, backend *Backend, conn *webso
 		return err
 	}
 	conn.SetPongHandler(func(string) error { return conn.SetReadDeadline(time.Now().Add(30 * time.Second)) })
-	if err := backend.Applied(ctx, b.ID, status(b, "connected", "")); err != nil {
+	current, _ := backend.currentLiveBinding(b, nil)
+	if err := backend.Applied(ctx, current.ID, status(current, "connected", "")); err != nil {
 		return err
 	}
 	for {
@@ -200,7 +201,9 @@ func runDingStream(ctx context.Context, b Binding, backend *Backend, conn *webso
 
 		if f.Type == "CALLBACK" && f.Headers["topic"] == dingHumanCardTopic {
 			if err := handleDingHumanCardEvent(ctx, b, backend, f, func(value any) error { return dingWrite(conn, value) }); err != nil {
-				return err
+				if backend.Logger != nil {
+					backend.Logger.Warn("DingTalk human card callback failed", "event", "channel.callback_failed", "binding_id", b.ID)
+				}
 			}
 			continue
 		}
@@ -221,7 +224,9 @@ func runDingStream(ctx context.Context, b Binding, backend *Backend, conn *webso
 		if matched {
 			if err = backend.forwardDingInbound(ctx, v, f.Data); err != nil {
 				backend.traceInbound(ctx, "channel.callback.result", "dingtalk", v, "forward_failed")
-				return err
+				// Keep the live stream open for heartbeats and other messages instead of tearing down
+				// the WebSocket on a single transient or stale-config inbound failure.
+				continue
 			}
 			b.BotOpenID = v.BotID
 			b.TenantID = v.TenantID

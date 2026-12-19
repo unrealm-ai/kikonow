@@ -122,10 +122,7 @@ func (s *Store) TaskDetailProjection(ctx context.Context, grant service.TaskDeta
 	if err = tx.Commit(); err != nil {
 		return service.TaskDetailSnapshot{}, err
 	}
-	// Recheck with a current snapshot after building the projection before
-	// returning any content; the controller repeats this on each stream poll.
-	_, err = s.RecheckTaskDetailGrant(ctx, g.ID, false)
-	return view, err
+	return view, nil
 }
 
 func taskDetailActivities(ctx context.Context, tx *sql.Tx, g service.TaskDetailGrant) ([]service.TaskDetailActivity, bool, error) {

@@ -326,6 +326,23 @@ func (s *Store) InterruptPreviousTurn(ctx context.Context, w Work) (bool, error)
 	return true, s.Complete(ctx, w, t, "interrupted", "engine_restarted", "")
 }
 
+// InterruptAbandonedTurn settles any active running Turn observed by a freshly
+// started Worker loop (including an orphaned Turn from the same assignment
+// after an earlier failed Complete), preventing a permanent zombie deadlock.
+func (s *Store) InterruptAbandonedTurn(ctx context.Context, w Work) (bool, error) {
+	var t Turn
+	err := s.DB.QueryRowContext(ctx, `SELECT t.id,t.input_id,i.seq FROM manager_turns t
+		JOIN manager_inputs i ON i.id=t.input_id WHERE t.id=$1 AND t.session_id=$2
+		AND t.status='running' AND t.generation<=$3`, w.ActiveTurnID, w.SessionID, w.Generation).Scan(&t.ID, &t.Input.ID, &t.Input.Seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, s.Complete(ctx, w, t, "interrupted", "engine_restarted", "")
+}
+
 func (s *Store) Complete(ctx context.Context, w Work, t Turn, status, code, summary string) error {
 	return retryTurnCompletion(ctx, func() error {
 		return s.completeTurn(ctx, w, t, status, code, summary)

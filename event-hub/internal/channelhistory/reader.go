@@ -163,7 +163,10 @@ func (s *selection) consume(j Job, m wireMessage) (bool, error) {
 		return false, nil
 	}
 	if j.PreviousTriggerID != "" && at < j.PreviousTriggerTimeMS {
-		return false, errors.New("history_lower_anchor_not_found")
+		// Prior trigger message was deleted or aged out; stop here without
+		// crossing into older already-processed history.
+		s.out.Truncated = true
+		return true, nil
 	}
 	if at > j.TriggerTimeMS {
 		return false, errors.New("history_order_invalid")
@@ -181,10 +184,13 @@ func (s *selection) consume(j Job, m wireMessage) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	s.size += len(text)
-	if s.size > 32768 {
-		return false, errors.New("history_context_too_large")
+	if s.size+len(text) > 32768 {
+		// Keep the newer messages already within the 32KB budget instead of
+		// discarding all context when an older message pushes over the limit.
+		s.out.Truncated = true
+		return true, nil
 	}
+	s.size += len(text)
 	s.out.Messages = append(s.out.Messages, Message{ID: m.ID, SenderID: m.Sender.ID, SenderType: m.Sender.Type, SenderName: m.Sender.Name, SenderTenant: m.Sender.TenantKey, SenderIDType: m.Sender.IDType, Mentions: m.Mentions, TimeMS: at, Type: m.Type, Text: text})
 	return false, nil
 }
@@ -232,12 +238,12 @@ func (r Reader) Fetch(ctx context.Context, j Job) (Snapshot, error) {
 	q := historyQuery(j)
 	st := selection{out: Snapshot{JobID: j.ID, TriggerID: j.TriggerID, Messages: []Message{}}, seen: map[string]bool{}}
 	tokens := map[string]bool{}
+	if err := r.Authorize(ctx, j); err != nil {
+		return Snapshot{}, errors.New("history_authorization_revoked")
+	}
 	for page := 0; page < 10; page++ {
 		if err := ctx.Err(); err != nil {
 			return Snapshot{}, err
-		}
-		if err := r.Authorize(ctx, j); err != nil {
-			return Snapshot{}, errors.New("history_authorization_revoked")
 		}
 		raw, err := r.Get(ctx, "/open-apis/im/v1/messages?"+q.Encode())
 		if err != nil {
@@ -264,7 +270,7 @@ func (r Reader) Fetch(ctx context.Context, j Job) (Snapshot, error) {
 				return Snapshot{}, errors.New("history_trigger_not_found")
 			}
 			if j.PreviousTriggerID != "" {
-				return Snapshot{}, errors.New("history_lower_anchor_not_found")
+				st.out.Truncated = true
 			}
 			return r.finish(ctx, j, st.out)
 		}

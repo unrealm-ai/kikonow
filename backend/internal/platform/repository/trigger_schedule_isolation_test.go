@@ -35,7 +35,8 @@ func TestTriggerScheduleInitializationFailureDoesNotHideReadySchedules(t *testin
 	slices.SortFunc(uninitialized, func(a, b manager.Trigger) int { return strings.Compare(a.ID, b.ID) })
 	locked, invalid, valid := uninitialized[0], uninitialized[1], uninitialized[2]
 	ready := create()
-	// Reproduce legacy/corrupt persisted state that the write API rejects.
+	// Reproduce legacy/corrupt or timezone-reset persisted state awaiting backfill.
+	reviewExec(t, db, `UPDATE manager_triggers SET next_due=NULL WHERE id IN ($1,$2,$3)`, locked.ID, invalid.ID, valid.ID)
 	reviewExec(t, db, `UPDATE manager_triggers SET config='{}' WHERE id=$1`, invalid.ID)
 	reviewExec(t, db, `UPDATE manager_triggers SET updated_at=clock_timestamp()+interval '1 hour' WHERE id=$1`, valid.ID)
 	reviewExec(t, db, `UPDATE manager_triggers SET next_due=clock_timestamp()-interval '1 minute' WHERE id=$1`, ready.ID)

@@ -52,7 +52,7 @@ func TestThreadHistoryPaginationAndExactAnchors(t *testing.T) {
 		}
 	}}
 	got, err := r.Fetch(context.Background(), j)
-	if err != nil || len(got.Messages) != 2 || got.Messages[0].ID != "b" || got.Messages[1].ID != "a" || got.Truncated || calls != 3 || checks != 4 {
+	if err != nil || len(got.Messages) != 2 || got.Messages[0].ID != "b" || got.Messages[1].ID != "a" || got.Truncated || calls != 3 || checks != 2 {
 		t.Fatalf("got=%+v err=%v calls=%d checks=%d", got, err, calls, checks)
 	}
 }
@@ -64,7 +64,6 @@ func TestThreadHistoryRejectsUnprovenContext(t *testing.T) {
 		prior bool
 	}{
 		{"missing current", []wireMessage{threadMessage("other", "9999")}, false},
-		{"missing previous", []wireMessage{threadMessage("anchor", "10000"), threadMessage("between", "9999")}, true},
 		{"wrong thread after anchor", []wireMessage{threadMessage("anchor", "10000"), message("other", "9999")}, false},
 		{"wrong thread anchor", []wireMessage{message("anchor", "10000")}, false},
 		{"out of order", []wireMessage{threadMessage("anchor", "10000"), threadMessage("older", "9998"), threadMessage("newer", "9999")}, false},

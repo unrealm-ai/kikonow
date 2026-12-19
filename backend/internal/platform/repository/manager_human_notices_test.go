@@ -32,11 +32,18 @@ func verifyHumanNotice(t *testing.T, db *sql.DB, store *managerrepo.Store, ref s
 	if _, err = store.AuthorizeHumanNotice(ctx, d.ID, d.LeaseToken, true); err != nil {
 		t.Fatal("dispatch check", err)
 	}
+	// Unrelated config_revision edits do not invalidate an in-flight confirmation notice,
+	// while a binding connection_generation change still fences dispatch.
 	reviewExec(t, db, `UPDATE platform_channel_bindings SET config_revision=config_revision+1 WHERE id=$1`, ref.BindingID)
+	if _, err = store.AuthorizeHumanNotice(ctx, d.ID, d.LeaseToken, true); err != nil {
+		t.Fatal("unrelated config_revision bump rejected an active confirmation", err)
+	}
+	reviewExec(t, db, `UPDATE platform_channel_bindings SET config_revision=config_revision-1 WHERE id=$1`, ref.BindingID)
+	reviewExec(t, db, `UPDATE platform_channel_bindings SET connection_generation=connection_generation+1 WHERE id=$1`, ref.BindingID)
 	if _, err = store.AuthorizeHumanNotice(ctx, d.ID, d.LeaseToken, true); err == nil {
 		t.Fatal("dispatch accepted a stale confirmation")
 	}
-	reviewExec(t, db, `UPDATE platform_channel_bindings SET config_revision=config_revision-1 WHERE id=$1`, ref.BindingID)
+	reviewExec(t, db, `UPDATE platform_channel_bindings SET connection_generation=connection_generation-1 WHERE id=$1`, ref.BindingID)
 	v := manager.DeliveryCompletion{LeaseToken: d.LeaseToken, TargetDigest: d.TargetDigest, Status: "sent"}
 	switch ref.Provider {
 	case "feishu":

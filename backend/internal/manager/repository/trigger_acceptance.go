@@ -28,6 +28,16 @@ func (s *Store) AcceptTrigger(ctx context.Context, q service.TriggerAcceptance) 
 	}
 	return out, tx.Commit()
 }
+func readTriggerMeta(ctx context.Context, tx *sql.Tx, id string) (string, []byte, error) {
+	var kind string
+	var config []byte
+	if !service.ValidID(id) {
+		return "", nil, service.Fail("invalid_argument", 400, "触发器无效")
+	}
+	err := tx.QueryRowContext(ctx, `SELECT kind,config FROM manager_triggers WHERE id=$1`, id).Scan(&kind, &config)
+	return kind, config, visibleError(err)
+}
+
 func lockTriggerAcceptance(ctx context.Context, tx *sql.Tx, id string) (service.Trigger, error) {
 	var agent string
 	var b service.Trigger

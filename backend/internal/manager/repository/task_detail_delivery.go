@@ -60,7 +60,7 @@ func (s *Store) QueueTaskDetailCard(ctx context.Context, scope service.Delegatio
 			return out, err
 		}
 	}
-	issue, err := s.IssueTaskDetailGrantTx(ctx, tx, service.TaskDetailIssue{SessionID: t.session, Destination: t.destination, Source: &scope})
+	issue, err := s.issueTaskDetailGrantTx(ctx, tx, service.TaskDetailIssue{SessionID: t.session, Destination: t.destination, Source: &scope}, origin, true)
 	if err != nil {
 		return out, err
 	}
@@ -239,43 +239,43 @@ func (s *Store) populateTaskDetailCard(ctx context.Context, tx *sql.Tx, d *servi
 	if d.TaskDetailCard == nil || !dispatch {
 		return nil
 	}
-	sealed, err := s.authorizedTaskDetailPayload(ctx, tx, d.ID)
+	raw, err := s.authorizedTaskDetailPayload(ctx, tx, d.ID)
 	if err != nil {
 		return err
 	}
-	d.TaskDetailCard.URL, err = s.openTaskDetailURL(d.ID, sealed)
-	return err
+	d.TaskDetailCard.URL = raw
+	return nil
 }
 
-func (s *Store) authorizedTaskDetailPayload(ctx context.Context, tx *sql.Tx, id string) ([]byte, error) {
+func (s *Store) authorizedTaskDetailPayload(ctx context.Context, tx *sql.Tx, id string) (string, error) {
 	origin, err := s.TaskDetailLinkOriginTx(ctx, tx)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if origin == "" {
-		return nil, service.Fail("task_detail_card_disabled", 409, "任务详情链接当前不可发送")
+		return "", service.Fail("task_detail_card_disabled", 409, "任务详情链接当前不可发送")
 	}
 	var sealed []byte
 	var grant string
 	err = tx.QueryRowContext(ctx, `SELECT grant_id,sealed_url FROM manager_task_detail_deliveries
  WHERE delivery_id=$1 AND sealed_url IS NOT NULL FOR SHARE`, id).Scan(&grant, &sealed)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, service.Fail("task_detail_card_unavailable", 409, "任务详情链接当前不可发送")
+		return "", service.Fail("task_detail_card_unavailable", 409, "任务详情链接当前不可发送")
 	}
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if _, err = s.readTaskDetailGrant(ctx, tx, grant, false); err != nil {
-		return nil, err
+		return "", err
 	}
 	raw, err := s.openTaskDetailURL(id, sealed)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if !strings.HasPrefix(raw, origin+"/tasks/") {
-		return nil, service.Fail("task_detail_origin_changed", 409, "任务详情域名已更改")
+		return "", service.Fail("task_detail_origin_changed", 409, "任务详情域名已更改")
 	}
-	return sealed, nil
+	return raw, nil
 }
 
 // CheckTaskDetailDispatch applies only to the card variant of the existing

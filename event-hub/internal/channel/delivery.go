@@ -108,15 +108,27 @@ func runDeliveries(ctx context.Context, b *Backend, lookup func(string) (Binding
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		var batch struct {
-			Items []Delivery `json:"items"`
-		}
-		if err := b.request(ctx, "POST", b.deliveryPath()+"/claim", map[string]int{"limit": 1}, &batch); err != nil {
-			return err
-		}
-		for _, d := range batch.Items {
-			if err := deliver(ctx, b, lookup, send, d); err != nil {
+		for range 4 {
+			var batch struct {
+				Items []Delivery `json:"items"`
+			}
+			if err := b.request(ctx, "POST", b.deliveryPath()+"/claim", map[string]int{"limit": 8}, &batch); err != nil {
 				return err
+			}
+			for _, d := range batch.Items {
+				if err := deliver(ctx, b, lookup, send, d); err != nil {
+					if ctx.Err() != nil {
+						return ctx.Err()
+					}
+					var api *BackendError
+					if errors.As(err, &api) && (api.Status == http.StatusUnauthorized || api.Status == http.StatusForbidden) {
+						return err
+					}
+					logChannelWorkerFailure(ctx, b.Logger, "Channel notice delivery item failed", "channel.worker_item_pending", err)
+				}
+			}
+			if len(batch.Items) < 8 {
+				break
 			}
 		}
 		if err := reconcileDeliveryQueries(ctx, b, lookup, queryDingTalkDelivery); err != nil {
@@ -134,7 +146,7 @@ func deliveryBinding(ctx context.Context, lookup func(string) (Binding, bool), d
 		return Binding{}, false
 	}
 	b, ok := lookup(d.BindingID)
-	return b, ok && b.Enabled && supportedProvider(b.Provider) && (d.TenantID == "" || d.TenantID == b.TenantID) && (d.Provider == "" || b.Provider == d.Provider) && b.Generation == d.Generation && (d.ConfigRevision == 0 || b.Revision == d.ConfigRevision) && (b.Provider != "wecom" || wecomReady(b)) && b.Credentials.AppID != "" && b.Credentials.AppSecret != ""
+	return b, ok && b.Enabled && supportedProvider(b.Provider) && (d.TenantID == "" || d.TenantID == b.TenantID) && (d.Provider == "" || b.Provider == d.Provider) && b.Generation == d.Generation && (b.Provider != "wecom" || wecomReady(b)) && b.Credentials.AppID != "" && b.Credentials.AppSecret != ""
 }
 func deliver(ctx context.Context, b *Backend, lookup func(string) (Binding, bool), send deliverySender, d Delivery) error {
 	b.traceDelivery(ctx, "channel.delivery.claimed", d, "claimed")
@@ -177,7 +189,7 @@ func deliver(ctx context.Context, b *Backend, lookup func(string) (Binding, bool
 				return err
 			}
 		}
-		if latest, valid := deliveryBinding(ctx, lookup, current); !valid || latest.Revision != binding.Revision || latest.RulesVersion != binding.RulesVersion || latest.AppID != binding.AppID || latest.BotOpenID != binding.BotOpenID || latest.Credentials != binding.Credentials {
+		if latest, valid := deliveryBinding(ctx, lookup, current); !valid || latest.AppID != binding.AppID || latest.BotOpenID != binding.BotOpenID || latest.Credentials != binding.Credentials {
 			return errors.New("channel binding changed before send")
 		}
 		return ctx.Err()
@@ -228,13 +240,7 @@ func sameDeliveryTarget(claimed, authorized Delivery) bool {
 }
 
 func sendFeishuDelivery(ctx context.Context, b Binding, d Delivery) deliveryReceipt {
-	options := []lark.ClientOptionFunc{lark.WithLogger(quietLogger{}), lark.WithReqTimeout(10 * time.Second)}
-	if d.taskDetailDispatch {
-		// Never replay a bearer-containing message POST following an HTTP
-		// 307/308 (even to the same host) or send it to another destination.
-		options = append(options, lark.WithHttpClient(noRedirectTaskDetailHTTP()))
-	}
-	api := lark.NewClient(b.Credentials.AppID, b.Credentials.AppSecret, options...)
+	api := cachedLarkClient(b.Credentials.AppID, b.Credentials.AppSecret, d.taskDetailDispatch)
 	return sendFeishuWithClient(ctx, api, d)
 }
 func noRedirectTaskDetailHTTP() *http.Client {
@@ -284,11 +290,11 @@ func sendFeishuWithClient(ctx context.Context, api *lark.Client, d Delivery) del
 		return deliveryReceipt{Status: "failed", EvidenceType: "not_dispatched", ErrorCode: "invalid_text"}
 	}
 	if d.ThreadID != "" {
-		if code := checkFeishuTopicSource(ctx, api, d); code != "" {
-			return deliveryReceipt{Status: "failed", EvidenceType: "not_dispatched", ErrorCode: code}
+		if d.ReplyToMessageID == "" || d.ChatID == "" {
+			return deliveryReceipt{Status: "failed", EvidenceType: "not_dispatched", ErrorCode: "thread_reply_target_missing"}
 		}
 	}
-	// Recheck the binding after the source lookup and immediately before the write.
+	// Recheck local binding state immediately before the write.
 	if d.BeforeDispatch != nil {
 		if err := d.BeforeDispatch(); err != nil {
 			return deliveryReceipt{Status: "failed", EvidenceType: "not_dispatched", ErrorCode: "binding_changed_before_send"}
@@ -361,24 +367,6 @@ func feishuMessageRejected(checkAmbiguous bool, kind string, code, status int, h
 		}
 	}
 	return deliveryReceipt{Status: "failed", EvidenceType: "send_response", ErrorCode: "provider_rejected"}
-}
-
-func checkFeishuTopicSource(ctx context.Context, api *lark.Client, d Delivery) string {
-	if d.ReplyToMessageID == "" || d.ChatID == "" {
-		return "thread_reply_target_missing"
-	}
-	resp, err := api.Im.Message.Get(ctx, larkim.NewGetMessageReqBuilder().MessageId(d.ReplyToMessageID).Build())
-	if err != nil || resp == nil || !resp.Success() || resp.Data == nil || len(resp.Data.Items) != 1 || resp.Data.Items[0] == nil {
-		return "thread_reply_source_unavailable"
-	}
-	source := resp.Data.Items[0]
-	if value(source.MessageId) != d.ReplyToMessageID || value(source.ChatId) != d.ChatID || value(source.ThreadId) != d.ThreadID {
-		return "thread_reply_source_mismatch"
-	}
-	if source.Deleted != nil && *source.Deleted {
-		return "thread_reply_source_unavailable"
-	}
-	return ""
 }
 
 func feishuSentReceipt(d Delivery, id, created, chat, thread string) deliveryReceipt {

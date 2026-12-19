@@ -9,6 +9,20 @@ import (
 	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
+// TurnAcceptsToolCalls verifies that the active turn matches the signed input
+// and still accepts tool calls without reloading full HarnessConfig.
+func (s *Store) TurnAcceptsToolCalls(ctx context.Context, v service.DelegationIdentity, input string) (bool, error) {
+	var ok bool
+	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(
+ SELECT 1 FROM manager_sessions s JOIN manager_turns t ON t.id=s.active_turn_id
+ WHERE s.id=$1 AND s.engine_id=$2 AND s.assignment_id=$3 AND s.generation=$4
+ AND t.input_id=$5 AND t.status='running' AND t.assignment_id=s.assignment_id
+ AND t.generation=s.generation AND s.stop_revision=s.applied_stop_revision
+ AND manager_turn_accepts_tool_calls(t.id)
+)`, v.SessionID, v.EngineID, v.AssignmentID, v.Generation, input).Scan(&ok)
+	return ok, err
+}
+
 func (s *Store) CapabilityContext(ctx context.Context, v service.DelegationIdentity) (service.HarnessConfig, string, string, error) {
 	var input string
 	err := s.DB.QueryRowContext(ctx, `SELECT t.input_id FROM manager_sessions s JOIN manager_turns t ON t.id=s.active_turn_id WHERE s.id=$1 AND s.engine_id=$2 AND s.assignment_id=$3 AND s.generation=$4 AND manager_turn_accepts_tool_calls(t.id) AND t.status='running' AND t.assignment_id=s.assignment_id AND t.generation=s.generation AND s.stop_revision=s.applied_stop_revision`, v.SessionID, v.EngineID, v.AssignmentID, v.Generation).Scan(&input)

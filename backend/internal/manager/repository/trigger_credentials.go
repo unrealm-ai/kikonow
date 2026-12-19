@@ -158,15 +158,16 @@ func (s *Store) ReceiveTriggerWebhook(ctx context.Context, id, key, timestamp, s
 		return out, e
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
-	b, e := lockTriggerAcceptance(ctx, tx, id)
+	// Verify the HMAC signature before acquiring FOR UPDATE on manager_triggers.
+	kind, rawCfg, e := readTriggerMeta(ctx, tx, id)
 	if e != nil {
 		return out, hookLookupError(e)
 	}
 	var config service.TriggerWebhookConfig
-	if parseErr := strictJSON(b.Config, &config); parseErr != nil {
+	if parseErr := strictJSON(rawCfg, &config); parseErr != nil {
 		return out, service.Fail("trigger_authentication_failed", 401, "触发器认证失败")
 	}
-	if b.Kind != "webhook" || config.Adapter != "generic" {
+	if kind != "webhook" || config.Adapter != "generic" {
 		return out, service.Fail("trigger_authentication_failed", 401, "触发器认证失败")
 	}
 	var sealed []byte
@@ -188,6 +189,19 @@ func (s *Store) ReceiveTriggerWebhook(ctx context.Context, id, key, timestamp, s
 	if e != nil {
 		return out, e
 	}
+	b, e := lockTriggerAcceptance(ctx, tx, id)
+	if e != nil {
+		return out, hookLookupError(e)
+	}
+	// Recheck under the trigger row lock so a concurrent RevokeTriggerCredential
+	// cannot race with pre-lock signature verification.
+	active, e := triggerCredentialActive(ctx, tx, id, key)
+	if e != nil {
+		return out, e
+	}
+	if !active || b.Kind != "webhook" || strictJSON(b.Config, &config) != nil || config.Adapter != "generic" {
+		return out, service.Fail("trigger_authentication_failed", 401, "触发器认证失败")
+	}
 	if !b.Enabled {
 		return out, service.Fail("trigger_binding_changed", 403, "触发器已停用或配置已变化")
 	}
@@ -204,4 +218,10 @@ func (s *Store) ReceiveTriggerWebhook(ctx context.Context, id, key, timestamp, s
 		return err
 	})
 	return out, e
+}
+
+func triggerCredentialActive(ctx context.Context, tx *sql.Tx, triggerID, keyID string) (bool, error) {
+	var active bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM manager_trigger_credentials WHERE trigger_id=$1 AND key_id=$2 AND status='active')`, triggerID, keyID).Scan(&active)
+	return active, err
 }

@@ -7,7 +7,6 @@ import (
 	"reflect"
 	"time"
 
-	lark "github.com/larksuite/oapi-sdk-go/v3"
 	larkcore "github.com/larksuite/oapi-sdk-go/v3/core"
 	"github.com/unrealm-ai/kikoteam/event-hub/internal/channelhistory"
 )
@@ -53,7 +52,7 @@ func historyBinding(ctx context.Context, lookup func(string) (Binding, bool), j 
 		return Binding{}, false
 	}
 	v, ok := lookup(j.BindingID)
-	return v, ok && v.Enabled && (v.Provider == "feishu" || v.Provider == "wecom") && v.Generation == j.Generation && v.Revision == j.Revision && v.RulesVersion == j.RulesVersion && v.History.Enabled && j.TenantID != "" && v.TenantID == j.TenantID
+	return v, ok && v.Enabled && (v.Provider == "feishu" || v.Provider == "wecom") && v.Generation == j.Generation && v.History.Enabled && j.TenantID != "" && v.TenantID == j.TenantID
 }
 func processHistory(ctx context.Context, b *Backend, lookup func(string) (Binding, bool), fetch historyFetch, j channelhistory.Job) error {
 	binding, ok := historyBinding(ctx, lookup, j)
@@ -77,7 +76,6 @@ func processHistory(ctx context.Context, b *Backend, lookup func(string) (Bindin
 		}
 		return nil
 	}
-	// Authorize before even obtaining a provider token; Reader also gates each page.
 	if err := gate(ctx, j); err != nil {
 		var rejected *BackendError
 		if errors.As(err, &rejected) && rejected.Status == 409 {
@@ -85,11 +83,25 @@ func processHistory(ctx context.Context, b *Backend, lookup func(string) (Bindin
 		}
 		return err
 	}
+	// Already authorized above; check local binding continuity during pagination
+	// without repeating Backend /authorize on every page.
+	localGate := func(call context.Context, job channelhistory.Job) error {
+		if call.Err() != nil {
+			return call.Err()
+		}
+		if _, ok := historyBinding(call, lookup, job); !ok {
+			return errors.New("history_binding_changed")
+		}
+		return nil
+	}
 	budget, cancel := context.WithTimeout(ctx, 15*time.Second)
-	snapshot, err := fetch(budget, binding, j, gate)
+	snapshot, err := fetch(budget, binding, j, localGate)
 	cancel()
 	if ctx.Err() != nil {
 		return ctx.Err()
+	}
+	if err != nil && (err.Error() == "history_binding_changed" || err.Error() == "history_authorization_mismatch" || err.Error() == "history_authorization_revoked") {
+		return nil
 	}
 	result := historyResult{Status: "unavailable", Items: []historyItem{}, ErrorCode: "history_unavailable"}
 	if err == nil {
@@ -104,11 +116,19 @@ func processHistory(ctx context.Context, b *Backend, lookup func(string) (Bindin
 			result.Items = append(result.Items, historyItem{RecordKey: m.RecordKey, ID: m.ID, SenderID: m.SenderID, SenderType: m.SenderType, Type: m.Type, Text: m.Text, TimeMS: m.TimeMS, SenderName: m.SenderName, SenderTenant: m.SenderTenant, SenderIDType: m.SenderIDType, Mentions: m.Mentions})
 		}
 	}
-	err = b.request(ctx, "POST", path+"/complete", struct {
-		LeaseToken string        `json:"lease_token"`
-		Snapshot   historyResult `json:"snapshot"`
-	}{j.LeaseToken, result}, nil)
+	complete := func(r historyResult) error {
+		return b.request(ctx, "POST", path+"/complete", struct {
+			LeaseToken string        `json:"lease_token"`
+			Snapshot   historyResult `json:"snapshot"`
+		}{j.LeaseToken, r}, nil)
+	}
+	err = complete(result)
 	var rejected *BackendError
+	if errors.As(err, &rejected) && rejected.Status == 400 && result.Status != "unavailable" {
+		// Prevent a malformed provider snapshot from turning into a permanent
+		// lease-expiry retry loop: degrade gracefully to unavailable once.
+		err = complete(historyResult{Status: "unavailable", Items: []historyItem{}, ErrorCode: "history_unavailable"})
+	}
 	if errors.As(err, &rejected) && rejected.Status == 409 {
 		// The snapshot deadline can pass after authorization. Manager already
 		// owns recovery of an expired lease; this is not an elected-term error.
@@ -123,7 +143,7 @@ func fetchHistory(ctx context.Context, b Binding, j channelhistory.Job, gate cha
 	if b.Provider != "feishu" {
 		return channelhistory.Snapshot{}, errors.New("history_provider_unsupported")
 	}
-	api := lark.NewClient(b.Credentials.AppID, b.Credentials.AppSecret, lark.WithLogger(quietLogger{}), lark.WithReqTimeout(10*time.Second))
+	api := cachedLarkClient(b.Credentials.AppID, b.Credentials.AppSecret, false)
 	reader := channelhistory.Reader{Authorize: gate, Get: func(call context.Context, path string) ([]byte, error) {
 		resp, err := api.Get(call, path, nil, larkcore.AccessTokenTypeTenant)
 		if err != nil {

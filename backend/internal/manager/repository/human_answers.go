@@ -251,7 +251,7 @@ func recordHumanAnswerWithTarget(ctx context.Context, tx *sql.Tx, viewer humanVi
 	err = tx.QueryRowContext(ctx, `SELECT r.state,r.version,r.question->>'answer_type',r.question,r.answer,
  (r.card_task_id IS NOT NULL OR s.active_turn_id IS NULL) AND s.applied_stop_revision=s.stop_revision
  AND (`+humanRequestActive+`) AND (`+target+`),
- COALESCE(r.continuation_context->'source'=manager_human_continuation_context(r,s,NULL)->'source',true)
+ COALESCE((r.continuation_context->'source')-'nativeSessionId'=(manager_human_continuation_context(r,s,NULL)->'source')-'nativeSessionId',true)
  FROM manager_human_requests r JOIN manager_sessions s ON s.id=r.session_id
  LEFT JOIN manager_conversations c ON c.id=s.conversation_id LEFT JOIN manager_task_spaces p ON p.id=s.task_space_id
  WHERE r.id=$7`, args...).Scan(&state, &version, &kind, &rawQuestion, &previous, &available, &scopeCurrent)

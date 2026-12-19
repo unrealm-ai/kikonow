@@ -279,7 +279,9 @@ func (s *ChannelService) Snapshot(ctx context.Context) (HubChannelSnapshot, erro
 	for _, b := range rows {
 		secret, e := s.open(b)
 		if e != nil {
-			return out, e
+			// Isolate a single corrupt/unreadable binding credential so healthy
+			// workspaces and channels still receive config snapshots.
+			continue
 		}
 		out.Items = append(out.Items, HubChannelBinding{ChannelBinding: b, Credentials: ChannelCredentials{AppID: b.AppID, AppSecret: secret}})
 	}

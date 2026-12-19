@@ -112,13 +112,21 @@ func snapshotNoticeTarget(ctx context.Context, tx *sql.Tx, conversation, actor, 
 	return nil, visibleError(err)
 }
 func noticeAllowed(ctx context.Context, tx *sql.Tx, id string) (bool, error) {
+	return noticeAllowedWithLock(ctx, tx, id, true)
+}
+
+func noticeAllowedWithLock(ctx context.Context, tx *sql.Tx, id string, lock bool) (bool, error) {
 	var snapshot, current []byte
 	var conv, actor, workspace, agent string
 	var valid bool
-	err := tx.QueryRowContext(ctx, `SELECT n.target,n.conversation_id,n.target->>'actor_id',t.workspace_id,t.agent_id,
+	q := `SELECT n.target,n.conversation_id,n.target->>'actor_id',t.workspace_id,t.agent_id,
  t.enabled AND n.trigger_version BETWEEN t.min_execution_version AND t.version
  FROM manager_trigger_notifications n JOIN manager_triggers t ON t.id=n.trigger_id
- WHERE n.id=$1 FOR SHARE OF t`, id).Scan(&snapshot, &conv, &actor, &workspace, &agent, &valid)
+ WHERE n.id=$1`
+	if lock {
+		q += ` FOR SHARE OF t`
+	}
+	err := tx.QueryRowContext(ctx, q, id).Scan(&snapshot, &conv, &actor, &workspace, &agent, &valid)
 	if err != nil {
 		return false, err
 	}
@@ -132,7 +140,7 @@ func noticeAllowed(ctx context.Context, tx *sql.Tx, id string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	var a, b any
+	var a, b map[string]any
 	left := json.NewDecoder(bytes.NewReader(snapshot))
 	left.UseNumber()
 	if err = left.Decode(&a); err != nil {
@@ -143,5 +151,12 @@ func noticeAllowed(ctx context.Context, tx *sql.Tx, id string) (bool, error) {
 	if err = right.Decode(&b); err != nil {
 		return false, err
 	}
+	// Volatile group watermark changes and channel secret rotations (generation)
+	// must not cancel notifications for already-completed tasks when binding,
+	// identity_epoch, tenant, chat and membership still pass noticeTargetSQL.
+	delete(a, "group_watermark")
+	delete(b, "group_watermark")
+	delete(a, "generation")
+	delete(b, "generation")
 	return reflect.DeepEqual(a, b), nil
 }

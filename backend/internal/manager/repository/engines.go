@@ -184,11 +184,12 @@ func (s *Store) DispatchObserved(ctx context.Context, onAssigned func(DispatchOb
 				) q ON true`, target.Session, engine, assignment, engineHost).Scan(&observed.QueuedInputID, &observed.QueuedAt)
 		})
 		if err != nil {
-			var e *service.Error
-			if errors.As(err, &e) && e.Status == 404 {
-				continue
+			if ctx.Err() != nil {
+				return ctx.Err()
 			}
-			return err
+			// Isolate a single failing session so remaining queued sessions in the
+			// 100-item dispatch batch are not starved.
+			continue
 		}
 		if onAssigned != nil && observed.AssignmentID != "" {
 			onAssigned(observed)
@@ -350,7 +351,7 @@ func retiredWorkRole(role string) bool {
 }
 
 func (s *Store) Release(ctx context.Context, engine, session, assignment string, generation int64) error {
-	result, err := s.DB.ExecContext(ctx, `UPDATE manager_sessions SET engine_id=NULL,assignment_id=NULL WHERE id=$1 AND engine_id=$2 AND assignment_id=$3 AND generation=$4 AND active_turn_id IS NULL AND COALESCE(background_process_count,1)=0 AND block_reason IS NULL AND stop_revision=applied_stop_revision`, session, engine, assignment, generation)
+	result, err := s.DB.ExecContext(ctx, `UPDATE manager_sessions SET engine_id=NULL,assignment_id=NULL WHERE id=$1 AND engine_id=$2 AND assignment_id=$3 AND generation=$4 AND active_turn_id IS NULL AND COALESCE(background_process_count,1)=0 AND (block_reason IS NULL OR block_reason IN ('remote_tool_outcome_unknown','native_identity_uncommitted')) AND stop_revision=applied_stop_revision`, session, engine, assignment, generation)
 	if err != nil {
 		return err
 	}

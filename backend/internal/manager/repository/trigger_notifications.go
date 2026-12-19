@@ -76,12 +76,21 @@ func (s *Store) MaterializeTriggerNotifications(ctx context.Context) error {
 	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
+	var firstErr error
 	for _, id := range ids {
 		if err = s.materializeTriggerNotice(ctx, id); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
 		}
 	}
-	return s.materializeWebTriggerNotices(ctx)
+	if err = s.materializeWebTriggerNotices(ctx); err != nil && firstErr == nil {
+		firstErr = err
+	}
+	return firstErr
 }
 func (s *Store) materializeTriggerNotice(ctx context.Context, id string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -131,12 +140,18 @@ func (s *Store) materializeWebTriggerNotices(ctx context.Context) error {
 	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
+	var firstErr error
 	for _, id := range ids {
 		if err = s.sendWebTriggerNotice(ctx, id); err != nil {
-			return err
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
 		}
 	}
-	return nil
+	return firstErr
 }
 func (s *Store) sendWebTriggerNotice(ctx context.Context, id string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -187,15 +202,11 @@ func (s *Store) sendWebTriggerNotice(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	// Deliver the user-visible Web group notification regardless of whether the
+	// non-critical AI context queue is temporarily full; pending context rows
+	// will be admitted asynchronously once queue space frees up.
 	if err = s.admitNotificationContextTx(ctx, tx, id); err != nil {
 		return err
-	}
-	var contextStatus string
-	if err = tx.QueryRowContext(ctx, `SELECT context_status FROM manager_trigger_notifications WHERE id=$1`, id).Scan(&contextStatus); err != nil {
-		return err
-	}
-	if contextStatus == "pending" {
-		return service.Fail("notification_context_backpressure", 409, "群上下文队列暂满，通知未送出")
 	}
 	return tx.Commit()
 }
