@@ -138,7 +138,7 @@ func TestWebFilesServesConfiguredLandingPage(t *testing.T) {
 
 	// Static assets, auth entries, and reserved SPA routes must never query ResolvePublic.
 	resolver.calls = nil
-	for _, path := range []string{"/", "/robots.txt", "/tasks/secret", "/r/code", "/invite/tok", "/login", "/register", "/assets/missing.js"} {
+	for _, path := range []string{"/", "/employees", "/employees/", "/robots.txt", "/tasks/secret", "/r/code", "/invite/tok", "/login", "/register", "/assets/missing.js"} {
 		w = httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
 		if len(resolver.calls) != 0 {
@@ -202,6 +202,15 @@ func TestRootAlwaysServesUnifiedHomepageSPA(t *testing.T) {
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/?invitation_token=invite-secret", nil))
 	if w.Code != http.StatusOK || w.Body.String() != spaShell {
 		t.Fatalf("invitation GET / = %d %q", w.Code, w.Body.String())
+	}
+
+	// /employees and /employees/ always serve the standalone AI Employee Plaza SPA shell (public, no noindex).
+	for _, plazaPath := range []string{"/employees", "/employees/"} {
+		w = httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, plazaPath, nil))
+		if w.Code != http.StatusOK || w.Body.String() != spaShell || w.Header().Get("X-Robots-Tag") != "" || w.Header().Get("Cache-Control") != "no-cache" {
+			t.Fatalf("GET %s = %d headers=%v %q, want public SPA shell", plazaPath, w.Code, w.Header(), w.Body.String())
+		}
 	}
 
 	// /login and /register always serve SPA shell with noindex for unauthenticated visitors.

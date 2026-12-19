@@ -114,6 +114,7 @@ var reservedLandingPageSegments = map[string]struct{}{
 	"directory-guides": {},
 	"docs":             {},
 	"employee-avatars": {},
+	"employees":        {},
 	"en":               {},
 	"healthz":          {},
 	"home-media":       {},

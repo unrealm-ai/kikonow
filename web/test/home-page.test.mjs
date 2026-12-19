@@ -171,7 +171,8 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
   try {
     await wait();
     assert.match(m.host.textContent, /把最耗你的工作，交给专属 AI 员工/);
-    assert.match(m.host.textContent, /按交付物挑选 AI 员工/);
+    assert.match(m.host.textContent, /热门 AI 员工/);
+    assert.equal(m.host.querySelector('#home-templates'), null, 'full template grid moved out of / onto /employees');
     assert.match(m.host.textContent, /经营数据分析师/);
     assert.match(m.host.textContent, /先当一次老板/);
     assert.ok(m.host.querySelector('.hero.is-orbit'), '/ renders the orbital employee hero');
@@ -247,8 +248,8 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
     await wait();
     assert.equal(home.takeHomeIntent(), undefined, 'dismissing floating auth modal clears saved intent');
 
-    // Opening the template drawer and clicking 登录后用此模板创建 opens the modal above the drawer; Escape closes only the modal.
-    m.host.querySelector('.dl-card').click();
+    // Opening the template drawer from a hot portrait card and clicking 登录后用此模板创建 opens the modal above the drawer; Escape closes only the modal.
+    m.host.querySelector('#home-hot-rail .portrait').click();
     await wait();
     assert.ok(document.querySelector('.home-drawer-root.open'), 'template drawer opens');
     button(document.querySelector('.home-drawer-root'), '登录后用此模板创建').click();
@@ -477,7 +478,7 @@ test('homepage defaults to the light theme, switches to dark, and remembers the 
     assert.equal(localStorage.getItem('kiko:home-theme'), 'dark');
 
     // The teleported template drawer and floating auth modal follow the page theme.
-    m.host.querySelector('.dl-card').click();
+    m.host.querySelector('#home-hot-rail .portrait').click();
     await wait();
     assert.equal(document.querySelector('.home-drawer-root')?.dataset.theme, 'dark');
     document.querySelector('.home-drawer-root .close').click();
@@ -704,6 +705,199 @@ test('floating auth modal supports email verification login, forgot password, an
     assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null);
     assert.equal(window.location.pathname, '/');
     assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'));
+  } finally {
+    await m.cleanup();
+  }
+});
+
+test('standalone AI Employee Plaza (/employees) works for guests, filters in zh/en, and signs in in place', async () => {
+  window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
+  localStorage.removeItem('kiko:home-theme');
+  setLocale('zh-CN', { persist: false });
+  let signedIn = false;
+  const requested = [];
+  const ws = { id: 'ws1', name: '广场团队', description: '', role: 'owner', version: 1 };
+  const user = { id: 'u1', name: '张总', email: 'zhang@example.test', is_platform_admin: false, email_verified: true };
+  const official = {
+    id: 'tpl-ba', builtin_key: 'business-analyst', scope: 'official', version: 1, sequence: 1, template_version_id: 'v1', latest_version_id: 'v1',
+    published_version_id: 'v1', has_unpublished_changes: false, is_listed: true, recommended_rank: 60, status: 'published', published_at: null,
+    content: { schema_version: 1, name: '经营数据分析师', avatar: 'v3-005', role: 'excel 汇总、公式校验、回款对账', category: 'ecommerce_growth', industry: 'ecommerce', tags: ['数据分析', '开箱即用'],
+      audience: '经营负责人', deliverables: '商品明细、指标汇总、晨会结论', model_requirements: '', instruction_template: '', parameters: [], packages: [], resource_refs: [],
+      examples: [{ key: 'first', title: '首次试用', text: '做销售简报', output: 'A 1,188 元', package_keys: [] }] },
+  };
+  const fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    requested.push(u);
+    if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
+    if (u.endsWith('/auth/sessions') && init.method === 'POST') { signedIn = true; return Response.json({ user, workspaces: [ws] }); }
+    if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/official-agent-templates')) return Response.json({ items: [official], total: 1, page: 1, page_size: 24, available_tags: ['数据分析', '开箱即用'] });
+    if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 24, available_tags: [] });
+    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
+    if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
+    if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({ items: [], total: 0 });
+  };
+
+  const m = await mount(fetchImpl);
+  try {
+    await wait();
+    // Clicking AI 员工广场 from / navigates cleanly to /employees.
+    button(m.host, 'AI 员工广场').click();
+    await wait();
+    assert.equal(window.location.pathname, '/employees');
+    assert.ok(m.host.querySelector('.kiko-plaza.is-guest'), '/employees renders guest AI Employee Plaza');
+    assert.match(document.title, /AI 员工广场/);
+    assert.ok(!requested.some(u => u.includes('agent-templates')), 'guest plaza never calls authenticated template APIs');
+
+    const allCards = [...m.host.querySelectorAll('[data-testid="plaza-employee-card"]')];
+    assert.ok(allCards.length >= 7, 'guest plaza lists all bundled official AI employees');
+    const cardAvatars = allCards.map(c => c.querySelector('img')?.getAttribute('src'));
+    assert.equal(new Set(cardAvatars).size, allCards.length, 'plaza cards display distinct portraits');
+
+    // Industry tab + contextual subcategory filter.
+    button(m.host, '金融投研').click();
+    await wait();
+    assert.equal(m.host.querySelectorAll('[data-testid="plaza-employee-card"]').length, 1);
+    assert.match(m.host.textContent, /行情简报员/);
+    assert.ok(button(m.host, '行情简报'), 'selecting industry reveals subcategory tabs');
+
+    // Clear filters restores full list.
+    button(m.host, '清除全部筛选').click();
+    await wait();
+    assert.equal(m.host.querySelectorAll('[data-testid="plaza-employee-card"]').length, allCards.length);
+
+    // Multi-dimensional capability tag filter works in Chinese and English.
+    button(m.host, '能力标签').click();
+    await wait();
+    button(m.host, '代码研发').click();
+    await wait();
+    assert.equal(m.host.querySelectorAll('[data-testid="plaza-employee-card"]').length, 1);
+    assert.match(m.host.textContent, /研发交付助理/);
+
+    setLocale('en-US', { persist: false });
+    await wait();
+    assert.match(m.host.querySelector('h1')?.textContent || '', /AI Employee Plaza/);
+    assert.equal(m.host.querySelectorAll('[data-testid="plaza-employee-card"]').length, 1, 'selected tag keeps matching in English');
+    assert.match(m.host.textContent, /Release Delivery Assistant/);
+    assert.equal(/[\u4e00-\u9fff]/.test(m.host.querySelector('.plaza-main')?.textContent || ''), false, 'English plaza main contains no Chinese text');
+    setLocale('zh-CN', { persist: false });
+    await wait();
+    button(m.host, '清除全部筛选').click();
+    await wait();
+
+    // Browser back / forward (popstate) switches between / and /employees.
+    window.history.replaceState(null, '', '/');
+    window.dispatchEvent(new window.Event('popstate'));
+    await wait();
+    assert.ok(m.host.querySelector('.kiko-home.is-guest'), 'popstate to / returns to guest homepage');
+
+    button(m.host, '查看全部').click();
+    await wait();
+    assert.equal(window.location.pathname, '/employees');
+    assert.ok(m.host.querySelector('.kiko-plaza.is-guest'), 'View all on hot rail opens /employees');
+
+    // Signing in via floating modal on /employees stays directly on signed-in /employees (view=plaza).
+    button(m.host, '登录').click();
+    await wait();
+    const modal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(modal, 'floating auth modal opens directly on /employees');
+    const loginForm = modal.querySelector('form#kiko-login-form');
+    const emailEl = loginForm.querySelector('input#kiko-login-email');
+    const passEl = loginForm.querySelector('input#kiko-login-password');
+    emailEl.value = 'zhang@example.test';
+    emailEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    passEl.value = 'StrongPass123!';
+    passEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    loginForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait(180);
+
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null);
+    assert.equal(window.location.pathname, '/employees', 'in-place sign-in keeps user on /employees');
+    assert.match(window.location.hash, /view=plaza/);
+    assert.ok(m.host.querySelector('.kiko-plaza:not(.is-guest)'), 'signed-in user sees authenticated plaza');
+    assert.ok(m.host.querySelector('.d2-main-content.is-immersive-home'), 'signed-in plaza renders full-screen without sidebar');
+  } finally {
+    setLocale('zh-CN', { persist: false });
+    await m.cleanup();
+  }
+});
+
+test('signed-in /employees plaza queries server filters, ignores stale responses, and separates from view=employees', async () => {
+  window.history.replaceState(null, '', '/employees');
+  sessionStorage.clear();
+  setLocale('zh-CN', { persist: false });
+  const ws = { id: 'ws1', name: '研发团队', description: '', role: 'owner', version: 1 };
+  const user = { id: 'u1', name: '李工', email: 'li@example.test', is_platform_admin: false, email_verified: true };
+  const makeTpl = (id, name, industry, category) => ({
+    id, builtin_key: id, scope: 'official', version: 1, sequence: 1, template_version_id: `v-${id}`, latest_version_id: `v-${id}`,
+    published_version_id: `v-${id}`, has_unpublished_changes: false, is_listed: true, recommended_rank: 50, status: 'published', published_at: null,
+    content: { schema_version: 1, name, avatar: 'v3-012', role: `${name}简介`, category, industry, tags: ['数据分析'],
+      audience: '团队', deliverables: `${name}交付物`, model_requirements: '', instruction_template: '', parameters: [], packages: [], resource_refs: [], examples: [] },
+  });
+  let resolveSlowFinance;
+  const listUrls = [];
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    if (u.endsWith('/me')) return Response.json({ user, workspaces: [ws] });
+    if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/official-agent-templates')) {
+      listUrls.push(u);
+      if (u.includes('industry=finance')) {
+        await new Promise(r => { resolveSlowFinance = r; });
+        return Response.json({ items: [makeTpl('fin-1', '迟到的金融员工', 'finance', 'finance_market')], total: 1, page: 1, page_size: 24, available_tags: ['情报调研'] });
+      }
+      if (u.includes('industry=software')) {
+        return Response.json({ items: [makeTpl('sw-1', '研发交付助理', 'software', 'software_delivery')], total: 1, page: 1, page_size: 24, available_tags: ['代码研发'] });
+      }
+      return Response.json({ items: [makeTpl('ba-1', '经营数据分析师', 'ecommerce', 'ecommerce_growth')], total: 1, page: 1, page_size: 24, available_tags: ['数据分析'] });
+    }
+    if (u.includes('/agent-templates')) {
+      listUrls.push(u);
+      return Response.json({ items: [], total: 0, page: 1, page_size: 24, available_tags: [] });
+    }
+    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20, status_counts: { enabled: 0, disabled: 0 } });
+    if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
+    if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
+    if (u.includes('/referral-settings')) return Response.json({ enabled: false, version: 0 });
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({ items: [], total: 0 });
+  };
+
+  const m = await mount(fetchImpl);
+  try {
+    await wait(120);
+    assert.ok(m.host.querySelector('.kiko-plaza:not(.is-guest)'), 'direct /employees visit opens signed-in plaza');
+    assert.match(window.location.hash, /view=plaza/);
+    assert.match(m.host.textContent, /经营数据分析师/);
+
+    // Trigger slow finance query, then switch quickly to software; stale finance response must not overwrite software results.
+    button(m.host, '金融投研').click();
+    await wait(20);
+    button(m.host, '软件开发').click();
+    await wait(80);
+    assert.match(m.host.textContent, /研发交付助理/);
+    resolveSlowFinance?.();
+    await wait(60);
+    assert.match(m.host.textContent, /研发交付助理/, 'newer filter results remain visible');
+    assert.equal(m.host.textContent.includes('迟到的金融员工'), false, 'stale filter response is ignored');
+
+    // Switching to workspace templates queries workspace endpoint and renders workspace empty state.
+    button(m.host, '工作区模板').click();
+    await wait(80);
+    assert.ok(listUrls.some(u => u.includes('/workspaces/ws1/agent-templates')), 'workspace scope queries workspace templates endpoint');
+    assert.match(m.host.textContent, /工作区还没有已发布的模板/);
+
+    // Navigating to 我的员工 switches pathname back to / and opens WorkforceView (view=employees).
+    button(m.host, '我的员工').click();
+    await wait(100);
+    assert.equal(window.location.pathname, '/');
+    assert.match(window.location.hash, /view=employees/);
+    assert.equal(m.host.querySelector('.kiko-plaza'), null);
+    assert.equal(m.host.querySelector('.d2-main-content.is-immersive-home'), null);
   } finally {
     await m.cleanup();
   }
