@@ -148,7 +148,7 @@ func isLegacyHomePreviewPath(reqPath string) bool {
 
 func isSPAEntryPath(reqPath string) bool {
 	switch reqPath {
-	case "/", "/login", "/login/", "/register", "/register/":
+	case "/", "/employees", "/employees/", "/login", "/login/", "/register", "/register/":
 		return true
 	default:
 		return strings.HasPrefix(reqPath, "/invite/") && len(reqPath) > len("/invite/")
@@ -162,7 +162,7 @@ func serveSPAEntry(w http.ResponseWriter, r *http.Request, dir string) {
 		w.Header().Set("X-Robots-Tag", "noindex, nofollow, noarchive")
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
-		if r.URL.Path != "/" {
+		if r.URL.Path != "/" && r.URL.Path != "/employees" && r.URL.Path != "/employees/" {
 			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 		}
 	}

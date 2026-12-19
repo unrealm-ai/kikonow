@@ -12,6 +12,7 @@ import WorkforceView from './views/WorkforceView.vue';
 import { assistantApi, type AssistantEntry, type AssistantCard, type MarketOnboardingCollapseResult } from './api/assistant';
 import AgentMarketView from './views/AgentMarketView.vue';
 import MarketHomeView from './views/home/MarketHomeView.vue';
+import EmployeePlazaView from './views/home/EmployeePlazaView.vue';
 import HomeAuthModal from './views/home/HomeAuthModal.vue';
 import { clearHomeIntent, readHomeTheme, saveHomeIntent, stageChatDraft, type HomeIntent, type HomeTemplateLaunch, type HomeTheme, type ScenarioKey } from './api/home';
 import MyCreditsView from './views/MyCreditsView.vue';
@@ -42,7 +43,7 @@ import { d2ThemeOverrides } from './styles/theme-overrides';
 const { t, locale, listSeparator, docsUrl, blogUrl } = useI18n();
 
 // 导航视图状态
-type RailView = 'home' | 'chat' | 'employees' | 'tasks' | 'resources' | 'settings' | 'market' | 'templates' | 'platform-admin' | 'credits';
+type RailView = 'home' | 'chat' | 'employees' | 'tasks' | 'resources' | 'settings' | 'market' | 'plaza' | 'templates' | 'platform-admin' | 'credits';
 interface RailNavItem {
   view: RailView;
   label: string;
@@ -113,16 +114,18 @@ const railNavItems = computed<RailNavItem[]>(() => [
 
 const defaultView: RailView = realPlatform ? 'market' : 'employees';
 const currentView = ref<RailView>(defaultView);
+const isEmployeesPlazaPath = (pathname: string) => /^\/employees\/?$/.test(pathname);
 const referralEntry = ref(realPlatform && window.location.pathname.startsWith('/r/'));
 const referralCode = computed(() => referralEntry.value ? referralCodeFromPath(window.location.pathname) : '');
 const registerEntry = ref(realPlatform && /^\/register\/?$/.test(window.location.pathname));
 const loginEntry = ref(realPlatform && /^\/login\/?$/.test(window.location.pathname));
 // A signed-out visitor following a deep link to another view (e.g. settings) goes to sign-in so the link survives.
-const guestDeepLinkView = (() => {
-  const view = new URLSearchParams(window.location.hash.replace(/^#\/?\??/, '')).get('view');
-  return Boolean(view && view !== 'market');
-})();
-const showGuestHome = computed(() => realPlatform && !guestDeepLinkView && !loginEntry.value && !registerEntry.value && !referralEntry.value);
+const initialGuestHashView = new URLSearchParams(window.location.hash.replace(/^#\/?\??/, '')).get('view');
+const guestDeepLinkView = Boolean(initialGuestHashView && initialGuestHashView !== 'market' && initialGuestHashView !== 'plaza');
+const employeesPlazaEntry = ref(realPlatform && (isEmployeesPlazaPath(window.location.pathname) || initialGuestHashView === 'plaza'));
+const pendingHomeSection = ref<string | undefined>(undefined);
+const showGuestPlaza = computed(() => realPlatform && !guestDeepLinkView && !loginEntry.value && !registerEntry.value && !referralEntry.value && employeesPlazaEntry.value);
+const showGuestHome = computed(() => realPlatform && !guestDeepLinkView && !loginEntry.value && !registerEntry.value && !referralEntry.value && !employeesPlazaEntry.value);
 const invitationToken = ref(referralEntry.value ? '' : readInvitationToken());
 function leaveReferralEntry() {
   if (!referralEntry.value) return;
@@ -345,16 +348,18 @@ function handleGlobalKeydown(e: KeyboardEvent) {
   }
 }
 
-async function enterAuthenticatedShell(me: UserProfile, wsList: WorkspaceInfo[], landing?: { invitedWorkspaceId?: string; registration?: boolean; fromAuthSubmit?: boolean }) {
+async function enterAuthenticatedShell(me: UserProfile, wsList: WorkspaceInfo[], landing?: { invitedWorkspaceId?: string; registration?: boolean; fromAuthSubmit?: boolean; preserveView?: RailView }) {
   if (!me?.id || !Array.isArray(wsList)) {
     throw new Error(t('shell.bootstrap.invalidSession'));
   }
   const invitedWorkspaceId = landing?.invitedWorkspaceId;
   const routeState = invitedWorkspaceId && wsList.some(w => w.id === invitedWorkspaceId)
     ? { ws: invitedWorkspaceId, view: defaultView }
-    : landing?.registration
-      ? { ws: wsList[0]?.id, view: defaultView }
-      : readStateFromHash();
+    : landing?.preserveView
+      ? { ws: wsList[0]?.id, view: landing.preserveView }
+      : landing?.registration
+        ? { ws: wsList[0]?.id, view: defaultView }
+        : readStateFromHash();
   currentUser.value = me;
   let pushedAuthPath = false;
   if (me) {
@@ -446,6 +451,7 @@ async function performLogout() {
     shellStatus.value = 'unauthenticated';
     if (realPlatform && !window.location.pathname.startsWith('/invite/') && !window.location.pathname.startsWith('/r/')) {
       window.history.replaceState(null, '', '/login');
+      employeesPlazaEntry.value = false;
       registerEntry.value = false;
       loginEntry.value = true;
     }
@@ -509,6 +515,7 @@ const d2ViewTitleMap = computed<Record<string, string>>(() => ({
   chat: t('shell.nav.chat'),
   employees: t('shell.nav.employees'),
   market: t('shell.nav.home'),
+  plaza: t('home.plaza.title'),
   templates: t('shell.nav.templates'),
   tasks: t('shell.nav.tasks'),
   resources: t('shell.nav.resources'),
@@ -518,11 +525,15 @@ const d2ViewTitleMap = computed<Record<string, string>>(() => ({
 }));
 
 watch(
-  [currentView, () => currentWorkspace.value?.name, shellStatus, locale, showGuestHome],
-  ([view, wsName, status, , guestHome]) => {
+  [currentView, () => currentWorkspace.value?.name, shellStatus, locale, showGuestHome, showGuestPlaza],
+  ([view, wsName, status, , guestHome, guestPlaza]) => {
     const brand = t('common.brand.name');
     if (status === 'unauthenticated') {
-      document.title = guestHome ? `${t('shell.nav.home')} · ${brand}` : `${t('shell.title.auth')} · ${brand}`;
+      document.title = guestPlaza
+        ? `${t('home.plaza.title')} · ${brand}`
+        : guestHome
+          ? `${t('shell.nav.home')} · ${brand}`
+          : `${t('shell.title.auth')} · ${brand}`;
       return;
     }
     if (status === 'error') {
@@ -688,7 +699,7 @@ const targetWorkItemId = ref<string | undefined>(undefined);
 const targetApprovalId = ref<string | undefined>(undefined);
 const targetResourceId = ref<string | undefined>(undefined);
 
-const validViews = new Set(['home', 'chat', 'employees', 'tasks', 'resources', 'settings', 'market', 'templates', 'platform-admin', 'credits']);
+const validViews = new Set(['home', 'chat', 'employees', 'tasks', 'resources', 'settings', 'market', 'plaza', 'templates', 'platform-admin', 'credits']);
 let isApplyingHash = false;
 
 function readStateFromHash(): {
@@ -701,8 +712,10 @@ function readStateFromHash(): {
   const raw = window.location.hash.replace(/^#\/?/, '');
   const queryIdx = raw.indexOf('?');
   const params = new URLSearchParams(queryIdx >= 0 ? raw.slice(queryIdx + 1) : raw);
-  const rawView = params.get('view') || defaultView;
-  const view = (validViews.has(rawView) ? rawView : defaultView) as RailView;
+  const explicitView = params.get('view');
+  const fallbackView: RailView = realPlatform && isEmployeesPlazaPath(window.location.pathname) ? 'plaza' : defaultView;
+  const rawView = explicitView || fallbackView;
+  const view = (validViews.has(rawView) ? rawView : fallbackView) as RailView;
   const sub = params.get('sub') || undefined;
   const ws = params.get('ws') || undefined;
   let targetId: string | undefined;
@@ -743,11 +756,19 @@ function syncUrlHash(replace = false) {
   if (targetResourceId.value) params.set('res', targetResourceId.value);
   const qs = params.toString();
   const nextHash = qs ? `#/?${qs}` : '#/';
-  if (window.location.hash === nextHash) return;
+  const targetPath = realPlatform
+    ? currentView.value === 'plaza'
+      ? '/employees'
+      : isEmployeesPlazaPath(window.location.pathname)
+        ? '/'
+        : window.location.pathname
+    : window.location.pathname;
+  if (window.location.pathname === targetPath && window.location.hash === nextHash) return;
+  const nextUrl = `${targetPath}${window.location.search}${nextHash}`;
   if (replace) {
-    window.history.replaceState(null, '', nextHash);
+    window.history.replaceState(null, '', nextUrl);
   } else {
-    window.history.pushState(null, '', nextHash);
+    window.history.pushState(null, '', nextUrl);
   }
 }
 
@@ -820,6 +841,7 @@ function applyNavigation(view: string, param?: string, targetId?: string, extraT
   else if (view === 'settings') currentView.value = 'settings';
   else if (view === 'platform-admin') currentView.value = 'platform-admin';
   else if (view === 'market') currentView.value = 'market';
+  else if (view === 'plaza') currentView.value = 'plaza';
   else if (view === 'templates') currentView.value = 'templates';
   else if (view === 'credits') currentView.value = 'credits';
   else if (view === 'home') currentView.value = 'home';
@@ -894,9 +916,51 @@ function navigate(view: string, param?: string, targetId?: string, extraType?: s
   }
 }
 
-// ---------- unified homepage (guests and members share view=market) ----------
+// ---------- unified homepage & standalone AI Employee Plaza (/ and /employees) ----------
 const authViewKey = computed(() => (registerEntry.value || referralEntry.value ? 'register' : 'login'));
-const isImmersiveHome = computed(() => realPlatform && shellStatus.value === 'ready' && !!currentWorkspace.value && currentView.value === 'market' && !isWorkbenchFullscreen.value);
+const isImmersiveHome = computed(() =>
+  realPlatform &&
+  shellStatus.value === 'ready' &&
+  !!currentWorkspace.value &&
+  (currentView.value === 'market' || currentView.value === 'plaza') &&
+  !isWorkbenchFullscreen.value
+);
+function openGuestPlaza() {
+  pendingHomeSection.value = undefined;
+  employeesPlazaEntry.value = true;
+  if (!isEmployeesPlazaPath(window.location.pathname) || window.location.hash) {
+    window.history.pushState(null, '', `/employees${window.location.search}`);
+  }
+  window.scrollTo?.(0, 0);
+}
+function openGuestHome(section?: string) {
+  pendingHomeSection.value = section && section !== 'home-top' ? section : undefined;
+  employeesPlazaEntry.value = false;
+  if (window.location.pathname !== '/' || window.location.hash) {
+    window.history.pushState(null, '', `/${window.location.search}`);
+  }
+  if (!pendingHomeSection.value) window.scrollTo?.(0, 0);
+}
+function openSignedInPlaza() {
+  pendingHomeSection.value = undefined;
+  navigate('plaza');
+  void nextTick(() => {
+    const scroller = document.querySelector<HTMLElement>('.d2-main-content.is-immersive-home');
+    if (scroller) scroller.scrollTop = 0;
+    else window.scrollTo?.(0, 0);
+  });
+}
+function openSignedInHome(section?: string) {
+  pendingHomeSection.value = section && section !== 'home-top' ? section : undefined;
+  navigate('market');
+  if (!pendingHomeSection.value) {
+    void nextTick(() => {
+      const scroller = document.querySelector<HTMLElement>('.d2-main-content.is-immersive-home');
+      if (scroller) scroller.scrollTop = 0;
+      else window.scrollTo?.(0, 0);
+    });
+  }
+}
 const templateLaunch = ref<HomeTemplateLaunch & { key: string }>();
 const homeTheme = ref<HomeTheme>(readHomeTheme());
 const homeAuthModalOpen = ref(false);
@@ -943,6 +1007,7 @@ function closeHomeAuthModal() {
 async function handleHomeModalAuthenticated(session: AuthSessionResponse, entry?: 'registration') {
   if (homeAuthCompleting.value) return;
   homeAuthCompleting.value = true;
+  const preserveView: RailView | undefined = showGuestPlaza.value ? 'plaza' : undefined;
   const keepScrollY = !pendingHomeAuthIntent.value && typeof window !== 'undefined'
     ? (window.scrollY || document.scrollingElement?.scrollTop || 0)
     : null;
@@ -952,7 +1017,11 @@ async function handleHomeModalAuthenticated(session: AuthSessionResponse, entry?
     homeAuthModalOpen.value = false;
     pendingHomeAuthIntent.value = null;
     pendingHomeAuthSubject.value = '';
-    await enterAuthenticatedShell(session.user, wsList, { registration: entry === 'registration', fromAuthSubmit: true });
+    await enterAuthenticatedShell(session.user, wsList, {
+      registration: entry === 'registration',
+      fromAuthSubmit: true,
+      ...(preserveView ? { preserveView } : {}),
+    });
     if (keepScrollY !== null && keepScrollY > 0) {
       await nextTick();
       const scroller = document.querySelector<HTMLElement>('.d2-main-content.is-immersive-home');
@@ -978,7 +1047,13 @@ async function handleHomeModalAuthenticated(session: AuthSessionResponse, entry?
   }
 }
 function syncAuthEntryFromPath() {
+  if (shellStatus.value === 'ready') {
+    handleHashChange();
+    return;
+  }
   if (shellStatus.value !== 'unauthenticated') return;
+  const hashView = new URLSearchParams(window.location.hash.replace(/^#\/?\??/, '')).get('view');
+  employeesPlazaEntry.value = realPlatform && (isEmployeesPlazaPath(window.location.pathname) || hashView === 'plaza');
   registerEntry.value = realPlatform && /^\/register\/?$/.test(window.location.pathname);
   loginEntry.value = realPlatform && /^\/login\/?$/.test(window.location.pathname);
   if (registerEntry.value || loginEntry.value) {
@@ -1023,10 +1098,20 @@ function openApproval(id: string) {
     <NDialogProvider>
     <NMessageProvider placement="top-right" :container-style="{ top: isWorkbenchFullscreen ? '14px' : '56px' }">
       <InvitationView v-if="realPlatform && invitationToken" :token="invitationToken" :user="currentUser" @authenticated="handleAuthenticated" @session-invalidated="invalidateLocalSession" @completed="invitationCompleted" @signout="performLogout" />
-      <template v-else-if="shellStatus === 'unauthenticated' && showGuestHome">
+      <template v-else-if="shellStatus === 'unauthenticated' && (showGuestHome || showGuestPlaza)">
+        <EmployeePlazaView
+          v-if="showGuestPlaza"
+          guest
+          @go-home="openGuestHome"
+          @request-auth="requestAuthFromHome"
+          @theme-change="homeTheme = $event"
+        />
         <MarketHomeView
+          v-else
           guest
           :auth-open="homeAuthModalOpen"
+          :initial-section="pendingHomeSection"
+          @open-plaza="openGuestPlaza"
           @request-auth="requestAuthFromHome"
           @theme-change="homeTheme = $event"
         />
@@ -1495,6 +1580,7 @@ function openApproval(id: string) {
                 v-else-if="realPlatform && currentView === 'market'"
                 :key="'market-home-' + (currentUser?.id || '') + '-' + activeWorkspaceId"
                 :guest="false"
+                :initial-section="pendingHomeSection"
                 :user="currentUser"
                 :workspaces="workspaces"
                 :current-workspace="currentWorkspace"
@@ -1502,10 +1588,28 @@ function openApproval(id: string) {
                 :assistant-cards="assistantEntry?.cards"
                 :platform-admin="currentUser?.isPlatformAdmin === true"
                 :pending-approvals="pendingApprovalsCount"
+                @open-plaza="openSignedInPlaza"
                 @navigate="navigate"
                 @open-template="openTemplateFromHome"
                 @open-assistant="openAssistantWithDraft"
                 @assistant-demo="openAssistantDemo"
+                @switch-workspace="requestSwitchWorkspace"
+                @logout="requestLogout"
+              />
+              <EmployeePlazaView
+                v-else-if="realPlatform && currentView === 'plaza'"
+                :key="'employee-plaza-' + (currentUser?.id || '') + '-' + activeWorkspaceId"
+                :guest="false"
+                :user="currentUser"
+                :workspaces="workspaces"
+                :current-workspace="currentWorkspace"
+                :assistant-agent-id="assistantEntry?.agent_id"
+                :platform-admin="currentUser?.isPlatformAdmin === true"
+                :pending-approvals="pendingApprovalsCount"
+                @go-home="openSignedInHome"
+                @navigate="navigate"
+                @open-template="openTemplateFromHome"
+                @open-assistant="openAssistantWithDraft"
                 @switch-workspace="requestSwitchWorkspace"
                 @logout="requestLogout"
               />

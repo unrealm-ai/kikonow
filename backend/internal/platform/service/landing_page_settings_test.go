@@ -63,6 +63,8 @@ func TestNormalizeLandingPageSuffix(t *testing.T) {
 		{"docs", "reserved_landing_page_suffix"},
 		{"docs/quickstart", "reserved_landing_page_suffix"},
 		{"employee-avatars", "reserved_landing_page_suffix"},
+		{"employees", "reserved_landing_page_suffix"},
+		{"employees/plaza", "reserved_landing_page_suffix"},
 		{"en", "reserved_landing_page_suffix"},
 		{"en/docs", "reserved_landing_page_suffix"},
 		{"en/blog", "reserved_landing_page_suffix"},

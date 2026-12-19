@@ -1,22 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import D2EmployeeAvatar from '../../components/D2EmployeeAvatar.vue';
-import LanguageSwitcher from '../../components/LanguageSwitcher.vue';
-import SiteContactModal from '../../components/SiteContactModal.vue';
-import {
-  ICP_FILING_URL,
-  hasSiteContactInfo,
-  hasSiteFilingInfo,
-  isSafeSiteLink,
-  loadSiteInfo,
-  publicSecurityFilingUrl,
-  siteInfo,
-} from '../../api/site';
+import HomeTopBar from './HomeTopBar.vue';
+import HomeFooter from './HomeFooter.vue';
 import HomeEmployeeOrbit, { type HeroOrbitEmployee } from './HomeEmployeeOrbit.vue';
 import HomeMissionTheater from './HomeMissionTheater.vue';
 import HomeTemplateDrawer from './HomeTemplateDrawer.vue';
-import { blogUrl, docsUrl, landingUrl, useI18n } from '../../i18n';
+import { useI18n } from '../../i18n';
 import { getIndustryDef } from '../../constants/market-taxonomy';
 import { templatesApi, type AgentTemplate } from '../../api/templates';
 import { agentsApi, type Agent } from '../../api/agents';
@@ -32,6 +23,7 @@ const props = defineProps<{
   guest: boolean;
   authOpen?: boolean | undefined;
   heroVariant?: HomeHeroVariant | undefined;
+  initialSection?: string | undefined;
   user?: UserProfile | null | undefined;
   workspaces?: WorkspaceInfo[] | undefined;
   currentWorkspace?: WorkspaceInfo | null | undefined;
@@ -44,6 +36,7 @@ const emit = defineEmits<{
   requestAuth: [intent: HomeIntent | null, tab: 'login' | 'register', subjectName?: string];
   themeChange: [theme: HomeTheme];
   navigate: [view: string, param?: string, targetId?: string];
+  openPlaza: [];
   openTemplate: [launch: HomeTemplateLaunch];
   openAssistant: [draft?: string];
   assistantDemo: [scenario: ScenarioKey];
@@ -54,14 +47,9 @@ const emit = defineEmits<{
 const { t, locale } = useI18n();
 const message = useMessage();
 const root = ref<HTMLElement>();
-const contactOpen = ref(false);
-const showFooterMeta = computed(() =>
-  Boolean(siteInfo.value.contact_emails.length > 0 || siteInfo.value.contact_phone || hasSiteFilingInfo.value),
-);
 
 // ---------- colour theme ----------
 const theme = ref<HomeTheme>(readHomeTheme());
-const themeToggleLabel = computed(() => theme.value === 'dark' ? t('home.theme.toLight') : t('home.theme.toDark'));
 function toggleTheme() {
   theme.value = theme.value === 'dark' ? 'light' : 'dark';
   saveHomeTheme(theme.value);
@@ -86,13 +74,9 @@ async function refreshMedia() {
 
 // ---------- templates ----------
 type Scope = 'official' | 'workspace';
-const scope = ref<Scope>('official');
-const industry = ref('');
-const search = ref('');
 const official = ref<AgentTemplate[]>([]);
 const workspace = ref<AgentTemplate[]>([]);
 const loadState = ref<Record<Scope, 'idle' | 'loading' | 'ready' | 'error'>>({ official: 'idle', workspace: 'idle' });
-const officialTotal = ref(0);
 const agents = ref<Agent[]>([]);
 const agentsState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
 let dataAbort: AbortController | undefined;
@@ -122,31 +106,12 @@ const spreadTemplates = computed(() => {
 const officialTemplates = computed<HomeTemplate[]>(() => spreadTemplates.value.official);
 const workspaceTemplates = computed<HomeTemplate[]>(() => spreadTemplates.value.workspace);
 const allTemplates = computed(() => [...officialTemplates.value, ...workspaceTemplates.value]);
-const scopeTemplates = computed(() => scope.value === 'official' ? officialTemplates.value : workspaceTemplates.value);
-const scopeState = computed(() => props.guest ? 'ready' : loadState.value[scope.value]);
-const industryTabs = computed(() => {
-  const seen = new Map<string, string>();
-  for (const item of scopeTemplates.value) {
-    const def = getIndustryDef(item.industry, item.category);
-    if (def && !seen.has(def.key)) seen.set(def.key, t(def.labelKey));
-  }
-  return [...seen].map(([key, label]) => ({ key, label }));
-});
-const visibleTemplates = computed(() => {
-  const q = search.value.trim().toLowerCase();
-  return scopeTemplates.value.filter(item => {
-    if (industry.value && getIndustryDef(item.industry, item.category)?.key !== industry.value) return false;
-    if (!q) return true;
-    return [item.name, item.role, item.deliverables, item.audience, ...item.tags].join(' ').toLowerCase().includes(q);
-  });
-});
 const hotTemplates = computed(() => officialTemplates.value.slice(0, 12));
 const counts = officialCatalogCounts();
 const industryLabel = (item: HomeTemplate) => {
   const def = getIndustryDef(item.industry, item.category);
   return def ? t(def.labelKey) : '';
 };
-const firstOutput = (item: HomeTemplate) => item.examples.find(e => e.output)?.output ?? '';
 
 async function loadSignedInData(workspaceId: string) {
   dataAbort?.abort();
@@ -160,7 +125,7 @@ async function loadSignedInData(workspaceId: string) {
     try { const value = await work; if (!signal.aborted) apply(value); } catch { if (!signal.aborted) fail(); }
   };
   await Promise.all([
-    settle(templatesApi.list(workspaceId, true, query(), signal), page => { official.value = page.items; officialTotal.value = page.total; loadState.value.official = 'ready'; }, () => { loadState.value.official = 'error'; }),
+    settle(templatesApi.list(workspaceId, true, query(), signal), page => { official.value = page.items; loadState.value.official = 'ready'; }, () => { loadState.value.official = 'error'; }),
     settle(templatesApi.list(workspaceId, false, query(), signal), page => { workspace.value = page.items; loadState.value.workspace = 'ready'; }, () => { loadState.value.workspace = 'error'; }),
     settle(agentsApi.list(workspaceId, 1, signal), page => { agents.value = page.items.filter(agent => !agent.is_assistant); agentsState.value = 'ready'; }, () => { agentsState.value = 'error'; }),
   ]);
@@ -267,7 +232,7 @@ function onOrbitPreview(employee: HeroOrbitEmployee) {
 function onOrbitHire(employee: HeroOrbitEmployee) {
   if (employee.template) { hire(employee.template); return; }
   if (employee.hirePrompt) { toAssistant(employee.hirePrompt, employee.fullName); return; }
-  scrollToSection('home-templates');
+  emit('openPlaza');
 }
 function runReal(key: ScenarioKey) {
   if (props.guest) { emit('requestAuth', { kind: 'scenario', scenario: key }, 'register'); return; }
@@ -294,14 +259,8 @@ function scrollRail(id: string, direction: 1 | -1) {
   rail?.scrollBy({ left: direction * rail.clientWidth * 0.8, behavior: 'smooth' });
 }
 
-// ---------- header menus ----------
-const menu = ref<'' | 'workspace' | 'account'>('');
-function toggleMenu(name: 'workspace' | 'account') { menu.value = menu.value === name ? '' : name; }
-function onDocumentClick(event: MouseEvent) {
-  if (menu.value && !(event.target as HTMLElement | null)?.closest('.menu-anchor')) menu.value = '';
-}
-function go(view: string, param?: string, targetId?: string) { menu.value = ''; emit('navigate', view, param, targetId); }
-function pickWorkspace(id: string) { menu.value = ''; emit('switchWorkspace', id); }
+function go(view: string, param?: string, targetId?: string) { emit('navigate', view, param, targetId); }
+function onHeaderHome(section?: string) { scrollToSection(section || 'home-top'); }
 
 // ---------- guest perk ----------
 const PERK_KEY = 'kiko:home-perk-dismissed';
@@ -351,17 +310,17 @@ let scenarioFallback: ReturnType<typeof setTimeout> | undefined;
 
 // Declared after every ref it touches: the immediate run happens during setup.
 watch(() => [props.guest, props.currentWorkspace?.id] as const, ([guest, id]) => {
-  scope.value = 'official'; industry.value = ''; search.value = '';
   closeDrawer(); dismissMatch();
   if (!guest && id) void loadSignedInData(id);
 }, { immediate: true });
-watch([scope, () => locale.value], () => { industry.value = ''; });
+watch(() => props.initialSection, section => {
+  if (section) void nextTick(() => scrollToSection(section));
+});
 
 onMounted(() => {
   void refreshMedia();
-  void loadSiteInfo();
-  document.addEventListener('click', onDocumentClick);
   document.addEventListener('scroll', onAnyScroll, { capture: true, passive: true });
+  if (props.initialSection) void nextTick(() => scrollToSection(props.initialSection!));
   if (props.guest) {
     let dismissed = false;
     try { dismissed = sessionStorage.getItem(PERK_KEY) === '1'; } catch { /* storage unavailable */ }
@@ -380,15 +339,12 @@ onMounted(() => {
 });
 onUnmounted(() => {
   mediaAbort?.abort(); dataAbort?.abort();
-  document.removeEventListener('click', onDocumentClick);
   document.removeEventListener('scroll', onAnyScroll, { capture: true });
   if (perkTimer) clearTimeout(perkTimer);
   if (scenarioFallback) clearTimeout(scenarioFallback);
 });
 
 const headline = computed(() => props.guest || !props.user?.name ? t('home.hero.headlineGuest') : t('home.hero.headlineAuth', { name: props.user.name }));
-const avatarInitial = computed(() => Array.from(props.user?.name?.trim() || 'K')[0] ?? 'K');
-const otherWorkspaces = computed(() => (props.workspaces ?? []).filter(ws => ws.id !== props.currentWorkspace?.id));
 const channels = computed(() => [
   { key: 'feishu', label: t('home.trust.feishu') },
   { key: 'dingtalk', label: t('home.trust.dingtalk') },
@@ -398,82 +354,25 @@ const channels = computed(() => [
 
 <template>
   <div ref="root" class="kiko-home" :class="{ 'is-guest': guest }" :data-theme="theme">
-    <!-- ================= header ================= -->
-    <header class="home-header">
-      <div class="header-inner">
-        <div class="header-left">
-          <button type="button" class="brand" @click="scrollToSection('home-top')">
-            <img src="/brand/mark.svg" alt="" width="30" height="25" />
-            <span>KIKO</span>
-          </button>
-          <nav v-if="guest" class="header-nav" :aria-label="t('home.nav.aria')">
-            <button type="button" @click="scrollToSection('home-templates')">{{ t('home.nav.templates') }}</button>
-            <button type="button" @click="scrollToSection('home-theater')">{{ t('home.nav.theater') }}</button>
-            <button type="button" @click="scrollToSection('home-gallery')">{{ t('home.nav.gallery') }}</button>
-            <button type="button" @click="scrollToSection('home-selfhost')">{{ t('home.nav.selfhost') }}</button>
-            <a :href="docsUrl()">{{ t('home.nav.docs') }}</a>
-            <a :href="landingUrl()">{{ t('home.nav.about') }}</a>
-          </nav>
-          <nav v-else class="header-nav" :aria-label="t('home.nav.aria')">
-            <div class="menu-anchor">
-              <button type="button" class="ws-chip" :aria-expanded="menu === 'workspace'" :aria-label="t('home.nav.workspaceMenu')" @click="toggleMenu('workspace')">
-                <span class="dot" aria-hidden="true" />{{ currentWorkspace?.name }}<span aria-hidden="true">▾</span>
-              </button>
-              <div v-if="menu === 'workspace' && otherWorkspaces.length" class="menu">
-                <button v-for="ws in otherWorkspaces" :key="ws.id" type="button" @click="pickWorkspace(ws.id)">{{ ws.name }}</button>
-              </div>
-            </div>
-            <button type="button" @click="go('employees')">{{ t('home.nav.myEmployees') }}</button>
-            <button type="button" @click="go('chat')">{{ t('home.nav.chat') }}</button>
-            <button type="button" @click="go('tasks')">{{ t('home.nav.tasks') }}</button>
-            <button type="button" @click="go('resources')">{{ t('home.nav.resources') }}</button>
-            <button type="button" @click="go('templates')">{{ t('home.nav.templateAdmin') }}</button>
-          </nav>
-        </div>
-        <div class="header-right">
-          <button type="button" class="theme-toggle" :aria-label="themeToggleLabel" :title="themeToggleLabel" :aria-pressed="theme === 'light'" @click="toggleTheme">
-            <svg v-if="theme === 'dark'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" />
-            </svg>
-            <svg v-else viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8Z" />
-            </svg>
-          </button>
-          <LanguageSwitcher variant="ghost" compact class="lang" />
-          <template v-if="guest">
-            <button type="button" class="link-plain" @click="emit('requestAuth', null, 'login')">{{ t('home.nav.login') }}</button>
-            <button type="button" class="btn-mint" @click="emit('requestAuth', null, 'register')">{{ t('home.nav.signup') }}</button>
-          </template>
-          <template v-else>
-            <button v-if="assistantAgentId" type="button" class="chip" @click="emit('openAssistant')">{{ t('home.nav.assistant') }}</button>
-            <button type="button" class="chip" :class="{ 'chip-amber': (pendingApprovals ?? 0) > 0 }" @click="go('tasks', 'approvals')">
-              <span v-if="(pendingApprovals ?? 0) > 0" class="pulse" aria-hidden="true" />{{ t('home.nav.pending') }}
-              <span class="tabular">{{ pendingApprovals ?? 0 }}</span>
-            </button>
-            <div class="menu-anchor">
-              <button type="button" class="avatar-btn" :aria-expanded="menu === 'account'" :aria-label="t('home.nav.accountMenu')" @click="toggleMenu('account')">{{ avatarInitial }}</button>
-              <div v-if="menu === 'account'" class="menu menu-right">
-                <div class="menu-mobile">
-                  <p class="menu-label">{{ currentWorkspace?.name }}</p>
-                  <button v-for="ws in otherWorkspaces" :key="ws.id" type="button" @click="pickWorkspace(ws.id)">{{ ws.name }}</button>
-                  <hr />
-                  <button type="button" @click="go('employees')">{{ t('home.nav.myEmployees') }}</button>
-                  <button type="button" @click="go('chat')">{{ t('home.nav.chat') }}</button>
-                  <button type="button" @click="go('tasks')">{{ t('home.nav.tasks') }}</button>
-                  <button type="button" @click="go('tasks', 'approvals')">{{ t('home.nav.pending') }} {{ pendingApprovals ?? 0 }}</button>
-                  <button type="button" @click="go('resources')">{{ t('home.nav.resources') }}</button>
-                  <button type="button" @click="go('templates')">{{ t('home.nav.templateAdmin') }}</button>
-                  <hr />
-                </div>
-                <button type="button" @click="go('settings')">{{ t('home.nav.settings') }}</button>
-                <button v-if="platformAdmin" type="button" @click="go('platform-admin')">{{ t('home.nav.platformAdmin') }}</button>
-                <button type="button" @click="menu = ''; emit('logout')">{{ t('home.nav.logout') }}</button>
-              </div>
-            </div>
-          </template>
-        </div>
-      </div>
-    </header>
+    <HomeTopBar
+      active="home"
+      :guest="guest"
+      :theme="theme"
+      :user="user"
+      :workspaces="workspaces"
+      :current-workspace="currentWorkspace"
+      :assistant-agent-id="assistantAgentId"
+      :platform-admin="platformAdmin"
+      :pending-approvals="pendingApprovals"
+      @toggle-theme="toggleTheme"
+      @go-home="onHeaderHome"
+      @go-plaza="emit('openPlaza')"
+      @request-auth="emit('requestAuth', null, $event)"
+      @navigate="(view, param, targetId) => go(view, param, targetId)"
+      @open-assistant="emit('openAssistant')"
+      @switch-workspace="emit('switchWorkspace', $event)"
+      @logout="emit('logout')"
+    />
 
     <!-- guest perk (backdrop variant only so the floating card never covers the orbiting employees) -->
     <aside v-if="guest && heroVariant === 'backdrop' && perkOpen && !scrolledPastHero" class="perk" :aria-label="t('home.perk.aria')">
@@ -575,7 +474,7 @@ const channels = computed(() => [
         <section v-if="hotTemplates.length" class="section" :aria-label="t('home.hot.title')">
           <div class="section-head">
             <h2>{{ t('home.hot.title') }}</h2>
-            <button type="button" class="more-link" @click="scrollToSection('home-templates')">{{ t('home.hot.viewAll') }}</button>
+            <button type="button" class="more-link" @click="emit('openPlaza')">{{ t('home.hot.viewAll') }}</button>
           </div>
           <div class="rail-wrap">
             <button type="button" class="rail-arrow left" :aria-label="t('home.hot.prev')" @click="scrollRail('home-hot-rail', -1)">‹</button>
@@ -606,63 +505,6 @@ const channels = computed(() => [
             </div>
             <button type="button" class="btn-mint square" @click="copyCommand">{{ t('home.selfhost.copy') }}</button>
           </div>
-        </section>
-
-        <!-- ================= marketplace ================= -->
-        <section id="home-templates" class="section">
-          <div class="section-head">
-            <div>
-              <h2>{{ t('home.market.title') }}</h2>
-              <p class="section-sub">{{ t('home.market.sub') }}</p>
-            </div>
-            <button v-if="!guest" type="button" class="btn-ghost" @click="go('templates')">{{ t('home.market.manage') }}</button>
-          </div>
-          <div class="filter-bar">
-            <div class="pill-row">
-              <div v-if="!guest" class="pill-group" role="tablist" :aria-label="t('home.market.scopeAria')">
-                <button type="button" role="tab" class="pill" :aria-selected="scope === 'official'" @click="scope = 'official'">{{ t('home.market.scopeOfficial') }}</button>
-                <button type="button" role="tab" class="pill" :aria-selected="scope === 'workspace'" @click="scope = 'workspace'">{{ t('home.market.scopeWorkspace') }}</button>
-              </div>
-              <div class="pill-group" role="group" :aria-label="t('home.market.industryAria')">
-                <button type="button" class="pill subtle" :aria-pressed="!industry" @click="industry = ''">{{ t('home.market.all') }}</button>
-                <button v-for="tab in industryTabs" :key="tab.key" type="button" class="pill subtle" :aria-pressed="industry === tab.key" @click="industry = tab.key">{{ tab.label }}</button>
-              </div>
-            </div>
-            <input v-model="search" class="search" type="search" :placeholder="t('home.market.searchPlaceholder')" :aria-label="t('home.market.searchPlaceholder')" />
-          </div>
-
-          <p v-if="scopeState === 'loading' || scopeState === 'idle'" class="state-line">{{ t('home.market.loading') }}</p>
-          <p v-else-if="scopeState === 'error'" class="state-line">{{ t('home.market.loadFailed') }} <button type="button" class="link-mint" @click="retryTemplates">{{ t('common.action.retry') }}</button></p>
-          <div v-else-if="!visibleTemplates.length" class="state-line">
-            {{ scope === 'workspace' && !scopeTemplates.length ? t('home.market.emptyWorkspace') : t('home.market.empty') }}
-            <button v-if="search || industry" type="button" class="link-mint" @click="search = ''; industry = ''">{{ t('home.market.clear') }}</button>
-          </div>
-          <div v-else class="grid">
-            <article v-for="item in visibleTemplates" :key="item.id" class="dl-card" @click="onCardClick($event, item)">
-              <div class="dl-stage">
-                <div class="dl-stage-bar">
-                  <span v-if="industryLabel(item)" class="dl-stage-ind">{{ industryLabel(item) }}</span>
-                  <span v-for="tag in item.tags.slice(0, 2)" :key="tag" class="dl-stage-tag">{{ tag }}</span>
-                </div>
-                <div class="dl-doc">
-                  <div class="dl-doc-head"><span>{{ t('home.market.deliverables') }}</span><span class="mint">{{ t('home.market.sample') }}</span></div>
-                  <strong>{{ item.deliverables || item.role }}</strong>
-                  <p v-if="firstOutput(item)">{{ firstOutput(item) }}</p>
-                </div>
-              </div>
-              <div class="dl-meta">
-                <D2EmployeeAvatar :name="item.name" :preset="item.avatar" :identity-key="item.id" size="md" />
-                <div class="dl-text">
-                  <h3>{{ item.name }}</h3>
-                  <p>{{ item.role }}</p>
-                </div>
-                <button type="button" class="btn-ghost small" @click="hire(item)">{{ guest ? t('home.market.hireGuest') : t('home.market.hire') }}</button>
-              </div>
-            </article>
-          </div>
-          <p v-if="!guest && scope === 'official' && officialTotal > official.length" class="state-line">
-            <button type="button" class="link-mint" @click="go('templates')">{{ t('home.market.viewAll') }}</button>
-          </p>
         </section>
 
         <!-- ================= gallery ================= -->
@@ -716,73 +558,7 @@ const channels = computed(() => [
       </div>
     </main>
 
-    <footer class="home-footer">
-      <div class="container footer-inner">
-        <span class="footer-brand">
-          <img src="/brand/mark.svg" alt="" width="22" height="18" />
-          <strong>KIKO</strong>
-          <template v-if="siteInfo.company_name || isSafeSiteLink(siteInfo.company_website)">
-            <span aria-hidden="true">·</span>
-            <a
-              v-if="isSafeSiteLink(siteInfo.company_website)"
-              :href="siteInfo.company_website"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="footer-company-link"
-              data-testid="home-site-company"
-            >{{ siteInfo.company_name || siteInfo.company_website }}</a>
-            <span v-else data-testid="home-site-company">{{ siteInfo.company_name }}</span>
-          </template>
-        </span>
-        <nav>
-          <a :href="docsUrl()">{{ t('home.footer.docs') }}</a>
-          <a :href="blogUrl()">{{ t('home.footer.blog') }}</a>
-          <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener noreferrer">{{ t('home.footer.github') }}</a>
-          <a :href="landingUrl()">{{ t('home.footer.about') }}</a>
-          <button
-            v-if="hasSiteContactInfo"
-            type="button"
-            class="footer-community-btn"
-            data-testid="home-site-contact-trigger"
-            @click="contactOpen = true"
-          >{{ t('home.footer.contact') }}</button>
-        </nav>
-      </div>
-      <div v-if="showFooterMeta" class="container footer-meta" data-testid="home-site-meta">
-        <a
-          v-for="email in siteInfo.contact_emails"
-          :key="email"
-          :href="`mailto:${email}`"
-          class="footer-meta-link"
-        >{{ email }}</a>
-        <a
-          v-if="siteInfo.contact_phone"
-          :href="`tel:${siteInfo.contact_phone.replace(/\s+/g, '')}`"
-          class="footer-meta-link"
-        >{{ siteInfo.contact_phone }}</a>
-        <a
-          v-if="siteInfo.icp_filing"
-          :href="ICP_FILING_URL"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="footer-meta-link"
-          data-testid="home-site-icp"
-        >{{ siteInfo.icp_filing }}</a>
-        <a
-          v-if="siteInfo.public_security_filing"
-          :href="publicSecurityFilingUrl(siteInfo.public_security_filing)"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="footer-meta-link footer-meta-link--mps"
-          data-testid="home-site-mps"
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          </svg>
-          <span>{{ siteInfo.public_security_filing }}</span>
-        </a>
-      </div>
-    </footer>
+    <HomeFooter :theme="theme" />
 
     <button v-if="scrolledPastHero" type="button" class="to-top" :aria-label="t('home.backToTop')" @click="scrollToSection('home-top')">↑</button>
 
@@ -791,7 +567,6 @@ const channels = computed(() => [
       :can-create="!guest && Boolean(drawerTemplate?.template)"
       @close="closeDrawer" @create="hire" @try="tryTemplate"
     />
-    <SiteContactModal v-model:show="contactOpen" :theme="theme" />
   </div>
 </template>
 
@@ -813,41 +588,8 @@ const channels = computed(() => [
 .mint { color: var(--home-accent-text); }
 .container { max-width: 1440px; margin: 0 auto; padding: 0 40px; }
 
-/* header */
-.home-header { position: sticky; top: 0; z-index: 50; height: 64px; background: var(--home-header-bg); backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); border-bottom: 1px solid var(--home-header-line); }
-.header-inner { max-width: 1440px; height: 100%; margin: 0 auto; padding: 0 40px; display: flex; align-items: center; justify-content: space-between; gap: 24px; }
-.header-left { display: flex; align-items: center; gap: 28px; min-width: 0; }
-.brand { display: inline-flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; letter-spacing: 0.06em; flex: none; }
-.brand img { width: 30px; height: auto; }
-.header-nav { display: flex; align-items: center; gap: 24px; font-size: 14px; font-weight: 500; color: var(--home-text-3); white-space: nowrap; }
-.header-nav > button:hover, .header-nav > a:hover { color: var(--home-text); }
-.header-right { display: flex; align-items: center; gap: 10px; flex: none; }
-.lang { color: var(--home-text-2); }
-.theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 999px; color: var(--home-text-2); border: 1px solid var(--home-line-2) !important; transition: color 160ms var(--home-ease), background-color 160ms var(--home-ease), border-color 160ms var(--home-ease); }
-.theme-toggle:hover { color: var(--home-text); background: var(--home-hover); border-color: var(--home-line-3) !important; }
-.link-plain { padding: 0 10px; height: 36px; font-size: 14px; color: var(--home-text-2); }
-.link-plain:hover { color: var(--home-text); }
-.chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; background: var(--home-surface-2); border: 1px solid var(--home-line-2); font-size: 13px; font-weight: 600; }
-.chip:hover { border-color: var(--home-line-3); }
-.chip-amber { background: var(--home-chip-amber-bg); border-color: var(--home-chip-amber-line); color: var(--home-amber-text); }
-.pulse { width: 8px; height: 8px; border-radius: 999px; background: var(--home-amber); box-shadow: 0 0 0 0 rgba(255, 176, 32, 0.6); animation: home-pulse 2s var(--home-ease) infinite; }
-@keyframes home-pulse { 70% { box-shadow: 0 0 0 8px rgba(255, 176, 32, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 176, 32, 0); } }
-.avatar-btn { width: 36px; height: 36px; border-radius: 999px; background: var(--home-mint); color: var(--home-on-mint); font-weight: 800; font-size: 14px; }
-.ws-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--home-surface-2); border: 1px solid var(--home-line-2); color: var(--home-text); font-size: 13px; font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-.ws-chip .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--home-mint); flex: none; }
-.menu-anchor { position: relative; }
-.menu { position: absolute; top: calc(100% + 8px); left: 0; min-width: 200px; padding: 6px; border-radius: 14px; background: var(--home-surface-3); border: 1px solid var(--home-line-2); box-shadow: 0 24px 60px -16px var(--home-shadow); display: flex; flex-direction: column; z-index: 60; }
-.menu-right { left: auto; right: 0; }
-.menu button { text-align: left; padding: 9px 12px; border-radius: 10px; font-size: 14px; color: var(--home-text-1); }
-.menu button:hover { background: var(--home-hover); }
-/* Phone-only copy of the header navigation inside the account menu. */
-.menu-mobile { display: none; flex-direction: column; }
-.menu-label { margin: 0; padding: 8px 12px 4px; font-size: 12px; color: var(--home-muted); }
-.menu hr { width: 100%; margin: 6px 0; border: 0; border-top: 1px solid var(--home-divider); }
-
 /* buttons */
 .btn-mint { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 0 20px; border-radius: 999px; background: var(--home-mint) !important; color: var(--home-on-mint) !important; font-size: 14px; font-weight: 700; white-space: nowrap; transition: background-color 160ms var(--home-ease), transform 160ms var(--home-ease); }
-.header-right .btn-mint { height: 36px; padding: 0 16px; font-size: 13px; }
 .btn-mint:hover { background: var(--home-mint-hover) !important; }
 .btn-mint:active { transform: scale(0.98); }
 .btn-mint.block { width: 100%; }
@@ -1050,41 +792,6 @@ const channels = computed(() => [
 .promo-text em { font-style: normal; color: var(--home-accent-text); }
 .promo-text span { font-size: 14px; color: var(--home-text-2); }
 
-/* marketplace */
-.filter-bar { position: sticky; top: 64px; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 -40px 20px; padding: 12px 40px; background: rgb(var(--home-bg-rgb) / 0.95); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.pill-row { display: flex; align-items: center; gap: 16px; overflow-x: auto; scrollbar-width: none; min-width: 0; }
-.pill-row::-webkit-scrollbar { display: none; }
-.pill-group { display: flex; gap: 8px; flex: none; }
-.pill { padding: 7px 16px !important; border-radius: 999px; font-size: 14px; font-weight: 500; white-space: nowrap; background: var(--home-surface-2) !important; color: var(--home-text-3); border: 1px solid var(--home-line) !important; transition: background-color 160ms var(--home-ease), color 160ms var(--home-ease); }
-.pill:hover { color: var(--home-text); }
-.pill[aria-selected="true"] { background: var(--home-invert-bg) !important; color: var(--home-invert-text); border-color: var(--home-invert-bg) !important; font-weight: 700; }
-.pill.subtle[aria-pressed="true"] { background: var(--home-mint-soft) !important; border-color: var(--home-mint-line) !important; color: var(--home-text); font-weight: 600; }
-.search { flex: none; width: 240px; height: 36px; padding: 0 14px; border-radius: 999px; background: var(--home-surface-2); border: 1px solid var(--home-line-2); color: var(--home-text); font: inherit; font-size: 13px; outline: none; }
-.search:focus { border-color: var(--home-mint); }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 36px 24px; }
-.dl-card { cursor: pointer; min-width: 0; }
-.dl-stage {
-  aspect-ratio: 16 / 10; border-radius: 18px; border: 1px solid var(--home-line);
-  background:
-    radial-gradient(95% 85% at 100% 0%, var(--home-glow) 0%, transparent 58%),
-    radial-gradient(var(--home-stage-dot) 1px, transparent 1px) 0 0 / 16px 16px,
-    var(--home-stage-bg);
-  display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 14px 16px 16px;
-  transition: border-color 220ms var(--home-ease), transform 220ms var(--home-ease);
-}
-.dl-card:hover .dl-stage { border-color: var(--home-mint-line); transform: translateY(-3px); }
-.dl-stage-bar { display: flex; align-items: center; gap: 6px; overflow: hidden; flex: none; }
-.dl-stage-ind { padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 700; background: var(--home-mint-soft); color: var(--home-accent-text); white-space: nowrap; }
-.dl-stage-tag { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; background: var(--home-surface); border: 1px solid var(--home-line); color: var(--home-muted); white-space: nowrap; }
-.dl-doc { flex: 1; width: 100%; padding: 13px 15px; border-radius: 13px; background: var(--home-surface); border: 1px solid var(--home-line-2); box-shadow: 0 10px 26px -18px var(--home-shadow); display: flex; flex-direction: column; gap: 6px; font-size: 12px; overflow: hidden; }
-.dl-doc-head { display: flex; justify-content: space-between; color: var(--home-muted); }
-.dl-doc strong { font-size: 14px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.dl-doc p { margin: 0; color: var(--home-text-2); line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
-.dl-meta { margin-top: 14px; display: flex; align-items: center; gap: 12px; }
-.dl-text { flex: 1; min-width: 0; }
-.dl-text h3 { margin: 0; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dl-text p { margin: 0; color: var(--home-muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
 /* trust & custom */
 .trust { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; align-items: center; padding: 40px; border-radius: 24px; background: var(--home-surface); border: 1px solid var(--home-line); }
 .trust-text h2, .custom h2 { margin: 0; font-size: clamp(22px, 2.4vw, 30px); font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
@@ -1098,19 +805,6 @@ const channels = computed(() => [
 .stats span { font-size: 13px; color: var(--home-muted); }
 .custom { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 36px; border-radius: 24px; border: 1px solid var(--home-line); background: radial-gradient(90% 140% at 0% 0%, var(--home-glow) 0%, var(--home-surface) 55%); }
 
-/* footer */
-.home-footer { border-top: 1px solid var(--home-divider); }
-.footer-inner { padding-top: 26px; padding-bottom: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--home-faint); }
-.footer-brand { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.footer-brand strong { color: var(--home-text); letter-spacing: 0.06em; }
-.footer-company-link:hover { color: var(--home-text); }
-.footer-inner nav { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
-.footer-inner nav a:hover,
-.footer-community-btn:hover,
-.footer-meta-link:hover { color: var(--home-text); }
-.footer-community-btn { appearance: none; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
-.footer-meta { padding-top: 0; padding-bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 12px; color: var(--home-faint); }
-.footer-meta-link { display: inline-flex; align-items: center; gap: 5px; }
 .to-top { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: 48px; height: 48px; border-radius: 999px; background: var(--home-surface-1) !important; border: 1px solid var(--home-line-2) !important; box-shadow: 0 10px 30px -12px var(--home-shadow); font-size: 18px; }
 .to-top:hover { background: var(--home-surface-2) !important; }
 
@@ -1120,18 +814,10 @@ const channels = computed(() => [
   .hero.is-orbit .composer, .hero.is-orbit .composer::after { animation: none; }
 }
 @media (max-width: 1100px) {
-  .header-nav > button:nth-child(n + 4), .header-nav > a { display: none; }
-  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .trust { grid-template-columns: 1fr; }
 }
 @media (max-width: 767px) {
-  .container, .header-inner { padding: 0 16px; }
-  .header-nav, .chip:not(.chip-amber) { display: none; }
-  .menu-mobile { display: flex; }
-  .header-inner { gap: 12px; }
-  .header-left { gap: 12px; }
-  .header-right { gap: 8px; }
-  .header-right .btn-mint { padding: 0 12px; }
+  .container { padding: 0 16px; }
   .hero.is-orbit { padding: 36px 0 28px; }
   .hero.is-orbit .hero-content { padding: 0 16px; }
   .hero.is-backdrop { min-height: 0; }
@@ -1144,9 +830,6 @@ const channels = computed(() => [
   }
   .composer-hint { display: none; }
   .composer-foot { justify-content: flex-end; }
-  .filter-bar { flex-direction: column; align-items: stretch; margin: 0 -16px 16px; padding: 10px 16px; }
-  .search { width: 100%; }
-  .grid { grid-template-columns: 1fr; }
   .promo, .custom { flex-direction: column; align-items: flex-start; }
   /* The header CTA already invites sign-up; a floating card would cover the first screen on phones. */
   .perk { display: none; }
@@ -1155,181 +838,10 @@ const channels = computed(() => [
   .work { width: 160px; }
   .match-list li { flex-wrap: wrap; }
 }
-@media (max-width: 480px) {
-  /* Keep the wordmark for screen readers only; phones show the mark so the header actions fit in every language. */
-  .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-}
 @media (prefers-reduced-motion: reduce) {
-  .perk, .pulse, .hero.is-orbit .composer, .hero.is-orbit .composer::after { animation: none; }
-  .dl-stage, .portrait-avatar, .work-image img, .portrait-overlay { transition: none; }
+  .perk, .hero.is-orbit .composer, .hero.is-orbit .composer::after { animation: none; }
+  .portrait-avatar, .work-image img, .portrait-overlay { transition: none; }
 }
 </style>
 
-<style>
-/*
- * Homepage colour tokens. The page always sets data-theme (light by default); the base block holds the dark palette
- * and [data-theme='light'] swaps in a warm paper palette.
- * The drawer is teleported to <body>, so it carries the same root class contract (.home-drawer-root + data-theme).
- * KIKO mint (#2BCF99) stays the primary action colour in both themes; text-sized mint uses --home-accent-text for contrast.
- */
-.kiko-home,
-.home-drawer-root {
-  color-scheme: dark;
-  --home-font: Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'HarmonyOS Sans SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, sans-serif;
-  --home-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --home-bg: #0a0a0a;
-  --home-bg-rgb: 10 10 10;
-  --home-surface: #111;
-  --home-surface-1: #141414;
-  --home-surface-2: #1b1b1b;
-  --home-surface-3: #171717;
-  --home-inset: #0d0d0d;
-  --home-media-bg: #151515;
-  --home-line: #262626;
-  --home-line-2: #2e2e2e;
-  --home-line-3: #3a3a3a;
-  --home-divider: #222;
-  --home-text: #fff;
-  --home-text-1: #e5e5e5;
-  --home-text-2: #d4d4d4;
-  --home-text-3: #bdbdbd;
-  --home-muted: #9a9a9a;
-  --home-faint: #8a8a8a;
-  --home-hover: rgba(255, 255, 255, 0.08);
-  --home-header-bg: rgba(10, 10, 10, 0.86);
-  --home-header-line: rgba(255, 255, 255, 0.06);
-  --home-glass-bg: rgba(38, 38, 38, 0.58);
-  --home-glass-line: rgba(255, 255, 255, 0.16);
-  --home-glass-soft: rgba(255, 255, 255, 0.06);
-  --home-glass-soft-line: rgba(255, 255, 255, 0.12);
-  --home-panel-bg: rgba(28, 28, 28, 0.86);
-  --home-shadow: rgba(0, 0, 0, 0.85);
-  --home-invert-bg: #fff;
-  --home-invert-text: #0a0a0a;
-  --home-mint: #2bcf99;
-  --home-mint-hover: #4fe0b0;
-  --home-on-mint: #06120e;
-  --home-mint-soft: rgba(43, 207, 153, 0.14);
-  --home-mint-line: rgba(43, 207, 153, 0.55);
-  --home-accent-text: #2bcf99;
-  --home-amber: #ffb020;
-  --home-amber-bg: #1f1808;
-  --home-amber-line: #6b4a0e;
-  --home-amber-text: #ffc657;
-  --home-amber-body: #eadbc4;
-  --home-amber-meta: #c9a56a;
-  --home-amber-outline-text: #f5d6a8;
-  --home-chip-amber-bg: #2a1e08;
-  --home-chip-amber-line: #5c4210;
-  --home-danger: #ff6b6b;
-  --home-danger-bg: #2a1414;
-  --home-danger-line: #5a2424;
-  --home-danger-text: #fdeaea;
-  --home-danger-grid: #4a2222;
-  --home-danger-label: #b96868;
-  --home-done-bg: #0c1a14;
-  --home-orbit-halo: radial-gradient(48% 42% at 50% 56%, rgba(43, 207, 153, 0.12) 0%, rgba(43, 207, 153, 0.025) 48%, transparent 74%);
-  --home-orbit-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 12px 28px -8px rgba(0, 0, 0, 0.72);
-  --home-orbit-shadow-near: 0 6px 14px rgba(0, 0, 0, 0.56), 0 22px 44px -12px rgba(0, 0, 0, 0.86);
-  --home-orbit-shadow-hover: 0 6px 14px rgba(0, 0, 0, 0.55), 0 18px 36px -10px rgba(43, 207, 153, 0.28);
-  --home-orbit-frame-line: rgba(255, 255, 255, 0.14);
-  --home-orbit-cta-bg: rgba(43, 207, 153, 0.12);
-  --home-orbit-cta-text: #2bcf99;
-  --home-orbit-cta-line: rgba(43, 207, 153, 0.36);
-  --home-composer-float-bg: rgba(26, 28, 30, 0.76);
-  --home-composer-float-line: rgba(255, 255, 255, 0.16);
-  --home-composer-float-shadow: 0 14px 32px -14px rgba(0, 0, 0, 0.82), 0 36px 84px -24px rgba(0, 0, 0, 0.94), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  --home-composer-float-shadow-focus: 0 18px 40px -14px rgba(0, 0, 0, 0.85), 0 42px 92px -24px rgba(43, 207, 153, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  --home-composer-underglow: radial-gradient(ellipse at center, rgba(43, 207, 153, 0.22) 0%, rgba(0, 0, 0, 0.6) 52%, transparent 78%);
-  --home-stage-bg: #121415;
-  --home-stage-dot: rgba(255, 255, 255, 0.08);
-  --home-status-run-bg: rgba(59, 130, 246, 0.16);
-  --home-status-run-text: #7cb5ff;
-  --home-hero-backdrop: url('/home-media/hero-backdrop-dark.webp');
-  --home-hero-grid: rgba(255, 255, 255, 0.045);
-  --home-composer-rim: rgba(255, 255, 255, 0.14);
-  --home-promo: linear-gradient(100deg, #0e2a1f 0%, #1c1b3a 50%, #3a1630 100%);
-  --home-term-bg: rgba(0, 0, 0, 0.4);
-  --home-glow: rgba(43, 207, 153, 0.18);
-  --home-backdrop: rgba(0, 0, 0, 0.6);
-}
-
-.kiko-home[data-theme='light'],
-.home-drawer-root[data-theme='light'] {
-  color-scheme: light;
-  --home-bg: #f6f6f3;
-  --home-bg-rgb: 246 246 243;
-  --home-surface: #fff;
-  --home-surface-1: #fff;
-  --home-surface-2: #efefeb;
-  --home-surface-3: #fff;
-  --home-inset: #f5f5f2;
-  --home-media-bg: #e9e9e4;
-  --home-line: #e4e4de;
-  --home-line-2: #d9d9d2;
-  --home-line-3: #c9c9c1;
-  --home-divider: #ebebe6;
-  --home-text: #0a0a0a;
-  --home-text-1: #1c1c1c;
-  --home-text-2: #3b3b3b;
-  --home-text-3: #4f4f4f;
-  --home-muted: #6b6b6b;
-  --home-faint: #8a8a8a;
-  --home-hover: rgba(10, 10, 10, 0.05);
-  --home-header-bg: rgba(246, 246, 243, 0.86);
-  --home-header-line: rgba(10, 10, 10, 0.07);
-  --home-glass-bg: rgba(255, 255, 255, 0.8);
-  --home-glass-line: rgba(10, 10, 10, 0.1);
-  --home-glass-soft: rgba(255, 255, 255, 0.72);
-  --home-glass-soft-line: rgba(10, 10, 10, 0.1);
-  --home-panel-bg: rgba(255, 255, 255, 0.94);
-  --home-shadow: rgba(24, 40, 32, 0.18);
-  --home-invert-bg: #0a0a0a;
-  --home-invert-text: #fff;
-  --home-mint-soft: rgba(43, 207, 153, 0.16);
-  --home-mint-line: rgba(18, 160, 115, 0.5);
-  --home-accent-text: #0b8f66;
-  --home-amber-bg: #fff8e8;
-  --home-amber-line: #f0cd85;
-  --home-amber-text: #9a5800;
-  --home-amber-body: #4a3a1c;
-  --home-amber-meta: #8a6a2e;
-  --home-amber-outline-text: #8a5200;
-  --home-chip-amber-bg: #fff3d6;
-  --home-chip-amber-line: #f0cd85;
-  --home-danger: #e5484d;
-  --home-danger-bg: #fff1f1;
-  --home-danger-line: #f4c4c4;
-  --home-danger-text: #7a1f1f;
-  --home-danger-grid: #f1c9c9;
-  --home-danger-label: #c25555;
-  --home-done-bg: #eefaf5;
-  --home-orbit-halo: radial-gradient(50% 44% at 50% 56%, rgba(43, 207, 153, 0.11) 0%, rgba(43, 207, 153, 0.02) 50%, transparent 74%);
-  --home-orbit-shadow: 0 1px 2px rgba(38, 37, 35, 0.08), 0 8px 22px -6px rgba(38, 37, 35, 0.14);
-  --home-orbit-shadow-near: 0 4px 10px rgba(38, 37, 35, 0.1), 0 20px 42px -12px rgba(24, 40, 32, 0.22);
-  --home-orbit-shadow-hover: 0 4px 10px rgba(38, 37, 35, 0.12), 0 16px 32px -8px rgba(18, 160, 115, 0.24);
-  --home-orbit-frame-line: rgba(38, 37, 35, 0.08);
-  --home-orbit-cta-bg: #ffffff;
-  --home-orbit-cta-text: #087a56;
-  --home-orbit-cta-line: rgba(11, 143, 102, 0.38);
-  --home-composer-float-bg: rgba(255, 255, 255, 0.88);
-  --home-composer-float-line: rgba(255, 255, 255, 0.92);
-  --home-composer-float-shadow: 0 12px 28px -12px rgba(24, 40, 32, 0.16), 0 34px 72px -22px rgba(24, 40, 32, 0.22), 0 0 0 1px rgba(10, 10, 10, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.96);
-  --home-composer-float-shadow-focus: 0 16px 34px -12px rgba(24, 40, 32, 0.18), 0 40px 84px -22px rgba(18, 160, 115, 0.22), inset 0 1px 0 rgba(255, 255, 255, 1);
-  --home-composer-underglow: radial-gradient(ellipse at center, rgba(24, 40, 32, 0.16) 0%, rgba(43, 207, 153, 0.14) 42%, transparent 76%);
-  --home-stage-bg: #efefe9;
-  --home-stage-dot: rgba(10, 10, 10, 0.08);
-  --home-status-run-bg: #ebf3ff;
-  --home-status-run-text: #1d5fd1;
-  --home-hero-backdrop: url('/home-media/hero-backdrop-light.webp');
-  --home-hero-grid: rgba(10, 10, 10, 0.04);
-  --home-composer-rim: rgba(255, 255, 255, 0.9);
-  --home-promo: linear-gradient(100deg, #dbf6ea 0%, #e8e7ff 52%, #fde5f0 100%);
-  --home-term-bg: #111815;
-  --home-glow: rgba(43, 207, 153, 0.2);
-  --home-backdrop: rgba(10, 10, 10, 0.32);
-}
-
-/* Zero-specificity button reset for the homepage and its teleported drawer, so every component's own button rules win. */
-:where(.kiko-home, .home-drawer-root) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-</style>
+<style src="./home-theme.css"></style>
