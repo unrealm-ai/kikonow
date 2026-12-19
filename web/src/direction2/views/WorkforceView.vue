@@ -55,7 +55,7 @@ import {
 import { listSeparator, t } from '../i18n';
 import {
   ALL_AVATAR_PRESETS,
-  PORTRAIT_AVATAR_PRESETS,
+  pickRandomV3AvatarPreset,
   type CapabilityPackageBinding,
   type ChannelDirectoryDepartment,
   type ChannelDirectoryUser,
@@ -1566,7 +1566,7 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
           <D2EmployeeAvatar :name="currentEditingEmp?.name || ''" :preset="currentEditingEmp?.avatar" :identity-key="currentEditingEmp?.id" size="lg" />
           <span class="avatar-picker-hint">{{ t('workforce.view.avatarModalHint') }}</span>
         </div>
-        <NButton size="small" secondary :loading="savingBasicsSection === 'avatar'" @click="selectAvatar(PORTRAIT_AVATAR_PRESETS[Math.floor(Math.random() * PORTRAIT_AVATAR_PRESETS.length)]!)">
+        <NButton size="small" secondary :loading="savingBasicsSection === 'avatar'" @click="selectAvatar(pickRandomV3AvatarPreset(currentEditingEmp?.avatar ? [currentEditingEmp.avatar] : undefined))">
           {{ t('workforce.view.avatarRandomAction') }}
         </NButton>
       </div>

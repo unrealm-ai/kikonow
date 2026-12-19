@@ -1,7 +1,7 @@
 <!--
   KIKO 产品官方默认落地页（canonical 源文件，维护于 unrealm-ai/kikoteam 仓库根目录 landing.html，
   并原样镜像至 web/content/zh/landing.html 以支持仅复制 web/ 的 Docker 构建）。
-  未登录访问主域名 / 时默认渲染本页；如在后台「平台管理 → 落地页」开启自定义主域名落地页，则优先使用自定义内容。
+  发布路径为 /about/（主域名 / 在未登录与已登录状态下均统一展示产品首页，不再由自定义落地页覆盖）。
   注：若同步至其他域名（如 weizhilingyu.com/kikoteam/），请保持 canonical 指向 https://www.kikoteam.com/，并将 /login 改写为 https://www.kikoteam.com/login。
 -->
 <!doctype html>
@@ -15,8 +15,8 @@
 <meta name="description" content="KIKO（Kikoteam）是未知领域AI推出的开源企业级AI员工与AI数字员工云平台。按岗位配置AI员工，绑定模型、Skill与MCP工具，打通飞书、钉钉、企业微信长连接与纷享销客/GitHub，前台沟通、后台并行推进并支持待人工确认审批，支持云端使用与开源自托管。">
 <meta name="keywords" content="AI员工,数字员工,AI数字员工,企业级AI员工,KIKO,Kikoteam,kikoteam.com,开源AI员工平台,AI智能体平台,飞书AI员工,钉钉AI员工,企业微信AI员工,MCP">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
-<link rel="canonical" href="https://www.kikoteam.com/">
-<link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/">
+<link rel="canonical" href="https://www.kikoteam.com/about/">
+<link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/about/">
 <link rel="alternate" hreflang="en" href="https://www.kikoteam.com/en/">
 <link rel="alternate" hreflang="x-default" href="https://www.kikoteam.com/">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://www.kikoteam.com/llms.txt">
@@ -27,7 +27,7 @@
 <meta property="og:description" content="面向组织协作的开源企业级AI员工与AI数字员工平台。在飞书、钉钉、企业微信或Web工作台派活，长任务后台并行推进，关键节点待人工确认。">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
-<meta property="og:url" content="https://www.kikoteam.com/">
+<meta property="og:url" content="https://www.kikoteam.com/about/">
 <meta property="og:image" content="https://www.kikoteam.com/brand/og-cover.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -553,6 +553,9 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   font-size:var(--fs-sm);color:var(--muted);
 }
 .foot-bottom p{max-width:52em}
+.foot-site-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.foot-site-meta a{color:var(--muted);transition:color .18s var(--ease)}
+.foot-site-meta a:hover{color:var(--ink)}
 
 /* ---------- reveal ---------- */
 .rv{opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
@@ -620,7 +623,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 }
 </style>
 </head>
-<body data-kiko-community-fab="true">
+<body data-kiko-site-contact-fab="true">
 
 <header class="site-head" id="head">
   <div class="wrap">
@@ -1089,17 +1092,21 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
         <div class="foot-col">
           <b>项目</b>
           <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener">GitHub</a>
-          <button type="button" data-kiko-community-trigger>用户群与联系</button>
+          <button type="button" data-kiko-site-contact-trigger>联系我们</button>
           <a href="https://github.com/unrealm-ai/kikoteam/blob/main/SECURITY.md" target="_blank" rel="noopener">安全说明</a>
           <a href="https://github.com/unrealm-ai/kikoteam/blob/main/LICENSE" target="_blank" rel="noopener">开源许可</a>
           <a href="/llms.txt">llms.txt</a>
-          <a href="https://www.weizhilingyu.com/" target="_blank" rel="noopener">未知领域 AI</a>
+          <a href="https://weizhilingyu.com" target="_blank" rel="noopener" data-kiko-site-company>杭州未知领域有限公司</a>
           <a href="/en/" hreflang="en" lang="en">EN</a>
         </div>
       </div>
     </div>
     <div class="foot-bottom">
       <p>基于 KIKO Open Source License 发布，Apache 2.0 附加商业限制条款。第三方依赖与渠道商标归属见 NOTICE。</p>
+      <div class="foot-site-meta" data-kiko-site-meta>
+        <a href="mailto:public@weizhilingyu.com">public@weizhilingyu.com</a>
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2023040519号-3</a>
+      </div>
       <p>© 2026 KikoTeam</p>
     </div>
   </div>
@@ -1317,6 +1324,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   });
 })();
 </script>
-<script defer src="/brand/community-widget.js"></script>
+<script defer src="/brand/site-widget.js"></script>
 </body>
 </html>

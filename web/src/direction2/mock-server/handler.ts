@@ -1,6 +1,7 @@
 // Pure TypeScript stateful REST API mock router for Direction 2.
 import {
   buildCanonicalPrincipalKey,
+  pickRandomV3AvatarPreset,
   type PlatformType, type DigitalEmployee, type EmployeeChannelBinding,
   type CapabilityPackageBinding, type EmployeeTrigger, type CrossGroupSharingRule,
   type HumanConfirmationRule, type ModelItem, type WorkspaceSkill, type McpServerEndpoint,
@@ -3333,7 +3334,7 @@ export class D2MockBackend {
         etag: `W/"emp-${newId}-v1"`,
         name,
         role: role || '通用协同助手',
-        avatar: String(body['avatar'] || 'cn-v2-07'),
+        avatar: String(body['avatar'] || pickRandomV3AvatarPreset()),
         status: 'pending_setup',
         executionEngine,
         modelId: foundModel.id,

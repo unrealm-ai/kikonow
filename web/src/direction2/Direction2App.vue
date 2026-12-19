@@ -12,10 +12,8 @@ import WorkforceView from './views/WorkforceView.vue';
 import { assistantApi, type AssistantEntry, type AssistantCard, type MarketOnboardingCollapseResult } from './api/assistant';
 import AgentMarketView from './views/AgentMarketView.vue';
 import MarketHomeView from './views/home/MarketHomeView.vue';
-import {
-  clearHomePreviewReturn, markHomePreviewReturn, parseHomePreviewRoute, saveHomeIntent, stageChatDraft, takeHomePreviewReturn,
-  type HomeHeroVariant, type HomeIntent, type HomePreviewRoute, type HomeTemplateLaunch, type ScenarioKey,
-} from './api/home';
+import HomeAuthModal from './views/home/HomeAuthModal.vue';
+import { clearHomeIntent, readHomeTheme, saveHomeIntent, stageChatDraft, type HomeIntent, type HomeTemplateLaunch, type HomeTheme, type ScenarioKey } from './api/home';
 import MyCreditsView from './views/MyCreditsView.vue';
 
 import { humanRequestsApi } from './api/human-requests';
@@ -34,8 +32,8 @@ import { activeWorkspaceId, pendingApprovalsCount, clearAuthToken, D2ApiError } 
 import { authApi, dashboardApi } from './api';
 import type { UserProfile, WorkspaceInfo, GlobalSearchResultItem, AuthSessionResponse } from './types';
 import LanguageSwitcher from './components/LanguageSwitcher.vue';
-import CommunityModal from './components/CommunityModal.vue';
-import { hasCommunityInfo, loadCommunityInfo } from './api/community';
+import SiteContactModal from './components/SiteContactModal.vue';
+import { hasSiteContactInfo, loadSiteInfo } from './api/site';
 import { provideWorkbenchFullscreen } from './composables/useWorkbenchFullscreen';
 import { useI18n } from './i18n';
 import { naiveLocale, naiveDateLocale } from './i18n/naive';
@@ -44,7 +42,7 @@ import { d2ThemeOverrides } from './styles/theme-overrides';
 const { t, locale, listSeparator, docsUrl, blogUrl } = useI18n();
 
 // 导航视图状态
-type RailView = 'home' | 'chat' | 'employees' | 'tasks' | 'resources' | 'settings' | 'market' | 'platform-admin' | 'credits';
+type RailView = 'home' | 'chat' | 'employees' | 'tasks' | 'resources' | 'settings' | 'market' | 'templates' | 'platform-admin' | 'credits';
 interface RailNavItem {
   view: RailView;
   label: string;
@@ -65,6 +63,16 @@ const railNavItems = computed<RailNavItem[]>(() => [
       { cx: 16, cy: 12, r: 1.2, fill: 'currentColor' }
     ],
     paths: ['M12 2v4', 'M9 15h6']
+  },
+  {
+    view: 'templates',
+    label: t('shell.nav.templates'),
+    rects: [
+      { width: 7, height: 7, x: 3, y: 3, rx: 1.5 },
+      { width: 7, height: 7, x: 14, y: 3, rx: 1.5 },
+      { width: 7, height: 7, x: 3, y: 14, rx: 1.5 },
+      { width: 7, height: 7, x: 14, y: 14, rx: 1.5 }
+    ]
   },
   {
     view: 'chat',
@@ -105,13 +113,16 @@ const railNavItems = computed<RailNavItem[]>(() => [
 
 const defaultView: RailView = realPlatform ? 'market' : 'employees';
 const currentView = ref<RailView>(defaultView);
-const readHomePreviewRoute = (path = window.location.pathname): HomePreviewRoute | '' => (realPlatform ? parseHomePreviewRoute(path) : '');
-const homePreviewRoute = ref<HomePreviewRoute | ''>(readHomePreviewRoute());
-const homePreviewHeroVariant = computed<HomeHeroVariant>(() => (homePreviewRoute.value === '/new1' ? 'backdrop' : 'wall'));
 const referralEntry = ref(realPlatform && window.location.pathname.startsWith('/r/'));
 const referralCode = computed(() => referralEntry.value ? referralCodeFromPath(window.location.pathname) : '');
 const registerEntry = ref(realPlatform && /^\/register\/?$/.test(window.location.pathname));
 const loginEntry = ref(realPlatform && /^\/login\/?$/.test(window.location.pathname));
+// A signed-out visitor following a deep link to another view (e.g. settings) goes to sign-in so the link survives.
+const guestDeepLinkView = (() => {
+  const view = new URLSearchParams(window.location.hash.replace(/^#\/?\??/, '')).get('view');
+  return Boolean(view && view !== 'market');
+})();
+const showGuestHome = computed(() => realPlatform && !guestDeepLinkView && !loginEntry.value && !registerEntry.value && !referralEntry.value);
 const invitationToken = ref(referralEntry.value ? '' : readInvitationToken());
 function leaveReferralEntry() {
   if (!referralEntry.value) return;
@@ -120,16 +131,12 @@ function leaveReferralEntry() {
 }
 function leaveAuthEntryPath(push = false): boolean {
   if (!/^\/(login|register)\/?$/.test(window.location.pathname)) return false;
-  const returnToPreview = takeHomePreviewReturn();
-  const target = returnToPreview
-    ? returnToPreview + window.location.search
-    : '/' + window.location.search + window.location.hash;
+  const target = '/' + window.location.search + window.location.hash;
   if (push) {
     window.history.pushState(null, '', target);
   } else {
     window.history.replaceState(null, '', target);
   }
-  homePreviewRoute.value = returnToPreview;
   registerEntry.value = false;
   loginEntry.value = false;
   return push;
@@ -159,11 +166,11 @@ async function invitationCompleted(workspaceId?: string) {
 const subParam = ref<string | undefined>(undefined);
 const isMobileSidebarOpen = ref(false);
 const showAccountPopover = ref(false);
-const showCommunityModal = ref(false);
-function openCommunityModal() {
+const showSiteContactModal = ref(false);
+function openSiteContactModal() {
   showAccountPopover.value = false;
   isMobileSidebarOpen.value = false;
-  showCommunityModal.value = true;
+  showSiteContactModal.value = true;
 }
 const isMobileViewport = ref(
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -184,7 +191,7 @@ const assistantDemo = ref<{card: AssistantCard; workspace: string; agent: string
 const assistantNavActive = computed(() => !!assistantEntry.value?.agent_id && currentView.value === 'chat' && !subParam.value && targetEmployeeId.value === assistantEntry.value.agent_id);
 const visibleRailNavItems = computed(() =>
   railNavItems.value.filter(item => {
-    if (item.view === 'market') return realPlatform;
+    if (item.view === 'market' || item.view === 'templates') return realPlatform;
     if (item.view === 'platform-admin') return canOpenPlatformAdmin.value;
     return true;
   })
@@ -353,7 +360,6 @@ async function enterAuthenticatedShell(me: UserProfile, wsList: WorkspaceInfo[],
   if (me) {
     leaveReferralEntry();
     pushedAuthPath = leaveAuthEntryPath(Boolean(landing?.fromAuthSubmit));
-    clearHomePreviewReturn();
   }
   workspaces.value = wsList;
   setCrossWorkspaceTask(routeState);
@@ -439,15 +445,9 @@ async function performLogout() {
     pendingApprovalsCount.value = 0;
     shellStatus.value = 'unauthenticated';
     if (realPlatform && !window.location.pathname.startsWith('/invite/') && !window.location.pathname.startsWith('/r/')) {
-      if (homePreviewRoute.value) {
-        window.history.replaceState(null, '', homePreviewRoute.value + window.location.search);
-        registerEntry.value = false;
-        loginEntry.value = false;
-      } else {
-        window.history.replaceState(null, '', '/login');
-        registerEntry.value = false;
-        loginEntry.value = true;
-      }
+      window.history.replaceState(null, '', '/login');
+      registerEntry.value = false;
+      loginEntry.value = true;
     }
     isLoggingOut.value = false;
   }
@@ -509,6 +509,7 @@ const d2ViewTitleMap = computed<Record<string, string>>(() => ({
   chat: t('shell.nav.chat'),
   employees: t('shell.nav.employees'),
   market: t('shell.nav.home'),
+  templates: t('shell.nav.templates'),
   tasks: t('shell.nav.tasks'),
   resources: t('shell.nav.resources'),
   credits: t('shell.nav.credits'),
@@ -517,11 +518,11 @@ const d2ViewTitleMap = computed<Record<string, string>>(() => ({
 }));
 
 watch(
-  [currentView, () => currentWorkspace.value?.name, shellStatus, locale, homePreviewRoute],
-  ([view, wsName, status, , preview]) => {
+  [currentView, () => currentWorkspace.value?.name, shellStatus, locale, showGuestHome],
+  ([view, wsName, status, , guestHome]) => {
     const brand = t('common.brand.name');
     if (status === 'unauthenticated') {
-      document.title = preview ? `${t('shell.nav.home')} · ${brand}` : `${t('shell.title.auth')} · ${brand}`;
+      document.title = guestHome ? `${t('shell.nav.home')} · ${brand}` : `${t('shell.title.auth')} · ${brand}`;
       return;
     }
     if (status === 'error') {
@@ -570,7 +571,7 @@ function handleViewportChange(e: MediaQueryListEvent) {
 }
 
 onMounted(() => {
-  void loadCommunityInfo();
+  void loadSiteInfo();
   if (localFirstRunToken) {
     // The fragment was stripped before any requests, and is only exchanged once.
     void platformAuth.redeemLocalFirstRun(localFirstRunToken).catch(() => {}).then(() => bootstrapShell());
@@ -585,7 +586,7 @@ onMounted(() => {
   window.addEventListener('beforeunload', handleBeforeUnload);
   window.addEventListener('keydown', handleGlobalKeydown);
   window.addEventListener('hashchange', handleHashChange);
-  window.addEventListener('popstate', syncPathEntryFromLocation);
+  window.addEventListener('popstate', syncAuthEntryFromPath);
   if (realPlatform) {
     pollTimer = setInterval(() => {
       if (!document.hidden) void refreshHumanCount();
@@ -598,7 +599,7 @@ onUnmounted(() => {
   window.removeEventListener('beforeunload', handleBeforeUnload);
   window.removeEventListener('keydown', handleGlobalKeydown);
   window.removeEventListener('hashchange', handleHashChange);
-  window.removeEventListener('popstate', syncPathEntryFromLocation);
+  window.removeEventListener('popstate', syncAuthEntryFromPath);
   if (pollTimer) clearInterval(pollTimer);
   if (searchDebounce) clearTimeout(searchDebounce);
 });
@@ -687,7 +688,7 @@ const targetWorkItemId = ref<string | undefined>(undefined);
 const targetApprovalId = ref<string | undefined>(undefined);
 const targetResourceId = ref<string | undefined>(undefined);
 
-const validViews = new Set(['home', 'chat', 'employees', 'tasks', 'resources', 'settings', 'market', 'platform-admin', 'credits']);
+const validViews = new Set(['home', 'chat', 'employees', 'tasks', 'resources', 'settings', 'market', 'templates', 'platform-admin', 'credits']);
 let isApplyingHash = false;
 
 function readStateFromHash(): {
@@ -742,15 +743,11 @@ function syncUrlHash(replace = false) {
   if (targetResourceId.value) params.set('res', targetResourceId.value);
   const qs = params.toString();
   const nextHash = qs ? `#/?${qs}` : '#/';
-  const expectedPath = homePreviewRoute.value || '/';
-  const currentPreview = readHomePreviewRoute(window.location.pathname);
-  const needsPathSync = homePreviewRoute.value !== currentPreview;
-  if (!needsPathSync && window.location.hash === nextHash) return;
-  const nextUrl = needsPathSync ? `${expectedPath}${window.location.search}${nextHash}` : nextHash;
+  if (window.location.hash === nextHash) return;
   if (replace) {
-    window.history.replaceState(null, '', nextUrl);
+    window.history.replaceState(null, '', nextHash);
   } else {
-    window.history.pushState(null, '', nextUrl);
+    window.history.pushState(null, '', nextHash);
   }
 }
 
@@ -823,6 +820,7 @@ function applyNavigation(view: string, param?: string, targetId?: string, extraT
   else if (view === 'settings') currentView.value = 'settings';
   else if (view === 'platform-admin') currentView.value = 'platform-admin';
   else if (view === 'market') currentView.value = 'market';
+  else if (view === 'templates') currentView.value = 'templates';
   else if (view === 'credits') currentView.value = 'credits';
   else if (view === 'home') currentView.value = 'home';
   else currentView.value = defaultView;
@@ -896,56 +894,112 @@ function navigate(view: string, param?: string, targetId?: string, extraType?: s
   }
 }
 
-// ---------- unified homepage preview (guests and members share /new and /new1; live / and view=market stay unchanged) ----------
+// ---------- unified homepage (guests and members share view=market) ----------
 const authViewKey = computed(() => (registerEntry.value || referralEntry.value ? 'register' : 'login'));
-const isImmersiveHome = computed(() => realPlatform && shellStatus.value === 'ready' && !!currentWorkspace.value && Boolean(homePreviewRoute.value) && !isWorkbenchFullscreen.value);
+const isImmersiveHome = computed(() => realPlatform && shellStatus.value === 'ready' && !!currentWorkspace.value && currentView.value === 'market' && !isWorkbenchFullscreen.value);
 const templateLaunch = ref<HomeTemplateLaunch & { key: string }>();
-function requestAuthFromHome(intent: HomeIntent | null, tab: 'login' | 'register') {
-  if (intent) saveHomeIntent(intent);
-  markHomePreviewReturn(homePreviewRoute.value || '/new');
-  window.history.pushState(null, '', (tab === 'register' ? '/register' : '/login') + window.location.search);
-  homePreviewRoute.value = '';
-  registerEntry.value = tab === 'register';
-  loginEntry.value = tab === 'login';
-}
-function syncPathEntryFromLocation() {
-  const nextPreview = readHomePreviewRoute();
-  if (shellStatus.value === 'ready' && nextPreview && !homePreviewRoute.value && activeDraftGuard.value?.hasUnsaved()) {
-    syncUrlHash(true);
-    runWithUnsavedGuard(() => {
-      homePreviewRoute.value = nextPreview;
-      syncUrlHash(true);
-    });
-    return;
+const homeTheme = ref<HomeTheme>(readHomeTheme());
+const homeAuthModalOpen = ref(false);
+const homeAuthModalTab = ref<'login' | 'register'>('login');
+const homeAuthCompleting = ref(false);
+const pendingHomeAuthIntent = ref<HomeIntent | null>(null);
+const pendingHomeAuthSubject = ref('');
+const homeAuthContextHint = computed(() => {
+  const intent = pendingHomeAuthIntent.value;
+  const subject = pendingHomeAuthSubject.value;
+  if (intent?.kind === 'hire') {
+    return subject
+      ? t('home.authModal.hintHire', { name: subject })
+      : t('home.authModal.hintHireGeneric');
   }
-  homePreviewRoute.value = nextPreview;
-  if (nextPreview) clearHomePreviewReturn();
+  if (intent?.kind === 'task') {
+    return subject
+      ? t('home.authModal.hintTaskNamed', { name: subject })
+      : t('home.authModal.hintTask');
+  }
+  if (intent?.kind === 'scenario') {
+    return t('home.authModal.hintScenario');
+  }
+  return homeAuthModalTab.value === 'register'
+    ? t('home.authModal.hintSignup')
+    : t('home.authModal.hintDefault');
+});
+function requestAuthFromHome(intent: HomeIntent | null, tab: 'login' | 'register', subjectName?: string) {
+  if (intent) saveHomeIntent(intent);
+  else clearHomeIntent();
+  pendingHomeAuthIntent.value = intent;
+  pendingHomeAuthSubject.value = subjectName || '';
+  homeAuthModalTab.value = tab;
+  homeTheme.value = readHomeTheme();
+  homeAuthModalOpen.value = true;
+}
+function closeHomeAuthModal() {
+  if (homeAuthCompleting.value) return;
+  homeAuthModalOpen.value = false;
+  pendingHomeAuthIntent.value = null;
+  pendingHomeAuthSubject.value = '';
+  clearHomeIntent();
+}
+async function handleHomeModalAuthenticated(session: AuthSessionResponse, entry?: 'registration') {
+  if (homeAuthCompleting.value) return;
+  homeAuthCompleting.value = true;
+  const keepScrollY = !pendingHomeAuthIntent.value && typeof window !== 'undefined'
+    ? (window.scrollY || document.scrollingElement?.scrollTop || 0)
+    : null;
+  shellError.value = '';
+  try {
+    const wsList = session.workspaces?.length ? session.workspaces : await authApi.getWorkspaces();
+    homeAuthModalOpen.value = false;
+    pendingHomeAuthIntent.value = null;
+    pendingHomeAuthSubject.value = '';
+    await enterAuthenticatedShell(session.user, wsList, { registration: entry === 'registration', fromAuthSubmit: true });
+    if (keepScrollY !== null && keepScrollY > 0) {
+      await nextTick();
+      const scroller = document.querySelector<HTMLElement>('.d2-main-content.is-immersive-home');
+      if (scroller) scroller.scrollTop = keepScrollY;
+      else window.scrollTo?.(0, keepScrollY);
+    }
+  } catch (err) {
+    homeAuthModalOpen.value = false;
+    pendingHomeAuthIntent.value = null;
+    pendingHomeAuthSubject.value = '';
+    currentUser.value = null;
+    workspaces.value = [];
+    activeWorkspaceId.value = '';
+    if (err instanceof D2ApiError && err.status === 401) {
+      clearAuthToken();
+      shellStatus.value = 'unauthenticated';
+      return;
+    }
+    shellStatus.value = 'error';
+    shellError.value = err instanceof Error ? err.message : t('shell.bootstrap.workspacesLoadFailed');
+  } finally {
+    homeAuthCompleting.value = false;
+  }
+}
+function syncAuthEntryFromPath() {
   if (shellStatus.value !== 'unauthenticated') return;
   registerEntry.value = realPlatform && /^\/register\/?$/.test(window.location.pathname);
   loginEntry.value = realPlatform && /^\/login\/?$/.test(window.location.pathname);
+  if (registerEntry.value || loginEntry.value) {
+    homeAuthModalOpen.value = false;
+    pendingHomeAuthIntent.value = null;
+    pendingHomeAuthSubject.value = '';
+  }
 }
-watch([currentView, homePreviewRoute], ([view, preview]) => { if (view !== 'market' || preview) templateLaunch.value = undefined; });
-function navigateFromHome(view: string, param?: string, targetId?: string, extraType?: string) {
-  homePreviewRoute.value = '';
-  navigate(view, param, targetId, extraType);
-}
+watch(currentView, view => { if (view !== 'templates') templateLaunch.value = undefined; });
 function openTemplateFromHome(launch: HomeTemplateLaunch) {
   templateLaunch.value = { ...launch, key: crypto.randomUUID() };
-  homePreviewRoute.value = '';
-  navigate('market');
+  navigate('templates');
 }
 function openAssistantWithDraft(draft?: string) {
   const agent = assistantEntry.value?.agent_id;
-  if (!agent) return;
-  if (draft) stageChatDraft(activeWorkspaceId.value, agent, draft);
-  homePreviewRoute.value = '';
+  if (draft && agent) stageChatDraft(activeWorkspaceId.value, agent, draft);
   openAssistant();
 }
 function openAssistantDemo(scenario: ScenarioKey) {
   const card = assistantEntry.value?.cards.find(item => item.key === scenario);
-  if (!card) return;
-  homePreviewRoute.value = '';
-  openAssistant(card);
+  if (card) openAssistant(card);
 }
 
 function requestSwitchWorkspace(wsId: string) {
@@ -969,12 +1023,23 @@ function openApproval(id: string) {
     <NDialogProvider>
     <NMessageProvider placement="top-right" :container-style="{ top: isWorkbenchFullscreen ? '14px' : '56px' }">
       <InvitationView v-if="realPlatform && invitationToken" :token="invitationToken" :user="currentUser" @authenticated="handleAuthenticated" @session-invalidated="invalidateLocalSession" @completed="invitationCompleted" @signout="performLogout" />
-      <MarketHomeView
-        v-else-if="shellStatus === 'unauthenticated' && homePreviewRoute"
-        guest
-        :hero-variant="homePreviewHeroVariant"
-        @request-auth="requestAuthFromHome"
-      />
+      <template v-else-if="shellStatus === 'unauthenticated' && showGuestHome">
+        <MarketHomeView
+          guest
+          :auth-open="homeAuthModalOpen"
+          @request-auth="requestAuthFromHome"
+          @theme-change="homeTheme = $event"
+        />
+        <HomeAuthModal
+          :show="homeAuthModalOpen"
+          :initial-tab="homeAuthModalTab"
+          :theme="homeTheme"
+          :context-hint="homeAuthContextHint"
+          :completing="homeAuthCompleting"
+          @close="closeHomeAuthModal"
+          @authenticated="handleHomeModalAuthenticated"
+        />
+      </template>
       <AuthView
         v-else-if="shellStatus === 'unauthenticated'"
         :key="authViewKey"
@@ -1202,16 +1267,16 @@ function openApproval(id: string) {
               </nav>
             </div>
 
-            <!-- 下部：用户群入口与账号工作区切换 -->
+            <!-- 下部：联系入口与账号工作区切换 -->
             <div class="rail-footer">
-                <NTooltip v-if="hasCommunityInfo" placement="right" :disabled="!isRailCollapsed" :delay="80" :duration="80">
+                <NTooltip v-if="hasSiteContactInfo" placement="right" :disabled="!isRailCollapsed" :delay="80" :duration="80">
                   <template #trigger>
                     <button
                       type="button"
                       class="rail-item rail-community-btn"
-                      :aria-label="t('shell.community.entryLabel')"
-                      data-testid="rail-community-trigger"
-                      @click="openCommunityModal"
+                      :aria-label="t('shell.siteContact.entryLabel')"
+                      data-testid="rail-site-contact-trigger"
+                      @click="openSiteContactModal"
                     >
                       <span class="rail-icon" aria-hidden="true">
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1221,10 +1286,10 @@ function openApproval(id: string) {
                           <path d="M16 3.13a4 4 0 0 1 0 7.75" />
                         </svg>
                       </span>
-                      <span class="rail-label">{{ t('shell.community.entryLabel') }}</span>
+                      <span class="rail-label">{{ t('shell.siteContact.entryLabel') }}</span>
                     </button>
                   </template>
-                  {{ t('shell.community.entryLabel') }}
+                  {{ t('shell.siteContact.entryLabel') }}
                 </NTooltip>
                 <NPopover
                   v-if="shellStatus === 'ready' && currentUser && currentWorkspace"
@@ -1307,7 +1372,7 @@ function openApproval(id: string) {
                       <button v-if="realPlatform" type="button" class="pop-nav-item pop-nav-item--btn" @click="navigate('credits')">{{ t('shell.nav.credits') }}</button>
                       <a :href="docsUrl()" class="pop-nav-item pop-nav-item--link" target="_blank" rel="noopener noreferrer" @click="showAccountPopover = false">{{ t('common.links.docs') }} ↗</a>
                       <a :href="blogUrl()" class="pop-nav-item pop-nav-item--link" target="_blank" rel="noopener noreferrer" @click="showAccountPopover = false">{{ t('common.links.blog') }} ↗</a>
-                      <button v-if="hasCommunityInfo" type="button" class="pop-nav-item pop-nav-item--btn" data-testid="account-community-trigger" @click="openCommunityModal">{{ t('shell.community.entryLabel') }}</button>
+                      <button v-if="hasSiteContactInfo" type="button" class="pop-nav-item pop-nav-item--btn" data-testid="account-site-contact-trigger" @click="openSiteContactModal">{{ t('shell.siteContact.entryLabel') }}</button>
                       <button
                         type="button"
                         class="pop-nav-item pop-nav-item--btn pop-nav-item--danger"
@@ -1413,27 +1478,8 @@ function openApproval(id: string) {
               <NButton quaternary @click="performLogout">{{ t('shell.account.logout') }}</NButton>
             </div>
             <template v-else>
-              <MarketHomeView
-                v-if="realPlatform && homePreviewRoute"
-                :key="'market-home-' + homePreviewRoute + '-' + (currentUser?.id || '') + '-' + activeWorkspaceId"
-                :guest="false"
-                :hero-variant="homePreviewHeroVariant"
-                :user="currentUser"
-                :workspaces="workspaces"
-                :current-workspace="currentWorkspace"
-                :assistant-agent-id="assistantEntry?.agent_id"
-                :assistant-cards="assistantEntry?.cards"
-                :platform-admin="currentUser?.isPlatformAdmin === true"
-                :pending-approvals="pendingApprovalsCount"
-                @navigate="navigateFromHome"
-                @open-template="openTemplateFromHome"
-                @open-assistant="openAssistantWithDraft"
-                @assistant-demo="openAssistantDemo"
-                @switch-workspace="requestSwitchWorkspace"
-                @logout="requestLogout"
-              />
               <HomeDashboard
-                v-else-if="currentView === 'home'"
+                v-if="currentView === 'home'"
                 :key="'home-' + activeWorkspaceId"
                 @navigate="navigate"
                 @open-approval="openApproval"
@@ -1445,7 +1491,25 @@ function openApproval(id: string) {
                 :selected-employee-id="targetEmployeeId"
                 @navigate="navigate"
               />
-              <AgentMarketView v-else-if="realPlatform && currentView === 'market'" :key="'market-' + (currentUser?.id || '') + '-' + activeWorkspaceId" :initial-tab="subParam" :launch="templateLaunch" :platform-admin="currentUser?.isPlatformAdmin===true" :assistant-agent-id="assistantEntry?.agent_id" :assistant-cards="assistantEntry?.cards" :onboarding-collapsed="assistantEntry?.onboarding_collapsed" :onboarding-reset-version="assistantEntry?.onboarding_reset_version" @onboarding-collapsed="handleOnboardingCollapsed" @assistant-demo="openAssistant" @open-assistant="openAssistant()" @navigate="navigate"/>
+              <MarketHomeView
+                v-else-if="realPlatform && currentView === 'market'"
+                :key="'market-home-' + (currentUser?.id || '') + '-' + activeWorkspaceId"
+                :guest="false"
+                :user="currentUser"
+                :workspaces="workspaces"
+                :current-workspace="currentWorkspace"
+                :assistant-agent-id="assistantEntry?.agent_id"
+                :assistant-cards="assistantEntry?.cards"
+                :platform-admin="currentUser?.isPlatformAdmin === true"
+                :pending-approvals="pendingApprovalsCount"
+                @navigate="navigate"
+                @open-template="openTemplateFromHome"
+                @open-assistant="openAssistantWithDraft"
+                @assistant-demo="openAssistantDemo"
+                @switch-workspace="requestSwitchWorkspace"
+                @logout="requestLogout"
+              />
+              <AgentMarketView v-else-if="realPlatform && currentView === 'templates'" :key="'templates-' + (currentUser?.id || '') + '-' + activeWorkspaceId" :initial-tab="subParam" :launch="templateLaunch" :platform-admin="currentUser?.isPlatformAdmin===true" :assistant-agent-id="assistantEntry?.agent_id" :assistant-cards="assistantEntry?.cards" :onboarding-collapsed="assistantEntry?.onboarding_collapsed" :onboarding-reset-version="assistantEntry?.onboarding_reset_version" @onboarding-collapsed="handleOnboardingCollapsed" @assistant-demo="openAssistant" @open-assistant="openAssistant()" @navigate="navigate"/>
               <MyCreditsView v-else-if="realPlatform && currentView === 'credits' && currentUser" :key="currentUser.id" :account-id="currentUser.id" />
               <WorkforceView
                 v-else-if="currentView === 'employees'"
@@ -1513,7 +1577,7 @@ function openApproval(id: string) {
             </div>
           </template>
         </NModal>
-        <CommunityModal v-model:show="showCommunityModal" />
+        <SiteContactModal v-model:show="showSiteContactModal" />
       </div>
     </NMessageProvider>
     </NDialogProvider>

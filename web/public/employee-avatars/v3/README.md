@@ -2,7 +2,7 @@
 
 # KikoTeam 3D 虚拟 AI 员工形象素材库（v3）
 
-本目录独立存放 KikoTeam 虚拟 AI 员工 3D 形象素材，按 `001`、 `002`、... 顺序编号建子目录（目标总量 100 套，当前已完成并交付首批完整形象并持续增量补充，完整列表见 `manifest.json`）。
+本目录独立存放 KikoTeam 虚拟 AI 员工 3D 形象素材，按 `001`–`072` 顺序编号建子目录（共 72 套完整形象，完整索引见 `manifest.json`）。
 
 - 中文说明：`README.md` · English: [README_EN.md](README_EN.md)
 

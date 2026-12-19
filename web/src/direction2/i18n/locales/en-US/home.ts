@@ -206,7 +206,7 @@ const home: Record<keyof typeof zhHome, string> = {
   'footer.blog': 'Blog',
   'footer.github': 'GitHub',
   'footer.about': 'About KIKO',
-  'footer.community': 'Community & Contact',
+  'footer.contact': 'Contact Us',
 
   'drawer.aria': 'AI employee details',
   'drawer.close': 'Close',
@@ -257,6 +257,17 @@ const home: Record<keyof typeof zhHome, string> = {
   'backToTop': 'Back to top',
   'intent.restored': 'Your task from before signing in is saved. Pick up where you left off',
   'intent.templateMissing': 'The template you picked before signing in is no longer available',
+
+  'authModal.aria': 'Sign in or sign up',
+  'authModal.close': 'Close sign-in dialog',
+  'authModal.hintDefault': 'Sign in or sign up to continue right on this page',
+  'authModal.hintSignup': 'Sign up or sign in to start your team right on this page',
+  'authModal.hintHire': 'Sign in or sign up to continue creating "{name}"',
+  'authModal.hintHireGeneric': 'Sign in or sign up to continue creating your selected AI employee',
+  'authModal.hintTask': 'Sign in or sign up to keep this task ready to assign',
+  'authModal.hintTaskNamed': 'Sign in or sign up to continue your "{name}" request',
+  'authModal.hintScenario': 'Sign in or sign up to run this scenario for real with KIKO Assistant',
+  'authModal.completing': 'Signed in — entering this page…',
 };
 
 export default home;

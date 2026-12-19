@@ -5557,6 +5557,28 @@ CREATE TABLE public.platform_sessions (
 
 
 --
+-- Name: platform_site_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_site_settings (
+    singleton boolean DEFAULT true NOT NULL,
+    version bigint DEFAULT 0 NOT NULL,
+    wechat_group_qr text DEFAULT ''::text NOT NULL,
+    contact_emails jsonb DEFAULT '[]'::jsonb NOT NULL,
+    contact_phone text DEFAULT ''::text NOT NULL,
+    icp_filing text DEFAULT ''::text NOT NULL,
+    public_security_filing text DEFAULT ''::text NOT NULL,
+    company_name text DEFAULT ''::text NOT NULL,
+    company_website text DEFAULT ''::text NOT NULL,
+    updated_by uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT platform_site_settings_contact_emails_check CHECK (((jsonb_typeof(contact_emails) = 'array'::text) AND (jsonb_array_length(contact_emails) <= 3))),
+    CONSTRAINT platform_site_settings_singleton_check CHECK (singleton),
+    CONSTRAINT platform_site_settings_version_check CHECK ((version >= 0))
+);
+
+
+--
 -- Name: platform_skill_imports; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -8137,6 +8159,14 @@ ALTER TABLE ONLY public.platform_removed_members
 
 ALTER TABLE ONLY public.platform_sessions
     ADD CONSTRAINT platform_sessions_pkey PRIMARY KEY (token_hash);
+
+
+--
+-- Name: platform_site_settings platform_site_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_site_settings
+    ADD CONSTRAINT platform_site_settings_pkey PRIMARY KEY (singleton);
 
 
 --
@@ -12884,6 +12914,14 @@ ALTER TABLE ONLY public.platform_removed_members
 
 ALTER TABLE ONLY public.platform_sessions
     ADD CONSTRAINT platform_sessions_account_id_fkey FOREIGN KEY (account_id) REFERENCES public.platform_accounts(id) ON DELETE CASCADE;
+
+
+--
+-- Name: platform_site_settings platform_site_settings_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_site_settings
+    ADD CONSTRAINT platform_site_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.platform_accounts(id) ON DELETE SET NULL;
 
 
 --

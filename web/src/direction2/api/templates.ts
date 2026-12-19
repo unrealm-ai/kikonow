@@ -2,6 +2,7 @@ import {platformRequest,post} from './platform';
 import type {Agent} from './agents';
 import type {Page,CapabilityPackage} from './capabilities';
 import {listSeparator} from '../i18n';
+import {pickRandomV3AvatarPreset} from '../types';
 export interface Parameter{key:string;label:string;description:string;type:'short_text'|'long_text'|'single_select'|'multi_select';required:boolean;default?:unknown;options?:string[];max_length?:number}
 export interface Resource{resource_key:string;kind:'skill'|'plugin';workspace_id?:string;id?:string;version_id?:string}
 export interface PresetPackage{package_key:string;name:string;description:string;onboarding_requirement:'required'|'deferred';skills:{resource_key:string}[];plugins:{resource_key:string}[]}
@@ -42,5 +43,5 @@ export const templatesApi={
  createAgent:(w:string,body:Record<string,unknown>,signal:AbortSignal)=>platformRequest<Agent>(`/workspaces/${w}/agents/from-template`,{...post(body),signal}),
  setup:(w:string,id:string)=>platformRequest<Setup>(`/workspaces/${w}/agents/${id}/setup-status`)
 };
-export const emptyContent=():Content=>({schema_version:1,name:'',avatar:'cn-v2-01',role:'',category:'general_meeting',industry:'general',tags:[],audience:'',deliverables:'',model_requirements:'',instruction_template:'',parameters:[],packages:[],resource_refs:[],examples:[]});
+export const emptyContent=():Content=>({schema_version:1,name:'',avatar:pickRandomV3AvatarPreset(),role:'',category:'general_meeting',industry:'general',tags:[],audience:'',deliverables:'',model_requirements:'',instruction_template:'',parameters:[],packages:[],resource_refs:[],examples:[]});
 export function renderInstruction(content:Content,parameters:Record<string,unknown>){const sep=listSeparator();return content.instruction_template.replace(/\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g,(token,key:string)=>{const value=parameters[key];return value===undefined?token:Array.isArray(value)?value.join(sep):String(value)});}

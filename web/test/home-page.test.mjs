@@ -117,19 +117,22 @@ test('template covers follow the wall tile that links to the template', () => {
   assert.ok(fallback.startsWith('/home-media/'));
 });
 
-test('pre-sign-in intent is read once, validated, and expires', () => {
+test('pre-sign-in intent is read once, validated, cleared, and expires', () => {
   const now = Date.now();
   home.saveHomeIntent({ kind: 'task', prompt: '  整理周报  ', templateKey: 'release-assistant' }, now);
   assert.deepEqual(home.takeHomeIntent(now + 1000), { kind: 'task', prompt: '整理周报', templateKey: 'release-assistant' });
   assert.equal(home.takeHomeIntent(now + 2000), undefined, 'intent must be consumed');
+  home.saveHomeIntent({ kind: 'hire', templateKey: 'business-analyst' }, now);
+  home.clearHomeIntent();
+  assert.equal(home.takeHomeIntent(now + 1000), undefined, 'cleared intent must not survive');
   home.saveHomeIntent({ kind: 'hire', templateKey: 'business-analyst' }, now);
   assert.equal(home.takeHomeIntent(now + 31 * 60 * 1000), undefined, 'stale intent must expire');
   sessionStorage.setItem('kiko:home-intent', JSON.stringify({ kind: 'scenario', scenario: 'unknown', at: now }));
   assert.equal(home.takeHomeIntent(now), undefined);
 });
 
-test('signed-out visitors on /new see the shared homepage, keep their choice through sign-up, and return to /new', async () => {
-  window.history.replaceState(null, '', '/');
+test('signed-out visitors on / see the shared homepage, keep their choice through sign-up, and deep links still open auth', async () => {
+  window.history.replaceState(null, '', '/#/?ws=ws1&view=settings');
   sessionStorage.clear();
   setLocale('zh-CN', { persist: false });
   let signedIn = false;
@@ -152,18 +155,18 @@ test('signed-out visitors on /new see the shared homepage, keep their choice thr
     return Response.json({ items: [], total: 0 });
   };
 
-  // Live "/" stays on the existing auth view when unauthenticated.
+  // Deep link to another view keeps opening AuthView directly so the destination survives sign-in.
   let m = await mount(fetchImpl);
   try {
     await wait();
-    assert.equal(m.host.querySelector('.kiko-home'), null, 'live "/" does not mount the /new preview');
-    assert.ok(m.host.querySelector('form'), 'live "/" keeps the existing auth flow');
+    assert.equal(m.host.querySelector('.kiko-home'), null, 'deep link does not mount guest homepage');
+    assert.ok(m.host.querySelector('form'), 'deep link keeps the auth form');
   } finally {
     await m.cleanup();
   }
 
   requested.length = 0;
-  window.history.replaceState(null, '', '/new');
+  window.history.replaceState(null, '', '/');
   m = await mount(fetchImpl);
   try {
     await wait();
@@ -171,12 +174,13 @@ test('signed-out visitors on /new see the shared homepage, keep their choice thr
     assert.match(m.host.textContent, /按交付物挑选 AI 员工/);
     assert.match(m.host.textContent, /经营数据分析师/);
     assert.match(m.host.textContent, /先当一次老板/);
-    assert.ok(m.host.querySelector('.hero.is-orbit'), '/new renders the orbital employee hero');
+    assert.ok(m.host.querySelector('.hero.is-orbit'), '/ renders the orbital employee hero');
     assert.equal(m.host.querySelector('.hero-sub'), null, 'hero keeps the subtitle line removed');
     const orbitCards = [...m.host.querySelectorAll('.orbit-card')];
     assert.equal(orbitCards.length, 12, 'orbital ring shows 12 distinct AI employee cards');
     assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, 'horizontal scrolling marquee is replaced');
     assert.ok(orbitCards.every(card => button(card, '招聘我')), 'every employee card exposes a 招聘我 button below it');
+    assert.equal(m.host.querySelector('a[href="/about/"]')?.textContent.trim(), '关于 KIKO');
     assert.ok(!requested.some(url => url.includes('agent-templates')), 'guests must not call authenticated template APIs');
 
     // The static demo approves locally without any request.
@@ -186,33 +190,171 @@ test('signed-out visitors on /new see the shared homepage, keep their choice thr
     assert.match(m.host.textContent, /已按授权续跑完成/);
     assert.equal(requested.length, before);
 
-    // Clicking 招聘我 on an orbital employee card gates behind sign-up, preserves the choice, and returns to /new.
+    // Clicking 免费开启团队 opens the floating auth modal in place on / without navigating to /register.
+    button(m.host, '免费开启团队').click();
+    await wait();
+    assert.equal(window.location.pathname, '/', 'header signup keeps the user on /');
+    assert.ok(m.host.querySelector('.kiko-home.is-guest'), 'homepage stays mounted behind the floating auth modal');
+    const signupModal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(signupModal, 'floating auth modal opens on signup CTA');
+    assert.match(signupModal.textContent, /创建企业协同账号/);
+    assert.match(signupModal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /留在当前页面立即开启团队/);
+
+    // Pressing Escape dismisses the modal without leaving /.
+    window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await wait();
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'Escape closes the floating auth modal');
+
+    // Clicking 登录 opens the floating auth modal on the login tab.
+    button(m.host, '登录').click();
+    await wait();
+    assert.equal(window.location.pathname, '/', 'header login keeps the user on /');
+    const loginModal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(loginModal, 'floating auth modal opens on login CTA');
+    assert.match(loginModal.textContent, /登录到工作区/);
+    loginModal.querySelector('[data-testid="home-auth-modal-close"]').click();
+    await wait();
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null);
+
+    // Clicking 匹配员工并派活 → as a guest opens the floating auth modal directly on /.
+    const composerBtn = [...m.host.querySelectorAll('button')].find(b => b.textContent.includes('匹配员工并派活'));
+    assert.ok(composerBtn, 'composer submit button exists');
+    composerBtn.click();
+    await wait();
+    assert.equal(window.location.pathname, '/', 'composer submit keeps the user on /');
+    assert.ok(document.querySelector('[data-testid="home-auth-modal"]'), 'composer submit opens the floating auth modal');
+    document.querySelector('[data-testid="home-auth-modal-backdrop"]').click();
+    await wait();
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'clicking backdrop closes modal');
+
+    // Clicking a quick task chip previews matched employees locally without popping the modal yet.
+    button(m.host, '销售表对账出结论').click();
+    await wait();
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'quick task chip previews locally');
+    assert.match(m.host.textContent, /推荐的 AI 员工/);
+
+    // Dismissing a work-triggered modal clears the queued intent so it does not leak into a later login.
     const orbitCard = orbitCards.find(el => el.textContent.includes('经营数据分析师'));
     const hireButton = button(orbitCard, '招聘我');
     assert.ok(hireButton, 'orbital employee card exposes a 招聘我 button');
     hireButton.click();
     await wait();
-    assert.equal(window.location.pathname, '/register');
-    assert.match(m.host.textContent, /创建账号/);
-    assert.equal(sessionStorage.getItem('kiko:home-return'), '/new');
+    assert.equal(window.location.pathname, '/', 'clicking 招聘我 stays on /');
+    const hireModal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(hireModal, 'clicking 招聘我 opens floating auth modal');
+    assert.match(hireModal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /经营数据分析师/);
+    hireModal.querySelector('[data-testid="home-auth-modal-close"]').click();
+    await wait();
+    assert.equal(home.takeHomeIntent(), undefined, 'dismissing floating auth modal clears saved intent');
 
-    const form = m.host.querySelector('form input[autocomplete=name]').closest('form');
+    // Opening the template drawer and clicking 登录后用此模板创建 opens the modal above the drawer; Escape closes only the modal.
+    m.host.querySelector('.dl-card').click();
+    await wait();
+    assert.ok(document.querySelector('.home-drawer-root.open'), 'template drawer opens');
+    button(document.querySelector('.home-drawer-root'), '登录后用此模板创建').click();
+    await wait();
+    assert.ok(document.querySelector('[data-testid="home-auth-modal"]'), 'drawer action opens floating auth modal');
+    window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await wait();
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'Escape closes modal');
+    assert.ok(document.querySelector('.home-drawer-root.open'), 'template drawer remains open after closing modal');
+    document.querySelector('.home-drawer-root .close').click();
+    await wait();
+
+    // Completing registration in the floating auth modal transitions directly into the signed-in homepage on /.
+    hireButton.click();
+    await wait();
+    const modal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(modal, 'floating auth modal reopens on 招聘我');
+    assert.match(modal.textContent, /创建账号/);
+    const form = modal.querySelector('form input[autocomplete=name]').closest('form');
     const set = (sel, val) => { const el = form.querySelector(sel); assert.ok(el, sel); el.value = val; el.dispatchEvent(new window.Event('input', { bubbles: true })); };
     set('input[autocomplete=name]', '王总');
     set('input[type=email]', 'boss@example.test');
     set('input[type=password]', 'StrongPass123!');
     form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await wait(160);
-    assert.equal(window.location.pathname, '/new', 'registration from /new returns to /new');
-    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'), 'signed-in member lands on the /new homepage');
-    assert.equal(sessionStorage.getItem('kiko:home-return'), null);
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'modal closes after registration');
+    assert.equal(window.location.pathname, '/', 'registration from floating modal stays on /');
+    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'), 'signed-in member lands directly on the / homepage');
   } finally {
     await m.cleanup();
   }
 });
 
-test('signed-in members on /new get workspace data and restored work while / keeps the live market', async () => {
-  window.history.replaceState(null, '', '/new#/?ws=ws1&view=market');
+test('guest typing a task and signing in via the floating modal restores matched templates in place on /', async () => {
+  window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
+  setLocale('zh-CN', { persist: false });
+  let signedIn = false;
+  const ws = { id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 };
+  const user = { id: 'u1', name: '李总', email: 'li@example.test', is_platform_admin: false, email_verified: true };
+  const official = {
+    id: 'tpl-ba', builtin_key: 'business-analyst', scope: 'official', version: 1, sequence: 1, template_version_id: 'v1', latest_version_id: 'v1',
+    published_version_id: 'v1', has_unpublished_changes: false, is_listed: true, recommended_rank: 60, status: 'published', published_at: null,
+    content: { schema_version: 1, name: '经营数据分析师', avatar: 'cn-v2-01', role: '销售表汇总与对账，输出晨会结论', category: 'analytics', industry: 'retail', tags: ['数据分析'],
+      audience: '经营负责人', deliverables: '销售表对账与晨会结论', model_requirements: '', instruction_template: '', parameters: [], packages: [], resource_refs: [],
+      examples: [{ key: 'first', title: '首次试用', text: '销售表对账', output: '结论', package_keys: [] }] },
+  };
+  const m = await mount(async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
+    if (u.endsWith('/auth/sessions') && init.method === 'POST') { signedIn = true; return Response.json({ user, workspaces: [ws] }); }
+    if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/official-agent-templates')) return Response.json({ items: [official], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
+    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
+    if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
+    if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
+    if (u.includes('/referral-settings')) return Response.json({ enabled: false, version: 0 });
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({ items: [], total: 0 });
+  });
+  try {
+    await wait();
+    const textarea = m.host.querySelector('textarea');
+    textarea.value = '把 3 份销售表对账并出晨会结论';
+    textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await wait();
+
+    const submitBtn = [...m.host.querySelectorAll('button')].find(b => b.textContent.includes('匹配员工并派活'));
+    submitBtn.click();
+    await wait();
+    assert.equal(window.location.pathname, '/', 'submitting composer stays on /');
+    const modal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(modal, 'floating auth modal opens with task context');
+    assert.match(modal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /保留当前任务/);
+
+    // Switch to the Login tab inside the floating modal and sign in.
+    const loginTab = [...modal.querySelectorAll('[role="tab"], .n-tabs-tab')].find(el => el.textContent.trim() === '登录');
+    assert.ok(loginTab, 'login tab exists in floating auth modal');
+    loginTab.click();
+    await wait();
+
+    const loginForm = modal.querySelector('form#kiko-login-form');
+    assert.ok(loginForm, 'password login form renders inside floating modal');
+    const emailInput = loginForm.querySelector('input#kiko-login-email');
+    const passInput = loginForm.querySelector('input#kiko-login-password');
+    emailInput.value = 'li@example.test';
+    emailInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+    passInput.value = 'StrongPass123!';
+    passInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+    loginForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait(160);
+
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'modal closes after login');
+    assert.equal(window.location.pathname, '/');
+    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'), 'user stays directly on signed-in homepage');
+    assert.equal(m.host.querySelector('textarea').value, '把 3 份销售表对账并出晨会结论', 'typed task is restored');
+    assert.match(m.host.querySelector('.match')?.textContent || '', /经营数据分析师/, 'matched server template populates once loaded');
+  } finally {
+    await m.cleanup();
+  }
+});
+
+test('signed-in members on / get workspace data, restored work, and view=templates management', async () => {
+  window.history.replaceState(null, '', '/#/?ws=ws1&view=market');
   sessionStorage.clear();
   setLocale('zh-CN', { persist: false });
   home.saveHomeIntent({ kind: 'task', prompt: '把这周的工单整理成周报' });
@@ -230,6 +372,7 @@ test('signed-in members on /new get workspace data and restored work while / kee
     if (u.endsWith('/me')) return signedIn
       ? Response.json({ user: { id: 'u1', name: '王总', email: 'boss@example.test', is_platform_admin: false, email_verified: true }, workspaces: [{ id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 }] })
       : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
     if (u.includes('/workspaces?')) return Response.json({ items: [{ id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 }], total: 1, page: 1, page_size: 50 });
     if (u.includes('/official-agent-templates')) return Response.json({ items: [official], total: 1, page: 1, page_size: 50 });
     if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
@@ -246,43 +389,44 @@ test('signed-in members on /new get workspace data and restored work while / kee
     assert.match(m.host.textContent, /王总，今天把哪件工作交给 AI 团队？/);
     assert.match(m.host.textContent, /研发交付助理/);
     assert.match(m.host.textContent, /周报助手/);
-    assert.ok(m.host.querySelector('.d2-main-content.is-immersive-home'), 'homepage takes over the shell on /new');
+    assert.ok(m.host.querySelector('.d2-main-content.is-immersive-home'), 'homepage takes over the shell on /');
     assert.equal(m.host.querySelector('textarea').value, '把这周的工单整理成周报', 'work typed before sign-in is restored');
     assert.match(m.host.textContent, /推荐的 AI 员工/);
 
-    // Leaving /new for template management switches to live "/" view=market (AgentMarketView).
+    // Template management moves to view=templates (AgentMarketView) inside the workbench shell.
     button(m.host, '模板管理').click();
     await wait(100);
     assert.equal(window.location.pathname, '/');
-    assert.match(window.location.hash, /view=market/);
+    assert.match(window.location.hash, /view=templates/);
     assert.equal(m.host.querySelector('.d2-main-content.is-immersive-home'), null);
     assert.equal(m.host.querySelector('.kiko-home'), null);
     assert.equal(m.host.querySelector('.market-section-title')?.textContent, 'AI 员工市场');
 
-    // Browser Back returns to /new.
-    window.history.replaceState(null, '', '/new#/?ws=ws1&view=market');
-    window.dispatchEvent(new window.Event('popstate'));
+    // Navigating back to view=market returns to the unified homepage.
+    window.history.replaceState(null, '', '/#/?ws=ws1&view=market');
+    window.dispatchEvent(new window.Event('hashchange'));
     await wait(100);
     assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'));
 
-    // Signing out from /new stays on /new as a guest.
+    // Signing out routes cleanly to /login.
     m.host.querySelector('.avatar-btn').click();
     await wait();
     button(m.host, '退出登录').click();
     await wait(100);
-    assert.equal(window.location.pathname, '/new');
-    assert.ok(m.host.querySelector('.kiko-home.is-guest'));
+    assert.equal(window.location.pathname, '/login');
+    assert.ok(m.host.querySelector('form'));
   } finally {
     await m.cleanup();
   }
 });
 
 test('homepage copy switches to English without reloading', async () => {
-  window.history.replaceState(null, '', '/new');
+  window.history.replaceState(null, '', '/');
   sessionStorage.setItem('kiko:home-perk-dismissed', '1');
   setLocale('zh-CN', { persist: false });
   const m = await mount(async url => {
     if (String(url).endsWith('/me')) return Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (String(url).endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
     if (String(url) === '/home-media/manifest.json') return Response.json(manifest);
     return Response.json({});
   });
@@ -292,7 +436,18 @@ test('homepage copy switches to English without reloading', async () => {
     assert.match(m.host.textContent, /Hand your most draining work to a dedicated AI employee/);
     assert.match(m.host.textContent, /Business Data Analyst/);
     assert.ok([...m.host.querySelectorAll('.orbit-card')].every(card => button(card, 'Hire me')), 'orbital hire buttons switch to English');
+    assert.ok(m.host.querySelector('a[href="/en/"]'), 'English about link points to /en/');
     assert.equal(/把最耗你的工作/.test(m.host.textContent), false);
+
+    button(m.host, 'Start your team free').click();
+    await wait();
+    const modal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(modal, 'English signup button opens floating auth modal');
+    assert.match(modal.textContent, /Create workspace account/);
+    assert.match(modal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /start your team right on this page/);
+    assert.equal(/[\u4e00-\u9fff]/.test(modal.textContent), false, 'English floating auth modal contains no Chinese text');
+    modal.querySelector('[data-testid="home-auth-modal-close"]').click();
+    await wait();
   } finally {
     setLocale('zh-CN', { persist: false });
     await m.cleanup();
@@ -300,7 +455,7 @@ test('homepage copy switches to English without reloading', async () => {
 });
 
 test('homepage defaults to the light theme, switches to dark, and remembers the choice', async () => {
-  window.history.replaceState(null, '', '/new');
+  window.history.replaceState(null, '', '/');
   sessionStorage.setItem('kiko:home-perk-dismissed', '1');
   localStorage.removeItem('kiko:home-theme');
   setLocale('zh-CN', { persist: false });
@@ -321,10 +476,18 @@ test('homepage defaults to the light theme, switches to dark, and remembers the 
     assert.equal(toggle().getAttribute('aria-label'), '切换到亮色主题');
     assert.equal(localStorage.getItem('kiko:home-theme'), 'dark');
 
-    // The teleported template drawer follows the page theme.
+    // The teleported template drawer and floating auth modal follow the page theme.
     m.host.querySelector('.dl-card').click();
     await wait();
     assert.equal(document.querySelector('.home-drawer-root')?.dataset.theme, 'dark');
+    document.querySelector('.home-drawer-root .close').click();
+    await wait();
+
+    button(m.host, '免费开启团队').click();
+    await wait();
+    assert.equal(document.querySelector('[data-testid="home-auth-modal-backdrop"]')?.dataset.theme, 'dark');
+    document.querySelector('[data-testid="home-auth-modal-close"]').click();
+    await wait();
 
     // A fresh visit restores the saved theme.
     await m.cleanup();
@@ -340,51 +503,207 @@ test('homepage defaults to the light theme, switches to dark, and remembers the 
   }
 });
 
-test('/new1 renders the editorial backdrop hero without flowing cards and returns to /new1 after sign-up', async () => {
-  window.history.replaceState(null, '', '/new1');
+test('homepage spreads distinct v3 portraits across legacy-default custom templates without duplicates', async () => {
+  window.history.replaceState(null, '', '/#/?ws=ws1&view=market');
   sessionStorage.clear();
-  sessionStorage.setItem('kiko:home-perk-dismissed', '1');
   setLocale('zh-CN', { persist: false });
-  let signedIn = false;
-  const ws = { id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 };
-  const user = { id: 'u1', name: '王总', email: 'boss@example.test', is_platform_admin: false, email_verified: true };
-  const m = await mount(async (url, init = {}) => {
+  const makeTpl = (id, name, avatar, builtin_key = '') => ({
+    id, builtin_key, scope: 'official', version: 1, sequence: 1, template_version_id: `v-${id}`, latest_version_id: `v-${id}`,
+    published_version_id: `v-${id}`, has_unpublished_changes: false, is_listed: true, recommended_rank: 10, status: 'published', published_at: null,
+    content: {
+      schema_version: 1, name, avatar, role: `${name}职责`, category: 'general_meeting', industry: 'general', tags: ['流程跟进'],
+      audience: '业务团队', deliverables: '交付物', model_requirements: '', instruction_template: '', parameters: [], packages: [], resource_refs: [], examples: [],
+    },
+  });
+  const officialItems = [
+    makeTpl('o-1', '经营数据分析师', 'v3-005', 'business-analyst'),
+    makeTpl('o-2', '行情简报员', 'v3-022', 'market-reporter'),
+    makeTpl('o-3', '会议跟进专员', 'v3-032', 'meeting-coordinator'),
+    makeTpl('o-4', '内容运营编辑', 'v3-041', 'content-editor'),
+    makeTpl('o-5', '客户跟进助理', 'v3-051', 'customer-followup'),
+    makeTpl('o-6', '用户反馈分析师', 'v3-060', 'feedback-analyst'),
+    makeTpl('o-7', '研发交付助理', 'v3-067', 'release-assistant'),
+    makeTpl('c-1', '爆款选题雷达', 'cn-v2-01'),
+    makeTpl('c-2', 'SEO / GEO 内容增长', 'cn-v2-01'),
+    makeTpl('c-3', '盘前盘后异动监控', 'cn-v2-01'),
+    makeTpl('c-4', '跨平台会议纪要', 'cn-v2-01'),
+    makeTpl('c-5', '产品用户群答疑小助手', 'cn-v2-01'),
+  ];
+  const m = await mount(async url => {
     const u = String(url);
-    if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.endsWith('/me')) return Response.json({ user: { id: 'u1', name: '王清', email: 'wq@example.test', is_platform_admin: true, email_verified: true }, workspaces: [{ id: 'ws1', name: '111', description: '', role: 'owner', version: 1 }] });
     if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
-    if (u.endsWith('/auth/registrations') && init.method === 'POST') { signedIn = true; return Response.json({ user, workspaces: [ws] }); }
-    if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
-    if (u.includes('/official-agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
+    if (u.includes('/workspaces?')) return Response.json({ items: [{ id: 'ws1', name: '111', description: '', role: 'owner', version: 1 }], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/official-agent-templates')) return Response.json({ items: officialItems, total: officialItems.length, page: 1, page_size: 50 });
     if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
-    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
+    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20, status_counts: { enabled: 0, disabled: 0 } });
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
     if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
     if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
-    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    if (u.includes('/referral-settings')) return Response.json({ enabled: false, version: 0 });
     return Response.json({ items: [], total: 0 });
   });
   try {
-    await wait();
-    assert.ok(m.host.querySelector('.hero.is-backdrop'), '/new1 mounts the backdrop hero');
-    assert.ok(m.host.querySelector('.hero-backdrop'), '/new1 renders the visual backdrop layer');
-    assert.equal(m.host.querySelectorAll('.orbit-card').length, 0, '/new1 keeps the hero free of orbital employee cards');
-    assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, '/new1 has no marquee cards');
-    assert.equal(m.host.querySelector('.hero-eyebrow'), null, '/new1 keeps the hero free of eyebrow pills');
-    assert.match(m.host.textContent, /把最耗你的工作，交给专属 AI 员工/);
+    await wait(120);
+    const orbitSrcs = [...m.host.querySelectorAll('.orbit-card img')].map(img => img.getAttribute('src'));
+    assert.equal(orbitSrcs.length, 12, 'renders all 12 constellation cards');
+    assert.equal(new Set(orbitSrcs).size, 12, `constellation portraits must all be distinct, got ${orbitSrcs.join(', ')}`);
+    for (const src of orbitSrcs) {
+      assert.match(src, /^\/employee-avatars\/v3\/0(0[1-9]|[1-6][0-9]|7[0-2])\/front\.gif$/, `expected v3 gif portrait, got ${src}`);
+    }
+    const hotSrcs = [...m.host.querySelectorAll('#home-hot-rail .portrait img')].map(img => img.getAttribute('src'));
+    assert.equal(hotSrcs.length, 12);
+    assert.equal(new Set(hotSrcs).size, 12, 'hot rail portraits must all be distinct');
+  } finally {
+    await m.cleanup();
+  }
+});
 
+test('floating auth modal supports email verification login, forgot password, and code registration identically to /login', async () => {
+  window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
+  setLocale('zh-CN', { persist: false });
+  let signedIn = false;
+  const sentPurposes = [];
+  let submittedMethod = '';
+  const ws = { id: 'ws1', name: '邮件验证团队', description: '', role: 'owner', version: 1 };
+  const user = { id: 'u-otp', name: '陈总', email: 'otp@example.test', is_platform_admin: false, email_verified: true };
+
+  const fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.endsWith('/auth/options')) {
+      return Response.json({
+        password_registration_enabled: false,
+        email_code_enabled: true,
+        registration_verification_required: true,
+      });
+    }
+    if (u.endsWith('/auth/email-codes') && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      sentPurposes.push(body.purpose);
+      return Response.json({ challenge_id: `ch-${body.purpose}`, expires_at: new Date(Date.now() + 300000).toISOString(), resend_after: 60 });
+    }
+    if (u.endsWith('/auth/sessions') && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      submittedMethod = body.method;
+      assert.equal(body.challenge_id, 'ch-login');
+      assert.equal(body.code, '654321');
+      signedIn = true;
+      return Response.json({ user, workspaces: [ws] });
+    }
+    if (u.endsWith('/auth/registrations') && init.method === 'POST') {
+      const body = JSON.parse(init.body);
+      submittedMethod = body.method;
+      assert.equal(body.challenge_id, 'ch-register');
+      assert.equal(body.code, '123456');
+      assert.equal(body.password, 'HomeModalPass123');
+      signedIn = true;
+      return Response.json({ user, workspaces: [ws] }, { status: 201 });
+    }
+    if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/official-agent-templates') || u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
+    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
+    if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
+    if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
+    if (u.includes('/referral-settings')) return Response.json({ enabled: false, version: 0 });
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({ items: [], total: 0 });
+  };
+
+  // 1. Login tab exposes email-code login & forgot password, and completes OTP login directly on /.
+  let m = await mount(fetchImpl);
+  try {
+    await wait();
+    button(m.host, '登录').click();
+    await wait();
+    const modal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(modal);
+    assert.match(modal.textContent, /支持邮箱密码或邮箱验证码登录/);
+    assert.ok(button(modal, '使用邮箱验证码登录'), 'floating modal exposes email code login switch');
+    assert.ok(button(modal, '忘记密码？'), 'floating modal exposes forgot password link');
+
+    // Forgot password view opens cleanly inside the modal.
+    button(modal, '忘记密码？').click();
+    await wait();
+    assert.ok(modal.querySelector('form#kiko-reset-password-form'), 'reset password form renders inside floating modal');
+
+    // Switch to email code login and complete login.
+    button(modal, '改用验证码直接登录').click();
+    await wait();
+    const codeForm = modal.querySelector('form#kiko-code-login-form');
+    assert.ok(codeForm, 'code login form renders inside floating modal');
+    const emailEl = codeForm.querySelector('input#kiko-code-login-email');
+    emailEl.value = 'otp@example.test';
+    emailEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await wait();
+    button(codeForm, '发送验证码').click();
+    await wait();
+    assert.deepEqual(sentPurposes, ['login']);
+
+    const otpEl = codeForm.querySelector('input#kiko-code-login-otp');
+    otpEl.value = '654321';
+    otpEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    codeForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait(160);
+
+    assert.equal(submittedMethod, 'code');
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null);
+    assert.equal(window.location.pathname, '/');
+    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'));
+  } finally {
+    await m.cleanup();
+  }
+
+  // 2. Register tab exposes email verification code + required password and completes code registration on /.
+  signedIn = false;
+  submittedMethod = '';
+  sentPurposes.length = 0;
+  window.history.replaceState(null, '', '/');
+  m = await mount(fetchImpl);
+  try {
+    await wait();
     button(m.host, '免费开启团队').click();
     await wait();
-    assert.equal(window.location.pathname, '/register');
-    assert.equal(sessionStorage.getItem('kiko:home-return'), '/new1');
+    const modal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(modal);
+    const regForm = modal.querySelector('form#kiko-register-form');
+    assert.ok(regForm, 'register form renders inside floating modal');
+    assert.match(regForm.textContent, /邮箱验证码/);
+    assert.match(regForm.textContent, /设置密码/);
+    assert.doesNotMatch(regForm.textContent, /设置密码（可选）/);
 
-    const form = m.host.querySelector('form input[autocomplete=name]').closest('form');
-    const set = (sel, val) => { const el = form.querySelector(sel); assert.ok(el, sel); el.value = val; el.dispatchEvent(new window.Event('input', { bubbles: true })); };
-    set('input[autocomplete=name]', '王总');
-    set('input[type=email]', 'boss@example.test');
-    set('input[type=password]', 'StrongPass123!');
-    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    const nameEl = regForm.querySelector('input#kiko-register-name');
+    const emailEl = regForm.querySelector('input#kiko-register-email');
+    nameEl.value = '陈总';
+    nameEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    emailEl.value = 'otp@example.test';
+    emailEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await wait();
+
+    button(regForm, '发送验证码').click();
+    await wait();
+    assert.deepEqual(sentPurposes, ['register']);
+
+    const otpEl = regForm.querySelector('input#kiko-register-otp');
+    otpEl.value = '123456';
+    otpEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    // Submitting without password must be rejected client-side.
+    regForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait();
+    assert.equal(submittedMethod, '', 'floating modal code registration without password must be blocked');
+    assert.match(regForm.textContent, /请设置登录密码/);
+
+    const passwordEl = regForm.querySelector('input#kiko-register-password');
+    passwordEl.value = 'HomeModalPass123';
+    passwordEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    regForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await wait(160);
-    assert.equal(window.location.pathname, '/new1', 'registration from /new1 returns to /new1');
-    assert.ok(m.host.querySelector('.hero.is-backdrop'), 'signed-in /new1 keeps the backdrop hero');
+
+    assert.equal(submittedMethod, 'code');
+    assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null);
+    assert.equal(window.location.pathname, '/');
+    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'));
   } finally {
     await m.cleanup();
   }

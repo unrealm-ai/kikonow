@@ -258,7 +258,7 @@ test('Password login keeps inputs enabled (readonly, not disabled) during submit
   }
 });
 
-test('Registration stores credentials when password is set, skips when passwordless, and handles rejected/missing API safely', async () => {
+test('Registration requires password, stores credentials across password and code modes, and handles rejected/missing API safely', async () => {
   const credMock = installMockCredentialStore({ shouldReject: true });
   const sessions = [];
   let requireCode = false;
@@ -298,7 +298,7 @@ test('Registration stores credentials when password is set, skips when passwordl
     host1.remove();
   }
 
-  // 2) Code-only registration without password does NOT call store().
+  // 2) Code registration rejects missing password and stores credential once password is provided.
   requireCode = true;
   credMock.stored.length = 0;
   const host2 = document.createElement('div');
@@ -315,8 +315,14 @@ test('Registration stores credentials when password is set, skips when passwordl
     setInput(form, 'input#kiko-register-otp', '654321');
     form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
     await tick();
+    assert.equal(sessions.length, 1, 'code registration without password must be blocked');
+    assert.equal(credMock.stored.length, 0, 'blocked registration must not store credentials');
+
+    setInput(form, 'input#kiko-register-password', 'carol-pass-12345');
+    form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+    await tick();
     assert.equal(sessions.length, 2);
-    assert.equal(credMock.stored.length, 0, 'passwordless code registration must not store empty credential');
+    assert.deepEqual(credMock.stored, [{ id: 'carol@example.test', password: 'carol-pass-12345', name: 'Carol' }]);
   } finally {
     credMock.restore();
     app2.unmount();

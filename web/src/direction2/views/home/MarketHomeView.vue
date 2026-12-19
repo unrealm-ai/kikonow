@@ -3,8 +3,16 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useMessage } from 'naive-ui';
 import D2EmployeeAvatar from '../../components/D2EmployeeAvatar.vue';
 import LanguageSwitcher from '../../components/LanguageSwitcher.vue';
-import CommunityModal from '../../components/CommunityModal.vue';
-import { hasCommunityInfo, loadCommunityInfo } from '../../api/community';
+import SiteContactModal from '../../components/SiteContactModal.vue';
+import {
+  ICP_FILING_URL,
+  hasSiteContactInfo,
+  hasSiteFilingInfo,
+  isSafeSiteLink,
+  loadSiteInfo,
+  publicSecurityFilingUrl,
+  siteInfo,
+} from '../../api/site';
 import HomeEmployeeOrbit, { type HeroOrbitEmployee } from './HomeEmployeeOrbit.vue';
 import HomeMissionTheater from './HomeMissionTheater.vue';
 import HomeTemplateDrawer from './HomeTemplateDrawer.vue';
@@ -13,7 +21,7 @@ import { getIndustryDef } from '../../constants/market-taxonomy';
 import { templatesApi, type AgentTemplate } from '../../api/templates';
 import { agentsApi, type Agent } from '../../api/agents';
 import type { AssistantCard } from '../../api/assistant';
-import type { UserProfile, WorkspaceInfo } from '../../types';
+import { resolveDistinctTemplateAvatars, type UserProfile, type WorkspaceInfo } from '../../types';
 import {
   SELF_HOST_COMMAND, fromAgentTemplate, loadHomeMedia, matchTemplates, officialCatalogCounts, officialCatalogTemplates,
   pickText, readHomeTheme, saveHomeTheme, takeHomeIntent,
@@ -22,6 +30,7 @@ import {
 
 const props = defineProps<{
   guest: boolean;
+  authOpen?: boolean | undefined;
   heroVariant?: HomeHeroVariant | undefined;
   user?: UserProfile | null | undefined;
   workspaces?: WorkspaceInfo[] | undefined;
@@ -32,7 +41,8 @@ const props = defineProps<{
   pendingApprovals?: number | undefined;
 }>();
 const emit = defineEmits<{
-  requestAuth: [intent: HomeIntent | null, tab: 'login' | 'register'];
+  requestAuth: [intent: HomeIntent | null, tab: 'login' | 'register', subjectName?: string];
+  themeChange: [theme: HomeTheme];
   navigate: [view: string, param?: string, targetId?: string];
   openTemplate: [launch: HomeTemplateLaunch];
   openAssistant: [draft?: string];
@@ -44,7 +54,10 @@ const emit = defineEmits<{
 const { t, locale } = useI18n();
 const message = useMessage();
 const root = ref<HTMLElement>();
-const communityOpen = ref(false);
+const contactOpen = ref(false);
+const showFooterMeta = computed(() =>
+  Boolean(siteInfo.value.contact_emails.length > 0 || siteInfo.value.contact_phone || hasSiteFilingInfo.value),
+);
 
 // ---------- colour theme ----------
 const theme = ref<HomeTheme>(readHomeTheme());
@@ -52,6 +65,7 @@ const themeToggleLabel = computed(() => theme.value === 'dark' ? t('home.theme.t
 function toggleTheme() {
   theme.value = theme.value === 'dark' ? 'light' : 'dark';
   saveHomeTheme(theme.value);
+  emit('themeChange', theme.value);
 }
 const theater = ref<InstanceType<typeof HomeMissionTheater>>();
 const composerInput = ref<HTMLTextAreaElement>();
@@ -83,10 +97,30 @@ const agents = ref<Agent[]>([]);
 const agentsState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
 let dataAbort: AbortController | undefined;
 
-const officialTemplates = computed<HomeTemplate[]>(() => props.guest
-  ? officialCatalogTemplates(locale.value)
-  : official.value.map(item => fromAgentTemplate(item, locale.value)));
-const workspaceTemplates = computed<HomeTemplate[]>(() => props.guest ? [] : workspace.value.map(item => fromAgentTemplate(item, locale.value)));
+const spreadTemplates = computed(() => {
+  const rawOfficial = props.guest
+    ? officialCatalogTemplates(locale.value)
+    : official.value.map(item => fromAgentTemplate(item, locale.value));
+  const rawWorkspace = props.guest
+    ? []
+    : workspace.value.map(item => fromAgentTemplate(item, locale.value));
+  const combined = [...rawOfficial, ...rawWorkspace];
+  const avatars = resolveDistinctTemplateAvatars(
+    combined,
+    item => item.avatar,
+    item => item.key || item.id,
+  );
+  const apply = (list: HomeTemplate[], offset: number) => list.map((item, idx) => {
+    const avatar = avatars[offset + idx]!;
+    return avatar === item.avatar ? item : { ...item, avatar };
+  });
+  return {
+    official: apply(rawOfficial, 0),
+    workspace: apply(rawWorkspace, rawOfficial.length),
+  };
+});
+const officialTemplates = computed<HomeTemplate[]>(() => spreadTemplates.value.official);
+const workspaceTemplates = computed<HomeTemplate[]>(() => spreadTemplates.value.workspace);
 const allTemplates = computed(() => [...officialTemplates.value, ...workspaceTemplates.value]);
 const scopeTemplates = computed(() => scope.value === 'official' ? officialTemplates.value : workspaceTemplates.value);
 const scopeState = computed(() => props.guest ? 'ready' : loadState.value[scope.value]);
@@ -145,19 +179,38 @@ const quickTasks = computed(() => [
   { key: 'content', label: t('home.quick.contentLabel'), text: t('home.quick.contentText') },
   { key: 'meeting', label: t('home.quick.meetingLabel'), text: t('home.quick.meetingText') },
 ]);
-function runMatch() {
-  const text = prompt.value.trim();
-  if (!text) { message.info(t('home.composer.empty')); composerInput.value?.focus(); return; }
+function previewMatch(text: string) {
   matches.value = matchTemplates(text, allTemplates.value);
   matchOpen.value = true;
 }
-function useQuick(text: string) { prompt.value = text; runMatch(); }
+function runMatch() {
+  const text = prompt.value.trim();
+  if (props.guest) {
+    if (text) {
+      previewMatch(text);
+      emit('requestAuth', { kind: 'task', prompt: text }, 'register');
+    } else {
+      emit('requestAuth', null, 'register');
+    }
+    return;
+  }
+  if (!text) { message.info(t('home.composer.empty')); composerInput.value?.focus(); return; }
+  previewMatch(text);
+}
+function useQuick(text: string) {
+  prompt.value = text;
+  if (props.guest) {
+    previewMatch(text);
+    return;
+  }
+  runMatch();
+}
 function dismissMatch() { matchOpen.value = false; matches.value = []; }
 function onComposerKey(event: KeyboardEvent) {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); runMatch(); }
 }
-function toAssistant(text = prompt.value.trim()) {
-  if (props.guest) { emit('requestAuth', { kind: 'task', prompt: text }, 'register'); return; }
+function toAssistant(text = prompt.value.trim(), subjectName?: string) {
+  if (props.guest) { emit('requestAuth', { kind: 'task', prompt: text }, 'register', subjectName); return; }
   if (!assistantReady.value) { message.warning(t('home.match.assistantUnavailable')); return; }
   emit('openAssistant', text || undefined);
 }
@@ -173,7 +226,7 @@ function onCardClick(event: MouseEvent, item: HomeTemplate) {
 }
 function hire(item: HomeTemplate) {
   if (props.guest) {
-    emit('requestAuth', item.key ? { kind: 'hire', templateKey: item.key } : null, 'register');
+    emit('requestAuth', item.key ? { kind: 'hire', templateKey: item.key } : null, 'register', item.name);
     return;
   }
   if (!item.template) return;
@@ -184,7 +237,7 @@ function tryTemplate(item: HomeTemplate, text: string) {
   const value = text.trim();
   if (!value) return;
   if (props.guest) {
-    emit('requestAuth', item.key ? { kind: 'task', prompt: value, templateKey: item.key } : { kind: 'task', prompt: value }, 'register');
+    emit('requestAuth', item.key ? { kind: 'task', prompt: value, templateKey: item.key } : { kind: 'task', prompt: value }, 'register', item.name);
     return;
   }
   if (!assistantReady.value) { message.warning(t('home.match.assistantUnavailable')); return; }
@@ -213,7 +266,7 @@ function onOrbitPreview(employee: HeroOrbitEmployee) {
 }
 function onOrbitHire(employee: HeroOrbitEmployee) {
   if (employee.template) { hire(employee.template); return; }
-  if (employee.hirePrompt) { toAssistant(employee.hirePrompt); return; }
+  if (employee.hirePrompt) { toAssistant(employee.hirePrompt, employee.fullName); return; }
   scrollToSection('home-templates');
 }
 function runReal(key: ScenarioKey) {
@@ -289,6 +342,11 @@ function restoreIntent() {
   }
 }
 watch(() => [loadState.value.official, props.assistantCards] as const, () => restoreIntent());
+watch(allTemplates, list => {
+  if (!props.guest && matchOpen.value && prompt.value.trim()) {
+    matches.value = matchTemplates(prompt.value.trim(), list);
+  }
+});
 let scenarioFallback: ReturnType<typeof setTimeout> | undefined;
 
 // Declared after every ref it touches: the immediate run happens during setup.
@@ -301,7 +359,7 @@ watch([scope, () => locale.value], () => { industry.value = ''; });
 
 onMounted(() => {
   void refreshMedia();
-  void loadCommunityInfo();
+  void loadSiteInfo();
   document.addEventListener('click', onDocumentClick);
   document.addEventListener('scroll', onAnyScroll, { capture: true, passive: true });
   if (props.guest) {
@@ -369,7 +427,7 @@ const channels = computed(() => [
             <button type="button" @click="go('chat')">{{ t('home.nav.chat') }}</button>
             <button type="button" @click="go('tasks')">{{ t('home.nav.tasks') }}</button>
             <button type="button" @click="go('resources')">{{ t('home.nav.resources') }}</button>
-            <button type="button" @click="go('market')">{{ t('home.nav.templateAdmin') }}</button>
+            <button type="button" @click="go('templates')">{{ t('home.nav.templateAdmin') }}</button>
           </nav>
         </div>
         <div class="header-right">
@@ -404,7 +462,7 @@ const channels = computed(() => [
                   <button type="button" @click="go('tasks')">{{ t('home.nav.tasks') }}</button>
                   <button type="button" @click="go('tasks', 'approvals')">{{ t('home.nav.pending') }} {{ pendingApprovals ?? 0 }}</button>
                   <button type="button" @click="go('resources')">{{ t('home.nav.resources') }}</button>
-                  <button type="button" @click="go('market')">{{ t('home.nav.templateAdmin') }}</button>
+                  <button type="button" @click="go('templates')">{{ t('home.nav.templateAdmin') }}</button>
                   <hr />
                 </div>
                 <button type="button" @click="go('settings')">{{ t('home.nav.settings') }}</button>
@@ -481,7 +539,7 @@ const channels = computed(() => [
         <HomeEmployeeOrbit
           v-if="heroVariant !== 'backdrop'"
           :templates="allTemplates"
-          :paused="matchOpen"
+          :paused="matchOpen || authOpen"
           @preview="onOrbitPreview"
           @hire="onOrbitHire"
         />
@@ -557,7 +615,7 @@ const channels = computed(() => [
               <h2>{{ t('home.market.title') }}</h2>
               <p class="section-sub">{{ t('home.market.sub') }}</p>
             </div>
-            <button v-if="!guest" type="button" class="btn-ghost" @click="go('market')">{{ t('home.market.manage') }}</button>
+            <button v-if="!guest" type="button" class="btn-ghost" @click="go('templates')">{{ t('home.market.manage') }}</button>
           </div>
           <div class="filter-bar">
             <div class="pill-row">
@@ -603,7 +661,7 @@ const channels = computed(() => [
             </article>
           </div>
           <p v-if="!guest && scope === 'official' && officialTotal > official.length" class="state-line">
-            <button type="button" class="link-mint" @click="go('market')">{{ t('home.market.viewAll') }}</button>
+            <button type="button" class="link-mint" @click="go('templates')">{{ t('home.market.viewAll') }}</button>
           </p>
         </section>
 
@@ -660,20 +718,69 @@ const channels = computed(() => [
 
     <footer class="home-footer">
       <div class="container footer-inner">
-        <span class="footer-brand"><img src="/brand/mark.svg" alt="" width="22" height="18" /><strong>KIKO</strong> · {{ t('home.footer.company') }}</span>
+        <span class="footer-brand">
+          <img src="/brand/mark.svg" alt="" width="22" height="18" />
+          <strong>KIKO</strong>
+          <template v-if="siteInfo.company_name || isSafeSiteLink(siteInfo.company_website)">
+            <span aria-hidden="true">·</span>
+            <a
+              v-if="isSafeSiteLink(siteInfo.company_website)"
+              :href="siteInfo.company_website"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="footer-company-link"
+              data-testid="home-site-company"
+            >{{ siteInfo.company_name || siteInfo.company_website }}</a>
+            <span v-else data-testid="home-site-company">{{ siteInfo.company_name }}</span>
+          </template>
+        </span>
         <nav>
           <a :href="docsUrl()">{{ t('home.footer.docs') }}</a>
           <a :href="blogUrl()">{{ t('home.footer.blog') }}</a>
           <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener noreferrer">{{ t('home.footer.github') }}</a>
           <a :href="landingUrl()">{{ t('home.footer.about') }}</a>
           <button
-            v-if="hasCommunityInfo"
+            v-if="hasSiteContactInfo"
             type="button"
             class="footer-community-btn"
-            data-testid="home-community-trigger"
-            @click="communityOpen = true"
-          >{{ t('home.footer.community') }}</button>
+            data-testid="home-site-contact-trigger"
+            @click="contactOpen = true"
+          >{{ t('home.footer.contact') }}</button>
         </nav>
+      </div>
+      <div v-if="showFooterMeta" class="container footer-meta" data-testid="home-site-meta">
+        <a
+          v-for="email in siteInfo.contact_emails"
+          :key="email"
+          :href="`mailto:${email}`"
+          class="footer-meta-link"
+        >{{ email }}</a>
+        <a
+          v-if="siteInfo.contact_phone"
+          :href="`tel:${siteInfo.contact_phone.replace(/\s+/g, '')}`"
+          class="footer-meta-link"
+        >{{ siteInfo.contact_phone }}</a>
+        <a
+          v-if="siteInfo.icp_filing"
+          :href="ICP_FILING_URL"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="footer-meta-link"
+          data-testid="home-site-icp"
+        >{{ siteInfo.icp_filing }}</a>
+        <a
+          v-if="siteInfo.public_security_filing"
+          :href="publicSecurityFilingUrl(siteInfo.public_security_filing)"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="footer-meta-link footer-meta-link--mps"
+          data-testid="home-site-mps"
+        >
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <span>{{ siteInfo.public_security_filing }}</span>
+        </a>
       </div>
     </footer>
 
@@ -684,7 +791,7 @@ const channels = computed(() => [
       :can-create="!guest && Boolean(drawerTemplate?.template)"
       @close="closeDrawer" @create="hire" @try="tryTemplate"
     />
-    <CommunityModal v-model:show="communityOpen" :theme="theme" />
+    <SiteContactModal v-model:show="contactOpen" :theme="theme" />
   </div>
 </template>
 
@@ -993,13 +1100,17 @@ const channels = computed(() => [
 
 /* footer */
 .home-footer { border-top: 1px solid var(--home-divider); }
-.footer-inner { padding-top: 28px; padding-bottom: 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--home-faint); }
-.footer-brand { display: inline-flex; align-items: center; gap: 8px; }
+.footer-inner { padding-top: 26px; padding-bottom: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--home-faint); }
+.footer-brand { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .footer-brand strong { color: var(--home-text); letter-spacing: 0.06em; }
+.footer-company-link:hover { color: var(--home-text); }
 .footer-inner nav { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
 .footer-inner nav a:hover,
-.footer-community-btn:hover { color: var(--home-text); }
+.footer-community-btn:hover,
+.footer-meta-link:hover { color: var(--home-text); }
 .footer-community-btn { appearance: none; border: 0; background: transparent; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.footer-meta { padding-top: 0; padding-bottom: 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; font-size: 12px; color: var(--home-faint); }
+.footer-meta-link { display: inline-flex; align-items: center; gap: 5px; }
 .to-top { position: fixed; right: 20px; bottom: 20px; z-index: 40; width: 48px; height: 48px; border-radius: 999px; background: var(--home-surface-1) !important; border: 1px solid var(--home-line-2) !important; box-shadow: 0 10px 30px -12px var(--home-shadow); font-size: 18px; }
 .to-top:hover { background: var(--home-surface-2) !important; }
 

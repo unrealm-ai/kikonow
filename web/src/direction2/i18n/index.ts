@@ -443,7 +443,7 @@ function normalizeSubPath(subPath: string): string {
 }
 
 export function landingUrl(locale: LocaleCode = currentLocale.value): string {
-  return locale === 'zh-CN' ? '/' : '/en/';
+  return locale === 'zh-CN' ? '/about/' : '/en/';
 }
 
 export function docsUrl(subPath = '', locale: LocaleCode = currentLocale.value): string {

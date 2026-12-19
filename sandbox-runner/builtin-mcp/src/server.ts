@@ -4,7 +4,7 @@ import {
   ProtocolErrorCode,
   type ServerContext,
 } from '@modelcontextprotocol/server';
-import { createFileTools, type FileTool } from './files.js';
+import { createFileTools, createViewImageTool, type FileTool } from './files.js';
 import { toMcpResult, toolError } from './results.js';
 import type { Logger } from './logging.js';
 import { argumentValidator, describeTool } from './definitions.js';
@@ -63,10 +63,11 @@ export function createBuiltinServer(
     tools = createClaudeFileTools(cwd, guard);
   } else if (options.fileProfile) {
     const patch = createApplyPatchTool(cwd, guard);
+    const viewImage = createViewImageTool(cwd, guard);
     tools =
       options.fileProfile === 'codex'
-        ? tools.map((tool) => (tool.name === 'edit' ? patch : tool))
-        : [...tools, patch, ...createClaudeFileTools(cwd, guard)];
+        ? [...tools.map((tool) => (tool.name === 'edit' ? patch : tool)), viewImage]
+        : [...tools, patch, viewImage, ...createClaudeFileTools(cwd, guard)];
   }
   const registry = new Map(
     tools.map((tool) => [tool.name, { tool, validate: argumentValidator(tool) }]),

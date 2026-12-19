@@ -1,10 +1,8 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
-	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -17,20 +15,15 @@ import (
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
-const defaultRootLandingRelPath = "_landing/index.html"
-
 type landingPageResolver interface {
 	ResolvePublic(context.Context, string) (service.PublicLandingPage, bool, error)
-	ResolveRoot(context.Context) (service.PublicLandingPage, bool, error)
 }
-
-type sessionValidator func(context.Context, string) (bool, error)
 
 func webFiles(dir string) http.Handler {
-	return webFilesWithLanding(dir, nil, nil, nil)
+	return webFilesWithLanding(dir, nil, nil)
 }
 
-func webFilesWithLanding(dir string, resolver landingPageResolver, isAuthenticated sessionValidator, log *slog.Logger) http.Handler {
+func webFilesWithLanding(dir string, resolver landingPageResolver, log *slog.Logger) http.Handler {
 	var files http.Handler
 	if dir != "" {
 		files = http.FileServer(http.Dir(dir))
@@ -55,7 +48,8 @@ func webFilesWithLanding(dir string, resolver landingPageResolver, isAuthenticat
 			http.ServeFile(w, r, filepath.Join(dir, "index.html"))
 			return
 		}
-		if r.URL.Path == "/" && tryServeRootLandingPage(w, r, dir, resolver, isAuthenticated, log) {
+		if dir != "" && isLegacyHomePreviewPath(r.URL.Path) {
+			redirectPermanentWithQuery(w, r, "/")
 			return
 		}
 		if dir != "" && tryServeStaticFileOrIndex(w, r, dir, files) {
@@ -141,18 +135,20 @@ func redirectPermanentWithQuery(w http.ResponseWriter, r *http.Request, target s
 	http.Redirect(w, r, target, http.StatusMovedPermanently)
 }
 
-// homePreviewPath and homeBackdropPreviewPath serve the new unified homepage
-// variants to guests and members alike, side by side with the live "/" flow.
-const (
-	homePreviewPath         = "/new"
-	homeBackdropPreviewPath = "/new1"
-)
+// legacyHomePreviewPaths were temporary side-by-side preview URLs before the
+// unified homepage was promoted to "/". They permanently redirect to "/".
+func isLegacyHomePreviewPath(reqPath string) bool {
+	switch reqPath {
+	case "/new", "/new/", "/new1", "/new1/":
+		return true
+	default:
+		return false
+	}
+}
 
 func isSPAEntryPath(reqPath string) bool {
 	switch reqPath {
-	case "/", "/login", "/login/", "/register", "/register/",
-		homePreviewPath, homePreviewPath + "/",
-		homeBackdropPreviewPath, homeBackdropPreviewPath + "/":
+	case "/", "/login", "/login/", "/register", "/register/":
 		return true
 	default:
 		return strings.HasPrefix(reqPath, "/invite/") && len(reqPath) > len("/invite/")
@@ -171,92 +167,6 @@ func serveSPAEntry(w http.ResponseWriter, r *http.Request, dir string) {
 		}
 	}
 	http.ServeFile(w, r, filepath.Join(dir, "index.html"))
-}
-
-func resolveRootLandingHTML(ctx context.Context, r *http.Request, dir string, resolver landingPageResolver, log *slog.Logger) ([]byte, bool, bool) {
-	if resolver != nil {
-		page, found, err := resolver.ResolveRoot(ctx)
-		if err != nil {
-			if log != nil {
-				log.ErrorContext(r.Context(), "Root landing page lookup failed", "event", "landing_page.root_lookup_failed", "error_code", "database_unavailable")
-			}
-			return nil, false, true
-		}
-		if found {
-			return []byte(page.HTML), true, false
-		}
-	}
-	if dir == "" {
-		return nil, false, false
-	}
-	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(defaultRootLandingRelPath)))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, false, false
-	}
-	if err != nil {
-		if log != nil {
-			log.ErrorContext(r.Context(), "Default landing page read failed", "event", "landing_page.default_read_failed", "error_code", "io_error")
-		}
-		return nil, false, true
-	}
-	if len(bytes.TrimSpace(data)) == 0 {
-		return nil, false, false
-	}
-	return data, true, false
-}
-
-func tryServeRootLandingPage(w http.ResponseWriter, r *http.Request, dir string, resolver landingPageResolver, isAuthenticated sessionValidator, log *slog.Logger) bool {
-	if r.URL.Query().Has("invitation_token") {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
-	defer cancel()
-	html, found, failed := resolveRootLandingHTML(ctx, r, dir, resolver, log)
-	if failed {
-		http.Error(w, "service unavailable", http.StatusServiceUnavailable)
-		return true
-	}
-	if !found {
-		return false
-	}
-	w.Header().Set("Cache-Control", "private, no-store")
-	w.Header().Add("Vary", "Cookie")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	rawToken := ""
-	if c, cookieErr := r.Cookie("kiko_session"); cookieErr == nil {
-		rawToken = c.Value
-	}
-	if rawToken != "" && isAuthenticated != nil {
-		authed, authErr := isAuthenticated(ctx, rawToken)
-		if authErr != nil {
-			if log != nil {
-				log.ErrorContext(r.Context(), "Root landing session check failed", "event", "landing_page.session_check_failed", "error_code", "database_unavailable")
-			}
-			http.Error(w, "service unavailable", http.StatusServiceUnavailable)
-			return true
-		}
-		if authed {
-			if dir == "" {
-				http.NotFound(w, r)
-				return true
-			}
-			serveNoStoreHTMLFile(w, r, filepath.Join(dir, "index.html"))
-			return true
-		}
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	http.ServeContent(w, r, "landing.html", time.Time{}, bytes.NewReader(html))
-	return true
-}
-
-func serveNoStoreHTMLFile(w http.ResponseWriter, r *http.Request, path string) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	http.ServeContent(w, r, "index.html", time.Time{}, bytes.NewReader(data))
 }
 
 func tryServeLandingPage(w http.ResponseWriter, r *http.Request, resolver landingPageResolver, log *slog.Logger) bool {

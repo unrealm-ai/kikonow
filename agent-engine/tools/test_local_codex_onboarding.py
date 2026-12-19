@@ -39,6 +39,10 @@ assert "OPENAI_API_KEY" not in os.environ
 if sys.argv[1:] == ["--version"]:
     print(os.environ.get("FAKE_CODEX_VERSION", "codex-cli 0.174.0"))
     sys.exit(0)
+if sys.argv[1:] == ["features", "list"]:
+    if os.environ.get("FAKE_CODEX_HAS_VIEW_IMAGE"):
+        print("view_image stable true")
+    sys.exit(0)
 depth = int(os.environ.get("FAKE_CODEX_WRAPPER_DEPTH", "0"))
 if "FAKE_CODEX_WRAPPED_CHILD" not in os.environ:
     with open(os.environ["FAKE_CODEX_CALLS"], "a") as calls:
@@ -62,6 +66,10 @@ config = (managed_home / "config.toml").read_text()
 assert 'cli_auth_credentials_store = "file"' in config
 assert "UNTRUSTED_NATIVE_CONFIG" not in config
 assert sys.argv[1] == "app-server"
+assert "view_image" not in config
+assert ("--disable" in sys.argv) == bool(os.environ.get("FAKE_CODEX_HAS_VIEW_IMAGE"))
+if "--disable" in sys.argv:
+    assert sys.argv[sys.argv.index("--disable") + 1] == "view_image"
 assert sys.argv[sys.argv.index("--ws-auth") + 1] == "capability-token"
 assert Path(sys.argv[sys.argv.index("--ws-token-file") + 1]).name == "app-server.capability"
 address = urlsplit(sys.argv[sys.argv.index("--listen") + 1])
@@ -216,6 +224,8 @@ class Onboarding(unittest.TestCase):
         before = capability.read_text()
         offer = root / "connection" / "app-server.env"
         env = {**self.env, "FAKE_CODEX_WRAPPER_DEPTH": str(depth), "FAKE_CODEX_IGNORE_TERM": "yes"}
+        if depth:
+            env["FAKE_CODEX_HAS_VIEW_IMAGE"] = "yes"
         proc = subprocess.Popen([self.tools / "local-codex.sh", "start"], env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try:
@@ -323,6 +333,23 @@ class Onboarding(unittest.TestCase):
         self.assertEqual(proc.wait(timeout=8), 0)
         self.assertFalse(offer.exists())
         self.assert_no_listener()
+
+    @unittest.skipUnless(SUPPORTED_HOST, "managed host Codex")
+    def test_watcher_finds_cli_installed_outside_its_path_after_startup(self):
+        root = Path(self.paths().stdout.strip())
+        package = (self.bin / "codex").rename(self.bin / "codex-package")
+        mail, proc = self.watcher(root, PATH=f"{self.bin}:/usr/bin:/bin:/usr/sbin:/sbin")
+        self.assertFalse(self.calls.exists())
+
+        install = self.home / ".local" / "bin"
+        install.mkdir(parents=True)
+        package.rename(install / "codex")
+        (mail / "requested").touch(0o600)
+        offer = root / "connection" / "app-server.env"
+        self.wait_until(lambda: offer.exists() and not (mail / "starting").exists(),
+                        host_log=root / "last-auto-start.log")
+        self.assertEqual(self.calls.read_text(), "login\napp-server\n")
+        self.assertEqual((root / ".activation-watcher" / "pid").read_text().strip(), str(proc.pid))
 
     @unittest.skipUnless(SUPPORTED_HOST, "managed host Codex")
     def test_watcher_never_opens_login(self):

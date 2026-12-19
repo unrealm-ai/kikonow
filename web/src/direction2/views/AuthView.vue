@@ -9,8 +9,17 @@ import { realPlatform, validPlatformPassword, platformAuth, type AuthConfig, typ
 import { D2ApiError, setAuthToken } from '../api/client';
 import type { AuthSessionResponse } from '../types';
 import LanguageSwitcher from '../components/LanguageSwitcher.vue';
-import CommunityModal from '../components/CommunityModal.vue';
-import { hasCommunityInfo, loadCommunityInfo } from '../api/community';
+import SiteContactModal from '../components/SiteContactModal.vue';
+import {
+  ICP_FILING_URL,
+  hasSiteCompanyInfo,
+  hasSiteContactInfo,
+  hasSiteFilingInfo,
+  isSafeSiteLink,
+  loadSiteInfo,
+  publicSecurityFilingUrl,
+  siteInfo,
+} from '../api/site';
 import { storePasswordCredential } from '../utils/password-credential';
 import { useI18n } from '../i18n';
 
@@ -22,11 +31,16 @@ const props = defineProps<{
   initialEmail?: string;
   preferCodeRegistration?: boolean;
   referralCode?: string;
+  modal?: boolean;
+  theme?: 'light' | 'dark';
+  contextHint?: string;
+  busy?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'authenticated', session: AuthSessionResponse, entry?: 'registration'): void;
   (e: 'session-invalidated'): void;
+  (e: 'close'): void;
 }>();
 
 const message = useMessage();
@@ -60,6 +74,7 @@ async function loadAuthConfig() {
 const authError = ref('');
 const authSuccess = ref('');
 const isSubmitting = ref(false);
+const isBusy = computed(() => isSubmitting.value || props.busy === true);
 const isStartingGoogleOAuth = ref(false);
 const isProcessingOAuthCallback = ref(false);
 
@@ -120,7 +135,7 @@ let countdownTimer: ReturnType<typeof setInterval> | null = null;
 // Google OAuth interactive account picker (when local mock server returns isMock: true)
 const showMockGoogleModal = ref(false);
 const isConfirmingMockGoogle = ref(false);
-const showCommunityModal = ref(false);
+const showSiteContactModal = ref(false);
 const pendingGoogleState = ref('');
 const pendingGoogleRedirectUri = ref('');
 const mockGoogleFormRef = ref<FormInst | null>(null);
@@ -276,9 +291,9 @@ const registerRules = computed<FormRules>(() => ({
     }
   ],
   password: [
-    { required: !realPlatform || !registrationNeedsCode.value, message: t('shell.auth.validation.setPasswordRequired'), trigger: ['blur', 'input'] },
+    { required: true, message: t('shell.auth.validation.setPasswordRequired'), trigger: ['blur', 'input'] },
     {
-      validator: (_rule, val: string) => realPlatform ? ((!val && registrationNeedsCode.value) || validPlatformPassword(val || '')) : (val || '').length >= 8,
+      validator: (_rule, val: string) => !val || (realPlatform ? validPlatformPassword(val) : val.length >= 8),
       message: realPlatform ? t('shell.auth.validation.passwordBytes') : t('shell.auth.validation.passwordMin'),
       trigger: ['blur', 'input']
     }
@@ -300,7 +315,7 @@ const mockGoogleRules = computed<FormRules>(() => ({
 }));
 
 function handleTabChange(val: string | number) {
-  if (isSubmitting.value) return;
+  if (isBusy.value) return;
   userChangedTab = true;
   clearPasswordVerification();
   activeTab.value = val === 'register' ? 'register' : 'login';
@@ -309,7 +324,7 @@ function handleTabChange(val: string | number) {
 }
 
 function switchLoginMethod(method: 'password' | 'code' | 'forgot') {
-  if (isSubmitting.value || (method !== 'password' && !codeEnabled.value)) return;
+  if (isBusy.value || (method !== 'password' && !codeEnabled.value)) return;
   clearPasswordVerification();
   if (method === 'forgot' && !forgotModel.email.trim() && loginPasswordModel.email.trim()) {
     forgotModel.email = loginPasswordModel.email.trim();
@@ -375,7 +390,7 @@ async function handleSendVerificationCode(purpose: 'register' | 'login' | 'reset
 }
 
 async function handleEmailPasswordLogin(resend = false) {
-  if (isSubmitting.value || ((resend || !passwordVerification.value) && passwordVerificationCountdown.value > 0)) return;
+  if (isBusy.value || ((resend || !passwordVerification.value) && passwordVerificationCountdown.value > 0)) return;
   authError.value = '';
   authSuccess.value = '';
   const challenge = resend ? null : passwordVerification.value;
@@ -431,6 +446,7 @@ async function handleEmailPasswordLogin(resend = false) {
 }
 
 async function handleEmailCodeLogin() {
+  if (isBusy.value) return;
   authError.value = '';
   authSuccess.value = '';
   try {
@@ -454,6 +470,7 @@ async function handleEmailCodeLogin() {
 }
 
 async function handleResetPassword() {
+  if (isBusy.value) return;
   authError.value = '';
   authSuccess.value = '';
   try {
@@ -494,7 +511,7 @@ async function handleResetPassword() {
 }
 
 async function handleRegister() {
-  if (realPlatform && (!authConfig.value || configLoading.value || !registrationAvailable.value)) return;
+  if (isBusy.value || (realPlatform && (!authConfig.value || configLoading.value || !registrationAvailable.value))) return;
   authError.value = '';
   authSuccess.value = '';
   try {
@@ -640,8 +657,10 @@ async function checkAndConsumeOAuthCallbackOnMount() {
 
 onMounted(() => {
   void loadAuthConfig();
-  void loadCommunityInfo();
-  checkAndConsumeOAuthCallbackOnMount();
+  if (!props.modal) {
+    void loadSiteInfo();
+    checkAndConsumeOAuthCallbackOnMount();
+  }
 });
 
 onUnmounted(() => {
@@ -654,16 +673,29 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="auth-page">
-    <div class="auth-card">
+  <div :class="modal ? ['auth-modal-host', { 'is-dark': theme === 'dark' }] : 'auth-page'">
+    <div class="auth-card" :class="{ 'auth-card--modal': modal }">
       <div class="auth-brand-header">
         <div class="auth-brand-row">
           <div class="auth-brand-identity">
             <img src="/brand/mark.svg" class="auth-brand-mark" alt="" aria-hidden="true" />
             <span class="auth-brand-name">{{ t('common.brand.short') }}</span>
-            <span class="auth-brand-badge">{{ t('common.brand.descriptor') }}</span>
+            <span v-if="!modal" class="auth-brand-badge">{{ t('common.brand.descriptor') }}</span>
           </div>
-          <LanguageSwitcher variant="pill" compact />
+          <LanguageSwitcher v-if="!modal" variant="pill" compact />
+          <button
+            v-else
+            type="button"
+            class="auth-modal-close"
+            :disabled="isBusy"
+            :aria-label="t('home.authModal.close')"
+            data-testid="home-auth-modal-close"
+            @click="emit('close')"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
         </div>
         <h1 class="auth-title">
           {{ activeTab === 'register' ? (initialAdminSetup ? t('shell.auth.title.adminSetup') : t('shell.auth.title.register')) : (loginMethod === 'forgot' ? t('shell.auth.title.forgot') : t('shell.auth.title.login')) }}
@@ -676,6 +708,10 @@ onUnmounted(() => {
                 ? t('shell.auth.subtitle.forgot')
                 : (realPlatform ? (codeEnabled ? t('shell.auth.subtitle.loginCodeOrPassword') : t('shell.auth.subtitle.loginPasswordOnly')) : t('shell.auth.subtitle.loginDemo'))
           }}
+        </p>
+        <p v-if="modal && contextHint" class="auth-context-hint" data-testid="home-auth-context-hint">
+          <span class="auth-context-dot" aria-hidden="true" />
+          <span>{{ contextHint }}</span>
         </p>
       </div>
 
@@ -721,7 +757,7 @@ onUnmounted(() => {
             <NFormItem :label="t('shell.auth.field.email')" path="email">
               <NInput
                 v-model:value="loginPasswordModel.email"
-                :readonly="isSubmitting || Boolean(passwordVerification)"
+                :readonly="isBusy || Boolean(passwordVerification)"
                 :class="{ 'is-locked-input': Boolean(passwordVerification) }"
                 placeholder="name@company.com"
                 size="large"
@@ -732,7 +768,7 @@ onUnmounted(() => {
             <NFormItem :label="t('shell.auth.field.password')" path="password">
               <NInput
                 v-model:value="loginPasswordModel.password"
-                :readonly="isSubmitting || Boolean(passwordVerification)"
+                :readonly="isBusy || Boolean(passwordVerification)"
                 :class="{ 'is-locked-input': Boolean(passwordVerification) }"
                 type="password"
                 show-password-on="click"
@@ -750,14 +786,14 @@ onUnmounted(() => {
                   size="large"
                   maxlength="6"
                   class="verify-code-input"
-                  :readonly="isSubmitting"
+                  :readonly="isBusy"
                   :input-props="{ id: 'kiko-login-otp', name: 'one-time-code', inputmode: 'numeric', autocomplete: 'one-time-code', autofocus: true }"
                 />
                 <NButton
                   size="large"
                   attr-type="button"
                   class="send-code-btn"
-                  :disabled="passwordVerificationCountdown > 0 || isSubmitting"
+                  :disabled="passwordVerificationCountdown > 0 || isBusy"
                   @click="handleEmailPasswordLogin(true)"
                 >
                   {{ sendButtonLabel(passwordVerificationCountdown, true) }}
@@ -766,7 +802,7 @@ onUnmounted(() => {
             </NFormItem>
 
             <div class="auth-method-row">
-              <button v-if="passwordVerification" type="button" class="auth-link-btn" :disabled="isSubmitting" @click="clearPasswordVerification(); authError = ''">
+              <button v-if="passwordVerification" type="button" class="auth-link-btn" :disabled="isBusy" @click="clearPasswordVerification(); authError = ''">
                 {{ t('shell.auth.link.editCredentials') }}
               </button>
               <button v-if="codeEnabled && !passwordVerification" type="button" class="auth-link-btn" @click="switchLoginMethod('code')">
@@ -782,10 +818,10 @@ onUnmounted(() => {
               attr-type="submit"
               size="large"
               block
-              :loading="isSubmitting"
+              :loading="isBusy"
               :disabled="isProcessingOAuthCallback || configLoading || (realPlatform && !authConfig) || (!passwordVerification && passwordVerificationCountdown > 0)"
             >
-              {{ !passwordVerification && passwordVerificationCountdown > 0 ? sendButtonLabel(passwordVerificationCountdown, false) : t('shell.auth.submit.login') }}
+              {{ busy ? t('home.authModal.completing') : (!passwordVerification && passwordVerificationCountdown > 0 ? sendButtonLabel(passwordVerificationCountdown, false) : t('shell.auth.submit.login')) }}
             </NButton>
           </NForm>
 
@@ -806,6 +842,7 @@ onUnmounted(() => {
             <NFormItem :label="t('shell.auth.field.email')" path="email">
               <NInput
                 v-model:value="loginCodeModel.email"
+                :readonly="isBusy"
                 placeholder="name@company.com"
                 size="large"
                 :input-props="{ id: 'kiko-code-login-email', name: 'username', type: 'email', autocomplete: 'username', autocapitalize: 'none', spellcheck: false }"
@@ -816,6 +853,7 @@ onUnmounted(() => {
               <div class="verify-code-row">
                 <NInput
                   v-model:value="loginCodeModel.code"
+                  :readonly="isBusy"
                   :placeholder="t('shell.auth.placeholder.codeShort')"
                   size="large"
                   maxlength="6"
@@ -827,7 +865,7 @@ onUnmounted(() => {
                   attr-type="button"
                   class="send-code-btn"
                   :loading="sendingPurpose === 'login'"
-                  :disabled="loginCountdown > 0 || sendingPurpose !== null || isSubmitting"
+                  :disabled="loginCountdown > 0 || sendingPurpose !== null || isBusy"
                   @click="handleSendVerificationCode('login')"
                 >
                   {{ sendButtonLabel(loginCountdown, hasSentLoginCode) }}
@@ -856,10 +894,10 @@ onUnmounted(() => {
               attr-type="submit"
               size="large"
               block
-              :loading="isSubmitting"
+              :loading="isBusy"
               :disabled="isProcessingOAuthCallback || configLoading || (realPlatform && !authConfig)"
             >
-              {{ t('shell.auth.submit.codeLogin') }}
+              {{ busy ? t('home.authModal.completing') : t('shell.auth.submit.codeLogin') }}
             </NButton>
           </NForm>
 
@@ -880,7 +918,7 @@ onUnmounted(() => {
             <NFormItem :label="t('shell.auth.field.registeredEmail')" path="email">
               <NInput
                 v-model:value="forgotModel.email"
-                :readonly="isSubmitting"
+                :readonly="isBusy"
                 placeholder="name@company.com"
                 size="large"
                 :input-props="{ id: 'kiko-reset-email', name: 'username', type: 'email', autocomplete: 'username', autocapitalize: 'none', spellcheck: false }"
@@ -891,7 +929,7 @@ onUnmounted(() => {
               <div class="verify-code-row">
                 <NInput
                   v-model:value="forgotModel.code"
-                  :readonly="isSubmitting"
+                  :readonly="isBusy"
                   :placeholder="t('shell.auth.placeholder.codeInput')"
                   size="large"
                   maxlength="6"
@@ -903,7 +941,7 @@ onUnmounted(() => {
                   attr-type="button"
                   class="send-code-btn"
                   :loading="sendingPurpose === 'reset_password'"
-                  :disabled="forgotCountdown > 0 || sendingPurpose !== null || isSubmitting"
+                  :disabled="forgotCountdown > 0 || sendingPurpose !== null || isBusy"
                   @click="handleSendVerificationCode('reset_password')"
                 >
                   {{ sendButtonLabel(forgotCountdown, hasSentForgotCode) }}
@@ -921,7 +959,7 @@ onUnmounted(() => {
             <NFormItem :label="t('shell.auth.field.newPassword')" path="newPassword">
               <NInput
                 v-model:value="forgotModel.newPassword"
-                :readonly="isSubmitting"
+                :readonly="isBusy"
                 type="password"
                 show-password-on="click"
                 :placeholder="realPlatform ? t('shell.auth.placeholder.passwordBytes') : t('shell.auth.placeholder.passwordMin')"
@@ -933,7 +971,7 @@ onUnmounted(() => {
             <NFormItem :label="t('shell.auth.field.confirmPassword')" path="confirmPassword">
               <NInput
                 v-model:value="forgotModel.confirmPassword"
-                :readonly="isSubmitting"
+                :readonly="isBusy"
                 type="password"
                 show-password-on="click"
                 :placeholder="t('shell.auth.placeholder.confirmPassword')"
@@ -956,7 +994,7 @@ onUnmounted(() => {
               attr-type="submit"
               size="large"
               block
-              :loading="isSubmitting"
+              :loading="isBusy"
               :disabled="isProcessingOAuthCallback || configLoading || (realPlatform && !authConfig)"
             >
               {{ t('shell.auth.submit.resetPassword') }}
@@ -981,7 +1019,7 @@ onUnmounted(() => {
             <NFormItem :label="t('shell.auth.field.name')" path="name">
               <NInput
                 v-model:value="registerModel.name"
-                :readonly="isSubmitting"
+                :readonly="isBusy"
                 :placeholder="t('shell.auth.placeholder.name')"
                 size="large"
                 :input-props="{ id: 'kiko-register-name', name: 'display_name', autocomplete: 'name' }"
@@ -991,7 +1029,7 @@ onUnmounted(() => {
             <NFormItem :label="t('shell.auth.field.email')" path="email">
               <NInput
                 v-model:value="registerModel.email"
-                :readonly="isSubmitting"
+                :readonly="isBusy"
                 placeholder="name@company.com"
                 size="large"
                 :input-props="{ id: 'kiko-register-email', name: 'username', type: 'email', autocomplete: 'username', autocapitalize: 'none', spellcheck: false }"
@@ -1002,7 +1040,7 @@ onUnmounted(() => {
               <div class="verify-code-row">
                 <NInput
                   v-model:value="registerModel.code"
-                  :readonly="isSubmitting"
+                  :readonly="isBusy"
                   :placeholder="t('shell.auth.placeholder.codeInput')"
                   size="large"
                   maxlength="6"
@@ -1014,7 +1052,7 @@ onUnmounted(() => {
                   attr-type="button"
                   class="send-code-btn"
                   :loading="sendingPurpose === 'register'"
-                  :disabled="!isValidEmail(registerModel.email) || registerCountdown > 0 || sendingPurpose !== null || isSubmitting"
+                  :disabled="!isValidEmail(registerModel.email) || registerCountdown > 0 || sendingPurpose !== null || isBusy"
                   @click="handleSendVerificationCode('register')"
                 >
                   {{ sendButtonLabel(registerCountdown, hasSentRegisterCode) }}
@@ -1029,10 +1067,10 @@ onUnmounted(() => {
               </div>
             </NAlert>
 
-            <NFormItem :label="realPlatform && registrationNeedsCode ? t('shell.auth.field.setPasswordOptional') : t('shell.auth.field.setPassword')" path="password">
+            <NFormItem :label="t('shell.auth.field.setPassword')" path="password">
               <NInput
                 v-model:value="registerModel.password"
-                :readonly="isSubmitting"
+                :readonly="isBusy"
                 type="password"
                 show-password-on="click"
                 :placeholder="realPlatform ? t('shell.auth.placeholder.passwordBytes') : t('shell.auth.placeholder.passwordMin')"
@@ -1046,39 +1084,41 @@ onUnmounted(() => {
               attr-type="submit"
               size="large"
               block
-              :loading="isSubmitting"
+              :loading="isBusy"
               :disabled="isProcessingOAuthCallback || configLoading || (realPlatform && !authConfig) || !registrationAvailable"
             >
-              {{ t('shell.auth.submit.register') }}
+              {{ busy ? t('home.authModal.completing') : t('shell.auth.submit.register') }}
             </NButton>
           </NForm>
         </NTabPane>
       </NTabs>
 
-      <NDivider class="auth-divider">{{ t('shell.auth.oauth.divider') }}</NDivider>
+      <template v-if="!modal || !realPlatform">
+        <NDivider class="auth-divider">{{ t('shell.auth.oauth.divider') }}</NDivider>
 
-      <div class="oauth-section">
-        <NButton
-          block
-          size="large"
-          class="google-oauth-btn"
-          :loading="isStartingGoogleOAuth || isProcessingOAuthCallback"
-          :disabled="realPlatform || isSubmitting"
-          @click="handleGoogleOAuthLogin"
-        >
-          <template #icon>
-            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.55-5.17 3.55-8.65Z" />
-              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.11A12 12 0 0 0 12 24Z" />
-              <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.8.14-1.57.38-2.29V6.6H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.4l4-3.11Z" />
-              <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.6l4 3.11C6.23 6.86 8.88 4.75 12 4.75Z" />
-            </svg>
-          </template>
-          {{ realPlatform ? t('shell.auth.oauth.googleUnavailable') : t('shell.auth.oauth.googleContinue') }}
-        </NButton>
-      </div>
+        <div class="oauth-section">
+          <NButton
+            block
+            size="large"
+            class="google-oauth-btn"
+            :loading="isStartingGoogleOAuth || isProcessingOAuthCallback"
+            :disabled="realPlatform || isBusy"
+            @click="handleGoogleOAuthLogin"
+          >
+            <template #icon>
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.55-5.17 3.55-8.65Z" />
+                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.94-2.91l-3.88-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.72-4.95H1.28v3.11A12 12 0 0 0 12 24Z" />
+                <path fill="#FBBC05" d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.8.14-1.57.38-2.29V6.6H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.4l4-3.11Z" />
+                <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.6l4 3.11C6.23 6.86 8.88 4.75 12 4.75Z" />
+              </svg>
+            </template>
+            {{ realPlatform ? t('shell.auth.oauth.googleUnavailable') : t('shell.auth.oauth.googleContinue') }}
+          </NButton>
+        </div>
+      </template>
 
-      <div class="auth-footer-note">
+      <div v-if="!modal" class="auth-footer-note">
         <div>{{ t('shell.auth.footer.inviteNote') }}</div>
         <nav class="auth-public-links" :aria-label="t('shell.auth.footer.publicLinksAria')">
           <a :href="docsUrl()">{{ t('common.links.docs') }}</a>
@@ -1088,16 +1128,39 @@ onUnmounted(() => {
           <a :href="isZh ? docsUrl('', 'en-US') : docsUrl('', 'zh-CN')">{{ isZh ? t('common.lang.en') : t('common.lang.zh') }}</a>
           <span aria-hidden="true">·</span>
           <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener noreferrer">{{ t('common.links.github') }}</a>
-          <template v-if="hasCommunityInfo">
+          <template v-if="hasSiteContactInfo">
             <span aria-hidden="true">·</span>
             <button
               type="button"
               class="auth-public-link-btn"
-              data-testid="auth-community-trigger"
-              @click="showCommunityModal = true"
-            >{{ t('common.links.community') }}</button>
+              data-testid="auth-site-contact-trigger"
+              @click="showSiteContactModal = true"
+            >{{ t('common.links.contact') }}</button>
           </template>
         </nav>
+        <div v-if="hasSiteCompanyInfo || hasSiteFilingInfo" class="auth-site-meta" data-testid="auth-site-meta">
+          <a
+            v-if="isSafeSiteLink(siteInfo.company_website)"
+            :href="siteInfo.company_website"
+            target="_blank"
+            rel="noopener noreferrer"
+          >{{ siteInfo.company_name || siteInfo.company_website }}</a>
+          <span v-else-if="siteInfo.company_name">{{ siteInfo.company_name }}</span>
+          <a
+            v-if="siteInfo.icp_filing"
+            :href="ICP_FILING_URL"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="auth-site-icp"
+          >{{ siteInfo.icp_filing }}</a>
+          <a
+            v-if="siteInfo.public_security_filing"
+            :href="publicSecurityFilingUrl(siteInfo.public_security_filing)"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-testid="auth-site-mps"
+          >{{ siteInfo.public_security_filing }}</a>
+        </div>
       </div>
     </div>
 
@@ -1139,7 +1202,7 @@ onUnmounted(() => {
         </div>
       </template>
     </NModal>
-    <CommunityModal v-model:show="showCommunityModal" />
+    <SiteContactModal v-if="!modal" v-model:show="showSiteContactModal" />
   </div>
 </template>
 
@@ -1155,6 +1218,27 @@ onUnmounted(() => {
   font-family: var(--id-font-sans);
 }
 
+.auth-modal-host {
+  width: 100%;
+  color: var(--id-text-primary);
+  font-family: var(--id-font-sans);
+  --id-accent-primary: #0b8f66;
+  --id-accent-primary-hover: #087250;
+  --id-focus-ring: 0 0 0 3px rgba(43, 207, 153, 0.24);
+}
+
+.auth-modal-host.is-dark {
+  --id-bg-surface: #151716;
+  --id-bg-muted: #1e2120;
+  --id-border-subtle: rgba(255, 255, 255, 0.12);
+  --id-border-hairline: rgba(255, 255, 255, 0.08);
+  --id-text-primary: #f4f6f5;
+  --id-text-secondary: #b4beb9;
+  --id-text-muted: #8a9590;
+  --id-accent-primary: #2bcf99;
+  --id-accent-primary-hover: #4fe0b0;
+}
+
 .auth-card {
   width: min(440px, 100%);
   background: var(--id-bg-surface);
@@ -1164,6 +1248,82 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.auth-card--modal {
+  width: 100%;
+  border: 0;
+  border-radius: 20px;
+  padding: 24px 24px 22px;
+  background:
+    radial-gradient(95% 45% at 100% 0%, rgba(43, 207, 153, 0.12) 0%, transparent 62%),
+    var(--id-bg-surface);
+}
+
+.auth-modal-host.is-dark .auth-card--modal {
+  background:
+    radial-gradient(95% 45% at 100% 0%, rgba(43, 207, 153, 0.16) 0%, transparent 62%),
+    var(--id-bg-surface);
+}
+
+.auth-modal-close {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid var(--id-border-subtle);
+  background: transparent;
+  color: var(--id-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.auth-modal-close:hover:not(:disabled) {
+  background: var(--id-bg-muted);
+  color: var(--id-text-primary);
+}
+
+.auth-modal-close:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.auth-modal-close:focus-visible {
+  outline: none;
+  box-shadow: var(--id-focus-ring);
+}
+
+.auth-context-hint {
+  margin: 4px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  font-weight: 500;
+  background: rgba(43, 207, 153, 0.1);
+  border: 1px solid rgba(11, 143, 102, 0.22);
+  color: #0a684a;
+}
+
+.auth-modal-host.is-dark .auth-context-hint {
+  background: rgba(43, 207, 153, 0.12);
+  border-color: rgba(43, 207, 153, 0.3);
+  color: #8af0cb;
+}
+
+.auth-context-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #2bcf99;
+  flex: none;
+  box-shadow: 0 0 0 3px rgba(43, 207, 153, 0.22);
 }
 
 .auth-brand-header {
@@ -1376,6 +1536,27 @@ onUnmounted(() => {
   font: inherit;
   color: var(--id-text-secondary);
   cursor: pointer;
+}
+
+.auth-site-meta {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--id-text-muted);
+}
+
+.auth-site-meta a {
+  color: var(--id-text-muted);
+  text-decoration: none;
+}
+
+.auth-site-meta a:hover {
+  color: var(--id-accent-primary);
+  text-decoration: underline;
 }
 
 .google-picker-body {

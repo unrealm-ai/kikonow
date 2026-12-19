@@ -673,7 +673,7 @@ async function loadAllContent(webRoot, config, templateCatalog = { templates: []
   }
 
   const validTargets = new Set([
-    '/', '/en/', '/login', '/register',
+    '/', '/about/', '/en/', '/login', '/register',
     '/angel/', '/en/angel/',
     '/docs/', '/blog/', '/templates/',
     '/en/docs/', '/en/blog/', '/en/templates/',
@@ -888,14 +888,18 @@ function renderFooter(config, locale, localeDocs, localePosts) {
           ${l.templatesPath ? `<li><a href="${escapeHtml(l.templatesPath)}">${escapeHtml(ui.footerTemplates || ui.navTemplates)}</a></li>` : ''}
           <li><a href="${escapeHtml(registerHref)}">${escapeHtml(ui.navTry)}</a></li>
           <li><a href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer">GitHub ↗</a></li>
-          <li data-kiko-community-wrap><button type="button" class="k-footer-link-btn" data-kiko-community-trigger>${escapeHtml(ui.footerCommunity)}</button></li>
-          <li><a href="${escapeHtml(config.orgUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(locale === 'zh' ? config.org.nameZh : config.org.nameEn)} ↗</a></li>
+          <li data-kiko-site-contact-wrap><button type="button" class="k-footer-link-btn" data-kiko-site-contact-trigger>${escapeHtml(ui.footerContact)}</button></li>
+          <li data-kiko-site-company-wrap><a href="https://weizhilingyu.com" target="_blank" rel="noopener noreferrer" data-kiko-site-company>${escapeHtml(locale === 'zh' ? '杭州未知领域有限公司' : config.org.nameEn)}</a></li>
           <li><a href="${locale === 'zh' ? '/en/' : '/'}">${locale === 'zh' ? 'English site' : '中文站点'}</a></li>
         </ul>
       </div>
     </div>
     <div class="k-footer-bottom">
       <span>© 2026 KIKO (kikoteam.com) · ${escapeHtml(ui.footerCopyright)}</span>
+      <div class="k-footer-site-meta" data-kiko-site-meta>
+        <a href="mailto:public@weizhilingyu.com">public@weizhilingyu.com</a>
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2023040519号-3</a>
+      </div>
     </div>
   </div>
 </footer>`;
@@ -983,7 +987,7 @@ ${safeJsonLd(jsonLd)}
     ${renderFooter(config, locale, localeDocs, localePosts)}
     <div class="k-backdrop" data-k-drawer-close aria-hidden="true"></div>
     <script defer src="/content-assets/site.js?v=${escapeHtml(assetHash.js)}"></script>
-    <script defer src="/brand/community-widget.js"></script>
+    <script defer src="/brand/site-widget.js"></script>
   </body>
 </html>
 `;
@@ -1283,10 +1287,12 @@ function renderTemplateMarkdownMirror(config, locale, tpl, catalog) {
 function generateSitemapXml(config, pages, translationMap, templateCatalog, hasEnLanding, hasZhAngel, hasEnAngel) {
   const latest = pages.reduce((max, p) => (p.updatedAt > max ? p.updatedAt : max), '2026-12-06');
   const rootAlternates = hasEnLanding ? { zh: '/', en: '/en/' } : null;
+  const aboutAlternates = hasEnLanding ? { zh: '/about/', en: '/en/' } : null;
   const angelAlternates = hasZhAngel && hasEnAngel ? { zh: '/angel/', en: '/en/angel/' } : null;
   const entries = [
     { loc: `${config.origin}/`, lastmod: latest, changefreq: 'weekly', priority: '1.0', alternates: rootAlternates },
-    ...(hasEnLanding ? [{ loc: `${config.origin}/en/`, lastmod: latest, changefreq: 'weekly', priority: '0.95', alternates: { zh: '/', en: '/en/' } }] : []),
+    { loc: `${config.origin}/about/`, lastmod: latest, changefreq: 'weekly', priority: '0.95', alternates: aboutAlternates },
+    ...(hasEnLanding ? [{ loc: `${config.origin}/en/`, lastmod: latest, changefreq: 'weekly', priority: '0.95', alternates: aboutAlternates }] : []),
     ...(hasZhAngel ? [{ loc: `${config.origin}/angel/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: angelAlternates }] : []),
     ...(hasEnAngel ? [{ loc: `${config.origin}/en/angel/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: angelAlternates }] : []),
     { loc: `${config.origin}/docs/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: { zh: '/docs/', en: '/en/docs/' } },
@@ -1574,8 +1580,8 @@ export async function buildContent({
     written.push('content-assets/site.css', 'content-assets/site.js');
 
     if (hasZhLanding) {
-      await writeFileEnsured(path.join(outDir, '_landing', 'index.html'), zhLandingHtml);
-      written.push('_landing/index.html');
+      await writeFileEnsured(path.join(outDir, 'about', 'index.html'), zhLandingHtml);
+      written.push('about/index.html');
     }
 
     if (hasEnLanding) {

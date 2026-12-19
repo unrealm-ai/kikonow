@@ -172,6 +172,11 @@ test('production web/src files contain no unintended hardcoded Chinese UI text',
     ['direction2/i18n/index.ts', ["shortLabel: '中'", "label: '简体中文'"]],
     ['direction2/i18n/locales/en-US/common.ts', ["'lang.zh': '简体中文'"]],
     ['direction2/product-brand.ts', ["export const productDescriptor = '企业级AI员工云平台'"]],
+    // Canonical MIIT ICP filing number and registered legal entity defaults (restored verbatim in admin settings).
+    ['direction2/api/site.ts', [
+      "export const DEFAULT_SITE_ICP_FILING = '浙ICP备2023040519号-3'",
+      "export const DEFAULT_SITE_COMPANY_NAME = '杭州未知领域有限公司'",
+    ]],
     ['direction2/views/HomeDashboard.vue', ["err.message === '接口不存在'"]],
   ]);
 
@@ -211,7 +216,7 @@ test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation,
   assert.equal(document.documentElement.lang, 'zh-CN');
   assert.equal(naiveLocale.value, zhCN);
   assert.equal(listSeparator(), '、');
-  assert.equal(landingUrl(), '/');
+  assert.equal(landingUrl(), '/about/');
   assert.equal(docsUrl('quickstart/'), '/docs/quickstart/');
   assert.equal(blogUrl(), '/blog/');
   assert.equal(templatesUrl('business-analyst/'), '/templates/business-analyst/');
@@ -390,6 +395,12 @@ test('LanguageSwitcher, AuthView, and InvitationView update reactively between z
   assert.ok(host.textContent.includes('Enterprise AI Employee Cloud Platform'));
   const docsLink = [...host.querySelectorAll('a')].find((a) => a.getAttribute('href') === '/en/docs/');
   assert.ok(docsLink, 'AuthView docs link must switch to /en/docs/ in en-US');
+  const signUpTab = [...host.querySelectorAll('.n-tabs-tab')].find((el) => el.textContent.includes('Sign Up'));
+  assert.ok(signUpTab, 'AuthView must render Sign Up tab in en-US');
+  signUpTab.click();
+  await nextTick();
+  assert.ok(host.textContent.includes('Set password'), 'Register form must label password as Set password in en-US');
+  assert.equal(host.textContent.includes('optional'), false, 'Register password must not be labeled optional in en-US');
   app.unmount();
   host.remove();
 

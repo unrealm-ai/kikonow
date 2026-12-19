@@ -1,0 +1,19 @@
+{
+  "description": "View a PNG, JPEG, GIF, or WebP file from the Runner project as an image (up to 12 MiB). Use read for text files.",
+  "source": {
+    "registration": "sandbox-runner/builtin-mcp/src/server.ts",
+    "implementation": "sandbox-runner/builtin-mcp/src/files.ts"
+  },
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "description": "Path to the image relative to the Runner project root."
+      }
+    },
+    "required": ["path"],
+    "additionalProperties": false
+  }
+}

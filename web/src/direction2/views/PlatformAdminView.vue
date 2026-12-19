@@ -17,7 +17,7 @@ import PlatformChannelDownloadSettings from './PlatformChannelDownloadSettings.v
 import PlatformTimezoneSettings from './PlatformTimezoneSettings.vue';
 import PlatformDeveloperModeSettings from './PlatformDeveloperModeSettings.vue';
 import PlatformLandingPageSettings from './PlatformLandingPageSettings.vue';
-import PlatformCommunitySettings from './PlatformCommunitySettings.vue';
+import PlatformSiteSettings from './PlatformSiteSettings.vue';
 import PlatformOnboardingSettings from './PlatformOnboardingSettings.vue';
 import { t } from '../i18n';
 
@@ -32,9 +32,10 @@ function selectGeneration(kind: 'image' | 'video') {
   generationTab.value = kind;
   if (kind === 'video') videosOpened.value = true;
 }
-type AdminSection = 'users' | 'registration' | 'images' | 'models' | 'sharing' | 'integrations' | 'scheduling' | 'landing' | 'community' | 'onboarding' | 'developer';
-const validSections = new Set<AdminSection>(['users', 'registration', 'models', 'sharing', 'integrations', 'images', 'scheduling', 'landing', 'community', 'onboarding', 'developer']);
+type AdminSection = 'users' | 'registration' | 'images' | 'models' | 'sharing' | 'integrations' | 'scheduling' | 'landing' | 'site' | 'onboarding' | 'developer';
+const validSections = new Set<AdminSection>(['users', 'registration', 'models', 'sharing', 'integrations', 'images', 'scheduling', 'landing', 'site', 'onboarding', 'developer']);
 function normalizeSection(section?: string): AdminSection {
+  if (section === 'community') return 'site';
   return section && validSections.has(section as AdminSection) ? (section as AdminSection) : 'users';
 }
 const props = defineProps<{ initialSection?: string | undefined }>();
@@ -48,7 +49,7 @@ const downloadsEditor = ref<InstanceType<typeof PlatformChannelDownloadSettings>
 const schedulingOpened = ref(false), timezoneEditor = ref<InstanceType<typeof PlatformTimezoneSettings>>();
 const landingOpened = ref(false), landingEditor = ref<InstanceType<typeof PlatformLandingPageSettings>>();
 const mcpNetworkEditor = ref<InstanceType<typeof PlatformMCPNetworkSettings>>();
-const communityOpened = ref(false), communityEditor = ref<InstanceType<typeof PlatformCommunitySettings>>();
+const siteOpened = ref(false), siteEditor = ref<InstanceType<typeof PlatformSiteSettings>>();
 const wechatDraftEditor = ref<InstanceType<typeof PlatformWechatDraftSettings>>();
 const onboardingOpened = ref(false);
 const developerOpened = ref(false), developerEditor = ref<InstanceType<typeof PlatformDeveloperModeSettings>>();
@@ -66,7 +67,7 @@ function openSection(section: AdminSection) {
   if (section === 'sharing') sharingOpened.value = true;
   if (section === 'scheduling') schedulingOpened.value = true;
   if (section === 'landing') landingOpened.value = true;
-  if (section === 'community') communityOpened.value = true;
+  if (section === 'site') siteOpened.value = true;
   if (section === 'onboarding') onboardingOpened.value = true;
   if (section === 'developer') developerOpened.value = true;
   if (section === 'images') imagesOpened.value = true;
@@ -83,7 +84,7 @@ watch(() => props.initialSection, section => {
   openSection(next);
   tab.value = next;
 });
-const hasUnsaved = () => mailEditor.value?.dirty === true || githubEditor.value?.dirty === true || downloadsEditor.value?.dirty === true || mcpNetworkEditor.value?.dirty === true || wechatDraftEditor.value?.dirty === true || taskLinksEditor.value?.dirty === true || videoEditor.value?.dirty === true || imageEditor.value?.dirty === true || timezoneEditor.value?.dirty === true || landingEditor.value?.dirty === true || communityEditor.value?.dirty === true || developerEditor.value?.dirty === true;
+const hasUnsaved = () => mailEditor.value?.dirty === true || githubEditor.value?.dirty === true || downloadsEditor.value?.dirty === true || mcpNetworkEditor.value?.dirty === true || wechatDraftEditor.value?.dirty === true || taskLinksEditor.value?.dirty === true || videoEditor.value?.dirty === true || imageEditor.value?.dirty === true || timezoneEditor.value?.dirty === true || landingEditor.value?.dirty === true || siteEditor.value?.dirty === true || developerEditor.value?.dirty === true;
 async function save() {
   const entries: Array<{ editor: { dirty?: boolean; save: () => Promise<boolean> } | undefined; section: AdminSection; generation?: 'image' | 'video' }> = [
     { editor: mailEditor.value, section: 'registration' },
@@ -96,7 +97,7 @@ async function save() {
     { editor: videoEditor.value, section: 'images', generation: 'video' },
     { editor: timezoneEditor.value, section: 'scheduling' },
     { editor: landingEditor.value, section: 'landing' },
-    { editor: communityEditor.value, section: 'community' },
+    { editor: siteEditor.value, section: 'site' },
     { editor: developerEditor.value, section: 'developer' },
   ];
   for (const entry of entries) {
@@ -119,7 +120,7 @@ function discard() {
   videoEditor.value?.discard();
   timezoneEditor.value?.discard();
   landingEditor.value?.discard();
-  communityEditor.value?.discard();
+  siteEditor.value?.discard();
   developerEditor.value?.discard();
 }
 const draft = markRaw({
@@ -215,7 +216,7 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
         <NButton size="small" :aria-pressed="tab==='images'" :quaternary="tab !== 'images'" :type="tab==='images'?'primary':'default'" :class="{ 'has-unsaved-dot': imageEditor?.dirty || videoEditor?.dirty }" @click="selectSection('images')">{{ t('settings.admin.navDefaultPlugins') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='scheduling'" :quaternary="tab !== 'scheduling'" :type="tab==='scheduling'?'primary':'default'" :class="{ 'has-unsaved-dot': timezoneEditor?.dirty }" @click="selectSection('scheduling')">{{ t('settings.admin.navScheduling') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='landing'" :quaternary="tab !== 'landing'" :type="tab==='landing'?'primary':'default'" :class="{ 'has-unsaved-dot': landingEditor?.dirty }" @click="selectSection('landing')">{{ t('settings.admin.navLanding') }}</NButton>
-        <NButton size="small" :aria-pressed="tab==='community'" :quaternary="tab !== 'community'" :type="tab==='community'?'primary':'default'" :class="{ 'has-unsaved-dot': communityEditor?.dirty }" @click="selectSection('community')">{{ t('settings.admin.navCommunity') }}</NButton>
+        <NButton size="small" :aria-pressed="tab==='site'" :quaternary="tab !== 'site'" :type="tab==='site'?'primary':'default'" :class="{ 'has-unsaved-dot': siteEditor?.dirty }" @click="selectSection('site')">{{ t('settings.admin.navSite') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='onboarding'" :quaternary="tab !== 'onboarding'" :type="tab==='onboarding'?'primary':'default'" @click="selectSection('onboarding')">{{ t('settings.admin.navOnboarding') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='developer'" :quaternary="tab !== 'developer'" :type="tab==='developer'?'primary':'default'" :class="{ 'has-unsaved-dot': developerEditor?.dirty }" @click="selectSection('developer')">{{ t('settings.developerMode.title') }}</NButton>
       </nav>
@@ -223,7 +224,7 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
 
     <PlatformTimezoneSettings v-if="schedulingOpened" v-show="tab==='scheduling'" ref="timezoneEditor" />
     <PlatformLandingPageSettings v-if="landingOpened" v-show="tab==='landing'" ref="landingEditor" />
-    <PlatformCommunitySettings v-if="communityOpened" v-show="tab==='community'" ref="communityEditor" />
+    <PlatformSiteSettings v-if="siteOpened" v-show="tab==='site'" ref="siteEditor" />
     <PlatformDeveloperModeSettings v-if="developerOpened" v-show="tab==='developer'" ref="developerEditor" />
     <PlatformOnboardingSettings v-if="onboardingOpened" v-show="tab==='onboarding'" />
     <OfficialModelsView v-if="tab==='models'"/>

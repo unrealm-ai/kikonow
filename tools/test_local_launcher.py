@@ -76,6 +76,9 @@ case "$*" in
   'info --format '*) printf '%s\n' "${DOCKER_ARCH:-aarch64}"; exit 0 ;;
   'buildx imagetools inspect --format '*)
     [ "${FAIL_RELEASE:-}" != yes ] || exit 1
+    if [ "${DESKTOP_CREDENTIAL_FIXTURE:-}" = yes ]; then
+        docker-credential-desktop || exit 1
+    fi
     sha=1234567890abcdef1234567890abcdef12345678
     version=${FIXTURE_VERSION:-$sha}
     digest1=$(printf '%064d' "${IMAGE_SERIES:-1}")
@@ -91,7 +94,20 @@ case "$*" in
     [ "${CACHED_RELEASE:-}" = yes ] && printf 'linux/arm64\n'
     exit 0 ;;
   'pull --platform '*'/kikoteam/'*)
-    case "$*" in */event-hub@*) [ "${FAIL_IMAGE:-}" != yes ] || exit 1 ;; esac
+    case "$*" in
+      */agent-engine@*)
+        case "${FAIL_IMAGE:-}" in
+          yes) exit 1 ;;
+          once)
+            if [ ! -f home/pull-timed-out ]; then
+                touch home/pull-timed-out
+                printf '%s\n' 'net/http: timeout awaiting response headers' >&2
+                exit 1
+            fi
+            ;;
+        esac
+        ;;
+    esac
     exit 0 ;;
   'volume ls'*) [ "${OLD_VOLUME:-}" != yes ] || printf '%s\n' kikoteam-local-postgres-data; exit 0 ;;
   'volume inspect '*) [ "${OLD_VOLUME:-}" = yes ]; exit $? ;;
@@ -186,9 +202,23 @@ exit 0
         self.assertFalse(any(" stop " in line for line in self.commands()))
 
     def test_partial_pull_cannot_stop_the_old_stack_without_a_cached_batch(self):
-        self.launch(FAIL_IMAGE="yes", success=False)
+        result = self.launch(FAIL_IMAGE="yes", success=False)
+        pulls = [line for line in self.commands() if line.startswith("pull --platform")]
+        self.assertEqual(sum("/agent-engine@" in line for line in pulls), 2)
+        self.assertIn("镜像拉取失败", result.stderr)
+        self.assertNotIn("docker login", result.stderr)
         self.assertFalse((self.runtime.parent / "release").exists())
         self.assertFalse(any(" stop " in line for line in self.commands()))
+
+    def test_image_timeout_retries_the_same_digest_before_stopping_services(self):
+        self.launch(FAIL_IMAGE="once")
+        commands = self.commands()
+        pulls = [(i, line) for i, line in enumerate(commands)
+                 if line.startswith("pull --platform") and "/agent-engine@" in line]
+        self.assertEqual(len(pulls), 2)
+        self.assertEqual(pulls[0][1], pulls[1][1])
+        self.assertLess(pulls[1][0], next(i for i, line in enumerate(commands) if " stop " in line))
+        self.assertTrue((self.runtime.parent / "release").exists())
 
     def test_old_host_batch_is_rejected_before_stopping_services(self):
         result = self.launch("--host", FIXTURE_OLD_RELEASE="yes", success=False)
@@ -803,6 +833,23 @@ exit 0
         self.assertFalse(any("curl invocation" in line for line in self.commands()))
         self.assertFalse(self.cfg.exists())
 
+    def test_mac_desktop_credentials_work_without_the_app_bin_on_path(self):
+        self.stub("uname", 'case "$1" in -s) echo Darwin;; -m) echo arm64;; esac')
+        app_bin = self.root / "home/fixture/Docker.app/Contents/Resources/bin"
+        app_bin.mkdir(parents=True)
+        bundled_docker = app_bin / "docker"
+        cli_on_path = self.bin / "docker"
+        cli_on_path.rename(bundled_docker)
+        self.stub("docker-credential-desktop", 'printf "desktop credential helper ran\\n" >> "$TRACE"')
+        (self.bin / "docker-credential-desktop").rename(app_bin / "docker-credential-desktop")
+
+        for cli_symlink in (False, True):
+            with self.subTest(cli_symlink=cli_symlink):
+                if cli_symlink:
+                    cli_on_path.symlink_to(bundled_docker)
+                    self.trace.unlink()
+                self.launch(DESKTOP_CREDENTIAL_FIXTURE="yes")
+                self.assertIn("desktop credential helper ran", self.commands())
 
     def installer(self, body, *, status=0):
         """Test public shell operations with read/install/network effects replaced."""

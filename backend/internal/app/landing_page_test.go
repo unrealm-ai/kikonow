@@ -15,13 +15,10 @@ import (
 )
 
 type stubLandingResolver struct {
-	page      service.PublicLandingPage
-	found     bool
-	rootFound bool
-	err       error
-	rootErr   error
-	calls     []string
-	rootCalls int
+	page  service.PublicLandingPage
+	found bool
+	err   error
+	calls []string
 }
 
 func (s *stubLandingResolver) ResolvePublic(_ context.Context, suffix string) (service.PublicLandingPage, bool, error) {
@@ -30,17 +27,6 @@ func (s *stubLandingResolver) ResolvePublic(_ context.Context, suffix string) (s
 		return service.PublicLandingPage{}, false, s.err
 	}
 	if !s.found || suffix != s.page.PathSuffix {
-		return service.PublicLandingPage{}, false, nil
-	}
-	return s.page, true, nil
-}
-
-func (s *stubLandingResolver) ResolveRoot(_ context.Context) (service.PublicLandingPage, bool, error) {
-	s.rootCalls++
-	if s.rootErr != nil {
-		return service.PublicLandingPage{}, false, s.rootErr
-	}
-	if !s.rootFound {
 		return service.PublicLandingPage{}, false, nil
 	}
 	return s.page, true, nil
@@ -73,7 +59,7 @@ func TestWebFilesServesConfiguredLandingPage(t *testing.T) {
 			UpdatedAt:  time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
 		},
 	}
-	handler := webFilesWithLanding(dir, resolver, nil, nil)
+	handler := webFilesWithLanding(dir, resolver, nil)
 
 	// GET /landing returns configured HTML with expected headers and ETag.
 	w := httptest.NewRecorder()
@@ -169,7 +155,7 @@ func TestWebFilesServesConfiguredLandingPage(t *testing.T) {
 	}
 }
 
-func TestRootLandingPageRoutesBySession(t *testing.T) {
+func TestRootAlwaysServesUnifiedHomepageSPA(t *testing.T) {
 	dir := t.TempDir()
 	const spaShell = "<!doctype html><title>KIKO SPA</title>"
 	const landingHTML = "<!doctype html><title>KIKO Landing</title><h1>Public</h1>"
@@ -178,8 +164,7 @@ func TestRootLandingPageRoutesBySession(t *testing.T) {
 	}
 
 	resolver := &stubLandingResolver{
-		found:     true,
-		rootFound: true,
+		found: true,
 		page: service.PublicLandingPage{
 			Version:    2,
 			PathSuffix: "landing",
@@ -187,74 +172,36 @@ func TestRootLandingPageRoutesBySession(t *testing.T) {
 			UpdatedAt:  time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC),
 		},
 	}
+	handler := webFilesWithLanding(dir, resolver, nil)
 
-	var authChecks []string
-	var authErr error
-	validate := func(_ context.Context, token string) (bool, error) {
-		authChecks = append(authChecks, token)
-		if authErr != nil {
-			return false, authErr
+	// Root "/" serves the exact same SPA homepage regardless of session cookie state or custom landing page config.
+	for _, cookie := range []string{"", "expired-session", "valid-session"} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: "kiko_session", Value: cookie})
 		}
-		return token == "valid-session", nil
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != http.StatusOK || w.Body.String() != spaShell {
+			t.Fatalf("GET / with cookie %q = %d %q, want SPA homepage", cookie, w.Code, w.Body.String())
+		}
+		if w.Header().Get("Cache-Control") != "no-cache" || w.Header().Get("X-Robots-Tag") != "" {
+			t.Fatalf("GET / with cookie %q headers = %v", cookie, w.Header())
+		}
 	}
-	handler := webFilesWithLanding(dir, resolver, validate, nil)
 
-	// Unauthenticated GET / without cookie receives landing page HTML directly without calling session validator.
+	// HEAD / returns 200 with empty body.
 	w := httptest.NewRecorder()
-	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
-	if w.Code != http.StatusOK || w.Body.String() != landingHTML {
-		t.Fatalf("anonymous GET / = %d %q", w.Code, w.Body.String())
-	}
-	if w.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(w.Header().Get("Vary"), "Cookie") {
-		t.Fatalf("anonymous GET / headers = %v", w.Header())
-	}
-	if len(authChecks) != 0 {
-		t.Fatalf("anonymous GET / unexpectedly checked session: %v", authChecks)
-	}
-
-	// HEAD / without cookie returns 200 with empty body and private no-store headers.
-	w = httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodHead, "/", nil))
-	if w.Code != http.StatusOK || w.Body.Len() != 0 || w.Header().Get("Cache-Control") != "private, no-store" {
+	if w.Code != http.StatusOK || w.Body.Len() != 0 || w.Header().Get("Cache-Control") != "no-cache" {
 		t.Fatalf("anonymous HEAD / = %d len=%d headers=%v", w.Code, w.Body.Len(), w.Header())
 	}
 
-	// Expired/invalid cookie falls back to landing page HTML.
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.AddCookie(&http.Cookie{Name: "kiko_session", Value: "expired-session"})
-	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || w.Body.String() != landingHTML || w.Header().Get("Cache-Control") != "private, no-store" {
-		t.Fatalf("expired cookie GET / = %d %q headers=%v", w.Code, w.Body.String(), w.Header())
-	}
-
-	// Authenticated user opening / enters the SPA workspace directly with private no-store + Vary: Cookie.
-	req = httptest.NewRequest(http.MethodGet, "/", nil)
-	req.AddCookie(&http.Cookie{Name: "kiko_session", Value: "valid-session"})
-	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || w.Body.String() != spaShell {
-		t.Fatalf("authenticated GET / = %d %q", w.Code, w.Body.String())
-	}
-	if w.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(w.Header().Get("Vary"), "Cookie") {
-		t.Fatalf("authenticated GET / headers = %v", w.Header())
-	}
-
-	// Explicit suffix /landing remains accessible even when authenticated.
-	req = httptest.NewRequest(http.MethodGet, "/landing", nil)
-	req.AddCookie(&http.Cookie{Name: "kiko_session", Value: "valid-session"})
-	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || w.Body.String() != landingHTML {
-		t.Fatalf("authenticated GET /landing = %d %q", w.Code, w.Body.String())
-	}
-
-	// /?invitation_token=... must always serve SPA shell without querying root landing page.
-	resolver.rootCalls = 0
+	// /?invitation_token=... serves SPA shell without querying landing page resolver.
 	w = httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/?invitation_token=invite-secret", nil))
-	if w.Code != http.StatusOK || w.Body.String() != spaShell || resolver.rootCalls != 0 {
-		t.Fatalf("invitation GET / = %d %q rootCalls=%d", w.Code, w.Body.String(), resolver.rootCalls)
+	if w.Code != http.StatusOK || w.Body.String() != spaShell {
+		t.Fatalf("invitation GET / = %d %q", w.Code, w.Body.String())
 	}
 
 	// /login and /register always serve SPA shell with noindex for unauthenticated visitors.
@@ -265,34 +212,29 @@ func TestRootLandingPageRoutesBySession(t *testing.T) {
 			t.Fatalf("GET %s = %d headers=%v %q, want noindex SPA shell", authPath, w.Code, w.Header(), w.Body.String())
 		}
 	}
-
-	// Session check DB failure returns 503 instead of showing landing page to a signed-in user.
-	authErr = errors.New("db unavailable")
-	req = httptest.NewRequest(http.MethodGet, "/", nil)
-	req.AddCookie(&http.Cookie{Name: "kiko_session", Value: "valid-session"})
-	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
-	if w.Code != http.StatusServiceUnavailable {
-		t.Fatalf("session check error status = %d, want 503", w.Code)
+	if len(resolver.calls) != 0 {
+		t.Fatalf("root and auth paths unexpectedly queried ResolvePublic: %v", resolver.calls)
 	}
-	authErr = nil
 
-	// Root lookup DB failure returns 503.
-	resolver.rootErr = errors.New("db unavailable")
+	// Explicit suffix /landing remains accessible for both guests and signed-in users.
+	for _, cookie := range []string{"", "valid-session"} {
+		req := httptest.NewRequest(http.MethodGet, "/landing", nil)
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: "kiko_session", Value: cookie})
+		}
+		w = httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != http.StatusOK || w.Body.String() != landingHTML {
+			t.Fatalf("GET /landing with cookie %q = %d %q", cookie, w.Code, w.Body.String())
+		}
+	}
+
+	// Database lookup failures on landing page lookup do not affect root "/".
+	resolver.err = errors.New("db unavailable")
 	w = httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
-	if w.Code != http.StatusServiceUnavailable {
-		t.Fatalf("root lookup error status = %d, want 503", w.Code)
-	}
-	resolver.rootErr = nil
-
-	// When serve_at_root is disabled, anonymous GET / serves SPA shell normally.
-	resolver.rootFound = false
-	authChecks = nil
-	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
-	if w.Code != http.StatusOK || w.Body.String() != spaShell || w.Header().Get("Cache-Control") != "no-cache" || len(authChecks) != 0 {
-		t.Fatalf("root disabled GET / = %d %q headers=%v authChecks=%v", w.Code, w.Body.String(), w.Header(), authChecks)
+	if w.Code != http.StatusOK || w.Body.String() != spaShell {
+		t.Fatalf("GET / with DB error = %d %q, want SPA homepage", w.Code, w.Body.String())
 	}
 }
 
@@ -305,7 +247,7 @@ func TestLandingPageWorksWithoutStaticWebDir(t *testing.T) {
 			HTML:       "<h1>Standalone</h1>",
 		},
 	}
-	handler := webFilesWithLanding("", resolver, nil, nil)
+	handler := webFilesWithLanding("", resolver, nil)
 
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/landing", nil))
@@ -346,7 +288,7 @@ func TestWebFilesServesStaticDocsAndBlogPages(t *testing.T) {
 	}
 
 	resolver := &stubLandingResolver{}
-	handler := webFilesWithLanding(dir, resolver, nil, nil)
+	handler := webFilesWithLanding(dir, resolver, nil)
 
 	// Directory paths without trailing slash and explicit /index.html 301 to canonical trailing-slash URL.
 	for _, tc := range []struct {
@@ -468,7 +410,7 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 	}
 
 	resolver := &stubLandingResolver{}
-	handler := webFilesWithLanding(dir, resolver, nil, nil)
+	handler := webFilesWithLanding(dir, resolver, nil)
 
 	for _, tc := range []struct {
 		req  string
@@ -528,24 +470,30 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 	}
 }
 
-func TestDefaultRootLandingPageRoutesBySessionAndCustomOverride(t *testing.T) {
+func TestRootServesHomepageSPAWithAboutPageAndSuffixLanding(t *testing.T) {
 	dir := t.TempDir()
 	const spaShell = "<!doctype html><title>KIKO SPA</title>"
-	const defaultLanding = "<!doctype html><html lang=\"zh-CN\"><title>KIKO Default Landing</title><h1>Default</h1></html>"
+	const aboutLanding = "<!doctype html><html lang=\"zh-CN\"><title>KIKO About</title><h1>About</h1></html>"
 	const customLanding = "<!doctype html><title>KIKO Custom Landing</title><h1>Custom</h1>"
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(spaShell), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.MkdirAll(filepath.Join(dir, "about"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "about", "index.html"), []byte(aboutLanding), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A stale _landing directory from an older build must stay private and never back "/".
 	if err := os.MkdirAll(filepath.Join(dir, "_landing"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "_landing", "index.html"), []byte(defaultLanding), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "_landing", "index.html"), []byte(aboutLanding), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	resolver := &stubLandingResolver{
-		found:     false,
-		rootFound: false,
+		found: true,
 		page: service.PublicLandingPage{
 			Version:    4,
 			PathSuffix: "promo",
@@ -553,68 +501,48 @@ func TestDefaultRootLandingPageRoutesBySessionAndCustomOverride(t *testing.T) {
 			UpdatedAt:  time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC),
 		},
 	}
+	handler := webFilesWithLanding(dir, resolver, nil)
 
-	var authChecks []string
-	var authErr error
-	validate := func(_ context.Context, token string) (bool, error) {
-		authChecks = append(authChecks, token)
-		if authErr != nil {
-			return false, authErr
+	// Guests and members both get the SPA homepage on / without noindex even when a custom landing page is enabled.
+	for _, cookie := range []string{"", "expired", "valid-session"} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		if cookie != "" {
+			req.AddCookie(&http.Cookie{Name: "kiko_session", Value: cookie})
 		}
-		return token == "valid-session", nil
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, req)
+		if w.Code != http.StatusOK || w.Body.String() != spaShell {
+			t.Fatalf("GET / with cookie %q = %d %q, want SPA homepage", cookie, w.Code, w.Body.String())
+		}
+		if w.Header().Get("Cache-Control") != "no-cache" || w.Header().Get("X-Robots-Tag") != "" {
+			t.Fatalf("GET / with cookie %q headers = %v", cookie, w.Header())
+		}
 	}
-	handler := webFilesWithLanding(dir, resolver, validate, nil)
 
-	// Unauthenticated GET / without DB override serves built-in default landing page.
+	// The built-in marketing page is a normal public static page at /about/.
 	w := httptest.NewRecorder()
-	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
-	if w.Code != http.StatusOK || w.Body.String() != defaultLanding {
-		t.Fatalf("anonymous GET / = %d %q", w.Code, w.Body.String())
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/about/", nil))
+	if w.Code != http.StatusOK || w.Body.String() != aboutLanding {
+		t.Fatalf("GET /about/ = %d %q", w.Code, w.Body.String())
 	}
-	if w.Header().Get("Cache-Control") != "private, no-store" ||
-		!strings.Contains(w.Header().Get("Vary"), "Cookie") ||
-		w.Header().Get("X-Content-Type-Options") != "nosniff" ||
-		w.Header().Get("Content-Type") != "text/html; charset=utf-8" {
-		t.Fatalf("anonymous GET / headers = %v", w.Header())
-	}
-	if len(authChecks) != 0 {
-		t.Fatalf("anonymous GET / unexpectedly checked session: %v", authChecks)
-	}
-
-	// HEAD / serves 200 with empty body and private no-store headers.
 	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, httptest.NewRequest(http.MethodHead, "/", nil))
-	if w.Code != http.StatusOK || w.Body.Len() != 0 || w.Header().Get("Cache-Control") != "private, no-store" {
-		t.Fatalf("anonymous HEAD / = %d len=%d headers=%v", w.Code, w.Body.Len(), w.Header())
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/about", nil))
+	if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/about/" {
+		t.Fatalf("GET /about = %d location=%q", w.Code, w.Header().Get("Location"))
 	}
 
-	// Expired/invalid cookie falls back to built-in default landing page.
-	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.AddCookie(&http.Cookie{Name: "kiko_session", Value: "expired"})
+	// Custom landing page remains accessible at its configured suffix /promo.
 	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || w.Body.String() != defaultLanding {
-		t.Fatalf("expired cookie GET / = %d %q", w.Code, w.Body.String())
+	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/promo", nil))
+	if w.Code != http.StatusOK || w.Body.String() != customLanding {
+		t.Fatalf("GET /promo = %d %q", w.Code, w.Body.String())
 	}
 
-	// Valid session enters the SPA workspace directly.
-	req = httptest.NewRequest(http.MethodGet, "/", nil)
-	req.AddCookie(&http.Cookie{Name: "kiko_session", Value: "valid-session"})
-	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || w.Body.String() != spaShell {
-		t.Fatalf("authenticated GET / = %d %q", w.Code, w.Body.String())
-	}
-	if w.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(w.Header().Get("Vary"), "Cookie") {
-		t.Fatalf("authenticated GET / headers = %v", w.Header())
-	}
-
-	// /?invitation_token=..., /login, and /register still serve SPA shell.
-	resolver.rootCalls = 0
+	// /?invitation_token=..., /login, and /register still serve the SPA shell.
 	w = httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/?invitation_token=tok", nil))
-	if w.Code != http.StatusOK || w.Body.String() != spaShell || resolver.rootCalls != 0 {
-		t.Fatalf("invitation GET / = %d %q rootCalls=%d", w.Code, w.Body.String(), resolver.rootCalls)
+	if w.Code != http.StatusOK || w.Body.String() != spaShell {
+		t.Fatalf("invitation GET / = %d %q", w.Code, w.Body.String())
 	}
 	for _, authPath := range []string{"/login", "/register"} {
 		w = httptest.NewRecorder()
@@ -637,62 +565,19 @@ func TestDefaultRootLandingPageRoutesBySessionAndCustomOverride(t *testing.T) {
 		t.Fatalf("internal _landing paths unexpectedly queried ResolvePublic: %v", resolver.calls)
 	}
 
-	// Enabling custom root landing page overrides built-in default; disabling restores built-in default.
-	resolver.found = true
-	resolver.rootFound = true
-	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
-	if w.Code != http.StatusOK || w.Body.String() != customLanding {
-		t.Fatalf("custom override GET / = %d %q", w.Code, w.Body.String())
-	}
-
-	resolver.rootFound = false
-	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
-	if w.Code != http.StatusOK || w.Body.String() != defaultLanding {
-		t.Fatalf("reverted default GET / = %d %q", w.Code, w.Body.String())
-	}
-
-	// Session check error returns 503 instead of showing landing page to a signed-in user.
-	authErr = errors.New("db unavailable")
-	req = httptest.NewRequest(http.MethodGet, "/", nil)
-	req.AddCookie(&http.Cookie{Name: "kiko_session", Value: "valid-session"})
-	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, req)
-	if w.Code != http.StatusServiceUnavailable {
-		t.Fatalf("session error status = %d, want 503", w.Code)
-	}
-	authErr = nil
-
-	// Root lookup DB error returns 503 instead of silently ignoring a configured override.
-	resolver.rootErr = errors.New("db unavailable")
-	w = httptest.NewRecorder()
-	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
-	if w.Code != http.StatusServiceUnavailable {
-		t.Fatalf("root lookup error status = %d, want 503", w.Code)
-	}
-	resolver.rootErr = nil
-
-	// Static handler without resolver also serves built-in default landing page on /.
+	// Static handler without resolver serves the SPA homepage on /.
 	w = httptest.NewRecorder()
 	webFiles(dir).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
-	if w.Code != http.StatusOK || w.Body.String() != defaultLanding {
+	if w.Code != http.StatusOK || w.Body.String() != spaShell {
 		t.Fatalf("webFiles GET / = %d %q", w.Code, w.Body.String())
 	}
 }
 
-func TestNewHomePreviewServesSPAAlongsideLiveRoot(t *testing.T) {
+func TestLegacyHomePreviewPathsRedirectToRoot(t *testing.T) {
 	dir := t.TempDir()
 	const spaShell = "<!doctype html><div id=app>spa</div>"
-	const defaultLanding = "<!doctype html><h1>live landing</h1>"
 	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(spaShell), 0o600); err != nil {
 		t.Fatalf("write index.html: %v", err)
-	}
-	if err := os.MkdirAll(filepath.Join(dir, "_landing"), 0o750); err != nil {
-		t.Fatalf("mkdir _landing: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "_landing", "index.html"), []byte(defaultLanding), 0o600); err != nil {
-		t.Fatalf("write _landing/index.html: %v", err)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "home-media"), 0o750); err != nil {
 		t.Fatalf("mkdir home-media: %v", err)
@@ -704,38 +589,41 @@ func TestNewHomePreviewServesSPAAlongsideLiveRoot(t *testing.T) {
 	resolver := &stubLandingResolver{
 		page: service.PublicLandingPage{HTML: "<!doctype html><h1>custom</h1>"},
 	}
-	handler := webFilesWithLanding(dir, resolver, nil, nil)
+	handler := webFilesWithLanding(dir, resolver, nil)
 
-	// /new, /new/, /new1, and /new1/ serve the SPA shell without hitting custom
-	// landing lookup, while staying noindex so search engines keep indexing /.
-	for _, previewPath := range []string{"/new", "/new/", "/new1", "/new1/"} {
+	// /new, /new/, /new1, and /new1/ permanently redirect to / preserving query
+	// parameters and without querying custom landing pages.
+	for _, tc := range []struct {
+		path string
+		want string
+	}{
+		{"/new", "/"},
+		{"/new/", "/"},
+		{"/new?lang=en", "/?lang=en"},
+		{"/new1", "/"},
+		{"/new1/", "/"},
+		{"/new1/?utm_source=demo", "/?utm_source=demo"},
+	} {
 		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, previewPath, nil))
-		if w.Code != http.StatusOK || w.Body.String() != spaShell {
-			t.Fatalf("GET %s = %d %q, want SPA shell", previewPath, w.Code, w.Body.String())
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != tc.want {
+			t.Fatalf("GET %s = %d Location=%q, want 301 %q", tc.path, w.Code, w.Header().Get("Location"), tc.want)
 		}
-		if w.Header().Get("Cache-Control") != "no-cache" || w.Header().Get("X-Robots-Tag") != "noindex, nofollow" {
-			t.Fatalf("GET %s headers = %v", previewPath, w.Header())
+		if w.Header().Get("Cache-Control") != "no-cache" {
+			t.Fatalf("GET %s Cache-Control = %q, want no-cache", tc.path, w.Header().Get("Cache-Control"))
 		}
 	}
 	if len(resolver.calls) != 0 {
-		t.Fatalf("preview paths unexpectedly queried ResolvePublic: %v", resolver.calls)
-	}
-
-	// Live / continues serving the built-in landing page for guests.
-	w := httptest.NewRecorder()
-	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/", nil))
-	if w.Code != http.StatusOK || w.Body.String() != defaultLanding {
-		t.Fatalf("GET / = %d %q, want default landing", w.Code, w.Body.String())
+		t.Fatalf("legacy preview paths unexpectedly queried ResolvePublic: %v", resolver.calls)
 	}
 
 	// Media wall assets under /home-media/ are served directly and reserved from custom landing pages.
-	w = httptest.NewRecorder()
+	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/home-media/manifest.json", nil))
 	if w.Code != http.StatusOK || w.Body.String() != `{"rows":[]}` {
 		t.Fatalf("GET /home-media/manifest.json = %d %q", w.Code, w.Body.String())
 	}
-	for _, reserved := range []string{"new", "new1", "home-media"} {
+	for _, reserved := range []string{"about", "new", "new1", "home-media"} {
 		if !service.IsReservedLandingPageSegment(reserved) {
 			t.Fatalf("expected %q to be a reserved landing page segment", reserved)
 		}

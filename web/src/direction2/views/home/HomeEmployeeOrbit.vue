@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useI18n, type MessageKey } from '../../i18n';
 import type { HomeTemplate, ScenarioKey } from '../../api/home';
-import { isWarmPeachAvatar, resolveD2AvatarUrl } from '../../types';
+import { isWarmPeachAvatar, resolveD2AvatarUrl, resolveDistinctTemplateAvatars, resolveTemplateAvatarPreset } from '../../types';
 
 export interface HeroOrbitEmployee {
   id: string;
@@ -48,11 +48,11 @@ interface CuratedRole {
 }
 
 const CURATED_ROLES: readonly CuratedRole[] = [
-  { id: 'support-agent', avatar: 'v3-013', nameKey: 'home.orbit.role.support', hirePromptKey: 'home.orbit.prompt.support', scenario: 'complaints' },
-  { id: 'finance-ops', avatar: 'v3-010', nameKey: 'home.orbit.role.finance', hirePromptKey: 'home.orbit.prompt.finance' },
-  { id: 'sre-oncall', avatar: 'v3-004', nameKey: 'home.orbit.role.sre', hirePromptKey: 'home.orbit.prompt.sre', scenario: 'incident' },
-  { id: 'legal-reviewer', avatar: 'v3-005', nameKey: 'home.orbit.role.legal', hirePromptKey: 'home.orbit.prompt.legal' },
-  { id: 'project-ops', avatar: 'v3-008', nameKey: 'home.orbit.role.ops', hirePromptKey: 'home.orbit.prompt.ops', scenario: 'meeting' },
+  { id: 'support-agent', avatar: 'v3-016', nameKey: 'home.orbit.role.support', hirePromptKey: 'home.orbit.prompt.support', scenario: 'complaints' },
+  { id: 'finance-ops', avatar: 'v3-019', nameKey: 'home.orbit.role.finance', hirePromptKey: 'home.orbit.prompt.finance' },
+  { id: 'sre-oncall', avatar: 'v3-042', nameKey: 'home.orbit.role.sre', hirePromptKey: 'home.orbit.prompt.sre', scenario: 'incident' },
+  { id: 'legal-reviewer', avatar: 'v3-057', nameKey: 'home.orbit.role.legal', hirePromptKey: 'home.orbit.prompt.legal' },
+  { id: 'project-ops', avatar: 'v3-070', nameKey: 'home.orbit.role.ops', hirePromptKey: 'home.orbit.prompt.ops', scenario: 'meeting' },
 ];
 
 function shortName(item: HomeTemplate): string {
@@ -79,32 +79,39 @@ function alternateByTone(items: HeroOrbitEmployee[]): HeroOrbitEmployee[] {
 const employees = computed<HeroOrbitEmployee[]>(() => {
   const list: HeroOrbitEmployee[] = [];
   const usedAvatars = new Set<string>();
+  const slice = props.templates.slice(0, CONSTELLATION_COUNT);
+  const resolvedAvatars = resolveDistinctTemplateAvatars(
+    slice,
+    item => item.avatar,
+    item => item.key || item.id,
+  );
 
-  for (const item of props.templates) {
-    if (list.length >= CONSTELLATION_COUNT) break;
+  for (let i = 0; i < slice.length; i++) {
+    const item = slice[i]!;
+    const avatar = resolvedAvatars[i]!;
     list.push({
       id: item.key || item.id,
       name: shortName(item),
       fullName: item.name,
-      avatar: item.avatar,
-      template: item,
+      avatar,
+      template: avatar === item.avatar ? item : { ...item, avatar },
     });
-    usedAvatars.add(item.avatar);
+    usedAvatars.add(avatar);
   }
 
   for (const role of CURATED_ROLES) {
     if (list.length >= CONSTELLATION_COUNT) break;
-    if (usedAvatars.has(role.avatar)) continue;
+    const avatar = resolveTemplateAvatarPreset(role.avatar, role.id, usedAvatars);
     const label = t(role.nameKey);
     list.push({
       id: role.id,
       name: label,
       fullName: label,
-      avatar: role.avatar,
+      avatar,
       scenario: role.scenario,
       hirePrompt: t(role.hirePromptKey),
     });
-    usedAvatars.add(role.avatar);
+    usedAvatars.add(avatar);
   }
 
   return alternateByTone(list);

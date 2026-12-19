@@ -169,7 +169,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	images := &imagegen.Service{Logger: log, Store: proxyStore, Secrets: proxySecrets, HTTP: integration.PublicHTTPClient(nil, 5*time.Minute, 5*time.Minute), Root: assetConfig.LocalRoot}
 	taskLinks := &service.TaskLinkSettingsService{Store: taskLinkStore, LegacyOAuthOrigin: origin}
 	landingPages := &service.LandingPageSettingsService{Store: &repository.LandingPageSettingsStore{DB: db}, PublicOrigin: origin}
-	communitySettings := &service.CommunitySettingsService{Store: &repository.CommunitySettingsStore{DB: db}}
+	siteSettings := &service.SiteSettingsService{Store: &repository.SiteSettingsStore{DB: db}}
 	assistantStore := &repository.HostedAssistantStore{DB: db}
 	var localFirstRun *service.LocalFirstRun
 	if localFirstRunEnabled(origin, cfg.Server.TrustedProxies) {
@@ -183,7 +183,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	}
 	defer closeXiaohongshu(xhsRuntime)
 	links := &service.WorkspaceMCP{Store: &repository.WorkspaceMCPStore{DB: db}, Secret: []byte(secret), Origin: origin}
-	api := (&controller.Server{WorkspaceMCP: links, Xiaohongshu: xhs, Videos: videos, Images: images, DeveloperMode: &service.DeveloperModeService{Store: &repository.DeveloperModeStore{DB: db}}, Timezone: &service.TimezoneSettingsService{Store: &repository.TimezoneSettingsStore{DB: db}}, MarketOnboarding: &service.MarketOnboardingSettingsService{Store: &repository.MarketOnboardingSettingsStore{DB: db}}, Assistants: assistantStore, LocalFirstRun: localFirstRun, AssistantToolDescriptions: assistantToolDescriptions, WechatDrafts: wechatDrafts, MCPNetwork: mcpNetwork, TaskLinks: taskLinks, LandingPage: landingPages, Community: communitySettings, Referrals: &repository.ReferralStore{DB: db}, Catalog: &repository.ResourceCatalog{DB: db, Assets: assets, Plugins: plugins}, SharingPolicies: &service.GroupSharingService{Store: &repository.GroupSharingStore{DB: db}}, PeopleSelectors: &service.PeopleSelectorService{Secret: []byte(secret), Channels: channels, Wecom: wecomContacts, Store: repository.NewPeopleSelectorStore(db, []byte(secret))}, GroupSelectors: &service.GroupSelectorService{Store: repository.NewGroupSelectorStore(db), Secret: []byte(secret)}, WecomGroups: &service.WecomGroupRefresh{Channels: channels, Store: wecomGroupStore}, ChannelGroups: &service.ChannelGroupDiscovery{Channels: channels, Store: &repository.ChannelGroupCache{DB: db}, Provider: &feishugroups.Client{}, Secret: []byte(secret)}, AgentUsage: &service.AgentUsageService{Store: &repository.AgentUsageStore{DB: db}}, WebGroups: &service.WebGroupService{Store: &repository.WebGroupStore{DB: db}}, WecomContacts: wecomContacts, Official: official, Templates: templates, Admin: admins, Channels: channels, FeishuSetup: feishuSetup, DingTalkSetup: dingtalkSetup, Skills: skills, Plugins: plugins, Packages: packages, Agents: agents, Models: models, Auth: auth, Workspaces: ws, Origin: origin, DynamicIPOrigin: dynamicIPOrigin, PublicOriginLookup: taskLinkStore.PublicOrigin, SecureCookies: u.Scheme == "https", Logger: log, TrustedProxies: proxies, MailSettings: mailSettings, OAuthApps: oauthApps, ChannelDownloads: &service.ChannelDownloadSettingsService{Store: &repository.ChannelDownloadSettingsStore{DB: db}}}).Handler()
+	api := (&controller.Server{WorkspaceMCP: links, Xiaohongshu: xhs, Videos: videos, Images: images, DeveloperMode: &service.DeveloperModeService{Store: &repository.DeveloperModeStore{DB: db}}, Timezone: &service.TimezoneSettingsService{Store: &repository.TimezoneSettingsStore{DB: db}}, MarketOnboarding: &service.MarketOnboardingSettingsService{Store: &repository.MarketOnboardingSettingsStore{DB: db}}, Assistants: assistantStore, LocalFirstRun: localFirstRun, AssistantToolDescriptions: assistantToolDescriptions, WechatDrafts: wechatDrafts, MCPNetwork: mcpNetwork, TaskLinks: taskLinks, LandingPage: landingPages, Site: siteSettings, Referrals: &repository.ReferralStore{DB: db}, Catalog: &repository.ResourceCatalog{DB: db, Assets: assets, Plugins: plugins}, SharingPolicies: &service.GroupSharingService{Store: &repository.GroupSharingStore{DB: db}}, PeopleSelectors: &service.PeopleSelectorService{Secret: []byte(secret), Channels: channels, Wecom: wecomContacts, Store: repository.NewPeopleSelectorStore(db, []byte(secret))}, GroupSelectors: &service.GroupSelectorService{Store: repository.NewGroupSelectorStore(db), Secret: []byte(secret)}, WecomGroups: &service.WecomGroupRefresh{Channels: channels, Store: wecomGroupStore}, ChannelGroups: &service.ChannelGroupDiscovery{Channels: channels, Store: &repository.ChannelGroupCache{DB: db}, Provider: &feishugroups.Client{}, Secret: []byte(secret)}, AgentUsage: &service.AgentUsageService{Store: &repository.AgentUsageStore{DB: db}}, WebGroups: &service.WebGroupService{Store: &repository.WebGroupStore{DB: db}}, WecomContacts: wecomContacts, Official: official, Templates: templates, Admin: admins, Channels: channels, FeishuSetup: feishuSetup, DingTalkSetup: dingtalkSetup, Skills: skills, Plugins: plugins, Packages: packages, Agents: agents, Models: models, Auth: auth, Workspaces: ws, Origin: origin, DynamicIPOrigin: dynamicIPOrigin, PublicOriginLookup: taskLinkStore.PublicOrigin, SecureCookies: u.Scheme == "https", Logger: log, TrustedProxies: proxies, MailSettings: mailSettings, OAuthApps: oauthApps, ChannelDownloads: &service.ChannelDownloadSettingsService{Store: &repository.ChannelDownloadSettingsStore{DB: db}}}).Handler()
 	mux := http.NewServeMux()
 	controller.ChannelInternalRoutes(mux, channels, hubToken)
 	controller.WecomGroupRefreshInternalRoutes(mux, wecomGroupStore, hubToken)
@@ -260,20 +260,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	static := cfg.Server.WebDir
-	sessionActive := func(ctx context.Context, rawToken string) (bool, error) {
-		if rawToken == "" {
-			return false, nil
-		}
-		if _, err := auth.Me(ctx, rawToken); err != nil {
-			var svcErr *service.Error
-			if errors.As(err, &svcErr) && svcErr.Status == http.StatusUnauthorized {
-				return false, nil
-			}
-			return false, err
-		}
-		return true, nil
-	}
-	mux.Handle("/", webFilesWithLanding(static, landingPages, sessionActive, log))
+	mux.Handle("/", webFilesWithLanding(static, landingPages, log))
 	addr := cfg.Server.Address
 	if addr == "" {
 		addr = "127.0.0.1:8080"

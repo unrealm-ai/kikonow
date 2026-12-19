@@ -129,7 +129,7 @@ func TestSharedRunnerToolNamesMatchGeneratedCatalogue(t *testing.T) {
 	}
 }
 
-func TestCodexRunnerCatalogueOnlyReplacesEdit(t *testing.T) {
+func TestCodexRunnerCatalogueAddsViewImageAndReplacesEdit(t *testing.T) {
 	var pi, codex struct{ Tools []json.RawMessage }
 	if err := json.Unmarshal(builtin.Catalog, &pi); err != nil {
 		t.Fatal(err)
@@ -137,8 +137,8 @@ func TestCodexRunnerCatalogueOnlyReplacesEdit(t *testing.T) {
 	if err := json.Unmarshal(builtin.CodexCatalog(), &codex); err != nil {
 		t.Fatal(err)
 	}
-	if len(pi.Tools) != len(codex.Tools) || len(codex.Tools) != len(codexBuiltinNames) {
-		t.Fatal("the Codex catalogue should replace, not add, an edit tool")
+	if len(pi.Tools)+1 != len(codex.Tools) || len(codex.Tools) != len(codexBuiltinNames) {
+		t.Fatal("the Codex catalogue should replace edit and add view_image")
 	}
 	names := make([]string, 0, len(codex.Tools))
 	for i, entry := range codex.Tools {
@@ -147,6 +147,12 @@ func TestCodexRunnerCatalogueOnlyReplacesEdit(t *testing.T) {
 			t.Fatal(err)
 		}
 		names = append(names, spec.Name)
+		if i == len(pi.Tools) {
+			if spec.Name != "view_image" {
+				t.Fatalf("expected CX image tool, got %s", spec.Name)
+			}
+			continue
+		}
 		var prior struct{ Name string }
 		if err := json.Unmarshal(pi.Tools[i], &prior); err != nil {
 			t.Fatal(err)

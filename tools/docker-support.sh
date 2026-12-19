@@ -346,6 +346,8 @@ ensure_docker() {
                         return 1
                     fi
                 fi
+                # Docker finds bundled credential helpers through its inherited PATH.
+                export PATH="${PATH:+$PATH:}$kiko_docker_app/Contents/Resources/bin"
                 ;;
         esac
     fi

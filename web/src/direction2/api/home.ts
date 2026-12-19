@@ -220,6 +220,10 @@ export function saveHomeIntent(intent: HomeIntent, now = Date.now()): void {
   try { sessionStore()?.setItem(INTENT_KEY, JSON.stringify({ ...intent, at: now })); } catch { /* storage unavailable */ }
 }
 
+export function clearHomeIntent(): void {
+  try { sessionStore()?.removeItem(INTENT_KEY); } catch { /* storage unavailable */ }
+}
+
 export function takeHomeIntent(now = Date.now()): HomeIntent | undefined {
   const store = sessionStore();
   if (!store) return undefined;
@@ -246,40 +250,7 @@ export function stageChatDraft(workspace: string, agentId: string, text: string)
 
 export const SELF_HOST_COMMAND = 'git clone https://github.com/unrealm-ai/kikoteam.git && cd kikoteam && ./start.sh';
 
-/** Side-by-side preview routes for the redesigned homepage alongside live "/". */
-export type HomePreviewRoute = '/new' | '/new1';
 export type HomeHeroVariant = 'wall' | 'backdrop';
-
-export function parseHomePreviewRoute(path: string): HomePreviewRoute | '' {
-  if (/^\/new\/?$/.test(path)) return '/new';
-  if (/^\/new1\/?$/.test(path)) return '/new1';
-  return '';
-}
-
-/** Remembers which preview route started sign-in so authentication returns there instead of /. */
-const RETURN_KEY = 'kiko:home-return';
-
-export function markHomePreviewReturn(route: HomePreviewRoute = '/new'): void {
-  try { sessionStore()?.setItem(RETURN_KEY, route); } catch { /* storage unavailable */ }
-}
-
-export function takeHomePreviewReturn(): HomePreviewRoute | '' {
-  const store = sessionStore();
-  if (!store) return '';
-  try {
-    const value = store.getItem(RETURN_KEY);
-    store.removeItem(RETURN_KEY);
-    if (value === '/new1') return '/new1';
-    if (value === '/new' || value === '1') return '/new';
-    return '';
-  } catch {
-    return '';
-  }
-}
-
-export function clearHomePreviewReturn(): void {
-  try { sessionStore()?.removeItem(RETURN_KEY); } catch { /* storage unavailable */ }
-}
 
 /** Homepage colour theme. Light is the default; an explicit choice is remembered on this device. */
 export type HomeTheme = 'dark' | 'light';

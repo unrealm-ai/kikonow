@@ -4,11 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 )
+
+// Keep the preset range in sync with the numbered v3 portraits served under web/public/employee-avatars/v3.
+const DefaultV3AvatarPresetCount = 72
+
+func RandomV3AvatarPreset() string {
+	return fmt.Sprintf("v3-%03d", rand.IntN(DefaultV3AvatarPresetCount)+1)
+}
 
 type TemplateParameter struct {
 	Key         string   `json:"key"`
@@ -358,6 +366,9 @@ func (s *TemplateService) Get(ctx context.Context, w, a, id string, manage bool)
 }
 func (s *TemplateService) Create(ctx context.Context, w, a string, c TemplateContent) (out AgentTemplate, e error) {
 	c = normalizeTemplate(c)
+	if strings.TrimSpace(c.Avatar) == "" {
+		c.Avatar = RandomV3AvatarPreset()
+	}
 	if e = validateTemplate(c, false); e != nil {
 		return
 	}

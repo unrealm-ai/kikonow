@@ -1,7 +1,7 @@
-import { constants } from 'node:fs';
+import { constants, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
-import { access, mkdir, open, stat, type FileHandle } from 'node:fs/promises';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { access, mkdir, open, realpath, stat, type FileHandle } from 'node:fs/promises';
 import { createReadTool } from '../vendor/pi-tools/lib/core/tools/read.js';
 import { createWriteTool } from '../vendor/pi-tools/lib/core/tools/write.js';
 import { createEditTool } from '../vendor/pi-tools/lib/core/tools/edit.js';
@@ -19,6 +19,7 @@ export const IMAGE_BYTES = 32 * 1024 * 1024;
 export const IMAGE_PIXELS = 40_000_000;
 
 export type FileTool =
+  | ReturnType<typeof createViewImageTool>
   | ClaudeFileTool
   | ReturnType<typeof createReadTool>
   | ReturnType<typeof createWriteTool>
@@ -131,6 +132,58 @@ export function projectReadTool(
               detectImageMimeType: () => imageMime(handle),
             },
           }).execute(id, args, signal, onUpdate);
+        },
+        guard,
+      );
+    },
+  };
+}
+
+function requireProjectPath(root: string, path: string): void {
+  const rel = relative(root, path);
+  if (isAbsolute(rel) || rel === '..' || rel.startsWith(`..${sep}`)) {
+    throw new Error('The image must be inside the Runner project.');
+  }
+}
+
+export function createViewImageTool(cwd: string, guard?: StateGuard) {
+  const definition = JSON.parse(
+    readFileSync(new URL('./assets/view-image.json', import.meta.url), 'utf8'),
+  ) as { name: 'view_image'; description: string; inputSchema: Record<string, unknown> };
+  return {
+    name: definition.name,
+    description: definition.description,
+    parameters: definition.inputSchema,
+    prepareArguments: undefined,
+    async execute(_id: string, args: { path: string }, signal?: AbortSignal) {
+      if (isAbsolute(args.path)) throw new Error('Use a project-relative image path.');
+      const requested = resolve(cwd, args.path);
+      requireProjectPath(cwd, requested);
+      const root = await realpath(cwd);
+      const target = await realpath(requested);
+      requireProjectPath(root, target);
+      return withReadable(
+        target,
+        async (handle) => {
+          // Make sure the file opened is still the one addressed inside the project.
+          const current = await realpath(target);
+          requireProjectPath(root, current);
+          const [opened, addressed] = await Promise.all([handle.stat(), stat(current)]);
+          if (opened.dev !== addressed.dev || opened.ino !== addressed.ino) {
+            throw new Error('The image path changed while opening it.');
+          }
+          const mimeType = await imageMime(handle);
+          if (!mimeType) throw new Error('The file is not a supported image; use read for text.');
+          // Leave headroom for base64 and JSON on the worker's 20 MiB transport.
+          const bytes = await boundedRead(handle, 12 * 1024 * 1024);
+          const { width, height } = imageSize(bytes);
+          if (!width || !height || width * height > IMAGE_PIXELS) {
+            throw new Error('Image exceeds the builtin pixel limit.');
+          }
+          signal?.throwIfAborted();
+          return {
+            content: [{ type: 'image' as const, data: bytes.toString('base64'), mimeType }],
+          };
         },
         guard,
       );

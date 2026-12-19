@@ -367,10 +367,10 @@ paths:
     $ref: ./modules/platform/market-onboarding.yaml#/reset
   /api/v1/platform/landing-page-settings:
     $ref: ./modules/platform/landing-page-settings.yaml#/settings
-  /api/v1/community:
-    $ref: ./modules/platform/community-settings.yaml#/public
-  /api/v1/platform/community-settings:
-    $ref: ./modules/platform/community-settings.yaml#/settings
+  /api/v1/site:
+    $ref: ./modules/platform/site-settings.yaml#/public
+  /api/v1/platform/site-settings:
+    $ref: ./modules/platform/site-settings.yaml#/settings
   /api/v1/platform/mail-settings:
     $ref: ./modules/platform/mail-settings.yaml#/settings
   /api/v1/platform/mail-settings/test:

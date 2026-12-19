@@ -2,7 +2,8 @@ post:
   operationId: registerAccount
   summary: registerAccount
   description: Registers by method password (requires deployment policy allowing it) or code
-    (default for existing clients). Password registration requires a password and creates email_verified=false,
+    (default for existing clients). Both registration methods require a password (10–72 bytes).
+    Password registration creates email_verified=false,
     without email-targeted invitation privileges (bearer link invitations are allowed). Code registration consumes a register challenge
     atomically and creates email_verified=true. Never overwrites an existing email account.
     Registration atomically creates an owned personal workspace and a session. Invitation
@@ -79,6 +80,7 @@ post:
           required:
           - email
           - name
+          - password
           oneOf:
           - properties:
               method:
@@ -96,5 +98,6 @@ post:
               method:
                 const: code
             required:
+            - password
             - code
             - challenge_id

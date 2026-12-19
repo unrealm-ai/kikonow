@@ -12,7 +12,7 @@ settings:
   patch:
     operationId: updatePlatformLandingPageSettings
     summary: Save custom HTML landing page settings as a platform administrator
-    description: A stale expected version returns 409. Enabling the landing page requires both a valid non-reserved path suffix and non-empty UTF-8 HTML up to 2 MiB. Disabling preserves the saved suffix, root preference, and HTML draft. When serve_at_root is true and enabled is true, unauthenticated requests to / (without invitation_token) render the configured custom landing page (overriding the built-in default landing page); otherwise unauthenticated requests to / render the built-in default landing page when packaged. Authenticated users always enter the workspace; /login and /register remain reserved SPA auth routes.
+    description: A stale expected version returns 409. Enabling the landing page requires both a valid non-reserved path suffix and non-empty UTF-8 HTML up to 2 MiB. Disabling preserves the saved suffix and HTML draft. Root / always serves the unified SPA homepage for both unauthenticated visitors and signed-in users; custom HTML landing pages are served only at their configured path_suffix. /login and /register remain reserved SPA auth routes.
     security:
     - sessionCookie: []
     parameters:
@@ -31,7 +31,7 @@ settings:
             properties:
               expected_version: { type: integer, minimum: 0 }
               enabled: { type: boolean }
-              serve_at_root: { type: boolean, description: When true and enabled is true, unauthenticated visitors opening / receive this custom landing page instead of the built-in default landing page while signed-in users enter the workspace. Omitting on update preserves the stored value. }
+              serve_at_root: { type: boolean, deprecated: true, description: Deprecated compatibility field; root / always serves the unified SPA homepage for both signed-out and signed-in users, so this flag is ignored and stored as false. }
               path_suffix: { type: string, maxLength: 128, description: Empty when disabled, or a non-reserved relative path suffix such as landing or promo/2026 without leading or trailing slashes or file extensions. }
               html: { type: string, maxLength: 2097152, description: Standalone UTF-8 HTML page source up to 2 MiB. }
     responses:
@@ -50,7 +50,7 @@ settingsResponse:
         properties:
           version: { type: integer, minimum: 0 }
           enabled: { type: boolean, default: false }
-          serve_at_root: { type: boolean, default: false, description: Whether unauthenticated visitors to / receive this landing page when enabled. }
+          serve_at_root: { type: boolean, default: false, deprecated: true, description: Deprecated compatibility field; always false because root / always serves the unified SPA homepage. }
           path_suffix: { type: string, default: '', description: Normalized lowercase path suffix without leading or trailing slashes. }
           html: { type: string, default: '', description: Stored UTF-8 HTML page content. }
           public_origin: { type: string, default: '', description: Configured public HTTP(S) origin without trailing slash. }

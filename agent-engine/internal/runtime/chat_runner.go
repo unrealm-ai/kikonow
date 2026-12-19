@@ -346,7 +346,7 @@ const (
 	runnerProfileHeader = "X-Kiko-Runner-Profile"
 )
 
-var codexBuiltinNames = []string{"read", "write", "apply_patch", "ls", "find", "grep", "bash_start", "bash_list", "bash_poll", "bash_write", "bash_terminate"}
+var codexBuiltinNames = []string{"read", "write", "apply_patch", "view_image", "ls", "find", "grep", "bash_start", "bash_list", "bash_poll", "bash_write", "bash_terminate"}
 
 var claudeBuiltinNames = append(builtin.ClaudeFileNames(), "bash_start", "bash_list", "bash_poll", "bash_write", "bash_terminate")
 

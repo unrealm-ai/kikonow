@@ -758,7 +758,7 @@ test('Grouped settings use independent APIs and no longer show the assistant pro
   });
   try {
     const labels = [...m.host.querySelectorAll('.admin-subnav button')].map(n=>n.textContent.trim());
-    assert.deepEqual(labels,['用户管理','注册与邀请','官方模型','任务分享与附件','插件集成','默认插件','定时设置','落地页','用户群与联系','体验引导','开发者模式']);
+    assert.deepEqual(labels,['用户管理','注册与邀请','官方模型','任务分享与附件','插件集成','默认插件','定时设置','落地页','站点配置','体验引导','开发者模式']);
     assert.equal(m.host.querySelector('.d2-page-header h1')?.textContent,'平台管理');
     assert.ok(!m.requests.some(r=>r.url.endsWith('/credit-settings')));
     m.button('官方模型').click(); await wait();
@@ -834,7 +834,7 @@ test('Landing page settings validate suffix and HTML, preview full URL, and hand
         ...saved,
         version: saved.version + 1,
         enabled: request.body.enabled,
-        serve_at_root: request.body.serve_at_root,
+        serve_at_root: false,
         path_suffix: request.body.path_suffix,
         html: request.body.html,
         url: request.body.path_suffix ? `https://kikoteam.com/${request.body.path_suffix}` : '',
@@ -850,14 +850,12 @@ test('Landing page settings validate suffix and HTML, preview full URL, and hand
     assert.equal(m.input('platform-landing-suffix').value, '');
     assert.equal(m.input('platform-landing-html').value, '');
     assert.equal(m.button('保存落地页设置').disabled, true);
-    const rootCheckbox = () => [...m.host.querySelectorAll('[aria-label="落地页配置"] [role="checkbox"]')]
+    const rootCheckbox = [...m.host.querySelectorAll('[aria-label="落地页配置"] [role="checkbox"]')]
       .find(node => node.textContent.includes('未登录访问主域名'));
-    assert.equal(rootCheckbox()?.getAttribute('aria-disabled'), 'true');
+    assert.equal(rootCheckbox, undefined);
 
     // Enable without suffix/HTML is rejected client-side before sending PATCH.
     await m.choose('启用自定义落地页', '[aria-label="落地页配置"] .n-checkbox');
-    assert.equal(rootCheckbox()?.getAttribute('aria-disabled'), 'false');
-    await m.choose('未登录访问主域名 / 时展示此落地页', '[aria-label="落地页配置"] .n-checkbox');
     await m.submit('[aria-label="落地页配置"]');
     assert.equal(m.requests.filter(r => r.method === 'PATCH').length, 0);
     assert.match(m.host.textContent, /请先填写访问路径后缀/);
@@ -873,7 +871,7 @@ test('Landing page settings validate suffix and HTML, preview full URL, and hand
     }
     assert.equal(m.requests.filter(r => r.method === 'PATCH').length, 0);
 
-    // Valid suffix shows preview URL https://kikoteam.com/landing and saves cleanly with serve_at_root=true.
+    // Valid suffix shows preview URL https://kikoteam.com/landing and saves cleanly without root override.
     await m.edit('platform-landing-suffix', '/Landing/');
     assert.match(m.host.textContent, /https:\/\/kikoteam\.com\/landing/);
     await m.edit('platform-landing-html', '<!doctype html><html><body><h1>KIKO</h1></body></html>');
@@ -883,12 +881,11 @@ test('Landing page settings validate suffix and HTML, preview full URL, and hand
     assert.deepEqual(firstPatch.body, {
       expected_version: 0,
       enabled: true,
-      serve_at_root: true,
       path_suffix: 'landing',
       html: '<!doctype html><html><body><h1>KIKO</h1></body></html>',
     });
     assert.equal(m.input('platform-landing-suffix').value, 'landing');
-    assert.match(m.host.textContent, /主域名生效/);
+    assert.doesNotMatch(m.host.textContent, /主域名生效/);
     const openLink = m.host.querySelector('.landing-open-link');
     assert.equal(openLink?.getAttribute('href'), 'https://kikoteam.com/landing');
     assert.match(m.host.textContent, /已保存并生效/);
@@ -907,7 +904,6 @@ test('Landing page settings validate suffix and HTML, preview full URL, and hand
     assert.deepEqual(lastPatch.body, {
       expected_version: 2,
       enabled: true,
-      serve_at_root: true,
       path_suffix: 'concurrent',
       html: '<!doctype html><html><body><h1>Updated</h1></body></html>',
     });

@@ -14,7 +14,6 @@ host_os=$(uname -s)
 case "$host_os" in Darwin|Linux) ;; *) fail 'Managed local Codex requires macOS or Linux.' ;; esac
 data=$(/bin/sh "$here/local-codex-paths.sh" resolve "$checkout")
 export KIKO_LOCAL_CODEX_DATA_ROOT="$data"
-command -v codex >/dev/null 2>&1 || { printf '%s\n' 'Install the Codex CLI on this host first.' >&2; exit 21; }
 server=$here/start-host-codex-app-server.sh
 
 if [[ "$action" == login ]]; then
@@ -130,6 +129,7 @@ owned_group=
 case "$login_result" in
     0) ;;
     20) printf '%s\n' 'The host Codex CLI is not signed in. Run codex login in your terminal, then retry.' >&2; exit 20 ;;
+    21) printf '%s\n' 'Install the Codex CLI on this host first.' >&2; exit 21 ;;
     22) printf '%s\n' 'The host Codex CLI is signed in but its login cannot be shared safely. A second login is not needed.' >&2; exit 22 ;;
     *) fail 'The native Codex login check failed; check host CLI configuration.' ;;
 esac

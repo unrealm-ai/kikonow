@@ -25,7 +25,15 @@ import {modelProfilesApi,choiceValue,modelOptions,modelSelection,canRunModel,har
 import type {Agent} from '../api/agents';
 import AssistantDemoCards from '../components/AssistantDemoCards.vue';
 import { assistantApi, type AssistantCard, type MarketOnboardingCollapseResult } from '../api/assistant';
+import D2EmployeeAvatar from '../components/D2EmployeeAvatar.vue';
 import TemplateIdentity from '../components/TemplateIdentity.vue';
+import {
+  PORTRAIT_AVATAR_PRESETS,
+  isExplicitTemplateAvatar,
+  pickRandomV3AvatarPreset,
+  resolveDistinctTemplateAvatars,
+  resolveTemplateAvatarPreset,
+} from '../types';
 import {useI18n} from '../i18n';
 const props=defineProps<{platformAdmin:boolean;initialTab?:string | undefined;assistantAgentId?:string | undefined;assistantCards?:AssistantCard[] | undefined;onboardingCollapsed?:boolean | undefined;onboardingResetVersion?:number | undefined;launch?:{templateId:string;official:boolean;action:'detail'|'create';key:string} | undefined}>();
 const emit=defineEmits<{navigate:[target:string,param?:string,targetId?:string]; assistantDemo:[card:AssistantCard]; openAssistant:[]; onboardingCollapsed:[result:MarketOnboardingCollapseResult]}>();
@@ -35,7 +43,7 @@ type TemplateStatus = 'published' | 'draft' | 'unlisted';
 const startsInDrafts=props.initialTab==='workspace-drafts';
 const official=ref(!startsInDrafts),status=ref<TemplateStatus>(startsInDrafts?'draft':'published'),q=ref(''),search=ref(''),category=ref(''),industry=ref(''),selectedTags=ref<string[]>([]),availableTags=ref<string[]>([]),sort=ref('recommended'),page=ref(1),total=ref(0),role=ref('');
 const items=ref<AgentTemplate[]>([]),seenTemplatesById=ref<Record<string,AgentTemplate>>({}),selected=ref<AgentTemplate>(),content=ref<Content>(emptyContent()),history=ref<TemplateVersion[]>([]);
-const loading=ref(false),busy=ref(false),error=ref(''),panel=ref<'detail'|'edit'|'create'|''>(''),step=ref(1);
+const loading=ref(false),busy=ref(false),error=ref(''),panel=ref<'detail'|'edit'|'create'|''>(''),step=ref(1),avatarPicker=ref(false);
 const models=ref<ModelChoice[]>([]),packages=ref<CapabilityPackage[]>([]),packageChoice=ref<string|null>(null);
 const skills=ref<Skill[]>([]), plugins=ref<Plugin[]>([]);
 const createHarness=ref<EmployeeHarness>('pi');
@@ -188,8 +196,17 @@ function tagTooltip(tag:string):string|undefined{
  const def=MARKET_TAG_DIMENSIONS.find(entry=>entry.key===dim);
  return def?`${t(def.labelKey)}: ${formatTagLabel(tag)}`:undefined;
 }
-const displayItems=computed(()=>items.value.map(item=>({item,display:localizedTemplateContent(item,locale.value)})));
+const displayItems=computed(()=>{
+ const avatars=resolveDistinctTemplateAvatars(items.value,item=>item.content.avatar,item=>item.builtin_key||item.id);
+ return items.value.map((item,idx)=>({item,display:localizedTemplateContent(item,locale.value),avatar:avatars[idx]!}));
+});
 const selectedDisplay=computed(()=>selected.value?localizedTemplateContent(selected.value,locale.value):undefined);
+const selectedAvatar=computed(()=>{
+ if(!selected.value)return undefined;
+ const match=displayItems.value.find(entry=>entry.item.id===selected.value?.id);
+ return match?match.avatar:resolveTemplateAvatarPreset(selected.value.content.avatar,selected.value.builtin_key||selected.value.id);
+});
+const editPreviewAvatar=computed(()=>resolveTemplateAvatarPreset(content.value.avatar,selected.value?.builtin_key||selected.value?.id||content.value.name||'template'));
 const tagLookupTemplates=computed<AgentTemplate[]>(()=>{
  const activeIds=new Set(items.value.map(item=>item.id));
  return [...items.value,...Object.values(seenTemplatesById.value).filter(cached=>!activeIds.has(cached.id))];
@@ -225,7 +242,7 @@ const rendered=computed(()=>selectedDisplay.value?renderInstruction(selectedDisp
 const dirty=computed(()=>panel.value==='edit'&&JSON.stringify(content.value)!==baseline.value||panel.value==='create');
 const guard=inject<{register:(v:typeof draft)=>void;unregister:(v:typeof draft)=>void}>('d2DraftGuard');
 const draft={hasUnsaved:()=>dirty.value||busy.value,getLabel:()=>t('market.draft.label'),save:async()=>{if(panel.value==='edit'){await save();return !dirty.value}return false},discard:()=>{panel.value='';formError.value=''}};guard?.register(draft);
-function close(){if(busy.value)return;if(dirty.value&&!confirm(t('market.draft.confirmLeave')))return;panel.value='';formError.value=''}
+function close(){if(busy.value)return;if(dirty.value&&!confirm(t('market.draft.confirmLeave')))return;panel.value='';avatarPicker.value=false;formError.value=''}
 async function load(){
  const current=++epoch;abort?.abort();abort=new AbortController();loading.value=true;error.value='';items.value=[];
  const w=activeWorkspaceId.value, source=official.value, requestedStatus=status.value, signal=abort.signal;
@@ -278,7 +295,7 @@ async function edit(tpl?:AgentTemplate){
  if(indDef&&draftContent.category&&!indDef.subcategories.some(sub=>sub.key===draftContent.category)){
   draftContent.category='';
  }
- content.value=draftContent;baseline.value=JSON.stringify(content.value);packages.value=p;history.value=v?(await templatesApi.versions(w,official.value,v.id)).items:[];if(current!==epoch)return;panel.value='edit';
+ content.value=draftContent;baseline.value=JSON.stringify(content.value);avatarPicker.value=false;packages.value=p;history.value=v?(await templatesApi.versions(w,official.value,v.id)).items:[];if(current!==epoch)return;panel.value='edit';
  });
 }
 async function copyToWorkspace() {
@@ -414,8 +431,9 @@ async function create(requiredPackagesOnly=false){
  const display=localizedTemplateContent(tpl,locale.value);
  const submittedParams=localeCopy?buildSubmittedParameters(tpl,display):params.value;
  const instructionOverride=editedInstruction.value?override.value:localeCopy?.instruction_template?renderInstruction(display,params.value):undefined;
+ const submittedAvatar=!isExplicitTemplateAvatar(tpl.content.avatar)?selectedAvatar.value:undefined;
  let employee:Agent;
- try{employee=await templatesApi.createAgent(w,{...(requiredPackagesOnly===true?{required_packages_only:true}:{}),template_id:tpl.id,template_version_id:tpl.template_version_id,name:name.value,...(localeCopy?.role?{role:display.role}:{}),...modelSelection(model.value),harness:createHarness.value,parameters:submittedParams,...(instructionOverride!==undefined?{instruction_override:instructionOverride}:{})},AbortSignal.timeout(60000))}
+ try{employee=await templatesApi.createAgent(w,{...(requiredPackagesOnly===true?{required_packages_only:true}:{}),template_id:tpl.id,template_version_id:tpl.template_version_id,name:name.value,...(localeCopy?.role?{role:display.role}:{}),...(submittedAvatar?{avatar:submittedAvatar}:{}),...modelSelection(model.value),harness:createHarness.value,parameters:submittedParams,...(instructionOverride!==undefined?{instruction_override:instructionOverride}:{})},AbortSignal.timeout(60000))}
  catch(e){if(!(e instanceof D2ApiError)){throw new Error(t('market.create.errorUncertain'))}throw e}
  if(current!==epoch)return;panel.value='';busy.value=false;message.success(t('market.toast.employeeCreated'));emit('navigate','employees',undefined,employee.id)
  })
@@ -553,8 +571,8 @@ onUnmounted(()=>{++epoch;++collapseEpoch;abort?.abort();collapseAbort?.abort();g
 <NAlert v-if="formError && !panel" type="error">{{formError}}</NAlert>
 <NAlert v-if="error" type="error">{{error}}<NButton @click="load">{{ t('common.action.retry') }}</NButton></NAlert><p v-else-if="loading">{{ t('market.list.loading') }}</p><div v-else-if="!items.length" class="empty"><h2>{{ hasActiveFilters ? t('market.list.emptyFiltered') : t('market.list.empty') }}</h2></div>
 <div v-else class="grid">
-  <article v-for="{ item, display } in displayItems" :key="item.id" class="template-card">
-    <TemplateIdentity :template="item" :category="categoryLabel(display.category)" :industry="industryLabel(display.industry, display.category)" />
+  <article v-for="{ item, display, avatar } in displayItems" :key="item.id" class="template-card">
+    <TemplateIdentity :template="item" :avatar="avatar" :category="categoryLabel(display.category)" :industry="industryLabel(display.industry, display.category)" />
     <div class="card-body">
       <p v-if="display.role" class="role">{{ display.role }}</p>
       <div v-if="item.content.tags?.length" class="template-tags">
@@ -579,13 +597,13 @@ onUnmounted(()=>{++epoch;++collapseEpoch;abort?.abort();collapseAbort?.abort();g
 <NDrawer :show="!!panel" :width="'min(900px,96vw)'" :mask-closable="!busy" :close-on-esc="!busy" @update:show="open=>{if(!open)close()}"><NDrawerContent :title="panel==='edit'?t('market.drawer.editTitle'):panel==='create'?t('market.drawer.createTitle'):(selectedDisplay?.name||t('market.drawer.detailTitle'))"><template #header><strong>{{panel==='edit'?t('market.drawer.editHeader'):panel==='create'?t('market.drawer.createHeader'):t('market.drawer.detailTitle')}}</strong><NButton quaternary :disabled="busy" @click="close">{{ t('common.action.close') }}</NButton></template>
 <NAlert v-if="formError" type="error">{{formError}}</NAlert>
 <template v-if="panel==='detail'&&selected&&selectedDisplay">
-  <TemplateIdentity class="detail-identity" :template="selected" :category="categoryLabel(selectedDisplay.category)" :industry="industryLabel(selectedDisplay.industry, selectedDisplay.category)" />
+  <TemplateIdentity class="detail-identity" :template="selected" :avatar="selectedAvatar" :category="categoryLabel(selectedDisplay.category)" :industry="industryLabel(selectedDisplay.industry, selectedDisplay.category)" />
   <div v-if="selected.content.tags?.length" class="detail-tags">
     <span v-for="tag in selected.content.tags" :key="tag" class="template-tag is-static" :data-dim="tagDimension(tag)" :title="tagTooltip(tag)">#{{ formatTagLabel(tag) }}</span>
   </div>
   <p class="detail-role">{{ selectedDisplay.role }}</p><p v-if="selected.builtin_key"><NButton v-if="canManageWorkspaceTemplates" size="small" :disabled="busy" @click="copyToWorkspace">{{ t('market.detail.copyToWorkspace') }}</NButton></p><div v-if="selectedDisplay.deliverables" class="deliverables"><h3>{{ t('market.field.deliverables') }}</h3><p>{{ selectedDisplay.deliverables }}</p></div>
   <h3 v-if="selectedDisplay.packages.length">{{ t('market.detail.presetCapabilities') }}</h3><article v-for="p in selectedDisplay.packages" :key="p.package_key"><h4>{{p.name}}</h4><p>{{p.description}}</p><small>{{p.onboarding_requirement==='deferred'?t('market.detail.onboardingDeferred'):t('market.detail.onboardingRequired')}}</small></article><h3>{{ t('market.detail.prerequisites') }}</h3><p>{{selectedDisplay.model_requirements||t('market.detail.defaultModelRequirements')}}</p><h3 v-if="selectedDisplay.examples.length">{{ t('market.detail.examplesHeading') }}</h3><article v-for="ex in selectedDisplay.examples" :key="ex.key"><h4>{{ex.title}}</h4><pre>{{ex.text}}</pre><h4 v-if="ex.output">{{ t('market.detail.exampleOutput') }}</h4><pre v-if="ex.output" class="example-output">{{ex.output}}</pre></article><details><summary>{{ t('market.field.viewInstruction') }}</summary><pre>{{selectedDisplay.instruction_template}}</pre></details><NAlert type="info">{{ t('market.detail.updateNote') }}</NAlert><NButton v-if="selected.builtin_key==='market-reporter' && canCreate && selected.is_listed" :disabled="busy" @click="tryMarket">{{ t('market.detail.tryMarketReporter') }}</NButton><NButton type="primary" :disabled="!canCreate||!selected.is_listed||busy" @click="start()">{{canCreate?t('market.action.useTemplate'):t('market.detail.memberRequired')}}</NButton></template>
-<template v-if="panel==='edit'"><p v-if="selected">{{ selected.published_version_id ? t('market.edit.versionStatusPublished', { version: selected.sequence }) : t('market.edit.versionStatusUnpublished', { version: selected.sequence }) }}</p><NForm :disabled="busy" label-placement="top"><NFormItem :label="t('market.edit.fieldName')"><NInput v-model:value="content.name" maxlength="100"/></NFormItem><NFormItem :label="t('market.edit.fieldRole')"><NInput v-model:value="content.role" type="textarea"/></NFormItem><NFormItem :label="t('market.edit.fieldIndustry')"><NSelect :value="content.industry || null" @update:value="onEditIndustryChange" :options="editIndustryOptions" clearable :placeholder="t('market.edit.industryPlaceholder')"/></NFormItem><NFormItem :label="t('market.edit.fieldCategory')"><NSelect :value="content.category || null" @update:value="v => content.category = v || ''" :options="editSubcategoryOptions" :disabled="busy || !editSubcategoryOptions.length" :placeholder="editSubcategoryOptions.length ? t('market.edit.categoryPlaceholder') : t('market.edit.categorySelectIndustryFirst')"/></NFormItem><NFormItem :label="t('market.filter.tagLabel')"><div class="edit-tag-picker"><p class="edit-tag-guide">{{ t('market.edit.tagsGuide', { count: editSelectedTags.length, max: MAX_TEMPLATE_TAGS, dims: editSelectedDimCount }) }}</p><NAlert v-if="hadLegacyTags" type="warning" class="edit-tag-legacy-alert">{{ t('market.edit.tagsLegacyNotice') }}</NAlert><div v-for="dim in editTagDimensions" :key="dim.key" class="tag-dimension-row" :data-dim="dim.key"><span class="tag-dimension-label"><i class="dim-dot" aria-hidden="true"></i>{{ dim.label }}</span><div class="tag-dimension-pills"><button v-for="item in dim.tags" :key="item.value" type="button" class="tag-pill" :data-dim="dim.key" :class="{ active: isEditTagSelected(item.value) }" :aria-pressed="isEditTagSelected(item.value)" :disabled="busy || (!isEditTagSelected(item.value) && editSelectedTags.length >= MAX_TEMPLATE_TAGS)" @click="toggleEditTag(item.value)">{{ item.label }}</button></div></div></div></NFormItem><NFormItem :label="t('market.edit.fieldAudience')"><NInput v-model:value="content.audience"/></NFormItem><NFormItem :label="t('market.field.deliverables')"><NInput v-model:value="content.deliverables"/></NFormItem><NFormItem :label="t('market.edit.fieldInstruction')"><NInput v-model:value="content.instruction_template" type="textarea" :autosize="{minRows:6}"/></NFormItem>
+<template v-if="panel==='edit'"><p v-if="selected">{{ selected.published_version_id ? t('market.edit.versionStatusPublished', { version: selected.sequence }) : t('market.edit.versionStatusUnpublished', { version: selected.sequence }) }}</p><NForm :disabled="busy" label-placement="top"><NFormItem :label="t('market.edit.fieldName')"><NInput v-model:value="content.name" maxlength="100"/></NFormItem><NFormItem :label="t('market.edit.fieldAvatar')"><div class="edit-avatar-field"><div class="edit-avatar-current"><D2EmployeeAvatar :name="content.name || t('market.identity.unnamed')" :preset="editPreviewAvatar" :identity-key="selected?.id" size="lg"/><NButton size="small" secondary :disabled="busy" @click="avatarPicker = !avatarPicker">{{ t('market.edit.chooseAvatar') }}</NButton><NButton size="small" quaternary :disabled="busy" @click="content.avatar = pickRandomV3AvatarPreset([content.avatar])">{{ t('market.edit.randomAvatar') }}</NButton></div><div v-if="avatarPicker" class="edit-avatar-picker"><button v-for="preset in PORTRAIT_AVATAR_PRESETS" :key="preset" type="button" class="edit-avatar-preset-btn" :class="{ selected: content.avatar === preset }" :aria-label="t('market.edit.selectAvatarAria', { preset })" :aria-pressed="content.avatar === preset" :disabled="busy" @click="content.avatar = preset; avatarPicker = false"><D2EmployeeAvatar :name="content.name || t('market.identity.unnamed')" :preset="preset" size="sm"/></button></div></div></NFormItem><NFormItem :label="t('market.edit.fieldRole')"><NInput v-model:value="content.role" type="textarea"/></NFormItem><NFormItem :label="t('market.edit.fieldIndustry')"><NSelect :value="content.industry || null" @update:value="onEditIndustryChange" :options="editIndustryOptions" clearable :placeholder="t('market.edit.industryPlaceholder')"/></NFormItem><NFormItem :label="t('market.edit.fieldCategory')"><NSelect :value="content.category || null" @update:value="v => content.category = v || ''" :options="editSubcategoryOptions" :disabled="busy || !editSubcategoryOptions.length" :placeholder="editSubcategoryOptions.length ? t('market.edit.categoryPlaceholder') : t('market.edit.categorySelectIndustryFirst')"/></NFormItem><NFormItem :label="t('market.filter.tagLabel')"><div class="edit-tag-picker"><p class="edit-tag-guide">{{ t('market.edit.tagsGuide', { count: editSelectedTags.length, max: MAX_TEMPLATE_TAGS, dims: editSelectedDimCount }) }}</p><NAlert v-if="hadLegacyTags" type="warning" class="edit-tag-legacy-alert">{{ t('market.edit.tagsLegacyNotice') }}</NAlert><div v-for="dim in editTagDimensions" :key="dim.key" class="tag-dimension-row" :data-dim="dim.key"><span class="tag-dimension-label"><i class="dim-dot" aria-hidden="true"></i>{{ dim.label }}</span><div class="tag-dimension-pills"><button v-for="item in dim.tags" :key="item.value" type="button" class="tag-pill" :data-dim="dim.key" :class="{ active: isEditTagSelected(item.value) }" :aria-pressed="isEditTagSelected(item.value)" :disabled="busy || (!isEditTagSelected(item.value) && editSelectedTags.length >= MAX_TEMPLATE_TAGS)" @click="toggleEditTag(item.value)">{{ item.label }}</button></div></div></div></NFormItem><NFormItem :label="t('market.edit.fieldAudience')"><NInput v-model:value="content.audience"/></NFormItem><NFormItem :label="t('market.field.deliverables')"><NInput v-model:value="content.deliverables"/></NFormItem><NFormItem :label="t('market.edit.fieldInstruction')"><NInput v-model:value="content.instruction_template" type="textarea" :autosize="{minRows:6}"/></NFormItem>
 <h3>{{ t('market.edit.paramsHeading') }}</h3><p>{{ t('market.edit.paramsHint') }}</p><article v-for="(p,i) in content.parameters" :key="i"><NInput v-model:value="p.key" :placeholder="t('market.edit.paramKeyPlaceholder')"/><NInput v-model:value="p.label" :placeholder="t('market.edit.paramLabelPlaceholder')"/><NInput v-model:value="p.description" :placeholder="t('market.edit.paramDescPlaceholder')"/><NSelect v-model:value="p.type" :options="paramTypeOptions"/><NSelect v-if="p.type.includes('select')" :value="p.options||[]" @update:value="v=>p.options=v" multiple filterable tag :placeholder="t('market.edit.paramOptionsPlaceholder')"/><NInput v-if="!p.type.includes('select')" :value="typeof p.default==='string'?p.default:''" @update:value="v=>{if(v)p.default=v;else delete p.default}" :placeholder="t('market.edit.paramDefaultPlaceholder')"/><NCheckbox v-model:checked="p.required">{{ t('common.state.required') }}</NCheckbox><NButton size="small" @click="content.parameters.splice(i,1)">{{ t('market.edit.removeParam') }}</NButton></article><NButton @click="content.parameters.push({key:'',label:'',description:'',type:'short_text',required:true})">{{ t('market.edit.addParam') }}</NButton>
 <h3>{{ t('market.edit.packagesHeading') }}</h3>
 <p>{{ t('market.edit.packagesHint') }}</p>
@@ -819,6 +837,12 @@ p { color: #526071; line-height: 1.65; }
   background: #fafbfd;
 }
 .edit-tag-guide { margin: 0; font-size: 12px; color: #526071; line-height: 1.45; }
+.edit-avatar-field { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.edit-avatar-current { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.edit-avatar-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; max-height: 240px; overflow-y: auto; padding: 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fafbfd; }
+.edit-avatar-preset-btn { display: inline-flex; align-items: center; justify-content: center; padding: 3px; border: 2px solid transparent; border-radius: 50%; background: transparent; cursor: pointer; }
+.edit-avatar-preset-btn:hover:not(:disabled) { border-color: #93c5fd; }
+.edit-avatar-preset-btn.selected { border-color: #1d4ed8; background: #eff6ff; }
 .edit-tag-legacy-alert { margin: 0; }
 .template-tags, .detail-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
 .template-tag {

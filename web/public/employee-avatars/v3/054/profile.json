@@ -1,0 +1,44 @@
+{
+  "id": "054",
+  "preset_id": "v3-054",
+  "codename": {
+    "zh-CN": "严柏舟",
+    "en-US": "Yan Bozhou"
+  },
+  "tone": "mint",
+  "background_hex": "#D8F5E5",
+  "hair_style": "short_fluffy",
+  "demographics": {
+    "gender": "male",
+    "age_range": "33-39",
+    "ethnicity": "East Asian (Chinese)"
+  },
+  "vibe": {
+    "zh-CN": "儒雅谦和、细致耐心、条理分明",
+    "en-US": "gentlemanly, patient, thorough, and well-structured"
+  },
+  "appearance": {
+    "zh-CN": {
+      "summary": "36岁左右团队负责人气质，沉稳优雅的中国男性职场形象，气质儒雅谦和、细致耐心、条理分明。留着乌黑自然蓬松纹理短发配清爽偏分逗号刘海。立体舒展的儒雅长圆脸，阳光自然暖小麦肤色，深棕色清澈双眸配从容友善浅笑。哑光炭灰银细框圆角方形（威灵顿）眼镜（镜片通透）。身穿经典浅牛仔蓝水洗牛津衬衫内搭纯白圆领T恤，搭配纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景。",
+      "face": "立体舒展的儒雅长圆脸，阳光自然暖小麦肤色，36岁左右团队负责人气质，沉稳优雅",
+      "hair": "乌黑自然蓬松纹理短发配清爽偏分逗号刘海",
+      "accessories": "哑光炭灰银细框圆角方形（威灵顿）眼镜（镜片通透）",
+      "outfit": "经典浅牛仔蓝水洗牛津衬衫内搭纯白圆领T恤",
+      "background": "纯净清爽的浅薄荷绿（#D8F5E5）极轻渐变摄影棚背景"
+    },
+    "en-US": {
+      "summary": "A Chinese man (33-39 years old, gentlemanly, patient, thorough, and well-structured). Hair: textured jet-black short layered hair with airy volume and parted comma bangs. Face: refined relaxed gentle rectangular-oval face, warm sunlit medium-tan natural skin with soft healthy cheek tone, composed leadership warmth, balanced refined features, trustworthy calm smile, bright dark-brown eyes and confident approachable closed-lip smile. Accessories: lightweight matte charcoal-silver thin rounded-square Wellington eyeglasses with clear lenses. Outfit: relaxed light-denim blue button-up overshirt layered over a crisp white tee. Background: clean smooth soft cool mint pastel studio backdrop (#D8F5E5).",
+      "face": "refined relaxed gentle rectangular-oval face, warm sunlit medium-tan natural skin with soft healthy cheek tone, composed leadership warmth, balanced refined features, trustworthy calm smile",
+      "hair": "textured jet-black short layered hair with airy volume and parted comma bangs",
+      "accessories": "lightweight matte charcoal-silver thin rounded-square Wellington eyeglasses with clear lenses",
+      "outfit": "relaxed light-denim blue button-up overshirt layered over a crisp white tee",
+      "background": "clean smooth soft cool mint pastel studio backdrop (#D8F5E5)"
+    }
+  },
+  "assets": {
+    "front": "front.webp",
+    "left": "left.webp",
+    "right": "right.webp",
+    "animated_gif": "front.gif"
+  }
+}

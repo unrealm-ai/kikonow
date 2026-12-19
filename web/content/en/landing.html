@@ -15,7 +15,7 @@
 <meta name="keywords" content="AI employee,digital worker,AI digital employee,enterprise AI employee,KIKO,Kikoteam,kikoteam.com,open-source AI agent platform,Feishu AI employee,DingTalk AI employee,WeCom AI employee,MCP,Model Context Protocol,human-in-the-loop">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1">
 <link rel="canonical" href="https://www.kikoteam.com/en/">
-<link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/">
+<link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/about/">
 <link rel="alternate" hreflang="en" href="https://www.kikoteam.com/en/">
 <link rel="alternate" hreflang="x-default" href="https://www.kikoteam.com/">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://www.kikoteam.com/llms.txt">
@@ -558,6 +558,9 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   font-size:var(--fs-sm);color:var(--muted);
 }
 .foot-bottom p{max-width:58em}
+.foot-site-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.foot-site-meta a{color:var(--muted);transition:color .18s var(--ease)}
+.foot-site-meta a:hover{color:var(--ink)}
 
 /* ---------- reveal ---------- */
 .rv{opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
@@ -631,7 +634,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 }
 </style>
 </head>
-<body data-kiko-community-fab="true">
+<body data-kiko-site-contact-fab="true">
 
 <header class="site-head" id="head">
   <div class="wrap">
@@ -672,7 +675,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
       <a href="/en/angel/">Angel Program</a>
     </nav>
     <div class="head-actions">
-      <a class="lang-link" href="/" hreflang="zh-CN" lang="zh-CN" aria-label="Switch to Simplified Chinese">中文</a>
+      <a class="lang-link" href="/about/" hreflang="zh-CN" lang="zh-CN" aria-label="Switch to Simplified Chinese">中文</a>
       <a class="gh-link" href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener">GitHub</a>
       <a class="btn" href="/login?lang=en">Open App</a>
     </div>
@@ -1100,16 +1103,20 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
         <div class="foot-col">
           <b>Project</b>
           <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener">GitHub</a>
-          <button type="button" data-kiko-community-trigger>Community &amp; Contact</button>
+          <button type="button" data-kiko-site-contact-trigger>Contact Us</button>
           <a href="https://github.com/unrealm-ai/kikoteam/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
           <a href="https://github.com/unrealm-ai/kikoteam/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
-          <a href="https://www.weizhilingyu.com/" target="_blank" rel="noopener">Unrealm AI</a>
-          <a href="/" hreflang="zh-CN" lang="zh-CN">中文版</a>
+          <a href="https://weizhilingyu.com" target="_blank" rel="noopener" data-kiko-site-company>Unrealm AI</a>
+          <a href="/about/" hreflang="zh-CN" lang="zh-CN">中文版</a>
         </div>
       </div>
     </div>
     <div class="foot-bottom">
       <p>Released under the KIKO Open Source License (Apache 2.0 with commercial conditions). See NOTICE for third-party attributions. Built by Unrealm AI; unaffiliated with KIKO MILANO cosmetics, third-party virtual avatars, or kikoteam.com.br.</p>
+      <div class="foot-site-meta" data-kiko-site-meta>
+        <a href="mailto:public@weizhilingyu.com">public@weizhilingyu.com</a>
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2023040519号-3</a>
+      </div>
       <p>© 2026 KikoTeam</p>
     </div>
   </div>
@@ -1327,6 +1334,6 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   });
 })();
 </script>
-<script defer src="/brand/community-widget.js"></script>
+<script defer src="/brand/site-widget.js"></script>
 </body>
 </html>

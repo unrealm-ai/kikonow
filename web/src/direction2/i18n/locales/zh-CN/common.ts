@@ -115,7 +115,7 @@ const common = {
   'links.templates': '模板市场',
   'links.github': 'GitHub',
   'links.rss': 'RSS',
-  'links.community': '用户群与联系',
+  'links.contact': '联系我们',
 } as const;
 
 export default common;
