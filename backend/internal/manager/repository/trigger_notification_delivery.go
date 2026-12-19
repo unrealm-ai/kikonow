@@ -176,13 +176,16 @@ func (s *Store) CompleteTriggerNotification(ctx context.Context, id string, v se
 	if err = validateNoticeAnchor(ctx, tx, id, provider, v); err != nil {
 		return err
 	}
+	allowed, err := noticeAllowedWithLock(ctx, tx, id, false)
+	if err != nil {
+		return err
+	}
 	raw, err := json.Marshal(v)
 	if err != nil {
 		return err
 	}
 	sum := sha256.Sum256(raw)
-	// Recording an already-dispatched receipt does not re-run noticeAllowed.
-	_, err = tx.ExecContext(ctx, `INSERT INTO manager_trigger_notification_receipts(notification_id,attempt_token,receipt_digest,receipt,authorization_current)VALUES($1,$2,$3,$4,true)ON CONFLICT DO NOTHING`, id, v.LeaseToken, hex.EncodeToString(sum[:]), raw)
+	_, err = tx.ExecContext(ctx, `INSERT INTO manager_trigger_notification_receipts(notification_id,attempt_token,receipt_digest,receipt,authorization_current)VALUES($1,$2,$3,$4,$5)ON CONFLICT DO NOTHING`, id, v.LeaseToken, hex.EncodeToString(sum[:]), raw, allowed)
 	if err != nil {
 		return err
 	}

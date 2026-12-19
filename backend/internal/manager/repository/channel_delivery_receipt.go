@@ -286,13 +286,15 @@ func feishuTopicOutcome(v service.DeliveryCompletion, chat, thread string) servi
 }
 
 func recordDeliveryReceipt(ctx context.Context, tx *sql.Tx, id string, v service.DeliveryCompletion) error {
+	var authorized bool
+	if e := tx.QueryRowContext(ctx, `SELECT `+deliveryAllowedExpression+` FROM manager_channel_deliveries d JOIN manager_channel_inbox n ON n.id=d.inbox_id JOIN platform_channel_bindings b ON b.id=d.binding_id JOIN platform_agents a ON a.id=b.agent_id WHERE d.id=$1`, id).Scan(&authorized); e != nil {
+		return e
+	}
 	raw, digest, e := deliveryReceiptBytes(v)
 	if e != nil {
 		return e
 	}
-	// The delivery attempt was already authorized before dispatch; recording the
-	// post-send receipt does not re-evaluate the 25-line deliveryAllowedExpression.
-	_, e = tx.ExecContext(ctx, `INSERT INTO manager_channel_delivery_receipts(delivery_id,attempt_token,target_digest,receipt_digest,receipt,authorization_current)VALUES($1,$2,$3,$4,$5,true) ON CONFLICT(delivery_id,attempt_token,receipt_digest) DO NOTHING`, id, v.LeaseToken, v.TargetDigest, digest, raw)
+	_, e = tx.ExecContext(ctx, `INSERT INTO manager_channel_delivery_receipts(delivery_id,attempt_token,target_digest,receipt_digest,receipt,authorization_current)VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(delivery_id,attempt_token,receipt_digest) DO NOTHING`, id, v.LeaseToken, v.TargetDigest, digest, raw, authorized)
 	return e
 }
 

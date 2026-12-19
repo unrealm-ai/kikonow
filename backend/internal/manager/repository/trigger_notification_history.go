@@ -15,7 +15,10 @@ func (s *Store) ClaimNotificationContexts(ctx context.Context, limit int) ([]ser
 	if limit < 1 || limit > 20 {
 		return out, service.Fail("invalid_argument", 400, "批量无效")
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM manager_trigger_notifications WHERE status='sent' AND context_status='pending' AND target->>'provider'='feishu' AND provider_message_id IS NOT NULL AND (context_lease_until IS NULL OR context_lease_until<now()) ORDER BY created_at,id LIMIT $1`, limit)
+	// Pick one oldest pending notice per conversation and scan beyond limit so
+	// a single locked conversation cannot starve other healthy groups.
+	scanLimit := max(limit*4, 20)
+	rows, err := s.DB.QueryContext(ctx, `SELECT id FROM (SELECT DISTINCT ON (conversation_id) id,created_at FROM manager_trigger_notifications WHERE status='sent' AND context_status='pending' AND target->>'provider'='feishu' AND provider_message_id IS NOT NULL AND (context_lease_until IS NULL OR context_lease_until<now()) ORDER BY conversation_id,created_at,id) per_conv ORDER BY created_at,id LIMIT $1`, scanLimit)
 	if err != nil {
 		return out, err
 	}
@@ -32,6 +35,9 @@ func (s *Store) ClaimNotificationContexts(ctx context.Context, limit int) ([]ser
 		return out, err
 	}
 	for _, id := range ids {
+		if len(out) >= limit {
+			break
+		}
 		j, e := s.claimNotificationContext(ctx, id)
 		if e != nil {
 			return out, e
@@ -42,7 +48,7 @@ func (s *Store) ClaimNotificationContexts(ctx context.Context, limit int) ([]ser
 	}
 	return out, nil
 }
-func (s *Store) lockNotificationConversation(ctx context.Context, tx *sql.Tx, id string) (*sessionTx, int64, error) {
+func (s *Store) lockNotificationConversation(ctx context.Context, tx *sql.Tx, id string, skipLocked bool) (*sessionTx, int64, error) {
 	t := &sessionTx{ctx: ctx, tx: tx, store: s}
 	var agent string
 	var epoch int64
@@ -50,11 +56,17 @@ func (s *Store) lockNotificationConversation(ctx context.Context, tx *sql.Tx, id
 	if err != nil {
 		return nil, 0, err
 	}
-	if err = tx.QueryRowContext(ctx, `SELECT admission_epoch FROM platform_agents WHERE id=$1 FOR SHARE`, agent).Scan(&epoch); err != nil {
+	agentQ := `SELECT admission_epoch FROM platform_agents WHERE id=$1 FOR SHARE`
+	convQ := `SELECT id FROM manager_conversations WHERE id=$1 FOR UPDATE`
+	if skipLocked {
+		agentQ += ` SKIP LOCKED`
+		convQ += ` SKIP LOCKED`
+	}
+	if err = tx.QueryRowContext(ctx, agentQ, agent).Scan(&epoch); err != nil {
 		return nil, 0, err
 	}
 	var locked string
-	if err = tx.QueryRowContext(ctx, `SELECT id FROM manager_conversations WHERE id=$1 FOR UPDATE`, t.target.Conversation).Scan(&locked); err != nil {
+	if err = tx.QueryRowContext(ctx, convQ, t.target.Conversation).Scan(&locked); err != nil {
 		return nil, 0, err
 	}
 	return t, epoch, nil
@@ -65,12 +77,15 @@ func (s *Store) claimNotificationContext(ctx context.Context, id string) (*servi
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
-	t, _, err := s.lockNotificationConversation(ctx, tx, id)
+	t, _, err := s.lockNotificationConversation(ctx, tx, id, true)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
 	var j service.ChannelHistoryJob
-	err = tx.QueryRowContext(ctx, `SELECT n.id,b.id,b.connection_generation,b.config_revision,b.rules_version,b.external_tenant_id,c.external_chat_id,c.channel_thread_id,n.provider_message_id,COALESCE(n.provider_created_at_ms,0),n.text,CASE WHEN n.task_detail_card_authorized THEN COALESCE(n.presentation,n.content_format) ELSE n.content_format END,COALESCE(h.trigger_message_id,''),COALESCE(h.trigger_created_at_ms,0) FROM manager_trigger_notifications n JOIN manager_conversations c ON c.id=n.conversation_id JOIN platform_channel_bindings b ON b.id=c.channel_binding_id LEFT JOIN manager_channel_history_boundaries h ON h.conversation_id=c.id WHERE n.id=$1 AND n.status='sent' AND n.context_status='pending' AND b.provider='feishu' AND (n.context_lease_until IS NULL OR n.context_lease_until<now()) FOR UPDATE OF n`, id).Scan(&j.ID, &j.BindingID, &j.ConnectionGeneration, &j.ConfigRevision, &j.RulesVersion, &j.ExternalTenantID, &j.ChatID, &j.ThreadID, &j.TriggerMessageID, &j.TriggerCreatedAtMS, &j.TriggerText, &j.TriggerFormat, &j.PreviousTriggerMessageID, &j.PreviousTriggerCreatedAtMS)
+	err = tx.QueryRowContext(ctx, `SELECT n.id,b.id,b.connection_generation,b.config_revision,b.rules_version,b.external_tenant_id,c.external_chat_id,c.channel_thread_id,n.provider_message_id,COALESCE(n.provider_created_at_ms,0),n.text,CASE WHEN n.task_detail_card_authorized THEN COALESCE(n.presentation,n.content_format) ELSE n.content_format END,COALESCE(h.trigger_message_id,''),COALESCE(h.trigger_created_at_ms,0) FROM manager_trigger_notifications n JOIN manager_conversations c ON c.id=n.conversation_id JOIN platform_channel_bindings b ON b.id=c.channel_binding_id LEFT JOIN manager_channel_history_boundaries h ON h.conversation_id=c.id WHERE n.id=$1 AND n.status='sent' AND n.context_status='pending' AND b.provider='feishu' AND (n.context_lease_until IS NULL OR n.context_lease_until<now()) FOR UPDATE OF n SKIP LOCKED`, id).Scan(&j.ID, &j.BindingID, &j.ConnectionGeneration, &j.ConfigRevision, &j.RulesVersion, &j.ExternalTenantID, &j.ChatID, &j.ThreadID, &j.TriggerMessageID, &j.TriggerCreatedAtMS, &j.TriggerText, &j.TriggerFormat, &j.PreviousTriggerMessageID, &j.PreviousTriggerCreatedAtMS)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -144,7 +159,7 @@ func (s *Store) notificationContextJob(ctx context.Context, tx *sql.Tx, id, toke
 	if currentLimit > 99 {
 		currentLimit = 99
 	}
-	if currentLimit != j.Limit {
+	if j.Limit > currentLimit {
 		return j, service.Fail("conflict", 409, "通知历史配置已变化")
 	}
 	return j, nil
@@ -169,7 +184,7 @@ func (s *Store) CompleteNotificationContext(ctx context.Context, id string, v se
 		return err
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
-	t, epoch, err := s.lockNotificationConversation(ctx, tx, id)
+	t, epoch, err := s.lockNotificationConversation(ctx, tx, id, false)
 	if err != nil {
 		return err
 	}

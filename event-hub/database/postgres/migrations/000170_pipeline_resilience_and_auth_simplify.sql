@@ -322,6 +322,20 @@ CREATE OR REPLACE FUNCTION manager_human_continuation_context(r manager_human_re
 $$;
 -- +goose StatementEnd
 
+-- Restore nativeSessionId into existing continuation_context snapshots so the
+-- pre-000170 code continues matching unchanged execution scopes after rollback.
+UPDATE manager_human_requests r
+SET continuation_context = jsonb_set(
+    r.continuation_context,
+    '{source}',
+    (r.continuation_context->'source') || jsonb_build_object('nativeSessionId', s.native_session_id)
+)
+FROM manager_sessions s
+WHERE s.id = r.session_id
+  AND r.continuation_context IS NOT NULL
+  AND r.continuation_context ? 'source'
+  AND NOT (r.continuation_context->'source' ? 'nativeSessionId');
+
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION manager_human_recipient_name(workspace uuid, agent uuid, recipient jsonb, require_employee_use boolean) RETURNS text
     LANGUAGE sql STABLE
