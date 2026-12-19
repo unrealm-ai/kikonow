@@ -101,7 +101,11 @@ func (s *Store) materializeTriggerNotice(ctx context.Context, id string) error {
 	var task, status, text string
 	var turn sql.NullString
 	var ready bool
-	err = tx.QueryRowContext(ctx, `SELECT s.task_id,i.turn_id,COALESCE(t.status,i.status),COALESCE(t.result_summary,''),`+ordinaryTaskResult+` AND s.active_turn_id IS NULL AND COALESCE(s.background_process_count=0,false) AND s.block_reason IS NULL AND s.stop_revision=s.applied_stop_revision AND NOT COALESCE(t.has_unknown_tool_results,false) AND NOT EXISTS(SELECT 1 FROM manager_inputs q WHERE q.session_id=s.id AND q.status IN ('queued','started')) AND i.seq=(SELECT max(q.seq) FROM manager_inputs q WHERE q.session_id=s.id AND q.trigger_agent_loop) FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id LEFT JOIN manager_turns t ON t.id=i.turn_id WHERE i.id=$1 FOR SHARE OF s`, id).Scan(&task, &turn, &status, &text, &ready)
+	err = tx.QueryRowContext(ctx, `SELECT s.task_id,i.turn_id,COALESCE(t.status,i.status),COALESCE(t.result_summary,''),`+ordinaryTaskResult+` AND s.active_turn_id IS NULL AND COALESCE(s.background_process_count=0,false) AND s.block_reason IS NULL AND s.stop_revision=s.applied_stop_revision AND NOT COALESCE(t.has_unknown_tool_results,false) AND NOT EXISTS(SELECT 1 FROM manager_inputs q WHERE q.session_id=s.id AND q.status IN ('queued','started')) AND i.seq=(SELECT max(q.seq) FROM manager_inputs q WHERE q.session_id=s.id AND q.trigger_agent_loop) FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id LEFT JOIN manager_turns t ON t.id=i.turn_id WHERE i.id=$1 FOR SHARE OF s SKIP LOCKED`, id).Scan(&task, &turn, &status, &text, &ready)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Contended sources remain eligible for the next sweep.
+		return nil
+	}
 	if err != nil {
 		return err
 	}

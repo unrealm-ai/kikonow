@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
@@ -102,6 +103,44 @@ func TestTriggerNotificationWebStableAndIdempotent(t *testing.T) {
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Test read transaction.
 	if managerrepo.ValidateTriggerTargetsTx(ctx, tx, w, actor, agent, json.RawMessage(`[{"conversation_id":"`+conv+`","chat_id":"forged"}]`)) == nil {
 		t.Fatal("forged raw target")
+	}
+}
+
+func TestTriggerNotificationSkipsLockedResultSource(t *testing.T) {
+	db, store, workspace, actor, agent, originalConversation, input := triggerNoticeFixture(t)
+	ctx := t.Context()
+	endNoticeExecution(t, db, input)
+	var task, trigger string
+	channelTestRequire(t, db.QueryRowContext(ctx, `SELECT task_id,trigger_id FROM manager_trigger_notification_targets WHERE conversation_id=$1`, originalConversation).Scan(&task, &trigger))
+	group, conversation, notice := manager.NewID(), manager.NewID(), manager.NewID()
+	reviewExec(t, db, `INSERT INTO platform_web_groups(id,workspace_id,title,created_by) VALUES($1,$2,'other group',$3)`, group, workspace, actor)
+	reviewExec(t, db, `INSERT INTO platform_web_group_agents(group_id,workspace_id,agent_id,status) VALUES($1,$2,$3,'active')`, group, workspace, agent)
+	reviewExec(t, db, `INSERT INTO manager_conversations(id,workspace_id,agent_id,created_by,web_group_id,web_group_epoch,web_group_agent_epoch)
+ VALUES($1,$2,$3,$4,$5,1,1)`, conversation, workspace, agent, actor, group)
+	tx, err := db.BeginTx(ctx, nil)
+	channelTestRequire(t, err)
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
+	channelTestRequire(t, managerrepo.SnapshotTriggerNotificationsTx(ctx, tx, trigger, task, 1, json.RawMessage(`[{"conversation_id":"`+conversation+`"}]`)))
+	channelTestRequire(t, tx.Commit())
+	reviewExec(t, db, `INSERT INTO manager_trigger_notifications(id,task_id,source_input_id,conversation_id,trigger_id,trigger_version,target,text,result_status,status)
+ SELECT $1,task_id,$2,conversation_id,trigger_id,trigger_version,target,'ready to send','completed','pending'
+ FROM manager_trigger_notification_targets WHERE task_id=$3 AND conversation_id=$4`, notice, input, task, conversation)
+
+	lock := channelTestLock(t, db, `SELECT s.id FROM manager_sessions s JOIN manager_inputs i ON i.session_id=s.id WHERE i.id=$1 FOR UPDATE OF s`, input)
+	step, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	channelTestRequire(t, store.MaterializeTriggerNotifications(step))
+	var status string
+	channelTestRequire(t, db.QueryRowContext(ctx, `SELECT status FROM manager_trigger_notifications WHERE id=$1`, notice).Scan(&status))
+	if status != "sent" {
+		t.Fatalf("ready notice did not send while the source was locked: %s", status)
+	}
+	channelTestRequire(t, lock.Rollback())
+	channelTestRequire(t, store.MaterializeTriggerNotifications(ctx))
+	channelTestRequire(t, db.QueryRowContext(ctx, `SELECT status FROM manager_trigger_notifications WHERE source_input_id=$1 AND conversation_id=$2`,
+		input, originalConversation).Scan(&status))
+	if status != "sent" {
+		t.Fatalf("skipped result did not send after releasing the lock: %s", status)
 	}
 }
 

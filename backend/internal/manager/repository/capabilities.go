@@ -109,7 +109,13 @@ func (s *Store) FinishRelayCall(ctx context.Context, v service.DelegationIdentit
 	return s.finishCapabilityCall(ctx, v, id, status, "", true)
 }
 func (s *Store) finishCapabilityCall(ctx context.Context, v service.DelegationIdentity, id, status, input string, relay bool) error {
-	result, err := s.DB.ExecContext(ctx, `UPDATE manager_capability_calls c SET status=$6,finished_at=now() FROM manager_sessions s,manager_turns t WHERE c.id=$5 AND c.session_id=s.id AND c.turn_id=t.id AND s.id=$1 AND s.engine_id=$2 AND s.assignment_id=$3 AND s.generation=$4 AND t.assignment_id=$3 AND t.generation=$4 AND c.status='authorized' AND (c.native_tool_call_id LIKE 'relay:%')=$7 AND ($8='' OR t.input_id::text=$8)`, v.SessionID, v.EngineID, v.AssignmentID, v.Generation, id, status, relay, input)
+	// The signed scope identifies the original assignment. Its Turn retains that
+	// identity even when the Session releases its slot or receives a new assignment.
+	result, err := s.DB.ExecContext(ctx, `UPDATE manager_capability_calls c SET status=$5,finished_at=now()
+ FROM manager_turns t WHERE c.id=$4 AND c.session_id=$1 AND c.turn_id=t.id
+ AND t.assignment_id=$2 AND t.generation=$3 AND c.status='authorized'
+ AND (c.native_tool_call_id LIKE 'relay:%')=$6 AND ($7='' OR t.input_id::text=$7)`,
+		v.SessionID, v.AssignmentID, v.Generation, id, status, relay, input)
 	if err != nil {
 		return err
 	}
