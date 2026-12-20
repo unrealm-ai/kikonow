@@ -367,7 +367,7 @@
         compLink.href = info.company_website;
         compLink.target = '_blank';
         compLink.rel = 'noopener noreferrer';
-        compLink.textContent = (info.company_name || info.company_website) + ' ↗';
+        compLink.textContent = info.company_name || info.company_website;
         footer.appendChild(compLink);
       } else {
         var compSpan = document.createElement('span');

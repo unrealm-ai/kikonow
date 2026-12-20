@@ -267,7 +267,7 @@ const chat = {
   'report.viewTurnResult': '查看本轮结果',
   'report.emptyResult': '本轮没有返回文本结果。',
   'report.footerNote': '本轮结束不代表整个任务已完成',
-  'report.openTaskButton': '查看任务与执行过程 ↗',
+  'report.openTaskButton': '查看任务与执行过程',
 
   // Sub-session live activity
   'subSession.label.progressUpdated': '步骤更新',
@@ -343,7 +343,7 @@ const chat = {
   'files.previewUnsupported': '此文件类型暂不支持文本预览，可点击下方下载查看。',
   'files.error.listFailed': '目录读取失败',
   'files.error.downloadFailed': '下载失败',
-  'files.referenceButton': '↗ 引用到对话',
+  'files.referenceButton': '引用到对话',
   'files.downloadButton': '↓ 下载文件',
 
   // Manager session panel
@@ -379,7 +379,7 @@ const chat = {
   'session.empty.task': '暂无执行记录。',
   'session.empty.chat': '暂无消息，发送工作需求开始协作。',
   'session.handoff.started': '已启动子会话',
-  'session.handoff.viewLive': '查看实况 ↗',
+  'session.handoff.viewLive': '查看实况',
   'session.card.viewWithTitle': '查看任务 · {title}',
   'session.card.link.report': '收到后台回报',
   'session.card.link.video': '视频生成结果已更新',
@@ -446,9 +446,9 @@ const chat = {
   'platform.welcome.desc': '暂无历史消息，请向「{name}」发送工作需求。',
   'platform.welcome.descWithRole': '{role}。暂无历史消息，请向「{name}」发送工作需求。',
   'platform.quickPrompt.progressText': '帮我梳理当前工作的核心进度与待办事项',
-  'platform.quickPrompt.progressLabel': '梳理核心进度与待办 ↗',
+  'platform.quickPrompt.progressLabel': '梳理核心进度与待办',
   'platform.quickPrompt.filesText': '请先查看项目目录文件并汇报关键发现',
-  'platform.quickPrompt.filesLabel': '查看项目目录并汇报 ↗',
+  'platform.quickPrompt.filesLabel': '查看项目目录并汇报',
   'platform.firstPlaceholder': '输入工作需求，任务执行期间仍可继续对话...',
   'platform.drop.title': '松开以添加附件',
   'platform.drop.hint': '支持文件和图片',

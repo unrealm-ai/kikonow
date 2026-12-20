@@ -1367,7 +1367,7 @@ defineExpose({ resetQrState, stopQrTimers });
           <div class="qr-actions">
             <NButton v-if="pendingWecomCredentials && !qrConfirming" text type="primary" @click="saveWecomRegistration(true)">{{ t('workforce.channels.retrySave') }}</NButton>
             <NButton v-else-if="!wecomOpening && !qrConfirming" text type="primary" @click="openWecomRegistration">
-              {{ onboardingMeta.scanLinkLabel }} <span aria-hidden="true">↗</span>
+              {{ onboardingMeta.scanLinkLabel }}
             </NButton>
             <NButton v-if="wecomOpening" text size="tiny" @click="wecomAttempt?.cancel()">{{ t('workforce.channels.stopWaiting') }}</NButton>
             <span class="qr-name">{{ t('workforce.channels.robotNameLabel', { name: employee.name }) }}<NButton text size="tiny" @click="copyEmployeeName">{{ t('common.action.copy') }}</NButton></span>
@@ -1391,7 +1391,7 @@ defineExpose({ resetQrState, stopQrTimers });
             <div class="qr-details">
               <p>{{ onboardingMeta.qrGuide }}</p>
               <a v-if="qrLink" class="onboarding-link" :href="qrLink" target="_blank" rel="noopener noreferrer">
-                {{ onboardingMeta.scanLinkLabel }} <span aria-hidden="true">↗</span>
+                {{ onboardingMeta.scanLinkLabel }}
               </a>
               <span v-if="qrSecondsLeft > 0" class="qr-countdown">{{ t('workforce.channels.qrCountdown', { time: qrFormattedCountdown }) }}</span>
               <p v-if="realPlatform && currentPlatform !== 'feishu'" class="qr-name">
@@ -1472,7 +1472,7 @@ defineExpose({ resetQrState, stopQrTimers });
             </p>
           </div>
           <a class="onboarding-link" :href="onboardingMeta.consoleUrl" target="_blank" rel="noopener noreferrer">
-            {{ onboardingMeta.consoleLabel }} <span aria-hidden="true">↗</span>
+            {{ onboardingMeta.consoleLabel }}
           </a>
         </div>
       </div>

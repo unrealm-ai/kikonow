@@ -430,4 +430,5 @@ test('site-widget.js hydrates static page footer company, filings, emails, phone
   assert.equal(modal.querySelector('img')?.getAttribute('src'), '/brand/community-group-qr.jpg');
   assert.ok(modal.textContent.includes('public@weizhilingyu.com'));
   assert.ok(modal.textContent.includes('400-800-0000'));
+  assert.equal(modal.querySelector('.kiko-sw-company a')?.textContent, '杭州未知领域有限公司');
 });

@@ -20,7 +20,7 @@
 | 本次工作 | 初始阅读章节 | 追加阅读条件 |
 | --- | --- | --- |
 | 修改实现、生成文件、检查配置或测试断言 | [通用开发与静态检查](#通用开发与静态检查)、[测试与验收](#测试与验收) | 按受影响的行为追加下列章节 |
-| 修改页面或交互状态 | [请求与页面状态](docs/rules/frontend.md#请求与页面状态)、[验证与布局示例](docs/rules/frontend.md#验证与布局示例) | 列表读[列表与筛选](docs/rules/frontend.md#列表与筛选)；实时消息和任务读[对话与任务](docs/rules/frontend.md#对话与任务)；新增或改动可见文案读[多语言与本地化](docs/rules/i18n.md#界面文案与格式) |
+| 修改页面或交互状态 | [请求与页面状态](docs/rules/frontend.md#请求与页面状态)、[界面文案与视觉约定](docs/rules/frontend.md#界面文案与视觉约定)、[验证与布局示例](docs/rules/frontend.md#验证与布局示例) | 列表读[列表与筛选](docs/rules/frontend.md#列表与筛选)；实时消息和任务读[对话与任务](docs/rules/frontend.md#对话与任务)；新增或改动可见文案读[多语言与本地化](docs/rules/i18n.md#界面文案与格式) |
 | 新增或变更界面文案、官方目录或对外文档/落地页 | [多语言与本地化](docs/rules/i18n.md#基本原则) | 前端读[界面文案与格式](docs/rules/i18n.md#界面文案与格式)；官方模板/Skill/插件与公开站点读[官方目录与对外内容](docs/rules/i18n.md#官方目录与对外内容) |
 | 修改 Go 服务或模块边界 | [Go 实现与测试](docs/rules/backend.md#go-实现与测试) | 改授权、持久化或异步行为时分别读下列权限、数据库或事件章节 |
 | 新增或变更 HTTP 接口 | [HTTP 接口与客户端](docs/rules/backend.md#http-接口与客户端)、[身份与业务写入](docs/rules/backend.md#身份与业务写入) | 写接口读幂等与并发；列表读分页；API 的具体路径与契约组织按下表查设计 |

@@ -269,7 +269,7 @@ const chat: Record<keyof typeof zh, string> = {
   'report.viewTurnResult': 'View turn result',
   'report.emptyResult': 'No text output returned for this turn.',
   'report.footerNote': 'Turn end does not mean the entire task is finished',
-  'report.openTaskButton': 'View task & execution ↗',
+  'report.openTaskButton': 'View task & execution',
 
   // Sub-session live activity
   'subSession.label.progressUpdated': 'Step update',
@@ -345,7 +345,7 @@ const chat: Record<keyof typeof zh, string> = {
   'files.previewUnsupported': 'Text preview is not supported for this file type. Click below to download.',
   'files.error.listFailed': 'Failed to read directory',
   'files.error.downloadFailed': 'Download failed',
-  'files.referenceButton': '↗ Reference in chat',
+  'files.referenceButton': 'Reference in chat',
   'files.downloadButton': '↓ Download file',
 
   // Manager session panel
@@ -381,7 +381,7 @@ const chat: Record<keyof typeof zh, string> = {
   'session.empty.task': 'No execution records yet.',
   'session.empty.chat': 'No messages yet. Send a task request to start collaborating.',
   'session.handoff.started': 'Sub-session started',
-  'session.handoff.viewLive': 'View live ↗',
+  'session.handoff.viewLive': 'View live',
   'session.card.viewWithTitle': 'View task · {title}',
   'session.card.link.report': 'Background report received',
   'session.card.link.video': 'Video generation updated',
@@ -448,9 +448,9 @@ const chat: Record<keyof typeof zh, string> = {
   'platform.welcome.desc': 'No messages yet. Send a work request to "{name}".',
   'platform.welcome.descWithRole': '{role}. No messages yet. Send a work request to "{name}".',
   'platform.quickPrompt.progressText': 'Help me summarize core progress and pending to-dos for current work',
-  'platform.quickPrompt.progressLabel': 'Summarize progress & to-dos ↗',
+  'platform.quickPrompt.progressLabel': 'Summarize progress & to-dos',
   'platform.quickPrompt.filesText': 'Please inspect the project directory files first and report key findings',
-  'platform.quickPrompt.filesLabel': 'Inspect project files & report ↗',
+  'platform.quickPrompt.filesLabel': 'Inspect project files & report',
   'platform.firstPlaceholder': 'Enter your request — you can keep chatting while tasks run...',
   'platform.drop.title': 'Drop to attach files',
   'platform.drop.hint': 'Files and images supported',

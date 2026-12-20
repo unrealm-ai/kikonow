@@ -171,7 +171,7 @@ test('an accepted handoff shares live public activity and paginated history with
    assert.equal(m.host.querySelectorAll('.handoff-receipt').length,1);
    assert.match(panel.textContent,/第二章草稿/);
    assert.doesNotMatch(panel.textContent,/private text/);
-   button('查看实况 ↗').click();await pause();
+   button('查看实况').click();await pause();
    const live=m.host.querySelector('[aria-label="子会话执行实况"]');
    assert.ok(live);
    const streams=FakeSource.all.filter(s=>!s.closed && s.url.includes('/task1/'));
@@ -386,7 +386,7 @@ test('task detail consumes SSE progress without fetching the task again or rolli
   return null;
  }});
  try{
-  button('查看任务 ↗').click();await pause();await pause();
+  button('查看任务').click();await pause();await pause();
   const panel=m.host.querySelector('.task-detail');
   assert.match(panel.textContent,/正在整理脚本/);
   const stream=FakeSource.all.find(s=>!s.closed&&s.url.includes('/sessions/task1/'));
@@ -400,7 +400,7 @@ test('task detail consumes SSE progress without fetching the task again or rolli
 });
 test('trigger card opens only a known task; input and output details use separate tabs',async()=>{
  const m=await mount({override:url=>url.includes('/chat/events?')?Response.json({items:[toolEvent()],next_cursor:null,resume_cursor:'H'}):null});
- try{const card=m.host.querySelector('.task-action');assert.match(card.textContent,/触发任务/);assert.match(card.textContent,/已触发/);assert.equal(card.querySelector('.tool-details').open,false);card.querySelector('.tool-details').open=true;assert.equal(card.querySelector('[role=tabpanel]').textContent.includes('task1'),true);card.querySelector('[role=tab]').click();await pause();assert.match(card.querySelector('[role=tabpanel]').textContent,/销售分析/);button('查看任务 ↗').click();await pause();assert.equal(FakeSource.all.filter(s=>!s.closed).length,2);assert.ok(FakeSource.all.find(s=>s.url.includes('/task1/')));assert.equal(m.calls.filter(c=>c.init.method&&c.url.endsWith('/inputs')).length,0);}finally{await m.cleanup()}
+ try{const card=m.host.querySelector('.task-action');assert.match(card.textContent,/触发任务/);assert.match(card.textContent,/已触发/);assert.equal(card.querySelector('.tool-details').open,false);card.querySelector('.tool-details').open=true;assert.equal(card.querySelector('[role=tabpanel]').textContent.includes('task1'),true);card.querySelector('[role=tab]').click();await pause();assert.match(card.querySelector('[role=tabpanel]').textContent,/销售分析/);button('查看任务').click();await pause();assert.equal(FakeSource.all.filter(s=>!s.closed).length,2);assert.ok(FakeSource.all.find(s=>s.url.includes('/task1/')));assert.equal(m.calls.filter(c=>c.init.method&&c.url.endsWith('/inputs')).length,0);}finally{await m.cleanup()}
 });
 test('hidden tool data never renders or creates task navigation, and nested MCP errors stay failures',async()=>{
  const m=await mount({override:url=>url.includes('/events?')?Response.json({items:[toolEvent({input_state:'redacted',input:{title:'SECRET_INPUT'},output_state:'forbidden',output:{session_id:'task1',secret:'SECRET_OUTPUT'}}),toolEvent({seq:'12',tool_use_id:'failed-tool',output:{isError:true,structuredContent:{content:[{type:'text',text:'backend refused'}]}}})],next_cursor:null,resume_cursor:'H'}):null});
@@ -429,7 +429,7 @@ test('docking a card preserves ordinary commands and errors from other turns', a
 });
 test('report folds only its own reply and keeps original result accessible after SSE snapshots',async()=>{
  const m=await mount({override:url=>url.includes('/chat/events?')?Response.json({items:[reportEvent()],next_cursor:null,resume_cursor:'H'}):null});
- try{assert.equal(m.host.querySelector('.report-original').open,true);const reply={...event(13,'chat','## 分析摘要\n总额 3375'),input_id:'report-input',turn_id:'report-turn'};FakeSource.all[0].emit(reply);await pause();const report=m.host.querySelector('.report-card');assert.equal(report.querySelector('.report-original').open,false);assert.equal(report.querySelector('.report-answer h2').textContent,'分析摘要');assert.equal(m.host.querySelectorAll('article').length,1);FakeSource.all[0].emit({...reply,seq:'14',content:[{type:'text',text:'## 更新摘要'}]});await pause();assert.equal(report.querySelector('.report-answer h2').textContent,'更新摘要');assert.equal(report.querySelector('.report-original h1').textContent,'原始分析');button('查看任务与执行过程 ↗').click();await pause();assert.equal(FakeSource.all.filter(s=>!s.closed).length,2);}finally{await m.cleanup()}
+ try{assert.equal(m.host.querySelector('.report-original').open,true);const reply={...event(13,'chat','## 分析摘要\n总额 3375'),input_id:'report-input',turn_id:'report-turn'};FakeSource.all[0].emit(reply);await pause();const report=m.host.querySelector('.report-card');assert.equal(report.querySelector('.report-original').open,false);assert.equal(report.querySelector('.report-answer h2').textContent,'分析摘要');assert.equal(m.host.querySelectorAll('article').length,1);FakeSource.all[0].emit({...reply,seq:'14',content:[{type:'text',text:'## 更新摘要'}]});await pause();assert.equal(report.querySelector('.report-answer h2').textContent,'更新摘要');assert.equal(report.querySelector('.report-original h1').textContent,'原始分析');button('查看任务与执行过程').click();await pause();assert.equal(FakeSource.all.filter(s=>!s.closed).length,2);}finally{await m.cleanup()}
 });
 test('unrelated replies and interleaved user inputs never fold into a task report',async()=>{
  const messages=[reportEvent(),{...event(13,'chat','无关回答'),input_id:'other-input',turn_id:'report-turn'},{...event(14,'chat','补充要求'),type:'input.updated',source_kind:'user',input_id:'new-input',turn_id:'report-turn'},{...event(15,'chat','后续回复'),input_id:'report-input',turn_id:'report-turn'}];
@@ -673,7 +673,7 @@ test('creation with only task_id opens off-list task using business lookup, not 
  }});
  try {
    assert.match(m.host.querySelector('.task-action').textContent,/已触发|任务已受理/);
-   button('查看任务 ↗').click(); await pause();
+   button('查看任务').click(); await pause();
    assert.match(m.host.querySelector('.task-detail-panel').textContent,/正确业务任务/);
    assert.ok(m.calls.some(c=>c.url.endsWith('/tasks/task1')));
    assert.ok(!m.calls.some(c=>c.url.endsWith('/sessions/task1')));
@@ -695,7 +695,7 @@ test('task_id-only report opens full session waterfall without turn_id filtering
    assert.doesNotMatch(receipt.textContent,/已发送/);
    assert.equal(m.host.querySelector('.report-original h1').textContent,'新回报正文');
    assert.match(m.host.querySelector('.report-card h3').textContent,/task2/);
-   button('查看任务与执行过程 ↗').click(); await pause();
+   button('查看任务与执行过程').click(); await pause();
    const taskStream = FakeSource.all.find(s=>s.url.includes('/task2/'));
    assert.ok(taskStream);
    assert.ok(!taskStream.url.includes('turn_id='));
@@ -714,7 +714,7 @@ test('task locator rejects a valid task from another conversation without openin
    return null;
  }});
  try {
-   button('查看任务 ↗').click(); await pause();
+   button('查看任务').click(); await pause();
    assert.ok(m.calls.some(c=>c.url.endsWith('/tasks/different-task')));
    assert.equal(m.host.querySelector('.task-detail-panel'),null);
    assert.equal(FakeSource.all.filter(s=>!s.closed).length,1);
@@ -901,7 +901,7 @@ test('assistant navigation opens ordinary chat without demos, while a home card 
    assert.doesNotMatch(m.host.textContent,/体验场景|体验并行客诉/);
    if(!chat){
     assert.match(m.host.textContent,/开始协作/);
-    assert.ok(button('梳理核心进度与待办 ↗'));
+    assert.ok(button('梳理核心进度与待办'));
    }else assert.match(m.host.textContent,/最近消息/);
    const header=m.host.querySelector(chat?'.unified-session-header':'.unified-fallback-header');
    const drawer=m.host.querySelector('.collab-drawer');
@@ -1109,7 +1109,7 @@ test('normalized Claude Code tool events display Read body, Bash states, task_ca
    const receipt=m.host.querySelector('.handoff-receipt');
    assert.ok(receipt);
    assert.match(receipt.textContent,/CC 委派任务/);
-   button('查看实况 ↗').click(); await pause();
+   button('查看实况').click(); await pause();
    assert.ok(m.host.querySelector('[aria-label="子会话执行实况"]'));
  } finally { await m.cleanup(); }
 });
