@@ -101,16 +101,11 @@ cd kikoteam
 
 - **文档与站点**：[kikoteam.com](https://www.kikoteam.com/) · [在线文档](https://www.kikoteam.com/docs/) · [官方博客](https://www.kikoteam.com/blog/) · [仓库文档索引](docs/README.md) · [天使企业共创计划](https://www.kikoteam.com/angel/)
 - **问题反馈**：Bug 报告和功能建议欢迎直接提 **[GitHub Issues](https://github.com/unrealm-ai/kikoteam/issues)**。
-- **用户交流群**：微信或企业微信扫码加入「KikoTeam 官方用户群1」交流部署与使用经验（自托管版本可在后台「站点配置」替换成自己的群码与联系方式）。
-
-<details>
-<summary>展开查看官方用户群二维码</summary>
-
+- **用户交流群**：微信扫码加入 KikoTeam官方用户群:
 <p align="center">
   <img src="web/public/brand/community-group-qr.jpg" alt="KikoTeam 官方用户群1（微信/企业微信扫码加入）" width="260" />
 </p>
 
-</details>
 
 <a href="https://github.com/unrealm-ai/kikoteam/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=unrealm-ai/kikoteam" alt="KikoTeam Contributors" />
