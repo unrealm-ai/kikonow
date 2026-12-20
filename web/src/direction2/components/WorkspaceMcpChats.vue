@@ -36,11 +36,11 @@ async function load(more: boolean) {
 </template>
 <style scoped>
 details {
-  padding: 6px 8px;
+  padding: 4px 6px;
   margin-bottom: 4px;
-  border-radius: 12px;
+  border-radius: 10px;
   color: var(--gb-text-primary, var(--id-text-primary));
-  font-size: 12.5px;
+  font-size: 12px;
 }
 details[open] {
   background: rgba(28, 28, 28, 0.03);
@@ -48,9 +48,10 @@ details[open] {
 summary {
   cursor: pointer;
   font-weight: 500;
-  color: var(--gb-text-secondary, rgba(28, 28, 28, 0.68));
+  color: var(--gb-text-tertiary, rgba(28, 28, 28, 0.54));
   padding: 4px 4px;
   border-radius: 8px;
+  transition: color 140ms ease;
 }
 summary:hover {
   color: var(--gb-text-primary, #1C1C1C);

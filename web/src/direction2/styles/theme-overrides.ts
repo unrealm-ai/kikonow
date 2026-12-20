@@ -16,8 +16,26 @@ export const d2ThemeOverrides = {
     popoverColor: '#FFFFFF',
     borderColor: '#E6E4DD',
     dividerColor: '#F0EEE9',
-    borderRadius: '6px',
+    borderRadius: '8px',
     fontFamily: 'Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif'
+  },
+  Button: {
+    borderRadiusTiny: '6px',
+    borderRadiusSmall: '8px',
+    borderRadiusMedium: '9px',
+    borderRadiusLarge: '10px',
+    color: '#FFFFFF',
+    colorHover: '#FAF9F7',
+    colorPressed: '#F3F2EE',
+    colorFocus: '#FFFFFF',
+    textColor: '#1C1917',
+    textColorHover: '#1C1917',
+    textColorPressed: '#1C1917',
+    textColorFocus: '#1C1917',
+    border: '1px solid rgba(28, 25, 23, 0.13)',
+    borderHover: '1px solid rgba(28, 25, 23, 0.24)',
+    borderPressed: '1px solid rgba(28, 25, 23, 0.30)',
+    borderFocus: '1px solid rgba(28, 25, 23, 0.28)'
   },
   Card: {
     borderRadius: '8px',

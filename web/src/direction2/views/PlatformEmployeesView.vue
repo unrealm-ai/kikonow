@@ -220,8 +220,8 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
         <p class="view-subtitle">{{ t('workforce.employees.subtitle') }}</p>
       </div>
       <div v-if="canManage" class="btn-group">
-        <NButton size="small" secondary @click="emit('navigate', 'market')">{{ t('workforce.directory.fromTemplate') }}</NButton>
-        <NButton size="small" type="primary" :disabled="loading || !!modelError" @click="open()">{{ t('workforce.create.modalTitle') }}</NButton>
+        <NButton size="small" @click="emit('navigate', 'market')">{{ t('workforce.directory.fromTemplate') }}</NButton>
+        <NButton size="small" color="#18181B" :disabled="loading || !!modelError" @click="open()">{{ t('workforce.create.modalTitle') }}</NButton>
       </div>
     </header>
 
@@ -275,8 +275,8 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
             <div style="display: flex; flex-direction: column; align-items: center; gap: 10px;">
               <p class="field-note">{{ t('workforce.employees.emptyHint') }}</p>
               <div v-if="canManage" class="btn-group">
-                <NButton size="small" secondary @click="emit('navigate', 'market')">{{ t('workforce.directory.fromTemplate') }}</NButton>
-                <NButton size="small" type="primary" :disabled="loading || !!modelError" @click="open()">{{ t('workforce.create.modalTitle') }}</NButton>
+                <NButton size="small" @click="emit('navigate', 'market')">{{ t('workforce.directory.fromTemplate') }}</NButton>
+                <NButton size="small" color="#18181B" :disabled="loading || !!modelError" @click="open()">{{ t('workforce.create.modalTitle') }}</NButton>
               </div>
             </div>
           </template>
@@ -310,7 +310,6 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
                 <div class="ec-meta">
                   <div class="ec-title-row">
                     <h2 class="ec-name" :title="agent.name">{{ agent.name }}</h2>
-                    <span class="ai-label">AI</span>
                     <span class="engine-label">{{ harnessLabel(agent.harness) }}</span>
                   </div>
                   <span class="ec-code tabular-num">v{{ agent.config_version }}</span>
@@ -362,7 +361,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
             </p>
             <div class="ec-footer-actions">
               <NButton size="small" color="#18181B" @click="emit('navigate', 'chat', undefined, agent.id)">{{ t('workforce.directory.startChat') }}</NButton>
-              <NButton size="small" secondary @click="open(agent.id)">{{ canManage ? t('workforce.employees.configureEmployee') : t('common.action.viewDetails') }}</NButton>
+              <NButton size="small" @click="open(agent.id)">{{ canManage ? t('workforce.employees.configureEmployee') : t('common.action.viewDetails') }}</NButton>
               <NPopconfirm v-if="canManage" @positive-click="toggle(agent)">
                 <template #trigger>
                   <NButton size="small" quaternary :type="agent.enabled ? 'error' : 'primary'" :disabled="actionBusy || (!agent.enabled && agent.model_available === false)">{{ agent.enabled ? t('common.action.disable') : t('common.action.enable') }}</NButton>
@@ -586,33 +585,35 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
-  background: var(--id-bg-surface);
-  padding: 10px 16px;
-  border: 1px solid var(--id-border-subtle);
-  border-radius: var(--id-radius-lg);
+  background: transparent;
+  padding: 0 0 14px;
+  border: 0;
+  border-bottom: 1px solid var(--id-border-hairline);
+  border-radius: 0;
 }
 
 .filter-pills {
   display: flex;
-  gap: 8px;
+  gap: 4px;
   flex-wrap: wrap;
 }
 
 .pill-btn {
-  background: var(--id-bg-subtle);
-  border: 1px solid var(--id-border-subtle);
-  padding: 4px 12px;
-  border-radius: var(--id-radius-pill);
-  font-size: 12px;
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 5px 11px;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 13px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
-  color: var(--id-text-secondary);
+  color: var(--id-text-muted);
   cursor: pointer;
-  transition: all var(--id-transition-fast);
+  transition: background-color var(--id-transition-fast), color var(--id-transition-fast), border-color var(--id-transition-fast);
 }
 
 .pill-btn:hover {
-  background: var(--id-bg-muted);
+  background: rgba(28, 25, 23, 0.045);
   color: var(--id-text-primary);
 }
 
@@ -642,18 +643,20 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
 
 .emp-card {
   min-width: 0;
-  border: 1px solid var(--id-border-subtle);
-  border-radius: var(--id-radius-lg);
+  border: 1px solid rgba(28, 25, 23, 0.09);
+  border-radius: 14px;
   background: var(--id-bg-surface);
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.025);
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  transition: border-color var(--id-transition-fast), box-shadow var(--id-transition-fast);
+  transition: border-color var(--id-transition-fast), box-shadow var(--id-transition-fast), transform var(--id-transition-fast);
 }
 
 .emp-card:hover {
-  border-color: var(--id-border-strong);
-  box-shadow: var(--id-shadow-md);
+  border-color: rgba(28, 25, 23, 0.18);
+  box-shadow: 0 8px 24px -6px rgba(28, 25, 23, 0.08);
+  transform: translateY(-1px);
 }
 
 .ec-card-hit {
@@ -710,40 +713,27 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
   text-overflow: ellipsis;
 }
 
-.ai-label {
-  flex-shrink: 0;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  border-radius: var(--id-radius-sm);
-  background: var(--id-bg-subtle);
-  border: 1px solid var(--id-border-subtle);
-  color: var(--id-text-secondary);
-  padding: 1px 6px;
-}
-
 .engine-label {
   flex-shrink: 0;
-  font-size: 11px;
-  line-height: 16px;
+  font-size: 10.5px;
+  line-height: 15px;
   font-weight: 500;
   font-family: var(--id-font-mono);
-  border-radius: var(--id-radius-sm);
-  background: var(--id-bg-muted);
-  border: 1px solid var(--id-border-hairline);
-  color: var(--id-text-primary);
-  padding: 1px 6px;
+  border-radius: 5px;
+  background: transparent;
+  border: 1px solid rgba(28, 25, 23, 0.11);
+  color: var(--id-text-muted);
+  padding: 0 5px;
 }
 
 .ec-code {
   display: inline-block;
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--id-text-secondary);
-  background: var(--id-bg-subtle);
-  border: 1px solid var(--id-border-hairline);
-  padding: 1px 6px;
-  border-radius: var(--id-radius-sm);
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: #A8A29E;
+  background: transparent;
+  border: 0;
+  padding: 0;
   font-family: var(--id-font-mono);
 }
 
@@ -770,12 +760,11 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
 }
 
 .ec-model-pill {
-  background: var(--id-bg-subtle);
-  border: 1px solid var(--id-border-hairline);
-  border-radius: var(--id-radius-sm);
-  padding: 2px 8px;
+  background: transparent;
+  border: 0;
+  padding: 0;
   font-size: 12px;
-  color: var(--id-text-secondary);
+  color: var(--id-text-muted);
   overflow-wrap: anywhere;
 }
 
@@ -802,9 +791,9 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 14px;
-  background: var(--id-bg-subtle);
-  border-top: 1px solid var(--id-border-hairline);
+  padding: 12px 18px 16px;
+  background: var(--id-bg-surface);
+  border-top: 1px solid #F2F0EB;
   flex-wrap: wrap;
 }
 

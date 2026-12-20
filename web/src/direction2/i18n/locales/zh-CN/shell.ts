@@ -29,11 +29,11 @@ const shell = {
   'topbar.pendingApprovalsAria': '待我确认 {count} 项',
 
   // Workbench fullscreen pop-out
-  'workbench.expand': '弹出全屏工作台',
+  'workbench.expand': '全屏',
   'workbench.expandShort': '全屏',
-  'workbench.exit': '退出全屏工作台',
+  'workbench.exit': '退出全屏',
   'workbench.exitShort': '退出全屏',
-  'workbench.exitHint': '退出全屏工作台 (Esc)',
+  'workbench.exitHint': '退出全屏',
   'workbench.fullscreenBarAria': '全屏工作台操作栏',
 
   // Global search

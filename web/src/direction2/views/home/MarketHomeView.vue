@@ -446,7 +446,7 @@ const channels = computed(() => [
             />
             <div class="composer-foot">
               <span class="composer-hint">{{ t('home.composer.hint') }}</span>
-              <button type="button" class="btn-mint" @click="runMatch">{{ t('home.composer.submit') }} →</button>
+              <button type="button" class="btn-mint" @click="runMatch">{{ t('home.composer.submit') }}</button>
             </div>
           </div>
           <div class="quick" role="group" :aria-label="t('home.quick.aria')">

@@ -117,7 +117,6 @@ function meta(key: string): CardMeta {
           <span v-if="art" class="demo-card-capability">{{ meta(card.key).tag }}</span>
           <span class="demo-card-cta">
             {{ meta(card.key).cta }}
-            <span class="demo-card-arrow" aria-hidden="true">→</span>
           </span>
         </div>
       </button>
@@ -330,13 +329,5 @@ function meta(key: string): CardMeta {
   color: var(--id-text-secondary, #52525b);
   font-size: 12px;
   line-height: 1.4;
-}
-
-.demo-card-arrow {
-  transition: transform 0.16s ease;
-}
-
-.demo-card:hover:not(:disabled) .demo-card-arrow {
-  transform: translateX(3px);
 }
 </style>

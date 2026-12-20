@@ -31,11 +31,11 @@ const shell: Record<keyof typeof zh, string> = {
   'topbar.pendingApprovalsAria': '{count} pending confirmations',
 
   // Workbench fullscreen pop-out
-  'workbench.expand': 'Expand workbench to full screen',
-  'workbench.expandShort': 'Expand',
-  'workbench.exit': 'Exit full-screen workbench',
-  'workbench.exitShort': 'Exit',
-  'workbench.exitHint': 'Exit full screen (Esc)',
+  'workbench.expand': 'Full screen',
+  'workbench.expandShort': 'Full screen',
+  'workbench.exit': 'Exit full screen',
+  'workbench.exitShort': 'Exit full screen',
+  'workbench.exitHint': 'Exit full screen',
   'workbench.fullscreenBarAria': 'Full-screen workbench controls',
 
   // Global search

@@ -410,48 +410,63 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
   <div class="conversation-workspace" :class="{ 'mobile-chat': mobileChat }">
     <aside class="employee-list">
       <div class="sidebar-top">
-        <div class="sidebar-title-row">
-          <h2>{{ t('chat.platform.sidebar.title') }} <span class="sidebar-count-pill">{{ sidebarAgents.length }}</span></h2>
-          <div class="sidebar-title-actions">
-            <button
-              v-if="workbenchFullscreen?.isFullscreen.value"
-              type="button"
-              class="drawer-icon-btn sidebar-fullscreen-exit-btn"
-              :aria-label="t('shell.workbench.exit')"
-              :title="t('shell.workbench.exitHint')"
-              @click="workbenchFullscreen.setFullscreen(false)"
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
-                <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
-              </svg>
-            </button>
-            <NButton v-if="agents.length" size="tiny" round secondary class="gb-new-chat-btn" @click="newChatOpen = true">{{ t('chat.platform.sidebar.newChat') }}</NButton>
-          </div>
+        <div
+          v-if="agents.length || workbenchFullscreen?.isFullscreen.value"
+          class="sidebar-action-row"
+          :class="{ 'is-exit-only': !agents.length }"
+        >
+          <button
+            v-if="agents.length"
+            type="button"
+            class="gb-new-chat-btn"
+            @click="newChatOpen = true"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            <span>{{ t('chat.platform.sidebar.newChat') }}</span>
+          </button>
+          <button
+            v-if="workbenchFullscreen?.isFullscreen.value"
+            type="button"
+            class="drawer-icon-btn sidebar-fullscreen-exit-btn"
+            :aria-label="t('shell.workbench.exit')"
+            :title="t('shell.workbench.exitHint')"
+            @click="workbenchFullscreen.setFullscreen(false)"
+          >
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7.5 3.5v2.3a1.7 1.7 0 0 1-1.7 1.7H3.5" />
+              <path d="M16.5 7.5h-2.3a1.7 1.7 0 0 1-1.7-1.7V3.5" />
+              <path d="M12.5 16.5v-2.3a1.7 1.7 0 0 1 1.7-1.7h2.3" />
+              <path d="M3.5 12.5h2.3a1.7 1.7 0 0 1 1.7 1.7v2.3" />
+            </svg>
+          </button>
         </div>
-        <NInput v-model:value="search" size="small" round clearable class="gb-sidebar-search" :placeholder="t('chat.platform.sidebar.searchPlaceholder')" />
+        <NInput v-model:value="search" size="small" clearable class="gb-sidebar-search" :placeholder="t('chat.platform.sidebar.searchPlaceholder')">
+          <template #prefix>
+            <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="sidebar-search-icon" aria-hidden="true">
+              <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
+            </svg>
+          </template>
+        </NInput>
       </div>
       <p v-if="listError" class="error gb-sidebar-error">{{ listError }} <NButton size="tiny" round @click="loadAgents">{{ t('common.action.retry') }}</NButton></p>
       <div v-if="loading" class="gb-sidebar-skeleton"><NSkeleton text :repeat="4" /></div>
       <div class="sidebar-items">
         <WorkspaceMcpChats :workspace="activeWorkspaceId" :selected="selectedConversationId" @select="c => emit('selectConversation',c)" />
-        <button v-for="agent in filtered" :key="agent.id" class="employee" :class="{ selected: selected === agent.id }" @click="selectDirectEmployee(agent.id)">
+        <button v-for="agent in filtered" :key="agent.id" class="employee" :class="{ selected: selected === agent.id }" :title="agent.name" @click="selectDirectEmployee(agent.id)">
           <span class="gb-emp-avatar-wrap">
             <D2EmployeeAvatar :name="agent.name" :preset="agent.avatar" :identity-key="agent.id" :assistant="agent.is_assistant" size="sm" />
             <span v-if="selected === agent.id && runningTasksCount > 0" class="gb-avatar-corner-dot" aria-hidden="true" />
           </span>
           <span class="emp-meta">
-            <span class="emp-name-row">
-              <strong>{{ agent.name }}</strong>
-              <span class="mini-ai">AI</span>
-            </span>
-            <small>{{ agent.role || t('chat.platform.sidebar.defaultRole') }}</small>
+            <strong>{{ agent.name }}</strong>
             <small v-if="selected === agent.id && runningTasksCount > 0" class="emp-running-tag">{{ t('chat.platform.sidebar.runningTasks', { count: runningTasksCount }) }}</small>
           </span>
         </button>
         <div v-if="!loading && !filtered.length" class="sidebar-empty">
           <p class="muted">{{ t('chat.platform.sidebar.empty') }}</p>
-          <NButton v-if="unstartedCount > 0" size="tiny" round secondary @click="newChatOpen = true">{{ t('chat.platform.sidebar.startFromList') }}</NButton>
+          <button v-if="unstartedCount > 0" type="button" class="sidebar-empty-btn" @click="newChatOpen = true">{{ t('chat.platform.sidebar.startFromList') }}</button>
         </div>
       </div>
     </aside>
@@ -463,12 +478,9 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
             <div class="fallback-leading">
               <NButton class="back" size="small" round secondary @click="mobileChat = false">{{ t('chat.platform.header.backToList') }}</NButton>
             </div>
-            <div class="fallback-center-pill">
+            <div class="fallback-center-pill" :class="{ 'has-avatar': !!employee }" :title="employee?.name || t('chat.platform.header.selectEmployee')">
               <D2EmployeeAvatar v-if="employee" :name="employee.name" :preset="employee.avatar" :identity-key="employee.id" :assistant="employee.is_assistant || assistantChat" :assistant-busy="assistantChat ? assistantBusy : undefined" size="xs" />
-              <div class="fallback-heading">
-                <strong>{{ employee?.name || t('chat.platform.header.selectEmployee') }}</strong>
-                <span class="muted">{{ employee?.role || t('chat.platform.header.defaultSubtitle') }}</span>
-              </div>
+              <strong class="fallback-title">{{ employee?.name || t('chat.platform.header.selectEmployee') }}</strong>
             </div>
             <div class="fallback-actions">
               <button
@@ -485,29 +497,23 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
                 <span v-if="tasks.length" class="drawer-toggle-count">{{ t('chat.platform.drawer.taskCount', { count: `${tasks.length}${taskCursor ? '+' : ''}` }) }}</span>
               </button>
               <button
-                v-if="workbenchFullscreen"
+                v-if="workbenchFullscreen?.isFullscreen.value"
                 type="button"
                 class="drawer-toggle-btn workbench-fullscreen-btn"
-                :class="{ active: workbenchFullscreen.isFullscreen.value, 'compact-with-drawer': rightDrawerOpen }"
-                :aria-label="workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exit') : t('shell.workbench.expand')"
-                :title="workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exitHint') : t('shell.workbench.expand')"
-                :aria-pressed="workbenchFullscreen.isFullscreen.value"
+                :class="{ 'compact-with-drawer': rightDrawerOpen }"
+                :aria-label="t('shell.workbench.exit')"
+                :title="t('shell.workbench.exitHint')"
+                :aria-pressed="true"
                 data-testid="chat-workbench-fullscreen-toggle"
-                @mouseenter="workbenchFullscreen.setPreviewPopout(true)"
-                @mouseleave="workbenchFullscreen.setPreviewPopout(false)"
-                @focus="workbenchFullscreen.setPreviewPopout(true)"
-                @blur="workbenchFullscreen.setPreviewPopout(false)"
-                @click="workbenchFullscreen.toggle()"
+                @click="workbenchFullscreen.setFullscreen(false)"
               >
-                <svg v-if="!workbenchFullscreen.isFullscreen.value" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
-                  <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
+                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M7.5 3.5v2.3a1.7 1.7 0 0 1-1.7 1.7H3.5" />
+                  <path d="M16.5 7.5h-2.3a1.7 1.7 0 0 1-1.7-1.7V3.5" />
+                  <path d="M12.5 16.5v-2.3a1.7 1.7 0 0 1 1.7-1.7h2.3" />
+                  <path d="M3.5 12.5h2.3a1.7 1.7 0 0 1 1.7 1.7v2.3" />
                 </svg>
-                <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
-                  <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
-                </svg>
-                <span class="workbench-fullscreen-label">{{ workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exitShort') : t('shell.workbench.expandShort') }}</span>
+                <span class="workbench-fullscreen-label">{{ t('shell.workbench.exitShort') }}</span>
               </button>
             </div>
           </header>
@@ -568,29 +574,23 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
                   <span v-if="tasks.length" class="drawer-toggle-count">{{ t('chat.platform.drawer.taskCount', { count: `${tasks.length}${taskCursor ? '+' : ''}` }) }}</span>
                 </button>
                 <button
-                  v-if="workbenchFullscreen"
+                  v-if="workbenchFullscreen?.isFullscreen.value"
                   type="button"
                   class="drawer-toggle-btn workbench-fullscreen-btn"
-                  :class="{ active: workbenchFullscreen.isFullscreen.value, 'compact-with-drawer': rightDrawerOpen }"
-                  :aria-label="workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exit') : t('shell.workbench.expand')"
-                  :title="workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exitHint') : t('shell.workbench.expand')"
-                  :aria-pressed="workbenchFullscreen.isFullscreen.value"
+                  :class="{ 'compact-with-drawer': rightDrawerOpen }"
+                  :aria-label="t('shell.workbench.exit')"
+                  :title="t('shell.workbench.exitHint')"
+                  :aria-pressed="true"
                   data-testid="chat-workbench-fullscreen-toggle"
-                  @mouseenter="workbenchFullscreen.setPreviewPopout(true)"
-                  @mouseleave="workbenchFullscreen.setPreviewPopout(false)"
-                  @focus="workbenchFullscreen.setPreviewPopout(true)"
-                  @blur="workbenchFullscreen.setPreviewPopout(false)"
-                  @click="workbenchFullscreen.toggle()"
+                  @click="workbenchFullscreen.setFullscreen(false)"
                 >
-                  <svg v-if="!workbenchFullscreen.isFullscreen.value" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
-                    <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
+                  <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M7.5 3.5v2.3a1.7 1.7 0 0 1-1.7 1.7H3.5" />
+                    <path d="M16.5 7.5h-2.3a1.7 1.7 0 0 1-1.7-1.7V3.5" />
+                    <path d="M12.5 16.5v-2.3a1.7 1.7 0 0 1 1.7-1.7h2.3" />
+                    <path d="M3.5 12.5h2.3a1.7 1.7 0 0 1 1.7 1.7v2.3" />
                   </svg>
-                  <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
-                    <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
-                  </svg>
-                  <span class="workbench-fullscreen-label">{{ workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exitShort') : t('shell.workbench.expandShort') }}</span>
+                  <span class="workbench-fullscreen-label">{{ t('shell.workbench.exitShort') }}</span>
                 </button>
               </template>
               <template #attachments>
@@ -619,7 +619,6 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
                       <ProjectDraftFiles :draft="draft" :disabled="locked" />
                     </div>
                     <div class="composer-right-controls">
-                      <span class="composer-hint">{{ t('chat.session.composerHint') }}</span>
                       <NButton size="small" type="primary" circle class="send-exec-btn" :title="error ? t('chat.session.send.retry') : t('common.action.send')" :aria-label="error ? t('chat.session.send.retry') : t('common.action.send')" :loading="sending" :disabled="draft.unreserved.value || (!firstText.trim() && !draft.paths.value.length && !draft.attachmentIds.value.length) || sending || !employee?.enabled" @click="firstSend"><template #icon><ConversationControlIcon kind="send" /></template></NButton>
                     </div>
                   </div>
@@ -674,9 +673,11 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
                 :title="t('shell.workbench.exitHint')"
                 @click="workbenchFullscreen.setFullscreen(false)"
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
-                  <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
+                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M7.5 3.5v2.3a1.7 1.7 0 0 1-1.7 1.7H3.5" />
+                  <path d="M16.5 7.5h-2.3a1.7 1.7 0 0 1-1.7-1.7V3.5" />
+                  <path d="M12.5 16.5v-2.3a1.7 1.7 0 0 1 1.7-1.7h2.3" />
+                  <path d="M3.5 12.5h2.3a1.7 1.7 0 0 1 1.7 1.7v2.3" />
                 </svg>
               </button>
               <button
@@ -718,14 +719,12 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
 
     <NModal v-model:show="newChatOpen" preset="card" :title="t('chat.platform.newChatModal.title')" style="width: min(440px, 94vw)">
       <div class="new-chat-modal-body">
-        <p class="muted" style="margin:0 0 10px">{{ t('chat.platform.newChatModal.desc') }}</p>
-        <NInput v-model:value="modalSearch" size="small" round clearable :placeholder="t('chat.platform.newChatModal.searchPlaceholder')" style="margin-bottom:10px" />
+        <NInput v-model:value="modalSearch" size="small" clearable class="modal-agent-search" :placeholder="t('chat.platform.newChatModal.searchPlaceholder')" />
         <div class="modal-agent-list">
-          <button v-for="agent in modalAgents" :key="agent.id" type="button" class="modal-agent-item" @click="startAgentChat(agent.id)">
+          <button v-for="agent in modalAgents" :key="agent.id" type="button" class="modal-agent-item" :title="agent.name" @click="startAgentChat(agent.id)">
             <D2EmployeeAvatar :name="agent.name" :preset="agent.avatar" :identity-key="agent.id" :assistant="agent.is_assistant" size="sm" />
             <div class="modal-agent-info">
               <strong>{{ agent.name }}</strong>
-              <small>{{ agent.role || t('chat.platform.newChatModal.defaultRole') }}</small>
             </div>
             <span class="modal-agent-cue">{{ startedIds.includes(agent.id) ? t('chat.platform.newChatModal.openChat') : t('chat.platform.newChatModal.startChat') }}</span>
           </button>
@@ -758,57 +757,70 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
   overflow: hidden;
 }
 .sidebar-top {
-  padding: 14px 12px 10px;
+  padding: 12px 12px 10px;
   background: var(--gb-bg-sidebar);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-}
-.sidebar-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  padding-inline: 2px;
 }
-.sidebar-title-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-h2 {
-  font-size: 14.5px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  margin: 0;
+.sidebar-action-row {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--gb-text-primary);
 }
-.sidebar-count-pill {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  padding: 1px 7px;
-  border-radius: 9999px;
-  background: var(--gb-bg-secondary);
-  color: var(--gb-text-tertiary);
-  font-weight: 600;
+.sidebar-action-row.is-exit-only {
+  display: none;
 }
 .gb-new-chat-btn {
-  --n-color: var(--gb-bg-secondary) !important;
-  --n-color-hover: var(--gb-bg-secondary-hover) !important;
-  --n-text-color: var(--gb-text-primary) !important;
-  --n-border: none !important;
-  font-weight: 500 !important;
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(28, 28, 28, 0.10);
+  background: #FFFFFF;
+  color: var(--gb-text-primary);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.04);
+  cursor: pointer;
+  transition: background-color 150ms var(--gb-ease-out), border-color 150ms var(--gb-ease-out), box-shadow 150ms var(--gb-ease-out), transform 140ms var(--gb-ease-out);
+}
+.gb-new-chat-btn svg {
+  color: var(--gb-text-secondary);
+  flex-shrink: 0;
+  transition: color 150ms var(--gb-ease-out);
+}
+.gb-new-chat-btn:hover {
+  background: #FFFFFF;
+  border-color: rgba(28, 28, 28, 0.22);
+  box-shadow: 0 2px 6px rgba(28, 28, 28, 0.07);
+}
+.gb-new-chat-btn:hover svg {
+  color: var(--gb-text-primary);
+}
+.gb-new-chat-btn:active {
+  transform: scale(0.99);
+  background: #FAFAFA;
+}
+.sidebar-search-icon {
+  color: var(--gb-text-quaternary);
+  flex-shrink: 0;
 }
 .gb-sidebar-search :deep(.n-input) {
-  --n-color: rgba(28, 28, 28, 0.055) !important;
+  border-radius: 10px !important;
+  --n-border-radius: 10px !important;
+  --n-color: rgba(255, 255, 255, 0.58) !important;
   --n-color-focus: #FFFFFF !important;
-  --n-border: 1px solid transparent !important;
-  --n-border-hover: 1px solid rgba(28, 28, 28, 0.10) !important;
-  --n-border-focus: 1px solid rgba(28, 28, 28, 0.18) !important;
+  --n-border: 1px solid rgba(28, 28, 28, 0.08) !important;
+  --n-border-hover: 1px solid rgba(28, 28, 28, 0.14) !important;
+  --n-border-focus: 1px solid rgba(28, 28, 28, 0.22) !important;
   --n-box-shadow-focus: 0 1px 4px rgba(28, 28, 28, 0.06) !important;
   --n-text-color: var(--gb-text-primary) !important;
   --n-placeholder-color: var(--gb-text-quaternary) !important;
@@ -821,7 +833,7 @@ h3 { font-size: 14px; margin: 0; }
 .sidebar-items {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 10px 20px;
+  padding: 2px 10px 20px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -834,22 +846,44 @@ h3 { font-size: 14px; margin: 0; }
   align-items: center;
   gap: 8px;
 }
+.sidebar-empty-btn {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(28, 28, 28, 0.10);
+  background: #FFFFFF;
+  color: var(--gb-text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.04);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.sidebar-empty-btn:hover {
+  border-color: rgba(28, 28, 28, 0.22);
+  box-shadow: 0 2px 6px rgba(28, 28, 28, 0.07);
+}
 
-/* Grok Bot Roster Row (expandedRosterV2: 54px min-height, 12px radius, 10px gap) */
+/* Compact Single-Line Roster Row */
 .employee {
   display: flex;
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: 54px;
-  padding: 9px;
+  min-height: 44px;
+  padding: 6px 9px;
   text-align: left;
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   color: var(--gb-text-primary);
   transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+.employee :deep(.d2-emp-avatar--sm) {
+  width: 32px;
+  height: 32px;
 }
 .employee:hover {
   background: var(--gb-bg-hover);
@@ -879,18 +913,13 @@ h3 { font-size: 14px; margin: 0; }
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-.emp-name-row {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
+  gap: 1px;
 }
 .employee strong {
   display: block;
   font-size: 13.5px;
   font-weight: 500;
+  line-height: 1.35;
   color: var(--gb-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -899,20 +928,9 @@ h3 { font-size: 14px; margin: 0; }
 .employee.selected strong {
   font-weight: 600;
 }
-.mini-ai {
-  font-size: 10px;
-  font-family: var(--gb-font-mono);
-  color: var(--gb-text-tertiary);
-  background: var(--gb-bg-secondary);
-  padding: 0 5px;
-  border-radius: 9999px;
-  font-weight: 600;
-  line-height: 16px;
-  flex-shrink: 0;
-}
 .employee small {
   display: block;
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--gb-text-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -921,7 +939,6 @@ h3 { font-size: 14px; margin: 0; }
 .emp-running-tag {
   color: var(--gb-accent-text) !important;
   font-weight: 500;
-  margin-top: 1px;
 }
 
 /* 2. Pure White Main Chat Pane & Floating Fallback Header */
@@ -976,30 +993,22 @@ h3 { font-size: 14px; margin: 0; }
 .fallback-center-pill {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  min-height: 40px;
-  max-width: min(440px, 60vw);
-  padding: 4px 14px 4px 7px;
+  gap: 8px;
+  min-height: 36px;
+  max-width: min(360px, 50vw);
+  padding: 4px 14px;
   border-radius: 9999px;
   background: var(--gb-bg-elevated);
   box-shadow: var(--gb-shadow-pill-resting);
 }
-.fallback-heading {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
+.fallback-center-pill.has-avatar {
+  padding-left: 6px;
 }
-.fallback-heading strong {
-  font-size: 14px;
+.fallback-title {
+  font-size: 13.5px;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--gb-text-primary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.fallback-heading .muted {
-  font-size: 11.5px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1055,10 +1064,22 @@ h3 { font-size: 14px; margin: 0; }
   color: var(--gb-text-on-primary);
 }
 .workbench-fullscreen-btn {
-  padding: 0 11px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--gb-text-primary);
+  box-shadow: inset 0 0 0 0.5px rgba(28, 28, 28, 0.13), 0 1px 3px rgba(28, 28, 28, 0.05);
 }
-.workbench-fullscreen-btn.active:hover {
-  background: var(--gb-bg-primary-hover);
+.workbench-fullscreen-btn svg {
+  color: var(--gb-text-tertiary);
+  transition: color 140ms ease;
+}
+.workbench-fullscreen-btn:hover {
+  background: #F4F3F0;
+  box-shadow: inset 0 0 0 0.5px rgba(28, 28, 28, 0.22), 0 2px 6px rgba(28, 28, 28, 0.07);
+}
+.workbench-fullscreen-btn:hover svg {
+  color: var(--gb-text-primary);
 }
 
 .archived-banner {
@@ -1228,11 +1249,6 @@ h3 { font-size: 14px; margin: 0; }
   align-items: center;
   gap: 7px;
   flex-shrink: 0;
-}
-.composer-hint {
-  color: var(--gb-text-quaternary);
-  font-size: 11.5px;
-  margin-right: 2px;
 }
 .send-exec-btn {
   width: 32px !important;
@@ -1436,13 +1452,19 @@ h3 { font-size: 14px; margin: 0; }
 .task-detail { flex: 1; min-height: 0; display: flex; }
 .task-detail :deep(.session-panel) { border: 0; border-radius: 0; min-height: 340px; }
 .task-detail :deep(.messages) { padding: 14px 16px; }
-.task-detail :deep(.composer-hint) { display: none; }
 
 /* Start Chat Modal Items */
+.modal-agent-search {
+  margin-bottom: 10px;
+}
+.modal-agent-search :deep(.n-input) {
+  border-radius: 10px !important;
+  --n-border-radius: 10px !important;
+}
 .modal-agent-list {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
   max-height: 320px;
   overflow: auto;
 }
@@ -1451,37 +1473,38 @@ h3 { font-size: 14px; margin: 0; }
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 0;
-  background: var(--gb-bg-quaternary);
-  box-shadow: inset 0 0 0 0.5px var(--gb-border-tertiary);
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(28, 28, 28, 0.08);
+  background: #FFFFFF;
   text-align: left;
   cursor: pointer;
   color: inherit;
-  transition: background-color 140ms ease, box-shadow 140ms ease;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.modal-agent-item :deep(.d2-emp-avatar--sm) {
+  width: 32px;
+  height: 32px;
 }
 .modal-agent-item:hover {
-  background: var(--gb-bg-hover);
-  box-shadow: inset 0 0 0 0.5px var(--gb-border-primary);
+  background: #FAFAFA;
+  border-color: rgba(28, 28, 28, 0.20);
 }
 .modal-agent-info {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
 }
-.modal-agent-info strong { font-size: 13.5px; font-weight: 600; }
-.modal-agent-info small {
-  font-size: 12px;
-  color: var(--gb-text-tertiary);
+.modal-agent-info strong {
+  font-size: 13.5px;
+  font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .modal-agent-cue {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--gb-accent-text);
   font-weight: 500;
   flex-shrink: 0;
@@ -1561,17 +1584,11 @@ button:focus-visible { outline: 2px solid var(--gb-focus-ring); outline-offset: 
     background: var(--gb-bg-quaternary);
   }
 }
-@media (max-width: 960px) {
-  .workbench-fullscreen-btn:not(.active) {
-    width: 34px;
-    padding: 0;
-    justify-content: center;
-  }
-  .workbench-fullscreen-btn:not(.active) .workbench-fullscreen-label {
-    display: none;
-  }
-}
 @media (max-width: 640px) {
+  .sidebar-action-row.is-exit-only {
+    display: flex;
+    justify-content: flex-end;
+  }
   .drawer-icon-btn.sidebar-fullscreen-exit-btn {
     display: inline-flex;
   }
@@ -1601,5 +1618,4 @@ button:focus-visible { outline: 2px solid var(--gb-focus-ring); outline-offset: 
   min-height: 0;
   border-top: 0;
 }
-.tasks.is-fullscreen .task-detail :deep(.composer-hint) { display: inline; }
 </style>

@@ -33,6 +33,7 @@ import { activeWorkspaceId, pendingApprovalsCount, clearAuthToken, D2ApiError } 
 import { authApi, dashboardApi } from './api';
 import type { UserProfile, WorkspaceInfo, GlobalSearchResultItem, AuthSessionResponse } from './types';
 import LanguageSwitcher from './components/LanguageSwitcher.vue';
+import RailNavIcon, { type RailNavIconKind } from './components/RailNavIcon.vue';
 import SiteContactModal from './components/SiteContactModal.vue';
 import { hasSiteContactInfo, loadSiteInfo } from './api/site';
 import { provideWorkbenchFullscreen } from './composables/useWorkbenchFullscreen';
@@ -47,69 +48,18 @@ type RailView = 'home' | 'chat' | 'employees' | 'tasks' | 'resources' | 'setting
 interface RailNavItem {
   view: RailView;
   label: string;
-  paths?: string[];
-  polylines?: string[];
-  rects?: Array<{ width: number; height: number; x: number; y: number; rx?: number }>;
-  circles?: Array<{ cx: number; cy: number; r: number; fill?: string }>;
+  icon: RailNavIconKind;
 }
 
 const railNavItems = computed<RailNavItem[]>(() => [
-  {view:'market',label:t('shell.nav.home'),paths:['M3 10h18v11H3z','M2 3h20v7H2z','M10 14h4v7']},
-  {
-    view: 'employees',
-    label: t('shell.nav.employees'),
-    rects: [{ width: 18, height: 12, x: 3, y: 6, rx: 2 }],
-    circles: [
-      { cx: 8, cy: 12, r: 1.2, fill: 'currentColor' },
-      { cx: 16, cy: 12, r: 1.2, fill: 'currentColor' }
-    ],
-    paths: ['M12 2v4', 'M9 15h6']
-  },
-  {
-    view: 'templates',
-    label: t('shell.nav.templates'),
-    rects: [
-      { width: 7, height: 7, x: 3, y: 3, rx: 1.5 },
-      { width: 7, height: 7, x: 14, y: 3, rx: 1.5 },
-      { width: 7, height: 7, x: 3, y: 14, rx: 1.5 },
-      { width: 7, height: 7, x: 14, y: 14, rx: 1.5 }
-    ]
-  },
-  {
-    view: 'chat',
-    label: t('shell.nav.chat'),
-    paths: ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z']
-  },
-  {
-    view: 'tasks',
-    label: t('shell.nav.tasks'),
-    paths: ['M9 11l3 3L22 4', 'M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11']
-  },
-  {
-    view: 'resources',
-    label: t('shell.nav.resources'),
-    paths: [
-      'm12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z',
-      'm22 12.5-8.58 3.91a2 2 0 0 1-1.66 0L3.18 12.5',
-      'm22 17.5-8.58 3.91a2 2 0 0 1-1.66 0L3.18 17.5'
-    ]
-  },
-  {
-    view: 'settings',
-    label: t('shell.nav.settings'),
-    circles: [{ cx: 12, cy: 12, r: 3 }],
-    paths: [
-      'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z'
-    ]
-  },
-  {
-    view: 'platform-admin',
-    label: t('shell.nav.platformAdmin'),
-    paths: [
-      'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z',
-      'm9 12 2 2 4-4'
-    ]
-  }
+  { view: 'market', label: t('shell.nav.home'), icon: 'market' },
+  { view: 'employees', label: t('shell.nav.employees'), icon: 'employees' },
+  { view: 'templates', label: t('shell.nav.templates'), icon: 'templates' },
+  { view: 'chat', label: t('shell.nav.chat'), icon: 'chat' },
+  { view: 'tasks', label: t('shell.nav.tasks'), icon: 'tasks' },
+  { view: 'resources', label: t('shell.nav.resources'), icon: 'resources' },
+  { view: 'settings', label: t('shell.nav.settings'), icon: 'settings' },
+  { view: 'platform-admin', label: t('shell.nav.platformAdmin'), icon: 'platform-admin' }
 ]);
 
 const defaultView: RailView = realPlatform ? 'market' : 'employees';
@@ -1149,8 +1099,10 @@ function openApproval(id: string) {
             </button>
             <div class="brand-logo" :title="t('common.brand.name')" @click="navigate(defaultView)">
               <img src="/brand/mark.svg" class="brand-logo-mark" alt="" aria-hidden="true" />
-              <span class="brand-kiko-text">{{ t('common.brand.short') }}</span>
-              <span class="platform-tag">{{ t('common.brand.descriptor') }}</span>
+              <span class="brand-wordmark">
+                <span class="brand-kiko-text">{{ t('common.brand.short') }}</span>
+                <span class="platform-tag">{{ t('common.brand.descriptor') }}</span>
+              </span>
             </div>
             <button v-if="realPlatform && currentWorkspace" class="workspace-mcp-entry" type="button" @click="showWorkspaceMcp = true" :title="t('shell.topbar.mcpTitle', { workspace: currentWorkspace.name })"><span>{{ currentWorkspace.name }}</span>{{ t('shell.topbar.mcpAction') }}</button>
           </div>
@@ -1215,7 +1167,6 @@ function openApproval(id: string) {
               </NPopover>
 
               <template v-if="realPlatform && assistantEntry?.agent_id">
-                <span class="omnibar-divider" aria-hidden="true"></span>
                 <button
                   type="button"
                   class="assistant-pill-btn"
@@ -1268,11 +1219,11 @@ function openApproval(id: string) {
                   @blur="workbenchFullscreen.setPreviewPopout(false)"
                   @click="workbenchFullscreen.toggle()"
                 >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="15 3 21 3 21 9" />
-                    <polyline points="9 21 3 21 3 15" />
-                    <line x1="21" y1="3" x2="14" y2="10" />
-                    <line x1="3" y1="21" x2="10" y2="14" />
+                  <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3.5 7.5V5.2A1.7 1.7 0 0 1 5.2 3.5h2.3" />
+                    <path d="M12.5 3.5h2.3a1.7 1.7 0 0 1 1.7 1.7v2.3" />
+                    <path d="M16.5 12.5v2.3a1.7 1.7 0 0 1-1.7 1.7h-2.3" />
+                    <path d="M7.5 16.5H5.2a1.7 1.7 0 0 1-1.7-1.7v-2.3" />
                   </svg>
                 </button>
               </template>
@@ -1324,7 +1275,7 @@ function openApproval(id: string) {
                   :key="item.view"
                   placement="right"
                   :disabled="!isRailCollapsed"
-                  :delay="80"
+                  :delay="60"
                   :duration="80"
                 >
                   <template #trigger>
@@ -1332,17 +1283,13 @@ function openApproval(id: string) {
                       type="button"
                       class="rail-item"
                       :class="{ active: currentView === item.view }"
+                      :data-nav="item.icon"
                       :aria-label="item.label"
                       :aria-current="currentView === item.view ? 'page' : undefined"
                       @click="navigate(item.view)"
                     >
                       <span class="rail-icon" aria-hidden="true">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <rect v-for="(r, idx) in (item.rects ?? [])" :key="'r-' + idx" :width="r.width" :height="r.height" :x="r.x" :y="r.y" :rx="r.rx" />
-                          <circle v-for="(c, idx) in (item.circles ?? [])" :key="'c-' + idx" :cx="c.cx" :cy="c.cy" :r="c.r" :fill="c.fill || 'none'" />
-                          <polyline v-for="(p, idx) in (item.polylines ?? [])" :key="'pl-' + idx" :points="p" />
-                          <path v-for="(d, idx) in (item.paths ?? [])" :key="'p-' + idx" :d="d" />
-                        </svg>
+                        <RailNavIcon :kind="item.icon" :active="currentView === item.view" />
                       </span>
                       <span class="rail-label">{{ item.label }}</span>
                     </button>
@@ -1354,22 +1301,18 @@ function openApproval(id: string) {
 
             <!-- 下部：联系入口与账号工作区切换 -->
             <div class="rail-footer">
-                <NTooltip v-if="hasSiteContactInfo" placement="right" :disabled="!isRailCollapsed" :delay="80" :duration="80">
+                <NTooltip v-if="hasSiteContactInfo" placement="right" :disabled="!isRailCollapsed" :delay="60" :duration="80">
                   <template #trigger>
                     <button
                       type="button"
                       class="rail-item rail-community-btn"
+                      data-nav="community"
                       :aria-label="t('shell.siteContact.entryLabel')"
                       data-testid="rail-site-contact-trigger"
                       @click="openSiteContactModal"
                     >
                       <span class="rail-icon" aria-hidden="true">
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                          <circle cx="9" cy="7" r="4" />
-                          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-                          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-                        </svg>
+                        <RailNavIcon kind="community" />
                       </span>
                       <span class="rail-label">{{ t('shell.siteContact.entryLabel') }}</span>
                     </button>
@@ -1527,14 +1470,13 @@ function openApproval(id: string) {
                 data-testid="workbench-fullscreen-exit"
                 @click="workbenchFullscreen.setFullscreen(false)"
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="4 14 10 14 10 20" />
-                  <polyline points="20 10 14 10 14 4" />
-                  <line x1="14" y1="10" x2="21" y2="3" />
-                  <line x1="3" y1="21" x2="10" y2="14" />
+                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M7.5 3.5v2.3a1.7 1.7 0 0 1-1.7 1.7H3.5" />
+                  <path d="M16.5 7.5h-2.3a1.7 1.7 0 0 1-1.7-1.7V3.5" />
+                  <path d="M12.5 16.5v-2.3a1.7 1.7 0 0 1 1.7-1.7h2.3" />
+                  <path d="M3.5 12.5h2.3a1.7 1.7 0 0 1 1.7 1.7v2.3" />
                 </svg>
                 <span>{{ t('shell.workbench.exitShort') }}</span>
-                <kbd class="workbench-exit-kbd" aria-hidden="true">Esc</kbd>
               </button>
             </div>
             <NAlert v-if="shellError && shellStatus === 'ready'" type="error">{{ shellError }}</NAlert>
@@ -1714,7 +1656,7 @@ function openApproval(id: string) {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
 }
 .mobile-menu-btn {
   display: none;
@@ -1771,34 +1713,56 @@ function openApproval(id: string) {
   display: none;
 }
 .brand-logo {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  padding: 4px 6px 4px 2px;
+  border-radius: 10px;
   cursor: pointer;
   user-select: none;
+  flex-shrink: 0;
+  transition: opacity 150ms ease;
 }
 .brand-logo-mark {
-  height: 24px;
-  width: 24px;
+  height: 26px;
+  width: 31.5px;
   display: block;
   object-fit: contain;
   flex-shrink: 0;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.brand-logo:hover .brand-logo-mark {
+  transform: translateY(-0.5px);
+}
+.brand-wordmark {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2.5px;
+  min-width: 0;
 }
 .brand-kiko-text {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  color: var(--id-text-primary);
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  line-height: 1.02;
+  color: #141413;
 }
 .platform-tag {
-  font-size: 11.5px;
+  display: block;
+  font-size: 10px;
   font-weight: 500;
-  background: #ECEAE4;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  background: transparent;
+  color: #857F78;
+  padding: 0;
+  margin: 0;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+.brand-logo:hover .platform-tag {
   color: var(--id-text-secondary);
-  padding: 2px 8px;
-  border-radius: var(--id-radius-md);
-  margin-left: 2px;
 }
 
 .workspace-mcp-entry { display:inline-flex; align-items:center; gap:7px; border:1px solid #c1d8ef; border-radius:7px; padding:5px 9px; background:#eef6ff; color:#225889; font:inherit; font-size:12px; font-weight:600; white-space:nowrap; cursor:pointer }
@@ -1820,8 +1784,8 @@ function openApproval(id: string) {
   box-shadow: 0 2px 10px rgba(28, 25, 23, 0.04);
   display: flex;
   align-items: center;
-  padding: 3px 4px 3px 8px;
-  gap: 8px;
+  padding: 3px 4px 3px 10px;
+  gap: 6px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .omnibar-shell:focus-within {
@@ -1856,12 +1820,6 @@ function openApproval(id: string) {
   border-radius: 5px;
   padding: 2px 6px;
   user-select: none;
-}
-.omnibar-divider {
-  width: 1px;
-  height: 20px;
-  background: var(--id-border-subtle);
-  flex-shrink: 0;
 }
 .search-group-label { padding: 6px 8px; font-size: 12px; font-weight: 600; color: var(--id-text-secondary); }
 .search-popover-list {
@@ -2001,22 +1959,25 @@ function openApproval(id: string) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border-radius: 999px;
-  border: 1px solid #DFDDD6;
-  background: var(--id-bg-surface);
-  color: var(--id-text-secondary);
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--id-text-muted);
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03);
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
 }
 .workbench-popout-btn:hover {
-  background: var(--id-bg-subtle);
-  border-color: var(--id-border-strong);
+  background: var(--id-bg-surface);
+  border-color: rgba(28, 25, 23, 0.11);
   color: var(--id-text-primary);
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.06);
+}
+.workbench-popout-btn:active {
+  transform: scale(0.95);
 }
 .workbench-popout-btn:focus-visible {
   outline: none;
@@ -2066,9 +2027,12 @@ function openApproval(id: string) {
   width: 42px;
   height: 42px;
   border-radius: 13px;
-  background: linear-gradient(145deg, #ECFDF5, #D1FAE5);
+  background: linear-gradient(145deg, #ECFDF5 0%, #D1FAE5 100%);
   border: 1.5px solid #34D399;
-  box-shadow: 0 3px 10px rgba(16, 185, 129, 0.18);
+  box-shadow:
+    0 4px 12px -2px rgba(16, 185, 129, 0.2),
+    0 1px 3px rgba(16, 185, 129, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2076,15 +2040,27 @@ function openApproval(id: string) {
   cursor: pointer;
   padding: 0;
   color: #065F46;
-  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease;
 }
 .rail-kiko-anchor:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.25);
+  transform: translateY(-1px) scale(1.02);
+  box-shadow:
+    0 6px 16px -3px rgba(16, 185, 129, 0.28),
+    0 2px 4px rgba(16, 185, 129, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+.rail-kiko-anchor:active {
+  transform: scale(0.96);
 }
 .rail-kiko-anchor.active {
   border-color: #059669;
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.22), 0 4px 14px rgba(16, 185, 129, 0.22);
+  box-shadow:
+    0 0 0 2.5px rgba(16, 185, 129, 0.22),
+    0 5px 15px -2px rgba(16, 185, 129, 0.26),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 .rail-kiko-anchor:focus-visible {
   outline: none;
@@ -2103,7 +2079,7 @@ function openApproval(id: string) {
 .rail-top-divider {
   width: 24px;
   height: 1px;
-  background: #DFDDD6;
+  background: linear-gradient(90deg, transparent 0%, rgba(28, 25, 23, 0.15) 50%, transparent 100%);
   margin: 10px 0;
   flex-shrink: 0;
 }
@@ -2111,6 +2087,16 @@ function openApproval(id: string) {
   width: 58px;
 }
 .d2-rail-nav.collapsed .nav-items-group {
+  width: 48px;
+  padding: 4px;
+  gap: 3px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.74) 0%, rgba(250, 249, 245, 0.56) 100%);
+  border: 1px solid rgba(28, 25, 23, 0.075);
+  box-shadow:
+    0 4px 16px -6px rgba(28, 25, 23, 0.08),
+    0 1px 2px rgba(28, 25, 23, 0.03),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96);
   align-items: center;
   justify-content: center;
 }
@@ -2119,30 +2105,119 @@ function openApproval(id: string) {
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 8px;
 }
 .nav-items-group {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   width: 100%;
 }
 .rail-item {
+  --rail-icon-vivid: 0;
+  --rail-accent-pill: linear-gradient(180deg, #34D399 0%, #059669 100%);
+  --rail-accent-ring: rgba(16, 185, 129, 0.34);
+  --rail-accent-shadow: rgba(16, 185, 129, 0.22);
+  --rail-accent-surface: #F2FDF8;
   appearance: none;
-  border: none;
+  position: relative;
+  border: 1px solid transparent;
   background: transparent;
   width: 100%;
   text-align: left;
   font-family: inherit;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 11px;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: 12px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--id-text-muted);
+  color: var(--id-text-secondary);
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition:
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms ease,
+    box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.rail-item[data-nav='market'] {
+  --rail-accent-pill: linear-gradient(180deg, #43E2AF 0%, #059669 100%);
+  --rail-accent-ring: rgba(16, 185, 129, 0.36);
+  --rail-accent-shadow: rgba(16, 185, 129, 0.24);
+  --rail-accent-surface: #EFFDF7;
+}
+.rail-item[data-nav='employees'] {
+  --rail-accent-pill: linear-gradient(180deg, #2DD4BF 0%, #0D9488 100%);
+  --rail-accent-ring: rgba(20, 184, 166, 0.36);
+  --rail-accent-shadow: rgba(13, 148, 136, 0.24);
+  --rail-accent-surface: #F0FDFA;
+}
+.rail-item[data-nav='templates'] {
+  --rail-accent-pill: linear-gradient(180deg, #A78BFA 0%, #4F46E5 100%);
+  --rail-accent-ring: rgba(99, 102, 241, 0.34);
+  --rail-accent-shadow: rgba(99, 102, 241, 0.24);
+  --rail-accent-surface: #F4F4FF;
+}
+.rail-item[data-nav='chat'] {
+  --rail-accent-pill: linear-gradient(180deg, #38BDF8 0%, #2563EB 100%);
+  --rail-accent-ring: rgba(37, 99, 235, 0.32);
+  --rail-accent-shadow: rgba(37, 99, 235, 0.24);
+  --rail-accent-surface: #F0F6FF;
+}
+.rail-item[data-nav='tasks'] {
+  --rail-accent-pill: linear-gradient(180deg, #FBBF24 0%, #EA580C 100%);
+  --rail-accent-ring: rgba(245, 158, 11, 0.42);
+  --rail-accent-shadow: rgba(234, 88, 12, 0.22);
+  --rail-accent-surface: #FFF9EC;
+}
+.rail-item[data-nav='resources'] {
+  --rail-accent-pill: linear-gradient(180deg, #38BDF8 0%, #0284C7 100%);
+  --rail-accent-ring: rgba(14, 165, 233, 0.36);
+  --rail-accent-shadow: rgba(2, 132, 199, 0.24);
+  --rail-accent-surface: #EFF9FF;
+}
+.rail-item[data-nav='settings'] {
+  --rail-accent-pill: linear-gradient(180deg, #5CF2C4 0%, #334155 100%);
+  --rail-accent-ring: rgba(71, 85, 105, 0.28);
+  --rail-accent-shadow: rgba(51, 65, 85, 0.2);
+  --rail-accent-surface: #F4F6F9;
+}
+.rail-item[data-nav='platform-admin'] {
+  --rail-accent-pill: linear-gradient(180deg, #818CF8 0%, #3730A3 100%);
+  --rail-accent-ring: rgba(79, 70, 229, 0.34);
+  --rail-accent-shadow: rgba(79, 70, 229, 0.24);
+  --rail-accent-surface: #F3F3FF;
+}
+.rail-item[data-nav='community'] {
+  --rail-accent-pill: linear-gradient(180deg, #34D399 0%, #059669 100%);
+  --rail-accent-ring: rgba(16, 185, 129, 0.32);
+  --rail-accent-shadow: rgba(16, 185, 129, 0.2);
+  --rail-accent-surface: #EFFDF7;
+}
+.rail-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--rail-accent-pill);
+  opacity: 0;
+  transform: translateY(-50%) scaleY(0.35);
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.rail-item.active::before {
+  opacity: 1;
+  transform: translateY(-50%) scaleY(1);
+}
+.d2-rail-nav.collapsed .rail-item::before {
+  display: none;
 }
 .rail-label {
   white-space: nowrap;
@@ -2155,45 +2230,71 @@ function openApproval(id: string) {
 }
 .d2-rail-nav.collapsed .rail-item {
   width: 40px;
-  height: 38px;
+  height: 40px;
   padding: 0;
   gap: 0;
+  border-radius: 12px;
 }
 .d2-rail-nav.collapsed .rail-label {
   display: none;
 }
-.rail-item:hover {
-  background: rgba(255, 255, 255, 0.72);
+.rail-item:hover:not(.active) {
+  --rail-icon-vivid: 1;
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(28, 25, 23, 0.08);
   color: var(--id-text-primary);
+  box-shadow:
+    0 3px 9px -2px rgba(28, 25, 23, 0.08),
+    0 1px 2px rgba(28, 25, 23, 0.04),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98);
+}
+.rail-item:active {
+  transform: scale(0.95);
 }
 .rail-item:focus-visible {
+  --rail-icon-vivid: 1;
   outline: none;
   box-shadow: var(--id-focus-ring);
 }
 .rail-item.active {
-  background: var(--id-bg-surface);
+  --rail-icon-vivid: 1;
+  background: linear-gradient(180deg, #FFFFFF 0%, var(--rail-accent-surface) 100%);
+  border-color: var(--rail-accent-ring);
   color: var(--id-text-primary);
   font-weight: 600;
-  box-shadow: 0 1px 4px rgba(28, 25, 23, 0.08);
-}
-.rail-item.active .rail-icon {
-  color: var(--id-text-primary);
+  box-shadow:
+    0 6px 14px -4px rgba(28, 25, 23, 0.11),
+    0 2px 7px -1px var(--rail-accent-shadow),
+    inset 0 1px 0 #FFFFFF;
 }
 .rail-icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 23px;
+  height: 23px;
   flex-shrink: 0;
-  color: var(--id-text-muted);
-  transition: color 0.15s ease;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), filter 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .rail-item:hover .rail-icon {
-  color: var(--id-text-primary);
+  transform: translateY(-0.5px) scale(1.07);
 }
-.rail-icon svg {
-  display: block;
+.rail-item.active .rail-icon {
+  transform: scale(1.03);
+  filter: drop-shadow(0 2px 4px var(--rail-accent-shadow));
+}
+.rail-community-btn::before {
+  display: none;
+}
+.d2-rail-nav.collapsed .rail-community-btn {
+  background: rgba(255, 255, 255, 0.56);
+  border-color: rgba(28, 25, 23, 0.07);
+  box-shadow: 0 2px 6px -2px rgba(28, 25, 23, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.d2-rail-nav.collapsed .rail-community-btn:hover {
+  background: linear-gradient(180deg, #FFFFFF 0%, var(--rail-accent-surface) 100%);
+  border-color: var(--rail-accent-ring);
+  box-shadow: 0 4px 12px -3px rgba(16, 185, 129, 0.2), inset 0 1px 0 #FFFFFF;
 }
 
 /* 左下角整合卡片 */
@@ -2283,10 +2384,10 @@ function openApproval(id: string) {
   border-color: transparent;
 }
 .user-avatar-circle {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  background: var(--id-text-primary);
+  background: linear-gradient(145deg, #2E2A27 0%, #141210 100%);
   color: var(--id-text-inverse);
   display: flex;
   align-items: center;
@@ -2294,6 +2395,12 @@ function openApproval(id: string) {
   font-size: 12px;
   font-weight: 600;
   flex-shrink: 0;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.88), 0 2px 6px rgba(28, 25, 23, 0.18);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+}
+.unified-account-card:hover .user-avatar-circle {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2px #FFFFFF, 0 4px 10px rgba(28, 25, 23, 0.22);
 }
 .user-avatar-circle--error {
   background: var(--id-status-danger);
@@ -2585,6 +2692,20 @@ function openApproval(id: string) {
   font-weight: 600;
 }
 
+@media (max-width: 1120px) {
+  .platform-tag {
+    display: none;
+  }
+  .brand-logo-mark {
+    width: 26px;
+    height: 21.5px;
+  }
+  .brand-kiko-text {
+    font-size: 15.5px;
+    letter-spacing: 0.07em;
+  }
+}
+
 @media (max-width: 960px) {
   .d2-topbar {
     padding: 0 14px;
@@ -2648,17 +2769,35 @@ function openApproval(id: string) {
     width: 100%;
   }
   .d2-rail-nav.collapsed .nav-items-group {
+    width: 100%;
+    padding: 0;
+    gap: 4px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
     align-items: stretch;
   }
   .d2-rail-nav.collapsed .rail-footer {
-    display: block;
+    display: flex;
+    align-items: stretch;
   }
   .d2-rail-nav.collapsed .rail-item {
     width: 100%;
-    height: auto;
-    padding: 8px 10px;
-    gap: 10px;
+    height: 40px;
+    padding: 0 12px 0 14px;
+    gap: 11px;
+    border-radius: 11px;
     justify-content: flex-start;
+  }
+  .d2-rail-nav.collapsed .rail-item::before {
+    display: block;
+    left: 3px;
+    height: 16px;
+  }
+  .d2-rail-nav.collapsed .rail-community-btn {
+    background: transparent;
+    border-color: transparent;
   }
   .d2-rail-nav.collapsed .rail-label {
     display: inline;
@@ -2724,8 +2863,8 @@ function openApproval(id: string) {
     height: 38px;
   }
   .brand-logo-mark {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 20px;
   }
   .brand-kiko-text {
     font-size: 15px;
@@ -2826,13 +2965,14 @@ function openApproval(id: string) {
 .workbench-fullscreen-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 .workbench-fullscreen-mark {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 17px;
   display: block;
+  object-fit: contain;
   flex-shrink: 0;
 }
 .workbench-fullscreen-meta strong {
@@ -2842,11 +2982,10 @@ function openApproval(id: string) {
   white-space: nowrap;
 }
 .workbench-fullscreen-ws {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--id-text-muted);
-  background: var(--id-bg-muted);
-  padding: 2px 8px;
-  border-radius: 999px;
+  background: transparent;
+  padding: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2857,8 +2996,8 @@ function openApproval(id: string) {
   gap: 6px;
   height: 30px;
   padding: 0 11px;
-  border-radius: 999px;
-  border: 1px solid var(--id-border-subtle);
+  border-radius: 9px;
+  border: 1px solid rgba(28, 25, 23, 0.11);
   background: var(--id-bg-surface);
   color: var(--id-text-primary);
   font-family: inherit;
@@ -2866,25 +3005,27 @@ function openApproval(id: string) {
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04);
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+}
+.workbench-exit-btn svg {
+  color: var(--id-text-muted);
+  transition: color 150ms ease;
 }
 .workbench-exit-btn:hover {
-  background: var(--id-bg-muted);
-  border-color: var(--id-border-strong);
+  background: var(--id-bg-subtle);
+  border-color: rgba(28, 25, 23, 0.22);
+  box-shadow: 0 2px 6px rgba(28, 25, 23, 0.06);
+}
+.workbench-exit-btn:hover svg {
+  color: var(--id-text-primary);
+}
+.workbench-exit-btn:active {
+  transform: scale(0.97);
 }
 .workbench-exit-btn:focus-visible {
   outline: none;
   box-shadow: var(--id-focus-ring);
-}
-.workbench-exit-kbd {
-  font-family: var(--id-font-mono);
-  font-size: 10.5px;
-  line-height: 1;
-  color: var(--id-text-muted);
-  background: var(--id-bg-muted);
-  border: 1px solid var(--id-border-subtle);
-  border-radius: 4px;
-  padding: 2px 5px;
 }
 @keyframes d2-workbench-popout {
   from {
@@ -2919,7 +3060,12 @@ function openApproval(id: string) {
 }
 @media (prefers-reduced-motion: reduce) {
   .d2-main-content,
-  .d2-main-content.is-workbench-fullscreen {
+  .d2-main-content.is-workbench-fullscreen,
+  .rail-kiko-anchor,
+  .rail-item,
+  .rail-item::before,
+  .rail-icon,
+  .user-avatar-circle {
     animation: none;
     transition: none;
   }

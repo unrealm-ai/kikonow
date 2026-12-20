@@ -16,7 +16,39 @@ const picker = ref<HTMLInputElement>();
       :disabled="disabled || (directory !== undefined && draft.pending.value)"
       @click="picker?.click()"
     >
-      {{ directory === undefined ? t('chat.draft.addAttachmentButton') : t('chat.draft.uploadFileButton') }}
+      <svg
+        v-if="directory === undefined"
+        width="14.5"
+        height="14.5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.85"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="pick-icon"
+        aria-hidden="true"
+      >
+        <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+      </svg>
+      <svg
+        v-else
+        width="14.5"
+        height="14.5"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.85"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        class="pick-icon"
+        aria-hidden="true"
+      >
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+        <polyline points="17 8 12 3 7 8" />
+        <line x1="12" y1="3" x2="12" y2="15" />
+      </svg>
+      <span>{{ directory === undefined ? t('chat.draft.addAttachmentButton') : t('chat.draft.uploadFileButton') }}</span>
     </button>
     <input
       ref="picker"
@@ -60,23 +92,39 @@ const picker = ref<HTMLInputElement>();
   margin: 0;
 }
 .pick {
-  border: 0;
-  background: var(--gb-bg-secondary, rgba(28, 28, 28, 0.06));
+  border: 1px solid transparent;
+  background: transparent;
   color: var(--gb-text-secondary, var(--id-text-secondary));
-  border-radius: 9999px;
+  border-radius: 8px;
   height: 30px;
-  padding: 0 11px;
-  font-size: 12.5px;
+  padding: 0 9px;
+  font-family: inherit;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  transition: background-color 140ms ease, color 140ms ease;
+  gap: 5px;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.pick-icon {
+  flex-shrink: 0;
+  opacity: 0.78;
+  transition: opacity 140ms ease;
 }
 .pick:hover:not(:disabled) {
-  background: var(--gb-bg-secondary-hover, rgba(28, 28, 28, 0.10));
+  background: rgba(28, 25, 23, 0.045);
   color: var(--gb-text-primary, #1C1C1C);
+}
+.pick:hover:not(:disabled) .pick-icon {
+  opacity: 1;
+}
+.pick:active:not(:disabled) {
+  background: rgba(28, 25, 23, 0.08);
+}
+.pick:focus-visible {
+  outline: 2px solid var(--gb-focus-ring, #1E86FC);
+  outline-offset: 1px;
 }
 .pick:disabled {
   opacity: 0.45;

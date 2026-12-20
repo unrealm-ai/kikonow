@@ -2,12 +2,11 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { NButton, NInput, NSkeleton, useMessage, type InputInst } from 'naive-ui';
 import D2EmployeeAvatar from './D2EmployeeAvatar.vue';
-import D2ChannelLogo from './D2ChannelLogo.vue';
 import ConversationControlIcon from './ConversationControlIcon.vue';
 import { chatApi, getOrCreateActionIdempotencyKey, clearActionIdempotencyKey } from '../api';
 import { useI18n, type MessageKey } from '../i18n';
 import { useWorkbenchFullscreen } from '../composables/useWorkbenchFullscreen';
-import { getEmployeeStatusMeta, getExecutionEngineMeta, getTaskStatusMeta } from '../utils/presentation';
+import { getEmployeeStatusMeta, getTaskStatusMeta } from '../utils/presentation';
 import type { DigitalEmployee, EmployeeConversationSession } from '../types';
 
 const { t } = useI18n();
@@ -444,33 +443,9 @@ const annotatedMessages = computed(() => {
           </button>
         </div>
 
-        <div class="ch-center-pill" :class="{ 'is-elevated': isScrolled }" :title="employee.role">
+        <div class="ch-center-pill" :class="{ 'is-elevated': isScrolled }" :title="`${employee.name} · ${getEmployeeStatusMeta(employee.status).label}`">
           <D2EmployeeAvatar :name="employee.name" :preset="employee.avatar" :identity-key="employee.id" size="xs" />
-          <div class="ch-info-meta">
-            <div class="ch-title-line">
-              <strong class="ch-emp-name">{{ employee.name }}</strong>
-              <span class="status-pill" :class="tagToneClass(getEmployeeStatusMeta(employee.status).tagType)">
-                <span class="status-dot" />
-                {{ getEmployeeStatusMeta(employee.status).label }}
-              </span>
-              <span
-                class="ch-model-txt"
-                :title="t('chat.single.modelTooltip', { engine: getExecutionEngineMeta(employee.executionEngine).label, model: employee.modelName })"
-              >
-                {{ getExecutionEngineMeta(employee.executionEngine).shortLabel }} · {{ employee.modelName.replace(/\s*\(.*?\)\s*/g, '') }}
-              </span>
-              <div v-if="employee.channels.length" class="ch-channels-strip">
-                <D2ChannelLogo
-                  v-for="ch in employee.channels"
-                  :key="ch.platform"
-                  :platform="ch.platform"
-                  :size="13"
-                  :title="`${ch.platformName} (${ch.statusText})`"
-                />
-              </div>
-            </div>
-            <div class="ch-sub-line">{{ employee.role }}</div>
-          </div>
+          <strong class="ch-emp-name">{{ employee.name }}</strong>
         </div>
 
         <div class="ch-actions">
@@ -484,29 +459,22 @@ const annotatedMessages = computed(() => {
             <span>{{ showInSessionTasks ? t('chat.platform.drawer.collapseTasksAria') : t('chat.platform.drawer.tasksTab', { count: session.sessionTasks.length }) }}</span>
           </button>
           <button
-            v-if="workbenchFullscreen"
+            v-if="workbenchFullscreen?.isFullscreen.value"
             type="button"
             class="gb-tasks-toggle-btn gb-fullscreen-toggle-btn"
-            :class="{ active: workbenchFullscreen.isFullscreen.value }"
-            :aria-label="workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exit') : t('shell.workbench.expand')"
-            :title="workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exitHint') : t('shell.workbench.expand')"
-            :aria-pressed="workbenchFullscreen.isFullscreen.value"
+            :aria-label="t('shell.workbench.exit')"
+            :title="t('shell.workbench.exitHint')"
+            :aria-pressed="true"
             data-testid="chat-workbench-fullscreen-toggle"
-            @mouseenter="workbenchFullscreen.setPreviewPopout(true)"
-            @mouseleave="workbenchFullscreen.setPreviewPopout(false)"
-            @focus="workbenchFullscreen.setPreviewPopout(true)"
-            @blur="workbenchFullscreen.setPreviewPopout(false)"
-            @click="workbenchFullscreen.toggle()"
+            @click="workbenchFullscreen.setFullscreen(false)"
           >
-            <svg v-if="!workbenchFullscreen.isFullscreen.value" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="15 3 21 3 21 9" /><polyline points="9 21 3 21 3 15" />
-              <line x1="21" y1="3" x2="14" y2="10" /><line x1="3" y1="21" x2="10" y2="14" />
+            <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7.5 3.5v2.3a1.7 1.7 0 0 1-1.7 1.7H3.5" />
+              <path d="M16.5 7.5h-2.3a1.7 1.7 0 0 1-1.7-1.7V3.5" />
+              <path d="M12.5 16.5v-2.3a1.7 1.7 0 0 1 1.7-1.7h2.3" />
+              <path d="M3.5 12.5h2.3a1.7 1.7 0 0 1 1.7 1.7v2.3" />
             </svg>
-            <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
-              <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
-            </svg>
-            <span>{{ workbenchFullscreen.isFullscreen.value ? t('shell.workbench.exitShort') : t('shell.workbench.expandShort') }}</span>
+            <span>{{ t('shell.workbench.exitShort') }}</span>
           </button>
         </div>
       </div>
@@ -660,7 +628,6 @@ const annotatedMessages = computed(() => {
               @keydown="handleChatInputKeydown"
             />
             <div class="input-actions-bar">
-              <span class="composer-hint">{{ t('chat.single.composerHint') }}</span>
               <div class="input-actions-col">
                 <NButton
                   v-if="isGenerating"
@@ -778,10 +745,10 @@ const annotatedMessages = computed(() => {
 .ch-center-pill {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  min-height: 40px;
-  max-width: min(460px, 62vw);
-  padding: 4px 14px 4px 7px;
+  gap: 8px;
+  min-height: 36px;
+  max-width: min(360px, 50vw);
+  padding: 4px 14px 4px 6px;
   border-radius: 9999px;
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(14px);
@@ -793,38 +760,14 @@ const annotatedMessages = computed(() => {
   background: rgba(255, 255, 255, 0.96);
   box-shadow: var(--gb-shadow-pill);
 }
-.ch-info-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-.ch-title-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
 .ch-emp-name {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--gb-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.ch-model-txt {
-  font-size: 11px;
-  font-family: var(--gb-font-mono);
-  color: var(--gb-text-tertiary);
-  background: var(--gb-bg-secondary);
-  padding: 1px 6px;
-  border-radius: 9999px;
-  max-width: 140px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .mobile-back-list-btn {
   display: none;
@@ -848,19 +791,6 @@ const annotatedMessages = computed(() => {
     display: inline-flex;
     align-items: center;
   }
-}
-.ch-channels-strip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.ch-sub-line {
-  font-size: 11.5px;
-  line-height: 15px;
-  color: var(--gb-text-tertiary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .ch-actions {
   display: flex;
@@ -895,6 +825,23 @@ const annotatedMessages = computed(() => {
   background: var(--gb-bg-primary);
   color: var(--gb-text-on-primary);
   box-shadow: none;
+}
+.gb-fullscreen-toggle-btn {
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--gb-text-primary);
+  box-shadow: inset 0 0 0 0.5px rgba(28, 28, 28, 0.13), 0 1px 3px rgba(28, 28, 28, 0.05);
+}
+.gb-fullscreen-toggle-btn svg {
+  color: var(--gb-text-tertiary);
+  transition: color 140ms ease;
+}
+.gb-fullscreen-toggle-btn:hover {
+  background: #F4F3F0;
+  box-shadow: inset 0 0 0 0.5px rgba(28, 28, 28, 0.22), 0 2px 6px rgba(28, 28, 28, 0.07);
+}
+.gb-fullscreen-toggle-btn:hover svg {
+  color: var(--gb-text-primary);
 }
 
 /* Status Pill */
@@ -1271,13 +1218,9 @@ const annotatedMessages = computed(() => {
 .input-actions-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px;
   margin-top: 6px;
-}
-.composer-hint {
-  font-size: 11.5px;
-  color: var(--gb-text-quaternary);
 }
 .input-actions-col {
   display: flex;
@@ -1464,9 +1407,6 @@ const annotatedMessages = computed(() => {
     box-shadow: none;
     background: var(--gb-bg-quaternary);
   }
-  .ch-model-txt,
-  .ch-channels-strip,
-  .ch-sub-line,
   .composer-hint {
     display: none;
   }

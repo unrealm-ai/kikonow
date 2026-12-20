@@ -447,7 +447,7 @@ test('KIKO assistant shortcut renders in global topbar-right instead of left mai
   window.dispatchEvent(new window.Event('hashchange'));await pause();await pause();
   assert.equal(window.location.hash,'#/?ws=w&view=chat&sub=group-a&emp=a');
   assert.equal(topbarBtn.classList.contains('is-active'),false,'a source conversation is not the assistant private chat');
-  const startChatBtn=[...host.querySelectorAll('button')].find(b=>b.textContent.includes('发起对话'));
+  const startChatBtn=[...host.querySelectorAll('button')].find(b=>b.textContent.includes('新对话'));
   assert.ok(startChatBtn);startChatBtn.click();await pause();
   const otherBtn=[...document.querySelectorAll('.modal-agent-item')].find(b=>b.textContent.includes('普通员工'));
   assert.ok(otherBtn);otherBtn.click();await pause();
@@ -679,7 +679,7 @@ test('Top search opens on focus, uses the real workspace endpoint, and labels pa
  } finally {app.unmount();host.remove();await pause()}
 });
 
-test('workbench fullscreen pop-out toggles from chat header and topbar, renders exit controls, and respects Escape guards', async () => {
+test('workbench fullscreen pop-out avoids duplicate buttons in chat, renders integrated exit controls, and respects Escape guards', async () => {
  const ws = { id: 'w', name: 'Workspace', role: 'owner', version: 1 };
  globalThis.fetch = async url => {
   if (url === '/api/v1/me') return Response.json({ user: { id: 'u', name: 'Owner', email: 'owner@example.test' } });
@@ -705,28 +705,32 @@ test('workbench fullscreen pop-out toggles from chat header and topbar, renders 
   const chatToggle = () => host.querySelector('[data-testid="chat-workbench-fullscreen-toggle"]');
 
   assert.ok(topbarToggle(), 'topbar popout button should render when authenticated');
-  assert.ok(chatToggle(), 'chat header popout button should render inside chat workbench');
+  assert.equal(topbarToggle()?.getAttribute('aria-label'), '全屏');
+  assert.equal(host.querySelector('.omnibar-divider'), null, 'omnibar must not render a vertical divider line');
+  assert.ok(host.querySelector('.brand-logo .brand-wordmark .platform-tag'), 'brand lockup uses stacked wordmark');
+  assert.equal(chatToggle(), null, 'chat header must not duplicate the fullscreen button before entering fullscreen');
   assert.equal(shell()?.classList.contains('is-workbench-fullscreen'), false);
   assert.equal(main()?.classList.contains('is-workbench-fullscreen'), false);
   assert.equal(main()?.classList.contains('is-popout-preview'), false);
 
-  // Hovering pop-out button highlights the floating workbench frame before expanding
-  chatToggle().dispatchEvent(new window.MouseEvent('mouseenter'));
+  // Hovering topbar pop-out button highlights the floating workbench frame before expanding
+  topbarToggle().dispatchEvent(new window.MouseEvent('mouseenter'));
   await pause();
   assert.equal(main()?.classList.contains('is-popout-preview'), true);
-  chatToggle().dispatchEvent(new window.MouseEvent('mouseleave'));
+  topbarToggle().dispatchEvent(new window.MouseEvent('mouseleave'));
   await pause();
   assert.equal(main()?.classList.contains('is-popout-preview'), false);
 
-  chatToggle().dispatchEvent(new window.MouseEvent('mouseenter'));
+  topbarToggle().dispatchEvent(new window.MouseEvent('mouseenter'));
   await pause();
-  chatToggle().click();
+  topbarToggle().click();
   await pause();
   assert.equal(shell()?.classList.contains('is-workbench-fullscreen'), true);
   assert.equal(main()?.classList.contains('is-workbench-fullscreen'), true);
   assert.equal(main()?.classList.contains('is-popout-preview'), false);
   assert.equal(main()?.classList.contains('is-chat-sheet'), true);
   assert.equal(host.querySelector('.workbench-fullscreen-bar'), null, 'chat view uses integrated header toggle instead of extra top strip');
+  assert.ok(chatToggle(), 'chat header renders exit fullscreen control once in fullscreen');
   assert.equal(chatToggle()?.getAttribute('aria-pressed'), 'true');
   assert.match(chatToggle()?.textContent || '', /退出全屏/);
 
@@ -743,9 +747,18 @@ test('workbench fullscreen pop-out toggles from chat header and topbar, renders 
   window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await pause();
   assert.equal(main()?.classList.contains('is-workbench-fullscreen'), false);
+  assert.equal(chatToggle(), null, 'chat header exit control hides again after leaving fullscreen');
+
+  // Re-enter via topbar and exit via integrated chat exit button
+  topbarToggle().click();
+  await pause();
+  assert.equal(main()?.classList.contains('is-workbench-fullscreen'), true);
+  chatToggle().click();
+  await pause();
+  assert.equal(main()?.classList.contains('is-workbench-fullscreen'), false);
 
   // Switching views while previewing pop-out clears the preview border cleanly
-  chatToggle().dispatchEvent(new window.MouseEvent('mouseenter'));
+  topbarToggle().dispatchEvent(new window.MouseEvent('mouseenter'));
   await pause();
   assert.equal(main()?.classList.contains('is-popout-preview'), true);
 
@@ -759,6 +772,9 @@ test('workbench fullscreen pop-out toggles from chat header and topbar, renders 
   assert.equal(main()?.classList.contains('is-workbench-fullscreen'), true);
   const exitBtn = host.querySelector('[data-testid="workbench-fullscreen-exit"]');
   assert.ok(exitBtn, 'non-chat fullscreen view should show exit bar button');
+  assert.equal(exitBtn.querySelector('.workbench-exit-kbd'), null, 'fullscreen exit button must not show Esc kbd badge');
+  assert.doesNotMatch(exitBtn.textContent || '', /Esc/i);
+  assert.doesNotMatch(exitBtn.getAttribute('title') || '', /Esc/i);
   exitBtn.click();
   await pause();
   assert.equal(main()?.classList.contains('is-workbench-fullscreen'), false);

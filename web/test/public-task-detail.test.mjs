@@ -382,7 +382,7 @@ test('public task detail unifies progress.phase status, keeps svg download-only,
     const svgInlineCard = [...host.querySelectorAll('.artifact-surface-card')].find(el => el.textContent.includes('topology.svg'));
     assert.ok(svgInlineCard);
     assert.match(svgInlineCard.textContent, /仅下载/);
-    assert.doesNotMatch(svgInlineCard.textContent, /预览 →/);
+    assert.equal(svgInlineCard.querySelector('.artifact-preview-cue')?.textContent.trim(), '仅下载');
     const preview = host.querySelector('[aria-label="产物预览画布"]');
     assert.ok(preview);
     assert.equal(preview.querySelector('.image-preview-wrap img'), null);
