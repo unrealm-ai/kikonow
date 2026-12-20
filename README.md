@@ -21,6 +21,7 @@
 
 <p align="center">
   <a href="https://www.kikoteam.com/">在线体验</a> ·
+  <a href="#截图预览">截图预览</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="https://www.kikoteam.com/templates/">员工模板</a> ·
   <a href="https://www.kikoteam.com/docs/">在线文档</a> ·
@@ -29,13 +30,11 @@
 </p>
 
 <p align="center">
-  <a href="https://www.kikoteam.com/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/home-orbit-dark.png" />
-      <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/home-orbit-light.png" />
-      <img src="docs/assets/readme/home-orbit-light.png" alt="KikoTeam 首页：AI 员工团队阵列与中心派活框（支持亮暗主题与中英切换）" width="100%" />
-    </picture>
-  </a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/home-orbit-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/home-orbit-light.png" />
+    <img src="docs/assets/readme/home-orbit-light.png" alt="KikoTeam 首页：AI 员工团队阵列与中心派活框（支持亮暗主题与中英切换）" width="100%" />
+  </picture>
 </p>
 
 ## 为什么做这个项目
@@ -46,94 +45,54 @@
 2. 跨天、多人参与、多系统交互的长周期工作，靠单线程对话人工盯着催，人的注意力很快被扯碎。
 3. 真要把 ERP、CRM、IM 这些业务系统接进去，工具权限一刀切风险太大，团队不敢放手用。
 
-KikoTeam 把岗位职责、工作方法（版本化 Skill）和业务接口（MCP）装进运行在云端沙箱里的 AI 员工，支持 Pi、Codex、Claude Code、Antigravity、WorkBuddy 等多种主流 Harness，直接放进 Web 与飞书、钉钉、企业微信里持续推进任务。
+KikoTeam 把岗位职责、工作方法（版本化 Skill）和业务接口（MCP）装进运行在云端沙箱里的 AI 员工，直接放进 Web 与飞书、钉钉、企业微信里持续推进任务。
 
 ## 核心能力
 
-### 1. 云端沙箱 Harness：环境隔离、7×24 小时在岗
+- **云端沙箱 Harness**：企业级环境隔离，安全可信，且 7×24 小时在岗，无须个人办公电脑接入。服务器模式（`./start.sh --host`）默认按环境启用 rootless Podman 容器隔离，配合 Cron 定时巡检、Webhook 与飞书/钉钉/企微主动长连接（免暴露公网端口）持续运行，每个会话自带持久项目目录与产物在线预览下载。（[核心概念](https://www.kikoteam.com/docs/core-concepts/) · [执行模式](sandbox-runner/docs/execution-modes.md)）
+- **支持多种主流 Harness**：原生内置 **Pi、Codex（支持本地复用已有订阅）与 Claude Code**，同时通过工作区接入 MCP 与开放架构支持 **Antigravity、WorkBuddy** 等主流 Harness 协同工作；底层兼容 OpenAI Responses、OpenAI Chat Completions、Anthropic Messages（Claude）、DeepSeek 及任意兼容模型网关。（[内置引擎](agent-engine/docs/builtin-claude-code.md) · [Skill 与 MCP](https://www.kikoteam.com/docs/skills-and-mcp/)）
+- **主动推进长周期工作任务**：通过**任务卡交接与推进**能力，把跨天、多人参与、多系统交互的长周期工作拆成后台并行任务持续推进，前台照常沟通、随时插话纠偏，为人的注意力减负。改单据、发外部消息等关键操作前自动暂停并发起人工确认，批准前只查数据不动系统，批完沿原上下文续跑。（[人机协同](https://www.kikoteam.com/docs/human-in-the-loop/) · [协同指南](docs/guides/channels-and-collaboration.md)）
+- **内置丰富的行业解决方案，开箱即用**：覆盖经营分析、内容运营、客户跟进、研发交付、电商运营等高频场景的岗位模板与 12 个版本化 SOP Skill，预置 30+ 办公与业务 MCP 插件，一键接入飞书 / 钉钉 / 企微全套办公接口及 ERP、CRM、GitHub、腾讯会议、联网搜索等企业系统，并支持任意远程 HTTP MCP。（[员工模板](https://www.kikoteam.com/templates/) · [能力配置](docs/guides/employees-and-capabilities.md)）
+- **按场景拆权限，管住工具边界**：Skill 与 MCP 组装为版本化能力包后，可按「私聊 / 群聊 / 触发器」三个场景分别限定可用范围，每轮执行前复核权限与账号状态，升级版本不中断运行中任务；凭据加密落库、接口永不回显，全流程保留 Trace 回放。（[安全与治理](https://www.kikoteam.com/docs/security-governance/) · [SECURITY.md](SECURITY.md)）
 
-AI 员工运行在独立的云端或自托管沙箱环境中，无须接入个人办公电脑，不占用本机资源，也不会因合盖断网而中断。服务器模式（`./start.sh --host`）默认按环境启用 rootless Podman 容器隔离，配合 Cron 定时巡检、Webhook 触发与 IM 长连接实现 7×24 小时在岗。每个会话自带持久项目目录，交付产物随时在线预览、下载或只读分享。（[核心概念](https://www.kikoteam.com/docs/core-concepts/) · [执行模式与隔离](sandbox-runner/docs/execution-modes.md)）
+**其他工程特性：**
 
-<p align="center">
-  <a href="https://www.kikoteam.com/docs/core-concepts/">
-    <img src="docs/assets/readme/chat-workbench-fullscreen.png" alt="云端沙箱工作台：前台对话、后台并行任务与持久项目目录" width="100%" />
-  </a>
-</p>
+- **受管 [`kiko` CLI](backend/cli/README.md)**：把定时、待办、触发器结果、员工配置、跨群历史等低频操作收口到按轮鉴权的 CLI，不撑爆每轮模型工具上下文。
+- **飞书 / 钉钉 / 企业微信主动长连接（[IM 渠道文档](https://www.kikoteam.com/docs/im-channels/)）**：走 WebSocket / Stream 主动出站，内网部署无需开公网入站端口，支持工作群 `@` 派活、通讯录同步与可控跨群共享。
+- **全站中英双语**：工作台、首页、模板市场、文档与博客均支持中英文实时切换，同步提供 `.md` 镜像与 `llms.txt`。
 
-### 2. 支持多种主流 Harness
+## 截图预览
 
-不绑死单一执行引擎。平台原生内置 **Pi、Codex（支持本地复用已有订阅）与 Claude Code**，同时通过工作区接入 MCP 与开放架构支持 **Antigravity、WorkBuddy** 等主流 Harness 协同工作。底层兼容 OpenAI Responses、OpenAI Chat Completions、Anthropic Messages（Claude）、DeepSeek 及任意兼容模型网关，统一共用同一套能力包授权与沙箱机制。（[内置引擎说明](agent-engine/docs/builtin-claude-code.md) · [Skill 与 MCP 指南](https://www.kikoteam.com/docs/skills-and-mcp/)）
+以下界面截取自线上真实环境（点击任意图片可查看 2560×1440 原图）：
 
-<p align="center">
-  <a href="https://www.kikoteam.com/docs/skills-and-mcp/">
-    <img src="docs/assets/readme/plugins.png" alt="开放 MCP 与多 Harness 生态：覆盖办公套件、GitHub、CRM、ERP 与搜索" width="100%" />
-  </a>
-</p>
-
-### 3. 主动推进长周期工作任务
-
-通过**任务卡交接与推进**能力，把跨天、多人参与、多系统交互的长周期工作拆成可追踪的后台并行任务，前台照常沟通、随时插话纠偏，为人的注意力减负。遇到改单据、发外部消息、执行变更等关键节点时主动暂停并发起人工确认，批准前只查数据不动业务系统，批完沿原上下文接着跑。首页内置 3 个交互样例，不用注册就能直接点着试。（[人机协同与交接](https://www.kikoteam.com/docs/human-in-the-loop/) · [渠道与协同指南](docs/guides/channels-and-collaboration.md)）
-
-<p align="center">
-  <a href="https://www.kikoteam.com/docs/human-in-the-loop/">
-    <img src="docs/assets/readme/mission-theater.png" alt="长周期任务并行推进与关键节点人工确认卡片" width="100%" />
-  </a>
-</p>
-
-### 4. 内置丰富的行业解决方案，开箱即用
-
-沉淀覆盖经营分析、内容运营、客户跟进、研发交付、电商运营等高频场景的岗位模板与 12 个版本化 SOP Skill（周报汇总、Excel 合并与校验、账表对账、PPT 制作、PR 评审等），选好即复制上岗，也可对话式建岗或导入自定义 Skill。同时预置 30+ 办公与业务 MCP 插件，一键接入飞书 / 钉钉 / 企业微信全套接口以及 ERP、CRM、GitHub、腾讯会议、联网搜索等企业系统，并支持接入任意远程 HTTP MCP。（[浏览员工模板](https://www.kikoteam.com/templates/) · [能力配置文档](docs/guides/employees-and-capabilities.md)）
-
-<p align="center">
-  <a href="https://www.kikoteam.com/templates/">
-    <img src="docs/assets/readme/market.png" alt="行业解决方案与 AI 员工市场：按行业、能力、协作方式与工具筛选" width="100%" />
-  </a>
-</p>
-
-### 5. 按场景拆权限，管住工具边界
-
-把 Skill 和业务 MCP 组成版本化能力包后，可按「私聊 / 群聊 / 触发器」三个场景分别限定可用范围，每轮执行前实时复核权限与账号状态，手动升级版本也不会打断正在运行的任务。模型 Key 与插件凭据加密落库、接口永不回显，配合全流程 Trace 回放，让企业敢把真实系统权限交给 AI 员工。（[安全与治理](https://www.kikoteam.com/docs/security-governance/) · [安全说明](SECURITY.md)）
-
-<p align="center">
-  <a href="https://www.kikoteam.com/docs/security-governance/">
-    <img src="docs/assets/readme/case-capability-packages.png" alt="能力包按私聊、群聊、触发器分场景授权配置" width="100%" />
-  </a>
-</p>
-
-**其他实用能力：**
-
-- **飞书 / 钉钉 / 企业微信主动长连接（[IM 渠道文档](https://www.kikoteam.com/docs/im-channels/)）**：走 WebSocket / Stream 主动出站，内网部署无需暴露公网入站端口，支持私聊、工作群 `@` 派活、通讯录同步与可控跨群历史共享。
-- **不撑爆上下文的受管 [`kiko` CLI](backend/cli/README.md)**：将定时、待办、触发器结果、员工配置、跨群历史等低频平台操作收口到按轮鉴权的 CLI 中，不占用每轮模型工具上下文。
-- **Cron 定时与 Webhook 自动触发（[自动触发](https://www.kikoteam.com/docs/automation-triggers/)）**：内置定时巡检、固定提醒与 GitHub / GitLab / 通用签名 Webhook 事件触发，严格幂等去重。
-- **全站中英双语**：工作台、首页、模板市场、文档与博客均支持中英文实时切换，并同步提供 `.md` 镜像与 `llms.txt`。
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/readme/chat-workbench-fullscreen.png" alt="云端沙箱全屏工作台：前台对话、后台并行任务与项目文件" /></td>
+    <td width="50%"><img src="docs/assets/readme/mission-theater.png" alt="长周期任务并行推进与关键节点人工确认卡片" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/readme/market.png" alt="行业解决方案与 AI 员工市场：行业分类与三维标签筛选" /></td>
+    <td width="50%"><img src="docs/assets/readme/plugins.png" alt="30+ 官方办公与企业业务 MCP 插件生态" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/readme/case-capability-packages.png" alt="能力包按私聊、群聊、触发器分场景精细授权" /></td>
+    <td width="50%"><img src="docs/assets/readme/task-artifacts.png" alt="边聊边做与海报、短视频等产物在线预览下载" /></td>
+  </tr>
+</table>
 
 <details>
-<summary>展开查看更多高清界面截图与端到端交互动图</summary>
+<summary>查看更多截图（IM 渠道配置、Skill 库、管理后台）与端到端交互动图</summary>
 
-<p align="center">
-  <img src="docs/assets/readme/im-channels.png" alt="飞书、企业微信、钉钉主动长连接配置与群策略" width="100%" />
-  <br /><sub>企业 IM 主动长连接接入与群策略</sub>
-</p>
-
-<p align="center">
-  <img src="docs/assets/readme/task-artifacts.png" alt="后台任务与多模态产物在线预览和下载" width="100%" />
-  <br /><sub>边聊边做与海报 / 短视频等产物在线预览和下载</sub>
-</p>
-
-<p align="center">
-  <img src="docs/assets/readme/skills.png" alt="版本化 Skill 技能库" width="100%" />
-  <br /><sub>官方 Skill 技能库（12 个现成 SOP）</sub>
-</p>
-
-<p align="center">
-  <img src="docs/assets/readme/admin-console.png" alt="平台管理后台：模型池、积分与全局配置" width="100%" />
-  <br /><sub>平台管理后台（用户、模型池、集成与全局策略）</sub>
-</p>
-
-<p align="center">
-  <img src="docs/assets/demo-overview.gif" alt="端到端使用流程：选模板、派任务、边聊边做、下载交付报告" width="100%" />
-  <br /><sub>端到端流程动图（选模板 → 派活 → 后台并行执行 → 下载交付报告）</sub>
-</p>
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/readme/im-channels.png" alt="飞书、企业微信、钉钉主动长连接配置与群策略" /></td>
+    <td width="50%"><img src="docs/assets/readme/skills.png" alt="版本化 Skill 技能库（12 个官方 SOP）" /></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/readme/admin-console.png" alt="平台管理后台：用户、模型池、积分与全局配置" /></td>
+    <td width="50%"><img src="docs/assets/demo-overview.gif" alt="端到端使用流程动图：选模板、派活、后台执行、下载报告" /></td>
+  </tr>
+</table>
 
 </details>
 
