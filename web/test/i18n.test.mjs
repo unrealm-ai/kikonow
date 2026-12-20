@@ -207,6 +207,67 @@ test('production web/src files contain no unintended hardcoded Chinese UI text',
   assert.deepEqual(violations, [], `Found unintended hardcoded Chinese UI text:\n${violations.join('\n')}`);
 });
 
+test('frontend source, i18n dictionaries, site scripts, and public content forbid northeast arrow (U+2197)', async () => {
+  const blockCommentRe = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g;
+  const lineCommentRe = /(?<!:)\/\/.*$/;
+  const arrowRe = /\u2197|&nearr;|&#8599;|&#x2197;|\\u2197|\\u\{2197\}|\\2197/i;
+  const targets = [
+    { dir: path.join(webRoot, 'src'), exts: /\.(vue|ts|tsx|js|mjs|css|html)$/ },
+    { dir: path.join(webRoot, 'public', 'brand'), exts: /\.(js|mjs|css|html)$/ },
+    { dir: path.join(webRoot, 'scripts'), exts: /\.(js|mjs|css|html)$/ },
+    { dir: path.join(webRoot, 'content'), exts: /\.(html|md|json)$/ },
+  ];
+  const singleFiles = [
+    path.join(webRoot, 'public', 'kiko.html'),
+    path.join(webRoot, 'public', 'landing.html'),
+  ];
+
+  const violations = [];
+  async function inspectFile(full) {
+    const rel = path.relative(webRoot, full).split(path.sep).join('/');
+    const text = await fs.readFile(full, 'utf8');
+    const isCode = /\.(vue|ts|tsx|js|mjs|css|html)$/.test(full);
+    const stripped = isCode
+      ? text.replace(blockCommentRe, (m) => '\n'.repeat((m.match(/\n/g) || []).length))
+      : text;
+    stripped.split('\n').forEach((line, idx) => {
+      const candidate = /\.(ts|tsx|js|mjs)$/.test(full) ? line.replace(lineCommentRe, '') : line;
+      if (arrowRe.test(candidate)) {
+        violations.push(`${rel}:${idx + 1}: ${candidate.trim().slice(0, 120)}`);
+      }
+    });
+  }
+
+  async function walk(dir, exts) {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(full, exts);
+      } else if (exts.test(entry.name)) {
+        await inspectFile(full);
+      }
+    }
+  }
+
+  for (const target of targets) {
+    await walk(target.dir, target.exts);
+  }
+  for (const file of singleFiles) {
+    try {
+      await fs.access(file);
+    } catch {
+      continue;
+    }
+    await inspectFile(file);
+  }
+
+  assert.deepEqual(
+    violations,
+    [],
+    `Found forbidden northeast arrow (U+2197) in frontend/site files:\n${violations.join('\n')}`,
+  );
+});
+
 test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation, URLs, and Naive UI locales', () => {
   resetLocaleState('http://127.0.0.1:5173/');
   assert.equal(initLocale(), 'zh-CN');

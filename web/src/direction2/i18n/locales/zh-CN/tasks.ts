@@ -212,7 +212,7 @@ const tasks = {
   'list.unknownToolResults': '有工具结果待核对',
   'list.queuedInputs': '{count} 条排队',
   'list.backgroundProcesses': '{count} 个后台进程',
-  'list.source.mainChatLink': '主对话 ↗',
+  'list.source.mainChatLink': '主对话',
   'list.action.logsAndArtifacts': '日志与产物',
   'list.empty': '当前筛选条件下暂无任务卡。',
   'list.footer.scopeHint': '仅展示当前账号有权查看的任务',

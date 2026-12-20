@@ -49,7 +49,6 @@ function moveTab(event: KeyboardEvent) {
 <template>
   <section :class="['tool-card', { 'task-action': action, 'is-bash': isBash, failed, pending: event.status !== 'completed' || statusKind === 'background_running' || statusKind === 'ended' || statusKind === 'queued_delivery' || statusKind === 'delivery_unconfirmed' }]">
     <header v-if="action" class="task-action-header">
-      <span class="tool-symbol" aria-hidden="true">↗</span>
       <div class="action-title"><span>{{ action }}</span><strong>{{ taskTitle || text(input.title) || t('chat.tool.defaultTaskTitle') }}</strong></div>
       <span class="tool-status" :data-task-state="live?.state">{{ live?.label || status }}</span>
     </header>
@@ -95,7 +94,7 @@ function moveTab(event: KeyboardEvent) {
     </div>
     <footer v-if="action && (updatedAt || (canOpenTask && target))" class="task-footer">
       <time v-if="updatedAt" :datetime="updatedAt">{{ live?.state === 'background_active' && !task?.execution.active_turn_id ? t('chat.tool.previousUpdatedAt', { time: clockTime(updatedAt) }) : t('chat.tool.updatedAt', { time: clockTime(updatedAt) }) }}</time>
-      <button v-if="canOpenTask && target" type="button" class="task-link" @click="emit('openTask', target)">{{ t('chat.tool.viewTask') }} <span aria-hidden="true">↗</span></button>
+      <button v-if="canOpenTask && target" type="button" class="task-link" @click="emit('openTask', target)">{{ t('chat.tool.viewTask') }}</button>
     </footer>
   </section>
 </template>
@@ -317,15 +316,6 @@ dd { margin: 0; font-family: var(--gb-font-mono, var(--id-font-mono)); }
   align-items: center;
   gap: 11px;
   padding: 14px 0 12px;
-}
-.task-action-header .tool-symbol {
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
-  background: var(--gb-bg-secondary, rgba(28, 28, 28, 0.06));
-  color: var(--gb-text-primary, #1C1C1C);
-  font-size: 15px;
 }
 .action-title { flex: 1; min-width: 0; }
 .action-title > span {

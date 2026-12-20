@@ -52,7 +52,7 @@ onUnmounted(() => controller.abort());
     <p v-else-if="!loading && !rows.length">{{ t('tasks.workItemTasks.empty') }}</p>
     <p v-for="row in rows" :key="row.task_id">
       <NButton text @click="emit('open', row.task_id)"
-        >{{ row.title || row.task_id }} ↗</NButton
+        >{{ row.title || row.task_id }}</NButton
       >
     </p>
     <NButton v-if="next" size="small" :loading="loading" @click="load"

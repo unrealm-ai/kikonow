@@ -228,7 +228,7 @@ onUnmounted(() => {
               rel="noopener noreferrer"
               class="kiko-site-company-link"
             >
-              {{ visibleCompanyName || visibleCompanyWebsite }} ↗
+              {{ visibleCompanyName || visibleCompanyWebsite }}
             </a>
             <span v-else class="kiko-site-company-text">{{ visibleCompanyName }}</span>
           </footer>

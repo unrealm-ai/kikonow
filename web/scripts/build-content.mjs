@@ -832,7 +832,7 @@ function renderCtaBand(config, locale, ui) {
     </div>
     <div class="k-cta-actions">
       <a class="k-cta-btn" href="${escapeHtml(registerHref)}">${escapeHtml(ui.ctaPrimary)}</a>
-      <a class="k-cta-link" href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ui.ctaSecondary)} ↗</a>
+      <a class="k-cta-link" href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ui.ctaSecondary)}</a>
     </div>
   </div>
 </section>`;
@@ -887,7 +887,7 @@ function renderFooter(config, locale, localeDocs, localePosts) {
           <li><a href="${escapeHtml(homePath)}">kikoteam.com</a></li>
           ${l.templatesPath ? `<li><a href="${escapeHtml(l.templatesPath)}">${escapeHtml(ui.footerTemplates || ui.navTemplates)}</a></li>` : ''}
           <li><a href="${escapeHtml(registerHref)}">${escapeHtml(ui.navTry)}</a></li>
-          <li><a href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer">GitHub ↗</a></li>
+          <li><a href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer">GitHub</a></li>
           <li data-kiko-site-contact-wrap><button type="button" class="k-footer-link-btn" data-kiko-site-contact-trigger>${escapeHtml(ui.footerContact)}</button></li>
           <li data-kiko-site-company-wrap><a href="https://weizhilingyu.com" target="_blank" rel="noopener noreferrer" data-kiko-site-company>${escapeHtml(locale === 'zh' ? '杭州未知领域有限公司' : config.org.nameEn)}</a></li>
           <li><a href="${locale === 'zh' ? '/en/' : '/'}">${locale === 'zh' ? 'English site' : '中文站点'}</a></li>

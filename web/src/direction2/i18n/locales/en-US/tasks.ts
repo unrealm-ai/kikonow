@@ -225,7 +225,7 @@ const tasks: Record<keyof typeof zh, string> = {
   'list.unknownToolResults': 'Unverified tool results',
   'list.queuedInputs': '{count} queued',
   'list.backgroundProcesses': '{count} background process(es)',
-  'list.source.mainChatLink': 'Main chat ↗',
+  'list.source.mainChatLink': 'Main chat',
   'list.action.logsAndArtifacts': 'Logs & artifacts',
   'list.empty': 'No task cards match the current filters.',
   'list.footer.scopeHint': 'Showing only tasks your account is permitted to view',
