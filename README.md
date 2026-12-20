@@ -21,7 +21,6 @@
 
 <p align="center">
   <a href="https://www.kikoteam.com/">在线体验</a> ·
-  <a href="#截图预览">截图预览</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="https://www.kikoteam.com/templates/">员工模板</a> ·
   <a href="https://www.kikoteam.com/docs/">在线文档</a> ·
@@ -30,11 +29,7 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/home-orbit-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/home-orbit-light.png" />
-    <img src="docs/assets/readme/home-orbit-light.png" alt="KikoTeam 首页：AI 员工团队阵列与中心派活框（支持亮暗主题与中英切换）" width="100%" />
-  </picture>
+  <img src="docs/assets/readme/preview-carousel.webp" alt="KikoTeam 界面预览：首页派活、云端沙箱全屏工作台、长周期任务拍板、行业模板市场、MCP 插件生态、分场景权限与产物交付" width="100%" />
 </p>
 
 ## 为什么做这个项目
@@ -46,41 +41,6 @@
 3. 真要把 ERP、CRM、IM 这些业务系统接进去，工具权限一刀切风险太大，团队不敢放手用。
 
 KikoTeam 把岗位职责、工作方法（版本化 Skill）和业务接口（MCP）装进运行在云端沙箱里的 AI 员工，直接放进 Web 与飞书、钉钉、企业微信里持续推进任务。
-
-## 截图预览
-
-以下界面截取自线上真实环境（点击任意图片可查看 2560×1440 原图）：
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/assets/readme/chat-workbench-fullscreen.png" alt="云端沙箱全屏工作台：前台对话、后台并行任务与项目文件" /></td>
-    <td width="50%"><img src="docs/assets/readme/mission-theater.png" alt="长周期任务并行推进与关键节点人工确认卡片" /></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/assets/readme/market.png" alt="行业解决方案与 AI 员工市场：行业分类与三维标签筛选" /></td>
-    <td width="50%"><img src="docs/assets/readme/plugins.png" alt="30+ 官方办公与企业业务 MCP 插件生态" /></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/assets/readme/case-capability-packages.png" alt="能力包按私聊、群聊、触发器分场景精细授权" /></td>
-    <td width="50%"><img src="docs/assets/readme/task-artifacts.png" alt="边聊边做与海报、短视频等产物在线预览下载" /></td>
-  </tr>
-</table>
-
-<details>
-<summary>查看更多截图（IM 渠道配置、Skill 库、管理后台）与端到端交互动图</summary>
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/assets/readme/im-channels.png" alt="飞书、企业微信、钉钉主动长连接配置与群策略" /></td>
-    <td width="50%"><img src="docs/assets/readme/skills.png" alt="版本化 Skill 技能库（12 个官方 SOP）" /></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/assets/readme/admin-console.png" alt="平台管理后台：用户、模型池、积分与全局配置" /></td>
-    <td width="50%"><img src="docs/assets/demo-overview.gif" alt="端到端使用流程动图：选模板、派活、后台执行、下载报告" /></td>
-  </tr>
-</table>
-
-</details>
 
 ## 核心能力
 
