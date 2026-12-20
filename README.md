@@ -300,7 +300,27 @@ cd kikoteam
 
 服务器默认 Podman 需要 Linux Docker 宿主机能运行嵌套的 rootless Podman；不需要在宿主机另装 Podman。已有安装会保留 `.env` 里的沙箱设置。如果旧资产目录由 root 所有，先沿用 `KIKO_SANDBOX_MODE=process`，迁移资产目录后再切 Podman。脚本不会自动改旧目录的所有者。
 
-已有账号时不自动登录，也没有 Codex 弹窗。在「**平台管理 → 开发者模式**」开启开发者模式后，可在「**资源库 → 模型 → 新建模型**」的「本地 Codex」页签按需检测部署机器，根据账号目录选模型。每个工作区默认有一个 KIKO 助手；未绑定时优先用平台指定的可用默认模型，其次用工作区第一个可用模型，已绑定的不自动换模型。
+已有账号时不自动登录，也没有 Codex 弹窗。每个工作区默认有一个 KIKO 助手；未绑定时优先用平台指定的可用默认模型，其次用工作区第一个可用模型，已绑定的不自动换模型。
+
+#### 接入本机 Codex 订阅（macOS、Linux）
+
+本地部署可直接复用宿主机已登录的 Codex（ChatGPT）订阅，无需配置 API Key，也不消耗平台模型积分（仅工作区模型可用；如需在云端服务器或使用 API Key 跑 Codex 引擎，可在「模型 API Key」页签配置 `OpenAI Responses` 模型并在建岗时选择 `Codex` 引擎）：
+
+1. **准备宿主机 Codex CLI 与登录态**：
+   - 安装兼容新版 App Server 协议的 Codex CLI：
+     ```bash
+     npm install -g @openai/codex@latest
+     ```
+     macOS 上也可直接使用已安装的最新版 `ChatGPT.app` 内置 CLI；若本机同时存在旧版与新版，启动器会自动跳过不支持 `--strict-config` / `--ws-auth` 的旧版。Linux 宿主机还需已安装 `iproute2` 与 `lsof`。
+   - 若尚未登录或登录失效，在宿主机终端完成一次登录（KIKO 仅安全复用宿主机文件型登录 `~/.codex/auth.json`，权限须为 `600`、不复制凭据进容器或数据库）：
+     ```bash
+     codex login
+     ```
+2. **确认开启开发者模式**：全新本地模式（`./start.sh`）默认开启；服务器模式（`./start.sh --host`）默认关闭，可在「**平台管理 → 开发者模式**」中开启。
+3. **检测并添加本地 Codex 模型**：在工作台进入「**资源库 → 模型 → + 添加模型配置**」，切换到「**本地 Codex**」页签。KIKO 会在宿主机按需自动拉起受控 App Server 并读取当前账号可用模型目录；选择模型与默认推理强度后保存即可。
+4. **绑定给 AI 员工**：在「**AI 员工市场**」或「**AI 员工**」新建/编辑员工时选择该模型（执行引擎自动固定为 `Codex`）。
+
+> **排查提示**：若页面提示 CLI 缺失、版本过旧或不兼容、未登录或凭据存储不可复用，按弹窗给出的命令安装/升级或登录，完成后直接点击「**重新检测**」（无需重启 Docker 容器）。如需查看宿主机详细报错，可在宿主机终端执行 `./start.sh codex start` 或查看 `~/.kiko-codex/checkouts/<hash>/last-auto-start.log`。
 
 <details>
 <summary>常用管理命令（<code>./start.sh</code>）</summary>

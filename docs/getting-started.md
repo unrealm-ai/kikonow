@@ -43,9 +43,9 @@ cd kikoteam
 - 小红书：点「扫码添加账号」或使用已绑定的小红书账号时，启动器会自动准备服务。只浏览插件列表不启动。
 - 本地 Codex（macOS 或 Linux 原生 Docker）：在「资源库 → 模型 → 新建模型」选「本地 Codex」，或使用已绑定本地 Codex 的员工时，启动器会自动拉起 App Server。默认复用宿主机 Codex CLI 已保存的文件登录，不重复登录。只有宿主机 Codex 未登录或登录失效，才在终端运行 `codex login`。Linux 宿主机还需 `iproute2` 和 `lsof`；内置 API Codex 不受影响。
 
-KIKO 启动后也可以安装 Codex。重新打开「本地 Codex」页签时，启动器会按 `PATH`、`~/.local/bin`、`/usr/local/bin` 的顺序查找。macOS 上还会检查 `/opt/homebrew/bin` 和「应用程序」中的 ChatGPT.app 自带的 CLI。
+KIKO 启动后也可以安装或升级 Codex。重新打开「本地 Codex」页签或点击「重新检测」时，启动器会按 `PATH`、`~/.local/bin`、`/usr/local/bin` 的顺序扫描候选可执行文件（macOS 上还会检查 `/opt/homebrew/bin` 和「应用程序」中的 `ChatGPT.app` 内置 CLI），自动跳过不支持 `--strict-config` / `--ws-auth` 的旧版 CLI。若本机仅存在不兼容旧版，页面会提示升级命令 `npm install -g @openai/codex@latest`。
 
-`./start.sh xhs` 和 `./start.sh codex` 只留作排障。
+`./start.sh xhs` 和 `./start.sh codex start` 只留作排障（失败详情同时写入宿主机 `~/.kiko-codex/checkouts/<hash>/last-auto-start.log`）。
 
 已有安装若还没接入可选服务，在下次计划升级时补齐配置，之后再按需启动。
 
@@ -54,8 +54,8 @@ Start Xiaohongshu by requesting a QR code or using an already bound account.
 On macOS and Linux with native Docker, opening the Local Codex tab or using an employee with a verified local
 Codex model starts the App Server. KIKO reuses the host Codex CLI’s existing file-based login. Run `codex login` in the host terminal only if the CLI is signed out or the login has expired. Linux host Codex requires `iproute2` and `lsof`; hosted/API Codex does not.
 
-You can install Codex after starting KIKO. When you reopen the Local Codex tab, the launcher looks in `PATH`, `~/.local/bin`, and `/usr/local/bin` in that order. On macOS, it also checks `/opt/homebrew/bin` and the CLI bundled with ChatGPT.app in Applications.
-`./start.sh xhs` and `./start.sh codex` are troubleshooting commands, not setup steps.
+You can install or upgrade Codex after starting KIKO. When you reopen the Local Codex tab or click **Check again**, the launcher scans `PATH`, `~/.local/bin`, and `/usr/local/bin` (plus `/opt/homebrew/bin` and the CLI bundled with `ChatGPT.app` on macOS) and automatically skips outdated binaries lacking `--strict-config` / `--ws-auth`. If only an incompatible CLI is installed, the UI prompts you to run `npm install -g @openai/codex@latest`.
+`./start.sh xhs` and `./start.sh codex start` are troubleshooting commands, not setup steps (host startup diagnostics are also written to `~/.kiko-codex/checkouts/<hash>/last-auto-start.log`).
 These actions do not restart KIKO or affect hosted/API Codex. An existing local installation
 that was not configured for an optional service needs its initial wiring on a
 planned upgrade before that service can be started on demand.
@@ -78,16 +78,32 @@ http://localhost:18080
 
 ## 4. 配置第一个大模型
 
-AI 员工需要绑定模型配置才能对话和执行任务：
+AI 员工需要绑定模型配置才能对话和执行任务，可任选「模型 API Key」或「本地 Codex」：
+
+### 方式 A：接入模型 API Key
 
 1. 在左侧导航栏进入「**资源库 → 模型**」，点击「**+ 添加模型配置**」。
-2. 填写模型信息：
+2. 在「**模型 API Key**」页签填写模型信息：
    - **名称**：例如 `DeepSeek V3`、`GPT-4o` 或 `Claude Sonnet`
-   - **协议类型**：按服务商选择 `Chat Completions`、`Responses` 或 `Anthropic Messages`
+   - **协议类型**：按服务商选择 `Chat Completions`、`Responses` 或 `Anthropic Messages`（选择 `Responses` 时，建岗可选用内置 `Codex` 引擎）
    - **服务地址（Base URL）**：例如 `https://api.deepseek.com` 或 `https://api.openai.com/v1`
    - **模型标识（Model ID）**：例如 `deepseek-chat`
    - **API Key**：填入你在对应平台申请的密钥（加密存储于数据库中，保存后不回显）
 3. 点击「**测试连接**」，确认返回连通回执后保存。
+
+### 方式 B：接入本机 Codex 订阅（免 API Key）
+
+适用于本地 Docker 部署（macOS 或原生 Linux Docker）：
+
+1. **在宿主机安装/升级并登录 Codex CLI**（macOS 也可复用已安装的最新版 `ChatGPT.app` 内置 CLI）：
+   ```sh
+   npm install -g @openai/codex@latest
+   codex login
+   ```
+   确认 `~/.codex/auth.json` 为当前用户独占的文件型凭据（权限 `600`，未使用系统钥匙串存储）。
+2. **确认开发者模式已开启**：本地默认模式（`./start.sh`）首次初始化默认开启；若曾关闭或使用 `--host` 模式，先在「**平台管理 → 开发者模式**」中开启。
+3. **检测并保存模型**：进入「**资源库 → 模型 → + 添加模型配置**」，切到「**本地 Codex**」页签，等待自动拉起宿主机 App Server 并读取账号模型目录后，选择模型及默认推理强度并保存。
+4. **排障**：若检测失败，按弹窗提示安装/升级或登录后点「**重新检测**」（无需重启容器），或在宿主机运行 `./start.sh codex start` 查看详细报错。
 
 <!-- TODO(开源素材): 在此处补充「资源库 → 模型」新建与测试连接截图 docs/assets/quickstart-model-setup.png -->
 
