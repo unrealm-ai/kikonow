@@ -227,6 +227,8 @@ paths:
     $ref: ./modules/platform/agent-market.yaml#/workspaceVersions
   /api/v1/workspaces/{workspace_id}/agent-templates/{template_id}/versions/{version_id}:
     $ref: ./modules/platform/agent-market.yaml#/workspaceVersion
+  /api/v1/public/official-agent-templates:
+    $ref: ./modules/platform/agent-market.yaml#/publicOfficialCollection
   /api/v1/official-agent-templates:
     $ref: ./modules/platform/agent-market.yaml#/officialCollection
   /api/v1/official-agent-templates/{template_id}:

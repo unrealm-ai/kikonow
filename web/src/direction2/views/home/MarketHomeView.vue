@@ -14,7 +14,7 @@ import { agentsApi, type Agent } from '../../api/agents';
 import type { AssistantCard } from '../../api/assistant';
 import { resolveDistinctTemplateAvatars, type UserProfile, type WorkspaceInfo } from '../../types';
 import {
-  SELF_HOST_COMMAND, fromAgentTemplate, loadHomeMedia, matchTemplates, officialCatalogCounts, officialCatalogTemplates,
+  SELF_HOST_COMMAND, fromAgentTemplate, loadHomeMedia, matchTemplates, officialCatalogCounts,
   pickText, readHomeTheme, saveHomeTheme, takeHomeIntent,
   type HomeHeroVariant, type HomeIntent, type HomeMedia, type HomeTemplate, type HomeTemplateLaunch, type HomeTheme, type ScenarioKey,
 } from '../../api/home';
@@ -75,6 +75,7 @@ async function refreshMedia() {
 // ---------- templates ----------
 type Scope = 'official' | 'workspace';
 const official = ref<AgentTemplate[]>([]);
+const officialTotal = ref(0);
 const workspace = ref<AgentTemplate[]>([]);
 const loadState = ref<Record<Scope, 'idle' | 'loading' | 'ready' | 'error'>>({ official: 'idle', workspace: 'idle' });
 const agents = ref<Agent[]>([]);
@@ -82,9 +83,7 @@ const agentsState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
 let dataAbort: AbortController | undefined;
 
 const spreadTemplates = computed(() => {
-  const rawOfficial = props.guest
-    ? officialCatalogTemplates(locale.value)
-    : official.value.map(item => fromAgentTemplate(item, locale.value));
+  const rawOfficial = official.value.map(item => fromAgentTemplate(item, locale.value));
   const rawWorkspace = props.guest
     ? []
     : workspace.value.map(item => fromAgentTemplate(item, locale.value));
@@ -113,11 +112,32 @@ const industryLabel = (item: HomeTemplate) => {
   return def ? t(def.labelKey) : '';
 };
 
+async function loadGuestData() {
+  dataAbort?.abort();
+  const controller = dataAbort = new AbortController();
+  const { signal } = controller;
+  official.value = []; officialTotal.value = 0; workspace.value = []; agents.value = [];
+  loadState.value = { official: 'loading', workspace: 'idle' };
+  agentsState.value = 'idle';
+  const query = new URLSearchParams({ page: '1', page_size: '50', sort_by: 'recommended' });
+  try {
+    const page = await templatesApi.listPublicOfficial(query, signal);
+    if (!signal.aborted) {
+      const items = Array.isArray(page?.items) ? page.items : [];
+      official.value = items;
+      officialTotal.value = typeof page?.total === 'number' ? page.total : items.length;
+      loadState.value.official = 'ready';
+    }
+  } catch {
+    if (!signal.aborted) loadState.value.official = 'error';
+  }
+}
+
 async function loadSignedInData(workspaceId: string) {
   dataAbort?.abort();
   const controller = dataAbort = new AbortController();
   const { signal } = controller;
-  official.value = []; workspace.value = []; agents.value = [];
+  official.value = []; officialTotal.value = 0; workspace.value = []; agents.value = [];
   loadState.value = { official: 'loading', workspace: 'loading' };
   agentsState.value = 'loading';
   const query = () => new URLSearchParams({ page: '1', page_size: '50', sort_by: 'recommended' });
@@ -125,12 +145,15 @@ async function loadSignedInData(workspaceId: string) {
     try { const value = await work; if (!signal.aborted) apply(value); } catch { if (!signal.aborted) fail(); }
   };
   await Promise.all([
-    settle(templatesApi.list(workspaceId, true, query(), signal), page => { official.value = page.items; loadState.value.official = 'ready'; }, () => { loadState.value.official = 'error'; }),
+    settle(templatesApi.list(workspaceId, true, query(), signal), page => { official.value = page.items; officialTotal.value = page.total; loadState.value.official = 'ready'; }, () => { loadState.value.official = 'error'; }),
     settle(templatesApi.list(workspaceId, false, query(), signal), page => { workspace.value = page.items; loadState.value.workspace = 'ready'; }, () => { loadState.value.workspace = 'error'; }),
     settle(agentsApi.list(workspaceId, 1, signal), page => { agents.value = page.items.filter(agent => !agent.is_assistant); agentsState.value = 'ready'; }, () => { agentsState.value = 'error'; }),
   ]);
 }
-function retryTemplates() { if (props.currentWorkspace) void loadSignedInData(props.currentWorkspace.id); }
+function retryTemplates() {
+  if (props.guest) { void loadGuestData(); return; }
+  if (props.currentWorkspace) void loadSignedInData(props.currentWorkspace.id);
+}
 
 
 // ---------- composer & matching ----------
@@ -191,7 +214,14 @@ function onCardClick(event: MouseEvent, item: HomeTemplate) {
 }
 function hire(item: HomeTemplate) {
   if (props.guest) {
-    emit('requestAuth', item.key ? { kind: 'hire', templateKey: item.key } : null, 'register', item.name);
+    const intent: HomeIntent | null = item.id || item.key
+      ? {
+          kind: 'hire',
+          ...(item.id ? { templateId: item.id } : {}),
+          ...(item.key ? { templateKey: item.key } : {}),
+        }
+      : null;
+    emit('requestAuth', intent, 'register', item.name);
     return;
   }
   if (!item.template) return;
@@ -293,8 +323,18 @@ function restoreIntent() {
   } else if (intent.kind === 'hire') {
     if (loadState.value.official === 'loading' || loadState.value.official === 'idle') return;
     pendingIntent.value = undefined;
-    const item = templateByKey(intent.templateKey);
-    if (item?.template) hire(item); else message.warning(t('home.intent.templateMissing'));
+    const item = officialTemplates.value.find(entry =>
+      (intent.templateId && entry.id === intent.templateId)
+      || (intent.templateKey && entry.key === intent.templateKey),
+    );
+    if (item?.template) {
+      hire(item);
+    } else if (intent.templateId && loadState.value.official === 'ready' && officialTotal.value > officialTemplates.value.length) {
+      closeDrawer();
+      emit('openTemplate', { templateId: intent.templateId, official: true, action: 'create' });
+    } else {
+      message.warning(t('home.intent.templateMissing'));
+    }
   } else if (props.assistantCards?.some(card => card.key === intent.scenario)) {
     pendingIntent.value = undefined;
     emit('assistantDemo', intent.scenario);
@@ -302,7 +342,7 @@ function restoreIntent() {
 }
 watch(() => [loadState.value.official, props.assistantCards] as const, () => restoreIntent());
 watch(allTemplates, list => {
-  if (!props.guest && matchOpen.value && prompt.value.trim()) {
+  if (matchOpen.value && prompt.value.trim()) {
     matches.value = matchTemplates(prompt.value.trim(), list);
   }
 });
@@ -311,7 +351,8 @@ let scenarioFallback: ReturnType<typeof setTimeout> | undefined;
 // Declared after every ref it touches: the immediate run happens during setup.
 watch(() => [props.guest, props.currentWorkspace?.id] as const, ([guest, id]) => {
   closeDrawer(); dismissMatch();
-  if (!guest && id) void loadSignedInData(id);
+  if (guest) { void loadGuestData(); return; }
+  if (id) void loadSignedInData(id);
 }, { immediate: true });
 watch(() => props.initialSection, section => {
   if (section) void nextTick(() => scrollToSection(section));

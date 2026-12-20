@@ -12,8 +12,6 @@ import {
   MARKET_TAG_DIMENSIONS,
   getCategoryLabelKey,
   getIndustryDef,
-  getTagDef,
-  getTagDimension,
   type MarketTagDimensionKey,
 } from '../../constants/market-taxonomy';
 import { templatesApi, type AgentTemplate } from '../../api/templates';
@@ -21,7 +19,6 @@ import { localizedTemplateTag } from '../../api/template-display';
 import {
   fromAgentTemplate,
   officialCatalogCounts,
-  officialCatalogTemplates,
   readHomeTheme,
   saveHomeTheme,
   takeHomeIntent,
@@ -81,69 +78,20 @@ const page = ref(1);
 const showMoreIndustries = ref(false);
 const tagsPanelOpen = ref(false);
 
-// ---------- remote data (signed-in) ----------
+// ---------- remote data (public official for guests; official or workspace for signed-in) ----------
 const serverItems = ref<AgentTemplate[]>([]);
 const serverTotal = ref(0);
 const serverAvailableTags = ref<string[]>([]);
+const unfilteredOfficialTotal = ref<number | null>(null);
+const paradeRaw = ref<AgentTemplate[]>([]);
 const loadState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle');
 let loadEpoch = 0;
 let dataAbort: AbortController | undefined;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 const catalogCounts = officialCatalogCounts();
-const guestAllOfficial = computed<HomeTemplate[]>(() => {
-  const raw = officialCatalogTemplates(locale.value);
-  const avatars = resolveDistinctTemplateAvatars(raw, item => item.avatar, item => item.key || item.id);
-  return raw.map((item, idx) => {
-    const avatar = avatars[idx]!;
-    return avatar === item.avatar ? item : { ...item, avatar };
-  });
-});
 
-// Client-side tag matching handles both canonical zh-CN values and localized en-US catalog tags.
-function itemMatchesTag(item: HomeTemplate, canonicalTag: string): boolean {
-  const def = getTagDef(canonicalTag);
-  const expected = new Set<string>([canonicalTag.toLowerCase()]);
-  if (def) expected.add(t(def.labelKey).toLowerCase());
-  return item.tags.some(entry => expected.has(entry.trim().toLowerCase()));
-}
-
-function itemMatchesSelectedTags(item: HomeTemplate, tags: readonly string[]): boolean {
-  if (!tags.length) return true;
-  const byDim = new Map<string, string[]>();
-  for (const tag of tags) {
-    const dim = getTagDimension(tag) ?? 'legacy';
-    const list = byDim.get(dim);
-    if (list) list.push(tag);
-    else byDim.set(dim, [tag]);
-  }
-  for (const group of byDim.values()) {
-    if (!group.some(tag => itemMatchesTag(item, tag))) return false;
-  }
-  return true;
-}
-
-const guestFiltered = computed<HomeTemplate[]>(() => {
-  const q = committedSearch.value.trim().toLowerCase();
-  return guestAllOfficial.value.filter(item => {
-    if (industry.value && getIndustryDef(item.industry, item.category)?.key !== industry.value) return false;
-    if (category.value && item.category !== category.value) return false;
-    if (!itemMatchesSelectedTags(item, selectedTags.value)) return false;
-    if (!q) return true;
-    const hay = [
-      item.name,
-      item.role,
-      item.deliverables,
-      item.audience,
-      ...item.tags,
-      ...item.packages.flatMap(p => [p.name, p.description]),
-      ...item.examples.flatMap(e => [e.title, e.text, e.output]),
-    ].join(' ').toLowerCase();
-    return hay.includes(q);
-  });
-});
-
-const signedInDisplayItems = computed<HomeTemplate[]>(() => {
+const displayItems = computed<HomeTemplate[]>(() => {
   const raw = serverItems.value.map(item => fromAgentTemplate(item, locale.value));
   const avatars = resolveDistinctTemplateAvatars(raw, item => item.avatar, item => item.key || item.id);
   return raw.map((item, idx) => {
@@ -152,18 +100,25 @@ const signedInDisplayItems = computed<HomeTemplate[]>(() => {
   });
 });
 
-const visibleItems = computed<HomeTemplate[]>(() => (props.guest ? guestFiltered.value : signedInDisplayItems.value));
-const totalCount = computed(() => (props.guest ? guestFiltered.value.length : serverTotal.value));
+const visibleItems = computed<HomeTemplate[]>(() => displayItems.value);
+const totalCount = computed(() => serverTotal.value);
 const totalPages = computed(() => Math.max(1, Math.ceil(totalCount.value / PAGE_SIZE)));
-const effectiveState = computed(() => (props.guest ? 'ready' : loadState.value));
+const effectiveState = computed(() => loadState.value);
 
 // Featured portraits shown in the masthead parade (always distinct v3 portraits).
 const paradeEmployees = computed<HomeTemplate[]>(() => {
-  const source = props.guest ? guestAllOfficial.value : (signedInDisplayItems.value.length ? signedInDisplayItems.value : guestAllOfficial.value);
-  return source.slice(0, 6);
+  const sourceRaw = paradeRaw.value.length ? paradeRaw.value : serverItems.value.slice(0, 6);
+  const raw = sourceRaw.map(item => fromAgentTemplate(item, locale.value));
+  const avatars = resolveDistinctTemplateAvatars(raw, item => item.avatar, item => item.key || item.id);
+  return raw.map((item, idx) => {
+    const avatar = avatars[idx]!;
+    return avatar === item.avatar ? item : { ...item, avatar };
+  });
 });
 
-const rosterTotalDisplay = computed(() => (props.guest ? guestAllOfficial.value.length : (serverTotal.value || visibleItems.value.length)));
+const rosterTotalDisplay = computed(() =>
+  unfilteredOfficialTotal.value ?? (scope.value === 'official' ? serverTotal.value : 0),
+);
 
 // ---------- taxonomy controls ----------
 const coreIndustryTabs = computed(() => CORE_MARKET_INDUSTRIES.map(def => ({ key: def.key, label: t(def.labelKey) })));
@@ -184,25 +139,6 @@ interface TagGroup {
 }
 
 const tagGroups = computed<TagGroup[]>(() => {
-  if (props.guest) {
-    const present = new Set<string>();
-    for (const item of guestAllOfficial.value) {
-      for (const dim of MARKET_TAG_DIMENSIONS) {
-        for (const tagDef of dim.tags) {
-          if (itemMatchesTag(item, tagDef.value)) present.add(tagDef.value);
-        }
-      }
-    }
-    return MARKET_TAG_DIMENSIONS
-      .map(dim => ({
-        key: dim.key,
-        label: t(dim.labelKey),
-        tags: dim.tags
-          .filter(tagDef => present.has(tagDef.value) || selectedTags.value.includes(tagDef.value))
-          .map(tagDef => ({ value: tagDef.value, label: t(tagDef.labelKey) })),
-      }))
-      .filter(group => group.tags.length > 0);
-  }
   const present = new Set<string>([...serverAvailableTags.value, ...selectedTags.value].map(tag => tag.trim().toLowerCase()));
   const useAll = present.size === 0;
   return MARKET_TAG_DIMENSIONS
@@ -297,18 +233,13 @@ function commitSearchNow() {
   if (committedSearch.value !== searchInput.value) {
     committedSearch.value = searchInput.value;
     page.value = 1;
-  } else if (!props.guest) {
+  } else {
     void loadServerTemplates();
   }
 }
 
 watch(searchInput, value => {
   if (searchTimer) clearTimeout(searchTimer);
-  if (props.guest) {
-    committedSearch.value = value;
-    page.value = 1;
-    return;
-  }
   searchTimer = setTimeout(() => {
     searchTimer = undefined;
     committedSearch.value = value;
@@ -321,12 +252,14 @@ watch(sort, () => {
 });
 
 async function loadServerTemplates() {
-  if (props.guest || !props.currentWorkspace?.id) return;
+  if (!props.guest && !props.currentWorkspace?.id) return;
   const current = ++loadEpoch;
   dataAbort?.abort();
   const controller = dataAbort = new AbortController();
   const { signal } = controller;
-  const workspaceId = props.currentWorkspace.id;
+  const workspaceId = props.currentWorkspace?.id ?? '';
+  const isOfficial = props.guest || scope.value === 'official';
+  const isUnfilteredOfficial = isOfficial && !hasActiveFilters.value && page.value === 1;
   loadState.value = 'loading';
   const query = new URLSearchParams({
     page: String(page.value),
@@ -339,13 +272,21 @@ async function loadServerTemplates() {
   for (const tag of selectedTags.value) query.append('tag', tag);
 
   try {
-    const result = await templatesApi.list(workspaceId, scope.value === 'official', query, signal);
+    const result = props.guest
+      ? await templatesApi.listPublicOfficial(query, signal)
+      : await templatesApi.list(workspaceId, scope.value === 'official', query, signal);
     if (current !== loadEpoch || signal.aborted) return;
-    serverItems.value = result.items;
-    serverTotal.value = result.total;
-    serverAvailableTags.value = Array.isArray(result.available_tags)
+    const items = Array.isArray(result?.items) ? result.items : [];
+    const total = typeof result?.total === 'number' ? result.total : items.length;
+    serverItems.value = items;
+    serverTotal.value = total;
+    if (isUnfilteredOfficial) {
+      unfilteredOfficialTotal.value = total;
+      paradeRaw.value = items.slice(0, 6);
+    }
+    serverAvailableTags.value = Array.isArray(result?.available_tags)
       ? result.available_tags
-      : [...new Set(result.items.flatMap(item => item.content.tags || []))];
+      : [...new Set(items.flatMap(item => item.content.tags || []))];
     loadState.value = 'ready';
   } catch {
     if (current !== loadEpoch || signal.aborted) return;
@@ -362,13 +303,15 @@ watch(
     serverItems.value = [];
     serverTotal.value = 0;
     serverAvailableTags.value = [];
+    unfilteredOfficialTotal.value = null;
+    paradeRaw.value = [];
   },
 );
 
 watch(
   [() => props.guest, () => props.currentWorkspace?.id, scope, industry, category, () => selectedTags.value.join('\u0001'), committedSearch, sort, page],
   ([guest, wsId]) => {
-    if (!guest && wsId) void loadServerTemplates();
+    if (guest || wsId) void loadServerTemplates();
   },
   { immediate: true },
 );
@@ -423,7 +366,14 @@ function onCardClick(event: MouseEvent, item: HomeTemplate) {
 }
 function hire(item: HomeTemplate) {
   if (props.guest) {
-    emit('requestAuth', item.key ? { kind: 'hire', templateKey: item.key } : null, 'register', item.name);
+    const intent: HomeIntent | null = item.id || item.key
+      ? {
+          kind: 'hire',
+          ...(item.id ? { templateId: item.id } : {}),
+          ...(item.key ? { templateKey: item.key } : {}),
+        }
+      : null;
+    emit('requestAuth', intent, 'register', item.name);
     return;
   }
   if (!item.template) return;
@@ -470,9 +420,18 @@ function restoreIntent() {
   if (intent.kind === 'hire') {
     if (loadState.value === 'loading' || loadState.value === 'idle') return;
     pendingIntent.value = undefined;
-    const item = signedInDisplayItems.value.find(entry => entry.key === intent.templateKey);
-    if (item?.template) hire(item);
-    else message.warning(t('home.intent.templateMissing'));
+    const item = displayItems.value.find(entry =>
+      (intent.templateId && entry.id === intent.templateId)
+      || (intent.templateKey && entry.key === intent.templateKey),
+    );
+    if (item?.template) {
+      hire(item);
+    } else if (intent.templateId && loadState.value === 'ready' && serverTotal.value > displayItems.value.length) {
+      closeDrawer();
+      emit('openTemplate', { templateId: intent.templateId, official: true, action: 'create' });
+    } else {
+      message.warning(t('home.intent.templateMissing'));
+    }
   } else if (intent.kind === 'task') {
     if (!props.assistantAgentId) return;
     pendingIntent.value = undefined;
@@ -607,7 +566,7 @@ onUnmounted(() => {
                 <span>{{ selectedTags.length ? t('home.plaza.tagsToggleCount', { count: selectedTags.length }) : t('home.plaza.tagsToggle') }}</span>
               </button>
 
-              <label v-if="!guest" class="sort-wrap">
+              <label class="sort-wrap">
                 <span class="sr-only">{{ t('home.plaza.sortAria') }}</span>
                 <select v-model="sort" class="sort-select" :aria-label="t('home.plaza.sortAria')">
                   <option value="recommended">{{ t('market.sort.recommended') }}</option>
@@ -790,8 +749,8 @@ onUnmounted(() => {
           </article>
         </div>
 
-        <!-- Pagination (signed-in multi-page results) -->
-        <nav v-if="!guest && effectiveState === 'ready' && totalPages > 1" class="pagination" :aria-label="t('home.plaza.title')">
+        <!-- Pagination (multi-page results) -->
+        <nav v-if="effectiveState === 'ready' && totalPages > 1" class="pagination" :aria-label="t('home.plaza.title')">
           <button type="button" class="btn-ghost" :disabled="page <= 1" @click="goPage(page - 1)">
             {{ t('home.plaza.prevPage') }}
           </button>

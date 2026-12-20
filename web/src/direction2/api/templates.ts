@@ -33,6 +33,7 @@ export interface Setup{can_bind_payer?: boolean; default_plugins?:{key:string;na
 const base=(workspace:string,official:boolean)=>official?'/official-agent-templates':`/workspaces/${encodeURIComponent(workspace)}/agent-templates`;
 export const templatesApi={
  list:(w:string,o:boolean,query:URLSearchParams,signal:AbortSignal)=>platformRequest<TemplatePage>(`${base(w,o)}?${query}`,{signal}),
+ listPublicOfficial:(query:URLSearchParams,signal:AbortSignal)=>platformRequest<TemplatePage>(`/public/official-agent-templates?${query}`,{signal}),
  get:(w:string,o:boolean,id:string,manage=false)=>platformRequest<AgentTemplate>(`${base(w,o)}/${id}${manage?'?view=manage':''}`),
  create:(w:string,o:boolean,content:Content)=>platformRequest<AgentTemplate>(base(w,o),post({content})),
  update:(w:string,o:boolean,t:AgentTemplate,change:Record<string,unknown>)=>platformRequest<AgentTemplate>(`${base(w,o)}/${t.id}`,{method:'PATCH',body:JSON.stringify({version:t.version,...change})}),

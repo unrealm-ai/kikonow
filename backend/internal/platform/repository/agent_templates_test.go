@@ -588,3 +588,132 @@ func TestTemplateFilterByIndustryAndTags(t *testing.T) {
 		t.Fatalf("unexpected combined industry+tag filter: %+v %v", combined, err)
 	}
 }
+
+func TestPublicOfficialTemplatesEndpointParityAndSanitization(t *testing.T) {
+	db, _, w, owner := modelFixture(t)
+	ctx := context.Background()
+	reviewExec(t, db, `UPDATE platform_accounts SET is_platform_admin=true WHERE id=$1`, owner)
+
+	auth := &service.AuthService{Store: &AuthStore{DB: db}}
+	token := "public-official-market-session"
+	if err := (&AuthStore{DB: db}).CreateSession(ctx, service.HashToken(token), owner, time.Now().Add(24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	templates := &service.TemplateService{Store: &TemplateStore{DB: db}}
+
+	// 1. Create and publish a custom official template (no builtin_key).
+	pubContent := testTemplateContent()
+	pubContent.Name = "云端新增官方员工"
+	pubContent.Instruction = "机密系统提示词 {{project}}"
+	publishedOfficial, err := templates.Create(ctx, "", owner, pubContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publishedOfficial, err = templates.Publish(ctx, "", owner, publishedOfficial.ID, service.TemplatePublish{
+		Version:           publishedOfficial.Version,
+		TemplateVersionID: publishedOfficial.LatestVersionID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 2. Create an unpublished draft official template (must NOT appear publicly).
+	draftContent := testTemplateContent()
+	draftContent.Name = "官方草稿员工"
+	if _, err = templates.Create(ctx, "", owner, draftContent); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Create an unlisted official template (must NOT appear publicly).
+	unlistedContent := testTemplateContent()
+	unlistedContent.Name = "官方已下架员工"
+	unlistedOfficial, err := templates.Create(ctx, "", owner, unlistedContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlistedOfficial, err = templates.Publish(ctx, "", owner, unlistedOfficial.ID, service.TemplatePublish{
+		Version:           unlistedOfficial.Version,
+		TemplateVersionID: unlistedOfficial.LatestVersionID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	isListed := false
+	if _, err = templates.Update(ctx, "", owner, unlistedOfficial.ID, service.TemplatePatch{
+		Version:  unlistedOfficial.Version,
+		IsListed: &isListed,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	// 4. Create a published workspace template (must NOT appear in official lists).
+	wsContent := testTemplateContent()
+	wsContent.Name = "工作区私有员工"
+	wsTmpl, err := templates.Create(ctx, w, owner, wsContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = templates.Publish(ctx, w, owner, wsTmpl.ID, service.TemplatePublish{
+		Version:           wsTmpl.Version,
+		TemplateVersionID: wsTmpl.LatestVersionID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	h := (&controller.Server{Auth: auth, Templates: templates}).Handler()
+
+	// Signed-in official list.
+	authReq := httptest.NewRequest(http.MethodGet, "/api/v1/official-agent-templates?page=1&page_size=100", nil)
+	authReq.AddCookie(&http.Cookie{Name: "kiko_session", Value: token})
+	authRec := httptest.NewRecorder()
+	h.ServeHTTP(authRec, authReq)
+	if authRec.Code != http.StatusOK {
+		t.Fatalf("signed-in official list failed: %d %s", authRec.Code, authRec.Body.String())
+	}
+	var signedInPage service.TemplatePage
+	if err := json.Unmarshal(authRec.Body.Bytes(), &signedInPage); err != nil {
+		t.Fatal(err)
+	}
+
+	// Anonymous public official list.
+	pubReq := httptest.NewRequest(http.MethodGet, "/api/v1/public/official-agent-templates?page=1&page_size=100", nil)
+	pubRec := httptest.NewRecorder()
+	h.ServeHTTP(pubRec, pubReq)
+	if pubRec.Code != http.StatusOK {
+		t.Fatalf("public official list failed: %d %s", pubRec.Code, pubRec.Body.String())
+	}
+	var publicPage service.TemplatePage
+	if err := json.Unmarshal(pubRec.Body.Bytes(), &publicPage); err != nil {
+		t.Fatal(err)
+	}
+
+	if publicPage.Total != signedInPage.Total || len(publicPage.Items) != len(signedInPage.Items) {
+		t.Fatalf("guest/signed-in mismatch: public=(total=%d len=%d) signedIn=(total=%d len=%d)",
+			publicPage.Total, len(publicPage.Items), signedInPage.Total, len(signedInPage.Items))
+	}
+	foundCustom := false
+	for i, item := range publicPage.Items {
+		if item.ID != signedInPage.Items[i].ID {
+			t.Fatalf("item order mismatch at %d: public=%s signedIn=%s", i, item.ID, signedInPage.Items[i].ID)
+		}
+		if item.ID == publishedOfficial.ID {
+			foundCustom = true
+		}
+		if item.Content.Name == "官方草稿员工" || item.Content.Name == "官方已下架员工" || item.Content.Name == "工作区私有员工" {
+			t.Fatalf("unexpected non-public template leaked: %s", item.Content.Name)
+		}
+		if item.Content.Instruction != "" || len(item.Content.Parameters) != 0 || len(item.Content.Resources) != 0 {
+			t.Fatalf("template %s was not sanitized: %+v", item.ID, item.Content)
+		}
+		if item.Card != nil {
+			for code, localeCopy := range item.Card.Locales {
+				if localeCopy.Instruction != "" || len(localeCopy.Parameters) != 0 {
+					t.Fatalf("template %s card[%s] leaked instruction/parameters", item.ID, code)
+				}
+			}
+		}
+	}
+	if !foundCustom {
+		t.Fatalf("expected custom published official template %s in public list", publishedOfficial.ID)
+	}
+}
