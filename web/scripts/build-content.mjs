@@ -1616,7 +1616,7 @@ export async function buildContent({
           .map(
             (q) => `<a class="k-quick-item" href="${escapeHtml(q.href)}">
           ${renderQuickIcon(q.icon)}
-          <strong><span>${escapeHtml(q.title)}</span><span class="k-arrow" aria-hidden="true">→</span></strong>
+          <strong><span>${escapeHtml(q.title)}</span></strong>
           <p>${escapeHtml(q.desc)}</p>
         </a>`
           )
@@ -1643,7 +1643,6 @@ export async function buildContent({
                 <span class="k-row-title">${escapeHtml(d.title)}</span>
                 <span class="k-row-desc">${escapeHtml(d.description)}</span>
               </span>
-              <span class="k-row-arrow" aria-hidden="true">→</span>
             </a>
           </li>`;
             })
@@ -1763,8 +1762,8 @@ export async function buildContent({
         const pagerHtml =
           prev || next
             ? `<nav class="k-pager" aria-label="Pagination">
-          ${prev ? `<a href="${escapeHtml(prev.urlPath)}"><span class="k-pager-label">← ${escapeHtml(ui.prevDoc)}</span><span class="k-pager-title">${escapeHtml(prev.title)}</span></a>` : ''}
-          ${next ? `<a class="is-next" href="${escapeHtml(next.urlPath)}"><span class="k-pager-label">${escapeHtml(ui.nextDoc)} →</span><span class="k-pager-title">${escapeHtml(next.title)}</span></a>` : ''}
+          ${prev ? `<a href="${escapeHtml(prev.urlPath)}"><span class="k-pager-label">${escapeHtml(ui.prevDoc)}</span><span class="k-pager-title">${escapeHtml(prev.title)}</span></a>` : ''}
+          ${next ? `<a class="is-next" href="${escapeHtml(next.urlPath)}"><span class="k-pager-label">${escapeHtml(ui.nextDoc)}</span><span class="k-pager-title">${escapeHtml(next.title)}</span></a>` : ''}
         </nav>`
             : '';
         const fallbackRelated = [...posts.slice(0, 2), ...docs.filter((x) => x.slug !== d.slug).slice(0, 2)];
@@ -1929,7 +1928,7 @@ export async function buildContent({
         <h2><a href="${escapeHtml(featured.urlPath)}">${escapeHtml(featured.title)}</a></h2>
         <p>${escapeHtml(featured.directAnswer)}</p>
         <div class="k-story-actions">
-          <a class="k-read-link" href="${escapeHtml(featured.urlPath)}">${escapeHtml(ui.readMore)} <span class="k-arrow" aria-hidden="true">→</span></a>
+          <a class="k-read-link" href="${escapeHtml(featured.urlPath)}">${escapeHtml(ui.readMore)}</a>
           <a class="k-md-util" href="${escapeHtml(featured.mdPath)}">.md</a>
         </div>
       </div>
@@ -1973,7 +1972,7 @@ export async function buildContent({
               <span class="k-ledger-title">${escapeHtml(p.title)}</span>
               <span class="k-ledger-excerpt">${escapeHtml(p.description)}</span>
             </span>
-            <span class="k-ledger-time">${p.readingMinutes} ${escapeHtml(ui.readTimeUnit)} <span aria-hidden="true">→</span></span>
+            <span class="k-ledger-time">${p.readingMinutes} ${escapeHtml(ui.readTimeUnit)}</span>
           </a>
         </li>`
           )
@@ -2254,7 +2253,7 @@ export async function buildContent({
         </div>
         <div class="k-tpl-card-foot">
           <span>${locale === 'zh' ? `${pkgCount} 个能力包` : `${pkgCount} ${pkgCount === 1 ? 'package' : 'packages'}`}</span>
-          <span class="k-tpl-card-cta">${locale === 'zh' ? '查看详情' : 'View role'} <span aria-hidden="true">→</span></span>
+          <span class="k-tpl-card-cta">${locale === 'zh' ? '查看详情' : 'View role'}</span>
         </div>
       </a>`;
           })

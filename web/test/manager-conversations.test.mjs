@@ -838,13 +838,29 @@ test('unstarted employees stay out of the active sidebar until launched via star
    },
  });
  try {
+   const sidebar = m.host.querySelector('.employee-list');
    const sidebarButtons = () => [...m.host.querySelectorAll('.employee-list .employee')].map(b => b.textContent);
    assert.equal(sidebarButtons().length, 1);
-   assert.match(sidebarButtons()[0], /已聊员工/);
-   assert.doesNotMatch(m.host.querySelector('.employee-list').textContent, /未聊助手/);
+   assert.equal(sidebarButtons()[0].trim(), '已聊员工');
+   assert.doesNotMatch(sidebar.textContent, /协作会话/);
+   assert.doesNotMatch(sidebar.textContent, /分析/);
+   assert.equal(sidebar.querySelector('.mini-ai'), null);
+   assert.doesNotMatch(sidebar.textContent, /未聊助手/);
 
-   button('+ 发起对话').click();
+   const headerPill = m.host.querySelector('.header-center-pill');
+   assert.ok(headerPill);
+   assert.equal(headerPill.textContent.trim(), '已聊员工');
+   assert.equal(headerPill.querySelector('.connection'), null);
+   assert.equal(headerPill.querySelector('.eyebrow'), null);
+   assert.doesNotMatch(headerPill.textContent, /已连接|等待输入|正在连接|分析/);
+
+   button('新对话').click();
    await pause();
+   const modalBody = document.querySelector('.new-chat-modal-body');
+   assert.ok(modalBody);
+   assert.doesNotMatch(modalBody.textContent, /仅展示工作区可用|尚未开启会话|分析|交付|→/);
+   const modalCues = [...modalBody.querySelectorAll('.modal-agent-cue')].map(el => el.textContent.trim());
+   assert.deepEqual(modalCues, ['开启私聊', '打开会话']);
    const pick = [...document.querySelectorAll('.modal-agent-item')].find(el => el.textContent.includes('未聊助手'));
    assert.ok(pick);
    pick.click();
@@ -852,6 +868,11 @@ test('unstarted employees stay out of the active sidebar until launched via star
 
    assert.equal(sidebarButtons().length, 2);
    assert.match(m.host.querySelector('.employee-list').textContent, /未聊助手/);
+   assert.doesNotMatch(m.host.querySelector('.employee-list').textContent, /交付/);
+   const fallbackPill = m.host.querySelector('.fallback-center-pill');
+   assert.ok(fallbackPill);
+   assert.equal(fallbackPill.textContent.trim(), '未聊助手');
+   assert.doesNotMatch(fallbackPill.textContent, /交付|对话协作/);
    assert.match(m.host.querySelector('.chat-area').textContent, /与「未聊助手」开始协作/);
  } finally {
    window.localStorage?.clear?.();
@@ -1112,4 +1133,18 @@ test('normalized Claude Code tool events display Read body, Bash states, task_ca
    button('查看实况').click(); await pause();
    assert.ok(m.host.querySelector('[aria-label="子会话执行实况"]'));
  } finally { await m.cleanup(); }
+});
+
+test('main chat composer omits keyboard-shortcut hint and renders minimalist attachment control', async () => {
+ const m = await mount();
+ try {
+  assert.equal(m.host.querySelector('.composer-hint'), null);
+  assert.doesNotMatch(m.host.textContent, /Shift \+ Enter/);
+  const pick = m.host.querySelector('.attachment-bar .pick');
+  assert.ok(pick, 'attachment button should render');
+  assert.equal(pick.textContent.trim(), '附件');
+  assert.ok(pick.querySelector('svg'), 'attachment button should include inline icon');
+ } finally {
+  await m.cleanup();
+ }
 });

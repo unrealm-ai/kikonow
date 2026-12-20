@@ -581,7 +581,7 @@ test('svg artifacts are download-only and never rendered as inline image preview
     const svgInlineCard = [...document.querySelectorAll('.artifact-surface-card')].find(el => el.textContent.includes('architecture.svg'));
     assert.ok(svgInlineCard);
     assert.match(svgInlineCard.textContent, /仅下载/);
-    assert.doesNotMatch(svgInlineCard.textContent, /预览 →/);
+    assert.equal(svgInlineCard.querySelector('.artifact-preview-cue')?.textContent.trim(), '仅下载');
 
     const expandBtn = [...document.querySelectorAll('button')].find(b => b.textContent.includes('放大全屏'));
     expandBtn.click();

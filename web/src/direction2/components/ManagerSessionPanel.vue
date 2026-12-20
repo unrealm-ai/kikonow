@@ -35,7 +35,6 @@ const loading = computed(() => props.publicDetail?.loading.value ?? flow.loading
 const loadingOlder = computed(() => props.publicDetail?.loadingOlder.value ?? flow.loadingOlder.value);
 const olderCursor = computed(() => props.publicDetail ? props.publicDetail.olderCursor.value : flow.olderCursor.value);
 const error = computed(() => props.publicDetail?.executionError.value ?? flow.error.value);
-const connection = computed(() => props.publicDetail?.connection.value ?? flow.connection.value);
 const shared = computed(() => props.publicDetail?.task.value);
 const rows = computed(() => props.publicDetail?.rows.value ?? flow.rows.value);
 const currentProgress = computed(() => {
@@ -482,18 +481,9 @@ watch(scrollSignature, async () => {
       <div class="header-leading">
         <slot name="header-prefix" />
       </div>
-      <div class="header-center-pill" :class="{ 'is-elevated': isScrolled }" :title="subtitle || (task ? t('chat.session.subtitle.task') : t('chat.session.subtitle.chat'))">
+      <div class="header-center-pill" :class="{ 'is-elevated': isScrolled, 'has-avatar': !task && !!agentId }" :title="title">
         <D2EmployeeAvatar v-if="!task && agentId" :name="title" :preset="agentAvatar" :identity-key="agentId" :assistant="assistantAvatar" :assistant-busy="assistantWorking" size="xs" />
-        <div class="session-heading">
-          <div class="session-heading-top">
-            <strong>{{ title }}</strong>
-            <span class="connection" :class="{ 'is-live': connection === t('common.state.connected'), 'is-working': isActiveExecution }">
-              <i :class="{ connected: connection === t('common.state.connected'), working: isActiveExecution }" aria-hidden="true" />
-              <span>{{ connection || t('chat.session.connecting') }} · {{ status(session?.execution.state) }}</span>
-            </span>
-          </div>
-          <span v-if="subtitle" class="eyebrow">{{ subtitle }}</span>
-        </div>
+        <strong class="header-pill-title">{{ title }}</strong>
       </div>
       <div class="header-actions">
         <slot name="header-actions" />
@@ -759,7 +749,6 @@ watch(scrollSignature, async () => {
           <div class="actions">
             <div v-if="$slots.attachments" class="composer-attachments"><slot name="attachments" /></div>
             <div class="composer-right-controls">
-              <span class="composer-hint">{{ t('chat.session.composerHint') }}</span>
               <NButton v-if="!hideStop && (!publicDetail || shared?.can_stop)" size="small" circle :secondary="!isActiveExecution" :type="isActiveExecution ? 'error' : 'default'" class="stop-exec-btn" :class="{ quiet: !isActiveExecution, 'is-running': isActiveExecution }" :loading="controlBusy" :disabled="stopUnavailable" :title="stopLabel" :aria-label="stopLabel" @click="stop">
                 <template #icon><ConversationControlIcon kind="stop" /></template>
               </NButton>
@@ -818,11 +807,11 @@ watch(scrollSignature, async () => {
 .header-center-pill {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   min-width: 0;
-  min-height: 40px;
-  max-width: min(440px, 52vw);
-  padding: 4px 14px 4px 7px;
+  min-height: 36px;
+  max-width: min(360px, 50vw);
+  padding: 4px 14px;
   border-radius: 9999px;
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(14px);
@@ -830,72 +819,21 @@ watch(scrollSignature, async () => {
   box-shadow: var(--gb-shadow-pill-resting);
   transition: box-shadow 180ms var(--gb-ease-out), background-color 180ms var(--gb-ease-out);
 }
+.header-center-pill.has-avatar {
+  padding-left: 6px;
+}
 .header-center-pill.is-elevated {
   background: rgba(255, 255, 255, 0.97);
   box-shadow: var(--gb-shadow-pill);
 }
-.session-heading {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.session-heading-top {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-.session-heading strong {
-  font-size: 14px;
+.header-pill-title {
+  font-size: 13.5px;
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--gb-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.eyebrow {
-  font-size: 11.5px;
-  line-height: 15px;
-  color: var(--gb-text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.connection {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 7px;
-  border-radius: 9999px;
-  background: var(--gb-bg-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--gb-text-tertiary);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.connection.is-live {
-  background: var(--gb-success-soft);
-  color: var(--gb-success-text);
-}
-.connection.is-working {
-  background: var(--gb-accent-soft);
-  color: var(--gb-accent-text);
-}
-.connection i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--gb-text-quaternary);
-}
-.connection i.connected {
-  background: var(--gb-success);
-}
-.connection i.working {
-  background: var(--gb-accent);
-  animation: gb-pulse-ring 1.6s ease-in-out infinite;
 }
 .header-actions {
   display: flex;
@@ -1624,11 +1562,6 @@ watch(scrollSignature, async () => {
   gap: 7px;
   flex-shrink: 0;
 }
-.composer-hint {
-  color: var(--gb-text-quaternary);
-  font-size: 11.5px;
-  margin-right: 2px;
-}
 .stop-exec-btn {
   width: 32px !important;
   height: 32px !important;
@@ -1765,9 +1698,6 @@ small,
     flex-wrap: wrap;
     gap: 6px;
   }
-  .eyebrow {
-    display: none;
-  }
   .session-notices.below-floating-header {
     padding-top: 8px;
   }
@@ -1785,9 +1715,6 @@ small,
   }
   .gb-msg-copy-btn {
     display: none;
-  }
-  .connection {
-    font-size: 10px;
   }
   .actions {
     gap: 6px;

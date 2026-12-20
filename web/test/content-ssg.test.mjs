@@ -134,6 +134,10 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
       assert.match(html, /<meta name="robots" content="index, follow[^"]*"\s*\/?>/, file);
       assert.equal(/<meta name="robots"[^>]*noindex/i.test(html), false, `unexpected noindex meta in ${file}`);
       assert.equal(/\u2197|&nearr;|&#8599;|&#x2197;/i.test(html), false, `unexpected northeast arrow (U+2197) in ${file}`);
+      const interactiveRightArrow = [...html.matchAll(/<(a|button)\b[^>]*>[\s\S]*?<\/\1>/gi)]
+        .map((m) => m[0])
+        .filter((snippet) => /\u2192|&rarr;|&#8594;|&#x2192;/i.test(snippet));
+      assert.deepEqual(interactiveRightArrow, [], `unexpected decorative right arrow (U+2192) inside button/link in ${file}`);
       assert.match(html, /<h1>[\s\S]+?<\/h1>/, file);
       const jsonLdMatch = /<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/.exec(html);
       assert.ok(jsonLdMatch, `missing JSON-LD in ${file}`);

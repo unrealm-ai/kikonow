@@ -1099,8 +1099,10 @@ function openApproval(id: string) {
             </button>
             <div class="brand-logo" :title="t('common.brand.name')" @click="navigate(defaultView)">
               <img src="/brand/mark.svg" class="brand-logo-mark" alt="" aria-hidden="true" />
-              <span class="brand-kiko-text">{{ t('common.brand.short') }}</span>
-              <span class="platform-tag">{{ t('common.brand.descriptor') }}</span>
+              <span class="brand-wordmark">
+                <span class="brand-kiko-text">{{ t('common.brand.short') }}</span>
+                <span class="platform-tag">{{ t('common.brand.descriptor') }}</span>
+              </span>
             </div>
             <button v-if="realPlatform && currentWorkspace" class="workspace-mcp-entry" type="button" @click="showWorkspaceMcp = true" :title="t('shell.topbar.mcpTitle', { workspace: currentWorkspace.name })"><span>{{ currentWorkspace.name }}</span>{{ t('shell.topbar.mcpAction') }}</button>
           </div>
@@ -1165,7 +1167,6 @@ function openApproval(id: string) {
               </NPopover>
 
               <template v-if="realPlatform && assistantEntry?.agent_id">
-                <span class="omnibar-divider" aria-hidden="true"></span>
                 <button
                   type="button"
                   class="assistant-pill-btn"
@@ -1218,11 +1219,11 @@ function openApproval(id: string) {
                   @blur="workbenchFullscreen.setPreviewPopout(false)"
                   @click="workbenchFullscreen.toggle()"
                 >
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <polyline points="15 3 21 3 21 9" />
-                    <polyline points="9 21 3 21 3 15" />
-                    <line x1="21" y1="3" x2="14" y2="10" />
-                    <line x1="3" y1="21" x2="10" y2="14" />
+                  <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3.5 7.5V5.2A1.7 1.7 0 0 1 5.2 3.5h2.3" />
+                    <path d="M12.5 3.5h2.3a1.7 1.7 0 0 1 1.7 1.7v2.3" />
+                    <path d="M16.5 12.5v2.3a1.7 1.7 0 0 1-1.7 1.7h-2.3" />
+                    <path d="M7.5 16.5H5.2a1.7 1.7 0 0 1-1.7-1.7v-2.3" />
                   </svg>
                 </button>
               </template>
@@ -1469,14 +1470,13 @@ function openApproval(id: string) {
                 data-testid="workbench-fullscreen-exit"
                 @click="workbenchFullscreen.setFullscreen(false)"
               >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="4 14 10 14 10 20" />
-                  <polyline points="20 10 14 10 14 4" />
-                  <line x1="14" y1="10" x2="21" y2="3" />
-                  <line x1="3" y1="21" x2="10" y2="14" />
+                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M7.5 3.5v2.3a1.7 1.7 0 0 1-1.7 1.7H3.5" />
+                  <path d="M16.5 7.5h-2.3a1.7 1.7 0 0 1-1.7-1.7V3.5" />
+                  <path d="M12.5 16.5v-2.3a1.7 1.7 0 0 1 1.7-1.7h2.3" />
+                  <path d="M3.5 12.5h2.3a1.7 1.7 0 0 1 1.7 1.7v2.3" />
                 </svg>
                 <span>{{ t('shell.workbench.exitShort') }}</span>
-                <kbd class="workbench-exit-kbd" aria-hidden="true">Esc</kbd>
               </button>
             </div>
             <NAlert v-if="shellError && shellStatus === 'ready'" type="error">{{ shellError }}</NAlert>
@@ -1656,7 +1656,7 @@ function openApproval(id: string) {
 .topbar-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 14px;
 }
 .mobile-menu-btn {
   display: none;
@@ -1713,34 +1713,56 @@ function openApproval(id: string) {
   display: none;
 }
 .brand-logo {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  padding: 4px 6px 4px 2px;
+  border-radius: 10px;
   cursor: pointer;
   user-select: none;
+  flex-shrink: 0;
+  transition: opacity 150ms ease;
 }
 .brand-logo-mark {
-  height: 24px;
-  width: 24px;
+  height: 26px;
+  width: 31.5px;
   display: block;
   object-fit: contain;
   flex-shrink: 0;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.brand-logo:hover .brand-logo-mark {
+  transform: translateY(-0.5px);
+}
+.brand-wordmark {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2.5px;
+  min-width: 0;
 }
 .brand-kiko-text {
-  font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  color: var(--id-text-primary);
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  line-height: 1.02;
+  color: #141413;
 }
 .platform-tag {
-  font-size: 11.5px;
+  display: block;
+  font-size: 10px;
   font-weight: 500;
-  background: #ECEAE4;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  background: transparent;
+  color: #857F78;
+  padding: 0;
+  margin: 0;
+  white-space: nowrap;
+  transition: color 150ms ease;
+}
+.brand-logo:hover .platform-tag {
   color: var(--id-text-secondary);
-  padding: 2px 8px;
-  border-radius: var(--id-radius-md);
-  margin-left: 2px;
 }
 
 .workspace-mcp-entry { display:inline-flex; align-items:center; gap:7px; border:1px solid #c1d8ef; border-radius:7px; padding:5px 9px; background:#eef6ff; color:#225889; font:inherit; font-size:12px; font-weight:600; white-space:nowrap; cursor:pointer }
@@ -1762,8 +1784,8 @@ function openApproval(id: string) {
   box-shadow: 0 2px 10px rgba(28, 25, 23, 0.04);
   display: flex;
   align-items: center;
-  padding: 3px 4px 3px 8px;
-  gap: 8px;
+  padding: 3px 4px 3px 10px;
+  gap: 6px;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .omnibar-shell:focus-within {
@@ -1798,12 +1820,6 @@ function openApproval(id: string) {
   border-radius: 5px;
   padding: 2px 6px;
   user-select: none;
-}
-.omnibar-divider {
-  width: 1px;
-  height: 20px;
-  background: var(--id-border-subtle);
-  flex-shrink: 0;
 }
 .search-group-label { padding: 6px 8px; font-size: 12px; font-weight: 600; color: var(--id-text-secondary); }
 .search-popover-list {
@@ -1943,22 +1959,25 @@ function openApproval(id: string) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   padding: 0;
-  border-radius: 999px;
-  border: 1px solid #DFDDD6;
-  background: var(--id-bg-surface);
-  color: var(--id-text-secondary);
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--id-text-muted);
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03);
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
 }
 .workbench-popout-btn:hover {
-  background: var(--id-bg-subtle);
-  border-color: var(--id-border-strong);
+  background: var(--id-bg-surface);
+  border-color: rgba(28, 25, 23, 0.11);
   color: var(--id-text-primary);
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.06);
+}
+.workbench-popout-btn:active {
+  transform: scale(0.95);
 }
 .workbench-popout-btn:focus-visible {
   outline: none;
@@ -2673,6 +2692,20 @@ function openApproval(id: string) {
   font-weight: 600;
 }
 
+@media (max-width: 1120px) {
+  .platform-tag {
+    display: none;
+  }
+  .brand-logo-mark {
+    width: 26px;
+    height: 21.5px;
+  }
+  .brand-kiko-text {
+    font-size: 15.5px;
+    letter-spacing: 0.07em;
+  }
+}
+
 @media (max-width: 960px) {
   .d2-topbar {
     padding: 0 14px;
@@ -2830,8 +2863,8 @@ function openApproval(id: string) {
     height: 38px;
   }
   .brand-logo-mark {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 20px;
   }
   .brand-kiko-text {
     font-size: 15px;
@@ -2932,13 +2965,14 @@ function openApproval(id: string) {
 .workbench-fullscreen-meta {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 .workbench-fullscreen-mark {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 17px;
   display: block;
+  object-fit: contain;
   flex-shrink: 0;
 }
 .workbench-fullscreen-meta strong {
@@ -2948,11 +2982,10 @@ function openApproval(id: string) {
   white-space: nowrap;
 }
 .workbench-fullscreen-ws {
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--id-text-muted);
-  background: var(--id-bg-muted);
-  padding: 2px 8px;
-  border-radius: 999px;
+  background: transparent;
+  padding: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2963,8 +2996,8 @@ function openApproval(id: string) {
   gap: 6px;
   height: 30px;
   padding: 0 11px;
-  border-radius: 999px;
-  border: 1px solid var(--id-border-subtle);
+  border-radius: 9px;
+  border: 1px solid rgba(28, 25, 23, 0.11);
   background: var(--id-bg-surface);
   color: var(--id-text-primary);
   font-family: inherit;
@@ -2972,25 +3005,27 @@ function openApproval(id: string) {
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.04);
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+}
+.workbench-exit-btn svg {
+  color: var(--id-text-muted);
+  transition: color 150ms ease;
 }
 .workbench-exit-btn:hover {
-  background: var(--id-bg-muted);
-  border-color: var(--id-border-strong);
+  background: var(--id-bg-subtle);
+  border-color: rgba(28, 25, 23, 0.22);
+  box-shadow: 0 2px 6px rgba(28, 25, 23, 0.06);
+}
+.workbench-exit-btn:hover svg {
+  color: var(--id-text-primary);
+}
+.workbench-exit-btn:active {
+  transform: scale(0.97);
 }
 .workbench-exit-btn:focus-visible {
   outline: none;
   box-shadow: var(--id-focus-ring);
-}
-.workbench-exit-kbd {
-  font-family: var(--id-font-mono);
-  font-size: 10.5px;
-  line-height: 1;
-  color: var(--id-text-muted);
-  background: var(--id-bg-muted);
-  border: 1px solid var(--id-border-subtle);
-  border-radius: 4px;
-  padding: 2px 5px;
 }
 @keyframes d2-workbench-popout {
   from {

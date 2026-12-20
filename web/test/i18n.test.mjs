@@ -268,6 +268,82 @@ test('frontend source, i18n dictionaries, site scripts, and public content forbi
   );
 });
 
+test('frontend buttons, links, CTA labels, and i18n action copy forbid decorative right arrows (U+2192)', async () => {
+  const rightArrowRe = /\u2192|&rarr;|&#8594;|&#x2192;|\\u2192|\\u\{2192\}|\\2192/i;
+  const trailingArrowRe = /(?:\u2192|&rarr;|&#8594;|&#x2192;)\s*$/i;
+  const violations = [];
+
+  for (const locale of ['zh-CN', 'en-US']) {
+    const dict = getMessagesForLocale(locale);
+    for (const [key, value] of Object.entries(dict)) {
+      if (trailingArrowRe.test(value)) {
+        violations.push(`i18n:${locale}:${key}: ${value}`);
+      }
+    }
+  }
+
+  const blockCommentRe = /\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g;
+  const interactiveElRe = /<(button|NButton|a)\b[^>]*>[\s\S]*?<\/\1>/gi;
+  const decorativeArrowSpanRe = /<span\b[^>]*class="[^"]*\b(?:arw|k-arrow|k-row-arrow|demo-card-arrow)\b[^"]*"[^>]*>[\s\S]*?<\/span>/gi;
+  const repoRoot = path.resolve(webRoot, '..');
+  const targets = [
+    { dir: path.join(webRoot, 'src'), exts: /\.(vue|ts|tsx|js|mjs|html)$/ },
+    { dir: path.join(webRoot, 'public', 'brand'), exts: /\.(js|mjs|html)$/ },
+    { dir: path.join(webRoot, 'scripts'), exts: /\.(js|mjs|html)$/ },
+    { dir: path.join(webRoot, 'content'), exts: /\.html$/ },
+  ];
+  const singleFiles = [
+    path.join(repoRoot, 'landing.html'),
+    path.join(repoRoot, 'landing.en.html'),
+    path.join(webRoot, 'public', 'kiko.html'),
+    path.join(webRoot, 'public', 'landing.html'),
+  ];
+
+  async function inspectFile(full) {
+    const rel = path.relative(repoRoot, full).split(path.sep).join('/');
+    const text = await fs.readFile(full, 'utf8');
+    const stripped = text.replace(blockCommentRe, (m) => '\n'.repeat((m.match(/\n/g) || []).length));
+    for (const re of [interactiveElRe, decorativeArrowSpanRe]) {
+      re.lastIndex = 0;
+      let match;
+      while ((match = re.exec(stripped)) !== null) {
+        if (!rightArrowRe.test(match[0])) continue;
+        const line = stripped.slice(0, match.index).split('\n').length;
+        violations.push(`${rel}:${line}: ${match[0].replace(/\s+/g, ' ').trim().slice(0, 120)}`);
+      }
+    }
+  }
+
+  async function walk(dir, exts) {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        await walk(full, exts);
+      } else if (exts.test(entry.name)) {
+        await inspectFile(full);
+      }
+    }
+  }
+
+  for (const target of targets) {
+    await walk(target.dir, target.exts);
+  }
+  for (const file of singleFiles) {
+    try {
+      await fs.access(file);
+    } catch {
+      continue;
+    }
+    await inspectFile(file);
+  }
+
+  assert.deepEqual(
+    violations,
+    [],
+    `Found forbidden decorative right arrow (U+2192) on buttons/links/CTAs:\n${violations.join('\n')}`,
+  );
+});
+
 test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation, URLs, and Naive UI locales', () => {
   resetLocaleState('http://127.0.0.1:5173/');
   assert.equal(initLocale(), 'zh-CN');

@@ -2,7 +2,6 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { NButton, NEmpty, NInput, NSkeleton, useMessage } from 'naive-ui';
 import D2EmployeeAvatar from '../components/D2EmployeeAvatar.vue';
-import D2ChannelLogo from '../components/D2ChannelLogo.vue';
 import EmployeeSingleChatBox from '../components/EmployeeSingleChatBox.vue';
 import { chatApi } from '../api';
 import { useI18n, type MessageKey } from '../i18n';
@@ -88,16 +87,6 @@ function selectEmployee(emp: DigitalEmployee) {
   mobileActivePane.value = 'chat';
 }
 
-function getLastMessage(empId: string): string {
-  const summary = chatEntries.value.find(item => item.employee.id === empId)?.sessionSummary;
-  return summary?.lastMessagePreview || t('chat.conversations.lastMessageFallback');
-}
-
-function getLastTime(empId: string): string {
-  const summary = chatEntries.value.find(item => item.employee.id === empId)?.sessionSummary;
-  return summary?.lastMessageTime || summary?.updatedAt || '';
-}
-
 function onTurnCompleted(updatedSession: EmployeeConversationSession) {
   const idx = chatEntries.value.findIndex(item => item.employee.id === updatedSession.employeeId);
   if (idx >= 0) {
@@ -158,46 +147,49 @@ function onTurnCompleted(updatedSession: EmployeeConversationSession) {
     <div v-else class="conversations-layout" :class="`mobile-pane-${mobileActivePane}`">
       <aside class="chat-employee-sidebar">
         <div class="sidebar-header">
-          <div class="sh-top">
-            <div class="sh-title-group">
-              <strong class="sh-title">{{ t('chat.platform.sidebar.title') }}</strong>
-              <span class="sidebar-count-pill">{{ filteredEmployees.length }}</span>
-            </div>
-            <div class="sh-top-actions">
-              <button
-                v-if="workbenchFullscreen?.isFullscreen.value"
-                type="button"
-                class="sh-fullscreen-exit-btn"
-                :aria-label="t('shell.workbench.exit')"
-                :title="t('shell.workbench.exitHint')"
-                @click="workbenchFullscreen.setFullscreen(false)"
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <polyline points="4 14 10 14 10 20" /><polyline points="20 10 14 10 14 4" />
-                  <line x1="14" y1="10" x2="21" y2="3" /><line x1="3" y1="21" x2="10" y2="14" />
-                </svg>
-              </button>
-              <NButton
-                v-if="selectedEmployee"
-                size="tiny"
-                round
-                secondary
-                class="gb-manage-btn"
-                :title="t('chat.conversations.manageCurrentEmployee')"
-                @click="emit('navigate', 'employees', 'overview', selectedEmployee?.id)"
-              >
-                {{ t('chat.conversations.manageShort') }}
-              </NButton>
-            </div>
+          <div
+            v-if="selectedEmployee || workbenchFullscreen?.isFullscreen.value"
+            class="sh-top"
+            :class="{ 'is-exit-only': !selectedEmployee }"
+          >
+            <button
+              v-if="selectedEmployee"
+              type="button"
+              class="gb-manage-btn"
+              :title="t('chat.conversations.manageCurrentEmployee')"
+              @click="emit('navigate', 'employees', 'overview', selectedEmployee?.id)"
+            >
+              {{ t('chat.conversations.manageCurrentEmployee') }}
+            </button>
+            <button
+              v-if="workbenchFullscreen?.isFullscreen.value"
+              type="button"
+              class="sh-fullscreen-exit-btn"
+              :aria-label="t('shell.workbench.exit')"
+              :title="t('shell.workbench.exitHint')"
+              @click="workbenchFullscreen.setFullscreen(false)"
+            >
+              <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7.5 3.5v2.3a1.7 1.7 0 0 1-1.7 1.7H3.5" />
+                <path d="M16.5 7.5h-2.3a1.7 1.7 0 0 1-1.7-1.7V3.5" />
+                <path d="M12.5 16.5v-2.3a1.7 1.7 0 0 1 1.7-1.7h2.3" />
+                <path d="M3.5 12.5h2.3a1.7 1.7 0 0 1 1.7 1.7v2.3" />
+              </svg>
+            </button>
           </div>
           <NInput
             v-model:value="searchQuery"
             size="small"
-            round
             class="gb-sidebar-search"
             :placeholder="t('chat.conversations.sidebar.searchPlaceholder')"
             clearable
-          />
+          >
+            <template #prefix>
+              <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="sidebar-search-icon" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
+              </svg>
+            </template>
+          </NInput>
         </div>
 
         <div class="sidebar-emp-list">
@@ -210,29 +202,11 @@ function onTurnCompleted(updatedSession: EmployeeConversationSession) {
             type="button"
             class="sidebar-emp-item"
             :class="{ active: emp.id === selectedEmployee?.id }"
+            :title="emp.name"
             @click="selectEmployee(emp)"
           >
             <D2EmployeeAvatar :name="emp.name" :preset="emp.avatar" :identity-key="emp.id" size="sm" />
-            <div class="emp-item-main">
-              <div class="emp-item-top">
-                <span class="emp-item-name">
-                  <span class="emp-item-name-text" :title="emp.name">{{ emp.name }}</span>
-                  <span class="mini-ai">AI</span>
-                </span>
-                <span class="emp-item-time">{{ getLastTime(emp.id) }}</span>
-              </div>
-              <div class="emp-item-channels">
-                <D2ChannelLogo
-                  v-for="ch in emp.channels"
-                  :key="ch.platform"
-                  :platform="ch.platform"
-                  :size="12"
-                  :title="ch.platformName"
-                />
-                <span class="emp-item-role" :title="emp.role">{{ emp.role }}</span>
-              </div>
-              <div class="emp-item-msg" :title="getLastMessage(emp.id)">{{ getLastMessage(emp.id) }}</div>
-            </div>
+            <span class="emp-item-name-text">{{ emp.name }}</span>
           </button>
         </div>
       </aside>
@@ -297,28 +271,19 @@ function onTurnCompleted(updatedSession: EmployeeConversationSession) {
   }
 }
 .sidebar-header {
-  padding: 14px 12px 10px;
+  padding: 12px 12px 10px;
   background: var(--gb-bg-sidebar);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 .sh-top {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-  padding-inline: 2px;
-}
-.sh-title-group {
-  display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.sh-top-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.sh-top.is-exit-only {
+  display: none;
 }
 .sh-fullscreen-exit-btn {
   display: none;
@@ -331,40 +296,47 @@ function onTurnCompleted(updatedSession: EmployeeConversationSession) {
   cursor: pointer;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
 }
 .sh-fullscreen-exit-btn:hover {
   background: var(--gb-bg-hover);
   color: var(--gb-text-primary);
 }
-.sh-title {
-  font-size: 14.5px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--gb-text-primary);
-}
-.sidebar-count-pill {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  color: var(--gb-text-tertiary);
-  background: var(--gb-bg-secondary);
-  padding: 1px 7px;
-  border-radius: 9999px;
-}
 .gb-manage-btn {
-  --n-color: var(--gb-bg-secondary) !important;
-  --n-color-hover: var(--gb-bg-secondary-hover) !important;
-  --n-text-color: var(--gb-text-secondary) !important;
-  --n-text-color-hover: var(--gb-text-primary) !important;
-  --n-border: none !important;
-  font-weight: 500 !important;
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(28, 28, 28, 0.10);
+  background: #FFFFFF;
+  color: var(--gb-text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.04);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.gb-manage-btn:hover {
+  border-color: rgba(28, 28, 28, 0.22);
+  box-shadow: 0 2px 6px rgba(28, 28, 28, 0.07);
+}
+.sidebar-search-icon {
+  color: var(--gb-text-quaternary);
+  flex-shrink: 0;
 }
 .gb-sidebar-search :deep(.n-input) {
-  --n-color: rgba(28, 28, 28, 0.055) !important;
+  border-radius: 10px !important;
+  --n-border-radius: 10px !important;
+  --n-color: rgba(255, 255, 255, 0.58) !important;
   --n-color-focus: #FFFFFF !important;
-  --n-border: 1px solid transparent !important;
-  --n-border-hover: 1px solid rgba(28, 28, 28, 0.10) !important;
-  --n-border-focus: 1px solid rgba(28, 28, 28, 0.18) !important;
+  --n-border: 1px solid rgba(28, 28, 28, 0.08) !important;
+  --n-border-hover: 1px solid rgba(28, 28, 28, 0.14) !important;
+  --n-border-focus: 1px solid rgba(28, 28, 28, 0.22) !important;
   --n-box-shadow-focus: 0 1px 4px rgba(28, 28, 28, 0.06) !important;
   --n-text-color: var(--gb-text-primary) !important;
   --n-placeholder-color: var(--gb-text-quaternary) !important;
@@ -372,7 +344,7 @@ function onTurnCompleted(updatedSession: EmployeeConversationSession) {
 .sidebar-emp-list {
   flex: 1;
   overflow-y: auto;
-  padding: 4px 10px 20px;
+  padding: 2px 10px 20px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -389,11 +361,15 @@ function onTurnCompleted(updatedSession: EmployeeConversationSession) {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 58px;
-  padding: 9px;
-  border-radius: 12px;
+  min-height: 44px;
+  padding: 6px 9px;
+  border-radius: 10px;
   cursor: pointer;
   transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+.sidebar-emp-item :deep(.d2-emp-avatar--sm) {
+  width: 32px;
+  height: 32px;
 }
 .sidebar-emp-item:hover {
   background: var(--gb-bg-hover);
@@ -406,72 +382,19 @@ function onTurnCompleted(updatedSession: EmployeeConversationSession) {
   background: var(--gb-bg-elevated);
   box-shadow: var(--gb-shadow-active-item);
 }
-.emp-item-main {
+.emp-item-name-text {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.emp-item-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 6px;
-}
-.emp-item-name {
   font-size: 13.5px;
   font-weight: 500;
+  line-height: 1.35;
   color: var(--gb-text-primary);
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.sidebar-emp-item.active .emp-item-name {
+.sidebar-emp-item.active .emp-item-name-text {
   font-weight: 600;
-}
-.emp-item-name-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mini-ai {
-  font-size: 10px;
-  font-family: var(--gb-font-mono);
-  font-weight: 600;
-  color: var(--gb-text-tertiary);
-  background: var(--gb-bg-secondary);
-  padding: 0 5px;
-  border-radius: 9999px;
-  line-height: 16px;
-  flex-shrink: 0;
-}
-.emp-item-time {
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  color: var(--gb-text-quaternary);
-  flex-shrink: 0;
-}
-.emp-item-channels {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-.emp-item-role {
-  font-size: 11.5px;
-  color: var(--gb-text-tertiary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.emp-item-msg {
-  font-size: 12px;
-  color: var(--gb-text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .conv-main-slot {
   flex: 1;
@@ -539,6 +462,10 @@ function onTurnCompleted(updatedSession: EmployeeConversationSession) {
 }
 
 @media (max-width: 960px) {
+  .sh-top.is-exit-only {
+    display: flex;
+    justify-content: flex-end;
+  }
   .sh-fullscreen-exit-btn {
     display: inline-flex;
   }

@@ -515,7 +515,7 @@ onUnmounted(() => {
               </button>
             </div>
             <button v-if="canManageAny" type="button" class="manage-link" @click="emit('navigate', 'templates')">
-              {{ t('home.market.manage') }} →
+              {{ t('home.market.manage') }}
             </button>
           </div>
         </div>
