@@ -44,11 +44,13 @@ KikoTeam 把岗位职责、工作方法（版本化 Skill）和业务接口（MC
 
 ## 核心能力
 
-- **云端 Harness 沙箱**：企业级harness环境隔离，安全可信，云端 7×24 小时在岗，无须个人办公电脑接入。（[核心概念](https://www.kikoteam.com/docs/core-concepts/) · [执行模式](sandbox-runner/docs/execution-modes.md)）
-- **内置多种 Harness**：原生内置 Pi、Codex、Claude Code 、AGY 和 WorkBuddy 等多种主流Harness引擎 。（[内置引擎](agent-engine/docs/builtin-claude-code.md) · [Skill 与 MCP](https://www.kikoteam.com/docs/skills-and-mcp/)）
-- **主动推进长周期任务**：通过 任务卡交接与推进，把跨天、跨人、多系统交互的长周期任务推进至解决。（[人机协同](https://www.kikoteam.com/docs/human-in-the-loop/) · [协同指南](docs/guides/channels-and-collaboration.md)）
-- **内置丰富解决方案，开箱即用**：覆盖经营、内容运营、客户跟进、研发交付、电商等高频场景的岗位模板。（[员工模板](https://www.kikoteam.com/templates/) · [能力配置](docs/guides/employees-and-capabilities.md)）
-- **按场景拆权限，管住工具边界**：员工能力包按「私聊 / 群聊 / 触发器」分别限定权限范围，全流程 Trace 回放。（[安全与治理](https://www.kikoteam.com/docs/security-governance/) · [SECURITY.md](SECURITY.md)）
+| 能力 | 说明 | 相关文档 |
+| --- | --- | --- |
+| **云端 Harness 沙箱** | 企业级 Harness 环境隔离，安全可信，云端 7×24 小时在岗，无须个人办公电脑接入 | [核心概念](https://www.kikoteam.com/docs/core-concepts/) · [执行模式](sandbox-runner/docs/execution-modes.md) |
+| **内置多种 Harness** | 原生内置 Pi、Codex、Claude Code、AGY 和 WorkBuddy 等多种主流 Harness 引擎 | [内置引擎](agent-engine/docs/builtin-claude-code.md) · [Skill 与 MCP](https://www.kikoteam.com/docs/skills-and-mcp/) |
+| **主动推进长周期任务** | 通过任务卡交接与推进，把跨天、跨人、多系统交互的长周期任务推进至解决 | [人机协同](https://www.kikoteam.com/docs/human-in-the-loop/) · [协同指南](docs/guides/channels-and-collaboration.md) |
+| **内置丰富解决方案，开箱即用** | 覆盖经营、内容运营、客户跟进、研发交付、电商等高频场景的岗位模板 | [员工模板](https://www.kikoteam.com/templates/) · [能力配置](docs/guides/employees-and-capabilities.md) |
+| **按场景拆权限，管住工具边界** | 员工能力包按「私聊 / 群聊 / 触发器」分别限定权限范围，全流程 Trace 回放 | [安全与治理](https://www.kikoteam.com/docs/security-governance/) · [SECURITY.md](SECURITY.md) |
 
 
 ---
