@@ -34,12 +34,13 @@
 
 ## 为什么做这个项目
 
-团队里用 AI 聊天工具，经常卡在两件事上：
+团队把 AI 真正用到日常业务里，通常会撞上三堵墙：
 
-1. 对话是单线程的，稍微复杂点的活（汇总表格、查客诉、写周报、跑脚本）一执行就卡住窗口，还得人一步步催。
-2. 真把飞书、GitHub、CRM 这些业务工具接进去，又怕 Agent 在群里乱改单据或乱发消息。
+1. 本地 Agent 绑在个人办公电脑上，合盖就断，既没法 7×24 小时在岗，也做不到企业级环境隔离。
+2. 跨天、多人参与、多系统交互的长周期工作，靠单线程对话人工盯着催，人的注意力很快被扯碎。
+3. 真要把 ERP、CRM、IM 这些业务系统接进去，工具权限一刀切风险太大，团队不敢放手用。
 
-KikoTeam 的思路很简单：把岗位职责、操作规范（版本化 Skill）和业务工具（MCP）打包成一个个独立的 AI 员工，直接放进 Web 和团队办公群里干活。内置 **Pi、Codex、Claude Code** 三种执行引擎，支持接任意 OpenAI / Anthropic 协议接口，本地运行还能直接复用你本机已登录的 Codex 订阅。
+KikoTeam 把岗位职责、工作方法（版本化 Skill）和业务接口（MCP）装进运行在云端沙箱里的 AI 员工，支持 Pi、Codex、Claude Code、Antigravity、WorkBuddy 等多种主流 Harness，直接放进 Web 与飞书、钉钉、企业微信里持续推进任务。
 
 ## 核心能力
 
@@ -47,57 +48,57 @@ KikoTeam 的思路很简单：把岗位职责、操作规范（版本化 Skill�
 <tr>
 <td width="48%" valign="middle">
 
-### 前台照常聊，后台并行跑任务
+### 云端沙箱 Harness：环境隔离、7×24 小时在岗
 
-在对话里把活派出去，文件分析、资料检索和脚本执行会自动转入后台，同一个会话可以同时推进多条任务。运行中前台照常聊天，随时插话补充要求（即时引导或排队）、中止或回放完整 Trace。每个会话带独立的持久项目目录，产出文件可以直接在线预览、下载或生成只读分享链接。
+AI 员工运行在独立的云端或自托管沙箱环境中，无须接入个人办公电脑，不占用本机资源，也不会因合盖断网而中断。服务器模式（`./start.sh --host`）默认按环境启用 rootless Podman 容器隔离，配合 Cron 定时巡检、Webhook 触发与 IM 长连接实现 7×24 小时在岗。每个会话自带持久项目目录，交付产物随时在线预览、下载或只读分享。
 
-[核心概念](https://www.kikoteam.com/docs/core-concepts/) · [快速上手](https://www.kikoteam.com/docs/quickstart/)
+[核心概念](https://www.kikoteam.com/docs/core-concepts/) · [执行模式与隔离](sandbox-runner/docs/execution-modes.md)
 
 </td>
 <td width="52%">
-  <a href="https://www.kikoteam.com/docs/core-concepts/"><img src="docs/assets/readme/chat-workbench-fullscreen.png" alt="全屏工作台：左侧会话与工作区 MCP、中间前台对话、右侧后台任务与项目文件" width="100%" /></a>
+  <a href="https://www.kikoteam.com/docs/core-concepts/"><img src="docs/assets/readme/chat-workbench-fullscreen.png" alt="云端沙箱工作台：前台对话、后台并行任务与持久项目目录" width="100%" /></a>
 </td>
 </tr>
 <tr>
 <td width="48%" valign="middle">
 
-### 关键操作先问你拍板
+### 支持多种主流 Harness
 
-涉及改单据、发外部消息、执行变更等高风险动作时，AI 员工会停下来，在「待我确认」里发确认卡片。拿到批准前只查数据、不动业务系统；批准后沿着原来的上下文继续执行。首页内置了 3 个交互样例（急件客诉、会后跟进、凌晨告警），不用注册也能直接点着试。
+不绑死单一执行引擎。平台原生内置 **Pi、Codex（支持本地复用已有订阅）与 Claude Code**，同时通过工作区接入 MCP 与开放架构支持 **Antigravity、WorkBuddy** 等主流 Harness 协同工作。底层兼容 OpenAI Responses、OpenAI Chat Completions、Anthropic Messages（Claude）、DeepSeek 及任意兼容模型网关，统一共用同一套能力包授权与沙箱机制。
 
-[待人工确认](https://www.kikoteam.com/docs/human-in-the-loop/) · [渠道与协同指南](docs/guides/channels-and-collaboration.md)
+[内置引擎说明](agent-engine/docs/builtin-claude-code.md) · [Skill 与 MCP 指南](https://www.kikoteam.com/docs/skills-and-mcp/)
 
 </td>
 <td width="52%">
-  <a href="https://www.kikoteam.com/docs/human-in-the-loop/"><img src="docs/assets/readme/mission-theater.png" alt="首页交互样例：双单客诉并行核查，授权前只查不动单、批准后沿原上下文续跑" width="100%" /></a>
+  <a href="https://www.kikoteam.com/docs/skills-and-mcp/"><img src="docs/assets/readme/plugins.png" alt="开放 MCP 与多 Harness 生态：覆盖办公套件、GitHub、CRM、ERP 与搜索" width="100%" /></a>
 </td>
 </tr>
 <tr>
 <td width="48%" valign="middle">
 
-### 飞书 / 钉钉 / 企业微信主动长连接
+### 主动推进长周期工作任务
 
-通过飞书 WebSocket、钉钉 Stream 和企业微信智能机器人主动出站建连，内网部署不需要暴露公网入站端口。支持私聊、工作群 `@` 派活、通讯录同步和可控的跨群历史共享，也支持 Cron 定时巡检与 GitHub / GitLab / 通用签名 Webhook 自动触发。
+通过**任务卡交接与推进**能力，把跨天、多人参与、多系统交互的长周期工作拆成可追踪的后台并行任务，前台照常沟通、随时插话纠偏，为人的注意力减负。遇到改单据、发外部消息、执行变更等关键节点时主动暂停并发起人工确认，批准前只查数据不动业务系统，批完沿原上下文接着跑。首页内置 3 个交互样例，不用注册就能直接点着试。
 
-[IM 渠道文档](https://www.kikoteam.com/docs/im-channels/) · [自动触发](https://www.kikoteam.com/docs/automation-triggers/)
+[人机协同与交接](https://www.kikoteam.com/docs/human-in-the-loop/) · [渠道与协同指南](docs/guides/channels-and-collaboration.md)
 
 </td>
 <td width="52%">
-  <a href="https://www.kikoteam.com/docs/im-channels/"><img src="docs/assets/readme/im-channels.png" alt="飞书、企业微信、钉钉主动长连接配置与群策略" width="100%" /></a>
+  <a href="https://www.kikoteam.com/docs/human-in-the-loop/"><img src="docs/assets/readme/mission-theater.png" alt="长周期任务并行推进与关键节点人工确认卡片" width="100%" /></a>
 </td>
 </tr>
 <tr>
 <td width="48%" valign="middle">
 
-### 30+ 办公与业务 MCP 插件 + 版本化 Skill
+### 内置丰富的行业解决方案，开箱即用
 
-内置飞书、企微、钉钉全套办公插件（文档、表格、知识库、日程、会议纪要、待办、审批），以及 GitHub、腾讯会议、纷享销客 CRM、公众号草稿箱、高德地图、A 股行情、联网搜索和图文/视频生成；支持接入任意远程 HTTP MCP，也能把当前工作区通过 MCP 暴露给外部 Agent。常用 SOP 打包成不可变版本的 Skill（内置 12 个，支持 ZIP / GitHub / Markdown 导入）。
+沉淀覆盖经营分析、内容运营、客户跟进、研发交付、电商运营等高频场景的岗位模板与 12 个版本化 SOP Skill（周报汇总、Excel 合并与校验、账表对账、PPT 制作、PR 评审等），选好即复制上岗，也可对话式建岗或导入自定义 Skill。同时预置 30+ 办公与业务 MCP 插件，一键接入飞书 / 钉钉 / 企业微信全套接口以及 ERP、CRM、GitHub、腾讯会议、联网搜索等企业系统，并支持接入任意远程 HTTP MCP。
 
-[Skill 与 MCP 指南](https://www.kikoteam.com/docs/skills-and-mcp/) · [详细文档](docs/guides/employees-and-capabilities.md)
+[浏览员工模板](https://www.kikoteam.com/templates/) · [能力配置文档](docs/guides/employees-and-capabilities.md)
 
 </td>
 <td width="52%">
-  <a href="https://www.kikoteam.com/docs/skills-and-mcp/"><img src="docs/assets/readme/plugins.png" alt="官方 MCP 插件列表：覆盖飞书、企微、钉钉、GitHub、CRM 与搜索" width="100%" /></a>
+  <a href="https://www.kikoteam.com/templates/"><img src="docs/assets/readme/market.png" alt="行业解决方案与 AI 员工市场：按行业、能力、协作方式与工具筛选" width="100%" /></a>
 </td>
 </tr>
 <tr>
@@ -105,7 +106,7 @@ KikoTeam 的思路很简单：把岗位职责、操作规范（版本化 Skill�
 
 ### 按场景拆权限，管住工具边界
 
-把 Skill 和 MCP 组成版本化能力包后，可以按「私聊 / 群聊 / 触发器」三个场景分别限定可用范围，每轮执行前复核权限与账号状态，升级版本也不会打断正在跑的任务。服务器模式（`./start.sh --host`）默认用 rootless Podman 为每个会话环境做容器隔离。
+把 Skill 和业务 MCP 组成版本化能力包后，可按「私聊 / 群聊 / 触发器」三个场景分别限定可用范围，每轮执行前实时复核权限与账号状态，手动升级版本也不会打断正在运行的任务。模型 Key 与插件凭据加密落库、接口永不回显，配合全流程 Trace 回放，让企业敢把真实系统权限交给 AI 员工。
 
 [安全与治理](https://www.kikoteam.com/docs/security-governance/) · [安全说明](SECURITY.md)
 
@@ -118,10 +119,10 @@ KikoTeam 的思路很简单：把岗位职责、操作规范（版本化 Skill�
 
 **其他实用能力：**
 
-- **三种内置引擎（[Pi / Codex / Claude Code](agent-engine/docs/builtin-claude-code.md)）**：建岗时按模型协议自由选择，共用一套权限与沙箱机制；兼容 OpenAI Responses、OpenAI Chat Completions、Anthropic Messages（Claude）、DeepSeek 及任意兼容网关。
-- **不撑爆上下文的平台 CLI（[`kiko` CLI](backend/cli/README.md)）**：把定时、待办、触发器结果、员工配置、跨群历史等低频操作收口成按轮鉴权的 `kiko` CLI，不白白占掉每轮模型工具上下文。
-- **跨员工任务卡交接**：复杂工作可以在多位 AI 员工之间通过任务卡交接与复核，在任务中心统一跟踪状态。
-- **开箱模板与双语支持**：仓库内置 7 个基础岗位模板（云端持续补充电商等行业专岗），支持通过 KIKO 助手对话建岗；工作台、文档与模板页均支持中英文实时切换。
+- **飞书 / 钉钉 / 企业微信主动长连接（[IM 渠道文档](https://www.kikoteam.com/docs/im-channels/)）**：走 WebSocket / Stream 主动出站，内网部署无需暴露公网入站端口，支持私聊、工作群 `@` 派活、通讯录同步与可控跨群历史共享。
+- **不撑爆上下文的受管 [`kiko` CLI](backend/cli/README.md)**：将定时、待办、触发器结果、员工配置、跨群历史等低频平台操作收口到按轮鉴权的 CLI 中，不占用每轮模型工具上下文。
+- **Cron 定时与 Webhook 自动触发（[自动触发](https://www.kikoteam.com/docs/automation-triggers/)）**：内置定时巡检、固定提醒与 GitHub / GitLab / 通用签名 Webhook 事件触发，严格幂等去重。
+- **全站中英双语**：工作台、首页、模板市场、文档与博客均支持中英文实时切换，并同步提供 `.md` 镜像与 `llms.txt`。
 
 <details>
 <summary>展开查看更多界面截图与端到端交互动图</summary>
@@ -142,7 +143,7 @@ KikoTeam 的思路很简单：把岗位职责、操作规范（版本化 Skill�
 
 <table>
   <tr>
-    <td align="center"><img src="docs/assets/readme/market.png" alt="AI 员工模板市场与多维筛选" /><br /><sub>AI 员工市场（按行业、能力与工具筛选）</sub></td>
+    <td align="center"><img src="docs/assets/readme/im-channels.png" alt="飞书、企业微信、钉钉主动长连接配置与群策略" /><br /><sub>企业 IM 主动长连接接入与群策略</sub></td>
     <td align="center"><img src="docs/assets/readme/skills.png" alt="版本化 Skill 技能库" /><br /><sub>官方 Skill 技能库（12 个现成 SOP）</sub></td>
   </tr>
   <tr>
