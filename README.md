@@ -54,36 +54,12 @@ git clone https://github.com/unrealm-ai/kikoteam.git
 cd kikoteam
 ./start.sh
 ```
-或直接把下面内容复制发给你的Agent:
-```
-在本机部署开源AI员工云平台项目(https://github.com/unrealm-ai/kikoteam)的最新版本。   
-```
 
-### 接入本机 Codex 订阅
-
-本地跑起来之后，如果你本机已经登录了 Codex（ChatGPT）订阅，可以直接复用，不用额外配 API Key：
-
-1. **安装或升级宿主机的 Codex CLI 并登录**（macOS 也可直接复用最新版 `ChatGPT.app` 内置 CLI；Linux 还需安装 `iproute2` 和 `lsof`）：
-   ```bash
-   npm install -g @openai/codex@latest
-   codex login
-   ```
-   > KIKO 只会在宿主机按需复用 `~/.codex/auth.json`（权限须为 `600`），不会把凭据复制进容器或写入数据库。
-2. **确认开发者模式已开**：全新本地安装（`./start.sh`）默认开启；服务器模式默认关闭，可在「平台管理 → 开发者模式」里打开。
-3. **添加本地 Codex 模型**：在工作台进入「资源库 → 模型 → + 添加模型配置」，切到「本地 Codex」页签，勾选可用模型保存即可。
-4. **绑定到 AI 员工**：新建或编辑员工时选中该模型（执行引擎会自动锁定为 `Codex`）。
-
-> 需要用 API Key 跑 Codex、Claude 或 DeepSeek？在「模型 API Key」页签直接配置即可。遇到检测报错时，按页面提示安装或登录后点「重新检测」（无需重启容器），也可在宿主机跑 `./start.sh codex start` 或看 `~/.kiko-codex/checkouts/<hash>/last-auto-start.log` 排查。
-
-### 服务器部署与常用命令
-
-对外服务器请使用服务器模式启动：
+### 方式二：服务器部署
 
 ```bash
 ./start.sh --host
 ```
-
-服务器模式不自动创建管理员账号（由首个访问者自行注册并设密码），默认监听 `18080`、关闭开发者模式，并在支持嵌套 rootless Podman 的 Linux Docker 宿主机上自动启用 **Podman 容器沙箱隔离**（宿主机无需另装 Podman）。
 
 <details>
 <summary>常用 <code>./start.sh</code> 命令、部署细节与 GHCR 镜像清单</summary>
@@ -97,11 +73,6 @@ cd kikoteam
 | `./start.sh status` | 查看各容器运行与健康检查状态 |
 | `./start.sh logs` | 查看容器退出码、OOM、重启次数、错误分类与服务日志 |
 | `./start.sh down` | 停止容器（保留数据库卷与 `~/.kiko` 数据目录） |
-
-**部署说明：**
-- 私有镜像需先执行 `docker login ghcr.io`；若无法拉取完整发布批次，脚本会直接报错，不会混用不同步的 `latest` 标签。
-- 若旧安装资产目录归 `root` 所有，先保留 `.env` 中的 `KIKO_SANDBOX_MODE=process`，迁移目录归属后再切回 Podman。
-- 多副本 `backend`、主备 `event-hub`、Nginx 内部路由屏蔽规则与全量环境变量见 **[部署指南](docs/deployment.md)**；详细上手与排错见 **[5 分钟快速上手](docs/getting-started.md)**。
 
 **GHCR 双架构镜像（`linux/amd64` + `linux/arm64`）：**
 
@@ -117,33 +88,12 @@ cd kikoteam
 
 </details>
 
-> [!IMPORTANT]
-> **安全边界提示**：本地默认的 `process` 模式会以 Engine 进程账号执行工具；面向多人或公网部署请使用 `./start.sh --host` 或配置 `KIKO_SANDBOX_MODE=podman` 启用容器隔离，并先阅读 **[执行模式](sandbox-runner/docs/execution-modes.md)** 与 **[SECURITY.md](SECURITY.md)**。
-
 ---
 
-## 架构与本地开发
-
-- **技术栈**：Go 1.26+ · Vue 3.5 + TypeScript + Naive UI · Pi (`pi --mode rpc`) / Codex / Claude Code + Node.js 24+ · PostgreSQL 16+（Goose 迁移 & Advisory Lock 选主）· 本地存储 / S3 兼容对象存储。
-
-| 组件 | 技术与形态 | 职责 |
-| --- | --- | --- |
-| [web](web/README.md) | Vue 3 + TypeScript，随 `backend` 发布 | 工作台、首页、模板市场、任务卡与审批中心、资源库与管理后台 |
-| [backend](backend/README.md) | Go，公网唯一入口（可多副本） | 账号与权限、资源与能力包、工作区 MCP、Engine 调度、Session 路由与 [`kiko` CLI](backend/cli/README.md) |
-| [event-hub](event-hub/README.md) | Go，PostgreSQL Advisory Lock 单活 | 数据库迁移、飞书/钉钉/企微长连接、定时触发与结果投递 |
-| [agent-engine](agent-engine/README.md) | Go，可多实例 | 托管活跃会话的 Pi / Codex / Claude Code 进程、装配 Skill/MCP 与历史 |
-| [sandbox-runner](sandbox-runner/README.md) | Go + TypeScript [builtin-mcp](sandbox-runner/builtin-mcp/README.md) | 管理会话工作目录与工具进程（`process` / rootless `podman`），提供文件、受管 Bash 与 CLI 代理 |
-
-<details>
-<summary>查看系统架构图</summary>
-
+## 系统架构
 ![KikoTeam 架构图](docs/architecture/assets/architecture-sketch-v5.png)
 
-更多设计文档：[整体架构速览](docs/architecture/README.md) · [领域模型](docs/architecture/domain-model.md) · [会话生命周期](docs/architecture/conversation-lifecycle.md) · [功能状态与路线图](docs/README.md#功能状态)
-
-</details>
-
-源码联调（`tools/runtime.py`）与 `make lint` / `make check` 说明见 **[CONTRIBUTING.md](CONTRIBUTING.md)** 和 **[最小会话底座运行说明](docs/operations/minimal-agent-runtime.md)**。如果使用 AI 编程助手参与开发，可以直接把上下文指向 [AGENTS.md](AGENTS.md) 与 [AI_RULES.md](AI_RULES.md)。
+> 更多设计文档：[整体架构速览](docs/architecture/README.md) · [领域模型](docs/architecture/domain-model.md) · [会话生命周期](docs/architecture/conversation-lifecycle.md) · [功能状态与路线图](docs/README.md#功能状态)
 
 ---
 
