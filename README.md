@@ -32,15 +32,6 @@
   <img src="docs/assets/readme/preview-carousel.webp" alt="KikoTeam 界面预览：首页派活、云端沙箱全屏工作台、长周期任务拍板、行业模板市场、MCP 插件生态、分场景权限与产物交付" width="100%" />
 </p>
 
-## 为什么做这个项目
-
-团队把 AI 真正用到日常业务里，通常会撞上三堵墙：
-
-1. 本地 Agent 绑在个人办公电脑上，合盖就断，既没法 7×24 小时在岗，也做不到企业级环境隔离。
-2. 跨天、多人参与、多系统交互的长周期工作，靠单线程对话人工盯着催，人的注意力很快被扯碎。
-3. 真要把 ERP、CRM、IM 这些业务系统接进去，工具权限一刀切风险太大，团队不敢放手用。
-
-KikoTeam 把岗位职责、工作方法（版本化 Skill）和业务接口（MCP）装进运行在云端沙箱里的 AI 员工，直接放进 Web 与飞书、钉钉、企业微信里持续推进任务。
 
 ## 核心能力
 
@@ -53,27 +44,22 @@ KikoTeam 把岗位职责、工作方法（版本化 Skill）和业务接口（MC
 | **按场景拆权限，管住工具边界** | 员工能力包按「私聊 / 群聊 / 触发器」分别限定权限范围，全流程 Trace 回放 | [安全与治理](https://www.kikoteam.com/docs/security-governance/) · [SECURITY.md](SECURITY.md) |
 
 
----
 
 ## 快速开始
 
-### 方式一：直接在线体验（零部署）
-
-打开 **[kikoteam.com](https://www.kikoteam.com/)** 即可使用。首页提供 3 个交互样例，不用注册也能直接体验并行核查与人工确认流程。
-
-### 方式二：本地启动（macOS / Linux）
-
-准备好 **Docker Engine + Docker Compose v2** 和空闲的 `18080` 端口（宿主机无需安装 Go、Node.js 或 PostgreSQL；没装 Docker 时 `./start.sh` 会给出官方安装引导）：
+### 方式一：本地启动（macOS / Linux）
 
 ```bash
 git clone https://github.com/unrealm-ai/kikoteam.git
 cd kikoteam
 ./start.sh
 ```
+或直接把下面内容复制发给你的Agent:
+```
+在本机部署开源AI员工云平台项目(https://github.com/unrealm-ai/kikoteam)的最新版本。   
+```
 
-脚本会直接从 GHCR 拉取最新一套验收通过的 `amd64` / `arm64` 镜像（不在本机编译）、自动迁移数据库。如果是全新本地空库，会自动创建管理员账号（`kiko@localhost`，本地回环初始密码 `kiko`）和第一个工作区，并打开一次性登录链接。
-
-### 复用本机 Codex 订阅（免配 API Key）
+### 接入本机 Codex 订阅
 
 本地跑起来之后，如果你本机已经登录了 Codex（ChatGPT）订阅，可以直接复用，不用额外配 API Key：
 
