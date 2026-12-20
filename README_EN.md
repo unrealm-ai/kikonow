@@ -300,7 +300,27 @@ Use `./start.sh --host` for a server: it does not create an account or sign anyo
 
 The default server sandbox requires a Linux Docker host that can run nested rootless Podman. No separate host Podman install is required. Existing installations keep their sandbox setting in `.env`. If the existing assets directory belongs to root, keep `KIKO_SANDBOX_MODE=process` until the assets directory is migrated. The launcher does not change ownership of an existing directory.
 
-Existing accounts are untouched. There is no first-run Codex popup. After enabling Developer Mode under **Platform Admin → Developer Mode**, select **Resources → Models → Add model → Local Codex** to check the deployment host and pick from its account catalog. Each workspace has a KIKO Assistant. An unbound assistant uses the available platform default first, otherwise the first available workspace model; an existing binding is preserved.
+Existing accounts are untouched. There is no first-run Codex popup. Each workspace has a KIKO Assistant. An unbound assistant uses the available platform default first, otherwise the first available workspace model; an existing binding is preserved.
+
+#### Connect Local Codex Subscription (macOS & Linux)
+
+A local installation can reuse the host machine’s signed-in Codex (ChatGPT) subscription without an API key or platform model credits (available for workspace models only; if you are on a remote server or using an API key, add an `OpenAI Responses` model under the **Model API Key** tab and select the `Codex` engine when creating an employee):
+
+1. **Prepare the host Codex CLI and sign-in**:
+   - Install a Codex CLI version that supports the managed App Server protocol:
+     ```bash
+     npm install -g @openai/codex@latest
+     ```
+     On macOS, KIKO can also discover the CLI bundled with a recent `ChatGPT.app`. When multiple copies exist, the launcher automatically skips outdated binaries that lack `--strict-config` / `--ws-auth`. On Linux hosts, `iproute2` and `lsof` are also required.
+   - Sign in once in your host terminal if not already signed in (KIKO safely reuses the host file-based login at `~/.codex/auth.json`, mode `600`, without copying credentials into containers or the database):
+     ```bash
+     codex login
+     ```
+2. **Confirm Developer Mode is enabled**: enabled by default on a fresh local install (`./start.sh`), and disabled by default on server mode (`./start.sh --host`). You can toggle it under **Platform Admin → Developer Mode**.
+3. **Discover and save a Local Codex model**: open **Resources → Models → + Add Model Configuration** and switch to the **Local Codex** tab. KIKO starts the managed host App Server on demand and loads your signed-in account’s model catalog. Pick a model (and optional default reasoning effort) and save.
+4. **Assign to an AI employee**: select the saved local Codex model when creating or editing an employee (the execution engine is locked to `Codex`).
+
+> **Troubleshooting**: if the dialog reports a missing CLI, outdated/incompatible CLI, missing sign-in, or non-shareable credential storage, run the shown command on the host and click **Check again** (no Docker restart needed). For detailed host diagnostics, run `./start.sh codex start` or inspect `~/.kiko-codex/checkouts/<hash>/last-auto-start.log`.
 
 <details>
 <summary>Common management commands (<code>./start.sh</code>)</summary>
