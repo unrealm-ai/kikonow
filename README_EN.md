@@ -47,20 +47,6 @@ Teams deploying AI agents into real workflows usually run into three walls:
 
 KikoTeam puts role instructions, versioned Skills, and MCP tools inside cloud-sandboxed AI employees running 24/7 inside Web, Feishu (Lark), DingTalk, and WeCom.
 
-## Key Capabilities
-
-- **Cloud Sandbox Harness**: Enterprise-grade environment isolation running 24/7 without tying up a personal workstation. Server mode (`./start.sh --host`) defaults to per-environment rootless Podman containers, paired with Cron schedules, Webhooks, and outbound IM links (no public inbound ports needed), with a persistent project directory for artifact preview and download. ([Core Concepts](https://www.kikoteam.com/en/docs/core-concepts/) · [Execution Modes](sandbox-runner/docs/execution-modes.md))
-- **Supports Mainstream Harnesses**: Ships with built-in **Pi, Codex (including local subscription reuse), and Claude Code**, while Workspace Connect MCP and open harness integration also work alongside **Antigravity, WorkBuddy**, and other mainstream harnesses; compatible with OpenAI Responses, OpenAI Chat Completions, Anthropic Messages (Claude), DeepSeek, and any compatible gateway. ([Built-in Harnesses](agent-engine/docs/builtin-claude-code.md) · [Skills &amp; MCP](https://www.kikoteam.com/en/docs/skills-and-mcp/))
-- **Proactive Long-Running Task Execution**: Uses **Task Cards** for handoffs and follow-ups across multi-day, multi-person, cross-system workflows, running parallel tasks in the background so humans do not have to chase every step. Before sensitive actions (editing records, sending external replies), employees pause for human approval and resume in the exact same context once signed off. ([Human-in-the-Loop](https://www.kikoteam.com/en/docs/human-in-the-loop/) · [Collaboration Guide](docs/guides/channels-and-collaboration.md))
-- **Ready-to-Use Industry Solutions**: Built-in role templates across business analytics, content operations, sales follow-up, engineering delivery, and e-commerce, 12 versioned SOP Skills, and 30+ office and business MCP plugins connecting Feishu, DingTalk, WeCom, ERP, CRM, GitHub, Tencent Meeting Notes, and web search, plus any remote HTTP MCP server. ([Templates](https://www.kikoteam.com/en/templates/) · [Capabilities Guide](docs/guides/employees-and-capabilities.md))
-- **Per-Surface Permissions &amp; Tool Boundaries**: Group Skills and MCP tools into versioned capability packages scoped independently across **DM, group chat, and trigger** surfaces; permissions are checked before every turn, package upgrades never disrupt running jobs, credentials stay encrypted at rest, and every run keeps full trace replay. ([Security &amp; Governance](https://www.kikoteam.com/en/docs/security-governance/) · [SECURITY.md](SECURITY.md))
-
-**Also included:**
-
-- **Managed [`kiko` CLI](backend/cli/README.md)**: Routes low-frequency platform actions (schedules, to-dos, trigger runs, employee management, cross-group history) through a Turn-scoped CLI instead of bloating every model prompt with dozens of tool schemas.
-- **Outbound IM Long Connections ([IM Channels](https://www.kikoteam.com/en/docs/im-channels/))**: Feishu (Lark) WebSocket, DingTalk Stream, and WeCom bot connections with no public inbound ports required, supporting group `@` mentions, directory sync, and controlled cross-group sharing.
-- **Bilingual UI &amp; Docs**: Live Chinese / English switching across the workbench, homepage, marketplace, docs, and blog, with `.md` mirrors and `llms.txt`.
-
 ## Screenshots
 
 Captured from the live production environment (click any screenshot to view full 2560×1440 resolution):
@@ -95,6 +81,20 @@ Captured from the live production environment (click any screenshot to view full
 </table>
 
 </details>
+
+## Key Capabilities
+
+- **Cloud Sandbox Harness**: Enterprise-grade environment isolation running 24/7 without tying up a personal workstation. Server mode (`./start.sh --host`) defaults to per-environment rootless Podman containers, paired with Cron schedules, Webhooks, and outbound IM links (no public inbound ports needed), with a persistent project directory for artifact preview and download. ([Core Concepts](https://www.kikoteam.com/en/docs/core-concepts/) · [Execution Modes](sandbox-runner/docs/execution-modes.md))
+- **Supports Mainstream Harnesses**: Ships with built-in **Pi, Codex (including local subscription reuse), and Claude Code**, while Workspace Connect MCP and open harness integration also work alongside **Antigravity, WorkBuddy**, and other mainstream harnesses; compatible with OpenAI Responses, OpenAI Chat Completions, Anthropic Messages (Claude), DeepSeek, and any compatible gateway. ([Built-in Harnesses](agent-engine/docs/builtin-claude-code.md) · [Skills &amp; MCP](https://www.kikoteam.com/en/docs/skills-and-mcp/))
+- **Proactive Long-Running Task Execution**: Uses **Task Cards** for handoffs and follow-ups across multi-day, multi-person, cross-system workflows, running parallel tasks in the background so humans do not have to chase every step. Before sensitive actions (editing records, sending external replies), employees pause for human approval and resume in the exact same context once signed off. ([Human-in-the-Loop](https://www.kikoteam.com/en/docs/human-in-the-loop/) · [Collaboration Guide](docs/guides/channels-and-collaboration.md))
+- **Ready-to-Use Industry Solutions**: Built-in role templates across business analytics, content operations, sales follow-up, engineering delivery, and e-commerce, 12 versioned SOP Skills, and 30+ office and business MCP plugins connecting Feishu, DingTalk, WeCom, ERP, CRM, GitHub, Tencent Meeting Notes, and web search, plus any remote HTTP MCP server. ([Templates](https://www.kikoteam.com/en/templates/) · [Capabilities Guide](docs/guides/employees-and-capabilities.md))
+- **Per-Surface Permissions &amp; Tool Boundaries**: Group Skills and MCP tools into versioned capability packages scoped independently across **DM, group chat, and trigger** surfaces; permissions are checked before every turn, package upgrades never disrupt running jobs, credentials stay encrypted at rest, and every run keeps full trace replay. ([Security &amp; Governance](https://www.kikoteam.com/en/docs/security-governance/) · [SECURITY.md](SECURITY.md))
+
+**Also included:**
+
+- **Managed [`kiko` CLI](backend/cli/README.md)**: Routes low-frequency platform actions (schedules, to-dos, trigger runs, employee management, cross-group history) through a Turn-scoped CLI instead of bloating every model prompt with dozens of tool schemas.
+- **Outbound IM Long Connections ([IM Channels](https://www.kikoteam.com/en/docs/im-channels/))**: Feishu (Lark) WebSocket, DingTalk Stream, and WeCom bot connections with no public inbound ports required, supporting group `@` mentions, directory sync, and controlled cross-group sharing.
+- **Bilingual UI &amp; Docs**: Live Chinese / English switching across the workbench, homepage, marketplace, docs, and blog, with `.md` mirrors and `llms.txt`.
 
 ---
 

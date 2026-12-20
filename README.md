@@ -47,20 +47,6 @@
 
 KikoTeam 把岗位职责、工作方法（版本化 Skill）和业务接口（MCP）装进运行在云端沙箱里的 AI 员工，直接放进 Web 与飞书、钉钉、企业微信里持续推进任务。
 
-## 核心能力
-
-- **云端沙箱 Harness**：企业级环境隔离，安全可信，且 7×24 小时在岗，无须个人办公电脑接入。服务器模式（`./start.sh --host`）默认按环境启用 rootless Podman 容器隔离，配合 Cron 定时巡检、Webhook 与飞书/钉钉/企微主动长连接（免暴露公网端口）持续运行，每个会话自带持久项目目录与产物在线预览下载。（[核心概念](https://www.kikoteam.com/docs/core-concepts/) · [执行模式](sandbox-runner/docs/execution-modes.md)）
-- **支持多种主流 Harness**：原生内置 **Pi、Codex（支持本地复用已有订阅）与 Claude Code**，同时通过工作区接入 MCP 与开放架构支持 **Antigravity、WorkBuddy** 等主流 Harness 协同工作；底层兼容 OpenAI Responses、OpenAI Chat Completions、Anthropic Messages（Claude）、DeepSeek 及任意兼容模型网关。（[内置引擎](agent-engine/docs/builtin-claude-code.md) · [Skill 与 MCP](https://www.kikoteam.com/docs/skills-and-mcp/)）
-- **主动推进长周期工作任务**：通过**任务卡交接与推进**能力，把跨天、多人参与、多系统交互的长周期工作拆成后台并行任务持续推进，前台照常沟通、随时插话纠偏，为人的注意力减负。改单据、发外部消息等关键操作前自动暂停并发起人工确认，批准前只查数据不动系统，批完沿原上下文续跑。（[人机协同](https://www.kikoteam.com/docs/human-in-the-loop/) · [协同指南](docs/guides/channels-and-collaboration.md)）
-- **内置丰富的行业解决方案，开箱即用**：覆盖经营分析、内容运营、客户跟进、研发交付、电商运营等高频场景的岗位模板与 12 个版本化 SOP Skill，预置 30+ 办公与业务 MCP 插件，一键接入飞书 / 钉钉 / 企微全套办公接口及 ERP、CRM、GitHub、腾讯会议、联网搜索等企业系统，并支持任意远程 HTTP MCP。（[员工模板](https://www.kikoteam.com/templates/) · [能力配置](docs/guides/employees-and-capabilities.md)）
-- **按场景拆权限，管住工具边界**：Skill 与 MCP 组装为版本化能力包后，可按「私聊 / 群聊 / 触发器」三个场景分别限定可用范围，每轮执行前复核权限与账号状态，升级版本不中断运行中任务；凭据加密落库、接口永不回显，全流程保留 Trace 回放。（[安全与治理](https://www.kikoteam.com/docs/security-governance/) · [SECURITY.md](SECURITY.md)）
-
-**其他工程特性：**
-
-- **受管 [`kiko` CLI](backend/cli/README.md)**：把定时、待办、触发器结果、员工配置、跨群历史等低频操作收口到按轮鉴权的 CLI，不撑爆每轮模型工具上下文。
-- **飞书 / 钉钉 / 企业微信主动长连接（[IM 渠道文档](https://www.kikoteam.com/docs/im-channels/)）**：走 WebSocket / Stream 主动出站，内网部署无需开公网入站端口，支持工作群 `@` 派活、通讯录同步与可控跨群共享。
-- **全站中英双语**：工作台、首页、模板市场、文档与博客均支持中英文实时切换，同步提供 `.md` 镜像与 `llms.txt`。
-
 ## 截图预览
 
 以下界面截取自线上真实环境（点击任意图片可查看 2560×1440 原图）：
@@ -95,6 +81,20 @@ KikoTeam 把岗位职责、工作方法（版本化 Skill）和业务接口（MC
 </table>
 
 </details>
+
+## 核心能力
+
+- **云端沙箱 Harness**：企业级环境隔离，安全可信，且 7×24 小时在岗，无须个人办公电脑接入。服务器模式（`./start.sh --host`）默认按环境启用 rootless Podman 容器隔离，配合 Cron 定时巡检、Webhook 与飞书/钉钉/企微主动长连接（免暴露公网端口）持续运行，每个会话自带持久项目目录与产物在线预览下载。（[核心概念](https://www.kikoteam.com/docs/core-concepts/) · [执行模式](sandbox-runner/docs/execution-modes.md)）
+- **支持多种主流 Harness**：原生内置 **Pi、Codex（支持本地复用已有订阅）与 Claude Code**，同时通过工作区接入 MCP 与开放架构支持 **Antigravity、WorkBuddy** 等主流 Harness 协同工作；底层兼容 OpenAI Responses、OpenAI Chat Completions、Anthropic Messages（Claude）、DeepSeek 及任意兼容模型网关。（[内置引擎](agent-engine/docs/builtin-claude-code.md) · [Skill 与 MCP](https://www.kikoteam.com/docs/skills-and-mcp/)）
+- **主动推进长周期工作任务**：通过**任务卡交接与推进**能力，把跨天、多人参与、多系统交互的长周期工作拆成后台并行任务持续推进，前台照常沟通、随时插话纠偏，为人的注意力减负。改单据、发外部消息等关键操作前自动暂停并发起人工确认，批准前只查数据不动系统，批完沿原上下文续跑。（[人机协同](https://www.kikoteam.com/docs/human-in-the-loop/) · [协同指南](docs/guides/channels-and-collaboration.md)）
+- **内置丰富的行业解决方案，开箱即用**：覆盖经营分析、内容运营、客户跟进、研发交付、电商运营等高频场景的岗位模板与 12 个版本化 SOP Skill，预置 30+ 办公与业务 MCP 插件，一键接入飞书 / 钉钉 / 企微全套办公接口及 ERP、CRM、GitHub、腾讯会议、联网搜索等企业系统，并支持任意远程 HTTP MCP。（[员工模板](https://www.kikoteam.com/templates/) · [能力配置](docs/guides/employees-and-capabilities.md)）
+- **按场景拆权限，管住工具边界**：Skill 与 MCP 组装为版本化能力包后，可按「私聊 / 群聊 / 触发器」三个场景分别限定可用范围，每轮执行前复核权限与账号状态，升级版本不中断运行中任务；凭据加密落库、接口永不回显，全流程保留 Trace 回放。（[安全与治理](https://www.kikoteam.com/docs/security-governance/) · [SECURITY.md](SECURITY.md)）
+
+**其他工程特性：**
+
+- **受管 [`kiko` CLI](backend/cli/README.md)**：把定时、待办、触发器结果、员工配置、跨群历史等低频操作收口到按轮鉴权的 CLI，不撑爆每轮模型工具上下文。
+- **飞书 / 钉钉 / 企业微信主动长连接（[IM 渠道文档](https://www.kikoteam.com/docs/im-channels/)）**：走 WebSocket / Stream 主动出站，内网部署无需开公网入站端口，支持工作群 `@` 派活、通讯录同步与可控跨群共享。
+- **全站中英双语**：工作台、首页、模板市场、文档与博客均支持中英文实时切换，同步提供 `.md` 镜像与 `llms.txt`。
 
 ---
 
