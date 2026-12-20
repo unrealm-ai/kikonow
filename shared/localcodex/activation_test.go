@@ -53,13 +53,16 @@ func TestAutomaticHostStartAndVerifiedRecovery(t *testing.T) {
 	for _, tc := range []struct {
 		label      string
 		verified   bool
-		cliMissing bool
+		priorMark  string
+		resultMark string
 		wantErr    error
 	}{
 		{label: "model test"},
 		{label: "previously verified employee", verified: true},
-		{label: "CLI installed after a failed attempt", cliMissing: true},
-		{label: "CLI still missing after retry", cliMissing: true, wantErr: ErrCLIMissing},
+		{label: "CLI installed after a failed attempt", priorMark: "cli-missing"},
+		{label: "CLI still missing after retry", priorMark: "cli-missing", resultMark: "cli-missing", wantErr: ErrCLIMissing},
+		{label: "CLI upgraded after incompatible attempt", priorMark: "cli-incompatible"},
+		{label: "CLI still incompatible after retry", priorMark: "cli-incompatible", resultMark: "cli-incompatible", wantErr: ErrCLIIncompatible},
 	} {
 		t.Run(tc.label, func(t *testing.T) {
 			dir, wake := testActivationDirs(t)
@@ -67,9 +70,10 @@ func TestAutomaticHostStartAndVerifiedRecovery(t *testing.T) {
 			if tc.verified {
 				writeTestOffer(t, dir, ActiveFile, c)
 			}
-			missing := filepath.Join(wake, "cli-missing")
-			if tc.cliMissing {
-				if err := os.Mkdir(missing, 0700); err != nil {
+			prior := ""
+			if tc.priorMark != "" {
+				prior = filepath.Join(wake, tc.priorMark)
+				if err := os.Mkdir(prior, 0700); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -98,7 +102,7 @@ func TestAutomaticHostStartAndVerifiedRecovery(t *testing.T) {
 				}
 				time.Sleep(10 * time.Millisecond)
 			}
-			if tc.cliMissing {
+			if prior != "" {
 				// Leave the old result in place while the request is queued and then consumed.
 				starting := filepath.Join(wake, "starting")
 				time.Sleep(250 * time.Millisecond)
@@ -109,14 +113,14 @@ func TestAutomaticHostStartAndVerifiedRecovery(t *testing.T) {
 					t.Fatal(err)
 				}
 				time.Sleep(250 * time.Millisecond)
-				for _, path := range []string{missing, starting} {
+				for _, path := range []string{prior, starting} {
 					if err := os.Remove(path); err != nil {
 						t.Fatal(err)
 					}
 				}
 			}
-			if tc.wantErr != nil {
-				if err := os.Mkdir(missing, 0700); err != nil {
+			if tc.resultMark != "" {
+				if err := os.Mkdir(filepath.Join(wake, tc.resultMark), 0700); err != nil {
 					t.Fatal(err)
 				}
 			} else {

@@ -39,6 +39,12 @@ assert "OPENAI_API_KEY" not in os.environ
 if sys.argv[1:] == ["--version"]:
     print(os.environ.get("FAKE_CODEX_VERSION", "codex-cli 0.174.0"))
     sys.exit(0)
+if sys.argv[1:] == ["app-server", "--help"]:
+    if os.environ.get("FAKE_CODEX_INCOMPATIBLE"):
+        print("Options:\n      --listen <URL>")
+    else:
+        print("Options:\n      --strict-config\n      --listen <URL>\n      --ws-auth <MODE>\n      --ws-token-file <PATH>")
+    sys.exit(0)
 if sys.argv[1:] == ["features", "list"]:
     if os.environ.get("FAKE_CODEX_HAS_VIEW_IMAGE"):
         print("view_image stable true")
@@ -53,6 +59,9 @@ if sys.argv[1] == "login":
     if sys.argv[1:] == ["login", "status"]:
         if os.environ.get("FAKE_CODEX_LOGIN_STALL"):
             time.sleep(60)
+        if os.environ.get("FAKE_CODEX_LOGIN_ERROR"):
+            print(os.environ["FAKE_CODEX_LOGIN_ERROR"], file=sys.stderr)
+            sys.exit(1)
         if os.environ["FAKE_CODEX_AUTHORIZED"] != "yes":
             print("Not logged in", file=sys.stderr)
             sys.exit(1)
@@ -350,6 +359,75 @@ class Onboarding(unittest.TestCase):
                         host_log=root / "last-auto-start.log")
         self.assertEqual(self.calls.read_text(), "login\napp-server\n")
         self.assertEqual((root / ".activation-watcher" / "pid").read_text().strip(), str(proc.pid))
+
+    @unittest.skipUnless(SUPPORTED_HOST, "managed host Codex")
+    def test_skips_incompatible_path_cli_for_compatible_candidate(self):
+        root = Path(self.paths().stdout.strip())
+        # Place an incompatible old CLI first on PATH and a compatible one in ~/.local/bin.
+        old_cli = self.bin / "codex"
+        old_cli.write_text("#!/bin/sh\nif [ \"$1\" = app-server ] && [ \"$2\" = --help ]; then printf '%s\\n' '--listen <URL>'; exit 0; fi\nprintf '%s\\n' 'old cli should not be invoked' >&2; exit 1\n")
+        old_cli.chmod(0o700)
+        install = self.home / ".local" / "bin"
+        install.mkdir(parents=True)
+        good_cli = install / "codex"
+        good_cli.write_text(f"#!{sys.executable}\n" + FAKE_CODEX)
+        good_cli.chmod(0o700)
+
+        mail, _ = self.watcher(root, PATH=f"{self.bin}:/usr/bin:/bin:/usr/sbin:/sbin")
+        (mail / "requested").touch(0o600)
+        offer = root / "connection" / "app-server.env"
+        self.wait_until(lambda: offer.exists() and not (mail / "starting").exists(),
+                        host_log=root / "last-auto-start.log")
+        self.assertEqual(self.calls.read_text(), "login\napp-server\n")
+
+    @unittest.skipUnless(SUPPORTED_HOST, "managed host Codex")
+    def test_watcher_marks_cli_incompatible_and_recovers_after_upgrade(self):
+        root = Path(self.paths().stdout.strip())
+        # Isolate the copied test launcher from any real host Codex outside this temp PATH.
+        launcher = self.tools / "start-host-codex-app-server.sh"
+        script = launcher.read_text()
+        for host_path in ("/usr/local/bin/codex", "/opt/homebrew/bin/codex", '"/Applications/$bundle"'):
+            script = script.replace(host_path, f'"{self.home}/absent-host-codex"')
+        launcher.write_text(script)
+        cli = self.bin / "codex"
+        cli.write_text("#!/bin/sh\nif [ \"$1\" = app-server ] && [ \"$2\" = --help ]; then printf '%s\\n' '--listen <URL>'; exit 0; fi\nexit 1\n")
+        cli.chmod(0o700)
+
+        direct = self.host("start", env={**self.env, "PATH": f"{self.bin}:/usr/bin:/bin:/usr/sbin:/sbin"})
+        self.assertEqual(direct.returncode, 23)
+        self.assertIn("incompatible or outdated", direct.stderr)
+        self.assertIn("--ws-auth", direct.stderr)
+        self.assertFalse((root / ".host-app-server").exists())
+
+        mail, _ = self.watcher(root, PATH=f"{self.bin}:/usr/bin:/bin:/usr/sbin:/sbin")
+        (mail / "requested").touch(0o600)
+        self.wait_until(lambda: (mail / "cli-incompatible").is_dir(), host_log=root / "last-auto-start.log")
+        self.assertFalse((root / "connection" / "app-server.env").exists())
+
+        # Upgrade the CLI in place and retry without restarting the watcher.
+        cli.write_text(f"#!{sys.executable}\n" + FAKE_CODEX)
+        cli.chmod(0o700)
+        (mail / "requested").touch(0o600)
+        offer = root / "connection" / "app-server.env"
+        self.wait_until(lambda: offer.exists() and not (mail / "cli-incompatible").exists(),
+                        host_log=root / "last-auto-start.log")
+        self.assertEqual(self.calls.read_text(), "login\napp-server\n")
+
+    @unittest.skipUnless(SUPPORTED_HOST, "managed host Codex")
+    def test_login_check_failure_surfaces_cli_stderr_in_host_log(self):
+        root = Path(self.paths().stdout.strip())
+        detail = "Error loading configuration: unknown variant priority"
+        res = self.host("start", env={**self.env, "FAKE_CODEX_LOGIN_ERROR": detail})
+        self.assertEqual(res.returncode, 2)
+        self.assertIn("The native Codex login check failed", res.stderr)
+        self.assertIn(detail, res.stderr)
+        self.assertFalse((root / ".host-app-server").exists())
+
+        self.native_auth.chmod(0o644)
+        unshareable = self.host("start")
+        self.assertEqual(unshareable.returncode, 22)
+        self.assertIn("owner-only", unshareable.stderr)
+        self.assertFalse((root / ".host-app-server").exists())
 
     @unittest.skipUnless(SUPPORTED_HOST, "managed host Codex")
     def test_watcher_never_opens_login(self):

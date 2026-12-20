@@ -11,31 +11,72 @@ case "$host_os" in
   *) echo 'Managed local Codex requires macOS or Linux' >&2; exit 2 ;;
 esac
 
+resolve_path() {
+  local target=$1 hops=0 next dir
+  while [[ -L "$target" ]]; do
+    (( hops < 24 )) || return 1
+    next=$(readlink "$target") || return 1
+    case "$next" in
+      /*) target=$next ;;
+      *) target=$(dirname -- "$target")/$next ;;
+    esac
+    hops=$((hops + 1))
+  done
+  dir=$(CDPATH= cd -P -- "$(dirname -- "$target")" 2>/dev/null && pwd -P) || return 1
+  printf '%s/%s\n' "$dir" "${target##*/}"
+}
+
+codex_supports_app_server() {
+  local help
+  help=$("$1" app-server --help 2>&1) || return 1
+  [[ "$help" == *--strict-config* && "$help" == *--ws-auth* && "$help" == *--ws-token-file* ]]
+}
+
 find_codex() {
-  local binary candidate
-  local candidates=("$HOME/.local/bin/codex" /usr/local/bin/codex)
-  if binary=$(type -P codex); then
+  local binary candidate resolved newline=$'\n' seen=$'\n' found_any=no
+  local candidates=()
+  while IFS= read -r binary; do
+    [[ -n "$binary" ]] || continue
     [[ "$binary" == /* ]] || binary=$PWD/$binary
-    printf '%s\n' "$binary"
-    return
-  fi
+    candidates+=("$binary")
+  done < <(type -aP codex 2>/dev/null || true)
+  candidates+=("$HOME/.local/bin/codex" /usr/local/bin/codex)
   if [[ "$host_os" == Darwin ]]; then
     local bundle='ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
     candidates+=(/opt/homebrew/bin/codex "/Applications/$bundle" "$HOME/Applications/$bundle")
   fi
   for candidate in "${candidates[@]}"; do
-    if [[ -f "$candidate" && -x "$candidate" ]]; then
+    [[ -f "$candidate" && -x "$candidate" ]] || continue
+    resolved=$(resolve_path "$candidate") || resolved=$candidate
+    case "$seen" in
+      *"$newline$resolved$newline"*) continue ;;
+    esac
+    seen+="$resolved$newline"
+    found_any=yes
+    if codex_supports_app_server "$candidate"; then
       printf '%s\n' "$candidate"
-      return
+      return 0
     fi
   done
-  return 1
+  if [[ "$found_any" == yes ]]; then
+    return 23
+  fi
+  return 21
 }
 
-codex_bin=$(find_codex) || { echo 'Install the Codex CLI on this host first.' >&2; exit 21; }
 # Use the same saved login as an ordinary terminal invocation, not an
 # injected API key and not the KIKO-specific configuration/home.
 unset OPENAI_API_KEY OPENAI_ACCESS_TOKEN CODEX_API_KEY CODEX_ACCESS_TOKEN KIKO_MODEL_KEY
+
+codex_status=0
+codex_bin=$(find_codex) || codex_status=$?
+if (( codex_status == 23 )); then
+  echo 'Installed Codex CLI is incompatible or outdated (requires app-server --strict-config, --ws-auth, and --ws-token-file). Upgrade Codex CLI and retry.' >&2
+  exit 23
+elif (( codex_status != 0 )); then
+  echo 'Install the Codex CLI on this host first.' >&2
+  exit 21
+fi
 native_home=${CODEX_HOME:-"$HOME/.codex"}
 case "$native_home" in
   '~') native_home=$HOME ;;
@@ -81,6 +122,9 @@ case "${1:-}" in
     if (( result != 0 )); then
       [[ "$status" == 'Not logged in' ]] && exit 20
       echo 'The native Codex login status could not be verified.' >&2
+      if [[ -n "$status" ]]; then
+        printf '%s\n' "$status" | head -n 5 >&2
+      fi
       exit 2
     fi
     native_auth_file >/dev/null
