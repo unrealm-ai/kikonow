@@ -12,9 +12,9 @@ export const isScenarioKey = (value: unknown): value is ScenarioKey =>
 export interface HomeTemplatePackage { key: string; name: string; description: string; onboarding: 'required' | 'deferred' }
 export interface HomeTemplateExample { key: string; title: string; text: string; output: string }
 export interface HomeTemplate {
-  /** Stable card id: the official catalog key for guests, the template id once signed in. */
+  /** Stable card id: the backend template id for live official/workspace templates, or catalog key for static catalog entries. */
   id: string;
-  /** Official catalog key, empty for workspace templates. */
+  /** Official catalog key, empty for custom official and workspace templates. */
   key: string;
   source: 'official' | 'workspace';
   name: string;
@@ -28,7 +28,7 @@ export interface HomeTemplate {
   modelRequirements: string;
   packages: HomeTemplatePackage[];
   examples: HomeTemplateExample[];
-  /** Server template, present only for signed-in users; creation goes through it. */
+  /** Server template returned by the public or authenticated template API. */
   template?: AgentTemplate;
 }
 
@@ -204,9 +204,9 @@ export function templateCover(media: HomeMedia, template: Pick<HomeTemplate, 'ke
   return tiles[hash % tiles.length]?.src ?? '';
 }
 
-/** Work a visitor started before signing in; restored once by the signed-in homepage. */
+/** Work a visitor started before signing in; restored once by the signed-in homepage or plaza. */
 export type HomeIntent =
-  | { kind: 'hire'; templateKey: string }
+  | { kind: 'hire'; templateId?: string; templateKey?: string }
   | { kind: 'task'; prompt: string; templateKey?: string }
   | { kind: 'scenario'; scenario: ScenarioKey };
 const INTENT_KEY = 'kiko:home-intent';
@@ -233,7 +233,17 @@ export function takeHomeIntent(now = Date.now()): HomeIntent | undefined {
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return undefined; }
   if (!isRecord(value) || typeof value.at !== 'number' || now - value.at > INTENT_TTL_MS || value.at > now) return undefined;
-  if (value.kind === 'hire' && typeof value.templateKey === 'string' && value.templateKey) return { kind: 'hire', templateKey: value.templateKey };
+  if (value.kind === 'hire') {
+    const templateId = typeof value.templateId === 'string' && value.templateId ? value.templateId : undefined;
+    const templateKey = typeof value.templateKey === 'string' && value.templateKey ? value.templateKey : undefined;
+    if (templateId || templateKey) {
+      return {
+        kind: 'hire',
+        ...(templateId ? { templateId } : {}),
+        ...(templateKey ? { templateKey } : {}),
+      };
+    }
+  }
   if (value.kind === 'task' && typeof value.prompt === 'string' && value.prompt.trim()) {
     const prompt = value.prompt.trim().slice(0, 2000);
     return typeof value.templateKey === 'string' && value.templateKey ? { kind: 'task', prompt, templateKey: value.templateKey } : { kind: 'task', prompt };

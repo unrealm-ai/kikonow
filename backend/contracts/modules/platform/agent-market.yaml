@@ -898,6 +898,59 @@ workspaceVersion:
           application/json:
             schema:
               $ref: ../../openapi.yaml#/components/schemas/Error
+publicOfficialCollection:
+  get:
+    operationId: listPublicOfficialAgentTemplates
+    security: []
+    description: Public read-only catalog of published and listed official agent templates for unauthenticated visitors. Strips instruction templates, parameter definitions, internal resource references, and package asset pins.
+    parameters:
+    - name: q
+      in: query
+      schema: *id001
+    - name: category
+      in: query
+      schema: *id001
+    - name: industry
+      in: query
+      schema: *id001
+    - name: tag
+      in: query
+      description: Filter by controlled multi-dimensional tags (OR within the same dimension, AND across different dimensions).
+      schema:
+        type: array
+        maxItems: 18
+        items: *id001
+    - name: sort_by
+      in: query
+      schema: *id001
+    - name: sort_order
+      in: query
+      schema: *id001
+    - name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+    - name: page_size
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+    responses:
+      '200':
+        description: Success
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/TemplatePage'
+      default:
+        description: 400 invalid query parameters; 503 unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: ../../openapi.yaml#/components/schemas/Error
 officialCollection:
   get:
     operationId: listOfficialAgentTemplates

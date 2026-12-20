@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"regexp"
 	"slices"
@@ -359,6 +360,63 @@ func (s *TemplateService) List(ctx context.Context, w, a string, q TemplateQuery
 	}
 	e = s.Store.With(ctx, w, a, q.View == "manage", func(t TemplateTx) error { out, e = t.List(ctx, q); return e })
 	return
+}
+
+func sanitizePublicTemplate(v *AgentTemplate) {
+	v.OwnerWorkspaceID = ""
+	v.LatestVersionID = ""
+	v.HasUnpublishedChanges = false
+	v.Content.Instruction = ""
+	v.Content.Parameters = []TemplateParameter{}
+	v.Content.Resources = []TemplateResource{}
+	if len(v.Content.Packages) > 0 {
+		pkgs := make([]TemplatePackage, len(v.Content.Packages))
+		for i, pkg := range v.Content.Packages {
+			pkg.Skills = []TemplatePin{}
+			pkg.Plugins = []TemplatePluginPin{}
+			pkgs[i] = pkg
+		}
+		v.Content.Packages = pkgs
+	} else {
+		v.Content.Packages = []TemplatePackage{}
+	}
+	if v.Content.Examples == nil {
+		v.Content.Examples = []TemplateExample{}
+	}
+	if v.Card != nil {
+		locales := make(map[string]TemplateLocaleCopy, len(v.Card.Locales))
+		for code, entry := range v.Card.Locales {
+			entry.Instruction = ""
+			entry.Parameters = nil
+			if entry.Tags != nil {
+				entry.Tags = slices.Clone(entry.Tags)
+			}
+			if entry.Packages != nil {
+				entry.Packages = maps.Clone(entry.Packages)
+			}
+			if entry.Examples != nil {
+				entry.Examples = maps.Clone(entry.Examples)
+			}
+			locales[code] = entry
+		}
+		v.Card = &TemplateCard{Locales: locales}
+	}
+}
+
+func (s *TemplateService) ListPublicOfficial(ctx context.Context, q TemplateQuery) (TemplatePage, error) {
+	if strings.TrimSpace(q.View) != "" || strings.TrimSpace(q.Status) != "" {
+		return TemplatePage{}, Fail("invalid_query", 400, "筛选无效")
+	}
+	q.View = ""
+	q.Status = "published"
+	out, err := s.List(ctx, "", "", q)
+	if err != nil {
+		return out, err
+	}
+	for i := range out.Items {
+		sanitizePublicTemplate(&out.Items[i])
+	}
+	return out, nil
 }
 func (s *TemplateService) Get(ctx context.Context, w, a, id string, manage bool) (out AgentTemplate, e error) {
 	e = s.Store.With(ctx, w, a, manage, func(t TemplateTx) error { out, e = t.Get(ctx, id, manage); return e })

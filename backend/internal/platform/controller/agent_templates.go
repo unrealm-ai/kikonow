@@ -10,6 +10,7 @@ func (s *Server) templateRoutes(m *http.ServeMux) {
 	if s.Templates == nil {
 		return
 	}
+	m.HandleFunc("GET /api/v1/public/official-agent-templates", s.wrap("GET /api/v1/public/official-agent-templates", s.publicOfficialTemplateList))
 	for _, base := range []string{"/api/v1/official-agent-templates", "/api/v1/workspaces/{workspace_id}/agent-templates"} {
 		for pattern, op := range map[string]operation{"GET " + base: s.templateList, "POST " + base: s.templateCreate, "GET " + base + "/{template_id}": s.templateGet, "PATCH " + base + "/{template_id}": s.templateUpdate, "DELETE " + base + "/{template_id}": s.templateDelete, "POST " + base + "/{template_id}/publish": s.templatePublish, "GET " + base + "/{template_id}/versions": s.templateVersions, "GET " + base + "/{template_id}/versions/{version_id}": s.templateVersion} {
 			m.HandleFunc(pattern, s.wrap(pattern, op))
@@ -62,6 +63,17 @@ func templateQuery(r *http.Request) (service.TemplateQuery, error) {
 		return q, service.Fail("invalid_query", 400, "视图无效")
 	}
 	return q, nil
+}
+func (s *Server) publicOfficialTemplateList(_ http.ResponseWriter, r *http.Request) (any, int, error) {
+	if r.URL.Query().Has("view") || r.URL.Query().Has("status") {
+		return nil, 0, service.Fail("invalid_query", 400, "未知查询参数")
+	}
+	q, e := templateQuery(r)
+	if e != nil {
+		return nil, 0, e
+	}
+	v, e := s.Templates.ListPublicOfficial(r.Context(), q)
+	return v, 200, e
 }
 func (s *Server) templateList(_ http.ResponseWriter, r *http.Request) (any, int, error) {
 	a, e := s.actor(r)

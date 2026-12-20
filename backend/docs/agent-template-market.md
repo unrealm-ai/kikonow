@@ -56,6 +56,7 @@
 
 | 方法与路径 | operationId 基名 | 契约 |
 | --- | --- | --- |
+| `GET /api/v1/public/official-agent-templates` | listPublicOfficialAgentTemplates | 200；无需登录，公开只读返回已发布且上架的官方模板（支持 q、industry、category、tag、sort_by、sort_order、page、page_size，拒绝 view/status）；脱敏清空 instruction_template、parameters、resource_refs 与能力包资源引用 |
 | `GET B` | list…s | 200；q、category、sort_by、sort_order、page、page_size、view；默认市场视图，view=manage 仅管理者 |
 | `GET B/{template_id}` | get… | 200；默认取发布内容；view=manage 另返回最新保存内容、版本指针、version 和 has_unpublished_changes |
 | `GET B/{template_id}/versions` | list…Versions | 200 分页；默认仅曾发布版本，管理视图包含所有保存版本；sequence DESC/id DESC |

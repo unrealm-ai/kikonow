@@ -54,7 +54,98 @@ const { Direction2App, home, setLocale, createApp, h, nextTick } =
   await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 const wait = async (ms = 50) => { await nextTick(); await new Promise(r => setTimeout(r, ms)); await nextTick(); };
 const manifest = JSON.parse(await fs.readFile('public/home-media/manifest.json', 'utf8'));
+const rawCatalog = JSON.parse(await fs.readFile('content/templates.json', 'utf8'));
 const button = (root, text) => [...root.querySelectorAll('button')].find(b => b.textContent.trim() === text);
+
+const publicOfficialFixtures = [...rawCatalog.templates]
+  .sort((a, b) => b.rank - a.rank)
+  .map((item, idx) => ({
+    id: `tpl-${item.key}`,
+    builtin_key: item.key,
+    scope: 'official',
+    version: 1,
+    sequence: 1,
+    template_version_id: `ver-${item.key}`,
+    published_version_id: `ver-${item.key}`,
+    has_unpublished_changes: false,
+    is_listed: true,
+    recommended_rank: item.rank,
+    status: 'published',
+    published_at: `2026-12-0${idx + 1}T00:00:00Z`,
+    card: {
+      locales: {
+        en: {
+          name: item.en.name,
+          role: item.en.role,
+          tags: item.en.tags ?? [],
+          audience: item.en.audience ?? '',
+          deliverables: item.en.deliverables ?? '',
+          model_requirements: item.en.model_requirements ?? '',
+          packages: Object.fromEntries((item.en.packages ?? []).map(p => [p.key, { name: p.name, description: p.description }])),
+          examples: Object.fromEntries((item.en.examples ?? []).map(e => [e.key, { title: e.title, text: e.text ?? '', output: e.output ?? '' }])),
+        },
+      },
+    },
+    content: {
+      schema_version: 1,
+      name: item.zh.name,
+      avatar: item.avatar,
+      role: item.zh.role,
+      category: item.category,
+      industry: item.industry,
+      tags: item.zh.tags ?? [],
+      audience: item.zh.audience ?? '',
+      deliverables: item.zh.deliverables ?? '',
+      model_requirements: item.zh.model_requirements ?? '',
+      instruction_template: '',
+      parameters: [],
+      packages: (item.zh.packages ?? []).map(p => ({
+        package_key: p.key,
+        name: p.name,
+        description: p.description,
+        onboarding_requirement: p.onboarding === 'deferred' ? 'deferred' : 'required',
+        skills: [],
+        plugins: [],
+      })),
+      resource_refs: [],
+      examples: (item.zh.examples ?? []).map(e => ({
+        key: e.key,
+        title: e.title,
+        text: e.text ?? '',
+        output: e.output ?? '',
+        package_keys: [],
+      })),
+    },
+  }));
+
+function servePublicOfficial(url, items = publicOfficialFixtures) {
+  const parsed = new URL(url, 'https://kikoteam.com');
+  const industry = parsed.searchParams.get('industry') || '';
+  const category = parsed.searchParams.get('category') || '';
+  const tags = parsed.searchParams.getAll('tag');
+  const q = (parsed.searchParams.get('q') || '').trim().toLowerCase();
+  const page = Math.max(1, Number(parsed.searchParams.get('page') || '1'));
+  const pageSize = Math.max(1, Number(parsed.searchParams.get('page_size') || '24'));
+  const filtered = items.filter(item => {
+    if (industry && item.content.industry !== industry) return false;
+    if (category && item.content.category !== category) return false;
+    if (tags.length && !tags.every(tag => (item.content.tags || []).some(t => t.toLowerCase() === tag.toLowerCase()))) return false;
+    if (q) {
+      const hay = [item.content.name, item.content.role, item.content.deliverables, item.card?.locales?.en?.name || ''].join(' ').toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  const start = (page - 1) * pageSize;
+  const availableTags = [...new Set(items.flatMap(item => item.content.tags || []))];
+  return Response.json({
+    items: filtered.slice(start, start + pageSize),
+    total: filtered.length,
+    page,
+    page_size: pageSize,
+    available_tags: availableTags,
+  });
+}
 
 async function mount(fetchImpl) {
   globalThis.fetch = fetchImpl;
@@ -125,6 +216,10 @@ test('pre-sign-in intent is read once, validated, cleared, and expires', () => {
   home.saveHomeIntent({ kind: 'hire', templateKey: 'business-analyst' }, now);
   home.clearHomeIntent();
   assert.equal(home.takeHomeIntent(now + 1000), undefined, 'cleared intent must not survive');
+  home.saveHomeIntent({ kind: 'hire', templateId: 'tpl-cloud-only' }, now);
+  assert.deepEqual(home.takeHomeIntent(now + 1000), { kind: 'hire', templateId: 'tpl-cloud-only' });
+  home.saveHomeIntent({ kind: 'hire', templateId: 'tpl-ba', templateKey: 'business-analyst' }, now);
+  assert.deepEqual(home.takeHomeIntent(now + 1000), { kind: 'hire', templateId: 'tpl-ba', templateKey: 'business-analyst' });
   home.saveHomeIntent({ kind: 'hire', templateKey: 'business-analyst' }, now);
   assert.equal(home.takeHomeIntent(now + 31 * 60 * 1000), undefined, 'stale intent must expire');
   sessionStorage.setItem('kiko:home-intent', JSON.stringify({ kind: 'scenario', scenario: 'unknown', at: now }));
@@ -145,7 +240,9 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
     if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
     if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
     if (u.endsWith('/auth/registrations') && init.method === 'POST') { signedIn = true; return Response.json({ user, workspaces: [ws] }); }
+    if (u.endsWith('/workspaces/ws1')) return Response.json(ws);
     if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/public/official-agent-templates')) return servePublicOfficial(u);
     if (u.includes('/official-agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
     if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
     if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
@@ -182,7 +279,8 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
     assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, 'horizontal scrolling marquee is replaced');
     assert.ok(orbitCards.every(card => button(card, '招聘我')), 'every employee card exposes a 招聘我 button below it');
     assert.equal(m.host.querySelector('a[href="/about/"]')?.textContent.trim(), '关于 KIKO');
-    assert.ok(!requested.some(url => url.includes('agent-templates')), 'guests must not call authenticated template APIs');
+    assert.ok(requested.some(url => url.includes('/public/official-agent-templates')), 'guests load live public official templates');
+    assert.ok(!requested.some(url => !url.includes('/public/') && url.includes('agent-templates')), 'guests must not call authenticated template APIs');
 
     // The static demo approves locally without any request.
     const before = requested.length;
@@ -302,6 +400,7 @@ test('guest typing a task and signing in via the floating modal restores matched
     if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
     if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
     if (u.endsWith('/auth/sessions') && init.method === 'POST') { signedIn = true; return Response.json({ user, workspaces: [ws] }); }
+    if (u.endsWith('/workspaces/ws1')) return Response.json(ws);
     if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
     if (u.includes('/official-agent-templates')) return Response.json({ items: [official], total: 1, page: 1, page_size: 50 });
     if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
@@ -426,9 +525,11 @@ test('homepage copy switches to English without reloading', async () => {
   sessionStorage.setItem('kiko:home-perk-dismissed', '1');
   setLocale('zh-CN', { persist: false });
   const m = await mount(async url => {
-    if (String(url).endsWith('/me')) return Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
-    if (String(url).endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
-    if (String(url) === '/home-media/manifest.json') return Response.json(manifest);
+    const u = String(url);
+    if (u.endsWith('/me')) return Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
+    if (u.includes('/public/official-agent-templates')) return servePublicOfficial(u);
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
     return Response.json({});
   });
   try {
@@ -461,8 +562,10 @@ test('homepage defaults to the light theme, switches to dark, and remembers the 
   localStorage.removeItem('kiko:home-theme');
   setLocale('zh-CN', { persist: false });
   const guestFetch = async url => {
-    if (String(url).endsWith('/me')) return Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
-    if (String(url) === '/home-media/manifest.json') return Response.json(manifest);
+    const u = String(url);
+    if (u.endsWith('/me')) return Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.includes('/public/official-agent-templates')) return servePublicOfficial(u);
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
     return Response.json({});
   };
   let m = await mount(guestFetch);
@@ -602,6 +705,7 @@ test('floating auth modal supports email verification login, forgot password, an
       signedIn = true;
       return Response.json({ user, workspaces: [ws] }, { status: 201 });
     }
+    if (u.endsWith('/workspaces/ws1')) return Response.json(ws);
     if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
     if (u.includes('/official-agent-templates') || u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
     if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
@@ -719,21 +823,24 @@ test('standalone AI Employee Plaza (/employees) works for guests, filters in zh/
   const requested = [];
   const ws = { id: 'ws1', name: '广场团队', description: '', role: 'owner', version: 1 };
   const user = { id: 'u1', name: '张总', email: 'zhang@example.test', is_platform_admin: false, email_verified: true };
-  const official = {
-    id: 'tpl-ba', builtin_key: 'business-analyst', scope: 'official', version: 1, sequence: 1, template_version_id: 'v1', latest_version_id: 'v1',
-    published_version_id: 'v1', has_unpublished_changes: false, is_listed: true, recommended_rank: 60, status: 'published', published_at: null,
-    content: { schema_version: 1, name: '经营数据分析师', avatar: 'v3-005', role: 'excel 汇总、公式校验、回款对账', category: 'ecommerce_growth', industry: 'ecommerce', tags: ['数据分析', '开箱即用'],
-      audience: '经营负责人', deliverables: '商品明细、指标汇总、晨会结论', model_requirements: '', instruction_template: '', parameters: [], packages: [], resource_refs: [],
-      examples: [{ key: 'first', title: '首次试用', text: '做销售简报', output: 'A 1,188 元', package_keys: [] }] },
+  const cloudOfficial = {
+    id: 'tpl-cloud-extra', builtin_key: '', scope: 'official', version: 1, sequence: 1, template_version_id: 'v-cloud',
+    published_version_id: 'v-cloud', has_unpublished_changes: false, is_listed: true, recommended_rank: 55, status: 'published', published_at: '2026-12-10T00:00:00Z',
+    content: { schema_version: 1, name: '云端专属增长顾问', avatar: 'v3-018', role: '跨渠道增长复盘与活动方案', category: 'marketing_growth', industry: 'content_marketing', tags: ['数据分析', '开箱即用'],
+      audience: '增长负责人', deliverables: '增长实验清单与周度复盘', model_requirements: '', instruction_template: '', parameters: [], packages: [], resource_refs: [],
+      examples: [{ key: 'first', title: '首次试用', text: '复盘本周转化', output: '转化漏斗与优化建议', package_keys: [] }] },
   };
+  const liveOfficialPool = [...publicOfficialFixtures, cloudOfficial];
   const fetchImpl = async (url, init = {}) => {
     const u = String(url);
     requested.push(u);
     if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
     if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
     if (u.endsWith('/auth/sessions') && init.method === 'POST') { signedIn = true; return Response.json({ user, workspaces: [ws] }); }
+    if (u.endsWith('/workspaces/ws1')) return Response.json(ws);
     if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
-    if (u.includes('/official-agent-templates')) return Response.json({ items: [official], total: 1, page: 1, page_size: 24, available_tags: ['数据分析', '开箱即用'] });
+    if (u.includes('/public/official-agent-templates')) return servePublicOfficial(u, liveOfficialPool);
+    if (u.includes('/official-agent-templates')) return servePublicOfficial(u, liveOfficialPool);
     if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 24, available_tags: [] });
     if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
     if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
@@ -747,34 +854,37 @@ test('standalone AI Employee Plaza (/employees) works for guests, filters in zh/
     await wait();
     // Clicking AI 员工广场 from / navigates cleanly to /employees.
     button(m.host, 'AI 员工广场').click();
-    await wait();
+    await wait(80);
     assert.equal(window.location.pathname, '/employees');
     assert.ok(m.host.querySelector('.kiko-plaza.is-guest'), '/employees renders guest AI Employee Plaza');
     assert.match(document.title, /AI 员工广场/);
-    assert.ok(!requested.some(u => u.includes('agent-templates')), 'guest plaza never calls authenticated template APIs');
+    assert.ok(requested.some(u => u.includes('/public/official-agent-templates')), 'guest plaza fetches live public official templates');
+    assert.ok(!requested.some(u => !u.includes('/public/') && u.includes('agent-templates')), 'guest plaza never calls authenticated template APIs');
 
     const allCards = [...m.host.querySelectorAll('[data-testid="plaza-employee-card"]')];
-    assert.ok(allCards.length >= 7, 'guest plaza lists all bundled official AI employees');
+    assert.equal(allCards.length, liveOfficialPool.length, 'guest plaza lists all live published official AI employees including cloud-created ones');
+    assert.match(m.host.textContent, /云端专属增长顾问/);
+    assert.ok(m.host.querySelector('.sort-select'), 'guest plaza exposes sort selector');
     const cardAvatars = allCards.map(c => c.querySelector('img')?.getAttribute('src'));
     assert.equal(new Set(cardAvatars).size, allCards.length, 'plaza cards display distinct portraits');
 
     // Industry tab + contextual subcategory filter.
     button(m.host, '金融投研').click();
-    await wait();
+    await wait(80);
     assert.equal(m.host.querySelectorAll('[data-testid="plaza-employee-card"]').length, 1);
     assert.match(m.host.textContent, /行情简报员/);
     assert.ok(button(m.host, '行情简报'), 'selecting industry reveals subcategory tabs');
 
     // Clear filters restores full list.
     button(m.host, '清除全部筛选').click();
-    await wait();
+    await wait(80);
     assert.equal(m.host.querySelectorAll('[data-testid="plaza-employee-card"]').length, allCards.length);
 
     // Multi-dimensional capability tag filter works in Chinese and English.
     button(m.host, '能力标签').click();
     await wait();
     button(m.host, '代码研发').click();
-    await wait();
+    await wait(80);
     assert.equal(m.host.querySelectorAll('[data-testid="plaza-employee-card"]').length, 1);
     assert.match(m.host.textContent, /研发交付助理/);
 
@@ -787,20 +897,20 @@ test('standalone AI Employee Plaza (/employees) works for guests, filters in zh/
     setLocale('zh-CN', { persist: false });
     await wait();
     button(m.host, '清除全部筛选').click();
-    await wait();
+    await wait(80);
 
     // Browser back / forward (popstate) switches between / and /employees.
     window.history.replaceState(null, '', '/');
     window.dispatchEvent(new window.Event('popstate'));
-    await wait();
+    await wait(80);
     assert.ok(m.host.querySelector('.kiko-home.is-guest'), 'popstate to / returns to guest homepage');
 
     button(m.host, '查看全部').click();
-    await wait();
+    await wait(80);
     assert.equal(window.location.pathname, '/employees');
     assert.ok(m.host.querySelector('.kiko-plaza.is-guest'), 'View all on hot rail opens /employees');
 
-    // Signing in via floating modal on /employees stays directly on signed-in /employees (view=plaza).
+    // Signing in via floating modal on /employees stays directly on signed-in /employees (view=plaza) with identical template count.
     button(m.host, '登录').click();
     await wait();
     const modal = document.querySelector('[data-testid="home-auth-modal"]');
@@ -820,6 +930,7 @@ test('standalone AI Employee Plaza (/employees) works for guests, filters in zh/
     assert.match(window.location.hash, /view=plaza/);
     assert.ok(m.host.querySelector('.kiko-plaza:not(.is-guest)'), 'signed-in user sees authenticated plaza');
     assert.ok(m.host.querySelector('.d2-main-content.is-immersive-home'), 'signed-in plaza renders full-screen without sidebar');
+    assert.equal(m.host.querySelectorAll('[data-testid="plaza-employee-card"]').length, liveOfficialPool.length, 'guest and signed-in plaza render identical official template counts');
   } finally {
     setLocale('zh-CN', { persist: false });
     await m.cleanup();
@@ -843,6 +954,7 @@ test('signed-in /employees plaza queries server filters, ignores stale responses
   const fetchImpl = async (url) => {
     const u = String(url);
     if (u.endsWith('/me')) return Response.json({ user, workspaces: [ws] });
+    if (u.endsWith('/workspaces/ws1')) return Response.json(ws);
     if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
     if (u.includes('/official-agent-templates')) {
       listUrls.push(u);
@@ -898,6 +1010,108 @@ test('signed-in /employees plaza queries server filters, ignores stale responses
     assert.match(window.location.hash, /view=employees/);
     assert.equal(m.host.querySelector('.kiko-plaza'), null);
     assert.equal(m.host.querySelector('.d2-main-content.is-immersive-home'), null);
+  } finally {
+    await m.cleanup();
+  }
+});
+
+test('guest plaza paginates 25+ live official templates and restores cloud-only template hire intent after sign-in', async () => {
+  window.history.replaceState(null, '', '/employees');
+  sessionStorage.clear();
+  setLocale('zh-CN', { persist: false });
+  let signedIn = false;
+  const ws = { id: 'ws1', name: '增长团队', description: '', role: 'owner', version: 1 };
+  const user = { id: 'u1', name: '陈总', email: 'chen@example.test', is_platform_admin: false, email_verified: true };
+  const pool = Array.from({ length: 26 }, (_, idx) => ({
+    id: `tpl-live-${idx + 1}`,
+    builtin_key: '',
+    scope: 'official',
+    version: 1,
+    sequence: 1,
+    template_version_id: `ver-live-${idx + 1}`,
+    published_version_id: `ver-live-${idx + 1}`,
+    has_unpublished_changes: false,
+    is_listed: true,
+    recommended_rank: 100 - idx,
+    status: 'published',
+    published_at: '2026-12-15T00:00:00Z',
+    content: {
+      schema_version: 1,
+      name: `云端官方员工 ${idx + 1}`,
+      avatar: `v3-${String((idx % 72) + 1).padStart(3, '0')}`,
+      role: `负责第 ${idx + 1} 号官方岗位`,
+      category: 'general_meeting',
+      industry: 'general',
+      tags: ['流程跟进', '开箱即用'],
+      audience: '业务团队',
+      deliverables: `交付物 ${idx + 1}`,
+      model_requirements: '',
+      instruction_template: '',
+      parameters: [],
+      packages: [],
+      resource_refs: [],
+      examples: [],
+    },
+  }));
+  const requested = [];
+  const fetchImpl = async (url, init = {}) => {
+    const u = String(url);
+    requested.push(u);
+    if (u.endsWith('/me')) return signedIn ? Response.json({ user }) : Response.json({ error: { code: 'unauthenticated', message: 'unauthenticated' } }, { status: 401 });
+    if (u.endsWith('/auth/options')) return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
+    if (u.endsWith('/auth/sessions') && init.method === 'POST') { signedIn = true; return Response.json({ user, workspaces: [ws] }); }
+    if (u.endsWith('/workspaces/ws1')) return Response.json(ws);
+    if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1, page: 1, page_size: 50 });
+    if (u.includes('/public/official-agent-templates')) return servePublicOfficial(u, pool);
+    if (u.includes('/official-agent-templates/tpl-live-25')) return Response.json(pool[24]);
+    if (u.includes('/official-agent-templates')) return servePublicOfficial(u, pool);
+    if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 24, available_tags: [] });
+    if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
+    if (u.includes('/models?')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
+    if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
+    if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
+    if (u.includes('/referral-settings')) return Response.json({ enabled: false, version: 0 });
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({ items: [], total: 0 });
+  };
+
+  const m = await mount(fetchImpl);
+  try {
+    await wait(80);
+    assert.equal(m.host.querySelectorAll('[data-testid="plaza-employee-card"]').length, 24, 'page 1 renders 24 live official employees');
+    assert.match(m.host.querySelector('.masthead-meta')?.textContent || '', /26/, 'masthead displays live total of 26 employees');
+    const nextBtn = button(m.host, '下一页');
+    assert.ok(nextBtn, 'guest plaza renders pagination when total exceeds 24');
+    nextBtn.click();
+    await wait(80);
+
+    const page2Cards = [...m.host.querySelectorAll('[data-testid="plaza-employee-card"]')];
+    assert.equal(page2Cards.length, 2, 'page 2 renders the remaining 2 employees');
+    assert.match(page2Cards[0].textContent, /云端官方员工 25/);
+
+    // Click hire on page-2 cloud-only template (no builtin_key) -> opens floating auth modal and saves templateId intent.
+    button(page2Cards[0], '登录后上岗').click();
+    await wait();
+    const modal = document.querySelector('[data-testid="home-auth-modal"]');
+    assert.ok(modal, 'clicking hire on cloud-only template opens floating auth modal');
+    assert.match(modal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /云端官方员工 25/);
+
+    // Switch to login and sign in -> restores hire intent by templateId even though tpl-live-25 is on page 2.
+    const loginTab = [...modal.querySelectorAll('[role="tab"], .n-tabs-tab')].find(el => el.textContent.trim() === '登录');
+    loginTab.click();
+    await wait();
+    const loginForm = modal.querySelector('form#kiko-login-form');
+    const emailEl = loginForm.querySelector('input#kiko-login-email');
+    const passEl = loginForm.querySelector('input#kiko-login-password');
+    emailEl.value = 'chen@example.test';
+    emailEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    passEl.value = 'StrongPass123!';
+    passEl.dispatchEvent(new window.Event('input', { bubbles: true }));
+    loginForm.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait(220);
+
+    assert.match(window.location.hash, /view=templates/, 'cloud-only page-2 template hire intent opens template creation view after sign-in');
+    assert.ok(requested.some(u => u.includes('/official-agent-templates/tpl-live-25')), 'restored hire intent fetches the exact cloud-only template by ID');
   } finally {
     await m.cleanup();
   }
