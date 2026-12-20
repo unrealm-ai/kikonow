@@ -46,7 +46,7 @@ if ! mkdir -m 700 "$run" 2>/dev/null; then
         old=$(cat "$run/pid")
         [[ "$old" =~ ^([2-9][0-9]*|1[0-9]+)$ ]] && ! kill -0 "$old" 2>/dev/null &&
             ! lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1 || exit 1
-        rm -f -- "$run/pid"
+        rm -f -- "$run/pid" "$run/login-status.err"
         rmdir -- "$run" && mkdir -m 700 "$run"
     ) || fail 'Local Codex is already running or its port is in use.'
 fi
@@ -82,7 +82,7 @@ cleanup() {
     if [[ -n "$child" ]]; then
         wait "$child" 2>/dev/null || :
     fi
-    rm -f -- "$run/pid"
+    rm -f -- "$run/pid" "$run/login-status.err"
     rmdir -- "$run"
 }
 trap cleanup EXIT
@@ -103,15 +103,24 @@ capability=$data/app-server.capability
 # Give the command and its descendants their own process group even when
 # the launcher runs noninteractively. The installed CLI may be an npm shim.
 start_job() {
-    local pgid
+    local pgid err_sink=/dev/null
+    if [[ "$1" == login-status ]]; then
+        err_sink=$run/login-status.err
+        : > "$err_sink"
+    fi
     set -m
-    "$server" "$@" >/dev/null 2>&1 &
+    "$server" "$@" >/dev/null 2>"$err_sink" &
     child=$!
     set +m
     if pgid=$(ps -p "$child" -o pgid=); then
         [[ "${pgid//[[:space:]]/}" == "$child" ]] || fail 'Could not isolate the host Codex process.'
         owned_group=$child
     fi
+}
+
+print_login_detail() {
+    [[ -s "$run/login-status.err" ]] || return 0
+    head -n 10 "$run/login-status.err" >&2
 }
 
 # A locked keyring or unresponsive CLI must not wedge the watcher or cause
@@ -130,8 +139,9 @@ case "$login_result" in
     0) ;;
     20) printf '%s\n' 'The host Codex CLI is not signed in. Run codex login in your terminal, then retry.' >&2; exit 20 ;;
     21) printf '%s\n' 'Install the Codex CLI on this host first.' >&2; exit 21 ;;
-    22) printf '%s\n' 'The host Codex CLI is signed in but its login cannot be shared safely. A second login is not needed.' >&2; exit 22 ;;
-    *) fail 'The native Codex login check failed; check host CLI configuration.' ;;
+    22) printf '%s\n' 'The host Codex CLI is signed in but its login cannot be shared safely. A second login is not needed.' >&2; print_login_detail; exit 22 ;;
+    23) printf '%s\n' 'The host Codex CLI is incompatible or outdated. Upgrade Codex CLI (for example: npm install -g @openai/codex@latest), then retry.' >&2; print_login_detail; exit 23 ;;
+    *) printf '%s\n' 'The native Codex login check failed; check host CLI configuration.' >&2; print_login_detail; exit 2 ;;
 esac
 start_job start "$port" "$capability"
 [[ -n "$owned_group" ]] || fail 'The host App Server exited during startup.'

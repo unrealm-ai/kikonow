@@ -525,6 +525,7 @@ const resources: Record<keyof typeof zh, string> = {
   'models.codex.apiTab': "Model API Key",
   'models.codex.discovery.loading': 'Checking Codex on the KIKO host…',
   'models.codex.discovery.install': 'Install the Codex CLI on the machine running KIKO.',
+  'models.codex.discovery.upgrade': 'The Codex CLI on the KIKO host is outdated or incompatible. Upgrade it and check again.',
   'models.codex.discovery.login': 'Sign in to ChatGPT on the machine running KIKO.',
   'models.codex.discovery.authUnshareable': 'Codex is signed in, but KIKO cannot reuse its credential store. Check the host credential storage.',
   'models.codex.discovery.unavailable': 'Could not load the local Codex model list. Check the host connection or launcher logs.',

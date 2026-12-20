@@ -523,6 +523,7 @@ const resources = {
   'models.codex.apiTab': "模型 API Key",
   'models.codex.discovery.loading': '正在检测部署机器上的 Codex…',
   'models.codex.discovery.install': '请在部署 KIKO 的机器上安装 Codex CLI。',
+  'models.codex.discovery.upgrade': '检测到宿主机 Codex CLI 版本过旧或不兼容，请升级后重新检测。',
   'models.codex.discovery.login': '请在部署 KIKO 的机器上登录 ChatGPT。',
   'models.codex.discovery.authUnshareable': '已登录，但 KIKO 无法复用当前登录存储。请检查宿主机 Codex 的凭证存储。',
   'models.codex.discovery.unavailable': '无法获取本地 Codex 模型列表。请检查宿主机连接或启动日志。',

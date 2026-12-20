@@ -158,18 +158,23 @@ test('Codex Tab probes on selection and shows a retry on an empty catalog',async
   assert.equal(m.calls.filter(c=>c.url.endsWith('/local-codex/discover')).length,1);
  } finally { await m.cleanup(); }
 });
-test('Codex commands match missing CLI and login errors and can be rechecked',async()=>{
+test('Codex commands match missing CLI, incompatible CLI, and login errors and can be rechecked',async()=>{
  let code='local_codex_cli_missing';
  const m=await mount({items:[],codexHandler:()=>Response.json({error:{code}},{status:503})});
  try {
   button('+ 添加模型配置').click(); await pause(); await chooseLocalCodex();
   assert.match(document.body.textContent,/npm install -g @openai\/codex/);
+  code='local_codex_cli_incompatible';
+  button('重新检测').click(); await pause();
+  assert.match(document.body.textContent,/npm install -g @openai\/codex@latest/);
+  assert.match(document.body.textContent,/版本过旧或不兼容/);
   code='local_codex_login_required';
   button('重新检测').click(); await pause();
   assert.match(document.body.textContent,/codex login/);
   code='local_codex_unavailable';
   button('重新检测').click(); await pause();
   assert.doesNotMatch(document.body.textContent,/codex login/);
+  assert.doesNotMatch(document.body.textContent,/npm install -g @openai\/codex@latest/);
  } finally { await m.cleanup(); }
 });
 

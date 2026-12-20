@@ -39,6 +39,7 @@ let discoveryController: AbortController | undefined;
 const discoveryMessages = {
   loading: 'resources.models.codex.discovery.loading',
   install: 'resources.models.codex.discovery.install',
+  upgrade: 'resources.models.codex.discovery.upgrade',
   login: 'resources.models.codex.discovery.login',
   authUnshareable: 'resources.models.codex.discovery.authUnshareable',
   unavailable: 'resources.models.codex.discovery.unavailable',
@@ -103,6 +104,7 @@ async function discoverLocalCodex() {
     if (controller.signal.aborted || workspace !== activeWorkspaceId.value || !show.value || !developerMode.value) return;
     const code = err instanceof D2ApiError ? err.code : '';
     discoveryStatus.value = code === 'local_codex_cli_missing' ? 'install'
+      : code === 'local_codex_cli_incompatible' ? 'upgrade'
       : code === 'local_codex_login_required' ? 'login'
       : code === 'local_codex_auth_unshareable' ? 'authUnshareable' : 'unavailable';
   }
@@ -357,6 +359,7 @@ onUnmounted(() => { ++epoch; invalidate(); discoveryController?.abort(); loadCon
         <NAlert v-if="newLocalCodex && discoveryStatus" :type="discoveryStatus === 'loading' ? 'info' : 'warning'">
           {{ t(discoveryMessages[discoveryStatus]) }}
           <div v-if="discoveryStatus === 'install'"><code>npm install -g @openai/codex</code></div>
+          <div v-if="discoveryStatus === 'upgrade'"><code>npm install -g @openai/codex@latest</code></div>
           <div v-if="discoveryStatus === 'login'"><code>codex login</code></div>
           <NButton v-if="discoveryStatus !== 'loading'" size="small" @click="discoverLocalCodex">{{ t('resources.models.codex.discovery.retry') }}</NButton>
         </NAlert>

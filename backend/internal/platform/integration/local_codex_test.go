@@ -2,14 +2,18 @@ package integration
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/gorilla/websocket"
+	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 	"github.com/unrealm-ai/kikoteam/shared/localcodex"
 )
 
@@ -203,5 +207,41 @@ func TestLocalCodexDiscoveryAndCatalogVerificationNeverStartTurns(t *testing.T) 
 	}
 	if effort, err := p.VerifyCatalog(t.Context(), "sol"); err != nil || effort == nil || effort.Default != "medium" {
 		t.Fatal("catalog failed to verify selection", effort, err)
+	}
+}
+
+func TestManagedLocalCodexProbeMapsCLIIncompatible(t *testing.T) {
+	root := t.TempDir()
+	connDir := filepath.Join(root, "connection")
+	wakeDir := filepath.Join(root, "activation")
+	for _, dir := range []string{connDir, wakeDir, filepath.Join(wakeDir, "enabled")} {
+		if err := os.Mkdir(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		req := filepath.Join(wakeDir, "requested")
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Lstat(req); err == nil {
+				if err := os.Remove(req); err != nil {
+					t.Errorf("remove request: %v", err)
+					return
+				}
+				if err := os.Mkdir(filepath.Join(wakeDir, "cli-incompatible"), 0700); err != nil {
+					t.Errorf("mark cli-incompatible: %v", err)
+				}
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
+	t.Cleanup(wg.Wait)
+	probe := ManagedLocalCodexProbe{Directory: connDir, ActivationDirectory: wakeDir}
+	_, err := probe.Models(t.Context())
+	var typed *platform.Error
+	if !errors.As(err, &typed) || typed.Code != "local_codex_cli_incompatible" || typed.Status != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 local_codex_cli_incompatible, got %v", err)
 	}
 }

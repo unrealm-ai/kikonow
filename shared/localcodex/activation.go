@@ -13,6 +13,7 @@ const ActivationEnv = "KIKO_LOCAL_CODEX_ACTIVATION_DIR"
 var (
 	ErrLoginRequired    = errors.New("host Codex sign-in is required")
 	ErrCLIMissing       = errors.New("host Codex CLI is missing")
+	ErrCLIIncompatible  = errors.New("host Codex CLI is incompatible or outdated")
 	ErrStartFailed      = errors.New("host Codex App Server did not start")
 	ErrAuthNotShareable = errors.New("host Codex login cannot be reused safely")
 )
@@ -58,7 +59,7 @@ func AwaitConnection(ctx context.Context, connectionDir, activationDir string, v
 	if !activationMarker(root, "enabled", 0) {
 		return Connection{}, ErrUnavailable
 	}
-	// The CLI can appear between attempts without a KIKO restart.
+	// The CLI can be installed or upgraded between attempts without a KIKO restart.
 	if err = activationFailure(root, false); err != nil {
 		return Connection{}, err
 	}
@@ -107,13 +108,15 @@ func activationMarker(root *os.Root, name string, maxAge time.Duration) bool {
 		(maxAge == 0 || time.Since(info.ModTime()) < maxAge)
 }
 
-func activationFailure(root *os.Root, reportCLIMissing bool) error {
+func activationFailure(root *os.Root, reportCLIStatus bool) error {
 	const cooldown = 5 * time.Second
 	switch {
 	case activationMarker(root, "login-required", cooldown):
 		return ErrLoginRequired
-	case reportCLIMissing && activationMarker(root, "cli-missing", cooldown):
+	case reportCLIStatus && activationMarker(root, "cli-missing", cooldown):
 		return ErrCLIMissing
+	case reportCLIStatus && activationMarker(root, "cli-incompatible", cooldown):
+		return ErrCLIIncompatible
 	case activationMarker(root, "auth-not-shareable", cooldown):
 		return ErrAuthNotShareable
 	case activationMarker(root, "failed", cooldown):

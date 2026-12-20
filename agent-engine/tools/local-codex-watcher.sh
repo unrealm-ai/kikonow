@@ -70,7 +70,7 @@ while private_dir "$mail/enabled"; do
         wait "$child" || status=$?
         child=
         if [ "$ready" = no ]; then
-            case $status in 20) mark login-required ;; 21) mark cli-missing ;; 22) mark auth-not-shareable ;; *) mark failed ;; esac
+            case $status in 20) mark login-required ;; 21) mark cli-missing ;; 22) mark auth-not-shareable ;; 23) mark cli-incompatible ;; *) mark failed ;; esac
         fi
         clear starting
     fi
@@ -82,6 +82,7 @@ while private_dir "$mail/enabled"; do
         clear login-required
         clear cli-missing
         clear auth-not-shareable
+        clear cli-incompatible
         clear failed
         ready=no
         /bin/bash "$here/local-codex.sh" start > "$data/last-auto-start.log" 2>&1 &

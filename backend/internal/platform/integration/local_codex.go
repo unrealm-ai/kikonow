@@ -119,6 +119,8 @@ func (p ManagedLocalCodexProbe) connect(ctx context.Context) (*LocalCodexProbe, 
 		return nil, connection, platform.Fail("local_codex_auth_unshareable", 503, "宿主机 Codex 已登录，但当前登录存储不能安全复用，无需再次登录。请检查宿主机启动日志 / Host Codex is signed in, but its credential store cannot be reused safely. Check the host launcher log")
 	case errors.Is(err, localcodex.ErrCLIMissing):
 		return nil, connection, platform.Fail("local_codex_cli_missing", 503, "请先在宿主机安装 Codex CLI，然后重新测试 / Install the Codex CLI on the host, then retry")
+	case errors.Is(err, localcodex.ErrCLIIncompatible):
+		return nil, connection, platform.Fail("local_codex_cli_incompatible", 503, "宿主机已安装的 Codex CLI 版本过旧或不兼容，请升级后重试 / Installed host Codex CLI is outdated or incompatible; upgrade it and retry")
 	case errors.Is(err, localcodex.ErrStartFailed):
 		return nil, connection, platform.Fail("local_codex_unavailable", 503, "宿主机 Codex 启动失败，请检查本地启动日志 / Codex could not start; check the host launcher log")
 	case err != nil:
