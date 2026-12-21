@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1200" height="380" viewBox="0 0 1200 380"
+     fill="none" role="img" aria-labelledby="kiko-logo-title kiko-logo-desc">
+  <title id="kiko-logo-title">KIKO</title>
+  <desc id="kiko-logo-desc">KIKO horizontal brand logo: connected mint green and charcoal people mark alongside the KIKO wordmark.</desc>
+  <defs>
+    <linearGradient id="people-green-head" x1="118" y1="119" x2="194" y2="195" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3BD8A5"/>
+      <stop offset="1" stop-color="#25C795"/>
+    </linearGradient>
+
+    <linearGradient id="people-green-body" x1="88" y1="208" x2="255" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#39D6A2"/>
+      <stop offset="0.56" stop-color="#2BCF99"/>
+      <stop offset="1" stop-color="#20BD89"/>
+    </linearGradient>
+
+    <linearGradient id="people-green-overlap" x1="190" y1="228" x2="252" y2="326" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#20B987"/>
+      <stop offset="0.58" stop-color="#159F73"/>
+      <stop offset="1" stop-color="#15966D"/>
+    </linearGradient>
+
+    <linearGradient id="people-charcoal" x1="229" y1="202" x2="322" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#242827"/>
+      <stop offset="1" stop-color="#101312"/>
+    </linearGradient>
+
+    <linearGradient id="people-charcoal-head" x1="226" y1="125" x2="292" y2="194" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#252928"/>
+      <stop offset="1" stop-color="#111413"/>
+    </linearGradient>
+
+    <clipPath id="people-green-body-clip">
+      <path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z"/>
+    </clipPath>
+
+    <mask id="body-separation-mask" maskUnits="userSpaceOnUse" x="70" y="195" width="275" height="145">
+      <rect x="70" y="195" width="275" height="145" fill="#FFFFFF"/>
+      <path d="M216.2 220.1C246.1 244.7 263.4 282.5 265.1 329.2"
+            fill="none" stroke="#000000" stroke-width="4.2" stroke-linecap="round"/>
+    </mask>
+  
+    <linearGradient id="kiko-wordmark-ink" x1="0" y1="99.0" x2="0" y2="295.0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#222726"/>
+      <stop offset="1" stop-color="#0E1211"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Brand Mark -->
+  <g transform="translate(-77.41 -122.59) scale(1.392705)">
+
+  <!-- Heads -->
+  <circle cx="259.6" cy="160.2" r="37.8" fill="url(#people-charcoal-head)"/>
+  <circle cx="156.6" cy="157.1" r="38.2" fill="url(#people-green-head)"/>
+
+  <!-- Bodies: the mask keeps the divider transparent on every background -->
+  <g mask="url(#body-separation-mask)">
+    <path d="M219.2 219.2C237.2 208.2 254.4 203.8 273.4 204.6C309.3 206.1 334.7 235.3 334.7 274.7V305.1C334.7 319.1 324.1 329.5 310.2 329.5H267.1C266.1 288.2 251.1 251.8 219.2 219.2Z"
+          fill="url(#people-charcoal)"/>
+
+    <path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z"
+          fill="url(#people-green-body)"/>
+
+    <!-- Subtle emerald shading that gives the front figure depth -->
+    <g clip-path="url(#people-green-body-clip)">
+      <path d="M212.2 224.1C240.2 246.2 258.6 280.1 262.5 316.7L263 330C246.7 319.2 227.6 313.1 208.2 313.1C190.6 313.1 175.5 319.8 162.7 325.9C165.7 292.5 179.3 258.5 199.1 237.6C203.2 233.2 207.6 228.7 212.2 224.1Z"
+            fill="url(#people-green-overlap)" opacity="0.94"/>
+    </g>
+  </g>
+  </g>
+
+  <!-- KIKO Wordmark (outlined vector paths, font-independent) -->
+  <g>
+    <path d="M506 0 243 326H241V0H73V708H241V420H244L497 708H711L406 382L729 0Z" transform="translate(436.52 295.00) scale(0.276836 -0.276836)" fill="url(#kiko-wordmark-ink)"/>
+    <path d="M73 0V708H245V0Z" transform="translate(643.94 295.00) scale(0.276836 -0.276836)" fill="url(#kiko-wordmark-ink)"/>
+    <path d="M506 0 243 326H241V0H73V708H241V420H244L497 708H711L406 382L729 0Z" transform="translate(737.07 295.00) scale(0.276836 -0.276836)" fill="url(#kiko-wordmark-ink)"/>
+    <path d="M811 357Q811 273 782.0 203.5Q753 134 701.5 84.5Q650 35 579.0 8.0Q508 -19 425 -19Q342 -19 271.5 8.0Q201 35 149.5 84.5Q98 134 69.0 203.5Q40 273 40 357Q40 442 69.0 510.5Q98 579 149.5 627.0Q201 675 271.5 701.0Q342 727 425 727Q508 727 579.0 701.0Q650 675 701.5 627.0Q753 579 782.0 510.5Q811 442 811 357ZM628 357Q628 403 613.0 443.0Q598 483 571.5 511.5Q545 540 507.5 556.5Q470 573 425 573Q380 573 343.0 556.5Q306 540 279.0 511.5Q252 483 237.5 443.0Q223 403 223 357Q223 309 238.0 268.5Q253 228 279.5 199.0Q306 170 343.0 153.5Q380 137 425 137Q470 137 507.0 153.5Q544 170 571.0 199.0Q598 228 613.0 268.5Q628 309 628 357Z" transform="translate(945.66 295.00) scale(0.276836 -0.276836)" fill="url(#kiko-wordmark-ink)"/>
+  </g>
+</svg>
