@@ -131,7 +131,7 @@ const api = {
   'models.localCodex': "本地 Codex",
   'models.localCodexSuffix': "（本机登录）",
   'models.codexDefaultEffort': "模型默认（{name}）",
-  'models.piDefaultEffort': "默认（遵循模型或 Pi 默认）",
+  'models.piDefaultEffort': "默认（模型允许时关闭思考）",
   'models.claudeCodeDefaultEffort': "默认（遵循 Claude Code 默认）",
   'models.apiCodexDefaultEffort': "默认（遵循模型默认）",
   'models.piEffortOff': "关闭思考（off）",

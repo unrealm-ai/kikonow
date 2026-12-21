@@ -10,9 +10,6 @@ import (
 	"sync"
 )
 
-// DefaultThinkingLevel matches @earendil-works/pi-coding-agent's DEFAULT_THINKING_LEVEL.
-const DefaultThinkingLevel = "medium"
-
 var validThinkingLevels = []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
 
 // ValidThinkingLevel reports whether level is one of Pi's native thinking levels.
@@ -92,6 +89,7 @@ func loadModelCatalog() modelCatalogIndex {
 }
 
 type resolvedModelMetadata struct {
+	UnknownModel         bool
 	Reasoning            bool
 	ThinkingLevelMap     map[string]any
 	Compat               map[string]any
@@ -196,13 +194,12 @@ func resolveModelMetadata(api string, m Model) resolvedModelMetadata {
 		}
 	}
 
-	// 4. Unmatched custom model fallback: enable reasoning so Pi's clampThinkingLevel
-	// works across user-configured models, and keep non-OpenAI chat_completions portable.
+	// 4. Unmatched custom models have no verified reasoning capabilities.
 	var compat map[string]any
 	if api == "openai-completions" && !isOpenAIHost(lookupURL) {
 		compat = map[string]any{"supportsDeveloperRole": false, "supportsStore": false}
 	}
-	return resolvedModelMetadata{Reasoning: true, Compat: compat}
+	return resolvedModelMetadata{UnknownModel: true, Compat: compat}
 }
 
 func gatewayCompletionsCompat(baseURL string, inherited map[string]any) map[string]any {

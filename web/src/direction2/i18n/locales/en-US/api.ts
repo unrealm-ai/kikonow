@@ -133,7 +133,7 @@ const api: Record<keyof typeof zh, string> = {
   'models.localCodex': "Local Codex",
   'models.localCodexSuffix': " (Local sign-in)",
   'models.codexDefaultEffort': "Model default ({name})",
-  'models.piDefaultEffort': "Default (model or Pi default)",
+  'models.piDefaultEffort': "Default (thinking off when supported)",
   'models.claudeCodeDefaultEffort': "Default (Claude Code default)",
   'models.apiCodexDefaultEffort': "Default (model default)",
   'models.piEffortOff': "Off (off)",

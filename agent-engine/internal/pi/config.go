@@ -14,9 +14,11 @@ import (
 )
 
 const (
-	modelContextWindow  = 200_000
-	chatMaxOutputTokens = 32 * 1024
-	taskMaxOutputTokens = 64 * 1024
+	modelContextWindow     = 200_000
+	chatMaxOutputTokens    = 32 * 1024
+	taskMaxOutputTokens    = 64 * 1024
+	piCompactionReserve    = 16_384
+	piCompactionKeepRecent = 20_000
 )
 
 type Model = harness.Model
@@ -61,10 +63,26 @@ func (c Config) maxOutputTokens() int {
 	if c.Chat {
 		limit = chatMaxOutputTokens
 	}
-	if cw := c.contextWindow(); cw < limit {
-		return cw
+	// Keep at least half of a small window available for the prompt and history.
+	return min(limit, max(1, c.contextWindow()/2))
+}
+
+func (c Config) compactionSettings() map[string]any {
+	window := c.contextWindow()
+	settings := map[string]any{}
+	if c.Chat {
+		settings["enabled"] = !c.PlanOnly
 	}
-	return limit
+	// Keep Pi's native threshold above the chat extension's 80% start
+	// threshold, even when the upstream reports a small window.
+	reserve := min(piCompactionReserve, window/8)
+	if reserve < piCompactionReserve {
+		settings["reserveTokens"] = reserve
+	}
+	if recent := (window - reserve) / 2; recent < piCompactionKeepRecent {
+		settings["keepRecentTokens"] = recent
+	}
+	return settings
 }
 
 func (c Config) systemPromptPath() string {
@@ -101,11 +119,18 @@ func (c Config) resolveThinking(api string) (resolvedModelMetadata, string, erro
 	}
 	meta := resolveModelMetadata(api, c.Model)
 	level := c.ReasoningEffort
+	if meta.UnknownModel {
+		// An explicit selection opts a custom model into reasoning. Its default
+		// request must still work with gateways that reject thinking parameters.
+		meta.Reasoning = level != "" && level != "off"
+	}
+	if !meta.Reasoning {
+		return meta, "off", nil
+	}
 	if level == "" {
-		if meta.DefaultThinkingLevel != "" {
-			level = meta.DefaultThinkingLevel
-		} else {
-			level = DefaultThinkingLevel
+		level = meta.DefaultThinkingLevel
+		if level == "" {
+			level = "off"
 		}
 	}
 	return meta, level, nil
@@ -160,8 +185,8 @@ func (c Config) prepare() ([]string, error) {
 		"packages":             []string{},
 		"cacheWarming":         "off",
 	}
-	if c.Chat {
-		settings["compaction"] = map[string]any{"enabled": chatCompaction}
+	if compaction := c.compactionSettings(); len(compaction) > 0 {
+		settings["compaction"] = compaction
 	}
 	inputTypes := []string{"text"}
 	if c.Model.Vision {

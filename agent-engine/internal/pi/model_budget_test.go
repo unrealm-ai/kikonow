@@ -14,22 +14,33 @@ import (
 
 func TestNativeModeModelBudgets(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		chat bool
-		want int
+		name          string
+		chat          bool
+		contextWindow int
+		wantWindow    int
+		wantMaxTokens int
 	}{
-		{"chat", true, 32768},
-		{"task", false, 65536},
+		{"chat", true, 0, 200_000, 32_768},
+		{"task", false, 0, 200_000, 65_536},
+		{"chat small window", true, 16_384, 16_384, 8_192},
+		{"task small window", false, 16_384, 16_384, 8_192},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := make(chan int, 1)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				var payload struct {
-					MaxTokens           int `json:"max_tokens"`
-					MaxCompletionTokens int `json:"max_completion_tokens"`
+					MaxTokens           int             `json:"max_tokens"`
+					MaxCompletionTokens int             `json:"max_completion_tokens"`
+					ReasoningEffort     json.RawMessage `json:"reasoning_effort"`
 				}
 				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
 					t.Error(err)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				// A strict custom gateway rejects any reasoning parameter.
+				if len(payload.ReasoningEffort) > 0 {
+					t.Errorf("default custom model request sent reasoning_effort=%s", payload.ReasoningEffort)
 					w.WriteHeader(http.StatusBadRequest)
 					return
 				}
@@ -47,6 +58,7 @@ func TestNativeModeModelBudgets(t *testing.T) {
 
 			cfg := upstreamConfig(t, server.URL+"/v1")
 			cfg.Chat = tc.chat
+			cfg.Model.ContextWindow = tc.contextWindow
 			ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 			defer cancel()
 			client, err := Start(ctx, cfg, "")
@@ -71,7 +83,7 @@ func TestNativeModeModelBudgets(t *testing.T) {
 				t.Fatal(err)
 			}
 			models := native.Providers["platform"].Models
-			if len(models) != 1 || models[0].ContextWindow != 200000 || models[0].MaxTokens != tc.want {
+			if len(models) != 1 || models[0].ContextWindow != tc.wantWindow || models[0].MaxTokens != tc.wantMaxTokens {
 				t.Fatalf("unexpected Pi config: %+v", models)
 			}
 
@@ -80,8 +92,8 @@ func TestNativeModeModelBudgets(t *testing.T) {
 			}
 			select {
 			case budget := <-got:
-				if budget != tc.want {
-					t.Fatalf("outgoing output cap = %d, want %d", budget, tc.want)
+				if budget != tc.wantMaxTokens {
+					t.Fatalf("outgoing output cap = %d, want %d", budget, tc.wantMaxTokens)
 				}
 			default:
 				t.Fatal("native Pi did not send a model request")

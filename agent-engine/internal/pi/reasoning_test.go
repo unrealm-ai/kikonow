@@ -144,7 +144,7 @@ func TestResolveModelMetadata(t *testing.T) {
 			BaseURL:  "https://relay.example.invalid/v1",
 			ID:       "deepseek-v4-pro",
 		})
-		if !relayDS.Reasoning || relayDS.Compat["thinkingFormat"] != nil || relayDS.Compat["supportsDeveloperRole"] != false {
+		if relayDS.Reasoning || !relayDS.UnknownModel || relayDS.Compat["thinkingFormat"] != nil || relayDS.Compat["supportsDeveloperRole"] != false {
 			t.Fatalf("unexpected relay chat_completions metadata: %#v", relayDS)
 		}
 	})
@@ -172,8 +172,9 @@ func TestNativePiThinkingPayloadsAndClamping(t *testing.T) {
 			wantThinkingType string
 			wantEffort       string
 		}{
-			{"task_default", false, "", "adaptive", "medium"},
-			{"chat_default", true, "", "adaptive", "medium"},
+			{"task_default", false, "", "disabled", ""},
+			{"chat_default", true, "", "disabled", ""},
+			{"task_medium", false, "medium", "adaptive", "medium"},
 			{"chat_high", true, "high", "adaptive", "high"},
 			{"task_max", false, "max", "adaptive", "max"},
 			{"task_off", false, "off", "disabled", ""},
@@ -388,7 +389,7 @@ func TestNativePiThinkingPayloadsAndClamping(t *testing.T) {
 		}{
 			{"low", "low"},
 			{"high", "high"},
-			{"", "medium"},
+			{"", ""},
 			{"off", ""},
 		} {
 			cfg := upstreamConfig(t, srv.URL+"/v1")
@@ -410,9 +411,9 @@ func TestNativePiThinkingPayloadsAndClamping(t *testing.T) {
 			cancel()
 
 			body := <-reqCh
-			got, _ := body["reasoning_effort"].(string)
-			if got != tc.wantEffort {
-				t.Fatalf("resumed effort=%q sent reasoning_effort=%q, want %q", tc.effort, got, tc.wantEffort)
+			got, exists := body["reasoning_effort"]
+			if tc.wantEffort == "" && exists || tc.wantEffort != "" && got != tc.wantEffort {
+				t.Fatalf("resumed effort=%q sent reasoning_effort=%v, want %q (empty means omitted)", tc.effort, got, tc.wantEffort)
 			}
 		}
 	})

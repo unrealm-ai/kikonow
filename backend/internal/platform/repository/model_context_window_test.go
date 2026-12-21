@@ -1,7 +1,11 @@
 package repository
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +25,7 @@ func TestModelContextWindowDiscoveryPersistenceAndHarnessConfig(t *testing.T) {
 
 	var modelsStatus atomic.Int32
 	var modelsBody atomic.Value
+	var metadataRequests atomic.Int32
 	modelsStatus.Store(http.StatusOK)
 	modelsBody.Store(`{"data":[{"id":"actual","context_length":256000}]}`)
 
@@ -31,6 +36,7 @@ func TestModelContextWindowDiscoveryPersistenceAndHarnessConfig(t *testing.T) {
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/v1/models" {
+			metadataRequests.Add(1)
 			if r.URL.RawQuery == "client_version=pi" {
 				w.WriteHeader(http.StatusNotFound)
 				return
@@ -76,7 +82,7 @@ func TestModelContextWindowDiscoveryPersistenceAndHarnessConfig(t *testing.T) {
 	defer provider.Close()
 
 	admin := proxyBrowserClient(t)
-	_, workspace := f.register(t, admin, "ctxwin-admin@example.test")
+	actor, workspace := f.register(t, admin, "ctxwin-admin@example.test")
 	base := "/workspaces/" + workspace
 	store := &mr.Store{DB: f.db, SnapshotCapabilities: SnapshotCapabilities, EnsureAssistantModelKey: f.secrets.EnsureKey}
 
@@ -148,22 +154,28 @@ func TestModelContextWindowDiscoveryPersistenceAndHarnessConfig(t *testing.T) {
 		t.Fatalf("workspace HarnessConfig context_window = %d, want 256000", got)
 	}
 
-	// 3. Official model with discovered context_window=1000000 blocks tampered receipt, preserves across metadata PATCH, and reaches HarnessConfig.
-	modelsBody.Store(`{"data":[{"id":"actual","context_window":1000000}]}`)
+	// 3. Official models keep the legacy receipt format, and saving reads verified metadata from the upstream.
+	modelsBody.Store(`{"data":[{"id":"actual","context_window":128000}]}`)
 	offReq := map[string]any{
 		"name": "Official 1M", "protocol": "chat_completions", "base_url": provider.URL + "/v1", "upstream_model_id": "actual", "api_key": "supplier-only",
 		"prices": map[string]any{"input": "1000000", "output": "1000000", "cache_read": "0", "cache_write": "0"}, "enabled": true,
 	}
 	offTest := f.api(t, admin, "POST", "/platform-models/test", offReq, "", http.StatusOK)
 	receipt, _ := offTest["receipt"].(string)
-	if offTest["context_window"] != float64(1000000) || strings.Count(receipt, ".") != 2 {
-		t.Fatalf("official test did not discover signed context_window: %v", offTest)
+	stamp, signature, ok := strings.Cut(receipt, ".")
+	legacy := legacyOfficialCreateReceipt(f.secrets.Root, actor, provider.URL+"/v1", stamp)
+	if offTest["context_window"] != float64(128000) || !ok || receipt != legacy {
+		t.Fatalf("official test must return a discovered window and a legacy-compatible receipt: %v", offTest)
 	}
-	tampered := strings.Replace(receipt, ".1000000.", ".999999.", 1)
-	offReq["test_receipt"] = tampered
+	offReq["test_receipt"] = stamp + ".999999." + signature
+	before := metadataRequests.Load()
 	f.api(t, admin, "POST", "/platform-models", offReq, "", http.StatusConflict)
+	if metadataRequests.Load() != before {
+		t.Fatal("invalid receipt must fail before doing another metadata lookup")
+	}
 
-	offReq["test_receipt"] = receipt
+	modelsBody.Store(`{"data":[{"id":"actual","context_window":1000000}]}`)
+	offReq["test_receipt"] = legacy
 	offSaved := f.api(t, admin, "POST", "/platform-models", offReq, "", http.StatusCreated)
 	offModelID := offSaved["id"].(string)
 	if offSaved["context_window"] != float64(1000000) {
@@ -180,10 +192,16 @@ func TestModelContextWindowDiscoveryPersistenceAndHarnessConfig(t *testing.T) {
 		t.Fatalf("official HarnessConfig context_window = %d, want 1000000", got)
 	}
 
-	// 4. When /models fails, both workspace and official models still validate, save cleanly without context_window, and report 0 to Engine (hardcoded fallback).
+	// 4. Failed metadata lookup preserves the window of an unchanged official connection.
 	modelsStatus.Store(http.StatusInternalServerError)
 	modelsBody.Store(`upstream models unavailable`)
+	retest := f.api(t, admin, "POST", "/platform-models/test", map[string]any{"id": offModelID, "version": offRenamed["version"]}, "", http.StatusOK)
+	refreshed := f.api(t, admin, "PATCH", "/platform-models/"+offModelID, map[string]any{"version": offRenamed["version"], "test_receipt": retest["receipt"]}, "", http.StatusOK)
+	if refreshed["context_window"] != float64(1000000) {
+		t.Fatalf("failed metadata refresh erased the existing context window: %v", refreshed)
+	}
 
+	// 5. A new model still validates and uses the runtime fallback when metadata is unavailable.
 	wsFallbackReq := map[string]any{"name": "Workspace Fallback", "protocol": "chat_completions", "base_url": provider.URL + "/v1", "model_id": "actual", "api_key": "supplier-only"}
 	wsFallbackTest := f.api(t, admin, "POST", base+"/model-profiles/test", wsFallbackReq, "", http.StatusOK)
 	if _, has := wsFallbackTest["context_window"]; has || wsFallbackTest["receipt"] == "" {
@@ -221,4 +239,15 @@ func TestModelContextWindowDiscoveryPersistenceAndHarnessConfig(t *testing.T) {
 	if got := harnessContextWindow(offFallbackSession); got != 0 {
 		t.Fatalf("official fallback HarnessConfig context_window = %d, want 0", got)
 	}
+}
+
+// Mirror the receipt format accepted by Backend before context-window discovery.
+func legacyOfficialCreateReceipt(secret []byte, actor, baseURL, stamp string) string {
+	var signed []byte
+	for _, field := range []string{"model-proxy-test-v1", actor, "", "0", "chat_completions", baseURL, "actual", "supplier-only", stamp} {
+		signed = fmt.Appendf(signed, "%d:%s", len(field), field)
+	}
+	mac := hmac.New(sha256.New, secret)
+	mac.Write(signed)
+	return stamp + "." + base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
