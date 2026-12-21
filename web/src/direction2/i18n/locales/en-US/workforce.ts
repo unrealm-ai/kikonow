@@ -1190,6 +1190,9 @@ const workforce: Record<keyof typeof zh, string> = {
   'employees.claudeCodeWorkspaceKeyRequired': "Claude Code requires a workspace model with an API key",
   'employees.piProtocolOnly': "This protocol only supports Pi",
   'view.reasoningEffectHint': 'Applies to this employee only, starting with the next turn.',
+  'view.piReasoningEffectHint': 'Applies to this employee only, starting with the next turn. Levels unsupported by the current model are automatically clamped at runtime.',
+  'view.claudeCodeReasoningEffectHint': 'Applies to this employee only, starting with the next turn. Default uses Claude Code’s built-in effort level.',
+  'view.apiCodexReasoningEffectHint': 'Applies to this employee only, starting with the next turn. Default uses the model’s own default reasoning effort.',
   'view.localModelLockedWarning': 'The model is fixed for local sign-in employees. Create a new employee to use a different model.',
 };
 

@@ -460,23 +460,43 @@ func validateAgentPatch(r AgentPatch) (bool, error) {
 }
 
 // This is a live, per-employee setting, separate from the Session model and
-// prompt snapshots. An empty selection follows the verified model default.
+// prompt snapshots. An empty selection follows the runtime or model default.
 func setAgentReasoningEffort(ctx context.Context, t AgentTx, v *Agent, effort string) error {
-	if v.Harness != "codex" || v.ModelProfileID == "" || v.PlatformModelID != "" {
-		return Fail("reasoning_effort_not_supported", 400, "只有使用本地 Codex 的员工可以配置推理强度")
+	switch v.Harness {
+	case "pi":
+		if effort != "" && !IsPiReasoningEffort(effort) {
+			return Fail("reasoning_effort_unavailable", 409, "Pi 不支持此思考强度，请选择支持的档位")
+		}
+		v.ReasoningEffort = effort
+		return nil
+	case "claude_code":
+		if effort != "" && !IsClaudeCodeReasoningEffort(effort) {
+			return Fail("reasoning_effort_unavailable", 409, "Claude Code 不支持此思考强度，请选择支持的档位")
+		}
+		v.ReasoningEffort = effort
+		return nil
+	case "codex":
+		if v.ModelProfileID != "" && v.PlatformModelID == "" {
+			m, e := t.Model(ctx, v.ModelProfileID)
+			if e != nil {
+				return e
+			}
+			if m.Protocol == LocalCodexProtocol {
+				if m.CodexReasoning == nil || effort != "" && !slices.Contains(m.CodexReasoning.Options, effort) {
+					return Fail("reasoning_effort_unavailable", 409, "该模型没有此推理档位，请重新测试模型或选择支持的档位")
+				}
+				v.ReasoningEffort = effort
+				return nil
+			}
+		}
+		if effort != "" && !IsAPICodexReasoningEffort(effort) {
+			return Fail("reasoning_effort_unavailable", 409, "API Codex 不支持此推理档位，请选择支持的档位")
+		}
+		v.ReasoningEffort = effort
+		return nil
+	default:
+		return Fail("reasoning_effort_not_supported", 400, "当前执行引擎不支持配置思考强度")
 	}
-	m, e := t.Model(ctx, v.ModelProfileID)
-	if e != nil {
-		return e
-	}
-	if m.Protocol != LocalCodexProtocol {
-		return Fail("reasoning_effort_not_supported", 400, "只有使用本地 Codex 的员工可以配置推理强度")
-	}
-	if m.CodexReasoning == nil || effort != "" && !slices.Contains(m.CodexReasoning.Options, effort) {
-		return Fail("reasoning_effort_unavailable", 409, "该模型没有此推理档位，请重新测试模型或选择支持的档位")
-	}
-	v.ReasoningEffort = effort
-	return nil
 }
 
 func applyAgentPatch(v *Agent, r AgentPatch) {

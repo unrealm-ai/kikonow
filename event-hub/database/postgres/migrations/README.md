@@ -13,3 +13,5 @@
 `000109_password_login_verification.sql` 为现有验证码表增加独立的登录补验证用途，不修改账号或既有验证码。回滚只删除这类临时挑战。
 
 `000166_builtin_claude_code_harness.sql` 将 `claude_code` 加入员工引擎约束，不修改已有员工或模型。若已经创建 CC 员工，不可直接回退该约束；回退不会擅自转换或删除员工。
+
+`000171_harness_reasoning_effort.sql` 将 `platform_agents.reasoning_effort` 约束扩展至 `pi`（`off`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max`）、`claude_code`（`low`/`medium`/`high`/`xhigh`/`max`）以及使用官方模型的 API `codex`（`low`/`medium`/`high`/`xhigh`），并保留本地 Codex 原有目录约束；不修改已有员工记录。若已有非本地 Codex 员工保存了非空档位，回退前须先重置为空串。

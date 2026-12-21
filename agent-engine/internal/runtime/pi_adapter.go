@@ -18,6 +18,7 @@ type preparedSession struct {
 	RuntimeDirectory      string
 	PiCommand             string
 	Launcher              string
+	ReasoningEffort       string
 	PiSkillPaths          []string
 	SkillCatalogue        string
 	PlanOnly              bool
@@ -35,7 +36,7 @@ func (c preparedSession) piConfig() pi.Config {
 	return pi.Config{
 		Lifetime: c.Lifetime, Directory: c.Directory, RuntimeDirectory: c.RuntimeDirectory,
 		PiCommand: c.PiCommand, Launcher: c.Launcher, Instruction: c.Instruction,
-		Model: c.Model, Chat: c.Chat, ChatPromptManaged: c.ChatPromptManaged,
+		Model: c.Model, ReasoningEffort: c.ReasoningEffort, Chat: c.Chat, ChatPromptManaged: c.ChatPromptManaged,
 		MCP: c.MCP, ChatMCP: c.ChatMCP, RelayServers: c.RelayServers, RelayHeaders: c.RelayHeaders,
 		Skills: c.PiSkillPaths, SkillCatalogue: c.SkillCatalogue, PlanOnly: c.PlanOnly,
 		HumanToolsExtension: c.HumanToolsExtension, HumanTools: human,

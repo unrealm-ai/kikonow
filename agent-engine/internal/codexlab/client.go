@@ -216,11 +216,7 @@ func (e Endpoint) Start(ctx context.Context, model, cwd, instructions, native st
 		return nil, errors.New("Codex lab App Server connection failed")
 	}
 	conn.SetReadLimit(4 << 20)
-	effort := provider.Effort
-	if effort == "" && provider.Protocol == "openai_responses" {
-		effort = "low" // Preserve the existing Responses API default.
-	}
-	c := &Client{conn: conn, effort: effort, pending: map[string]chan message{}, events: make(chan message, 512), done: make(chan struct{})}
+	c := &Client{conn: conn, effort: provider.Effort, pending: map[string]chan message{}, events: make(chan message, 512), done: make(chan struct{})}
 	go c.read()
 	good := false
 	defer func() {

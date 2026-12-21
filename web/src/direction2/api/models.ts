@@ -13,6 +13,60 @@ export const codexEffortOptions = (catalog: CodexReasoning) => [
   ...catalog.options.map(value => ({label:value,value}))
 ];
 
+export const piThinkingLevels = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type PiThinkingLevel = typeof piThinkingLevels[number];
+export const isPiThinkingLevel = (value: string): value is PiThinkingLevel =>
+  (piThinkingLevels as readonly string[]).includes(value);
+export const piEffortOptions = () => [
+  { label: t('api.models.piDefaultEffort'), value: '' },
+  { label: t('api.models.piEffortOff'), value: 'off' },
+  { label: t('api.models.piEffortMinimal'), value: 'minimal' },
+  { label: t('api.models.piEffortLow'), value: 'low' },
+  { label: t('api.models.piEffortMedium'), value: 'medium' },
+  { label: t('api.models.piEffortHigh'), value: 'high' },
+  { label: t('api.models.piEffortXhigh'), value: 'xhigh' },
+  { label: t('api.models.piEffortMax'), value: 'max' },
+];
+
+export const claudeCodeThinkingLevels = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type ClaudeCodeThinkingLevel = typeof claudeCodeThinkingLevels[number];
+export const isClaudeCodeThinkingLevel = (value: string): value is ClaudeCodeThinkingLevel =>
+  (claudeCodeThinkingLevels as readonly string[]).includes(value);
+
+export const apiCodexThinkingLevels = ['low', 'medium', 'high', 'xhigh'] as const;
+export type ApiCodexThinkingLevel = typeof apiCodexThinkingLevels[number];
+export const isApiCodexThinkingLevel = (value: string): value is ApiCodexThinkingLevel =>
+  (apiCodexThinkingLevels as readonly string[]).includes(value);
+
+export const isHarnessReasoningEffort = (harness: EmployeeHarness, value: string): boolean => {
+  if (harness === 'claude_code') return isClaudeCodeThinkingLevel(value);
+  if (harness === 'codex') return isApiCodexThinkingLevel(value);
+  return isPiThinkingLevel(value);
+};
+
+export const harnessEffortOptions = (harness: EmployeeHarness) => {
+  if (harness === 'claude_code') {
+    return [
+      { label: t('api.models.claudeCodeDefaultEffort'), value: '' },
+      { label: t('api.models.piEffortLow'), value: 'low' },
+      { label: t('api.models.piEffortMedium'), value: 'medium' },
+      { label: t('api.models.piEffortHigh'), value: 'high' },
+      { label: t('api.models.piEffortXhigh'), value: 'xhigh' },
+      { label: t('api.models.piEffortMax'), value: 'max' },
+    ];
+  }
+  if (harness === 'codex') {
+    return [
+      { label: t('api.models.apiCodexDefaultEffort'), value: '' },
+      { label: t('api.models.piEffortLow'), value: 'low' },
+      { label: t('api.models.piEffortMedium'), value: 'medium' },
+      { label: t('api.models.piEffortHigh'), value: 'high' },
+      { label: t('api.models.piEffortXhigh'), value: 'xhigh' },
+    ];
+  }
+  return piEffortOptions();
+};
+
 export interface ModelPrices {
   input: string; output: string; cache_read: string | null; cache_write: string | null;
 }

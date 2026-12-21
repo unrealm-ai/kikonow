@@ -1,7 +1,7 @@
 import { t } from '../i18n';
 import {D2ApiError,activeWorkspaceId} from './client';
 import {agentsApi} from './agents';
-import {modelSelection,type EmployeeHarness} from './models';
+import {isHarnessReasoningEffort,modelSelection,type EmployeeHarness} from './models';
 import {acceptWorkforceAgentWrite,acceptWorkforceUsageRead,addObservedWorkforceBindings,getWorkforcePlatformEmployee,getWorkforcePlatformSnapshot,invalidateWorkforcePlatformSnapshot,listWorkforcePlatformEmployees,readWorkforceChannel,workforceAgentSummary,workforceChannelProviders} from './workforce-platform-data';
 import type {WorkforcePlatformSnapshot} from './workforce-platform-data';
 import {createWorkforceChannelActions} from './workforce-channel-actions';
@@ -27,8 +27,16 @@ export function createWorkforcePlatformActions(workspace=()=>activeWorkspaceId.v
   if(patch.confirm_platform_billing===true)config.confirm_platform_billing=true;
   if(patch.executionEngine!==undefined&&patch.executionEngine!==(current.agent.harness ?? 'pi'))throw new Error(t('api.workforce.actions.engineImmutable'));
   if(patch.thinkingLevel!==undefined&&(patch.thinkingLevel||'')!==(current.agent.reasoning_effort||'')){
-   if(!current.agent.codex_reasoning)throw new Error(t('api.workforce.actions.localCodexThinkingOnly'));
-   config.reasoning_effort=String(patch.thinkingLevel||'');
+   const harness=current.agent.harness ?? 'pi';
+   const nextEffort=String(patch.thinkingLevel||'');
+   if(current.agent.codex_reasoning){
+    config.reasoning_effort=nextEffort;
+   } else if(harness==='pi'||harness==='claude_code'||harness==='codex'){
+    if(nextEffort!==''&&!isHarnessReasoningEffort(harness,nextEffort))throw new Error(t('api.workforce.actions.harnessThinkingLevelInvalid'));
+    config.reasoning_effort=nextEffort;
+   } else {
+    throw new Error(t('api.workforce.actions.localCodexThinkingOnly'));
+   }
   }
   const w=workspace();const saved=await agentsApi.update(w,current.agent,config);return acceptWorkforceAgentWrite(w,saved);
  }

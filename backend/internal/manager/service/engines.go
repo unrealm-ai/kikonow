@@ -29,6 +29,8 @@ type HarnessConfig struct {
 	FeishuCLIAppID             string                    `json:"feishu_cli_app_id,omitempty"`
 	FrozenTaskAdmission        bool                      `json:"-"`
 	ReasoningEffort            string                    `json:"reasoning_effort,omitempty"`
+	ModelCatalogBaseURL        string                    `json:"model_catalog_base_url,omitempty"`
+	ModelCatalogID             string                    `json:"model_catalog_id,omitempty"`
 	ScheduleTimezone           string                    `json:"schedule_timezone,omitempty"`
 	PreserveAssistantCatalogue bool                      `json:"preserve_assistant_catalogue,omitempty"`
 	EmployeeManagementEligible bool                      `json:"-"`

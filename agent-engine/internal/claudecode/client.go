@@ -31,12 +31,15 @@ type Server struct {
 type Config struct {
 	Command, Work, Home, State, Scratch  string
 	Model, BaseURL, Key, ID, Instruction string
+	Effort                               string
 	Resume, Ephemeral                    bool
 	Servers                              map[string]Server
 	Tools                                []string
 	ToolSteering                         ToolSteering
 	RevokeTools                          func()
 }
+
+var validEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 
 type Client struct {
 	cfg    Config
@@ -239,6 +242,12 @@ func (c *Client) args(dir string) ([]string, error) {
 		"--tools", "", "--permission-mode", "dontAsk", "--disable-slash-commands", "--setting-sources", "",
 		"--strict-mcp-config", "--mcp-config", mcpFile,
 		"--model", cfg.Model, "--system-prompt-file", systemFile, "--system-prompt-snapshot", "off"}
+	if cfg.Effort != "" {
+		if !slices.Contains(validEfforts, cfg.Effort) {
+			return nil, errors.New("unsupported Claude Code effort level")
+		}
+		args = append(args, "--effort", cfg.Effort)
+	}
 	if len(cfg.Tools) != 0 {
 		args = append(args, "--allowedTools", strings.Join(cfg.Tools, ","))
 	}

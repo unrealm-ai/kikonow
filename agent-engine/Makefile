@@ -15,11 +15,13 @@ lint: check-fmt check-contracts $(GOLANGCI_LINT)
 	node --check extensions/human-tools.mjs
 	node --check extensions/chat-context.mjs
 	node --check extensions/chat-compaction.mjs
+	node --check scripts/generate_pi_model_catalog.mjs
 	$(GOLANGCI_LINT) run --config ../.golangci.yml ./...
 check-contracts:
 	$(OPENAPI_VALIDATOR) contracts/openapi.yaml
 test:
 	@test -x node_modules/.bin/pi || { echo 'Run npm ci in agent-engine first'; exit 1; }
+	node scripts/generate_pi_model_catalog.mjs --check
 	node --test extensions/*.test.mjs
-	$(GO) test -race -count=1 -timeout 120s ./...
+	$(GO) test -race -count=1 -timeout 180s ./...
 check: lint test

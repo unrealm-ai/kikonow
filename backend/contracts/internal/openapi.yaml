@@ -426,7 +426,9 @@ paths:
                   feishu_cli_grant: {type: string, description: Sensitive input-scoped sidecar grant; never persist or render it.}
                   feishu_cli_app_id: {type: string, description: Verified Feishu application ID; present only when the CLI is admitted.}
                   api_key: {type: string, description: Sensitive runtime value.}
-                  reasoning_effort: {type: string, description: Effective verified catalog option for this local Codex turn. Omitted for other runtimes.}
+                  reasoning_effort: {type: string, description: Effective reasoning or thinking level for this turn (local Codex catalog option, API Codex level, Claude Code effort, or Pi thinking level). Omitted when following runtime default.}
+                  model_catalog_base_url: {type: string, description: Upstream endpoint hint for Pi model catalog metadata lookup on proxied official models. Never used as the runtime request base URL.}
+                  model_catalog_id: {type: string, description: Upstream model identifier hint for Pi model catalog metadata lookup on proxied official models. Never sent as the proxied model ID.}
                   chat_turn_instruction: {type: string, description: Chat-only turn section negotiation marker. The current Backend returns an empty string; the Engine projects the clock and temporary exceptions without changing Pi startup or native message history.}
                   fixed_chat_catalog: {type: boolean, description: Enables stable core delegation and confirmation tool visibility without granting call authority.}
                   chat_catalog_task_cards: {type: boolean, description: This chat catalogue exposes the task card vocabulary. Not a grant to run the tools.}

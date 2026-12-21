@@ -34,10 +34,44 @@ test('stale form is rejected before write and full save refuses cross-resource d
  await assert.rejects(port.saveFullEmployee('a',{...employee,unifiedAccess:{...employee.unifiedAccess,allowGroupMembers:!employee.unifiedAccess.allowGroupMembers}},7),/分别保存/);
  assert.equal(writes,0);
 });
-test('thinking and unsupported engine never silently become successful settings',async()=>{
+test('thinking validation rejects unsupported levels per harness and immutable engine changes',async()=>{
  globalThis.fetch=async url=>response(url);await api.getWorkforcePlatformEmployee('w','a');const port=api.createWorkforcePlatformActions(()=> 'w');
- await assert.rejects(port.updateEmployeeBasics('a',{thinkingLevel:'high'},7),/只有使用本地 Codex/);
+ await assert.rejects(port.updateEmployeeBasics('a',{thinkingLevel:'ultra'},7),/不支持此思考强度/);
  await assert.rejects(port.updateEmployeeBasics('a',{executionEngine:'codex'},7),/不可变更/);
+});
+
+test('Pi, Claude Code, and API Codex save supported thinking levels and reject unsupported ones',async()=>{
+ for (const tc of [
+  { ws:'pi-effort', harness:'pi', valid:['high','off'], invalid:['ultra'] },
+  { ws:'cc-effort', harness:'claude_code', valid:['medium','max'], invalid:['off','minimal','ultra'] },
+  { ws:'api-codex-effort', harness:'codex', valid:['high','xhigh'], invalid:['off','max','ultra'] },
+ ]) {
+  const writes=[];
+  let current={...agent,harness:tc.harness};
+  globalThis.fetch=async(url,init={})=>{
+   if(!url.endsWith('/agents/a'))return response(url);
+   if(init.method==='PATCH'){
+    const body=JSON.parse(init.body);writes.push(body);
+    current={...current,reasoning_effort:body.reasoning_effort,version:current.version+1};
+   }
+   return Response.json(current);
+  };
+  await api.getWorkforcePlatformEmployee(tc.ws,'a');
+  const port=api.createWorkforcePlatformActions(()=> tc.ws);
+  for (const bad of tc.invalid) {
+   await assert.rejects(port.updateEmployeeBasics('a',{executionEngine:tc.harness,modelId:'workspace:m',thinkingLevel:bad},current.version),/不支持此思考强度/);
+  }
+  const expectedWrites=[];
+  for (const level of tc.valid) {
+   expectedWrites.push({reasoning_effort:level,version:current.version});
+   const saved=await port.updateEmployeeBasics('a',{executionEngine:tc.harness,modelId:'workspace:m',thinkingLevel:level},current.version);
+   assert.equal(saved.thinkingLevel,level);
+  }
+  expectedWrites.push({reasoning_effort:'',version:current.version});
+  const reset=await port.updateEmployeeBasics('a',{executionEngine:tc.harness,modelId:'workspace:m',thinkingLevel:null},current.version);
+  assert.equal(reset.thinkingLevel,null);
+  assert.deepEqual(writes,expectedWrites);
+ }
 });
 
 test('Local Codex saves a per-employee effort and can reset it without selecting another model',async()=>{

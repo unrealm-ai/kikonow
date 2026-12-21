@@ -1188,6 +1188,9 @@ const workforce = {
   'employees.claudeCodeWorkspaceKeyRequired': "Claude Code 需要使用配置了 API Key 的工作区模型",
   'employees.piProtocolOnly': "该协议仅支持 Pi",
   'view.reasoningEffectHint': '只影响该员工，从下一轮开始生效。',
+  'view.piReasoningEffectHint': '只影响该员工，从下一轮开始生效；当前模型不支持的档位将在运行时自动裁剪到最接近的可用档位。',
+  'view.claudeCodeReasoningEffectHint': '只影响该员工，从下一轮开始生效；留空时使用 Claude Code 自身默认思考强度。',
+  'view.apiCodexReasoningEffectHint': '只影响该员工，从下一轮开始生效；留空时遵循模型自身默认推理档位。',
   'view.localModelLockedWarning': '本地登录 Codex 员工的模型固定，请新建员工。',
 } as const;
 

@@ -300,17 +300,8 @@ func (s *Store) HarnessConfig(ctx context.Context, engine, session, assignment s
 	if err == nil && cfg.Configuration.ModelProfileID != "" {
 		err = s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM platform_model_profile_versions WHERE workspace_id=$1 AND profile_id=$2 AND version=$3 AND vision_status='passed')`, cfg.WorkspaceID, cfg.Configuration.ModelProfileID, cfg.Configuration.ModelVersion).Scan(&cfg.Configuration.Vision)
 	}
-	if err == nil && cfg.Configuration.Protocol == "codex_local" && cfg.Configuration.ModelProfileID != "" {
-		// Model identity is fixed by the session; the authorized employee's
-		// preference applies to each newly started turn without changing threads.
-		err = s.DB.QueryRowContext(ctx, `SELECT CASE
- WHEN COALESCE(codex_reasoning->'options' ? $3,false) THEN $3
- ELSE COALESCE(NULLIF(codex_reasoning->>'configured_default',''),codex_reasoning->>'default','') END
- FROM platform_model_profiles WHERE workspace_id=$1 AND id=$2 AND protocol='codex_local'`,
-			cfg.WorkspaceID, cfg.Configuration.ModelProfileID, preference).Scan(&cfg.ReasoningEffort)
-		if err == nil && cfg.ReasoningEffort == "" {
-			err = service.Fail("configuration_unusable", 422, "本地 Codex 模型缺少推理档位，请重新测试并保存模型")
-		}
+	if err == nil {
+		err = s.resolveHarnessReasoning(ctx, &cfg, preference)
 	}
 	if err == nil {
 		err = s.workHarness(ctx, &cfg)
@@ -348,6 +339,44 @@ func (s *Store) HarnessConfig(ctx context.Context, engine, session, assignment s
 // retiredWorkRole recognizes executable roles from historical work-item inputs.
 func retiredWorkRole(role string) bool {
 	return role == "assignee" || role == "review"
+}
+
+func (s *Store) resolveHarnessReasoning(ctx context.Context, cfg *service.HarnessConfig, preference string) error {
+	if cfg.Configuration.Protocol == "codex_local" && cfg.Configuration.ModelProfileID != "" {
+		// Model identity is fixed by the session; the authorized employee's
+		// preference applies to each newly started turn without changing threads.
+		err := s.DB.QueryRowContext(ctx, `SELECT CASE
+ WHEN COALESCE(codex_reasoning->'options' ? $3,false) THEN $3
+ ELSE COALESCE(NULLIF(codex_reasoning->>'configured_default',''),codex_reasoning->>'default','') END
+ FROM platform_model_profiles WHERE workspace_id=$1 AND id=$2 AND protocol='codex_local'`,
+			cfg.WorkspaceID, cfg.Configuration.ModelProfileID, preference).Scan(&cfg.ReasoningEffort)
+		if err == nil && cfg.ReasoningEffort == "" {
+			return service.Fail("configuration_unusable", 422, "本地 Codex 模型缺少推理档位，请重新测试并保存模型")
+		}
+		return err
+	}
+	switch cfg.Configuration.Harness {
+	case "codex":
+		if platform.IsAPICodexReasoningEffort(preference) {
+			cfg.ReasoningEffort = preference
+		}
+	case "claude_code":
+		if platform.IsClaudeCodeReasoningEffort(preference) {
+			cfg.ReasoningEffort = preference
+		}
+	case "", "pi":
+		// Pi clamps any valid uniform level to the model's supported range at runtime.
+		if platform.IsPiReasoningEffort(preference) {
+			cfg.ReasoningEffort = preference
+		}
+		if cfg.Configuration.PlatformModelID != "" {
+			if err := s.DB.QueryRowContext(ctx, `SELECT base_url,upstream_model_id FROM platform_proxy_models WHERE id=$1`,
+				cfg.Configuration.PlatformModelID).Scan(&cfg.ModelCatalogBaseURL, &cfg.ModelCatalogID); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Store) Release(ctx context.Context, engine, session, assignment string, generation int64) error {

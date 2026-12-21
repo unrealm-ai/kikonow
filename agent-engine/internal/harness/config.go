@@ -31,11 +31,13 @@ type AuthorizedRoute struct {
 }
 
 type Model struct {
-	Vision   bool   `json:"supports_images,omitempty"`
-	Protocol string `json:"protocol"`
-	BaseURL  string `json:"base_url"`
-	ID       string `json:"model_id"`
-	Key      string `json:"-"`
+	Vision         bool   `json:"supports_images,omitempty"`
+	Protocol       string `json:"protocol"`
+	BaseURL        string `json:"base_url"`
+	ID             string `json:"model_id"`
+	CatalogBaseURL string `json:"catalog_base_url,omitempty"`
+	CatalogModelID string `json:"catalog_model_id,omitempty"`
+	Key            string `json:"-"`
 }
 
 type RelayServer struct {

@@ -10,6 +10,7 @@ import D2ChannelLogo from '../components/D2ChannelLogo.vue';
 import UnifiedDirectoryPicker, { type DirectoryPickItem, type DirectorySourceOption } from '../components/UnifiedDirectoryPicker.vue';
 import WorkforceDebugTab from '../components/workforce/WorkforceDebugTab.vue';
 import WorkforceCodexReasoning from '../components/workforce/WorkforceCodexReasoning.vue';
+import WorkforceHarnessReasoning from '../components/workforce/WorkforceHarnessReasoning.vue';
 import WorkforceEmployeeReuse from '../components/workforce/WorkforceEmployeeReuse.vue';
 import WorkforceDirectoryList from '../components/workforce/WorkforceDirectoryList.vue';
 import WorkforcePackagesTab from '../components/workforce/WorkforcePackagesTab.vue';
@@ -1447,6 +1448,10 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
                 </div>
                 <div v-if="realPlatform && currentEditingEmp.codexReasoning" class="fb-item">
                   <WorkforceCodexReasoning :reasoning="currentEditingEmp.codexReasoning" :value="currentEditingEmp.thinkingLevel"
+                    :disabled="!canManage" @update:value="v => { if (currentEditingEmp) { currentEditingEmp.thinkingLevel = v; recomputeDirty(); } }" />
+                </div>
+                <div v-else-if="realPlatform" class="fb-item">
+                  <WorkforceHarnessReasoning :harness="personaExecutionEngine" :value="currentEditingEmp.thinkingLevel"
                     :disabled="!canManage" @update:value="v => { if (currentEditingEmp) { currentEditingEmp.thinkingLevel = v; recomputeDirty(); } }" />
                 </div>
                 <div v-else class="fb-item">

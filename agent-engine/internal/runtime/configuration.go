@@ -49,7 +49,7 @@ func (w *Worker) prepareConfiguration(ctx context.Context, current repository.Wo
 		SessionConfig: harness.SessionConfig{Instruction: cfg.Configuration.Instruction, Model: cfg.Model(),
 			Chat: current.Mode == "chat", MCP: map[string]any{}},
 		Directory: native, RuntimeDirectory: temp,
-		PiCommand: w.Pi, Launcher: w.Launcher,
+		PiCommand: w.Pi, Launcher: w.Launcher, ReasoningEffort: cfg.ReasoningEffort,
 	}
 	if w.Sandboxes != nil {
 		out.Lifetime = w.Sandboxes.Lifetime

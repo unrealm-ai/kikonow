@@ -16,7 +16,7 @@ export interface WorkforcePlatformSnapshot {
  employee:DigitalEmployee; agent:Agent; usage?:UsageResource;
  bindings:Partial<Record<ChannelProvider,FeishuBinding>>; rules?:WorkforceTriggerRules;
  packages:CapabilityPackage[]; triggers:Trigger[]; targets:TriggerTarget[];
- availability:{model:boolean;statistics:false;thinkingLevel:false;handoff:false;humanConfirmation:false;triggerLogs:false;sharing:false};
+ availability:{model:boolean;statistics:false;thinkingLevel:boolean;handoff:false;humanConfirmation:false;triggerLogs:false;sharing:false};
  errors:{resource:string;message:string}[];
 }
 const cache=new Map<string,WorkforcePlatformSnapshot>();
@@ -87,7 +87,7 @@ export function projectWorkforceSnapshot(raw:Omit<WorkforcePlatformSnapshot,'emp
  return {...structuredClone(raw),employee:{isAssistant:agent.is_assistant,canManage:agent.can_manage,canChat:agent.can_chat,configVersion:agent.config_version,modelAvailable:agent.model_available,modelLocked:agent.model_locked,id:agent.id,code:agent.id,version:agent.version,resourceVersions:{...(usage ? {usageAccess:usage.version,usageHistory:usage.version} : {}),...(rules ? {triggerRules:rules.version} : {}),channels:Object.fromEntries(Object.values(bindings).map(b=>[b.provider,b.config_revision]))},name:agent.name,role:agent.role,avatar:agent.avatar,status:agent.enabled?'active':'disabled',executionEngine:agent.harness,modelId:agent.platform_model_id?`platform:${agent.platform_model_id}`:`workspace:${agent.model_profile_id}`,modelName:agent.model_name,thinkingLevel:agent.reasoning_effort || null,...(agent.codex_reasoning ? {codexReasoning:agent.codex_reasoning} : {}),prompt:agent.instruction,
  ...projectWorkforceAccess(usage?.usage_config.access ?? unloadedAccess),channels,capabilityPackages:packages.map(packageForWorkforce),triggers:triggers.map(t=>triggerForWorkforce(t,targets)),humanConfirmationRules:[],
  handoffPolicy:{mode:'whitelist',allowEmployeeIds:[],denyEmployeeIds:[]},stats:{todayTasks:null,todayConversations:null,successRate:null}},
- availability:{model:agent.model_available,statistics:false,thinkingLevel:false,handoff:false,humanConfirmation:false,triggerLogs:false,sharing:false},errors:[]};
+ availability:{model:agent.model_available,statistics:false,thinkingLevel:!!agent.codex_reasoning || ['pi','claude_code','codex'].includes(agent.harness ?? 'pi'),handoff:false,humanConfirmation:false,triggerLogs:false,sharing:false},errors:[]};
 }
 export async function getWorkforcePlatformEmployee(w:string,a:string,signal?:AbortSignal,policy?:Pick<WorkforcePlatformSnapshot,'usage'|'rules'>):Promise<DigitalEmployee> {
  const k=key(w,a),epoch=(generations.get(k)||0)+1;generations.set(k,epoch);cache.delete(k);

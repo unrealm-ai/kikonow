@@ -31,6 +31,8 @@ type HarnessConfig struct {
 	ChatCatalogGroup           bool         `json:"chat_catalog_group,omitempty"`
 	ChatAdmissionKey           string       `json:"chat_admission_key,omitempty"`
 	ReasoningEffort            string       `json:"reasoning_effort,omitempty"`
+	ModelCatalogBaseURL        string       `json:"model_catalog_base_url,omitempty"`
+	ModelCatalogID             string       `json:"model_catalog_id,omitempty"`
 	ScheduleTimezone           string       `json:"schedule_timezone,omitempty"`
 	PreserveAssistantCatalogue bool         `json:"preserve_assistant_catalogue,omitempty"`
 	AssistantToolSet           string       `json:"assistant_tool_set"`
@@ -93,7 +95,15 @@ type WebhookFile struct {
 }
 
 func (c HarnessConfig) Model() harness.Model {
-	return harness.Model{Vision: c.Configuration.Vision, Protocol: c.Configuration.Protocol, BaseURL: c.Configuration.BaseURL, ID: c.Configuration.ModelID, Key: c.APIKey}
+	return harness.Model{
+		Vision:         c.Configuration.Vision,
+		Protocol:       c.Configuration.Protocol,
+		BaseURL:        c.Configuration.BaseURL,
+		ID:             c.Configuration.ModelID,
+		CatalogBaseURL: c.ModelCatalogBaseURL,
+		CatalogModelID: c.ModelCatalogID,
+		Key:            c.APIKey,
+	}
 }
 
 func (b *Backend) Call(ctx context.Context, method, path string, body, out any) error {

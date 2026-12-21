@@ -18,7 +18,7 @@ import { PORTRAIT_AVATAR_PRESETS, pickRandomV3AvatarPreset } from '../types';
 import { activeWorkspaceId } from '../api/client';
 import { platformRequest } from '../api/platform';
 import { agentsApi, type Agent, type AgentConfiguration } from '../api/agents';
-import { modelProfilesApi, modelOptions, modelSelection, codexEffortOptions, choiceValue, canRunModel, harnessLabel, defaultEmployeeHarness, preferredPiModel, type EmployeeHarness, type ModelChoice } from '../api/models';
+import { modelProfilesApi, modelOptions, modelSelection, codexEffortOptions, harnessEffortOptions, isHarnessReasoningEffort, choiceValue, canRunModel, harnessLabel, defaultEmployeeHarness, preferredPiModel, type EmployeeHarness, type ModelChoice } from '../api/models';
 import { t } from '../i18n';
 
 const props = defineProps<{ selectedEmployeeId?: string | undefined }>();
@@ -173,7 +173,7 @@ async function save(): Promise<boolean> {
   const config = { ...fields, name: fields.name.trim(), role: fields.role.trim(), ...(include ? modelSelection(choice) : {}) };
   saving.value = true; detailError.value = '';
   try {
-    const saved = selected.value ? await agentsApi.update(workspace, selected.value, { ...config, ...(selected.value.codex_reasoning && reasoning_effort !== (selected.value.reasoning_effort ?? '') ? {reasoning_effort} : {}), ...(confirmBilling.value ? { confirm_platform_billing: true } : {}) }) : await agentsApi.create(workspace, {...config,harness:createHarness.value});
+    const saved = selected.value ? await agentsApi.update(workspace, selected.value, { ...config, ...(reasoning_effort !== (selected.value.reasoning_effort ?? '') ? {reasoning_effort} : {}), ...(confirmBilling.value ? { confirm_platform_billing: true } : {}) }) : await agentsApi.create(workspace, {...config,harness:createHarness.value});
     if (workspace !== activeWorkspaceId.value || current !== detailGeneration) return false;
     reset(saved); message.success(t('workforce.employees.savedSuccess'));
     await load(); // list errors never overwrite successful write.
@@ -457,6 +457,14 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
                   :disabled="!canManage" :options="codexEffortOptions(selected.codex_reasoning)"
                   @update:value="v => form.reasoning_effort = v || ''"/>
               </NFormItem>
+              <NFormItem v-else-if="selected" :label="t('workforce.view.thinkingLevelLabel')">
+                <NSelect :value="isHarnessReasoningEffort(selected.harness, form.reasoning_effort) ? form.reasoning_effort : ''"
+                  :disabled="!canManage" :options="harnessEffortOptions(selected.harness)"
+                  @update:value="v => form.reasoning_effort = v || ''"/>
+              </NFormItem>
+              <p v-if="selected && !selected.codex_reasoning" class="field-hint">
+                {{ selected.harness === 'claude_code' ? t('workforce.view.claudeCodeReasoningEffectHint') : selected.harness === 'codex' ? t('workforce.view.apiCodexReasoningEffectHint') : t('workforce.view.piReasoningEffectHint') }}
+              </p>
               <NAlert v-if="!selected?.model_locked && !modelError && !models.some(m => canRunModel(m,selected?.harness) && (!selected || m.protocol!=='codex_local'))" type="warning" style="margin-bottom: 8px;">
                 {{ t('workforce.employees.noAvailableModels') }}
                 <NButton text type="primary" style="margin-left: 6px;" @click="emit('navigate', 'resources', 'models')">{{ t('workforce.employees.goModelConfig') }}</NButton>

@@ -1,5 +1,35 @@
 package service
 
+import "slices"
+
+var piReasoningEfforts = []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
+var claudeCodeReasoningEfforts = []string{"low", "medium", "high", "xhigh", "max"}
+var apiCodexReasoningEfforts = []string{"low", "medium", "high", "xhigh"}
+
+func PiReasoningEfforts() []string {
+	return append([]string(nil), piReasoningEfforts...)
+}
+
+func IsPiReasoningEffort(v string) bool {
+	return slices.Contains(piReasoningEfforts, v)
+}
+
+func ClaudeCodeReasoningEfforts() []string {
+	return append([]string(nil), claudeCodeReasoningEfforts...)
+}
+
+func IsClaudeCodeReasoningEffort(v string) bool {
+	return slices.Contains(claudeCodeReasoningEfforts, v)
+}
+
+func APICodexReasoningEfforts() []string {
+	return append([]string(nil), apiCodexReasoningEfforts...)
+}
+
+func IsAPICodexReasoningEffort(v string) bool {
+	return slices.Contains(apiCodexReasoningEfforts, v)
+}
+
 // Harness compatibility is application configuration, not editable business data.
 // codex_local is the native Codex login transport for Responses, not another wire API.
 var harnessConfig = []struct {

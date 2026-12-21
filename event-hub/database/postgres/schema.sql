@@ -4405,7 +4405,6 @@ CREATE TABLE public.platform_agents (
     CONSTRAINT platform_agents_admission_epoch_check CHECK ((admission_epoch > 0)),
     CONSTRAINT platform_agents_avatar_check CHECK ((length(avatar) <= 100)),
     CONSTRAINT platform_agents_check CHECK (((source_agent_template_version_id IS NOT NULL) OR (template_parameters = '{}'::jsonb))),
-    CONSTRAINT platform_agents_check1 CHECK (((reasoning_effort = ''::text) OR ((harness = 'codex'::text) AND (model_profile_id IS NOT NULL) AND (reasoning_effort ~ '^[a-z][a-z0-9_-]{0,31}$'::text)))),
     CONSTRAINT platform_agents_config_version_check CHECK ((config_version > 0)),
     CONSTRAINT platform_agents_harness_check CHECK ((harness = ANY (ARRAY['pi'::text, 'codex'::text, 'claude_code'::text]))),
     CONSTRAINT platform_agents_instruction_check CHECK ((length(instruction) <= 8000)),
@@ -4416,6 +4415,7 @@ CASE
     ELSE 1
 END)),
     CONSTRAINT platform_agents_name_check CHECK (((length(name) >= 1) AND (length(name) <= 100))),
+    CONSTRAINT platform_agents_reasoning_effort_check CHECK (((reasoning_effort = ''::text) OR ((harness = 'pi'::text) AND (reasoning_effort = ANY (ARRAY['off'::text, 'minimal'::text, 'low'::text, 'medium'::text, 'high'::text, 'xhigh'::text, 'max'::text]))) OR ((harness = 'claude_code'::text) AND (reasoning_effort = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'xhigh'::text, 'max'::text]))) OR ((harness = 'codex'::text) AND (((model_profile_id IS NOT NULL) AND (reasoning_effort ~ '^[a-z][a-z0-9_-]{0,31}$'::text)) OR ((platform_model_id IS NOT NULL) AND (reasoning_effort = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text, 'xhigh'::text]))))))),
     CONSTRAINT platform_agents_role_check CHECK ((length(role) <= 2000)),
     CONSTRAINT platform_agents_template_parameters_check CHECK ((jsonb_typeof(template_parameters) = 'object'::text)),
     CONSTRAINT platform_agents_usage_config_check CHECK ((jsonb_typeof(usage_config) = 'object'::text)),

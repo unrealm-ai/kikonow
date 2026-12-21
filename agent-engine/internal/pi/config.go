@@ -31,6 +31,7 @@ type Config struct {
 	Launcher              string
 	Instruction           string
 	Model                 Model
+	ReasoningEffort       string `json:",omitempty"`
 	MCP                   map[string]any
 	Chat                  bool
 	PlanOnly              bool
@@ -74,6 +75,40 @@ func checkChatCompactionAssets(engineRoot, extension string) error {
 	return nil
 }
 
+func wireAPI(protocol string) (string, bool) {
+	api, ok := map[string]string{
+		"chat_completions":   "openai-completions",
+		"openai_responses":   "openai-responses",
+		"anthropic_messages": "anthropic-messages",
+	}[protocol]
+	return api, ok
+}
+
+func (c Config) resolveThinking(api string) (resolvedModelMetadata, string, error) {
+	if c.ReasoningEffort != "" && !ValidThinkingLevel(c.ReasoningEffort) {
+		return resolvedModelMetadata{}, "", errors.New("unsupported Pi thinking level")
+	}
+	meta := resolveModelMetadata(api, c.Model)
+	level := c.ReasoningEffort
+	if level == "" {
+		if meta.DefaultThinkingLevel != "" {
+			level = meta.DefaultThinkingLevel
+		} else {
+			level = DefaultThinkingLevel
+		}
+	}
+	return meta, level, nil
+}
+
+func (c Config) effectiveThinkingLevel() (string, error) {
+	api, ok := wireAPI(c.Model.Protocol)
+	if !ok || c.Model.ID == "" || c.Model.BaseURL == "" {
+		return "", errors.New("unsupported model configuration")
+	}
+	_, level, err := c.resolveThinking(api)
+	return level, err
+}
+
 func (c Config) prepare() ([]string, error) {
 	if c.PlanOnly && !c.validPlanTools() {
 		return nil, errors.New("plan-only Pi configuration can only expose local human confirmation tools")
@@ -81,9 +116,13 @@ func (c Config) prepare() ([]string, error) {
 	if !filepath.IsAbs(c.Directory) || !filepath.IsAbs(c.RuntimeDirectory) {
 		return nil, errors.New("pi state and work directory must be absolute")
 	}
-	api, ok := map[string]string{"chat_completions": "openai-completions", "openai_responses": "openai-responses", "anthropic_messages": "anthropic-messages"}[c.Model.Protocol]
+	api, ok := wireAPI(c.Model.Protocol)
 	if !ok || c.Model.ID == "" || c.Model.BaseURL == "" {
 		return nil, errors.New("unsupported model configuration")
+	}
+	meta, thinkingLevel, err := c.resolveThinking(api)
+	if err != nil {
+		return nil, err
 	}
 	chatCompaction := c.Chat && !c.PlanOnly
 	engineRoot := filepath.Dir(filepath.Dir(c.Launcher))
@@ -99,16 +138,40 @@ func (c Config) prepare() ([]string, error) {
 			return nil, err
 		}
 	}
-	settings := map[string]any{"defaultProvider": "platform", "defaultModel": c.Model.ID, "defaultTools": []string{}, "quietStartup": true, "defaultProjectTrust": "never", "enableSkillCommands": len(c.Skills) > 0, "packages": []string{}, "cacheWarming": "off"}
+	settings := map[string]any{
+		"defaultProvider":      "platform",
+		"defaultModel":         c.Model.ID,
+		"defaultThinkingLevel": thinkingLevel,
+		"defaultTools":         []string{},
+		"quietStartup":         true,
+		"defaultProjectTrust":  "never",
+		"enableSkillCommands":  len(c.Skills) > 0,
+		"packages":             []string{},
+		"cacheWarming":         "off",
+	}
 	if c.Chat {
 		settings["compaction"] = map[string]any{"enabled": chatCompaction}
-		settings["defaultThinkingLevel"] = "off"
 	}
 	inputTypes := []string{"text"}
 	if c.Model.Vision {
 		inputTypes = append(inputTypes, "image")
 	}
-	provider := map[string]any{"baseUrl": nativeBaseURL(c.Model), "api": api, "apiKey": "$KIKO_MODEL_KEY", "models": []any{map[string]any{"id": c.Model.ID, "name": c.Model.ID, "reasoning": false, "input": inputTypes, "contextWindow": modelContextWindow, "maxTokens": c.maxOutputTokens(), "cost": map[string]int{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}}}
+	modelDef := map[string]any{
+		"id":            c.Model.ID,
+		"name":          c.Model.ID,
+		"reasoning":     meta.Reasoning,
+		"input":         inputTypes,
+		"contextWindow": modelContextWindow,
+		"maxTokens":     c.maxOutputTokens(),
+		"cost":          map[string]int{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
+	}
+	if len(meta.ThinkingLevelMap) > 0 {
+		modelDef["thinkingLevelMap"] = meta.ThinkingLevelMap
+	}
+	if len(meta.Compat) > 0 {
+		modelDef["compat"] = meta.Compat
+	}
+	provider := map[string]any{"baseUrl": nativeBaseURL(c.Model), "api": api, "apiKey": "$KIKO_MODEL_KEY", "models": []any{modelDef}}
 	for name, value := range map[string]any{"settings.json": settings, "models.json": map[string]any{"providers": map[string]any{"platform": provider}}, "mcp.json": map[string]any{"mcpServers": c.MCP, "autoEnableCodemode": false}} {
 		data, err := json.MarshalIndent(value, "", "  ")
 		if err != nil {

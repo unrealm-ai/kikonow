@@ -71,7 +71,11 @@ func StartObserved(ctx context.Context, cfg Config, session string, timings *Sta
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, cfg.Launcher, "--mode", "rpc", "--session", record.File, "--system-prompt", cfg.systemPromptPath())
+	thinkingLevel, err := cfg.effectiveThinkingLevel()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, cfg.Launcher, "--mode", "rpc", "--session", record.File, "--system-prompt", cfg.systemPromptPath(), "--thinking", thinkingLevel)
 	if cfg.Lifetime != nil {
 		cmd.ExtraFiles = []*os.File{cfg.Lifetime}
 	}
