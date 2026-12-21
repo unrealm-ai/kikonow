@@ -84,6 +84,7 @@ test:
                 receipt: {type: string}
                 expires_at: {type: string, format: date-time}
                 http_status: {type: integer}
+                context_window: {type: integer, minimum: 1, maximum: 10000000}
       default: *error
 wallet:
   parameters: [&account {name: account_id, in: path, required: true, schema: *uuid}]
@@ -279,6 +280,7 @@ schemas:
       enabled: *bool
       is_default: *bool
       validated: *bool
+      context_window: {type: integer, minimum: 1, maximum: 10000000}
       has_key: *bool
       tested_at: &optionalTime {type: [string, 'null'], format: date-time}
   Settings:

@@ -30,6 +30,7 @@ type Conversation struct {
 // resolved only for the authorized Engine using this snapshot's fixed target.
 type Configuration struct {
 	Vision          bool                            `json:"supports_images,omitempty"`
+	ContextWindow   int                             `json:"context_window,omitempty"`
 	PlatformModelID string                          `json:"platform_model_id,omitempty"`
 	AgentVersion    int64                           `json:"agent_version,string"`
 	ModelProfileID  string                          `json:"model_profile_id"`

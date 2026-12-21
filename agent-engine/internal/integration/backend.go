@@ -64,12 +64,13 @@ type HarnessConfig struct {
 	APIKey                     string       `json:"api_key"`
 	WebhookFile                *WebhookFile `json:"webhook_file,omitempty"`
 	Configuration              struct {
-		Harness     string `json:"harness"`
-		Vision      bool   `json:"supports_images"`
-		Protocol    string `json:"protocol"`
-		BaseURL     string `json:"base_url"`
-		ModelID     string `json:"model_id"`
-		Instruction string `json:"instruction"`
+		Harness       string `json:"harness"`
+		Vision        bool   `json:"supports_images"`
+		ContextWindow int    `json:"context_window"`
+		Protocol      string `json:"protocol"`
+		BaseURL       string `json:"base_url"`
+		ModelID       string `json:"model_id"`
+		Instruction   string `json:"instruction"`
 	} `json:"configuration"`
 
 	ChatDelegationCatalogToken string  `json:"chat_delegation_catalog_token"`
@@ -97,6 +98,7 @@ type WebhookFile struct {
 func (c HarnessConfig) Model() harness.Model {
 	return harness.Model{
 		Vision:         c.Configuration.Vision,
+		ContextWindow:  c.Configuration.ContextWindow,
 		Protocol:       c.Configuration.Protocol,
 		BaseURL:        c.Configuration.BaseURL,
 		ID:             c.Configuration.ModelID,

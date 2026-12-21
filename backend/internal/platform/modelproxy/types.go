@@ -30,19 +30,20 @@ type Rates struct {
 }
 
 type Model struct {
-	ID         string     `json:"id"`
-	Name       string     `json:"name"`
-	Protocol   string     `json:"protocol"`
-	BaseURL    string     `json:"base_url"`
-	UpstreamID string     `json:"upstream_model_id"`
-	Prices     Price      `json:"prices"`
-	HasKey     bool       `json:"has_key"`
-	Enabled    bool       `json:"enabled"`
-	Default    bool       `json:"is_default"`
-	Validated  bool       `json:"validated"`
-	Version    int64      `json:"version"`
-	TestedAt   *time.Time `json:"tested_at"`
-	Credential []byte     `json:"-"`
+	ID            string     `json:"id"`
+	Name          string     `json:"name"`
+	Protocol      string     `json:"protocol"`
+	BaseURL       string     `json:"base_url"`
+	UpstreamID    string     `json:"upstream_model_id"`
+	Prices        Price      `json:"prices"`
+	HasKey        bool       `json:"has_key"`
+	Enabled       bool       `json:"enabled"`
+	Default       bool       `json:"is_default"`
+	Validated     bool       `json:"validated"`
+	ContextWindow *int       `json:"context_window,omitempty"`
+	Version       int64      `json:"version"`
+	TestedAt      *time.Time `json:"tested_at"`
+	Credential    []byte     `json:"-"`
 }
 
 type ModelPatch struct {

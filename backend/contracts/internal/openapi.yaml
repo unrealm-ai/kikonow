@@ -469,6 +469,7 @@ paths:
                       protocol: {enum: [chat_completions, openai_responses, anthropic_messages]}
                       base_url: {type: string, format: uri}
                       supports_images: {type: boolean}
+                      context_window: {type: integer, minimum: 1}
                       model_id: {type: string}
                       instruction: {type: string}
                       harness: {enum: [pi, codex, claude_code], description: Immutable employee harness, captured in the session configuration.}

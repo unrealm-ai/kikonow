@@ -15,3 +15,5 @@
 `000166_builtin_claude_code_harness.sql` 将 `claude_code` 加入员工引擎约束，不修改已有员工或模型。若已经创建 CC 员工，不可直接回退该约束；回退不会擅自转换或删除员工。
 
 `000171_harness_reasoning_effort.sql` 将 `platform_agents.reasoning_effort` 约束扩展至 `pi`（`off`/`minimal`/`low`/`medium`/`high`/`xhigh`/`max`）、`claude_code`（`low`/`medium`/`high`/`xhigh`/`max`）以及使用官方模型的 API `codex`（`low`/`medium`/`high`/`xhigh`），并保留本地 Codex 原有目录约束；不修改已有员工记录。若已有非本地 Codex 员工保存了非空档位，回退前须先重置为空串。
+
+`000172_model_context_window.sql` 为 `platform_model_profiles`、`platform_model_profile_versions` 和 `platform_proxy_models` 新增可空列 `context_window`（`1..10000000`），用于保存模型验证时从上游 `/models` 自动获取的上下文窗口长度；不修改已有模型记录，历史数据默认为 `NULL` 并沿用运行时默认兜底。回滚会直接删除这三个列。

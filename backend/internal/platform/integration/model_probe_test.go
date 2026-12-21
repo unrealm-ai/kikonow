@@ -23,6 +23,10 @@ func TestModelProtocolsParallel(t *testing.T) {
 			var calls atomic.Int32
 			both := make(chan struct{})
 			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodGet && r.URL.Path == "/v1/models" {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
 				if calls.Add(1) == 2 {
 					close(both)
 				}

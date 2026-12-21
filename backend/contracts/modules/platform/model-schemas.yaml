@@ -55,6 +55,11 @@ ModelProfile:
       - passed
       - unsupported
       - unknown
+    context_window:
+      type: integer
+      minimum: 1
+      maximum: 10000000
+      description: Optional context window discovered from upstream /models during validation.
     tested_at:
       type: string
       format: date-time
@@ -197,6 +202,11 @@ ModelTestReceipt:
       - http_status
     image: *id008
     codex_reasoning: {$ref: ./model-schemas.yaml#/CodexReasoning}
+    context_window:
+      type: integer
+      minimum: 1
+      maximum: 10000000
+      description: Optional context window discovered from upstream /models during validation.
   required:
   - receipt
   - expires_at

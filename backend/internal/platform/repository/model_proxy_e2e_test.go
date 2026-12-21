@@ -123,6 +123,15 @@ func modelProxyFixtureOnDB(t *testing.T, db *sql.DB) *proxyFixture {
 }
 
 func serveProxyFixture(t *testing.T, f *proxyFixture, w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet && r.URL.Path == "/v1/models" {
+		if r.Header.Get("Authorization") != "Bearer supplier-only" && r.Header.Get("X-Api-Key") != "supplier-only" || r.Header.Get("Cookie") != "" {
+			t.Error("upstream credential was incorrect")
+			w.WriteHeader(400)
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
 	var body map[string]any
 	if e := json.NewDecoder(r.Body).Decode(&body); e != nil {
 		t.Error(e)

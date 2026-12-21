@@ -32,6 +32,7 @@ type AuthorizedRoute struct {
 
 type Model struct {
 	Vision         bool   `json:"supports_images,omitempty"`
+	ContextWindow  int    `json:"context_window,omitempty"`
 	Protocol       string `json:"protocol"`
 	BaseURL        string `json:"base_url"`
 	ID             string `json:"model_id"`

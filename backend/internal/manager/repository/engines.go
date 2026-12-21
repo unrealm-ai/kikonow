@@ -297,8 +297,8 @@ func (s *Store) HarnessConfig(ctx context.Context, engine, session, assignment s
 	if file.EventID != "" {
 		cfg.WebhookFile = &file
 	}
-	if err == nil && cfg.Configuration.ModelProfileID != "" {
-		err = s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM platform_model_profile_versions WHERE workspace_id=$1 AND profile_id=$2 AND version=$3 AND vision_status='passed')`, cfg.WorkspaceID, cfg.Configuration.ModelProfileID, cfg.Configuration.ModelVersion).Scan(&cfg.Configuration.Vision)
+	if err == nil {
+		err = s.populateModelMetadata(ctx, &cfg)
 	}
 	if err == nil {
 		err = s.resolveHarnessReasoning(ctx, &cfg, preference)
@@ -339,6 +339,16 @@ func (s *Store) HarnessConfig(ctx context.Context, engine, session, assignment s
 // retiredWorkRole recognizes executable roles from historical work-item inputs.
 func retiredWorkRole(role string) bool {
 	return role == "assignee" || role == "review"
+}
+
+func (s *Store) populateModelMetadata(ctx context.Context, cfg *service.HarnessConfig) error {
+	if cfg.Configuration.ModelProfileID != "" {
+		return s.DB.QueryRowContext(ctx, `SELECT COALESCE(bool_or(vision_status='passed'),false),COALESCE(max(context_window),0) FROM platform_model_profile_versions WHERE workspace_id=$1 AND profile_id=$2 AND version=$3`, cfg.WorkspaceID, cfg.Configuration.ModelProfileID, cfg.Configuration.ModelVersion).Scan(&cfg.Configuration.Vision, &cfg.Configuration.ContextWindow)
+	}
+	if cfg.Configuration.PlatformModelID != "" {
+		return s.DB.QueryRowContext(ctx, `SELECT COALESCE(max(context_window),0) FROM platform_proxy_models WHERE id=$1`, cfg.Configuration.PlatformModelID).Scan(&cfg.Configuration.ContextWindow)
+	}
+	return nil
 }
 
 func (s *Store) resolveHarnessReasoning(ctx context.Context, cfg *service.HarnessConfig, preference string) error {

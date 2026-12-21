@@ -18,16 +18,23 @@ func TestModelHTTPThreeProtocolLifecycle(t *testing.T) {
 	db := workspaceTestDB(t)
 	var calls atomic.Int32
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer test-key" && r.Header.Get("X-Api-Key") != "test-key" {
+			t.Error("credential not forwarded correctly")
+			w.WriteHeader(401)
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/v1/models" {
+			w.Header().Set("Content-Type", "application/json")
+			if _, e := w.Write([]byte(`{"data":[{"id":"fixture","context_length":131072}]}`)); e != nil {
+				t.Error(e)
+			}
+			return
+		}
 		calls.Add(1)
 		var req map[string]any
 		if e := json.NewDecoder(r.Body).Decode(&req); e != nil {
 			t.Error(e)
 			w.WriteHeader(400)
-			return
-		}
-		if r.Header.Get("Authorization") != "Bearer test-key" && r.Header.Get("X-Api-Key") != "test-key" {
-			t.Error("credential not forwarded correctly")
-			w.WriteHeader(401)
 			return
 		}
 		// Vision deliberately unsupported; text must pass and allow saving.
@@ -110,12 +117,15 @@ func TestModelHTTPThreeProtocolLifecycle(t *testing.T) {
 			if test["image"].(map[string]any)["status"] != "unsupported" {
 				t.Fatal(test)
 			}
+			if test["context_window"] != float64(131072) {
+				t.Fatalf("expected discovered context_window=131072, got %v", test["context_window"])
+			}
 			candidate["test_receipt"] = test["receipt"]
 			code, saved, _ := request("POST", base, candidate, cookie)
 			if code != 201 {
 				t.Fatal(code, saved)
 			}
-			if saved["api_key"] != nil || saved["credential"] != nil || saved["has_key"] != true || saved["base_url"] != provider.URL+"/v1" {
+			if saved["api_key"] != nil || saved["credential"] != nil || saved["has_key"] != true || saved["base_url"] != provider.URL+"/v1" || saved["context_window"] != float64(131072) {
 				t.Fatal("unsafe or noncanonical save", saved)
 			}
 			id := saved["id"].(string)

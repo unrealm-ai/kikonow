@@ -49,11 +49,22 @@ type Config struct {
 
 type RelayServer = harness.RelayServer
 
-func (c Config) maxOutputTokens() int {
-	if c.Chat {
-		return chatMaxOutputTokens
+func (c Config) contextWindow() int {
+	if c.Model.ContextWindow > 0 {
+		return c.Model.ContextWindow
 	}
-	return taskMaxOutputTokens
+	return modelContextWindow
+}
+
+func (c Config) maxOutputTokens() int {
+	limit := taskMaxOutputTokens
+	if c.Chat {
+		limit = chatMaxOutputTokens
+	}
+	if cw := c.contextWindow(); cw < limit {
+		return cw
+	}
+	return limit
 }
 
 func (c Config) systemPromptPath() string {
@@ -161,7 +172,7 @@ func (c Config) prepare() ([]string, error) {
 		"name":          c.Model.ID,
 		"reasoning":     meta.Reasoning,
 		"input":         inputTypes,
-		"contextWindow": modelContextWindow,
+		"contextWindow": c.contextWindow(),
 		"maxTokens":     c.maxOutputTokens(),
 		"cost":          map[string]int{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0},
 	}

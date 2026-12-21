@@ -387,6 +387,7 @@ func (s *ModelService) Save(ctx context.Context, workspace, actor, id string, re
 		p.Credential = ciphertext
 		p.HasKey = key != ""
 		p.VisionStatus = rec.Result.Image.Status
+		p.ContextWindow = validModelContextWindow(rec.Result.ContextWindow)
 		p.CodexReasoning = reasoning
 		p.TestedAt = rec.TestedAt
 		p.Validated = true
@@ -414,6 +415,14 @@ func configureModelReasoning(protocol, selected string, tested *CodexReasoning) 
 	result := *tested
 	result.ConfiguredDefault = selected
 	return &result, nil
+}
+
+func validModelContextWindow(v *int) *int {
+	if v == nil || *v < 1 || *v > 10_000_000 {
+		return nil
+	}
+	n := *v
+	return &n
 }
 
 func (s *ModelService) Change(ctx context.Context, workspace, actor, id, action string, version int64, enabled bool) (ModelProfile, error) {

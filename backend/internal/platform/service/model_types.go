@@ -19,6 +19,7 @@ type ProbeResult struct {
 	Text           ProbeCase       `json:"text"`
 	Image          ProbeCase       `json:"image"`
 	CodexReasoning *CodexReasoning `json:"codex_reasoning,omitempty"`
+	ContextWindow  *int            `json:"context_window,omitempty"`
 }
 
 const LocalCodexProtocol = "codex_local"
@@ -71,6 +72,7 @@ type ModelProfile struct {
 	Validated          bool            `json:"validated"`
 	HasKey             bool            `json:"has_key"`
 	VisionStatus       string          `json:"vision_status"`
+	ContextWindow      *int            `json:"context_window,omitempty"`
 	Enabled            bool            `json:"enabled"`
 	IsDefault          bool            `json:"is_default"`
 	TestedAt           time.Time       `json:"tested_at"`

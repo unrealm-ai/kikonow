@@ -52,12 +52,23 @@ func (p *ModelProber) Probe(ctx context.Context, in service.ProbeInput) (service
 	}
 	in.Endpoint = endpoint
 	result := service.ProbeResult{}
-	textDone := make(chan service.ProbeCase, 1)
+	type textOutcome struct {
+		probe         service.ProbeCase
+		contextWindow *int
+	}
+	textDone := make(chan textOutcome, 1)
 	go func() {
-		textDone <- p.run(ctx, in, "Reply with exactly OK and nothing else. Do not add punctuation.", "", p.textLimit(), nil)
+		probe := p.run(ctx, in, "Reply with exactly OK and nothing else. Do not add punctuation.", "", p.textLimit(), nil)
+		var contextWindow *int
+		if probe.Status == "passed" {
+			contextWindow = FetchModelContextWindow(ctx, p.Client, in.Protocol, in.Endpoint, in.ModelID, in.APIKey)
+		}
+		textDone <- textOutcome{probe: probe, contextWindow: contextWindow}
 	}()
 	result.Image = p.run(ctx, in, imagePrompt, fixture.Data, p.imageLimit(), &fixture)
-	result.Text = <-textDone
+	outcome := <-textDone
+	result.Text = outcome.probe
+	result.ContextWindow = outcome.contextWindow
 	return result, nil
 }
 func (p *ModelProber) textLimit() time.Duration {
