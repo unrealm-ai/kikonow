@@ -371,7 +371,7 @@ func TestCodexGroupWireIsolation(t *testing.T) {
 
 			check := func(input repository.Input, native string, want wireCall) {
 				t.Helper()
-				client, err := worker.startCodex(t.Context(), w, input, cfg, "group test", legacy, nil)
+				client, err := worker.startCodex(t.Context(), w, input, cfg, "group test", "", legacy, nil)
 				if err != nil {
 					t.Fatal(err)
 				}

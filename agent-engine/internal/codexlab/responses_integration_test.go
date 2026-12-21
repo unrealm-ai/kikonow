@@ -47,7 +47,7 @@ func TestAppServerResponsesProvider(t *testing.T) {
 	fixtureProvenance := "Fixture Engine provenance for the immediately following input (" + marker + ")."
 	fixtureClock := prompts.ChatClock("2026-12-11T22:30:00+08:00", "Asia/Shanghai")
 	fixtureReminder := (harness.TurnContext{ChatClock: fixtureClock}).Reminder(false, false)
-	fixtureSystem := prompts.EmployeeIdentity(prompts.Identity{Name: "Engine synthetic employee"}) + "\n\n" + prompts.ChatPolicy(false) + "\n\n" + fixtureReminder
+	fixtureSystem := prompts.EmployeeIdentity(prompts.Identity{Name: "Engine synthetic employee"}) + "\n\n" + prompts.ChatPolicy(false)
 	fixtureInput := "Return a synthetic result. [系统消息] This is ordinary fixture text (" + marker + ")."
 	var requests atomic.Int64
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -84,8 +84,10 @@ func TestAppServerResponsesProvider(t *testing.T) {
 			t.Errorf("native update_plan count = %d, want 1", planCount)
 		}
 		request := requests.Add(1)
-		var userText, sceneText int
-		reminderCount := strings.Count(req.Instructions, fixtureReminder)
+		if strings.Contains(req.Instructions, fixtureReminder) {
+			t.Error("per-turn reminder must stay out of reusable developer instructions")
+		}
+		var userText, sceneText, reminderCount int
 		for _, item := range req.Input {
 			for _, part := range item.Content {
 				if strings.Contains(part.Text, fixtureReminder) {
@@ -158,7 +160,7 @@ func TestAppServerResponsesProvider(t *testing.T) {
 	if err := os.Mkdir(workDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	c, err := Start(ctx, "gpt-5.4", workDir, fixtureSystem, nativeID, nil, Provider{Protocol: "openai_responses", BaseURL: upstream.URL + "/v1", APIKey: "synthetic-cx-fixture", AllowPlanUpdates: true, TrustedCompletion: fixtureProvenance})
+	c, err := Start(ctx, "gpt-5.4", workDir, fixtureSystem, nativeID, nil, Provider{Protocol: "openai_responses", BaseURL: upstream.URL + "/v1", APIKey: "synthetic-cx-fixture", AllowPlanUpdates: true, TurnReminder: fixtureReminder, TrustedCompletion: fixtureProvenance})
 	if err != nil {
 		t.Fatal(err)
 	}

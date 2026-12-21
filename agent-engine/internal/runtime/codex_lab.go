@@ -184,7 +184,8 @@ func (w *Worker) planCodex(current repository.Work, turn repository.Turn, cfg in
 	}
 	configureCodexBoundaries(servers, cfg, turn, w.Backend.URL)
 	configureNativeAssistantServers(servers, cfg, turn, w.Backend.URL)
-	instruction := codexTurnInstructions(config, turnContext, servers)
+	instruction := codexTurnInstructions(config, servers)
+	turnReminder := turnContext.Reminder(false, false)
 	// The initial resource selection is common; this adapter projects it
 	// into the native Runner read path and the Codex MCP allowlist.
 	cfg.Resources.Skills = config.Skills
@@ -211,12 +212,12 @@ func (w *Worker) planCodex(current repository.Work, turn repository.Turn, cfg in
 		workBoundary:    cfg.CardBoundaryMCPToken != "" && !turn.Input.CorrectionOnly,
 		allowCommentary: cfg.EmployeeResourcesAllowed() && (turn.Input.PrincipalType == "web" || turn.Input.PrincipalType == "channel"),
 		start: func(ctx context.Context, native string, _ *harness.StartupTimings) (harness.Client, error) {
-			return w.startCodex(ctx, current, turn.Input, cfg, instruction, native, servers)
+			return w.startCodex(ctx, current, turn.Input, cfg, instruction, turnReminder, native, servers)
 		},
 	}, nil
 }
 
-func (w *Worker) startCodex(ctx context.Context, current repository.Work, input repository.Input, cfg integration.HarnessConfig, instruction, nativeID string, servers map[string]codexlab.MCPServer) (harnessClient, error) {
+func (w *Worker) startCodex(ctx context.Context, current repository.Work, input repository.Input, cfg integration.HarnessConfig, instruction, turnReminder, nativeID string, servers map[string]codexlab.MCPServer) (harnessClient, error) {
 	protocol := cfg.Configuration.Protocol
 	target, err := codexlab.ResolveTurnEndpoint(ctx, protocol)
 	if err != nil {
@@ -255,6 +256,7 @@ func (w *Worker) startCodex(ctx context.Context, current repository.Work, input 
 		ContextWindow:     cfg.Configuration.ContextWindow,
 		Ephemeral:         lane.isolated && !lane.persistent,
 		AllowPlanUpdates:  cfg.EmployeeResourcesAllowed() && !cfg.ReportOnly && !cfg.ConfirmationOnly && !input.CorrectionOnly,
+		TurnReminder:      turnReminder,
 		TrustedCompletion: trustedSceneInstruction(input),
 	}
 	c, err := target.Start(ctx, cfg.Configuration.ModelID, dirs.work, instruction, nativeID, servers, provider)
@@ -298,7 +300,7 @@ func writeCodexSessionRecord(dir, nativeID, protocol string) error {
 	return os.Rename(tmp.Name(), file)
 }
 
-func codexTurnInstructions(prepared harness.SessionConfig, turn harness.TurnContext, servers map[string]codexlab.MCPServer) string {
+func codexTurnInstructions(prepared harness.SessionConfig, servers map[string]codexlab.MCPServer) string {
 	instruction := prepared.Instruction
 	if !prepared.Chat || !prepared.ChatPromptManaged {
 		instruction += "\n\n" + prompts.Text("session/input-source")
@@ -308,8 +310,5 @@ func codexTurnInstructions(prepared harness.SessionConfig, turn harness.TurnCont
 		runnerGuidance = "\n" + prompts.Text("session/runner-tool-boundary")
 	}
 	instruction += "\n\n" + prompts.Fill("session/kiko-tool-boundary", map[string]string{"runner_guidance": runnerGuidance})
-	if reminder := turn.Reminder(false, false); reminder != "" {
-		instruction += "\n\n" + reminder
-	}
 	return instruction
 }

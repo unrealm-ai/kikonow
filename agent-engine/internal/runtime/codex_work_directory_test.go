@@ -174,7 +174,7 @@ func TestCodexHostAliasesUseMountedWorkspacesAndHostBridge(t *testing.T) {
 			worker := &Worker{Root: engineRoot, CodexMCP: bridge}
 			var cfg integration.HarnessConfig
 			cfg.Configuration.Protocol = "codex_local"
-			client, err := worker.startCodex(t.Context(), work, repository.Input{}, cfg, "", "", nil)
+			client, err := worker.startCodex(t.Context(), work, repository.Input{}, cfg, "", "", "", nil)
 			if client != nil {
 				_ = client.Close()
 			}

@@ -67,6 +67,7 @@ type Provider struct {
 	ContextWindow     int
 	Ephemeral         bool
 	AllowPlanUpdates  bool   // Native execution checklist; not a KIKO task card.
+	TurnReminder      string // Engine-rendered per-turn reminder (clock / temporary notice), injected at tail for prompt-cache stability.
 	TrustedCompletion string // Fixed Engine scene guidance, never a receipt, answer, or model-provided marker.
 }
 
@@ -226,7 +227,7 @@ func (e Endpoint) Start(ctx context.Context, model, cwd, instructions, native st
 		}
 	}()
 	init := map[string]any{"clientInfo": map[string]string{"name": "kiko-codex-engine-lab", "version": "0.1"}}
-	if provider.TrustedCompletion != "" {
+	if provider.TurnReminder != "" || provider.TrustedCompletion != "" {
 		init["capabilities"] = map[string]bool{"experimentalApi": true, "requestAttestation": false}
 	}
 	if e := c.call(ready, "initialize", init, nil); e != nil {
@@ -369,14 +370,24 @@ func (e Endpoint) Start(ctx context.Context, model, cwd, instructions, native st
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
-	// A warm thread/resume can retain the previous developer instructions.
-	// Only append fixed Engine instructions scoped to the upcoming input.
-	// Never inject a receipt, a user-supplied answer, or a new grant.
+	// A warm thread/resume can retain the previous developer instructions, and
+	// mutating leading developerInstructions per minute invalidates prefix caches.
+	// Append Engine-owned per-turn reminders and fixed scene guidance right before
+	// the upcoming input instead. Never inject a receipt, a user-supplied answer,
+	// or a new grant.
+	var injected []any
+	if provider.TurnReminder != "" {
+		injected = append(injected, map[string]any{"type": "message", "role": "developer", "content": []map[string]string{
+			{"type": "input_text", "text": provider.TurnReminder},
+		}})
+	}
 	if provider.TrustedCompletion != "" {
-		scene := map[string]any{"type": "message", "role": "developer", "content": []map[string]string{
+		injected = append(injected, map[string]any{"type": "message", "role": "developer", "content": []map[string]string{
 			{"type": "input_text", "text": provider.TrustedCompletion},
-		}}
-		if e := c.call(ready, "thread/inject_items", map[string]any{"threadId": c.thread, "items": []any{scene}}, nil); e != nil {
+		}})
+	}
+	if len(injected) > 0 {
+		if e := c.call(ready, "thread/inject_items", map[string]any{"threadId": c.thread, "items": injected}, nil); e != nil {
 			return nil, e
 		}
 	}

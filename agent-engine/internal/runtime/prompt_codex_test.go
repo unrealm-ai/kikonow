@@ -60,14 +60,20 @@ func TestCodexWarmResumeKeepsProvenanceAndUserInputSeparate(t *testing.T) {
 				cfg.APIKey, cfg.CardContext = "test-only-token", `{"task_id":"task","requirements":"safe work data"}`
 				expectedInput := renderPromptInput(identity, cfg, tc.input)
 				wantSystem := "stable session policy"
-				// An ordinary main dialogue receives a dynamic clock in the
-				// system block, not in past messages or the current user input.
+				var wantInjected []string
+				turnReminder := ""
+				// An ordinary main dialogue injects its per-turn clock as a tail
+				// developer item instead of mutating reusable developerInstructions.
 				if tc.name == "ordinary" {
-					wantSystem = codexTurnInstructions(harness.SessionConfig{Instruction: wantSystem, Chat: true, ChatPromptManaged: true},
-						harness.TurnContext{ChatClock: "a fixed, synthetic clock"}, nil)
-					if !strings.Contains(wantSystem, "<system-reminder>\na fixed, synthetic clock\n</system-reminder>") {
-						t.Fatalf("missing ordinary reminder: %q", wantSystem)
+					wantSystem = codexTurnInstructions(harness.SessionConfig{Instruction: wantSystem, Chat: true, ChatPromptManaged: true}, nil)
+					turnReminder = (harness.TurnContext{ChatClock: "a fixed, synthetic clock"}).Reminder(false, false)
+					if strings.Contains(wantSystem, "<system-reminder>") || turnReminder != "<system-reminder>\na fixed, synthetic clock\n</system-reminder>" {
+						t.Fatalf("unexpected static system or reminder: system=%q reminder=%q", wantSystem, turnReminder)
 					}
+					wantInjected = append(wantInjected, turnReminder)
+				}
+				if tc.scene != "" {
+					wantInjected = append(wantInjected, prompts.Text(tc.scene))
 				}
 				app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					upgrader := websocket.Upgrader{}
@@ -114,15 +120,20 @@ func TestCodexWarmResumeKeepsProvenanceAndUserInputSeparate(t *testing.T) {
 							result["thread"] = map[string]any{"id": native, "status": map[string]string{"type": "idle"}}
 						case "thread/inject_items":
 							injections++
-							if !rebound || tc.scene == "" || req.Params.ThreadID != native || len(req.Params.Items) != 1 {
+							if !rebound || len(wantInjected) == 0 || req.Params.ThreadID != native || len(req.Params.Items) != len(wantInjected) {
 								t.Errorf("unexpected scene injection: %#v", req.Params)
-							} else if item := req.Params.Items[0]; item.Type != "message" || item.Role != "developer" || len(item.Content) != 1 ||
-								item.Content[0].Type != "input_text" || item.Content[0].Text != prompts.Text(tc.scene) {
-								t.Errorf("scene developer item was not fixed provenance: %#v", item)
+							} else {
+								for i, wantText := range wantInjected {
+									item := req.Params.Items[i]
+									if item.Type != "message" || item.Role != "developer" || len(item.Content) != 1 ||
+										item.Content[0].Type != "input_text" || item.Content[0].Text != wantText {
+										t.Errorf("injected developer item[%d] mismatch: got %#v want %q", i, item, wantText)
+									}
+								}
 							}
 						case "turn/start":
 							wantInjections := 0
-							if tc.scene != "" {
+							if len(wantInjected) > 0 {
 								wantInjections = 1
 							}
 							if !rebound || injections != wantInjections || len(req.Params.Input) != 1 ||
@@ -154,7 +165,7 @@ func TestCodexWarmResumeKeepsProvenanceAndUserInputSeparate(t *testing.T) {
 				t.Setenv("KIKO_RESPONSES_CODEX_WS_TOKEN_FILE", "")
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
-				client, err := engine.startCodex(ctx, identity, tc.input, cfg, wantSystem, native, nil)
+				client, err := engine.startCodex(ctx, identity, tc.input, cfg, wantSystem, turnReminder, native, nil)
 				if err != nil {
 					t.Fatal(err)
 				}

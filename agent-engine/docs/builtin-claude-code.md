@@ -44,7 +44,12 @@ configured, `NO_PROXY`/`no_proxy` merges `127.0.0.1`, `localhost`, `::1`, and
 the turn's MCP bridge hosts so local MCP calls bypass outbound proxies.
 
 CC starts a fresh headless process and renews tool routes at each turn;
-subsequent turns resume the recorded native Session. During ordinary MCP tool
+subsequent turns resume the recorded native Session. It appends KIKO's static
+instructions via `--append-system-prompt-file` with `--exclude-dynamic-system-prompt-sections`
+(preserving Claude Code's native system prompt and cross-turn prompt cache while
+retaining `--tools ""`, `--setting-sources ""`, `--disable-slash-commands`, and
+`--strict-mcp-config` isolation), and sends per-turn reminders/provenance on the
+turn's user input instead of mutating `system.md`. During ordinary MCP tool
 execution, it can incorporate compatible follow-up input into the current
 turn at the tool-result boundary. During text-only generation, or after that
 window closes, input waits in the normal KIKO queue. The existing input
@@ -61,6 +66,10 @@ CX 目录不变。业务项目文件仍在 Runner，由现有的项目范围决�
 `localhost`、`::1` 与本轮 MCP 桥接主机，确保本地 MCP 不走外部代理。
 
 CC 每轮启动无交互模式并重新挂载本轮的授权工具，后续轮次恢复原生 Session。
+进程通过 `--append-system-prompt-file` 与 `--exclude-dynamic-system-prompt-sections`
+追加静态的 KIKO 指令（保留 Claude Code 原生系统提示词与跨轮 Prompt Cache，同时维持
+`--tools ""`、`--setting-sources ""`、`--disable-slash-commands` 与 `--strict-mcp-config`
+隔离），每轮时钟与来源提醒随本轮输入前置块发送而非改写 `system.md`。
 等普通 MCP 工具结果时，同一授权范围的插话可以随回执进入当前轮；纯文本生成或
 错过工具边界时，走 KIKO 原有队列。以原生活动和后续模型调用确认是否进入当前
 轮，不中断、重跑工具。停止和任务卡确认继续沿用 KIKO 链路。

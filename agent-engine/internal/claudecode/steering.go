@@ -36,11 +36,22 @@ type nativeSteer struct {
 }
 
 func (s *streamInput) write(id, text string, deadline time.Time) (int, error) {
+	return s.writeMessage(id, "", text, deadline)
+}
+
+func (s *streamInput) writeMessage(id, reminder, text string, deadline time.Time) (int, error) {
 	if e := s.file.SetWriteDeadline(deadline); e != nil {
 		return 0, e
 	}
+	var content any = text
+	if reminder != "" {
+		content = []map[string]string{
+			{"type": "text", "text": reminder},
+			{"type": "text", "text": text},
+		}
+	}
 	b, e := json.Marshal(map[string]any{"type": "user", "session_id": s.session, "uuid": id,
-		"message": map[string]string{"role": "user", "content": text}, "parent_tool_use_id": nil})
+		"message": map[string]any{"role": "user", "content": content}, "parent_tool_use_id": nil})
 	if e != nil {
 		return 0, e
 	}

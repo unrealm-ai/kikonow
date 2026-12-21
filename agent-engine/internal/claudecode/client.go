@@ -32,6 +32,7 @@ type Server struct {
 type Config struct {
 	Command, Work, Home, State, Scratch  string
 	Model, BaseURL, Key, ID, Instruction string
+	TurnReminder                         string
 	Effort                               string
 	ContextWindow                        int
 	Resume, Ephemeral                    bool
@@ -131,7 +132,11 @@ func (c *Client) RunTurn(ctx context.Context, prompt string, accepted func(), em
 		stream = &streamInput{file: writePipe, session: c.cfg.ID}
 		defer stream.file.Close() //nolint:errcheck // The result handler may already have closed the pipe.
 	} else {
-		cmd.Stdin = strings.NewReader(prompt)
+		stdinPrompt := prompt
+		if c.cfg.TurnReminder != "" {
+			stdinPrompt = c.cfg.TurnReminder + "\n\n" + prompt
+		}
+		cmd.Stdin = strings.NewReader(stdinPrompt)
 	}
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 2 * time.Second
@@ -148,7 +153,7 @@ func (c *Client) RunTurn(ctx context.Context, prompt string, accepted func(), em
 	read.origins, read.servers = configuredToolOrigins(c.cfg.Servers)
 	if stream != nil {
 		_ = childInput.Close() //nolint:errcheck // The child owns its copy of the pipe.
-		if _, e := stream.write(rootID, prompt, time.Now().Add(2*time.Second)); e != nil {
+		if _, e := stream.writeMessage(rootID, c.cfg.TurnReminder, prompt, time.Now().Add(2*time.Second)); e != nil {
 			cancel()
 			_ = out.Close() //nolint:errcheck // Preserve the failure that already ended the turn.
 			_ = cmd.Wait()  //nolint:errcheck // Reap the canceled child; preserve the original failure.
@@ -245,10 +250,11 @@ func (c *Client) args(dir string) ([]string, error) {
 	if err := os.WriteFile(mcpFile, conf, 0600); err != nil {
 		return nil, err
 	}
-	args := []string{"--print", "--bare", "--verbose", "--output-format", "stream-json", "--include-partial-messages",
+	args := []string{"--print", "--verbose", "--output-format", "stream-json", "--include-partial-messages",
 		"--tools", "", "--permission-mode", "dontAsk", "--disable-slash-commands", "--setting-sources", "",
 		"--strict-mcp-config", "--mcp-config", mcpFile,
-		"--model", c.effectiveModel(), "--system-prompt-file", systemFile, "--system-prompt-snapshot", "off"}
+		"--model", c.effectiveModel(), "--append-system-prompt-file", systemFile,
+		"--exclude-dynamic-system-prompt-sections", "--system-prompt-snapshot", "off"}
 	if cfg.Effort != "" {
 		if !slices.Contains(validEfforts, cfg.Effort) {
 			return nil, errors.New("unsupported Claude Code effort level")
