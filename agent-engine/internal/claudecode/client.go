@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -32,12 +33,18 @@ type Config struct {
 	Command, Work, Home, State, Scratch  string
 	Model, BaseURL, Key, ID, Instruction string
 	Effort                               string
+	ContextWindow                        int
 	Resume, Ephemeral                    bool
 	Servers                              map[string]Server
 	Tools                                []string
 	ToolSteering                         ToolSteering
 	RevokeTools                          func()
 }
+
+const (
+	claudeAutoCompactMinWindow = 100_000
+	claudeAutoCompactMaxWindow = 1_000_000
+)
 
 var validEfforts = []string{"low", "medium", "high", "xhigh", "max"}
 
@@ -241,7 +248,7 @@ func (c *Client) args(dir string) ([]string, error) {
 	args := []string{"--print", "--bare", "--verbose", "--output-format", "stream-json", "--include-partial-messages",
 		"--tools", "", "--permission-mode", "dontAsk", "--disable-slash-commands", "--setting-sources", "",
 		"--strict-mcp-config", "--mcp-config", mcpFile,
-		"--model", cfg.Model, "--system-prompt-file", systemFile, "--system-prompt-snapshot", "off"}
+		"--model", c.effectiveModel(), "--system-prompt-file", systemFile, "--system-prompt-snapshot", "off"}
 	if cfg.Effort != "" {
 		if !slices.Contains(validEfforts, cfg.Effort) {
 			return nil, errors.New("unsupported Claude Code effort level")
@@ -278,6 +285,17 @@ func (c *Client) environment() []string {
 	}
 	if cfg.BaseURL != "" {
 		env = append(env, "ANTHROPIC_BASE_URL="+strings.TrimSuffix(strings.TrimRight(cfg.BaseURL, "/"), "/v1"))
+	}
+	if cfg.ContextWindow > 0 {
+		// Claude Code applies CLAUDE_CODE_MAX_CONTEXT_TOKENS to non-claude-*
+		// models (including third-party Anthropic gateways and proxied official
+		// platform UUIDs). For direct claude-* models it uses built-in family
+		// limits (plus the [1m] suffix) and caps auto-compaction via
+		// CLAUDE_CODE_AUTO_COMPACT_WINDOW within 100k..1M.
+		env = append(env, "CLAUDE_CODE_MAX_CONTEXT_TOKENS="+strconv.Itoa(cfg.ContextWindow))
+		if isClaudeModelID(cfg.Model) && cfg.ContextWindow >= claudeAutoCompactMinWindow && cfg.ContextWindow <= claudeAutoCompactMaxWindow {
+			env = append(env, "CLAUDE_CODE_AUTO_COMPACT_WINDOW="+strconv.Itoa(cfg.ContextWindow))
+		}
 	}
 	for _, name := range []string{"LANG", "TZ", "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"} {
 		if value, ok := os.LookupEnv(name); ok {
@@ -331,4 +349,42 @@ func (c *Client) noProxy(hasProxy bool) string {
 		}
 	}
 	return strings.Join(items, ",")
+}
+
+func (c *Client) effectiveModel() string {
+	model := c.cfg.Model
+	if c.cfg.ContextWindow >= claudeAutoCompactMaxWindow && isClaudeModelID(model) && supportsClaude1MModel(model) && !hasClaude1MSuffix(model) {
+		return strings.TrimSpace(model) + "[1m]"
+	}
+	return model
+}
+
+func isClaudeModelID(model string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "claude-")
+}
+
+func hasClaude1MSuffix(model string) bool {
+	return strings.HasSuffix(strings.ToLower(strings.TrimSpace(model)), "[1m]")
+}
+
+func supportsClaude1MModel(model string) bool {
+	m := strings.ToLower(strings.TrimSpace(model))
+	m = strings.TrimSuffix(m, "[1m]")
+	if strings.Contains(m, "haiku") {
+		return false
+	}
+	for _, prefix := range []string{
+		"claude-sonnet-4",
+		"claude-opus-4-6",
+		"claude-opus-4-7",
+		"claude-opus-4-8",
+		"claude-opus-4-9",
+		"claude-fable-",
+		"claude-mythos-",
+	} {
+		if strings.HasPrefix(m, prefix) {
+			return true
+		}
+	}
+	return false
 }

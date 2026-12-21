@@ -64,6 +64,7 @@ type Provider struct {
 	BaseURL           string
 	APIKey            string
 	Effort            string
+	ContextWindow     int
 	Ephemeral         bool
 	AllowPlanUpdates  bool   // Native execution checklist; not a KIKO task card.
 	TrustedCompletion string // Fixed Engine scene guidance, never a receipt, answer, or model-provided marker.
@@ -259,6 +260,9 @@ func (e Endpoint) Start(ctx context.Context, model, cwd, instructions, native st
 			"name": "KIKO Responses", "base_url": provider.BaseURL, "wire_api": "responses",
 			"requires_openai_auth": false, "http_headers": map[string]string{"Authorization": "Bearer " + provider.APIKey},
 		}}
+		if provider.ContextWindow > 0 {
+			opts["config"].(map[string]any)["model_context_window"] = provider.ContextWindow
+		}
 	} else if provider.Protocol != "codex_local" {
 		return nil, errors.New("unsupported Codex model protocol")
 	}

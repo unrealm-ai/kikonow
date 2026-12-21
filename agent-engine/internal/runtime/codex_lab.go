@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/codexlab"
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
@@ -200,7 +201,7 @@ func (w *Worker) planCodex(current repository.Work, turn repository.Turn, cfg in
 		instruction += "\n" + skillPrompt
 	}
 	model := config.Model
-	signature := labSignature(model.Protocol+"\x00"+model.BaseURL+"\x00"+model.ID+"\x00"+model.Key+"\x00"+cfg.ReasoningEffort, instruction, servers)
+	signature := labSignature(model.Protocol+"\x00"+model.BaseURL+"\x00"+model.ID+"\x00"+model.Key+"\x00"+cfg.ReasoningEffort+"\x00"+strconv.Itoa(model.ContextWindow), instruction, servers)
 	if lane.persistent {
 		signature = digest([]byte(signature + "\x00" + lane.key))
 	}
@@ -251,6 +252,7 @@ func (w *Worker) startCodex(ctx context.Context, current repository.Work, input 
 	}
 	provider := codexlab.Provider{
 		Protocol: protocol, BaseURL: cfg.Configuration.BaseURL, APIKey: cfg.APIKey, Effort: cfg.ReasoningEffort,
+		ContextWindow:     cfg.Configuration.ContextWindow,
 		Ephemeral:         lane.isolated && !lane.persistent,
 		AllowPlanUpdates:  cfg.EmployeeResourcesAllowed() && !cfg.ReportOnly && !cfg.ConfirmationOnly && !input.CorrectionOnly,
 		TrustedCompletion: trustedSceneInstruction(input),
