@@ -143,3 +143,9 @@ Backend 核验工作区归属、资源版本和访问权限。项目中的可编
 保存新增引用时在事务内复验当前来源。既有失效引用可保留供展示/删除，不自动换绑；元数据/停用不因旧引用失效而被阻断。运行时先校验员工准入，再独立计算原包快照与同一包当前规则，任何一侧拒绝即移除该包；不将不同包的名单拍平，后续新增资源不扩张旧快照。部门匹配沿用现有目录函数，未知黑名单匹配拒绝、未知白名单不授权；不更改既有 unknown 用户语义。
 
 旧 `allow_member_ids/deny_member_ids` 为 Web 兼容字段，不解释为渠道 ID；仅旧字段的渠道执行保留原先保守限制。新界面明确转为 Web 类型化引用后，可与其他渠道名单混选，按各自身份匹配。Trigger 独立 `trigger_scope` 不受人类名单改造影响，仍按原触发器权限验证。
+
+### 远程 MCP 失败收口
+
+目录展示复用已验证的工具定义，不读取独立连接的真实凭证；可信 Backend Relay 执行调用时复用同一目录缓存，按原连接版本校验并读取实际认证头，不把上游凭证传给 Engine 或沙箱。
+
+远程工具按原调用记录授权后执行一次，持久化 succeeded / failed / unknown。已明确为只读（官方 GitHub readonly 查询或 MCP 声明 readOnlyHint 且非 destructiveHint）、认证拒绝或未派发的调用失败记 failed；可能已派发的未确认写操作记 unknown。错误返回稳定类别（mcp_auth_failed、mcp_network_error、mcp_protocol_error、mcp_upstream_http_error、mcp_upstream_rpc_error），不暴露凭证或上游任意错误正文。未知调用不自动重放，不再冻结整个 Session；原调用与 Turn 保留未知证据，后续独立输入仍可推进。

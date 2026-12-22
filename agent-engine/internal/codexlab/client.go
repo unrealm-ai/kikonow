@@ -667,13 +667,38 @@ func projectItem(method string, item map[string]any) (e harness.Event, ok bool) 
 			e.Kind = harness.ToolFinished
 			result, _ := item["result"].(map[string]any)
 			e.Tool.Failed = item["status"] != "completed" || result["isError"] == true
-			e.Tool.Result = map[string]any{"content": item["result"], "details": map[string]any{"server": item["server"], "tool": item["tool"]}}
+			content := item["result"]
+			if content == nil && e.Tool.Failed {
+				if native, ok := item["error"].(map[string]any); ok {
+					if message, ok := native["message"].(string); ok {
+						if normalized := safeRelayError(message); normalized != nil {
+							content = normalized
+						}
+					}
+				}
+			}
+			e.Tool.Result = map[string]any{"content": content, "details": map[string]any{"server": item["server"], "tool": item["tool"]}}
 			e.Tool.ResultKnown = true
 		}
 		return e, true
 	default:
 		return e, false
 	}
+}
+
+// Relay errors are emitted with a stable class and safe outcome marker. Do not
+// copy other native MCP errors, whose arbitrary messages may contain secrets.
+func safeRelayError(message string) map[string]string {
+	for _, code := range []string{"mcp_auth_failed", "mcp_network_error", "mcp_protocol_error", "mcp_upstream_http_error", "mcp_upstream_rpc_error", "mcp_unavailable", "mcp_upstream_error"} {
+		if _, tail, found := strings.Cut(message, code+":"); found {
+			for _, outcome := range []string{"failed", "unknown"} {
+				if strings.Contains(tail, "(outcome: "+outcome+")") {
+					return map[string]string{"error_code": code, "outcome": outcome}
+				}
+			}
+		}
+	}
+	return nil
 }
 
 var _ harness.Client = (*Client)(nil)

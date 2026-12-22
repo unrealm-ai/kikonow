@@ -2455,7 +2455,7 @@ CREATE TABLE public.manager_capability_calls (
     actor_ref text,
     CONSTRAINT manager_capability_calls_check CHECK (((status = 'authorized'::text) = (finished_at IS NULL))),
     CONSTRAINT manager_capability_calls_native_tool_call_id_check CHECK (((length(native_tool_call_id) >= 1) AND (length(native_tool_call_id) <= 256))),
-    CONSTRAINT manager_capability_calls_status_check CHECK ((status = ANY (ARRAY['denied'::text, 'authorized'::text, 'succeeded'::text, 'failed'::text]))),
+    CONSTRAINT manager_capability_calls_status_check CHECK ((status = ANY (ARRAY['denied'::text, 'authorized'::text, 'succeeded'::text, 'failed'::text, 'unknown'::text]))),
     CONSTRAINT manager_capability_calls_tool_name_check CHECK (((length(tool_name) >= 1) AND (length(tool_name) <= 200)))
 );
 

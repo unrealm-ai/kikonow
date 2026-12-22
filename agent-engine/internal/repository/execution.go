@@ -417,13 +417,18 @@ func (s *Store) completeTurn(ctx context.Context, w Work, t Turn, status, code, 
 			}
 			failure = data
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE manager_turns SET status=$2,error=$3,result_summary=NULLIF($4,''),finished_at=now(),has_unknown_tool_results=has_unknown_tool_results OR EXISTS(SELECT 1 FROM manager_capability_calls WHERE turn_id=$1 AND status='authorized') WHERE id=$1`, t.ID, status, failure, strings.ReplaceAll(summary, "\x00", "\uFFFD")); err != nil {
+		// A Turn ending without a receipt never proves the external side effect
+		// stopped. Keep an explicit unknown audit result, not a Session block.
+		if _, err := tx.ExecContext(ctx, `UPDATE manager_capability_calls SET status='unknown',error_code='turn_finished_without_receipt',finished_at=now() WHERE turn_id=$1 AND status='authorized'`, t.ID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE manager_turns SET status=$2,error=$3,result_summary=NULLIF($4,''),finished_at=now(),has_unknown_tool_results=has_unknown_tool_results OR EXISTS(SELECT 1 FROM manager_capability_calls WHERE turn_id=$1 AND status IN ('authorized','unknown')) WHERE id=$1`, t.ID, status, failure, strings.ReplaceAll(summary, "\x00", "\uFFFD")); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE manager_inputs SET status='processed',finished_at=now(),context_state=CASE WHEN context_state='pending' THEN 'unknown' ELSE context_state END WHERE turn_id=$1 AND status='started'`, t.ID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE manager_sessions SET active_turn_id=NULL,block_reason=CASE WHEN EXISTS(SELECT 1 FROM manager_capability_calls WHERE session_id=$1 AND status='authorized') THEN 'remote_tool_outcome_unknown' ELSE block_reason END WHERE id=$1`, w.SessionID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE manager_sessions SET active_turn_id=NULL,block_reason=NULLIF(block_reason,'remote_tool_outcome_unknown') WHERE id=$1`, w.SessionID); err != nil {
 			return err
 		}
 		if status != "canceled" {
@@ -470,13 +475,13 @@ func (s *Store) AppliedStop(ctx context.Context, w Work, revision int64) error {
 // zero, and only a changed observation emits a reliable Session snapshot.
 func (s *Store) Activity(ctx context.Context, w Work, count *int, reason *string) error {
 	return s.transaction(ctx, w, func(tx *sql.Tx) error {
-		// A remote receipt or uncommitted native identity and the local Runner
-		// count are independent. Keep those blocks while recording observed count.
+		// Uncommitted native identity is independent of local Runner activity.
+		// Keep that block while recording observed count.
 		result, err := tx.ExecContext(ctx, `UPDATE manager_sessions SET background_process_count=$2,
-			block_reason=CASE WHEN block_reason IN ('remote_tool_outcome_unknown','native_identity_uncommitted') THEN block_reason ELSE $3 END
+			block_reason=CASE WHEN block_reason='native_identity_uncommitted' THEN block_reason ELSE $3 END
 			WHERE id=$1 AND (block_reason IS NULL OR block_reason IN ('sandbox_activity_unknown','remote_tool_outcome_unknown','native_identity_uncommitted') OR $3::text IS NOT NULL)
 			AND (background_process_count IS DISTINCT FROM $2::integer OR
-				(block_reason IS DISTINCT FROM 'remote_tool_outcome_unknown' AND block_reason IS DISTINCT FROM 'native_identity_uncommitted' AND block_reason IS DISTINCT FROM $3::text))`, w.SessionID, count, reason)
+				(block_reason IS DISTINCT FROM 'native_identity_uncommitted' AND block_reason IS DISTINCT FROM $3::text))`, w.SessionID, count, reason)
 		if err != nil {
 			return err
 		}

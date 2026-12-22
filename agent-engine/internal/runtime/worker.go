@@ -70,11 +70,6 @@ func (w *Worker) Run(ctx context.Context, a repository.Assignment, wake <-chan s
 			wait(ctx, ticker)
 			continue
 		}
-		client, err = closeUnresolvedPi(current, client)
-		if err != nil {
-			w.Log.Error("Pi close unresolved after remote call", "event", "session.cleanup_failed", "session_id", a.SessionID)
-			return
-		}
 		lazy := mayWarmChat(current)
 		if bridge == nil {
 			bridge, err = newChatToolBridge()
@@ -263,7 +258,7 @@ func workerWaitQuiet(current repository.Work, verifiedQuiet, verifiedSettled boo
 }
 
 func releasableBlockReason(reason *string) bool {
-	return reason != nil && (*reason == "remote_tool_outcome_unknown" || *reason == "native_identity_uncommitted")
+	return reason != nil && *reason == "native_identity_uncommitted"
 }
 
 func sessionLocallyQuiet(work repository.Work) bool {
@@ -285,16 +280,6 @@ func waitForWork(ctx context.Context, wake <-chan struct{}, quiet bool) bool {
 	case <-timer.C:
 		return true
 	}
-}
-
-func closeUnresolvedPi(work repository.Work, client harnessClient) (harnessClient, error) {
-	if client == nil || work.BlockReason == nil || *work.BlockReason != "remote_tool_outcome_unknown" {
-		return client, nil
-	}
-	if err := client.Close(); err != nil {
-		return client, err
-	}
-	return nil, nil
 }
 
 func (w *Worker) ready(ctx context.Context, current *repository.Work, state integration.Activity, err error) bool {

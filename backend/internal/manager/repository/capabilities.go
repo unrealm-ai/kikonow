@@ -103,19 +103,19 @@ func recordCapabilityCall(ctx context.Context, db capabilityCallWriter, v servic
 }
 
 func (s *Store) FinishCapabilityCall(ctx context.Context, v service.DelegationIdentity, id, status, input string) error {
-	return s.finishCapabilityCall(ctx, v, id, status, input, false)
+	return s.finishCapabilityCall(ctx, v, id, status, input, false, "")
 }
-func (s *Store) FinishRelayCall(ctx context.Context, v service.DelegationIdentity, id, status string) error {
-	return s.finishCapabilityCall(ctx, v, id, status, "", true)
+func (s *Store) FinishRelayCall(ctx context.Context, v service.DelegationIdentity, id, status, errorCode string) error {
+	return s.finishCapabilityCall(ctx, v, id, status, "", true, errorCode)
 }
-func (s *Store) finishCapabilityCall(ctx context.Context, v service.DelegationIdentity, id, status, input string, relay bool) error {
+func (s *Store) finishCapabilityCall(ctx context.Context, v service.DelegationIdentity, id, status, input string, relay bool, errorCode string) error {
 	// The signed scope identifies the original assignment. Its Turn retains that
 	// identity even when the Session releases its slot or receives a new assignment.
-	result, err := s.DB.ExecContext(ctx, `UPDATE manager_capability_calls c SET status=$5,finished_at=now()
+	result, err := s.DB.ExecContext(ctx, `UPDATE manager_capability_calls c SET status=$5,finished_at=now(),error_code=NULLIF($8,'')
  FROM manager_turns t WHERE c.id=$4 AND c.session_id=$1 AND c.turn_id=t.id
- AND t.assignment_id=$2 AND t.generation=$3 AND c.status='authorized'
+ AND t.assignment_id=$2 AND t.generation=$3 AND (c.status='authorized' OR (c.status='unknown' AND c.error_code='turn_finished_without_receipt'))
  AND (c.native_tool_call_id LIKE 'relay:%')=$6 AND ($7='' OR t.input_id::text=$7)`,
-		v.SessionID, v.AssignmentID, v.Generation, id, status, relay, input)
+		v.SessionID, v.AssignmentID, v.Generation, id, status, relay, input, errorCode)
 	if err != nil {
 		return err
 	}

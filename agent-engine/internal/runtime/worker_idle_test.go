@@ -12,7 +12,7 @@ import (
 )
 
 func TestBlockedRunnerSessionCanReleaseIdleSlotWithoutClaiming(t *testing.T) {
-	for _, reason := range []string{"remote_tool_outcome_unknown", "native_identity_uncommitted"} {
+	for _, reason := range []string{"native_identity_uncommitted"} {
 		t.Run(reason, func(t *testing.T) {
 			var activeCount int
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

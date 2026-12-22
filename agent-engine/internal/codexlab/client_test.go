@@ -39,6 +39,13 @@ func TestProjectMCPItem(t *testing.T) {
 	if got, ok := projectItem("item/completed", item); !ok || !got.Tool.Failed {
 		t.Fatalf("failed native result not visible: %#v", got)
 	}
+	item["result"] = nil
+	item["error"] = map[string]any{"message": "MCP error: mcp_auth_failed: Upstream authentication or permission denied (outcome: failed)"}
+	got, _ = projectItem("item/completed", item)
+	content := got.Tool.Result.(map[string]any)["content"].(map[string]string)
+	if content["error_code"] != "mcp_auth_failed" || content["outcome"] != "failed" {
+		t.Fatalf("sanitized relay error lost: %#v", content)
+	}
 }
 
 func TestConfiguredEffortSentOnEveryTurn(t *testing.T) {

@@ -102,6 +102,7 @@ func protectedHTTPClient(load func(context.Context) ([]netip.Prefix, error), hea
 type mcpWireTool struct {
 	Annotations struct {
 		Destructive bool `json:"destructiveHint"`
+		ReadOnly    bool `json:"readOnlyHint"`
 	} `json:"annotations"`
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
@@ -151,14 +152,14 @@ func (c *mcpConversation) call(ctx context.Context, method string, params any, n
 	}
 	res, e := c.client.Do(req)
 	if e != nil {
-		return nil, service.Fail("mcp_unavailable", 502, "MCP 连接失败、超时或目标被策略拒绝")
+		return nil, service.Fail("mcp_network_error", 502, "MCP 连接失败、超时或目标被策略拒绝")
 	}
 	defer res.Body.Close() //nolint:errcheck // Read/transport failures are reported separately.
 	if res.StatusCode == 401 || res.StatusCode == 403 {
 		return nil, service.Fail("mcp_auth_failed", 422, "MCP 账号认证失败或没有权限")
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, service.Fail("mcp_unavailable", 502, "MCP 服务返回非成功状态")
+		return nil, service.Fail("mcp_upstream_http_error", 502, fmt.Sprintf("MCP upstream HTTP %d", res.StatusCode))
 	}
 	if notify {
 		return nil, nil
@@ -180,7 +181,21 @@ func decodeMCPResponse(data []byte, id int) (json.RawMessage, bool, error) {
 	if string(msg.ID) != fmt.Sprint(id) {
 		return nil, false, nil
 	}
-	if msg.JSONRPC != "2.0" || len(msg.Error) > 0 && string(msg.Error) != "null" || len(msg.Result) == 0 {
+	if msg.JSONRPC != "2.0" {
+		return nil, true, mcpProtocolError()
+	}
+	if len(msg.Error) > 0 && string(msg.Error) != "null" {
+		var upstream struct {
+			Code    *int    `json:"code"`
+			Message *string `json:"message"`
+		}
+		if len(msg.Result) != 0 || json.Unmarshal(msg.Error, &upstream) != nil || upstream.Code == nil || upstream.Message == nil {
+			return nil, true, mcpProtocolError()
+		}
+		// Never echo a provider's arbitrary error message, which may contain a credential.
+		return nil, true, service.Fail("mcp_upstream_rpc_error", 502, fmt.Sprintf("MCP upstream JSON-RPC error %d", *upstream.Code))
+	}
+	if len(msg.Result) == 0 {
 		return nil, true, mcpProtocolError()
 	}
 	return msg.Result, true, nil
@@ -329,7 +344,7 @@ func (p *MCPProber) Probe(ctx context.Context, plugin service.Plugin, secret str
 				return nil, mcpProtocolError()
 			}
 			sum := sha256.Sum256(canonical)
-			tools = append(tools, service.MCPTool{Name: t.Name, Description: t.Description, InputSchema: canonical, SchemaDigest: hex.EncodeToString(sum[:])})
+			tools = append(tools, service.MCPTool{Name: t.Name, Description: t.Description, InputSchema: canonical, SchemaDigest: hex.EncodeToString(sum[:]), ReadOnly: t.Annotations.ReadOnly && !t.Annotations.Destructive})
 			names[t.Name] = true
 		}
 		if list.Next == "" {
@@ -389,14 +404,14 @@ func (p *MCPProber) CallTool(ctx context.Context, plugin service.RuntimePlugin, 
 	defer client.CloseIdleConnections()
 	c, e := p.conversation(ctx, client, plugin.PluginID, plugin.Endpoint, plugin.Headers)
 	if e != nil {
-		return nil, e
+		return nil, &service.MCPNotDispatched{Cause: e}
 	}
 	tools, e := c.initialize(ctx)
 	if e != nil {
-		return nil, e
+		return nil, &service.MCPNotDispatched{Cause: e}
 	}
 	if !tools {
-		return nil, mcpProtocolError()
+		return nil, &service.MCPNotDispatched{Cause: mcpProtocolError()}
 	}
 	return c.call(ctx, "tools/call", map[string]any{"name": name, "arguments": args}, false)
 }

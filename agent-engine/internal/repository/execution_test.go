@@ -33,13 +33,93 @@ func TestRunnerActivityWithUnknownRemoteOutcome(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var reason string
+	var reason *string
 	var count, seq int
 	if err := db.QueryRow(`SELECT block_reason,background_process_count,last_event_seq FROM manager_sessions WHERE id=$1`, work.SessionID).Scan(&reason, &count, &seq); err != nil {
 		t.Fatal(err)
 	}
-	if reason != "remote_tool_outcome_unknown" || count != 0 || seq != before+2 {
-		t.Fatalf("block=%q count=%d events=%d", reason, count, seq-before)
+	if reason != nil || count != 0 || seq != before+2 {
+		t.Fatalf("block=%v count=%d events=%d", reason, count, seq-before)
+	}
+}
+
+func TestRemoteToolUnknownDoesNotBlockNextInput(t *testing.T) {
+	db, store, work := triggerFixture(t)
+	ctx := context.Background()
+	triggerInsert(t, db, fixtureID(20), 1, true, "user")
+	first, err := store.Claim(ctx, work, fixtureID(30))
+	if err != nil || first == nil {
+		t.Fatal(first, err)
+	}
+	call := fixtureID(40)
+	claimExec(t, db, `INSERT INTO manager_capability_calls(id,workspace_id,session_id,turn_id,native_tool_call_id,plugin_id,tool_name,status)
+ VALUES($1,$2,$3,$4,'relay:fixture',$5,'mutate','authorized')`, call, work.WorkspaceID, work.SessionID, first.ID, fixtureID(41))
+	triggerInsert(t, db, fixtureID(21), 2, true, "user")
+	if err := store.Complete(ctx, work, *first, "completed", "", "remote outcome unavailable"); err != nil {
+		t.Fatal(err)
+	}
+	var block *string
+	var unknown bool
+	var status, code string
+	if err := db.QueryRow(`SELECT s.block_reason,t.has_unknown_tool_results,c.status,c.error_code FROM manager_sessions s
+ JOIN manager_turns t ON t.session_id=s.id JOIN manager_capability_calls c ON c.turn_id=t.id WHERE c.id=$1`, call).Scan(&block, &unknown, &status, &code); err != nil {
+		t.Fatal(err)
+	}
+	if block != nil || !unknown || status != "unknown" || code != "turn_finished_without_receipt" {
+		t.Fatalf("block=%v unknown=%v state=%s code=%s", block, unknown, status, code)
+	}
+	next, err := store.Claim(ctx, work, fixtureID(31))
+	if err != nil || next == nil || next.Input.ID != fixtureID(21) {
+		t.Fatal(next, err)
+	}
+}
+
+func TestRemoteToolOutcomeMigrationUnblocksLegacySession(t *testing.T) {
+	db, store, work := triggerFixture(t)
+	ctx := context.Background()
+	triggerInsert(t, db, fixtureID(20), 1, true, "user")
+	turn, err := store.Claim(ctx, work, fixtureID(30))
+	if err != nil || turn == nil {
+		t.Fatal(turn, err)
+	}
+	if err = store.Complete(ctx, work, *turn, "completed", "", "previous result"); err != nil {
+		t.Fatal(err)
+	}
+	plugin, version := fixtureID(41), fixtureID(42)
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err = tx.Exec(`INSERT INTO platform_plugins(id,name,version,current_version_id,builtin_key) VALUES($1,'GitHub',1,$2,'github')`, plugin, version); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(`INSERT INTO platform_plugin_versions(id,plugin_id,version,name,description,endpoint,auth_type) VALUES($1,$2,1,'GitHub','','https://api.githubcopilot.com/mcp/readonly','bearer')`, version, plugin); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range []string{"search_issues", "github_create_issue"} {
+		claimExec(t, db, `INSERT INTO manager_capability_calls(id,workspace_id,session_id,turn_id,native_tool_call_id,plugin_id,plugin_version_id,tool_name,status)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,'authorized')`, fixtureID(50+i), work.WorkspaceID, work.SessionID, turn.ID, "relay:"+name, plugin, version, name)
+	}
+	claimExec(t, db, `UPDATE manager_sessions SET block_reason='remote_tool_outcome_unknown' WHERE id=$1`, work.SessionID)
+	raw, err := os.ReadFile("../../../event-hub/database/postgres/migrations/000171_remote_tool_outcome.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	up, _, _ := strings.Cut(string(raw), "-- +goose Down")
+	claimExec(t, db, up)
+	for i, want := range []string{"failed", "unknown"} {
+		var status string
+		if err := db.QueryRow(`SELECT status FROM manager_capability_calls WHERE id=$1`, fixtureID(50+i)).Scan(&status); err != nil || status != want {
+			t.Fatalf("status=%s want=%s err=%v", status, want, err)
+		}
+	}
+	var block *string
+	if err := db.QueryRow(`SELECT block_reason FROM manager_sessions WHERE id=$1`, work.SessionID).Scan(&block); err != nil || block != nil {
+		t.Fatal(block, err)
 	}
 }
 

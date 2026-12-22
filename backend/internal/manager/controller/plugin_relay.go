@@ -33,7 +33,7 @@ func signRelay(secret, connection, input string, id service.DelegationIdentity) 
 
 type relayStore interface {
 	service.CapabilityStore
-	FinishRelayCall(context.Context, service.DelegationIdentity, string, string) error
+	FinishRelayCall(context.Context, service.DelegationIdentity, string, string, string) error
 }
 type remoteToolCaller interface {
 	CallTool(context.Context, platform.RuntimePlugin, string, json.RawMessage) (json.RawMessage, error)
@@ -155,11 +155,11 @@ func (s *Server) serveRelayRPC(w http.ResponseWriter, r *http.Request, store rel
 	}
 	// Use persisted validated tool catalog instead of executing a live external
 	// MCP tools/list probe before every single tools/call; unvalidated connectors
-	// still probe live inside ResolveCatalog.
+	// still probe live inside ResolveInvocation, which retrieves real credentials.
 	var resources platform.RuntimeResources
 	var e error
 	if rpc.Method == "tools/call" {
-		resources, e = s.Runtime.ResolveCatalog(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID)
+		resources, e = s.Runtime.ResolveInvocation(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID)
 	} else {
 		resources, e = s.Runtime.Resolve(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID, false)
 	}
@@ -220,44 +220,89 @@ func (s *Server) serveRelayRPC(w http.ResponseWriter, r *http.Request, store rel
 	} else {
 		result, e = caller.CallTool(ctx, current, call.Tool, args)
 	}
-	if e != nil {
-		fail(-32000, "Remote operation outcome unavailable")
-		return
-	}
 	var outcome struct {
 		Error bool `json:"isError"`
 	}
-	if json.Unmarshal(result, &outcome) != nil {
-		fail(-32000, "Remote operation outcome unavailable")
-		return
+	if e == nil && (len(result) == 0 || string(result) == "null" || json.Unmarshal(result, &outcome) != nil) {
+		e = platform.Fail("mcp_protocol_error", 502, "Invalid MCP tool result")
 	}
-	status := "succeeded"
-	if outcome.Error {
-		status = "failed"
+	status, errorCode, message := "succeeded", "", ""
+	if e != nil {
+		status, errorCode, message = relayFailure(current, call.Tool, e)
+		if status == "unknown" {
+			message += "; verify the original outcome before any retry"
+		}
+	} else if outcome.Error {
+		status, errorCode = "failed", "mcp_upstream_tool_error"
 	}
+	// The remote call is over even if the model disconnected. Record its
+	// result independently, without retrying any external operation.
+	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	var finishErr error
 	for attempt, delay := range []time.Duration{0, 50 * time.Millisecond, 150 * time.Millisecond} {
 		if attempt > 0 {
 			timer := time.NewTimer(delay)
 			select {
-			case <-ctx.Done():
+			case <-finishCtx.Done():
 				timer.Stop()
 			case <-timer.C:
 			}
 		}
-		e = store.FinishRelayCall(ctx, v, call.ID, status)
-		if e == nil {
+		finishErr = store.FinishRelayCall(finishCtx, v, call.ID, status, errorCode)
+		if finishErr == nil {
 			break
 		}
 		var conflict *service.Error
-		if errors.As(e, &conflict) && conflict.Status == 409 {
+		if errors.As(finishErr, &conflict) && conflict.Status == 409 {
 			break
 		}
 	}
-	if e != nil {
+	if finishErr != nil {
+		if s.Logger != nil {
+			s.Logger.ErrorContext(finishCtx, "Remote MCP tool outcome could not be recorded", "event", "mcp.call_receipt_failed", "call_id", call.ID, "session_id", v.SessionID, "plugin_id", plugin, "tool", call.Tool, "outcome", status, "error_code", errorCode)
+		}
 		fail(-32000, "Remote outcome could not be recorded")
 		return
 	}
+	if status != "succeeded" && s.Logger != nil {
+		s.Logger.WarnContext(finishCtx, "Remote MCP tool failed", "event", "mcp.call_failed", "call_id", call.ID, "session_id", v.SessionID, "plugin_id", plugin, "tool", call.Tool, "outcome", status, "error_code", errorCode)
+	}
+	if e != nil {
+		// JSON-RPC failure is still a real tool error, not a successful tool result.
+		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": rpc.ID, "error": map[string]any{
+			"code": -32000, "message": errorCode + ": " + message + " (outcome: " + status + ")",
+			"data": map[string]string{"error_code": errorCode, "outcome": status},
+		}})
+		return
+	}
 	send(result)
+}
+
+// Categorize only locally generated, sanitized errors. Never forward arbitrary
+// upstream bodies or credentials. Unknown/unannotated tools may have written.
+func relayFailure(plugin platform.RuntimePlugin, tool string, cause error) (status, code, message string) {
+	status, code, message = "unknown", "mcp_upstream_error", "Upstream tool outcome unavailable"
+	var before *platform.MCPNotDispatched
+	var err *platform.Error
+	if plugin.ReadOnlyTool(tool) || errors.As(cause, &before) {
+		status = "failed"
+	}
+	if errors.As(cause, &err) {
+		switch err.Code {
+		case "mcp_auth_failed":
+			return "failed", err.Code, "Upstream authentication or permission denied"
+		case "mcp_network_error":
+			return status, err.Code, "Upstream network, timeout or endpoint policy error"
+		case "mcp_protocol_error":
+			return status, err.Code, "Invalid or oversized upstream MCP response"
+		case "mcp_upstream_http_error", "mcp_upstream_rpc_error":
+			return status, err.Code, err.Message
+		case "mcp_unavailable":
+			return status, err.Code, "Upstream service unavailable"
+		}
+	}
+	return
 }
 
 func relayAuditCall(conn, plugin, actor, input, reason string, rpc relayRPC, current platform.RuntimePlugin) service.CapabilityCall {

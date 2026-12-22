@@ -140,7 +140,7 @@ bash_start 返回 running 表示工具 RPC 已完成、命令仍存活。进程�
 
 Runner 的门禁按执行 Session 绑定实例、代次和内部控制修订，与固定 MCP Token 分开。标准 MCP 请求不会自动携带平台 Turn ID；轮次关联由 Engine 当前运行窗口和 Runner 管理状态建立，builtin HTTP 入口在准入时固定可信上下文，不要求给 Pi 打补丁或发送原归档的私有 _meta。前一轮未确认排空时不能切换窗口，必要时关闭旧连接；固定 Token 不能隔离旧 Pi，新实例启动仍须确认旧 Pi 已退出。正常切轮保留已确认后台进程；stop 关闭窗口并收尾本 Session，完成后记录已应用停止边界，下一轮仍使用原 Token。
 
-远程 HTTP MCP 不经过 Runner，停止 Pi/连接不能证明远端操作已停止。原执行结果未知则保留事实；只在确认旧执行不能与新轮重叠、环境安全后开启后续工作。否则 Session.execution.state 保持 blocked，即使 Turn 已记 interrupted 也不清除阻塞。
+远程 HTTP MCP 不经过 Runner，停止 Pi/连接不能证明远端写操作已停止。明确只读或未派发的失败收口为 failed；可能有副作用且结果不明的调用标记 unknown，按原调用/Turn 保留证据并禁止自动重放。远程未知结果不冻结 Session 或阻止新 Input；Agent 可继续回复和处理独立工作。本地 Runner 活动、安全边界与未提交的原生身份仍按原规则停稳。
 
 当前通过逐轮配置领取和白名单扩展的逐 MCP 调用重验传播撤权；每次调用包含只读目录探测与实际 schema 核验。获准集合变化后，在安全轮次边界重建 Pi 并关闭旧连接，继续原生历史和原 Session 快照；不实现热重载或后台推送。静态账号版本改变时旧 Session 不换账号。已获准却缺少可确认结果的远程调用保留审计并令 Session blocked，Runner 的空闲采样不能清除此状态。远端凭据刷新/撤销遵循提供方能力，不承诺瞬间收回已发凭据。
 
