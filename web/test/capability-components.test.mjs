@@ -56,6 +56,44 @@ test('Official Tavily saves an API key to the selected connection', async () => 
   } finally { await m.cleanup(); }
 });
 
+test('CLI setup binds employee accounts, warns about Bash and skips FFmpeg credentials', async () => {
+  const catalog=JSON.parse(await fs.readFile(new URL('../../backend/internal/platform/service/catalog/plugins/manifest.json', import.meta.url),'utf8'));
+  const fixtures=catalog.filter(p=>['github-cli','ffmpeg','feishu-cli'].includes(p.key));
+  fixtures.push({key:'demo',auth:'bearer',endpoint:'cli://demo',cli:{commands:['demo'],version:'1',skills:['demo-files'],
+    auth:{type:'token',fields:[{key:'token',zh:'示例密钥',en:'Example key',secret:true}]}}});
+  for (const item of fixtures) {
+    const definition={...plugin,scope:'official',endpoint:item.endpoint,auth_type:item.auth,cli:item.cli};
+    const {type,provider}=item.cli.auth;
+    const skill=item.cli.skills[0];
+    const m=await mount(PlatformPluginAccount,{props:{employeeId:'employee',plugin:definition,versionId:'pv1',canManage:true},handle:(url,init)=>{
+      if(url.includes('/connection-source'))return Response.json({source:'workspace',revision:0});
+      if(init.method==='PUT')return Response.json({id:'account',name:'Employee',version:1,validated:true,enabled:true,tools:[]});
+      return Response.json({error:{code:'not_found',message:'missing'}},{status:404});
+    }});
+    try {
+      assert.ok(document.body.textContent.includes(skill));
+      const password=document.querySelector('input[type=password]');
+      if(type==='none'){
+        assert.equal(password,null);
+        assert.equal(m.calls.length,0);
+        continue;
+      }
+      assert.match(document.body.textContent,/Bash/);
+      assert.equal(document.querySelector('.n-base-selection'),null);
+      if(provider==='feishu_app'){
+        const app=document.querySelector('input[aria-label="飞书 App ID"]');
+        app.value='cli_fixture';app.dispatchEvent(new window.Event('input',{bubbles:true}));
+      }
+      password.value='fixture-secret';password.dispatchEvent(new window.Event('input',{bubbles:true}));await pause();
+      if(!provider) assert.ok(document.body.textContent.includes('示例密钥'));
+      button(provider?'测试并保存账号':'保存账号').click();await pause();
+      const saved=m.calls.find(c=>c.init.method==='PUT');
+      assert.ok(saved.url.includes('/agents/employee/'));
+      assert.equal(saved.body.secret,provider==='feishu_app'?JSON.stringify({app_id:'cli_fixture',app_secret:'fixture-secret'}):'fixture-secret');
+    } finally {await m.cleanup();}
+  }
+});
+
 test('Official GitHub defaults to PAT and opens OAuth for the selected connection owner', async () => {
   const github = {...plugin, scope:'official', name:'GitHub', endpoint:'https://api.githubcopilot.com/mcp/readonly',
     auth_type:'oauth', supported_auth_methods:['bearer','oauth'], default_auth_method:'bearer'};
@@ -513,11 +551,12 @@ async function selectAssignment(label, value) {
 
 test('Assigning an official Skill pins the selected employee package without copying the Skill', async () => {
   const saved = {...skill, scope:'official', listed:true, assigned_agent_count:0};
+  let status = 'cli_skill_conflict';
   const m = await mount(PlatformSkillsPanel, {handle(url) {
     if (url.includes('/skills?')) return Response.json(page([saved]));
     if (url.includes('/skills/skill/agents?')) return Response.json(page([]));
     if (url.includes('/workspaces/w/agents?')) return Response.json(page([{id:'employee',name:'Test employee'}]));
-    if (url.endsWith('/skills/skill/assign')) return Response.json({items:[{agent_id:'employee',package_id:'package',status:'assigned'}]});
+    if (url.endsWith('/skills/skill/assign')) return Response.json({items:[{agent_id:'employee',package_id:'package',status}]});
   }});
   try {
     assert.ok(m.calls.some(c=>c.url.includes('scope=all')));
@@ -533,6 +572,10 @@ test('Assigning an official Skill pins the selected employee package without cop
     assert.equal(writes.length,1);
     assert.ok(writes[0].url.endsWith('/workspaces/w/skills/skill/assign'));
     assert.deepEqual(writes[0].body,{version_id:'sv1',targets:[{agent_id:'employee',package_id:'package',package_version:1}]});
+    assert.match(document.querySelector('fieldset [role=status]').textContent,/CLI 配套技能与已有技能重名或版本不一致/);
+    status = 'assigned';
+    button('确认分配').click();
+    await pause();
     assert.equal(document.querySelector('fieldset [role=status]').textContent,'已分配');
   } finally {await m.cleanup();}
 });

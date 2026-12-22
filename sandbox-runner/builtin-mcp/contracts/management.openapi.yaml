@@ -139,6 +139,10 @@ components:
           type: integer
           minimum: 1
           maximum: 9007199254740991
+        cli_grant:
+          type: string
+          maxLength: 4096
+          description: Input-scoped grant signing all required CLI policy keys and account revisions. Memory only.
         harness_instance_id:
           type: string
           format: uuid

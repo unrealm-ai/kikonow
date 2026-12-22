@@ -86,6 +86,9 @@ func (s *PluginService) probeAccount(ctx context.Context, p Plugin, secret strin
 	return tools, err
 }
 func (s *PluginService) PutAccount(ctx context.Context, w, a, employee, plugin string, r PluginAccountPut) (PluginAccount, error) {
+	if IsCLIPlugin(plugin) && employee == "" {
+		return PluginAccount{}, Fail("cli_employee_required", 400, "请为指定员工单独连接 CLI 账号")
+	}
 	if r.TenantOAuth != nil {
 		return PluginAccount{}, Fail("invalid_plugin_credential", 400, "请从 OAuth 入口配置应用")
 	}
@@ -172,9 +175,15 @@ func (s *PluginService) PutAccount(ctx context.Context, w, a, employee, plugin s
 		out, err = t.ManagedAccount(ctx, "", plugin, out.PluginVersionID)
 		return err
 	})
+	if e == nil && IsCLIPlugin(plugin) {
+		s.cliTokens.invalidate(w, employee, plugin)
+	}
 	return out, e
 }
 func (s *PluginService) verifyStaticAccount(ctx context.Context, p Plugin, secret string, name *string) ([]MCPTool, error) {
+	if p.CLI != nil || IsCLIPlugin(p.ID) {
+		return []MCPTool{}, s.verifyCLI(ctx, p, secret)
+	}
 	if !IsWechatDraftPlugin(p.ID) || *name != "" {
 		return s.probeAccount(ctx, p, secret)
 	}
@@ -236,6 +245,9 @@ func (s *PluginService) RevokeAccount(ctx context.Context, w, a, employee, plugi
 		p.ExternalAccount = ""
 		return t.SaveAccount(ctx, p, false)
 	})
+	if err == nil && IsCLIPlugin(plugin) {
+		s.cliTokens.invalidate(w, employee, plugin)
+	}
 	if err == nil && materialErr != nil {
 		return Fail("upstream_revocation_unconfirmed", 502, "本地连接已撤销，第三方撤销结果未确认")
 	}

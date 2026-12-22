@@ -19,7 +19,7 @@
 | 任务卡（拟议） | [跨会话任务卡：后端、前端与验收](proposal/task-cards.md) |
 | 会话与执行底座 | [Agent 会话与执行底座产品需求](product/agent-sessions.md) |
 | 能力包、Skill 与 MCP | [资源与能力包设计](../backend/docs/platform-capabilities.md)、[插件授权与执行](../backend/docs/platform-plugins.md) |
-| CLI 接入与远程 MCP 授权扩展 | [受管 CLI 登录与远程 MCP 授权扩展提案](proposal/managed-cli-and-remote-mcp-auth.md) |
+| CLI 插件一期与远程 MCP 授权扩展设计 | [原生 CLI、配套 Skill、平台托管凭据与按能力包注入](proposal/managed-cli-and-remote-mcp-auth.md) |
 | 选人与群共享 | [统一选人与跨渠道群共享](product/identity-selection-and-group-sharing.md) |
 | 私聊项目文件 | [会话文件契约](../backend/docs/conversation-files.md) |
 

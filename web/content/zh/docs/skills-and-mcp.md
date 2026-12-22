@@ -1,11 +1,11 @@
 ---
-title: "能力包、Skill 与 MCP 插件指南"
-seoTitle: "Skill 技能库与 MCP 插件接入指南（12 官方 Skill + 12 MCP）"
-description: "详解 KIKO（Kikoteam，kikoteam.com）的 12 个内置官方 Skill、12 个官方 MCP 插件（含微信公众号、飞书云文档、钉钉待办、纷享销客 CRM、GitHub）、导入方式与自定义远程 HTTPS MCP 接入。"
-directAnswer: "KIKO（Kikoteam，kikoteam.com）开箱内置 12 个官方 Skill 工作方法包与 12 个官方 MCP 插件，并支持通过 ZIP、公开 GitHub 仓库或 Markdown 导入自定义 Skill，以及挂载任意远程 HTTPS MCP Server（支持免认证、API Key/Bearer 与 OAuth 2.0）。所有资源均通过能力包锁定版本后分配给 AI 员工。"
+title: "能力包、Skill、CLI 与 MCP 插件指南"
+seoTitle: "Skill 与插件接入指南（15 个 Skill、3 个 CLI 和 12 个 MCP）"
+description: "详解 KIKO（Kikoteam，kikoteam.com）的 15 个内置官方 Skill、3 个 CLI 和 12 个官方 MCP 插件（含微信公众号、飞书云文档、钉钉待办、纷享销客 CRM、GitHub）、导入方式与自定义远程 HTTPS MCP 接入。"
+directAnswer: "KIKO（Kikoteam，kikoteam.com）开箱内置 15 个官方 Skill、3 个 CLI 插件与 12 个官方 MCP 插件，并支持通过 ZIP、公开 GitHub 仓库或 Markdown 导入自定义 Skill，以及挂载任意远程 HTTPS MCP Server（支持免认证、API Key/Bearer 与 OAuth 2.0）。所有资源均通过能力包锁定版本后分配给 AI 员工。"
 category: capabilities
 order: 1
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-22"
 publishedAt: "2026-12-06"
 translationKey: skills-and-mcp
 tags: ["MCP", "Skill", "能力包", "飞书MCP", "纷享销客", "GitHub"]
@@ -25,7 +25,7 @@ faq:
 
 在 KIKO（Kikoteam，`kikoteam.com`）中，**Skill（技能）** 定义“按什么标准与脚本做事”，**MCP 插件（Plugin）** 提供“能连哪些外部系统”，而 **能力包（CapabilityPackage）** 负责把两者锁定版本并按场景授权给 AI 员工。
 
-## 一、12 个内置官方 Skill 技能包
+## 一、15 个内置官方 Skill 技能包
 
 Skill 是以顶层 `SKILL.md` 为入口的标准目录，可包含 `scripts/`（Python / Bash 等）、`templates/` 与 `references/`：
 
@@ -42,6 +42,21 @@ Skill 是以顶层 `SKILL.md` 为入口的标准目录，可包含 `scripts/`（
 | `draft-content` | 多渠道内容初稿 | 内容运营 | 基于素材撰写公众号、社区、企微或邮件初稿 |
 | `pptx-generator` | 汇报 PPT 制作 | 内容运营 | 生成结构化、可编辑的演示文稿文件 |
 | `video-editing` | 视频剪辑与素材合成 | 内容运营 | 剪切、拼接上传视频/图片与配乐（单文件上限 32 MiB），输出可下载 MP4 |
+| `ffmpeg-media` | 音视频检查与转码 | 内容运营 | 用 ffprobe 检查音轨，用 FFmpeg 转码 |
+| `github-files` | GitHub 仓库文件 | 研发 | 用 gh 读取文件并保存到项目 |
+| `feishu-bot` | 飞书应用操作 | 办公 | 以自建应用身份预演和发起请求 |
+
+### 在能力包中启用 CLI
+
+在员工的能力包里添加官方 CLI 插件。插件会带上表中对应的 Skill。单独分配 Skill 只提供操作说明。命令直接在沙箱项目目录运行，支持管道和相对路径。
+
+- **FFmpeg** 无需账号。可以让员工检查上传视频的时长和音轨。
+- **GitHub CLI** 使用员工专属的 GitHub.com 个人访问令牌。建议先只授予目标仓库的读取权限。可以让员工把仓库中的 README 下载到项目。
+- **飞书 CLI** 使用自建应用的 App ID 和 App Secret。平台换取租户令牌，命令以应用身份运行。应用需要对应的权限和文档访问权。
+
+同一 Skill 的同一版本可以重复分配。若配套 Skill 与已分配的 Skill 技术名相同但来源不同，或同一 Skill 的版本不一致，请先在该员工启用的能力包里移除重复项或统一版本。
+
+**仅在可信环境使用。** 默认情况下，新启动的 Bash、脚本和子进程能读取当前获准的全部 CLI 令牌。凭据不齐时，命令不会启动。只处理本地文件时，可以让员工用 `bash_start` 的 `without_cli_credentials=true` 跳过本次领取。该选项不会清除已有的登录文件。撤销连接会阻止后续发放。若怀疑令牌已泄露，请在上游平台撤销或轮换。
 | `code-review` | GitHub PR 评审 | 工程研发 | 结合代码变更检查边界条件、潜在缺陷与规范符合度 |
 
 ### 导入自定义 Skill 的 4 种方式

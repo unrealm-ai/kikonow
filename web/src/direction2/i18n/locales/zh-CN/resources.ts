@@ -234,6 +234,11 @@ const resources = {
 
   // Plugin account & shared connections
   'pluginAccount.defaultName': '{plugin}账号',
+  'cli.dedicated': '仅员工专属账号',
+  'cli.configured': '已配置，尚未向服务商验证账号',
+  'cli.save': '保存账号',
+  'cli.details': '预装命令 {commands}（{version}），配套 Skill 为 {skills}。',
+  'cli.trust': '能力包生效时，每个新 Bash 和子进程都能读取执行令牌。仅在可信环境中使用，并授予最小权限。撤销连接无法收回已复制的令牌。',
   'pluginAccount.heading.active': '使用的账号',
   'pluginAccount.heading.shared': '空间共享账号',
   'pluginAccount.status.verified': '已验证',
@@ -426,6 +431,7 @@ const resources = {
   'catalog.status.pluginAuthRequired': '请验证该员工的插件账号',
   'catalog.status.pluginToolsRequired': '请选择允许使用的工具',
   'catalog.status.packageConflict': '能力包已变更，请重新选择',
+  'catalog.status.cliSkillConflict': 'CLI 配套技能与已有技能重名或版本不一致，请检查该员工启用的能力包。',
   'catalog.status.toolChanged': '工具已变更，请重新验证',
   'catalog.status.pluginUnavailable': '插件不可用',
   'catalog.status.notFound': '目标不存在',

@@ -24,7 +24,20 @@ export const skillsApi = {
 export type AuthType = 'none'|'bearer'|'api_key'|'oauth';
 export interface OAuthConfig {issuer:string;client_id:string;client_secret?:string;resource?:string;scopes:string}
 export interface PluginConfig { oauth?:OAuthConfig; name:string; description:string; endpoint:string; auth_type:AuthType; header_name:string }
-export interface Plugin extends PluginConfig, CatalogEntry {supported_auth_methods?:AuthType[];default_auth_method?:AuthType;definition_version:number;shared_connection_state?:"missing"|"connected"|"unvalidated"|"revoked";id:string;enabled:boolean;version:number;version_id:string;created_at:string;updated_at:string}
+export interface Plugin extends PluginConfig, CatalogEntry {
+  cli?: {
+    commands: string[];
+    version: string;
+    auth: {
+      type: 'none' | 'token' | 'fields' | 'custom';
+      provider?: string;
+      fields?: { key: string; zh: string; en: string; secret: boolean }[];
+    };
+    skills: string[];
+    pins?: { skill_id: string; version_id: string }[];
+  };
+  supported_auth_methods?:AuthType[];default_auth_method?:AuthType;definition_version:number;shared_connection_state?:"missing"|"connected"|"unvalidated"|"revoked";id:string;enabled:boolean;version:number;version_id:string;created_at:string;updated_at:string
+}
 export interface PluginTool {name:string;description:string;input_schema:Record<string,unknown>;schema_digest:string}
 export type ConnectionOwner = "workspace"|"agent";
 export interface ConnectionSource {source:ConnectionOwner;revision:number;account?:PluginAccount;workspace_available?:boolean}

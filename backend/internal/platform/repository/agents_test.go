@@ -7,9 +7,7 @@ import (
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	"os"
 	"reflect"
-	"strings"
 	"sync"
 	"testing"
 )
@@ -227,22 +225,21 @@ func TestAgentModelBindingDoesNotFollowDefault(t *testing.T) {
 }
 
 func TestAgentMigrationPreservesExistingModelAndAccount(t *testing.T) {
-	db, models, w, owner := modelFixtureThrough(t, "000005_platform_models.sql")
-	m := saveTestModel(t, models, w, owner)
-	data, e := os.ReadFile("../../../../event-hub/database/postgres/migrations/000006_platform_agents.sql")
-	if e != nil {
-		t.Fatal(e)
+	const before, after = "000005_platform_models.sql", "000006_platform_agents.sql"
+	db, w, owner, modelID := legacyModelFixtureThrough(t, before)
+	ctx := t.Context()
+	applyTestMigrations(t, ctx, db, before, after)
+	var modelExists, accountExists bool
+	err := db.QueryRowContext(ctx, `SELECT
+ EXISTS (SELECT FROM platform_model_profiles WHERE id=$1 AND workspace_id=$2),
+ EXISTS (SELECT FROM platform_accounts WHERE id=$3)`, modelID, w, owner).Scan(&modelExists, &accountExists)
+	if err != nil || !modelExists || !accountExists {
+		t.Fatalf("after migration 006: model=%v account=%v err=%v", modelExists, accountExists, err)
 	}
-	if _, e = db.Exec(strings.Split(string(data), "-- +goose Down")[0]); e != nil {
-		t.Fatal(e)
-	}
-	got, e := models.Get(context.Background(), w, owner, m.ID)
-	if e != nil || got.ID != m.ID {
-		t.Fatal(got, e)
-	}
-	var n int
-	if e = db.QueryRow(`SELECT count(*) FROM platform_accounts WHERE id=$1`, owner).Scan(&n); e != nil || n != 1 {
-		t.Fatal(n, e)
+	applyTestMigrations(t, ctx, db, after, "")
+	got, err := (&service.ModelService{Store: NewModelStore(db)}).Get(ctx, w, owner, modelID)
+	if err != nil || got.ID != modelID {
+		t.Fatal(got, err)
 	}
 }
 

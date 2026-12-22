@@ -446,10 +446,6 @@ func (f *proxyFixture) recoverCalls(t *testing.T, key, model string) {
 	}
 }
 
-const insertLegacyModel = `INSERT INTO platform_model_profiles(id,workspace_id,name,protocol,base_url,model_id,version,enabled,validated,
- has_key,credential,credential_revision,vision_status,tested_at)
- VALUES($1,$2,'Existing connection','chat_completions','https://existing.example/v1','existing',1,true,true,false,'',1,'unknown',now())`
-
 func TestOfficialModelMigrationFromExistingAccounts(t *testing.T) {
 	ctx := t.Context()
 	db := workspaceTestDBThrough(t, "000017_agent_templates.sql")
@@ -669,13 +665,21 @@ func (f *proxyFixture) startEngineBinary(t *testing.T, ctx context.Context, root
 
 func TestOfficialModelWorkspaceOwnerPayerUpgrade(t *testing.T) {
 	ctx := t.Context()
-	db := workspaceTestDBThrough(t, "000103_conversation_last_message.sql")
+	db, _, w, owner := modelFixtureThrough(t, "000103_conversation_last_message.sql")
 	f := modelProxyFixtureOnDB(t, db)
-	admin, user := proxyBrowserClient(t), proxyBrowserClient(t)
-	creator, _ := f.register(t, admin, "creator@payer-upgrade.test")
-	owner, w := f.register(t, user, "owner@payer-upgrade.test")
-	reviewExec(t, f.db, `INSERT INTO platform_members(workspace_id,user_id,role) VALUES($1,$2,'admin')`, w, creator)
-	model := f.createModel(t, admin, "chat_completions", true)
+	// Registration now reads account fields added in 129. Seed the 103-era
+	// accounts and supplier model, then exercise the real proxy and ledger.
+	creator, model := service.NewID(), service.NewID()
+	insertWorkspaceAccount(t, db, creator, "creator@payer-upgrade.test")
+	reviewExec(t, db, `INSERT INTO platform_members(workspace_id,user_id,role) VALUES($1,$2,'admin')`, w, creator)
+	reviewExec(t, db, `INSERT INTO platform_credit_wallets(account_id,balance_units) VALUES($1,1000000000),($2,1000000000)`, owner, creator)
+	credential, err := f.secrets.Seal("provider", model, "supplier-only")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviewExec(t, db, `INSERT INTO platform_proxy_models
+ (id,name,protocol,base_url,upstream_model_id,credential_ciphertext,input_price_units,output_price_units,enabled,validated,is_default,updated_by)
+ VALUES($1,'Test model','chat_completions',$2,'actual',$3,1000000,1000000,true,true,true,$4)`, model, f.provider.URL+"/v1", credential, creator)
 	// Create the employee using the 103 schema before testing the 104 repair.
 	id := service.NewID()
 	reviewExec(t, db, `INSERT INTO platform_agents(id,workspace_id,name,platform_model_id,version,config_version,admission_epoch)

@@ -114,6 +114,9 @@ func loadPublicationSource(ctx context.Context, m *modelTx, kind string, r servi
 	return
 }
 func (s *ResourceCatalog) Publish(ctx context.Context, a, kind, dest, id string, r service.ResourcePublication) (out any, err error) {
+	if kind == "plugin" && (service.IsCLIPlugin(id) || service.IsCLIPlugin(r.ResourceID)) {
+		return nil, service.Fail("cli_catalog_only", 400, "CLI 插件仅支持直接分配官方版本")
+	}
 	if r.SourceWorkspaceID == "" || (dest != "" && dest != r.SourceWorkspaceID) {
 		return nil, service.Fail("invalid_source", 400, "请选择来源空间和固定版本")
 	}

@@ -1,0 +1,48 @@
+{
+  "skill": {
+    "ffmpeg-media": {
+      "category": "editor",
+      "summary_zh": "检查媒体格式、转码和提取音轨，无需连接账号。",
+      "summary_en": "Inspect media, transcode files and extract audio without an account.",
+      "highlights": "媒体信息、转码",
+      "highlights_en": "Media inspection and transcoding"
+    },
+    "github-files": {
+      "category": "dev",
+      "summary_zh": "用员工的个人访问令牌查询 GitHub 并将结果保存到项目。",
+      "summary_en": "Query GitHub with the employee’s personal access token and save results in the project.",
+      "highlights": "仓库查询、文件下载",
+      "highlights_en": "Repository queries and downloads"
+    },
+    "feishu-bot": {
+      "category": "office",
+      "summary_zh": "以飞书自建应用身份访问获授权的资源，使用平台签发的短期令牌。",
+      "summary_en": "Use a short-lived tenant token to access resources granted to a Feishu app.",
+      "highlights": "应用身份、飞书资源",
+      "highlights_en": "App identity and Feishu resources"
+    }
+  },
+  "plugin": {
+    "ffmpeg": {
+      "category": "editor",
+      "summary_zh": "检查媒体格式、转码和提取音轨，无需连接账号。",
+      "summary_en": "Inspect media, transcode files and extract audio without an account.",
+      "highlights": "媒体信息、转码",
+      "highlights_en": "Media inspection and transcoding"
+    },
+    "github-cli": {
+      "category": "dev",
+      "summary_zh": "用员工的个人访问令牌查询 GitHub 并将结果保存到项目。",
+      "summary_en": "Query GitHub with the employee’s personal access token and save results in the project.",
+      "highlights": "仓库查询、文件下载",
+      "highlights_en": "Repository queries and downloads"
+    },
+    "feishu-cli": {
+      "category": "office",
+      "summary_zh": "以飞书自建应用身份访问获授权的资源，使用平台签发的短期令牌。",
+      "summary_en": "Use a short-lived tenant token to access resources granted to a Feishu app.",
+      "highlights": "应用身份、飞书资源",
+      "highlights_en": "App identity and Feishu resources"
+    }
+  }
+}

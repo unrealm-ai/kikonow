@@ -79,7 +79,11 @@ func (p *MCPProber) conversation(ctx context.Context, client *http.Client, id, e
 			return nil, mcpProtocolError()
 		}
 		secret := c.headers.Get("X-Lark-MCP-TAT")
-		token, err := tenantToken(ctx, client, secret)
+		var app feishuCredentials
+		if json.Unmarshal([]byte(secret), &app) != nil {
+			return nil, service.Fail("invalid_plugin_credential", 422, "需要飞书应用的 App ID 和 App Secret")
+		}
+		token, _, err := exchangeTenantToken(ctx, client, app)
 		if err != nil {
 			return nil, err
 		}
@@ -90,45 +94,54 @@ func (p *MCPProber) conversation(ctx context.Context, client *http.Client, id, e
 }
 
 func FeishuTenantToken(ctx context.Context, client *http.Client, appID, appSecret string) (string, error) {
-	credential, err := json.Marshal(map[string]string{"app_id": appID, "app_secret": appSecret})
-	if err != nil {
-		return "", err
-	}
-	return tenantToken(ctx, client, string(credential))
+	token, _, err := exchangeTenantToken(ctx, client, feishuCredentials{ID: appID, Secret: appSecret})
+	return token, err
 }
 
-// Each MCP session obtains a current tenant token using the encrypted app
-// credential. Sessions never share a cached token across connection owners.
 func tenantToken(ctx context.Context, client *http.Client, secret string) (string, error) {
-	var app struct {
-		ID     string `json:"app_id"`
-		Secret string `json:"app_secret"`
-	}
-	if json.Unmarshal([]byte(secret), &app) != nil || app.ID == "" || app.Secret == "" {
+	var app feishuCredentials
+	if json.Unmarshal([]byte(secret), &app) != nil {
 		return "", service.Fail("invalid_plugin_credential", 422, "需要飞书应用的 App ID 和 App Secret")
+	}
+	return FeishuTenantToken(ctx, client, app.ID, app.Secret)
+}
+
+type feishuCredentials struct {
+	ID     string `json:"app_id"`
+	Secret string `json:"app_secret"`
+}
+
+// Only the managed CLI caches tokens. MCP sessions exchange independently.
+func exchangeTenantToken(ctx context.Context, client *http.Client, app feishuCredentials) (string, int64, error) {
+	if app.ID == "" || app.Secret == "" {
+		return "", 0, service.Fail("invalid_plugin_credential", 422, "需要飞书应用的 App ID 和 App Secret")
 	}
 	body, err := json.Marshal(app)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal", bytes.NewReader(body))
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	res, err := client.Do(req)
 	if err != nil {
-		return "", service.Fail("mcp_unavailable", 502, "飞书令牌服务暂不可达")
+		return "", 0, service.Fail("mcp_unavailable", 502, "飞书令牌服务暂不可达")
 	}
 	defer res.Body.Close() //nolint:errcheck // The token response is read below.
 	var reply struct {
-		Code  int
-		Token string `json:"tenant_access_token"`
+		Code   int
+		Expire int64  `json:"expire"`
+		Token  string `json:"tenant_access_token"`
+	}
+	if res.StatusCode == http.StatusTooManyRequests || res.StatusCode >= 500 {
+		return "", 0, service.Fail("mcp_unavailable", 502, "飞书令牌服务暂不可用")
 	}
 	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 32768)).Decode(&reply) != nil || reply.Code != 0 || reply.Token == "" {
-		return "", service.Fail("mcp_auth_failed", 422, "飞书应用认证失败")
+		return "", 0, service.Fail("mcp_auth_failed", 422, "飞书应用认证失败")
 	}
-	return reply.Token, nil
+	return reply.Token, reply.Expire, nil
 }
 
 // Some providers serve tools/list anonymously. Verify the configured account

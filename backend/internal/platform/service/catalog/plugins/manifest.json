@@ -1,5 +1,89 @@
 [
   {
+    "key": "ffmpeg",
+    "name": "FFmpeg",
+    "description": "检查媒体格式、转码和提取音轨，无需连接账号。",
+    "endpoint": "cli://ffmpeg",
+    "auth": "none",
+    "tools": [],
+    "execution_kind": "cli",
+    "cli": {
+      "commands": [
+        "ffmpeg",
+        "ffprobe"
+      ],
+      "version": "debian-trixie",
+      "auth": {"type": "none"},
+      "skills": [
+        "ffmpeg-media"
+      ]
+    }
+  },
+  {
+    "key": "github-cli",
+    "name": "GitHub CLI",
+    "description": "用员工的个人访问令牌查询 GitHub 并将结果保存到项目。",
+    "endpoint": "cli://gh",
+    "auth": "bearer",
+    "tools": [],
+    "execution_kind": "cli",
+    "cli": {
+      "commands": [
+        "gh"
+      ],
+      "version": "2.102.0",
+      "auth": {
+        "type": "token",
+        "provider": "github_pat",
+        "fields": [
+          {"key": "token", "zh": "GitHub 个人访问令牌", "en": "GitHub personal access token", "secret": true}
+        ]
+      },
+      "env": {
+        "GH_TOKEN": {"from": "token", "secret": true}
+      },
+      "config_dir": "GH_CONFIG_DIR",
+      "defaults": {"GH_NO_UPDATE_NOTIFIER": "1", "GH_PROMPT_DISABLED": "1"},
+      "skills": [
+        "github-files"
+      ]
+    }
+  },
+  {
+    "key": "feishu-cli",
+    "name": "飞书 CLI · Lark CLI",
+    "description": "以飞书自建应用身份访问获授权的资源，使用平台签发的短期令牌。",
+    "endpoint": "cli://lark-cli",
+    "auth": "bearer",
+    "tools": [],
+    "execution_kind": "cli",
+    "cli": {
+      "commands": [
+        "lark-cli"
+      ],
+      "version": "1.0.101",
+      "auth": {
+        "type": "custom",
+        "provider": "feishu_app",
+        "fields": [
+          {"key": "app_id", "zh": "飞书 App ID", "en": "Feishu App ID", "secret": false},
+          {"key": "app_secret", "zh": "飞书 App Secret", "en": "Feishu App Secret", "secret": true}
+        ]
+      },
+      "env": {
+        "LARKSUITE_CLI_APP_ID": {"from": "app_id"},
+        "LARKSUITE_CLI_TENANT_ACCESS_TOKEN": {"issued": "access_token", "secret": true},
+        "LARKSUITE_CLI_BRAND": {"value": "feishu"},
+        "LARKSUITE_CLI_STRICT_MODE": {"value": "bot"},
+        "LARKSUITE_CLI_DEFAULT_AS": {"value": "bot"}
+      },
+      "config_dir": "LARKSUITE_CLI_CONFIG_DIR",
+      "skills": [
+        "feishu-bot"
+      ]
+    }
+  },
+  {
     "key": "video-generation",
     "name": "官方文生视频",
     "description": "生成 768P 短片，按请求秒数计费。",

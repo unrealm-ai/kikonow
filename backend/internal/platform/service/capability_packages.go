@@ -109,6 +109,7 @@ type PackageResource struct {
 	Enabled          bool
 }
 type PackageTx interface {
+	ConflictingCLIs(context.Context, []string, []string) ([]string, error)
 	Upgrade(context.Context, string, ResourceUpgrade) error
 	Member(context.Context, string) (Member, error)
 	Employee(context.Context, string) error

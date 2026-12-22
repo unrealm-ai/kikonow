@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { isZh, t } from '../i18n';
 import type { Plugin } from './capabilities';
 import type { Item } from './resource-catalog';
 
@@ -23,6 +23,7 @@ export function resourceHighlights(item: Item, language: SummaryLanguage) {
 
 export function pluginConnectionLabel(item: Plugin) {
   if (item.auth_type === 'none') return t('resources.connection.noAuth');
+  if (item.cli) return t('resources.cli.dedicated');
   switch (item.shared_connection_state) {
     case 'connected': return t('resources.connection.sharedConnected');
     case 'missing': return t('resources.connection.sharedMissing');
@@ -33,6 +34,8 @@ export function pluginConnectionLabel(item: Plugin) {
 }
 
 export function pluginAuthLabel(item: Plugin) {
+  const fields = item.cli?.auth.fields;
+  if (fields?.length) return fields.map(field => isZh.value ? field.zh : field.en).join(' + ');
   const labels = {
     none: t('resources.connection.noAuth'),
     bearer: 'Bearer Token',

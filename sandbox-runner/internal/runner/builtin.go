@@ -22,6 +22,7 @@ import (
 )
 
 type window struct {
+	CLIGrant       string `json:"cli_grant,omitempty"`
 	Revision       int64  `json:"control_revision"`
 	AssignmentID   string `json:"assignment_id"`
 	Generation     int64  `json:"generation"`
@@ -110,6 +111,7 @@ func (s *server) startBuiltin(ctx context.Context, id string, timing *builtinTim
 	config["feishu_cli_backend"] = s.config.BackendURL
 	config["wecom_cli_backend"] = s.config.BackendURL
 	config["kiko_cli_backend"] = s.config.BackendURL
+	config["cli_url"] = s.config.BackendURL + "/api/internal/v1/sessions/" + id + "/cli-environment"
 	if err = writePrivate(path, config); err != nil {
 		return nil, err
 	}

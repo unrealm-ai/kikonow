@@ -92,6 +92,9 @@ func (s *PluginService) ConnectionSource(ctx context.Context, w, actor, agent, p
 			return e
 		}
 		if revision != nil {
+			if IsCLIPlugin(plugin) && source != "agent" {
+				return Fail("cli_employee_required", 400, "CLI 仅支持员工专属连接")
+			}
 			if source != "workspace" && source != "agent" {
 				return Fail("invalid_source", 400, "账号来源无效")
 			}

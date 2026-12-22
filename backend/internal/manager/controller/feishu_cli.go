@@ -72,7 +72,11 @@ func matchesFeishuCLIPin(pin platform.RuntimeAccountPin, binding platform.Feishu
 }
 
 func (s *Server) prepareFeishuCLI(ctx context.Context, v *service.HarnessConfig, id service.DelegationIdentity, supported bool) {
-	if !supported {
+	// An explicitly assigned CLI account owns lark-cli for this turn. Never
+	// combine its tenant token with the default channel's proxy credentials.
+	if !supported || (v.CLIGrant != "" && slices.ContainsFunc(v.Resources.CLIAccounts, func(pin platform.RuntimeAccountPin) bool {
+		return pin.PluginID == platform.CatalogID("plugin", "feishu-cli")
+	})) {
 		return
 	}
 	pins := admittedFeishuCLIPins(*v)

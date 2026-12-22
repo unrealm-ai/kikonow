@@ -10,6 +10,7 @@ import (
 
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikoteam/contracts/environment"
 )
 
 func taskSpaceSession(t *testing.T, m *manager.Service, w, actor, agent, space string) manager.Session {
@@ -117,15 +118,17 @@ func TestTaskSpaceStoppedSandboxRestartIsOwnerScoped(t *testing.T) {
 		t.Fatal(err)
 	}
 	moved, err := store.Sandboxes(ctx, otherHost.ID, "")
-	if err != nil || len(moved) != 1 || moved[0].ID != stopped {
+	if err != nil || len(moved) != 1 || moved[0].ID != stopped || moved[0].SessionID != first.ID ||
+		moved[0].Generation != 2 || moved[0].State != "preparing" || moved[0].ProviderID != "" {
 		t.Fatal("unsafe restart transfer", moved, err)
 	}
 	if err = store.SandboxState(ctx, old.ID, stopped, "ready"); err == nil {
 		t.Fatal("old manager can mutate transferred sandbox")
 	}
-	var retired string
-	if err = db.QueryRow(`SELECT state FROM manager_environment_instances WHERE environment_id=$1 AND instance_generation=1`, stopped).Scan(&retired); err != nil || retired != "unknown" {
-		t.Fatal("unconfirmed legacy exit", retired, err)
+	// The current row carries the generation. A delayed report for the
+	// previous instance must be rejected even with the new manager ID.
+	if err = store.ReportEnvironment(ctx, stopped, environment.Report{EngineID: otherHost.ID, Generation: 1, State: "ready"}); err == nil {
+		t.Fatal("previous generation can mutate transferred sandbox")
 	}
 	if err = store.Dispatch(ctx); err != nil {
 		t.Fatal(err)
@@ -203,14 +206,12 @@ func testDispatchAfterExit(t *testing.T, lockDir string) {
 	}
 	wg.Wait()
 	var engine, owner, input string
-	var generation int
-	if err = db.QueryRow(`SELECT s.engine_id,b.manager_engine_id,s.generation,i.status FROM manager_sessions s
-		JOIN manager_conversation_sandboxes b ON b.task_id=s.task_id JOIN manager_inputs i ON i.id=s.initial_input_id WHERE s.id=$1`, task.ID).Scan(&engine, &owner, &generation, &input); err != nil || engine == old.ID || owner != engine || generation != 2 || input != "queued" {
-		t.Fatalf("engine=%s owner=%s generation=%d input=%s err=%v", engine, owner, generation, input, err)
-	}
-	var retired string
-	if err = db.QueryRow(`SELECT state FROM manager_environment_instances WHERE manager_engine_id=$1 AND instance_generation=1`, old.ID).Scan(&retired); err != nil || retired != "stopped" {
-		t.Fatal("confirmed process exit", retired, err)
+	var generation, instance int
+	err = db.QueryRowContext(ctx, `SELECT s.engine_id,b.manager_engine_id,s.generation,b.instance_generation,i.status FROM manager_sessions s
+		JOIN manager_conversation_sandboxes b ON b.session_id=s.id JOIN manager_inputs i ON i.id=s.initial_input_id WHERE s.id=$1`, task.ID).
+		Scan(&engine, &owner, &generation, &instance, &input)
+	if err != nil || engine == old.ID || owner != engine || generation != 2 || instance != 2 || input != "queued" {
+		t.Fatalf("engine=%s owner=%s generation=%d instance=%d input=%s err=%v", engine, owner, generation, instance, input, err)
 	}
 }
 

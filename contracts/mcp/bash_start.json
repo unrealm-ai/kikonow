@@ -18,6 +18,10 @@
         "maxLength": 65536,
         "pattern": "^[^\\u0000]*[^\\u0000\\s][^\\u0000]*$"
       },
+      "without_cli_credentials": {
+        "type": "boolean",
+        "description": "Set true for commands that need no managed CLI credentials, such as local media processing or standalone background jobs. Skips credential retrieval and injection for this process, even when a provider is unavailable. By default all granted CLI credentials are required."
+      },
       "cwd": {
         "type": "string",
         "description": "Absolute working directory path inside the Runner project; defaults to the session workspace root.",

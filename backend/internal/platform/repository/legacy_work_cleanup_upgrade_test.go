@@ -12,43 +12,36 @@ import (
 
 func TestLegacyWorkCleanupUpgradePreservesOrdinaryTasksAndCardConfirmations(t *testing.T) {
 	const before = "000134_task_card_handoffs.sql"
-	db, _, w, owner := modelFixtureThrough(t, before)
+	db, w, owner, modelID := legacyModelFixtureThrough(t, before)
 	ctx := t.Context()
-	// Seed records as they looked at 134, not through the current APIs:
-	// those APIs need newer model, employee and session columns.
-	model, a, b, conv := manager.NewID(), manager.NewID(), manager.NewID(), manager.NewID()
-	reviewExec(t, db, `INSERT INTO platform_model_profiles(id,workspace_id,name,protocol,base_url,model_id,version,
- has_key,validated,credential,credential_revision,vision_status,tested_at)
- VALUES($1,$2,'Old model','chat_completions','https://models.example.test/v1','mock',1,false,true,''::bytea,1,'unknown',now())`, model, w)
-	reviewExec(t, db, `INSERT INTO platform_agents(id,workspace_id,name,model_profile_id,creator_account_id,version,config_version,admission_epoch,usage_config)
- VALUES($1,$3,'Old employee',$4,$5,1,1,1,$6),($2,$3,'Old assignee',$4,$5,1,1,1,$6)`, a, b, w, model, owner, `{"access":{"mode":"all"}}`)
-	reviewExec(t, db, `INSERT INTO manager_conversations(id,workspace_id,agent_id,created_by,web_user_id) VALUES($1,$2,$3,$4,$4)`, conv, w, a, owner)
-	newTask := func(key string) (string, string) {
+	// Seed the task graph as it existed at 134. Current employee and session
+	// creation read newer model, harness and execution-environment columns.
+	a, b, conv := manager.NewID(), manager.NewID(), manager.NewID()
+	reviewExec(t, db, `INSERT INTO platform_agents(id,workspace_id,name,creator_account_id,model_profile_id,version,config_version,admission_epoch,usage_config)
+ VALUES($1,$3,'Old employee',$4,$5,1,1,1,'{"access":{"mode":"all"}}'),
+       ($2,$3,'Old assignee',$4,$5,1,1,1,'{"access":{"mode":"all"}}')`, a, b, w, owner, modelID)
+	reviewExec(t, db, `INSERT INTO manager_conversations(id,workspace_id,agent_id,created_by,web_user_id)
+ VALUES($1,$2,$3,$4,$4)`, conv, w, a, owner)
+	newTask := func(key string) (string, string, string) {
 		t.Helper()
-		task, session, input := manager.NewID(), manager.NewID(), manager.NewID()
-		reviewExec(t, db, `INSERT INTO manager_tasks(id,workspace_id,agent_id,conversation_id) VALUES($1,$2,$3,$4)`, task, w, a, conv)
-		reviewExec(t, db, `INSERT INTO manager_sessions(id,workspace_id,agent_id,conversation_id,task_id,created_by,mode,title,configuration,last_input_seq)
- VALUES($1,$2,$3,$4,$5,$6,'task',$7,'{}',1)`, session, w, a, conv, task, owner, key)
-		reviewExec(t, db, `INSERT INTO manager_inputs(id,workspace_id,session_id,submitted_by,admission_epoch,seq,text,delivery_mode)
- VALUES($1,$2,$3,$4,1,1,$5,'queue')`, input, w, session, owner, key)
+		task, session, input, turn := manager.NewID(), manager.NewID(), manager.NewID(), manager.NewID()
+		reviewExec(t, db, `INSERT INTO manager_tasks(id,workspace_id,conversation_id,agent_id) VALUES($1,$2,$3,$4)`, task, w, conv, a)
+		reviewExec(t, db, `INSERT INTO manager_sessions(id,workspace_id,agent_id,conversation_id,task_id,created_by,mode,configuration,last_input_seq)
+ VALUES($1,$2,$3,$4,$5,$6,'task','{}',1)`, session, w, a, conv, task, owner)
+		reviewExec(t, db, `INSERT INTO manager_inputs(id,workspace_id,session_id,submitted_by,admission_epoch,seq,text)
+ VALUES($1,$2,$3,$4,1,1,$5)`, input, w, session, owner, key)
 		reviewExec(t, db, `UPDATE manager_sessions SET initial_input_id=$2 WHERE id=$1`, session, input)
-		return session, input
-	}
-	completedTurn := func(session, input string) string {
-		t.Helper()
-		turn := manager.NewID()
 		reviewExec(t, db, `INSERT INTO manager_turns(id,workspace_id,session_id,input_id,turn_no,assignment_id,generation,status,finished_at)
  VALUES($1,$2,$3,$4,1,$5,1,'completed',now())`, turn, w, session, input, manager.NewID())
-		return turn
+		return session, input, turn
 	}
-	root, origin := newTask("old-work-root")
-	ordinary, ordinaryInput := newTask("old-ordinary-background-task")
-	card, cardInput := newTask("current-card-confirmation")
-	rootTurn, cardTurn := completedTurn(root, origin), completedTurn(card, cardInput)
-	var ordinaryAdmitted bool
-	if err := db.QueryRowContext(ctx, `SELECT manager_input_admission_allowed($1)`, ordinaryInput).Scan(&ordinaryAdmitted); err != nil || !ordinaryAdmitted {
-		t.Fatalf("ordinary input must be admitted before migration: %v, %v", ordinaryAdmitted, err)
+	root, origin, rootTurn := newTask("old-work-root")
+	ordinary, ordinaryInput, _ := newTask("old-ordinary-background-task")
+	var allowed bool
+	if err := db.QueryRowContext(ctx, "SELECT manager_input_admission_allowed($1)", ordinaryInput).Scan(&allowed); err != nil || !allowed {
+		t.Fatal("ordinary input must be admissible before cleanup", err)
 	}
+	card, cardInput, cardTurn := newTask("current-card-confirmation")
 	space, legacyItem, handoff, assignee, assigneeTask, assignment, assignmentInput := manager.NewID(), manager.NewID(), manager.NewID(), manager.NewID(), manager.NewID(), manager.NewID(), manager.NewID()
 	reviewExec(t, db, `INSERT INTO manager_task_spaces(id,workspace_id,business_key,created_by)VALUES($1,$2,'legacy-work-test',$3)`, space, w, owner)
 	reviewExec(t, db, `INSERT INTO manager_tasks(id,workspace_id,agent_id,task_space_id)VALUES($1,$2,$3,$4)`, assigneeTask, w, b, space)
@@ -85,6 +78,7 @@ func TestLegacyWorkCleanupUpgradePreservesOrdinaryTasksAndCardConfirmations(t *t
 	if err := runLegacyCleanupMigration(ctx, db, sqlText); err == nil || !strings.Contains(err.Error(), "has not settled") {
 		t.Fatalf("unknown external work must block cleanup: %v", err)
 	}
+	var err error
 	var items, confirmations int
 	if err := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM manager_work_items),(SELECT count(*) FROM manager_human_requests)`).Scan(&items, &confirmations); err != nil || items != 1 || confirmations != 2 {
 		t.Fatalf("blocked migration did not preserve history: work=%d confirmations=%d %v", items, confirmations, err)
@@ -96,7 +90,7 @@ func TestLegacyWorkCleanupUpgradePreservesOrdinaryTasksAndCardConfirmations(t *t
 		}
 	}
 	var workGone, confirmed, oldContinues, rootHistory, retired bool
-	err := db.QueryRowContext(ctx, `SELECT
+	err = db.QueryRowContext(ctx, `SELECT
  (NOT EXISTS(SELECT FROM manager_work_items) AND NOT EXISTS(SELECT FROM manager_work_assignments)
   AND NOT EXISTS(SELECT FROM manager_work_boundaries) AND NOT EXISTS(SELECT FROM manager_work_events)),
  (EXISTS(SELECT FROM manager_human_requests WHERE id=$1 AND card_task_id IS NOT NULL)

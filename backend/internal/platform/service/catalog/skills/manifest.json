@@ -1,5 +1,29 @@
 [
   {
+    "key": "ffmpeg-media",
+    "name": "音视频检查与转码",
+    "file": "ffmpeg-media.md",
+    "source": "KikoTeam",
+    "license": "repository",
+    "sha256": "2ca695ed47a86f2632c3fb645d85d0014d69234ce43120bba4be8a9bec514353"
+  },
+  {
+    "key": "github-files",
+    "name": "GitHub 仓库文件",
+    "file": "github-files.md",
+    "source": "KikoTeam",
+    "license": "repository",
+    "sha256": "da6cdaeaba77f59ad14c7c47b900274345a6093be6985deaa03c8cf84fc93ff2"
+  },
+  {
+    "key": "feishu-bot",
+    "name": "飞书应用操作",
+    "file": "feishu-bot.md",
+    "source": "KikoTeam",
+    "license": "repository",
+    "sha256": "d2b5c36d367b93f238aeb8bddf6ec2a0ab4706c11aa62f31053251f695f8c42e"
+  },
+  {
     "key": "status-report",
     "name": "项目周报与风险汇总",
     "file": "status-report.zip",

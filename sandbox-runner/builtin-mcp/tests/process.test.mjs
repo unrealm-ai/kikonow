@@ -4,6 +4,9 @@ import { mkdtemp, mkdir, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createServer } from 'node:http';
+import { cliEnvironment, SecretFilter, validateCLI, coversCLI } from '../dist/cli.js';
+import { ProcessFailure } from '../dist/process/result.js';
 import { ProcessManager } from '../dist/process/manager.js';
 import { processTools } from '../dist/process/tools.js';
 import { processId } from '../dist/process/identity.js';
@@ -99,6 +102,7 @@ async function fixture(t, managed = false) {
     root,
     cwd,
     config,
+    stopChangedCLI: (digest) => manager.stopChangedCLI(digest),
     interceptProcessEvents(intercept) {
       const events = manager.events.bind(manager);
       manager.events = (live, runtime) => intercept(events(live, runtime));
@@ -126,6 +130,184 @@ async function fixture(t, managed = false) {
     },
   };
 }
+
+test('CLI environment is launch-only and redacts both PTY and pipe output before ledger writes', async (t) => {
+  const f = await fixture(t);
+  const token = 'private-launch-test-token';
+  let issues = 0;
+  f.config.cli = async (_turn, _signal, prior) => {
+    if (!prior) issues++;
+    return {
+      digest: 'digest',
+      ...validateCLI({ EXAMPLE_API_KEY: token }, [{ env: { EXAMPLE_API_KEY: { secret: true } } }]),
+    };
+  };
+  for (const tty of [false, true]) {
+    const started = await f.start('printf "%s" "$EXAMPLE_API_KEY"', { tty, yield_time_ms: 3000 });
+    assert.equal(started.structuredContent.exit_code, 0);
+    assert.match(JSON.stringify(started), /REDACTED/);
+    assert.ok(!JSON.stringify(started).includes(token));
+    await f.until(started.structuredContent.process_id);
+  }
+  assert.equal(issues, 2);
+  assert.equal(f.config.environment.EXAMPLE_API_KEY, undefined);
+  f.editStore((db) => {
+    for (const row of db.prepare('select * from output').all()) {
+      for (const v of Object.values(row))
+        assert.ok(!Buffer.from(v instanceof Uint8Array ? v : String(v)).includes(token));
+    }
+  });
+  f.config.cli = async () => undefined;
+  const clean = await f.start('test -z "$EXAMPLE_API_KEY"', { yield_time_ms: 3000 });
+  assert.equal(clean.structuredContent.exit_code, 0);
+});
+
+test('explicitly uncredentialed Bash skips issuance and survives grant removal', async (t) => {
+  const f = await fixture(t);
+  let requests = 0;
+  f.config.cli = async () => {
+    requests++;
+    throw new ProcessFailure('cli_authorization_unavailable');
+  };
+  const blocked = await f.start('touch unexpected');
+  assert.equal(blocked.structuredContent.error.code, 'cli_authorization_unavailable');
+  assert.match(blocked.structuredContent.error.message, /without_cli_credentials/);
+  await assert.rejects(readFile(join(f.cwd, 'unexpected')), { code: 'ENOENT' });
+  const local = { without_cli_credentials: true };
+  await assert.rejects(f.start('true', { without_cli_credentials: 'yes' }));
+  const check = 'test -z "$GH_TOKEN$LARKSUITE_CLI_TENANT_ACCESS_TOKEN" && test -n "$GH_CONFIG_DIR"';
+  const tty = await f.start(check, { ...local, tty: true, yield_time_ms: 3000 });
+  assert.equal(tty.structuredContent.exit_code, 0);
+  const job = await f.start(check + ' && read -r line && echo "$line" > result', {
+    ...local,
+    stdin_open: true,
+  });
+  const process_id = job.structuredContent.process_id;
+  await f.stopChangedCLI();
+  await f.call('bash_write', { process_id, text: 'continued\n' });
+  await f.until(process_id);
+  assert.equal(await readFile(join(f.cwd, 'result'), 'utf8'), 'continued\n');
+  assert.equal(requests, 1);
+});
+
+test('CLI launch requires exactly the policies named in the grant', async () => {
+  const github = 'github-cli:' + 'a'.repeat(64);
+  const feishu = 'feishu-cli:' + 'b'.repeat(64);
+  const gh = { GH_TOKEN: 'local-test-token' };
+  const both = {
+    ...gh,
+    LARKSUITE_CLI_TENANT_ACCESS_TOKEN: 'local-test-tenant',
+    LARKSUITE_CLI_APP_ID: 'cli_test',
+    LARKSUITE_CLI_BRAND: 'feishu',
+    LARKSUITE_CLI_DEFAULT_AS: 'bot',
+    LARKSUITE_CLI_STRICT_MODE: 'bot',
+  };
+  const issue = (digest, env) =>
+    cliEnvironment(
+      'data:application/json,' + encodeURIComponent(JSON.stringify(env)),
+      digest + '.fixture',
+      new AbortController().signal,
+    );
+  const pair = feishu + ',' + github;
+  assert.deepEqual((await issue(pair, both)).env, both);
+  assert.deepEqual((await issue(github, gh)).env, gh);
+  for (const [digest, env] of [
+    [pair, gh],
+    [github, both],
+    [pair, { ...both, LARKSUITE_CLI_TENANT_ACCESS_TOKEN: undefined }],
+    [pair, { ...both, LARKSUITE_CLI_BRAND: 'other' }],
+    [github + ',' + github, gh],
+    [github + ',github-cli:' + 'c'.repeat(64), gh],
+    [github + ',ffmpeg:' + 'c'.repeat(64), gh],
+    [github.replace('github-cli', 'unknown'), gh],
+  ]) {
+    await assert.rejects(issue(digest, env), /cli_authorization_unavailable/);
+  }
+});
+
+test('CLI keeps a running process through transient errors and added accounts', async (t) => {
+  const f = await fixture(t);
+  const old = 'github-cli:' + 'a'.repeat(64),
+    extended = 'feishu-cli:' + 'b'.repeat(64) + ',' + old;
+  assert.equal(coversCLI(extended, old), true);
+  assert.equal(coversCLI(old, extended), false);
+  assert.equal(coversCLI(extended, old.replace('github-cli', 'feishu-cli')), false);
+  let status = 503;
+  let header;
+  const srv = createServer((req, res) => {
+    header = req.headers['x-cli-accounts'];
+    res.writeHead(status);
+    res.end('{}');
+  });
+  await new Promise((resolve) => srv.listen(0, '127.0.0.1', resolve));
+  t.after(() => srv.close());
+  const url = 'http://127.0.0.1:' + srv.address().port;
+  f.config.cli = async (_turn, signal, prior) =>
+    prior
+      ? { digest: extended, ...(await cliEnvironment(url, 'fixture', signal, prior)) }
+      : {
+          digest: old,
+          ...validateCLI({ GH_TOKEN: 'fixture-secret' }, [{ env: { GH_TOKEN: { secret: true } } }]),
+        };
+  const started = await f.start('read -r line; echo "$line" > result', { stdin_open: true });
+  const process_id = started.structuredContent.process_id;
+  await f.stopChangedCLI(extended);
+  for (const name of ['bash_poll', 'bash_write']) {
+    const r = await f.call(name, {
+      process_id,
+      ...(name === 'bash_write' ? { text: 'unexpected\n' } : {}),
+    });
+    assert.equal(r.structuredContent.error.code, 'cli_authorization_unavailable');
+    assert.equal(header, old);
+  }
+  status = 200;
+  await f.call('bash_write', { process_id, text: 'ok\n' });
+  await f.until(process_id);
+  assert.equal(await readFile(join(f.cwd, 'result'), 'utf8'), 'ok\n');
+  status = 403;
+  await assert.rejects(
+    cliEnvironment(url, 'fixture', new AbortController().signal, old),
+    /cli_authorization_changed/,
+  );
+});
+
+test('CLI launch fails closed and revoked inputs cannot poll or write credentialed processes', async (t) => {
+  const f = await fixture(t);
+  f.config.cli = async () => ({ digest: 'digest', env: { GH_TOKEN: 'private-token' } });
+  const result = await f.start('read -r line; echo "$line" > unexpected', { stdin_open: true });
+  const process_id = result.structuredContent.process_id;
+  f.config.cli = async () => {
+    throw new ProcessFailure('cli_authorization_changed');
+  };
+  const denied = await f.start('touch unexpected');
+  assert.equal(denied.structuredContent.error.code, 'cli_authorization_changed');
+  const write = await f.call('bash_write', { process_id, text: 'hello\n' });
+  assert.equal(write.structuredContent.error.code, 'cli_authorization_changed');
+  const poll = await f.call('bash_poll', { process_id });
+  assert.equal(poll.structuredContent.error.code, 'cli_authorization_changed');
+  await assert.rejects(readFile(join(f.cwd, 'unexpected')), { code: 'ENOENT' });
+});
+
+test('CLI response rejects loader variables and partial grants, filters split tokens', async () => {
+  const signal = new AbortController().signal;
+  for (const env of [
+    {},
+    { PATH: '/tmp', GH_TOKEN: 'abc' },
+    { EXAMPLE_API_KEY: 'undeclared' },
+    { BASH_ENV: 'unsafe' },
+    { GH_TOKEN: 'x\n' },
+    { LARKSUITE_CLI_APP_ID: 'app' },
+  ]) {
+    const url = 'data:application/json,' + encodeURIComponent(JSON.stringify(env));
+    await assert.rejects(
+      cliEnvironment(url, 'github-cli:' + 'a'.repeat(64) + '.fixture', signal),
+      /cli_authorization_unavailable/,
+    );
+  }
+  const filter = new SecretFilter([Buffer.from('split-test-token')]);
+  assert.equal(filter.write(Buffer.from('ok split-te')).toString(), 'ok ');
+  assert.equal(filter.write(Buffer.from('st-token!')).toString(), '[REDACTED]!');
+});
 
 test('four socket bind failures leave the next Bash slot available across restart', async (t) => {
   const f = await fixture(t, true);

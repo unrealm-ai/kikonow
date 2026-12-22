@@ -208,6 +208,11 @@ func (t *packageTx) Save(ctx context.Context, p service.CapabilityPackage, creat
 	if e = t.saveResources(ctx, p); e != nil {
 		return e
 	}
+	if p.Enabled && len(p.Skills)+len(p.Plugins) > 0 {
+		if e = t.model.validateCLISkills(ctx, p.AgentID, []string{p.ID}, service.PackagePlugin{}); e != nil {
+			return e
+		}
+	}
 	if e = t.persistXiaohongshuBinding(ctx, p); e != nil {
 		return e
 	}
@@ -350,6 +355,9 @@ WHERE b.package_id=p.id AND p.workspace_id=$1 AND p.agent_id=$2 AND b.`+kind+`_i
 	}
 	if selected == r.ToVersionID {
 		return nil
+	}
+	if err = t.model.validateCLISkills(ctx, agent, ids, service.PackagePlugin{}); err != nil {
+		return err
 	}
 	if kind == "plugin" {
 		plugins := &pluginTx{model: t.model}

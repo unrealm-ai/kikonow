@@ -118,6 +118,10 @@ func testManagerRuntime(t *testing.T, mode string) {
 	var pauseTaskBModel sync.Once
 	var reportCalls reportReminderCalls
 	var eventRepo eventTestRepo
+	var cli *cliFixture
+	if mode == "cli" {
+		cli = newCLIFixture(t)
+	}
 	if mode == "events" {
 		eventRepo = newEventTestRepo(t)
 	}
@@ -141,6 +145,10 @@ func testManagerRuntime(t *testing.T, mode string) {
 		}
 		if mode == "workspace-mcp" {
 			workspaceMCPReply(t, w, body)
+			return
+		}
+		if cli != nil {
+			cli.reply(t, w, body)
 			return
 		}
 		if mode == "video" {
@@ -539,7 +547,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 		debugTask = out["task_id"].(string)
 		session = out["session_id"].(string)
 	}
-	if mode != "workspace-mcp" && mode != "debug" && mode != "events" && mode != "video" && !imageMode && !videoGenMode {
+	if cli == nil && mode != "workspace-mcp" && mode != "debug" && mode != "events" && mode != "video" && !imageMode && !videoGenMode {
 		conversationPath := base + "/conversations"
 		if mode == "report" || mode == "bash-completion" || strings.HasPrefix(mode, "card-human") {
 			conversationPath += "/web-direct"
@@ -562,7 +570,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 	q.Set("search_path", schema)
 	dsn.RawQuery = q.Encode()
 	fixtureRoot := root
-	if mode != "events" && mode != "video" && !imageMode && !videoGenMode {
+	if cli == nil && mode != "events" && mode != "video" && !imageMode && !videoGenMode {
 		fixtureRoot = confirmationRuntimeRoot(t, root, temp)
 	}
 	var launchAudit string
@@ -726,6 +734,10 @@ func testManagerRuntime(t *testing.T, mode string) {
 	}
 	if mode == "workspace-mcp" {
 		verifyWorkspaceMCP(t, ctx, db, backend.URL, token, workspace, model.ID, wait)
+		return
+	}
+	if cli != nil {
+		cli.verify(t, db, capabilities, workspace, actor, agent.ID, base, store.RuntimeRoot, call, wait)
 		return
 	}
 	if mode == "video" {

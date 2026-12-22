@@ -1444,7 +1444,8 @@ function generateLlmsFullTxt(config, zhDocs, zhPosts, enDocs, enPosts, templateC
 
 - **3 个交互式样例沙盒**：客诉并行推进、会后主动跟进、告警自主排障（使用样例数据，未获批准前不动单据、不代发消息）。
 - **官方精选 AI 员工模板**：开源自托管仓库默认内置 **7 个基础岗位模板**（经营数据分析师、行情简报员、会议跟进专员、内容运营编辑、客户跟进助理、用户反馈分析师、研发交付助理）；云端 \`kikoteam.com\` 市场持续上新，已扩展至 **11 个官方精选模板**（新增 4 个电商专岗：电商设计师、电商运营工程师、电商增长工程师、电商客服）。
-- **12 个官方 Skill 技能包**：\`status-report\`、\`minimax-xlsx\`、\`reconciliation\`、\`synthesize-research\`、\`kb-article\`、\`competitive-brief\`、\`draft-content\`、\`pptx-generator\`、\`code-review\`、\`tavily-search\`、\`market-close\`、\`video-editing\`；支持通过 ZIP、公开 GitHub 仓库、Markdown 文件或在线编辑导入自定义 Skill。
+- **15 个官方 Skill 技能包**：\`status-report\`、\`minimax-xlsx\`、\`reconciliation\`、\`synthesize-research\`、\`kb-article\`、\`competitive-brief\`、\`draft-content\`、\`pptx-generator\`、\`code-review\`、\`tavily-search\`、\`market-close\`、\`video-editing\`、\`ffmpeg-media\`、\`github-files\`、\`feishu-bot\`；支持通过 ZIP、公开 GitHub 仓库、Markdown 文件或在线编辑导入自定义 Skill。
+- **官方 CLI 插件**包括 FFmpeg、GitHub CLI 与飞书 CLI。员工的有效能力包决定新 Bash 获取哪些令牌，仅在可信环境中使用。
 - **官方 MCP 插件生态（12 个）**：免认证（\`A 股行情快查\`、\`Exa 公开资料检索\`）+ 空间/员工连接（\`微信公众号\`、\`飞书云文档\`、\`钉钉待办\`、\`腾讯会议纪要\`、\`GitHub\`、\`纷享销客 CRM\`、\`高德地图\`、\`同花顺 A 股行情\`、\`智谱联网搜索\`、\`Tavily 联网搜索\`），并支持任意自定义远程 HTTPS MCP Server（\`none\` / \`api_key\` / \`bearer\` / \`oauth\`）。
 - **三大原生 IM 主动长连接**：飞书（WebSocket 长连接）、钉钉（Stream 长连接）、企业微信（智能机器人长连接），无需在企业内网暴露公网 Webhook 回调端口即可收发消息。
 - **共享模型池与多模态**：支持 \`Chat Completions\`、\`Responses\`、\`Anthropic Messages\` 三类协议；云端支持官方托管模型与平台文生图/文生视频（具体积分规则以平台页面实时显示为准）。

@@ -260,6 +260,7 @@ func (s *server) prepare(r *http.Request) (any, error) {
 }
 func (s *server) open(r *http.Request) (_ any, resultErr error) {
 	var in struct {
+		CLIGrant       string `json:"cli_grant"`
 		AssignmentID   string `json:"assignment_id"`
 		KikoCLIGrant   string `json:"kiko_cli_grant,omitempty"`
 		WecomCLIGrant  string `json:"wecom_cli_grant,omitempty"`
@@ -316,8 +317,8 @@ func (s *server) open(r *http.Request) (_ any, resultErr error) {
 		return nil, errors.New("execution no longer admitted")
 	}
 	old := b.window
-	if !old.Open || old.AssignmentID != in.AssignmentID || old.Generation != in.Generation || old.HarnessID != in.HarnessID || old.TurnID != in.TurnID {
-		b.window = window{Revision: old.Revision + 1, AssignmentID: in.AssignmentID, Generation: in.Generation, HarnessID: in.HarnessID, TurnID: in.TurnID, Open: true, Token: b.token, KikoCLIGrant: in.KikoCLIGrant, WecomCLIGrant: in.WecomCLIGrant, FeishuCLIGrant: in.FeishuCLIGrant, FeishuCLIAppID: in.FeishuCLIAppID}
+	if !old.Open || old.AssignmentID != in.AssignmentID || old.Generation != in.Generation || old.HarnessID != in.HarnessID || old.TurnID != in.TurnID || old.CLIGrant != in.CLIGrant {
+		b.window = window{Revision: old.Revision + 1, AssignmentID: in.AssignmentID, Generation: in.Generation, HarnessID: in.HarnessID, TurnID: in.TurnID, Open: true, Token: b.token, CLIGrant: in.CLIGrant, KikoCLIGrant: in.KikoCLIGrant, WecomCLIGrant: in.WecomCLIGrant, FeishuCLIGrant: in.FeishuCLIGrant, FeishuCLIAppID: in.FeishuCLIAppID}
 	}
 	publishStarted := time.Now()
 	result, err := b.call(r.Context(), "/execution-window", b.window)
@@ -345,6 +346,7 @@ func (s *server) closeWindow(r *http.Request) (any, error) {
 	if b.window.Open {
 		b.window.Open = false
 		b.window.KikoCLIGrant, b.window.WecomCLIGrant, b.window.FeishuCLIGrant, b.window.FeishuCLIAppID = "", "", "", ""
+		b.window.CLIGrant = ""
 		b.window.Revision++
 	}
 	return b.call(r.Context(), "/execution-window", b.window)

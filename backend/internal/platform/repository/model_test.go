@@ -22,6 +22,24 @@ func modelFixture(t *testing.T) (*sql.DB, *service.ModelService, string, string)
 	return modelFixtureThrough(t, "")
 }
 
+const insertLegacyModel = `INSERT INTO platform_model_profiles(id,workspace_id,name,protocol,base_url,model_id,version,enabled,validated,
+ has_key,credential,credential_revision,vision_status,tested_at)
+ VALUES($1,$2,'Existing connection','chat_completions','https://existing.example/v1','existing',1,true,true,false,'',1,'unknown',now())`
+
+// Seed a profile and its immutable version using the columns available since
+// migration 005. Current model writes require later columns (e.g. 151).
+func legacyModelFixtureThrough(t *testing.T, through string) (db *sql.DB, workspace, owner, modelID string) {
+	t.Helper()
+	db, _, workspace, owner = modelFixtureThrough(t, through)
+	modelID = service.NewID()
+	reviewExec(t, db, insertLegacyModel, modelID, workspace)
+	reviewExec(t, db, `INSERT INTO platform_model_profile_versions
+ (workspace_id,profile_id,version,name,description,protocol,base_url,model_id,vision_status,enabled,tested_at)
+ SELECT workspace_id,id,version,name,description,protocol,base_url,model_id,vision_status,enabled,tested_at
+ FROM platform_model_profiles WHERE id=$1`, modelID)
+	return db, workspace, owner, modelID
+}
+
 func modelFixtureThrough(t *testing.T, lastMigration string) (*sql.DB, *service.ModelService, string, string) {
 	t.Helper()
 	db := workspaceTestDBThrough(t, lastMigration)

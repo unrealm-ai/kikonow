@@ -1,6 +1,8 @@
 import { feishuCLIRequestBodyLimit, feishuShellEnvironment, relayFeishuCLI } from './feishu-cli.js';
 import { isKikoCLIPath, kikoCLIShellEnvironment, relayKikoCLI, videoCLIPath } from './kiko-cli.js';
 import { relayWecomToken, wecomShellEnvironment } from './wecom-cli.js';
+import { cliEnvironment, coversCLI } from './cli.js';
+import { ProcessFailure } from './process/result.js';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { chmod } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -29,11 +31,13 @@ interface Window {
   wecom_cli_grant?: string;
   feishu_cli_grant?: string;
   feishu_cli_app_id?: string;
+  cli_grant?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SIGNED_CLI_GRANT = /^[A-Za-z0-9_-]{32,1900}\.[A-Za-z0-9_-]{43}$/;
 const OPTIONAL_WINDOW_KEYS = [
+  'cli_grant',
   'feishu_cli_grant',
   'feishu_cli_app_id',
   'wecom_cli_grant',
@@ -61,6 +65,12 @@ function parseWindow(value: unknown): Window {
     Object.keys(input).some(
       (key) => !WINDOW_KEYS.includes(key) && !OPTIONAL_WINDOW_KEYS.includes(key),
     ) ||
+    ('cli_grant' in input &&
+      (!input.open || typeof input.cli_grant !== 'string' ||
+        input.cli_grant.length > 4096 ||
+        !/^[a-z0-9_-]+:[a-f0-9]{64}(,[a-z0-9_-]+:[a-f0-9]{64})*\.[A-Za-z0-9_.-]{32,4031}$/.test(
+          input.cli_grant,
+        ))) ||
     WINDOW_KEYS.some((key) => !(key in input))
   )
     throw new Error('invalid_window');
@@ -146,6 +156,7 @@ export async function startHttp(options: {
   feishuCLIBackend?: string;
   wecomCLIBackend?: string;
   kikoCLIBackend?: string;
+  cliURL?: string | undefined;
 }) {
   const { config, processes, tools, guard, worker, log } = options;
   const source = config.activity_source;
@@ -156,6 +167,19 @@ export async function startHttp(options: {
   let closing = false;
   let managing = false;
   let admissions = 0;
+  config.cli = async (turn, signal, prior) => {
+    const captured = window;
+    if (closing || !captured?.open || captured.turn_id !== turn)
+      throw new ProcessFailure('execution_window_closed');
+    const grant = captured.cli_grant;
+    const digest = grant?.split('.', 1)[0];
+    if (prior && !coversCLI(digest, prior)) throw new ProcessFailure('cli_authorization_changed');
+    if (!grant || !digest) return;
+    const result = await cliEnvironment(options.cliURL, grant, signal, prior);
+    if (closing || window !== captured || signal.aborted)
+      throw new ProcessFailure('execution_window_closed');
+    return { digest, ...result };
+  };
   const socket = join(config.runtime_directory, 'm.sock');
   const activity = () =>
     processes.activity({
@@ -391,6 +415,7 @@ export async function startHttp(options: {
       // owned by the Session across Turns; only a different runtime or a
       // stopped window requires all those streams and groups to be quiescent.
       if (!sameOwner(next) && !quiescent(current)) return 'previous_execution_unresolved';
+      await processes.stopChangedCLI(next.cli_grant?.split('.', 1)[0]);
     }
     // Preserve object identity on repeated synchronization, including during
     // admitted calls. Revisions replace execution windows; credentials stay fixed.
@@ -413,7 +438,8 @@ export async function startHttp(options: {
     if (next.control_revision < window.control_revision) return true;
     return (
       next.control_revision === window.control_revision &&
-      WINDOW_KEYS.some((key) => next[key as keyof Window] !== window?.[key as keyof Window])
+      (next.cli_grant !== window.cli_grant ||
+        WINDOW_KEYS.some((key) => next[key as keyof Window] !== window?.[key as keyof Window]))
     );
   }
 

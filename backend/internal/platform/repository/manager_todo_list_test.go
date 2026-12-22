@@ -45,6 +45,7 @@ func TestPlannedTodoListMCPOnlyListsAuthorizedActiveTodos(t *testing.T) {
 		t.Fatal(err)
 	}
 	type response struct {
+		Error  json.RawMessage `json:"error"`
 		Result struct {
 			IsError    bool `json:"isError"`
 			Structured struct {
@@ -60,19 +61,19 @@ func TestPlannedTodoListMCPOnlyListsAuthorizedActiveTodos(t *testing.T) {
 	}
 	call := func(query, name, args string) response {
 		t.Helper()
-		req := httptest.NewRequest("POST", "/mcp/task-delegation"+query, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"task_delegation_`+name+`","arguments":`+args+`}}`))
+		req := httptest.NewRequest("POST", "/mcp/task-delegation"+query, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+name+`","arguments":`+args+`}}`))
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Accept", "application/json, text/event-stream")
 		out := httptest.NewRecorder()
 		h.ServeHTTP(out, req)
 		var value response
-		if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &value) != nil || strings.Contains(out.Body.String(), "private brief") {
+		if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &value) != nil || value.Error != nil || strings.Contains(out.Body.String(), "private brief") {
 			t.Fatal(out.Code, out.Body.String())
 		}
 		return value
 	}
-	page := call("?catalog=stable", "list_todos", `{"limit":1}`).Result
+	page := call("?catalog=stable", "task_card_todo_list", `{"limit":1}`).Result
 	if page.IsError || len(page.Structured.Items) != 1 || page.Structured.Items[0].TaskID != second.TaskID || page.Structured.NextCursor == "" {
 		t.Fatalf("bad first page: %+v", page)
 	}
@@ -80,19 +81,19 @@ func TestPlannedTodoListMCPOnlyListsAuthorizedActiveTodos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	next := call("?catalog=stable", "list_todos", `{"cursor":`+string(cursor)+`}`).Result
+	next := call("?catalog=stable", "task_card_todo_list", `{"cursor":`+string(cursor)+`}`).Result
 	if next.IsError || len(next.Structured.Items) != 1 || next.Structured.Items[0].TaskID != first.TaskID ||
 		next.Structured.Items[0].Title != "待办一" || next.Structured.Items[0].State != "planned" ||
 		next.Structured.Items[0].Version != "1" || next.Structured.NextCursor != "" {
 		t.Fatalf("bad second page: %+v", next)
 	}
-	if !call("?catalog=stable", "list_sessions", `{"cursor":`+string(cursor)+`}`).Result.IsError {
+	if !call("?catalog=stable", "task_delegation_list_sessions", `{"cursor":`+string(cursor)+`}`).Result.IsError {
 		t.Fatal("reused a cursor for a different list")
 	}
-	if !call("?catalog=stable", "list_todos", `{"task_id":"`+started.TaskID+`"}`).Result.IsError {
+	if !call("?catalog=stable", "task_card_todo_list", `{"task_id":"`+started.TaskID+`"}`).Result.IsError {
 		t.Fatal("accepted an unsupported target selector")
 	}
-	if !call("?catalog=stable&mode=report", "list_todos", "{}").Result.IsError {
+	if !call("?catalog=stable&mode=report", "task_card_todo_list", "{}").Result.IsError {
 		t.Fatal("report turn executed todo list")
 	}
 	var inputs int

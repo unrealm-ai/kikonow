@@ -2,6 +2,34 @@
   "Plugin": {
     "type": "object",
     "properties": {
+      "cli": {
+        "type": "object",
+        "description": "Official sandbox CLI with bundled Skill versions. Credentials require an employee connection.",
+        "required": ["commands", "version", "auth", "skills"],
+        "properties": {
+          "commands": {"type":"array","items":{"type":"string"}},
+          "version": {"type":"string"},
+          "auth": {
+            "type":"object",
+            "required":["type"],
+            "properties":{
+              "type":{"enum":["none","token","fields","custom"]},
+              "provider":{"type":"string","description":"Optional Backend verification or exchange handler."},
+              "fields":{"type":"array","items":{
+                "type":"object","required":["key","zh","en","secret"],
+                "properties":{"key":{"type":"string"},"zh":{"type":"string"},"en":{"type":"string"},"secret":{"type":"boolean"}}
+              }}
+            }
+          },
+          "env": {"type":"object","additionalProperties":{"type":"object","properties":{
+            "from":{"type":"string"},"issued":{"type":"string"},"value":{"type":"string"},"secret":{"type":"boolean"}
+          }}},
+          "config_dir": {"type":"string"},
+          "defaults": {"type":"object","additionalProperties":{"type":"string"}},
+          "skills": {"type":"array","items":{"type":"string"}},
+          "pins": {"type":"array","items":{"type":"object","properties":{"skill_id":{"type":"string","format":"uuid"},"version_id":{"type":"string","format":"uuid"}}}}
+        }
+      },
       "supported_auth_methods": {"type": "array", "items": {"enum": ["none", "bearer", "api_key", "oauth"]}},
       "default_auth_method": {"enum": ["none", "bearer", "api_key", "oauth"]},
       "id": {

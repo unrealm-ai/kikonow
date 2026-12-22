@@ -192,12 +192,11 @@ func TestManagerBackwardHistoryAndLiveBoundary(t *testing.T) {
 }
 
 func TestWebDirectUpgradePreservesLegacyConversations(t *testing.T) {
-	db, models, w, owner := modelFixtureThrough(t, "000011_manager_capability_calls.sql")
+	db, w, owner, modelID := legacyModelFixtureThrough(t, "000011_manager_capability_calls.sql")
 	ctx := context.Background()
-	m := saveTestModel(t, models, w, owner)
 	agent := platform.Agent{ID: platform.NewID()}
 	// Seed the pre-upgrade shape directly; current Agent projections require migration 17.
-	_, e := db.ExecContext(ctx, `INSERT INTO platform_agents(id,workspace_id,name,model_profile_id,version,config_version,admission_epoch) VALUES($1,$2,'Upgrade',$3,1,1,1)`, agent.ID, w, m.ID)
+	_, e := db.ExecContext(ctx, `INSERT INTO platform_agents(id,workspace_id,name,model_profile_id,version,config_version,admission_epoch) VALUES($1,$2,'Upgrade',$3,1,1,1)`, agent.ID, w, modelID)
 	if e != nil {
 		t.Fatal(e)
 	}

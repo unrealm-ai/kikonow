@@ -7,29 +7,30 @@ import (
 )
 
 type Plugin struct {
-	ChannelBusinessTools  []MCPTool     `json:"-"`
-	GitHubWriteTools      []MCPTool     `json:"-"`
-	SupportedAuthMethods  []string      `json:"supported_auth_methods"`
-	DefaultAuthMethod     string        `json:"default_auth_method"`
-	DefinitionVersion     int64         `json:"definition_version"`
-	Card                  *ResourceCard `json:"card,omitempty"`
-	SharedConnectionState string        `json:"shared_connection_state,omitempty"`
-	OAuth                 *PluginOAuth  `json:"oauth,omitempty"`
-	ClientCredential      []byte        `json:"-"`
-	Scope                 string        `json:"scope"`
-	Listed                bool          `json:"listed"`
-	AssignedAgentCount    int           `json:"assigned_agent_count"`
-	ID                    string        `json:"id"`
-	Name                  string        `json:"name"`
-	Description           string        `json:"description"`
-	Endpoint              string        `json:"endpoint"`
-	AuthType              string        `json:"auth_type"`
-	HeaderName            string        `json:"header_name"`
-	Enabled               bool          `json:"enabled"`
-	Version               int64         `json:"version"`
-	VersionID             string        `json:"version_id"`
-	CreatedAt             time.Time     `json:"created_at"`
-	UpdatedAt             time.Time     `json:"updated_at"`
+	CLI                   *CLIDefinition `json:"cli,omitempty"`
+	ChannelBusinessTools  []MCPTool      `json:"-"`
+	GitHubWriteTools      []MCPTool      `json:"-"`
+	SupportedAuthMethods  []string       `json:"supported_auth_methods"`
+	DefaultAuthMethod     string         `json:"default_auth_method"`
+	DefinitionVersion     int64          `json:"definition_version"`
+	Card                  *ResourceCard  `json:"card,omitempty"`
+	SharedConnectionState string         `json:"shared_connection_state,omitempty"`
+	OAuth                 *PluginOAuth   `json:"oauth,omitempty"`
+	ClientCredential      []byte         `json:"-"`
+	Scope                 string         `json:"scope"`
+	Listed                bool           `json:"listed"`
+	AssignedAgentCount    int            `json:"assigned_agent_count"`
+	ID                    string         `json:"id"`
+	Name                  string         `json:"name"`
+	Description           string         `json:"description"`
+	Endpoint              string         `json:"endpoint"`
+	AuthType              string         `json:"auth_type"`
+	HeaderName            string         `json:"header_name"`
+	Enabled               bool           `json:"enabled"`
+	Version               int64          `json:"version"`
+	VersionID             string         `json:"version_id"`
+	CreatedAt             time.Time      `json:"created_at"`
+	UpdatedAt             time.Time      `json:"updated_at"`
 }
 type PluginCreate struct {
 	OAuth       *OAuthClientInput `json:"oauth,omitempty"`
@@ -109,9 +110,11 @@ type PluginStore interface {
 	WithWorkspace(context.Context, string, func(PluginTx) error) error
 }
 type PluginService struct {
-	OAuthApps   *OAuthAppService
-	Store       PluginStore
-	Probe       MCPProbe
-	Secret      []byte
-	RedirectURI string
+	cliTokens    cliTokenCache
+	CLIProviders map[string]CLIProvider
+	OAuthApps    *OAuthAppService
+	Store        PluginStore
+	Probe        MCPProbe
+	Secret       []byte
+	RedirectURI  string
 }

@@ -471,7 +471,7 @@ onUnmounted(discard);
                     @busy="value => busyAccounts[b.plugin_id] = value"
                     @dirty="value => dirtyAccounts[b.plugin_id] = value"
                   />
-                  <PluginToolList v-if="employeeId" :account="accounts[b.plugin_id]" />
+                  <PluginToolList v-if="employeeId && !pluginDefinition(b.plugin_id)?.cli" :account="accounts[b.plugin_id]" />
                 </div>
                 <div v-if="wechatAdded || wechatLegacyPin" class="resource-fieldset">
                   <div class="resource-fieldset-head">
