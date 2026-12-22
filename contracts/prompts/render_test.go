@@ -71,20 +71,18 @@ func TestConsolidatedTaskCapabilityPacksPreserveOrder(t *testing.T) {
 	}
 }
 
-// Recorded from the old Go concatenation: base, card, todo, capability packs.
-// Updated after refining task-policy.gotmpl with follow-through, autonomous
-// decision-making on reversible details, pre-delivery self-verification, and
-// conclusion-first reporting guidance.
-func TestTaskPolicyBlockAllOptionalCombinationsMatchBefore(t *testing.T) {
+// Rendered prompt baseline for all task policy branches. Task-result
+// guidance describes the submission, not the system's delivery route.
+func TestTaskPolicyBlockAllOptionalCombinations(t *testing.T) {
 	baseline := []string{
-		"f3c9c3770bbc64236848d8e2f94f632a0b142abb739a5b4897deb86e58e48952",
-		"7d0d370e253955adff30238146619ce244f6370c54e02824b282aa8886c6468e",
-		"c3d00a4e054abb7f5144523af21d4d470ed44ca2dc062fd8db6122aa48568bc9",
-		"46517f6963ede00cfb17a1afae0e3864632198121e2fce27fb61f7bdc1090ad9",
-		"3d2e270642c8001f46d05d1e7852279aaf6286e661c2a105442013e400dd9472",
-		"48b34b2a371f999778c0ccbf0ef70aa7eb8c97387ed2563668948147fbcad6b0",
-		"0900257b03c0637abbb1142fd4386b99797c5281d715187b40368eeb21ff4b5f",
-		"4455ac4f967506a5d41cd091b1d72adf611c5050d5125e6b074cb63f4006ebd3",
+		"55cc2b54946eb2a1f0f8befbb1fe929035297850bb9a080f9ea94e09cc3cd4fe",
+		"8d3e10911a79b37dc4711b71e5b036a06eac2fc092fb1705920f75c24a66cf64",
+		"1d70c1454355ed37cc3fa5a6a27410169fe98880c1d088caa1e2e47cf9a4b20f",
+		"65419543e14102fcc6eeb4164bbc06438cff1dfc0deccb1ffa3788af64367a0d",
+		"f5ef3fe97dc6780c18a5180a3b966b543394a7ac58e5d4297403f9796b2e936b",
+		"55e413dc4dfbd934dcdb586efab1f6cf97a2b15a70623ed99b45b9b133de743b",
+		"abeed6c30c93a9f739eb77d124908b7ca8103bd706a932b40b178eb73bdafcc9",
+		"e409544565a18d4ec36f6222351231e1021da806e8287ad464b99883645f7f90",
 	}
 	for mask, want := range baseline {
 		ctx := TaskPolicy{Card: mask&1 != 0, Todo: mask&2 != 0}

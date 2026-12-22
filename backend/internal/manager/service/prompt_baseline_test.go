@@ -41,8 +41,8 @@ func TestHarnessPromptMigrationBaseline(t *testing.T) {
 		}, "273a7afd46df92be7d7149260cd24fac7f323775f024e1b1715ccfdce1a3d268"},
 		{"chat confirmation only", func(c *HarnessConfig) { c.ConfirmationOnly = true }, "43b1326dc160cd11d73953fb98c947fe17c7249eded5366a64cb9584c80297e2"},
 		{"chat legacy", func(c *HarnessConfig) { c.ChatPromptSections = false }, "273a7afd46df92be7d7149260cd24fac7f323775f024e1b1715ccfdce1a3d268"},
-		{"task", func(c *HarnessConfig) { c.Mode = "task" }, "34fb01b91546e8ddc9710ce574664ca3b47b0f60b9b7252180439617a32835b5"},
-		{"task todo", func(c *HarnessConfig) { c.Mode = "task"; c.TodoStarted = true }, "b5178299f7cbd227edf8dca72d46a46e971e788d7173a47a18053d7a4e75c726"},
+		{"task", func(c *HarnessConfig) { c.Mode = "task" }, "fba8a08a9d3102d44b6d1b9bfbde1b1b2c73fd3ff1e796c6c6a7ede552861d1e"},
+		{"task todo", func(c *HarnessConfig) { c.Mode = "task"; c.TodoStarted = true }, "6aaa905f93b61d8ec5fff2a9f5145120f5873e0922d7f1ae2cc5c883d663b1c7"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
