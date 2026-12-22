@@ -141,6 +141,25 @@ func verifyCardVideo(t *testing.T, call func(string, string, any, string) map[st
 	wait("收到同一任务的后台会话", false, func() bool {
 		return db.QueryRow("SELECT k.id FROM manager_tasks k JOIN manager_sessions s ON s.task_id=k.id WHERE k.card_title='后台核验成片'").Scan(&adopted) == nil
 	})
+	// Keep the recipient busy through one completion attempt. A busy
+	// session must neither drop the notification nor commit a charge.
+	worker, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer worker.Rollback() //nolint:errcheck // Best effort if the assertion fails.
+	var recipient string
+	if err = worker.QueryRowContext(t.Context(), "SELECT id FROM manager_sessions WHERE task_id=$1 AND card_released_at IS NULL FOR UPDATE", adopted).Scan(&recipient); err != nil {
+		t.Fatal(err)
+	}
+	wait("接手会话忙时保留待结算通知", true, func() bool {
+		return exists(`SELECT EXISTS(SELECT FROM platform_video_generations
+ WHERE card_task_id=$1 AND status='ready' AND NOT notified AND billing_status='pending'
+ AND check_token IS NULL AND next_check_at>now())`, adopted)
+	})
+	if err = worker.Rollback(); err != nil {
+		t.Fatal(err)
+	}
 	wait("后台接手原生成回调", true, func() bool {
 		return exists("SELECT EXISTS(SELECT FROM manager_task_card_editions WHERE task_id=$1 AND state='delivered')", adopted)
 	})
