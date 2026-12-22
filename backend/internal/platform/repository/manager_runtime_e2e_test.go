@@ -92,7 +92,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 	t.Helper()
 	containerFault := mode == "container-loss" || mode == "container-unresponsive"
 	crashMode := mode == "crash" || mode == "crash-to-process" || containerFault
-	imageMode := mode == "images"
+	imageMode := mode == "images" || mode == "handoff-images" || mode == "handoff-image-edit"
 	videoGenMode := mode == "video-generation"
 	cardBrowser := os.Getenv("KIKO_TEST_CARD_CONFIRMATION_BROWSER")
 	if !strings.HasPrefix(mode, "card-human") {
@@ -433,7 +433,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 	if videoGenMode {
 		videoFixture.setup(t, db, capabilities, store, mux, auth, actor, origin)
 	}
-	imageFixture := imageRuntimeFixture{}
+	imageFixture := imageRuntimeFixture{handoff: mode != "images", edit: mode == "handoff-image-edit"}
 	if imageMode {
 		imageFixture.setup(t, db, capabilities, store, mux, auth, actor, origin)
 	}

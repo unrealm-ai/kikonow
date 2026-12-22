@@ -63,7 +63,7 @@ func cardVideoReply(t *testing.T, w http.ResponseWriter, b runtimeRequest) bool 
 		case 0:
 			call("task_cards__task_card_create", map[string]any{"request_key": "clip", "title": title, "goal": user, "deliverables": []map[string]string{{"media_type": "video/mp4"}}})
 		case 1:
-			call("video_generation__generate_video", map[string]any{"task_id": id, "prompt": "A blue teacup on a plain table.", "aspect_ratio": "landscape", "seconds": 1, "request_key": "clip-v1"})
+			call("builtin__bash_start", map[string]any{"command": "kiko media video --task-id " + id + " --prompt 'A blue teacup on a plain table.' --aspect-ratio landscape --seconds 1 --request-key clip-v1", "yield_time_ms": 1000})
 		case 2:
 			if adopt {
 				call("task_delegation__task_card_start_sub_session", map[string]string{"task_id": id, "instructions": "CLIP-WORK 等待主聊已提交的成片再核验。"})
@@ -140,6 +140,16 @@ func verifyCardVideo(t *testing.T, call func(string, string, any, string) map[st
 	var adopted string
 	wait("收到同一任务的后台会话", false, func() bool {
 		return db.QueryRow("SELECT k.id FROM manager_tasks k JOIN manager_sessions s ON s.task_id=k.id WHERE k.card_title='后台核验成片'").Scan(&adopted) == nil
+	})
+	// Exercise recovery of an accepted, pre-CLI job. Those are the only
+	// jobs that should still notify a new worker through a video input.
+	wait("模拟升级前已受理的生成请求", false, func() bool {
+		var job string
+		err := db.QueryRow("UPDATE platform_video_generations SET cli_wait=false WHERE card_task_id=$1 AND cli_wait AND NOT notified RETURNING id", adopted).Scan(&job)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			t.Fatal(err)
+		}
+		return err == nil
 	})
 	// Keep the recipient busy through one completion attempt. A busy
 	// session must neither drop the notification nor commit a charge.

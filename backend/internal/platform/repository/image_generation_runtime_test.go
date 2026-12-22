@@ -38,6 +38,7 @@ import (
 func TestManagerRuntimeImageGeneration(t *testing.T) { testManagerRuntime(t, "images") }
 
 type imageRuntimeFixture struct {
+	handoff          bool
 	edit             bool
 	service          *imagegen.Service
 	base, model, key string
@@ -169,6 +170,10 @@ func imageRuntimeReply(t *testing.T, w http.ResponseWriter, body runtimeRequest)
 		humanTextStream(t, w, "已收到任务回报。")
 		return
 	}
+	if strings.Contains(user, "IMAGE-HANDOFF-TO=") {
+		imageHandoffReply(t, w, body, user, results)
+		return
+	}
 	if strings.Contains(user, "IMAGE-CARD-START") {
 		fixtureHandoff(t, w, body, imageCardTitle, imageCardGoal, nil)
 		return
@@ -178,7 +183,7 @@ func imageRuntimeReply(t *testing.T, w http.ResponseWriter, body runtimeRequest)
 	}
 
 	const (
-		generate = "mcp__image_generation__generate_image"
+		generate = "mcp__builtin__bash_start"
 		save     = "mcp__task_cards__save_artifact_to_task_card"
 		reply    = "mcp__task_delegation__reply_with_files"
 		progress = "mcp__task_progress__task_card_update_progress"
@@ -198,7 +203,7 @@ func imageRuntimeReply(t *testing.T, w http.ResponseWriter, body runtimeRequest)
 		}
 	}
 	if !tools[generate] {
-		t.Error("task model did not receive the official image tool")
+		t.Error("task model did not receive Bash for kiko media")
 		humanTextStream(t, w, "Missing image tool")
 		return
 	}
@@ -207,7 +212,16 @@ func imageRuntimeReply(t *testing.T, w http.ResponseWriter, body runtimeRequest)
 		humanTextStream(t, w, "图像交付失败。")
 		return
 	}
-	args := map[string]string{"prompt": "水彩插画，一只翠鸟停在雨后荷塘的一枝莲蓬上，青绿与暖橙色，细腻的纸张纹理，画面安静，无文字。", "aspect_ratio": "square", "request_key": "kingfisher-1"}
+	args := map[string]any{"command": "kiko media image --prompt '水彩插画，一只翠鸟停在雨后荷塘的一枝莲蓬上，青绿与暖橙色，细腻的纸张纹理，画面安静，无文字。' --aspect-ratio square --request-key kingfisher-1", "yield_time_ms": 10000}
+	if strings.Contains(user, "IMAGE-EDIT-RECEIVED") {
+		ref := handoffImageFile.FindStringSubmatch(strings.ReplaceAll(user, `\"`, `"`))
+		if len(ref) != 2 {
+			t.Error("recipient did not receive the handoff file reference")
+			humanTextStream(t, w, "缺少原图")
+			return
+		}
+		args["command"] = "kiko media edit-image --source-kind handoff_file --source-id " + ref[1] + " --prompt '" + recolorPrompt + "' --aspect-ratio square --request-key edit-v1"
+	}
 	switch len(results) {
 	case 0:
 		humanToolStream(t, w, []string{generate}, []any{args})
@@ -290,14 +304,39 @@ func (f *imageRuntimeFixture) verify(t *testing.T, call func(string, string, any
 	if balance() != 20000000 || f.calls.Load() != f.adminProbes() {
 		t.Fatal("unexpected admin probe charge or supplier calls")
 	}
-	conversation := call("POST", base+"/conversations/web-direct", map[string]any{"agent_id": agent.ID}, "")["id"].(string)
-	chat := call("POST", base+"/sessions", map[string]any{"conversation_id": conversation, "mode": "chat", "input": map[string]string{"text": imageCardChatInput}}, "image-task")
+	source := agent.ID
+	input := map[string]any{"text": imageCardChatInput}
+	if f.handoff {
+		source = call("POST", base+"/agents", map[string]any{"name": "Image sender", "model_profile_id": agent.ModelProfileID}, "")["id"].(string)
+		input["text"] = "IMAGE-HANDOFF-TO=" + agent.ID
+	}
+	conversation := call("POST", base+"/conversations/web-direct", map[string]any{"agent_id": source}, "")["id"].(string)
+	if f.edit {
+		data := productPNG(t)
+		files := base + "/conversations/" + conversation + "/attachments"
+		id := call("POST", files, map[string]any{"name": "product.png", "size": len(data)}, "product-upload")["id"].(string)
+		uploadRuntimeAttachment(t, server+files+"/"+id+"/upload", token, "product.png", data)
+		input["attachment_ids"] = []string{id}
+		input["text"] = fmt.Sprint(input["text"]) + " 编辑上传的商品图"
+	}
+	chat := call("POST", base+"/sessions", map[string]any{"conversation_id": conversation, "mode": "chat", "input": input}, "image-task")
 	sourceChat := chat["id"].(string)
 	taskID := waitForImageBackgroundCard(t, call, base, conversation)
 	taskPath := base + "/tasks/" + taskID
 	deadline := time.Now().Add(6 * time.Minute)
 	var detail map[string]any
 	for time.Now().Before(deadline) {
+		if f.handoff {
+			if f.key == "test-only" && time.Until(deadline) < 5*time.Minute {
+				t.Fatal("handoff did not deliver the image")
+			}
+			if err := (&mr.Store{DB: f.service.DB}).ReconcileCardHandoffs(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if t.Failed() {
+				return
+			}
+		}
 		detail = call("GET", taskPath, nil, "")
 		if turn, ok := detail["latest_turn"].(map[string]any); ok {
 			switch turn["status"] {
@@ -372,7 +411,7 @@ completed:
 			}
 		}
 	}
-	if os.Getenv("KIKO_TEST_ARK_MODEL") == "" {
+	if !f.handoff && os.Getenv("KIKO_TEST_ARK_MODEL") == "" {
 		// A separate employee's private chat tests direct delivery without
 		// inheriting a task card, artifacts, or history from the first scenario.
 		direct := call("POST", base+"/agents", map[string]any{"name": "Direct image fixture", "model_profile_id": agent.ModelProfileID}, "")
