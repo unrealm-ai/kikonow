@@ -147,8 +147,13 @@ func TestNativeHeadlessResume(t *testing.T) {
 		if !strings.Contains(history, fmt.Sprintf("Synthetic instruction generation %d.", i)) {
 			t.Fatal("native resume used a stale system prompt")
 		}
-		if i > 0 && !strings.Contains(history, "FIRST_OK") {
-			t.Fatalf("retained history not replayed: %s", history)
+		if i > 0 {
+			if !strings.Contains(history, "FIRST_OK") {
+				t.Fatalf("retained history not replayed: %s", history)
+			}
+			if strings.Contains(history, "Synthetic instruction generation 0.") {
+				t.Fatal("the first invocation's instructions leaked into the resumed turn")
+			}
 		}
 	}
 	ephemeral := cfg

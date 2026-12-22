@@ -127,6 +127,11 @@ func testManagerRuntime(t *testing.T, mode string) {
 			t.Error(err)
 			return
 		}
+		if mode == "report" {
+			reportCalls.capture(body)
+		}
+		// Fixture responses match the original input and tool results.
+		body, _ = splitProjectedReminder(body)
 		if mode == "bash-completion" {
 			bashCompletionReply(t, w, body)
 			return
@@ -148,7 +153,6 @@ func testManagerRuntime(t *testing.T, mode string) {
 			return
 		}
 		if mode == "report" {
-			reportCalls.capture(body)
 			if reportCalls.deferredProbe(t, w, body) {
 				return
 			}

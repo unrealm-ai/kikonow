@@ -66,19 +66,9 @@ func TestConfiguredEffortSentOnEveryTurn(t *testing.T) {
 			case "initialize":
 				capabilities, _ := req.Params["capabilities"].(map[string]any)
 				if capabilities["experimentalApi"] != true || capabilities["requestAttestation"] != false {
-					t.Error("trusted receipt injection did not explicitly negotiate its capability")
+					t.Error("turn context did not explicitly negotiate its capability")
 				}
 			case "mcpServerStatus/list":
-			case "thread/inject_items":
-				items, _ := req.Params["items"].([]any)
-				if len(items) != 1 || req.Params["threadId"] != "local-thread" {
-					t.Errorf("invalid receipt injection: %v", req.Params)
-					return
-				}
-				item, _ := items[0].(map[string]any)
-				if item["role"] != "developer" || item["type"] != "message" {
-					t.Error("trusted receipt was incorrectly inserted as user input")
-				}
 			case "account/read":
 				result["account"] = map[string]string{"type": "chatgpt"}
 			case "thread/read":
@@ -112,6 +102,11 @@ func TestConfiguredEffortSentOnEveryTurn(t *testing.T) {
 				if req.Params["effort"] != "ultra" || req.Params["threadId"] != "local-thread" {
 					t.Errorf("wrong call: %v", req.Params)
 				}
+				contexts, _ := req.Params["additionalContext"].(map[string]any)
+				context, _ := contexts["kiko_turn"].(map[string]any)
+				if len(contexts) != 1 || context["kind"] != "untrusted" || context["value"] != "Synthetic turn context" {
+					t.Errorf("missing context on submitted turn: %v", req.Params)
+				}
 				result["turn"] = map[string]string{"id": "selected-turn"}
 			default:
 				t.Errorf("unexpected method: %s", req.Method)
@@ -138,9 +133,14 @@ func TestConfiguredEffortSentOnEveryTurn(t *testing.T) {
 		"direct":        {URL: "http://127.0.0.1:7003/mcp", Tools: []string{"read"}, Headers: map[string]string{"X-Kiko-Fixture": "fixture"}},
 	}
 	for _, native := range []string{"", "local-thread"} {
-		c, err := Start(t.Context(), "fixture-sol", t.TempDir(), "", native, servers, Provider{Protocol: "codex_local", Effort: "ultra", AllowPlanUpdates: true, TrustedCompletion: "Synthetic verified receipt"})
+		c, err := Start(t.Context(), "fixture-sol", t.TempDir(), "", native, servers, Provider{Protocol: "codex_local", Effort: "ultra", AllowPlanUpdates: true, TurnContext: "Synthetic turn context"})
 		if err != nil {
 			t.Fatal(err)
+		}
+		canceled, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := c.RunTurn(canceled, "not submitted", nil, nil); !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled turn start: %v", err)
 		}
 		_, err = c.RunTurn(t.Context(), "synthetic", nil, func(harness.Event) {})
 		_ = c.Close()

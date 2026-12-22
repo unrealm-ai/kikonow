@@ -248,70 +248,50 @@ test("chat refresh removes revoked or failed turn grants before the model runs",
     let aborted = 0;
     const abort = () => { aborted++; };
     const project = handlers.get("context_with_system");
-	// Verify system prompt stays static across turns (Prompt Cache safe) while
-	// per-turn reminders project onto the current turn's root user message.
-	const system = { role: "system", sections: { preamble: "stable" } };
-	const user = { role: "user", content: "relative date" };
-	const messages = [system, user];
-	await start({}, { abort });
-	assert.equal(active.size, 1);
-	const firstProjected = project({ messages }).messages;
-	assert.deepEqual(firstProjected, [
-		system,
-		{ role: "user", content: [{ type: "text", text: "<system-reminder>\nclock for first\n</system-reminder>" }, { type: "text", text: "relative date" }] },
-	]);
-	assert.deepEqual(system.sections, { preamble: "stable" });
-	assert.equal(user.content, "relative date");
-	// A continuation or steer keeps the reminder pinned to the root user message and does not mutate history.
-	const steer = { role: "user", content: "steer" };
-	assert.deepEqual(project({ messages: [...messages, steer] }).messages, [...firstProjected, steer]);
-	write("failed");
-	await assert.rejects(start({}, { signal: AbortSignal.abort(), abort }), /kiko_chat_mcp_unavailable/);
-	assert.equal(active.size, 0);
-	assert.equal(project({ messages }), undefined);
-	provider({}, { abort });
-	assert.equal(aborted, 2);
-	write("recovered");
-	await start({}, { abort });
-	provider({}, { abort });
-	const secondHistory = [
-		system,
-		{ role: "user", content: [{ type: "text", text: "relative date" }], timestamp: 100 },
-		{ role: "assistant", content: [{ type: "text", text: "noted" }] },
-		{ role: "user", content: [{ type: "text", text: "next turn" }], timestamp: 200 },
-	];
-	const secondProjected = project({ messages: secondHistory }).messages;
-	assert.deepEqual(secondProjected[0], system);
-	assert.deepEqual(secondProjected[1], secondHistory[1]);
-	assert.deepEqual(secondProjected[3].content, [
-		{ type: "text", text: "<system-reminder>\nclock for recovered\n</system-reminder>" },
-		{ type: "text", text: "next turn" },
-	]);
-	// Tool-loop continuation after compaction still anchors by timestamp on the current turn's user message.
-	const compacted = [
-		system,
-		{ role: "user", content: [{ type: "text", text: "next turn" }], timestamp: 200 },
-		{ role: "assistant", content: [{ type: "text", text: "working" }] },
-		{ role: "user", content: [{ type: "text", text: "mid-turn steer" }], timestamp: 250 },
-	];
-	const compactedProjected = project({ messages: compacted }).messages;
-	assert.equal(compactedProjected[1].content[0].text, "<system-reminder>\nclock for recovered\n</system-reminder>");
-	assert.deepEqual(compactedProjected[3], compacted[3]);
-	assert.equal(aborted, 2);
-	assert.deepEqual(requests, ["Bearer first", "Bearer recovered"]);
-	write("missing-plugin", [tool], { plugin_offline: {
-		url: "https://example.test/plugin", headers: {}, required_tools: ["search"],
-	} });
-	await start({}, { abort });
-	assert.deepEqual([...active.keys()], [name]);
-	assert.equal(project({ messages: [system] }), undefined);
-	assert.equal(project({ messages }).messages[0], system);
-	assert.equal(project({ messages }).messages[1].content[0].text,
-		"<system-reminder>\nclock for missing-plugin\n\n业务工具本轮连接不可用\n</system-reminder>");
-	writeFileSync(path, JSON.stringify({ mode: "chat", input: "revoked" }));
-	await start({}, { abort });
-	assert.equal(active.size, 0);
-	assert.equal(project({ messages }), undefined);
+    const system = { role: "system", sections: { preamble: "stable" } };
+    const user = { role: "user", content: "relative date" };
+    const messages = [system, user];
+    const expectReminder = (transcript, content) => {
+      const projected = project({ messages: transcript }).messages;
+      assert.deepEqual(projected.slice(0, -1), transcript);
+      assert.equal(projected.at(-1).role, "user");
+      assert.equal(projected.at(-1).content, content);
+    };
+    const firstReminder = "<system-reminder>\nclock for first\n</system-reminder>";
+    await start({}, { abort });
+    assert.equal(active.size, 1);
+    expectReminder(messages, firstReminder);
+    // Steering and tool continuations leave the whole transcript intact.
+    const steer = { role: "user", content: "steer" };
+    expectReminder([...messages, steer], firstReminder);
+    write("failed");
+    await assert.rejects(start({}, { signal: AbortSignal.abort(), abort }), /kiko_chat_mcp_unavailable/);
+    assert.equal(active.size, 0);
+    assert.equal(project({ messages }), undefined);
+    provider({}, { abort });
+    assert.equal(aborted, 2);
+    write("recovered");
+    await start({}, { abort });
+    provider({}, { abort });
+    const secondHistory = [
+      ...messages,
+      { role: "assistant", content: [{ type: "text", text: "noted" }] },
+      { role: "user", content: [{ type: "text", text: "next turn" }] },
+    ];
+    expectReminder(secondHistory, "<system-reminder>\nclock for recovered\n</system-reminder>");
+    assert.equal(aborted, 2);
+    assert.deepEqual(requests, ["Bearer first", "Bearer recovered"]);
+    write("missing-plugin", [tool], { plugin_offline: {
+      url: "https://example.test/plugin", headers: {}, required_tools: ["search"],
+    } });
+    await start({}, { abort });
+    assert.deepEqual([...active.keys()], [name]);
+    assert.equal(project({ messages: [system] }), undefined);
+    expectReminder(messages, "<system-reminder>\nclock for missing-plugin\n\n业务工具本轮连接不可用\n</system-reminder>");
+    writeFileSync(path, JSON.stringify({ mode: "chat", input: "revoked" }));
+    await start({}, { abort });
+    assert.equal(active.size, 0);
+    assert.equal(project({ messages }), undefined);
   } finally {
     if (prior === undefined) delete process.env.KIKO_HUMAN_TOOLS_CONFIG;
     else process.env.KIKO_HUMAN_TOOLS_CONFIG = prior;

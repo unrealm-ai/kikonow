@@ -147,7 +147,7 @@ func TestStartClaudeCodePreFlightMCPReadinessAndLazyRunner(t *testing.T) {
 	cfg.Configuration.BaseURL = modelSrv.URL
 
 	// 1. Unreachable required MCP fails before launching Claude Code.
-	_, err = worker.startClaudeCode(t.Context(), work, cfg, filepath.Join(t.TempDir(), "rt1"), "", "inst", "", map[string]codexlab.MCPServer{
+	_, err = worker.startClaudeCode(t.Context(), work, cfg, filepath.Join(t.TempDir(), "rt1"), "", "inst", map[string]codexlab.MCPServer{
 		"task_cards": {URL: "http://127.0.0.1:1/mcp", Tools: []string{"task_card_create"}, RequiredTool: "task_card_create"},
 	}, groupNativeLane{}, true)
 	if err == nil {
@@ -155,7 +155,7 @@ func TestStartClaudeCodePreFlightMCPReadinessAndLazyRunner(t *testing.T) {
 	}
 
 	// 2. Handoff task_cards missing task_card_submit_result returns ErrTaskCardMCPUnavailable.
-	_, err = worker.startClaudeCode(t.Context(), work, cfg, filepath.Join(t.TempDir(), "rt2"), "", "inst", "", map[string]codexlab.MCPServer{
+	_, err = worker.startClaudeCode(t.Context(), work, cfg, filepath.Join(t.TempDir(), "rt2"), "", "inst", map[string]codexlab.MCPServer{
 		"task_cards": {
 			URL:           missingCard.URL + "/mcp",
 			Tools:         []string{"task_card_get", "task_card_submit_result"},
@@ -167,7 +167,7 @@ func TestStartClaudeCodePreFlightMCPReadinessAndLazyRunner(t *testing.T) {
 	}
 
 	// 3. Builtin discovery failure blocks start.
-	_, err = worker.startClaudeCode(t.Context(), work, cfg, filepath.Join(t.TempDir(), "rt3"), "", "inst", "", map[string]codexlab.MCPServer{
+	_, err = worker.startClaudeCode(t.Context(), work, cfg, filepath.Join(t.TempDir(), "rt3"), "", "inst", map[string]codexlab.MCPServer{
 		runnerMCPServer: {URL: brokenBuiltin.URL + "/mcp", Tools: claudeBuiltinNames, RequiredTool: "Read"},
 	}, groupNativeLane{}, true)
 	if err == nil {
@@ -193,7 +193,7 @@ func TestStartClaudeCodePreFlightMCPReadinessAndLazyRunner(t *testing.T) {
 	chatBridge.configure(phase)
 	defer chatBridge.configure(nil)
 
-	client, err := worker.startClaudeCode(t.Context(), work, cfg, filepath.Join(t.TempDir(), "rt4"), "", "inst", "", map[string]codexlab.MCPServer{
+	client, err := worker.startClaudeCode(t.Context(), work, cfg, filepath.Join(t.TempDir(), "rt4"), "", "inst", map[string]codexlab.MCPServer{
 		runnerMCPServer: {
 			URL:          chatBridge.url + "/",
 			Headers:      map[string]string{"Authorization": "Bearer " + phase.bearer, runnerProfileHeader: "claude"},

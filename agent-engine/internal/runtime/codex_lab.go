@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/codexlab"
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
@@ -184,8 +185,8 @@ func (w *Worker) planCodex(current repository.Work, turn repository.Turn, cfg in
 	}
 	configureCodexBoundaries(servers, cfg, turn, w.Backend.URL)
 	configureNativeAssistantServers(servers, cfg, turn, w.Backend.URL)
-	instruction := codexTurnInstructions(config, servers)
-	turnReminder := turnContext.Reminder(false, false)
+	instruction := codexTurnInstructions(config, servers) + "\n\n" + prompts.Text("session/runtime-context")
+	turnMetadata := codexTurnContext(turnContext, turn.Input)
 	// The initial resource selection is common; this adapter projects it
 	// into the native Runner read path and the Codex MCP allowlist.
 	cfg.Resources.Skills = config.Skills
@@ -212,12 +213,17 @@ func (w *Worker) planCodex(current repository.Work, turn repository.Turn, cfg in
 		workBoundary:    cfg.CardBoundaryMCPToken != "" && !turn.Input.CorrectionOnly,
 		allowCommentary: cfg.EmployeeResourcesAllowed() && (turn.Input.PrincipalType == "web" || turn.Input.PrincipalType == "channel"),
 		start: func(ctx context.Context, native string, _ *harness.StartupTimings) (harness.Client, error) {
-			return w.startCodex(ctx, current, turn.Input, cfg, instruction, turnReminder, native, servers)
+			return w.startCodex(ctx, current, turn.Input, cfg, instruction, turnMetadata, native, servers)
 		},
 	}, nil
 }
 
-func (w *Worker) startCodex(ctx context.Context, current repository.Work, input repository.Input, cfg integration.HarnessConfig, instruction, turnReminder, nativeID string, servers map[string]codexlab.MCPServer) (harnessClient, error) {
+func codexTurnContext(turn harness.TurnContext, input repository.Input) string {
+	metadata := strings.TrimSpace(turn.Reminder(false, false) + "\n\n" + trustedSceneInstruction(input))
+	return prompts.Render("turn/runtime-context", metadata)
+}
+
+func (w *Worker) startCodex(ctx context.Context, current repository.Work, input repository.Input, cfg integration.HarnessConfig, instruction, turnMetadata, nativeID string, servers map[string]codexlab.MCPServer) (harnessClient, error) {
 	protocol := cfg.Configuration.Protocol
 	target, err := codexlab.ResolveTurnEndpoint(ctx, protocol)
 	if err != nil {
@@ -253,11 +259,10 @@ func (w *Worker) startCodex(ctx context.Context, current repository.Work, input 
 	}
 	provider := codexlab.Provider{
 		Protocol: protocol, BaseURL: cfg.Configuration.BaseURL, APIKey: cfg.APIKey, Effort: cfg.ReasoningEffort,
-		ContextWindow:     cfg.Configuration.ContextWindow,
-		Ephemeral:         lane.isolated && !lane.persistent,
-		AllowPlanUpdates:  cfg.EmployeeResourcesAllowed() && !cfg.ReportOnly && !cfg.ConfirmationOnly && !input.CorrectionOnly,
-		TurnReminder:      turnReminder,
-		TrustedCompletion: trustedSceneInstruction(input),
+		ContextWindow:    cfg.Configuration.ContextWindow,
+		Ephemeral:        lane.isolated && !lane.persistent,
+		AllowPlanUpdates: cfg.EmployeeResourcesAllowed() && !cfg.ReportOnly && !cfg.ConfirmationOnly && !input.CorrectionOnly,
+		TurnContext:      turnMetadata,
 	}
 	c, err := target.Start(ctx, cfg.Configuration.ModelID, dirs.work, instruction, nativeID, servers, provider)
 	if err != nil {

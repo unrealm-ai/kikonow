@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -125,18 +126,29 @@ func TestNativeRPCChatReminderPreservesSystemPromptCacheAndHistory(t *testing.T)
 		}
 		return out
 	}
-	turn1Blocks := textBlocks(reqs[0].Messages[len(reqs[0].Messages)-1].Content)
-	if len(turn1Blocks) != 2 || !strings.Contains(turn1Blocks[0], "2026-12-21T23:05+08:00") || turn1Blocks[1] != "turn one body" {
-		t.Fatalf("turn 1 user message blocks mismatch: %#v", turn1Blocks)
+	firstTranscript := reqs[0].Messages[:len(reqs[0].Messages)-1]
+	if len(firstTranscript) != 2 || !reflect.DeepEqual(textBlocks(firstTranscript[1].Content), []string{"turn one body"}) {
+		t.Fatalf("first turn transcript changed: %#v", firstTranscript)
 	}
-	// On turn 2, historical turn 1 user message must have no clock, while current turn 2 carries clock 2.
-	histBlocks := textBlocks(reqs[1].Messages[1].Content)
-	if len(histBlocks) != 1 || strings.Contains(histBlocks[0], "本轮平台时间：") || histBlocks[0] != "turn one body" {
-		t.Fatalf("historical user message mutated or kept stale clock: %#v", histBlocks)
+	if len(reqs[1].Messages) < 4 || !reflect.DeepEqual(reqs[1].Messages[:len(firstTranscript)], firstTranscript) {
+		t.Fatalf("next request rewrote the prior system or user message: %#v", reqs[1].Messages)
 	}
-	turn2Blocks := textBlocks(reqs[1].Messages[len(reqs[1].Messages)-1].Content)
-	if len(turn2Blocks) != 2 || !strings.Contains(turn2Blocks[0], "2026-12-21T23:06+08:00") || strings.Contains(turn2Blocks[0], "2026-12-21T23:05+08:00") || turn2Blocks[1] != "turn two body" {
-		t.Fatalf("turn 2 user message blocks mismatch: %#v", turn2Blocks)
+	firstReminder := textBlocks(reqs[0].Messages[len(reqs[0].Messages)-1].Content)
+	secondReminder := textBlocks(reqs[1].Messages[len(reqs[1].Messages)-1].Content)
+	if len(firstReminder) != 1 || !strings.Contains(firstReminder[0], "2026-12-21T23:05+08:00") ||
+		len(secondReminder) != 1 || !strings.Contains(secondReminder[0], "2026-12-21T23:06+08:00") {
+		t.Fatalf("reminders must be sent separately for the current request: %#v then %#v", firstReminder, secondReminder)
+	}
+	secondUser := reqs[1].Messages[len(reqs[1].Messages)-2]
+	if secondUser.Role != "user" || !reflect.DeepEqual(textBlocks(secondUser.Content), []string{"turn two body"}) {
+		t.Fatalf("second turn user message changed: %#v", secondUser)
+	}
+	for _, m := range reqs[1].Messages[:len(reqs[1].Messages)-1] {
+		for _, part := range textBlocks(m.Content) {
+			if strings.Contains(part, "本轮平台时间：") {
+				t.Fatal("historical reminder leaked into the replayed transcript")
+			}
+		}
 	}
 	// Native Pi JSONL history must persist user prompts without per-turn clocks.
 	var jsonlCount int

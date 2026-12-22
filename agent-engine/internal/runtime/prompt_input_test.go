@@ -257,21 +257,9 @@ func TestCodexUsesCommonInputSourceAndKeepsRemindersOutOfSystem(t *testing.T) {
 	}
 }
 
-func TestClaudeTurnReminderKeepsClockAndProvenanceOutOfSystemPrompt(t *testing.T) {
-	requestID := "confirm-1"
-	turn := harness.TurnContext{ChatClock: "本轮平台时间：2026-12-21T23:05+08:00（会话定时默认时区 Asia/Shanghai）。"}
-
-	if got := claudeTurnReminder(turn, repository.Input{}); !strings.Contains(got, "<system-reminder>") || !strings.Contains(got, "2026-12-21T23:05+08:00") {
-		t.Fatalf("expected chat clock in Claude turn reminder, got %q", got)
-	}
-	if got := claudeTurnReminder(harness.TurnContext{}, repository.Input{ProcessCompletion: true}); !strings.Contains(got, "<system-reminder>") || !strings.Contains(got, prompts.Text("turn/bash-completion-provenance")) {
-		t.Fatalf("expected bash completion provenance in Claude turn reminder, got %q", got)
-	}
-	if got := claudeTurnReminder(harness.TurnContext{}, repository.Input{HumanRequestID: &requestID}); !strings.Contains(got, prompts.Text("turn/human-resume-provenance")) {
-		t.Fatalf("expected human resume provenance in Claude turn reminder, got %q", got)
-	}
-	// CorrectionOnly stays in system.md for plan-only enforcement rather than TurnReminder.
-	if got := claudeTurnReminder(harness.TurnContext{}, repository.Input{HumanRequestID: &requestID, CorrectionOnly: true}); got != "" {
-		t.Fatalf("expected correction-only policy out of turn reminder, got %q", got)
+func TestCodexEmptyTurnContextSupersedesHistory(t *testing.T) {
+	got := codexTurnContext(harness.TurnContext{}, repository.Input{})
+	if !strings.Contains(got, "本轮没有附加的时间、工具状态或来源信息") {
+		t.Fatalf("empty turn must supersede historical context: %q", got)
 	}
 }

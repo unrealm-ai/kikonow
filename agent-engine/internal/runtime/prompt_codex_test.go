@@ -60,20 +60,19 @@ func TestCodexWarmResumeKeepsProvenanceAndUserInputSeparate(t *testing.T) {
 				cfg.APIKey, cfg.CardContext = "test-only-token", `{"task_id":"task","requirements":"safe work data"}`
 				expectedInput := renderPromptInput(identity, cfg, tc.input)
 				wantSystem := "stable session policy"
-				var wantInjected []string
-				turnReminder := ""
-				// An ordinary main dialogue injects its per-turn clock as a tail
-				// developer item instead of mutating reusable developerInstructions.
+				var turnContext harness.TurnContext
 				if tc.name == "ordinary" {
-					wantSystem = codexTurnInstructions(harness.SessionConfig{Instruction: wantSystem, Chat: true, ChatPromptManaged: true}, nil)
-					turnReminder = (harness.TurnContext{ChatClock: "a fixed, synthetic clock"}).Reminder(false, false)
-					if strings.Contains(wantSystem, "<system-reminder>") || turnReminder != "<system-reminder>\na fixed, synthetic clock\n</system-reminder>" {
-						t.Fatalf("unexpected static system or reminder: system=%q reminder=%q", wantSystem, turnReminder)
-					}
-					wantInjected = append(wantInjected, turnReminder)
+					turnContext.ChatClock = "a fixed, synthetic clock"
 				}
-				if tc.scene != "" {
-					wantInjected = append(wantInjected, prompts.Text(tc.scene))
+				metadata := codexTurnContext(turnContext, tc.input)
+				if tc.scene != "" && !strings.Contains(metadata, prompts.Text(tc.scene)) {
+					t.Fatalf("missing fixed scene %s in turn context", tc.scene)
+				}
+				if tc.scene == "" && !strings.Contains(metadata, turnContext.ChatClock) {
+					t.Fatal("ordinary turn context lost clock")
+				}
+				if strings.Contains(metadata, marker) || strings.Contains(metadata, receiptID) {
+					t.Fatalf("input data entered turn context: %q", metadata)
 				}
 				app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					upgrader := websocket.Upgrader{}
@@ -83,7 +82,7 @@ func TestCodexWarmResumeKeepsProvenanceAndUserInputSeparate(t *testing.T) {
 						return
 					}
 					defer func() { _ = socket.Close() }()
-					rebound, injections := false, 0
+					rebound := false
 					for {
 						var req struct {
 							ID     int
@@ -91,10 +90,7 @@ func TestCodexWarmResumeKeepsProvenanceAndUserInputSeparate(t *testing.T) {
 							Params struct {
 								ThreadID, DeveloperInstructions string
 								Input                           []struct{ Type, Text string }
-								Items                           []struct {
-									Type, Role string
-									Content    []struct{ Type, Text string }
-								}
+								AdditionalContext               map[string]struct{ Kind, Value string }
 							}
 						}
 						if socket.ReadJSON(&req) != nil {
@@ -118,27 +114,14 @@ func TestCodexWarmResumeKeepsProvenanceAndUserInputSeparate(t *testing.T) {
 								}
 							}
 							result["thread"] = map[string]any{"id": native, "status": map[string]string{"type": "idle"}}
-						case "thread/inject_items":
-							injections++
-							if !rebound || len(wantInjected) == 0 || req.Params.ThreadID != native || len(req.Params.Items) != len(wantInjected) {
-								t.Errorf("unexpected scene injection: %#v", req.Params)
-							} else {
-								for i, wantText := range wantInjected {
-									item := req.Params.Items[i]
-									if item.Type != "message" || item.Role != "developer" || len(item.Content) != 1 ||
-										item.Content[0].Type != "input_text" || item.Content[0].Text != wantText {
-										t.Errorf("injected developer item[%d] mismatch: got %#v want %q", i, item, wantText)
-									}
-								}
-							}
 						case "turn/start":
-							wantInjections := 0
-							if len(wantInjected) > 0 {
-								wantInjections = 1
+							if !rebound || req.Params.ThreadID != native || len(req.Params.Input) != 1 ||
+								req.Params.Input[0].Type != "text" || req.Params.Input[0].Text != expectedInput {
+								t.Errorf("unexpected bound turn input: %#v", req.Params)
 							}
-							if !rebound || injections != wantInjections || len(req.Params.Input) != 1 ||
-								req.Params.Input[0].Type != "text" || req.Params.Input[0].Text != expectedInput || strings.Count(req.Params.Input[0].Text, marker) != 1 {
-								t.Errorf("normal prompt lost or multiplied input or provenance: %#v", req.Params)
+							submittedContext := req.Params.AdditionalContext["kiko_turn"]
+							if len(req.Params.AdditionalContext) != 1 || submittedContext.Kind != "untrusted" || submittedContext.Value != metadata {
+								t.Errorf("turn context was lost or altered: %#v", req.Params.AdditionalContext)
 							}
 							result["turn"] = map[string]string{"id": "fixture-turn"}
 						default:
@@ -165,7 +148,7 @@ func TestCodexWarmResumeKeepsProvenanceAndUserInputSeparate(t *testing.T) {
 				t.Setenv("KIKO_RESPONSES_CODEX_WS_TOKEN_FILE", "")
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
-				client, err := engine.startCodex(ctx, identity, tc.input, cfg, wantSystem, turnReminder, native, nil)
+				client, err := engine.startCodex(ctx, identity, tc.input, cfg, wantSystem, metadata, native, nil)
 				if err != nil {
 					t.Fatal(err)
 				}

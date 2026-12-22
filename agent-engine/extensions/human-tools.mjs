@@ -509,7 +509,6 @@ export default function humanTools(pi) {
     let current;
     let cardGate = false;
     let cardBoundary = false;
-    let reminderAnchor;
     const cardCredentials = () => {
       if (!current?.card_confirmation_token) throw new Error("当前轮无权发起任务卡确认");
       return {input: current.input, token: current.card_confirmation_token, url: current.card_confirmation_url};
@@ -535,7 +534,6 @@ export default function humanTools(pi) {
       current = undefined;
       cardGate = false;
       cardBoundary = false;
-      reminderAnchor = undefined;
       transport?.begin();
       const path = process.env.KIKO_HUMAN_TOOLS_CONFIG;
       if (path) {
@@ -578,52 +576,14 @@ export default function humanTools(pi) {
       if (!current || cardGate) ctx.abort();
       else if (!ctx.signal?.aborted) timing.request();
     });
-    // Project per-turn reminders onto the current turn's root user message
-    // instead of the leading system prompt so system + tools + prior turns keep
-    // byte-identical prefix caches across minutes without mutating Pi history.
+    // Append a request-only reminder after the transcript. The unchanged
+    // transcript is a common prefix on the next request, including on steer.
     pi.on("context_with_system", ({ messages }) => {
       if (!current || !Array.isArray(messages) || messages[0]?.role !== "system") return;
       const index = (current.relayUnavailable ? 1 : 0) | (current.assistantUnavailable ? 2 : 0);
       const reminder = current.chat_reminder_variants?.[index];
-      if (!reminder) return;
-      let userIndex = -1;
-      if (reminderAnchor) {
-        const at = messages[reminderAnchor.index];
-        if (at?.role === "user" && (reminderAnchor.timestamp === undefined || at.timestamp === reminderAnchor.timestamp)) {
-          userIndex = reminderAnchor.index;
-        } else if (reminderAnchor.timestamp !== undefined) {
-          for (let i = messages.length - 1; i >= 1; i--) {
-            if (messages[i]?.role === "user" && messages[i].timestamp === reminderAnchor.timestamp) {
-              userIndex = i;
-              reminderAnchor = { index: i, timestamp: messages[i].timestamp };
-              break;
-            }
-          }
-        }
-      }
-      if (userIndex < 0) {
-        for (let i = messages.length - 1; i >= 1; i--) {
-          if (messages[i]?.role === "user") {
-            userIndex = i;
-            reminderAnchor = { index: i, timestamp: messages[i].timestamp };
-            break;
-          }
-        }
-      }
-      if (userIndex < 0) return;
-      const target = messages[userIndex];
-      const reminderBlock = { type: "text", text: reminder };
-      let content;
-      if (Array.isArray(target.content)) {
-        content = [reminderBlock, ...target.content];
-      } else if (typeof target.content === "string") {
-        content = [reminderBlock, { type: "text", text: target.content }];
-      } else {
-        return;
-      }
-      const projected = messages.slice();
-      projected[userIndex] = { ...target, content };
-      return { messages: projected };
+      if (!reminder || !messages.some(message => message.role === "user")) return;
+      return { messages: [...messages, { role: "user", content: reminder, timestamp: Date.now() }] };
     });
     // Older backends used local confirmation tools rather than native MCP.
     // The existence of these local definitions affects the startup signature.

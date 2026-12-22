@@ -23,7 +23,7 @@ func TestAppServerLocalRenderedPrompt(t *testing.T) {
 	const marker = "KIKO_PROMPT_PARITY_OK"
 	system := prompts.EmployeeIdentity(prompts.Identity{Name: "Synthetic fixture", Role: "Echo verification markers only."}) + "\n\n" + prompts.ChatPolicy(false)
 	reminder := (harness.TurnContext{ChatClock: prompts.ChatClock("2026-12-11T22:30:00+08:00", "Asia/Shanghai")}).Reminder(false, false)
-	client, err := Start(ctx, "gpt-6.2-sol", t.TempDir(), system, "", nil, Provider{Protocol: "codex_local", Ephemeral: true, TurnReminder: reminder})
+	client, err := Start(ctx, "gpt-6.2-sol", t.TempDir(), system, "", nil, Provider{Protocol: "codex_local", Ephemeral: true, TurnContext: prompts.Render("turn/runtime-context", reminder)})
 	if err != nil {
 		t.Fatal(err)
 	}

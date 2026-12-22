@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -28,8 +27,8 @@ func TestArgsPreserveNativeSystemPromptWithStrictIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if slices.Contains(args, "--bare") {
-		t.Fatalf("args must not pass --bare (it strips Claude Code's native system prompt): %v", args)
+	if !slices.Contains(args, "--bare") {
+		t.Fatalf("managed process must start in bare mode: %v", args)
 	}
 	if slices.Contains(args, "--system-prompt-file") || slices.Contains(args, "--system-prompt") {
 		t.Fatalf("args must append instead of replacing Claude Code's native system prompt: %v", args)
@@ -66,7 +65,7 @@ type noopSteering struct{}
 func (noopSteering) Available() bool { return true }
 func (noopSteering) Hold() func()    { return func() {} }
 
-func TestTurnReminderKeepsSystemFileStaticAndUserEventClean(t *testing.T) {
+func TestTurnInstructionsStayOutsideUserInputAndEvents(t *testing.T) {
 	dir := t.TempDir()
 	captureArgs := filepath.Join(dir, "args.txt")
 	captureSys := filepath.Join(dir, "captured-system.md")
@@ -105,8 +104,7 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 		Scratch:      dir,
 		Model:        "claude-sonnet-4-6",
 		ID:           sessionID,
-		Instruction:  staticPolicy,
-		TurnReminder: reminder,
+		Instruction:  staticPolicy + "\n\n" + reminder,
 		ToolSteering: noopSteering{},
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -124,8 +122,8 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(gotSys) != staticPolicy || strings.Contains(string(gotSys), "<system-reminder>") {
-		t.Fatalf("system.md must remain static without turn reminders: %q", string(gotSys))
+	if string(gotSys) != staticPolicy+"\n\n"+reminder {
+		t.Fatalf("turn instructions must stay in the invocation’s system prompt: %q", string(gotSys))
 	}
 	gotStdin, err := os.ReadFile(captureStdin)
 	if err != nil {
@@ -135,17 +133,13 @@ printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"stop_reaso
 		Type    string `json:"type"`
 		Message struct {
 			Role    string `json:"role"`
-			Content []struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
-			} `json:"content"`
+			Content string `json:"content"`
 		} `json:"message"`
 	}
 	if err := json.Unmarshal(gotStdin, &wire); err != nil {
 		t.Fatalf("invalid stream-json stdin %q: %v", string(gotStdin), err)
 	}
-	if wire.Type != "user" || wire.Message.Role != "user" || len(wire.Message.Content) != 2 ||
-		wire.Message.Content[0].Text != reminder || wire.Message.Content[1].Text != userPrompt {
+	if wire.Type != "user" || wire.Message.Role != "user" || wire.Message.Content != userPrompt {
 		t.Fatalf("unexpected wire user payload: %+v", wire)
 	}
 	if len(userEvents) != 1 || userEvents[0] != userPrompt {

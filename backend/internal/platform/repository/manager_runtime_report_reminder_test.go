@@ -43,28 +43,16 @@ func reminderText(content any) string {
 	return out.String()
 }
 
-func userTextBlocks(content any) []string {
-	if raw, ok := content.(string); ok {
-		return []string{raw}
-	}
-	blocks, _ := content.([]any)
-	var out []string
-	for _, item := range blocks {
-		b, _ := item.(map[string]any)
-		if b["type"] == "text" {
-			t, _ := b["text"].(string)
-			out = append(out, t)
+func splitProjectedReminder(req runtimeRequest) (runtimeRequest, string) {
+	if len(req.Messages) > 1 {
+		last := req.Messages[len(req.Messages)-1]
+		text := reminderText(last.Content)
+		if last.Role == "user" && strings.HasPrefix(text, "<system-reminder>\n") && strings.HasSuffix(text, "\n</system-reminder>") {
+			req.Messages = req.Messages[:len(req.Messages)-1]
+			return req, text
 		}
 	}
-	return out
-}
-
-func splitProjectedUserContent(content any) (reminder, body string) {
-	blocks := userTextBlocks(content)
-	if len(blocks) >= 2 && strings.HasPrefix(blocks[0], "<system-reminder>\n") && strings.HasSuffix(blocks[0], "\n</system-reminder>") {
-		return blocks[0], strings.Join(blocks[1:], "")
-	}
-	return "", strings.Join(blocks, "")
+	return req, ""
 }
 
 func runtimeHasCurrentChatClock(text string) bool {
@@ -75,16 +63,17 @@ func runtimeHasCurrentChatClock(text string) bool {
 }
 
 func (c *reportReminderCalls) capture(req runtimeRequest) {
-	if len(req.Messages) == 0 {
+	transcript, _ := splitProjectedReminder(req)
+	if len(transcript.Messages) == 0 {
 		return
 	}
-	last := req.Messages[len(req.Messages)-1]
+	last := transcript.Messages[len(transcript.Messages)-1]
 	if last.Role != "user" {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	_, content := splitProjectedUserContent(last.Content)
+	content := reminderText(last.Content)
 	switch {
 	case content == "remember amber":
 		c.ordinary = append(c.ordinary, req)
@@ -195,8 +184,10 @@ func (c *reportReminderCalls) assertProviderRequests(t *testing.T, persisted, qu
 	if !c.calledSchedule {
 		t.Fatal("did not observe the first request using the directly exposed schedule schema")
 	}
-	report, quoted := c.report[0], c.quoted[0]
-	ordinarySystem, reportSystem, quotedSystem := runtimeSystemPrompt(c.ordinary[0]), runtimeSystemPrompt(report), runtimeSystemPrompt(quoted)
+	ordinary, ordinaryReminder := splitProjectedReminder(c.ordinary[0])
+	report, reportReminder := splitProjectedReminder(c.report[0])
+	quoted, quotedReminder := splitProjectedReminder(c.quoted[0])
+	ordinarySystem, reportSystem, quotedSystem := runtimeSystemPrompt(ordinary), runtimeSystemPrompt(report), runtimeSystemPrompt(quoted)
 	for _, system := range []string{ordinarySystem, reportSystem, quotedSystem} {
 		if !strings.Contains(system, manager.PlatformChatInstruction) ||
 			strings.Count(system, "## 任务记录与回执") != 1 ||
@@ -231,8 +222,8 @@ func (c *reportReminderCalls) assertProviderRequests(t *testing.T, persisted, qu
 		}
 	}
 	for _, token := range []string{"kiko schedule", "kiko todo"} {
-		if !strings.Contains(ordinarySystem, token) {
-			t.Errorf("ordinary chat prompt is missing managed CLI hint %q", token)
+		if !strings.Contains(ordinaryReminder, token) {
+			t.Errorf("ordinary chat reminder is missing managed CLI hint %q", token)
 		}
 	}
 	for name, instructions := range map[string][]string{
@@ -244,16 +235,15 @@ func (c *reportReminderCalls) assertProviderRequests(t *testing.T, persisted, qu
 			}
 		}
 	}
-	reportReminder, reportUser := splitProjectedUserContent(report.Messages[len(report.Messages)-1].Content)
+	reportUser := reminderText(report.Messages[len(report.Messages)-1].Content)
 	if reportReminder != "" || reportUser != persisted || strings.Contains(reportUser, "<system-reminder>") || strings.Count(reportUser, "[系统消息]") != 1 {
 		t.Fatalf("provider received a changed, reminded, or double-labelled report: reminder=%q body=%q", reportReminder, reportUser)
 	}
-	ordinary := c.ordinary[0]
-	ordinaryReminder, ordinaryUser := splitProjectedUserContent(ordinary.Messages[len(ordinary.Messages)-1].Content)
+	ordinaryUser := reminderText(ordinary.Messages[len(ordinary.Messages)-1].Content)
 	if ordinaryUser != "remember amber" || strings.Count(ordinaryReminder, "<system-reminder>") != 1 || !runtimeHasCurrentChatClock(ordinaryReminder) {
 		t.Fatalf("ordinary chat must preserve the body and project the clock on the current user turn: reminder=%q body=%q", ordinaryReminder, ordinaryUser)
 	}
-	quotedReminder, wire := splitProjectedUserContent(quoted.Messages[len(quoted.Messages)-1].Content)
+	wire := reminderText(quoted.Messages[len(quoted.Messages)-1].Content)
 	if wire != quote || strings.Count(quotedReminder, "<system-reminder>") != 1 || !runtimeHasCurrentChatClock(quotedReminder) {
 		t.Fatalf("user quotation must retain its body; only ordinary turns have a projected clock: reminder=%q body=%q", quotedReminder, wire)
 	}
@@ -286,13 +276,13 @@ func (c *reportReminderCalls) deferredProbe(t *testing.T, w http.ResponseWriter,
 		return false
 	}
 	last := req.Messages[len(req.Messages)-1]
-	_, text := splitProjectedUserContent(last.Content)
+	text := reminderText(last.Content)
 	if reportToolCatalog(req)["mcp__task_delegation__task_card_start_sub_session"] != "" {
 		for i := len(req.Messages) - 1; i >= 0; i-- {
 			if req.Messages[i].Role != "user" {
 				continue
 			}
-			_, body := splitProjectedUserContent(req.Messages[i].Content)
+			body := reminderText(req.Messages[i].Content)
 			if body == "启动联调并报告结果" {
 				fixtureHandoff(t, w, req, "处理联调任务", "task-delegated execute a command", nil)
 				return true

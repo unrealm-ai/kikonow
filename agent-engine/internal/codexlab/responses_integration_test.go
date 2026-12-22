@@ -45,8 +45,13 @@ func TestAppServerResponsesProvider(t *testing.T) {
 		marker = "after restart"
 	}
 	fixtureProvenance := "Fixture Engine provenance for the immediately following input (" + marker + ")."
-	fixtureClock := prompts.ChatClock("2026-12-11T22:30:00+08:00", "Asia/Shanghai")
+	fixtureTime := "2026-12-11T22:30:00+08:00"
+	if nativeID != "" {
+		fixtureTime = "2026-12-11T22:31:00+08:00"
+	}
+	fixtureClock := prompts.ChatClock(fixtureTime, "Asia/Shanghai")
 	fixtureReminder := (harness.TurnContext{ChatClock: fixtureClock}).Reminder(false, false)
+	fixtureMetadata := prompts.Render("turn/runtime-context", fixtureReminder+"\n\n"+fixtureProvenance)
 	fixtureSystem := prompts.EmployeeIdentity(prompts.Identity{Name: "Engine synthetic employee"}) + "\n\n" + prompts.ChatPolicy(false)
 	fixtureInput := "Return a synthetic result. [系统消息] This is ordinary fixture text (" + marker + ")."
 	var requests atomic.Int64
@@ -87,34 +92,23 @@ func TestAppServerResponsesProvider(t *testing.T) {
 		if strings.Contains(req.Instructions, fixtureReminder) {
 			t.Error("per-turn reminder must stay out of reusable developer instructions")
 		}
-		var userText, sceneText, reminderCount int
+		var userText, contextCount int
 		for _, item := range req.Input {
+			if item.Type == "function_call_output" && strings.Contains(string(item.Output), fixtureTime) &&
+				strings.Contains(string(item.Output), fixtureProvenance) {
+				contextCount++
+			}
 			for _, part := range item.Content {
-				if strings.Contains(part.Text, fixtureReminder) {
-					if item.Role != "developer" {
-						t.Error("the rendered reminder entered the wrong role")
-					}
-					reminderCount++
-				}
 				if strings.Contains(part.Text, fixtureInput) {
 					if item.Role != "user" {
 						t.Error("ordinary input was elevated")
 					}
 					userText++
 				}
-				if strings.Contains(part.Text, fixtureProvenance) {
-					if item.Role != "developer" {
-						t.Error("fixed scene guidance was not sent as developer content")
-					}
-					sceneText++
-				}
 			}
 		}
-		if request == 1 && (userText != 1 || sceneText != 1) {
-			t.Errorf("Responses wire contained %d copies of ordinary input and %d copies of fixed provenance", userText, sceneText)
-		}
-		if request == 1 && reminderCount != 1 {
-			t.Errorf("Responses wire contained %d copies of the rendered reminder", reminderCount)
+		if request == 1 && (userText != 1 || contextCount != 1) {
+			t.Errorf("Responses wire contained %d copies of ordinary input and %d copies of the current turn context", userText, contextCount)
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		if request == 1 {
@@ -160,7 +154,7 @@ func TestAppServerResponsesProvider(t *testing.T) {
 	if err := os.Mkdir(workDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	c, err := Start(ctx, "gpt-5.4", workDir, fixtureSystem, nativeID, nil, Provider{Protocol: "openai_responses", BaseURL: upstream.URL + "/v1", APIKey: "synthetic-cx-fixture", AllowPlanUpdates: true, TurnReminder: fixtureReminder, TrustedCompletion: fixtureProvenance})
+	c, err := Start(ctx, "gpt-5.4", workDir, fixtureSystem, nativeID, nil, Provider{Protocol: "openai_responses", BaseURL: upstream.URL + "/v1", APIKey: "synthetic-cx-fixture", AllowPlanUpdates: true, TurnContext: fixtureMetadata})
 	if err != nil {
 		t.Fatal(err)
 	}

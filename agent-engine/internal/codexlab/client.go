@@ -32,17 +32,18 @@ type message struct {
 }
 
 type Client struct {
-	conn      *websocket.Conn
-	write     sync.Mutex
-	mu        sync.Mutex
-	next      int
-	pending   map[string]chan message
-	events    chan message
-	done      chan struct{}
-	closeOnce sync.Once
-	thread    string
-	effort    string
-	turn      string
+	conn        *websocket.Conn
+	write       sync.Mutex
+	mu          sync.Mutex
+	next        int
+	pending     map[string]chan message
+	events      chan message
+	done        chan struct{}
+	closeOnce   sync.Once
+	thread      string
+	effort      string
+	turnContext string
+	turn        string
 }
 
 var ErrTaskCardMCPUnavailable = errors.New("required task-card tools are unavailable")
@@ -60,15 +61,14 @@ type MCPServer struct {
 }
 
 type Provider struct {
-	Protocol          string
-	BaseURL           string
-	APIKey            string
-	Effort            string
-	ContextWindow     int
-	Ephemeral         bool
-	AllowPlanUpdates  bool   // Native execution checklist; not a KIKO task card.
-	TurnReminder      string // Engine-rendered per-turn reminder (clock / temporary notice), injected at tail for prompt-cache stability.
-	TrustedCompletion string // Fixed Engine scene guidance, never a receipt, answer, or model-provided marker.
+	Protocol         string
+	BaseURL          string
+	APIKey           string
+	Effort           string
+	ContextWindow    int
+	Ephemeral        bool
+	AllowPlanUpdates bool   // Native execution checklist; not a KIKO task card.
+	TurnContext      string // Engine-rendered metadata delivered with turn/start.
 }
 
 // EndpointForProtocol never falls back between login and API deployments.
@@ -218,7 +218,7 @@ func (e Endpoint) Start(ctx context.Context, model, cwd, instructions, native st
 		return nil, errors.New("Codex lab App Server connection failed")
 	}
 	conn.SetReadLimit(4 << 20)
-	c := &Client{conn: conn, effort: provider.Effort, pending: map[string]chan message{}, events: make(chan message, 512), done: make(chan struct{})}
+	c := &Client{conn: conn, effort: provider.Effort, turnContext: provider.TurnContext, pending: map[string]chan message{}, events: make(chan message, 512), done: make(chan struct{})}
 	go c.read()
 	good := false
 	defer func() {
@@ -227,7 +227,7 @@ func (e Endpoint) Start(ctx context.Context, model, cwd, instructions, native st
 		}
 	}()
 	init := map[string]any{"clientInfo": map[string]string{"name": "kiko-codex-engine-lab", "version": "0.1"}}
-	if provider.TurnReminder != "" || provider.TrustedCompletion != "" {
+	if provider.TurnContext != "" {
 		init["capabilities"] = map[string]bool{"experimentalApi": true, "requestAttestation": false}
 	}
 	if e := c.call(ready, "initialize", init, nil); e != nil {
@@ -368,27 +368,6 @@ func (e Endpoint) Start(ctx context.Context, model, cwd, instructions, native st
 			}
 			return nil, errors.New("required Codex MCP did not become ready")
 		case <-time.After(200 * time.Millisecond):
-		}
-	}
-	// A warm thread/resume can retain the previous developer instructions, and
-	// mutating leading developerInstructions per minute invalidates prefix caches.
-	// Append Engine-owned per-turn reminders and fixed scene guidance right before
-	// the upcoming input instead. Never inject a receipt, a user-supplied answer,
-	// or a new grant.
-	var injected []any
-	if provider.TurnReminder != "" {
-		injected = append(injected, map[string]any{"type": "message", "role": "developer", "content": []map[string]string{
-			{"type": "input_text", "text": provider.TurnReminder},
-		}})
-	}
-	if provider.TrustedCompletion != "" {
-		injected = append(injected, map[string]any{"type": "message", "role": "developer", "content": []map[string]string{
-			{"type": "input_text", "text": provider.TrustedCompletion},
-		}})
-	}
-	if len(injected) > 0 {
-		if e := c.call(ready, "thread/inject_items", map[string]any{"threadId": c.thread, "items": injected}, nil); e != nil {
-			return nil, e
 		}
 	}
 	good = true
@@ -560,6 +539,13 @@ func (c *Client) RunTurn(ctx context.Context, text string, accepted func(), upda
 		return "", ctx.Err()
 	}
 	params := map[string]any{"threadId": c.thread, "input": textInput(text)}
+	if c.turnContext != "" {
+		// App Server records context with the delivered input. A separate
+		// thread append would survive even if this turn never starts.
+		params["additionalContext"] = map[string]map[string]string{
+			"kiko_turn": {"kind": "untrusted", "value": c.turnContext},
+		}
+	}
 	if c.effort != "" {
 		params["effort"] = c.effort
 	}

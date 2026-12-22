@@ -7,7 +7,7 @@
 | 模块 | 装配条件和顺序 | 进入模型的位置 |
 | --- | --- | --- |
 | `session/` | Backend 主对话使用「身份与表达」标题，依次追加非空的员工名称、职责、岗位行为规范和主对话基础规则；任务使用独立的「岗位配置」标题及任务基础规则。主对话仍用当前员工配置，并以会话元数据附加「当前会话」区块；仅确认入口和任务不附加。任务仍沿现有配置快照和刷新规则。Engine 对任务和旧 Manager 路径追加输入来源规则。 | 平台会话指令，不新增历史消息。旧 Engine 在同一系统提示词内接收主对话轮次片段。 |
-| `turn/` 主对话 | 有内容才组装一个 `<system-reminder>`，只含根输入时钟与本轮必要的临时异常。纯回告无时间时不生成空标签。仅确认权限走独立受限提示和历史。普通聊天、回告共用 `session/` 规则；操作细节由工具描述提供。 | 由适配器随当前轮尾部上下文发送（Pi 投影至当前轮根 `user` 消息前置块、CX 经 `thread/inject_items` 追加、CC 随本轮输入前置块发送），保持前导 `system` 静态以复用 Prompt Cache；不改输入角色或权限，不写入 Pi 原生历史。工具续跑和 steer 共用时钟。 |
+| `turn/` 主对话 | 有内容才组装一个 `<system-reminder>`，只含根输入时钟与本轮必要的临时异常。纯回告无时间时不生成空标签。仅确认权限走独立受限提示和历史。普通聊天、回告共用 `session/` 规则，操作细节由工具描述提供。 | Pi 在模型请求末尾追加临时投影，保留系统提示词和历史消息。CX 随 `turn/start` 一并提交上下文，CC 通过当次系统提示词文件传入。工具续跑和 steer 共用时钟。 |
 | `session/task-policy.gotmpl` 与 `turn/` 任务共享能力 | 任务启动指令内按条件追加任务卡交付、待办启动及包摘要；必要的运行异常仍由原场景追加；文件、媒体和进展的操作细节留在对应工具描述。授权工具和 Skill 目录按原契约。 | 不给工具新增权限。 |
 | `turn/` 执行场景 | Runner 回执和人工答复通过已核验的触发根识别。需要补充来源时只引用固定提示词；退回修改只装配一次拟方案和重新审批的约束。 | 回执、合批正文及冻结答复只进入普通输入，不进入平台指令。 |
 | 直接用户输入 `{{user_input}}` | 普通未合批的原文直接透传，不调用模板渲染。 | 原 `user` 消息；没有额外 system 段落。 |
@@ -15,12 +15,12 @@
 
 当前输入带卡片上下文时，Engine 用 `input/task-card-context` 在输入正文前附上该卡的 JSON 快照。 只有触发卡快照携带业务 Space 时才用 `input/task-card-trigger-context`；只有本轮拿到历史访问授权时再附 `input/task-card-trigger-history`。主对话交接在底层使用的分组不进入模型。
 
-需要恢复原生会话时，CX 为本轮重新绑定连接和工具，恢复后才把经平台选出的固定场景提示加到本轮输入前，不依赖目录变化。提示只管紧接的输入，原生历史中旧的来源说明不证明之后输入的来源。Pi 的退回修改规则放在本轮的系统提示词。
+CX 恢复原生会话并重新绑定工具后，把平台选出的来源和提醒放在 `turn/start` 的 `additionalContext.kiko_turn`，与实际输入一起提交。无附加信息的轮次提交明确的空状态，历史记录中旧的时钟和来源只属于各自原轮次。Pi 的退回修改规则放在本轮的系统提示词。
 
 ## 按注入块定位 / Prompt blocks
 
 - 会话启动 / Session instructions: `session/employee-identity.gotmpl`（主对话或任务身份）、`session/chat-policy.gotmpl`（主对话或仅确认）、`session/chat-scene.gotmpl`（私聊或群聊）、`session/task-policy.gotmpl`（任务及其可选段落）。
-- 每轮 / Per turn: `turn/chat-system-reminder.gotmpl` 包含时间和临时异常。Go 生成完整文本；Pi 扩展在工具发现后选择正常／业务工具异常／助手异常／两者异常之一并投影到当前轮根 `user` 消息前置块，CX 经 `thread/inject_items` 尾部注入，CC 随本轮输入前置块发送，三者均保持前导系统提示词跨轮静态。
+- 每轮 / Per turn: `turn/chat-system-reminder.gotmpl` 包含时间和临时异常。Pi 扩展在工具发现后选择对应版本并追加到请求末尾。CX 用 `turn/runtime-context.gotmpl` 包装轮次信息，`session/runtime-context.md` 约定如何区分当前与历史上下文。CC 将提醒追加到当次启动的系统提示词。
 - 系统消息与数据 / System notifications and input: `input/report-body.md`（任务回告）、`input/bash-completion.gotmpl`（Bash 结果）、`input/task-card-handoff.gotmpl`（交接及可选附件说明）各自完整。任务卡快照、合批及引用包装仍是独立入口，保持输入角色。
 
 The Go renderer is shared by Backend, Engine, and offline evaluation. Pi selects a pre-rendered reminder once it knows which optional tools are available; it does not parse the platform templates.
