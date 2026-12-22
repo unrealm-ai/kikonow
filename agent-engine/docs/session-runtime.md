@@ -128,6 +128,12 @@ bash_start 返回 running 表示工具 RPC 已完成、命令仍存活。进程�
 
 正常 Turn 结束只要求本轮请求已排空、结果可判定，不等待已确认后台进程退出；同一会话仍只有一个活动 Turn。Session.execution 用 background_process_count 单独表达后台存活数，未知时为 null 并 blocked；idle 只表示没有活动 Turn 或排队 Input，不等于可以销毁环境。首版有后台进程时保留所属 Pi 运行实例、Runner 绑定及 Sandbox 引用，不做自动闲置回收；异常换实例先收尾旧进程，不实现跨实例接管后台命令。
 
+### 主聊 Runner 预热失败恢复
+
+主聊为已知空闲会话异步准备 Runner。首代 Session 的 builtin MCP 预热属于可选准备；若 Runner 已创建但该次 `Prepare` 失败，保留 Runner，真正的工具调用仍按现有权限校验、`Prepare`、活动状态确认和执行窗口开启流程处理，不自动重放任何文件或命令操作。替换实例的持久活动账本恢复属于必需准备，失败不能视为可执行，后续输入可重新准备同一环境。
+
+回归：先令首代预热的 `Prepare` 返回未确认，再使用同一 Runner 完成 read 和 bash，验证只分配一次 Runner、只开启一个执行窗口；同时验证替换实例恢复失败仍可被后续准备重试。见 `internal/runtime/chat_runner_test.go`。
+
 ## 7. 停止、撤权与回收
 
 公开 stop 每次覆盖受理时已有工作，不要求 key；Engine 读取持久停止边界，拒绝旧队列继续开始，发送 clear_queue 和 abort，并等待停稳；取消后回收 Pi 进程，防止与迟到 prompt 前置检查竞争，并仅对 task 通过 Runner 管理接口关闭本执行 Session 的新执行、收尾其后台进程，即使 active_turn_id 为空也执行收尾。共享 Sandbox 内其他 Session 的工作不受影响。进程保留 origin_turn_id 及对应 Input.seq，停止按该来源核对范围；收尾确认前不启动边界后的 Input。取消不自动等于外部副作用回滚。

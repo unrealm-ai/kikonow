@@ -181,3 +181,96 @@ func TestCodexChatRunnerNegotiatesAndForwardsStatelessWire(t *testing.T) {
 		t.Fatalf("wanted one forwarded call, got %d and %d", calls.Load(), out.Code)
 	}
 }
+
+// A failed speculative Prepare must not poison the Runner for future turns.
+// Exercise the HTTP bridge with a real Runner client and controlled first
+// Prepare rejection; subsequent read and bash use one fenced execution window.
+func TestChatSandboxRecoversFromFailedSpeculativePrepare(t *testing.T) {
+	var prepares, opens, calls, allocations atomic.Int32
+	var target *httptest.Server
+	target = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/prepare"):
+			if prepares.Add(1) == 1 {
+				w.WriteHeader(http.StatusConflict)
+				_, _ = io.WriteString(w, `{"error":{"code":"execution_unresolved"}}`)
+				return
+			}
+			_, _ = fmt.Fprintf(w, `{"url":%q,"token":"builtin-token"}`, target.URL+"/mcp")
+		case strings.HasSuffix(r.URL.Path, "/state"):
+			_, _ = io.WriteString(w, `{"verified":true,"active":0,"unknown":0,"pending_writes":0}`)
+		case strings.HasSuffix(r.URL.Path, "/execution-window"):
+			opens.Add(1)
+			_, _ = io.WriteString(w, `{}`)
+		case r.URL.Path == "/mcp":
+			calls.Add(1)
+			var rpc chatToolRPC
+			if err := json.NewDecoder(r.Body).Decode(&rpc); err != nil {
+				t.Error(err)
+			}
+			_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":%q}]}}`, rpc.ID, rpc.Params.Name+"-ok")
+		default:
+			t.Errorf("unexpected Runner path %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer target.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	work := repository.Work{Assignment: repository.Assignment{SessionID: NewID(), Generation: 1}}
+	warm := &chatRunnerWarmup{done: make(chan struct{}), cancel: cancel}
+	runner := &integration.Runner{URL: target.URL, Token: "runner-token", HTTP: target.Client()}
+	if err := warm.prepare(ctx, work, func(context.Context, repository.Work) (*integration.Runner, error) {
+		allocations.Add(1)
+		return runner, nil
+	}); err == nil {
+		t.Fatal("expected speculative Prepare failure")
+	}
+	close(warm.done)
+	got, err := warm.wait(ctx)
+	if err != nil || got != runner || warm.finishedWithError() {
+		t.Fatalf("speculative Prepare poisoned allocation: runner=%v err=%v", got != nil, err)
+	}
+	phaseCtx, phaseCancel := context.WithCancel(ctx)
+	defer phaseCancel()
+	phase := &chatToolPhase{ctx: phaseCtx, cancel: phaseCancel, work: work, bearer: "fixture", fileProfile: "codex",
+		waitRunner: warm.wait, check: func(context.Context) error { return nil },
+		verify: func(ctx context.Context, r *integration.Runner) error {
+			state, err := r.State(ctx, work.SessionID)
+			if err == nil && !state.Quiet() {
+				return errors.New("Runner state is not quiet")
+			}
+			return err
+		},
+	}
+	bridge := &chatToolBridge{active: phase}
+	for _, name := range []string{"read", "bash_start"} {
+		req := httptest.NewRequest("POST", "/", strings.NewReader(fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":{}}}`, name))).WithContext(ctx)
+		req.Header.Set("Authorization", "Bearer fixture")
+		out := httptest.NewRecorder()
+		bridge.serveHTTP(out, req)
+		if out.Code != http.StatusOK || !strings.Contains(out.Body.String(), name+"-ok") {
+			t.Fatalf("%s failed after speculative Prepare: %d %s", name, out.Code, out.Body.String())
+		}
+	}
+	if allocations.Load() != 1 || prepares.Load() != 2 || opens.Load() != 1 || calls.Load() != 2 {
+		t.Fatalf("unexpected attempts: allocation=%d prepare=%d open=%d calls=%d", allocations.Load(), prepares.Load(), opens.Load(), calls.Load())
+	}
+}
+
+func TestChatSandboxReplacementPreparationFailureCanRetry(t *testing.T) {
+	warm := &chatRunnerWarmup{done: make(chan struct{})}
+	runner := &integration.Runner{}
+	restoreErr := errors.New("replacement ledger unavailable")
+	work := repository.Work{Assignment: repository.Assignment{SessionID: NewID(), Generation: 2}}
+	if err := warm.prepare(t.Context(), work, func(context.Context, repository.Work) (*integration.Runner, error) {
+		return runner, restoreErr
+	}); err != nil {
+		t.Fatal("required preparation error must stay separate from speculation", err)
+	}
+	close(warm.done)
+	if _, err := warm.wait(t.Context()); !errors.Is(err, restoreErr) || !warm.finishedWithError() {
+		t.Fatalf("replacement error not retained or cannot retry: %v", err)
+	}
+}
