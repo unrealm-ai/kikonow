@@ -101,7 +101,7 @@ func TestBuiltinResourceCardsHTTP(t *testing.T) {
 			t.Fatalf("Tavily %s missing from official search", kind)
 		}
 	}
-	items, total := read(base + "/plugins?scope=official&q=WeChat%20article%20drafts")
+	items, total := read(base + "/plugins?scope=official&q=WeChat%20Official%20Account%20draft")
 	if total != 1 || len(items) != 1 || items[0].ID != service.CatalogID("plugin", service.WechatDraftKey) {
 		t.Fatal("missing WeChat draft plugin in English search")
 	}

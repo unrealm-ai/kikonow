@@ -2,15 +2,18 @@ package repository
 
 import (
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
-	delegation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
+	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
+	mr "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 )
 
-func TestPlannedTodoListMCPOnlyListsAuthorizedActiveTodos(t *testing.T) {
+func TestPlannedTodoListCLIOnlyListsAuthorizedActiveTodos(t *testing.T) {
 	db, m, d, scope := plannedFixture(t)
 	ctx := t.Context()
 	makeTodo := func(title string) manager.PlannedTask {
@@ -36,65 +39,53 @@ func TestPlannedTodoListMCPOnlyListsAuthorizedActiveTodos(t *testing.T) {
 	}
 
 	d.Secret = strings.Repeat("t", 32)
-	token, err := manager.SignDelegation(d.Secret, scope.Identity)
-	if err != nil {
-		t.Fatal(err)
+	id := scope.Identity
+	id.InputID = scope.InputID
+	store := &mr.Store{DB: db}
+	h := http.NewServeMux()
+	(&cliserver.Server{Secret: d.Secret, Engines: store, Delegation: d}).Routes(h)
+	type page struct {
+		Items []struct {
+			TaskID  string `json:"task_id"`
+			Title   string `json:"title"`
+			State   string `json:"planning_state"`
+			Version string `json:"planning_version"`
+		} `json:"items"`
+		NextCursor string `json:"next_cursor"`
 	}
-	h, err := delegation.Handler(d, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	type response struct {
-		Error  json.RawMessage `json:"error"`
-		Result struct {
-			IsError    bool `json:"isError"`
-			Structured struct {
-				Items []struct {
-					TaskID  string `json:"task_id"`
-					Title   string `json:"title"`
-					State   string `json:"planning_state"`
-					Version string `json:"planning_version"`
-				} `json:"items"`
-				NextCursor string `json:"next_cursor"`
-			} `json:"structuredContent"`
-		} `json:"result"`
-	}
-	call := func(query, name, args string) response {
+	call := func(args string, want int) page {
 		t.Helper()
-		req := httptest.NewRequest("POST", "/mcp/task-delegation"+query, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"`+name+`","arguments":`+args+`}}`))
+		token := cliserver.EncodeGrant(d.Secret, cliserver.Grant{Identity: id, Scopes: []string{cliserver.ScopeTodo}, Mode: "chat", Until: time.Now().Add(time.Minute).Unix()})
+		req := httptest.NewRequest("POST", "/api/internal/v1/kiko-cli/todo/list", strings.NewReader(args))
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "application/json, text/event-stream")
 		out := httptest.NewRecorder()
 		h.ServeHTTP(out, req)
-		var value response
-		if out.Code != 200 || json.Unmarshal(out.Body.Bytes(), &value) != nil || value.Error != nil || strings.Contains(out.Body.String(), "private brief") {
+		var value page
+		if out.Code != want || json.Unmarshal(out.Body.Bytes(), &value) != nil || strings.Contains(out.Body.String(), "private brief") {
 			t.Fatal(out.Code, out.Body.String())
 		}
 		return value
 	}
-	page := call("?catalog=stable", "task_card_todo_list", `{"limit":1}`).Result
-	if page.IsError || len(page.Structured.Items) != 1 || page.Structured.Items[0].TaskID != second.TaskID || page.Structured.NextCursor == "" {
-		t.Fatalf("bad first page: %+v", page)
+	p := call(`{"limit":1}`, 200)
+	if len(p.Items) != 1 || p.Items[0].TaskID != second.TaskID || p.NextCursor == "" {
+		t.Fatalf("bad first page: %+v", p)
 	}
-	cursor, err := json.Marshal(page.Structured.NextCursor)
+	cursor, err := json.Marshal(p.NextCursor)
 	if err != nil {
 		t.Fatal(err)
 	}
-	next := call("?catalog=stable", "task_card_todo_list", `{"cursor":`+string(cursor)+`}`).Result
-	if next.IsError || len(next.Structured.Items) != 1 || next.Structured.Items[0].TaskID != first.TaskID ||
-		next.Structured.Items[0].Title != "待办一" || next.Structured.Items[0].State != "planned" ||
-		next.Structured.Items[0].Version != "1" || next.Structured.NextCursor != "" {
+	args := `{"cursor":` + string(cursor) + `}`
+	next := call(args, 200)
+	if len(next.Items) != 1 || next.Items[0].TaskID != first.TaskID || next.Items[0].Title != "待办一" || next.Items[0].State != "planned" || next.Items[0].Version != "1" || next.NextCursor != "" {
 		t.Fatalf("bad second page: %+v", next)
 	}
-	if !call("?catalog=stable", "task_delegation_list_sessions", `{"cursor":`+string(cursor)+`}`).Result.IsError {
-		t.Fatal("reused a cursor for a different list")
+	if _, err = d.CallAuthorizedModel(ctx, scope, "list_sessions", manager.DelegationArgs{Cursor: p.NextCursor}); err == nil {
+		t.Fatal("reused a todo cursor for a different list")
 	}
-	if !call("?catalog=stable", "task_card_todo_list", `{"task_id":"`+started.TaskID+`"}`).Result.IsError {
-		t.Fatal("accepted an unsupported target selector")
-	}
-	if !call("?catalog=stable&mode=report", "task_card_todo_list", "{}").Result.IsError {
-		t.Fatal("report turn executed todo list")
+	call(`{"task_id":"`+started.TaskID+`"}`, 400)
+	if scopes := cliserver.ResolveScopes(manager.HarnessConfig{Mode: "chat", ReportOnly: true}, false); len(scopes) != 0 {
+		t.Fatalf("report turn received CLI grants: %v", scopes)
 	}
 	var inputs int
 	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM manager_inputs WHERE session_id IN ($1,$2)`, first.SessionID, second.SessionID).Scan(&inputs); err != nil || inputs != 0 {
