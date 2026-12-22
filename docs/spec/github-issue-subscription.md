@@ -13,6 +13,6 @@
 - 新建时无需手工填写 repository ID、签名 secret 或去 GitHub 粘贴回调地址。
 - 拒绝错误或无权限仓库、非 HTTPS 地址；配置失败保留暂停触发器，重试不新建触发器且不改变回调与签名凭据。
 - 同一 Issue 重复投递只受理一次；错误签名或仓库不创建任务；暂停阶段的合法 ping 不创建任务。
-- 配置凭证不写入数据库、配置响应或运行时上下文。代码修复 Skill 按项目规范验证后才提交 PR 到 main，不自动合并；分支准备及私有仓库拉取能力独立于 Hook 配置。本次不新增 Git 仓库凭据代理。
+- 配置凭证不写入数据库、配置响应或运行时上下文。代码修复 Skill 按项目规范验证后才提交 PR 到 main，不自动合并；使用具备 Contents 写权限的 GitHub 插件创建任意合法名称的独立工作分支（给定准确的基准提交 SHA，不覆盖既有分支），然后通过受保护规则约束的 push 和 PR 工具提交。分支准备及私有仓库拉取能力独立于 Hook 配置。本次不新增 Git 仓库凭据代理。
 
 验证入口：`backend/internal/manager/service/github_subscription_test.go`、`backend/internal/platform/repository/github_subscription_test.go`、`TestGithubSubscriptionPausedSetupAndSigning`。外部 GitHub 使用可控 HTTP 测试依赖；数据库和管理路由使用实际实现。正式 GitHub 仓库联调需有明确授权及公开可达的回调域名。

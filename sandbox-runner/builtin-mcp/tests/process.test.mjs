@@ -377,6 +377,52 @@ test('PTY parent exit does not discard a nohup descendant output tail', async (t
   assert.match(done.chunks.map((c) => c.text).join(''), /late-pty/);
 });
 
+test('disconnect before release is a definite failure without reserving a Bash slot', async (t) => {
+  const f = await fixture(t, true);
+  await f.activity();
+  f.config.environment.NODE_OPTIONS = `--import=${new URL('./disconnect-start-loader.mjs', import.meta.url).href}`;
+  f.config.environment.TEST_DISCONNECT_FRAME = 'ready';
+  const origin = context();
+  const command = 'touch unexpected';
+  const failed = await f.start(command, {}, origin);
+  assert.equal(failed.structuredContent.error.code, 'spawn_failed');
+  assert.equal(failed.structuredContent.process_id, undefined);
+  assert.deepEqual((await f.call('bash_list', {})).structuredContent.items, []);
+  await assert.rejects(readFile(join(f.cwd, 'unexpected')), { code: 'ENOENT' });
+  f.restart();
+  const activity = await f.activity();
+  assert.equal(activity.verified, true);
+  assert.equal(activity.active + activity.unknown + activity.pending_writes, 0);
+  assert.deepEqual(await f.start(command, {}, origin), failed);
+});
+
+test('disconnect after release retains unknown but settles activity without replay', async (t) => {
+  const f = await fixture(t, true);
+  await f.activity();
+  f.config.environment.NODE_OPTIONS = `--import=${new URL('./disconnect-start-loader.mjs', import.meta.url).href}`;
+  f.config.environment.TEST_DISCONNECT_FRAME = 'started';
+  const origin = context();
+  const command = 'printf once >> execution-count; sleep .2';
+  const failed = await f.start(command, {}, origin);
+  assert.equal(failed.structuredContent.error.code, 'execution_indeterminate');
+  const id = failed.structuredContent.process_id;
+  assert.ok(id);
+  const settled = await f.until(id, (r) => r.group_quiescent === true);
+  assert.equal(settled.state, 'lost');
+  assert.equal(settled.output_complete, false);
+  const activity = await f.activity();
+  assert.equal(activity.active + activity.unknown + activity.pending_writes, 0);
+  f.restart();
+  const recovered = await f.activity();
+  assert.equal(recovered.active + recovered.unknown + recovered.pending_writes, 0);
+  assert.deepEqual(await f.start(command, {}, origin), failed);
+  const count = await readFile(join(f.cwd, 'execution-count'), 'utf8').catch((error) => {
+    if (error.code !== 'ENOENT') throw error;
+    return '';
+  });
+  assert.ok(count === '' || count === 'once', 'command cannot be replayed');
+});
+
 test('late lost exit frame preserves real group proof and never replays the command', async (t) => {
   const f = await fixture(t, true);
   f.config.environment.NODE_OPTIONS = `--import=${new URL('./lost-exit-loader.mjs', import.meta.url).href}`;

@@ -22,6 +22,25 @@ func redactTaskDetailBearer(text string) string {
 
 var noticePath = regexp.MustCompile(`(?:file://\S+|/(?:Users|home|private|tmp|var)/[^\s<>"']+)`)
 
+const triggerNoticeUnknownActivityWarning = "后台活动状态尚未核实，不能据此认定后台工作已完成。"
+
+// Ended turns with a recorded result can be reported independently of an
+// unavailable activity inventory. Known running commands remain disqualifying.
+const triggerNoticeUnknownActivity = `COALESCE(s.block_reason='sandbox_activity_unknown' AND s.background_process_count IS NULL AND t.input_id=i.id AND t.finished_at IS NOT NULL AND t.status IN ('completed','failed','canceled','interrupted') AND COALESCE(t.result_summary,'') ~ '[^[:space:]]',false)`
+const triggerNoticeActivityReady = `((COALESCE(s.background_process_count=0,false) AND s.block_reason IS NULL) OR ` + triggerNoticeUnknownActivity + `)`
+
+func noticeSummaryWithActivity(status, text string, unknownActivity bool) (string, []string) {
+	body, providers := noticeSummary(status, text)
+	if unknownActivity {
+		header, result, hasResult := strings.Cut(body, "\n")
+		body = header + "\n" + triggerNoticeUnknownActivityWarning
+		if hasResult {
+			body += "\n" + result
+		}
+	}
+	return body, providers
+}
+
 func noticeSummary(status, text string) (string, []string) {
 	if status != "completed" {
 		return "[系统消息]本次执行未正常完成（" + status + "），请在任务记录查看。", nil
@@ -60,7 +79,7 @@ func cleanNoticeText(text string) string {
 // Materialization reports a specific stable execution, never a permanent task
 // business state. Later supplementary input may produce its own notice.
 func (s *Store) MaterializeTriggerNotifications(ctx context.Context) error {
-	rows, err := s.DB.QueryContext(ctx, `SELECT i.id FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id JOIN manager_tasks k ON k.id=s.task_id LEFT JOIN manager_turns t ON t.id=i.turn_id WHERE `+ordinaryTaskResult+` AND k.trigger_id IS NOT NULL AND i.trigger_agent_loop AND s.active_turn_id IS NULL AND s.background_process_count=0 AND s.block_reason IS NULL AND s.stop_revision=s.applied_stop_revision AND NOT COALESCE(t.has_unknown_tool_results,false) AND NOT EXISTS(SELECT 1 FROM manager_inputs q WHERE q.session_id=s.id AND q.status IN ('queued','started')) AND i.seq=(SELECT max(q.seq) FROM manager_inputs q WHERE q.session_id=s.id AND q.trigger_agent_loop) AND (t.input_id=i.id OR i.turn_id IS NULL) AND (t.status IN ('completed','failed','canceled','interrupted') OR (i.turn_id IS NULL AND i.status IN ('rejected','canceled'))) AND EXISTS(SELECT 1 FROM manager_trigger_notification_targets nt WHERE nt.task_id=k.id AND NOT EXISTS(SELECT 1 FROM manager_trigger_notifications n WHERE n.source_input_id=i.id AND n.conversation_id=nt.conversation_id)) ORDER BY i.created_at,i.id LIMIT 50`)
+	rows, err := s.DB.QueryContext(ctx, `SELECT i.id FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id JOIN manager_tasks k ON k.id=s.task_id LEFT JOIN manager_turns t ON t.id=i.turn_id WHERE `+ordinaryTaskResult+` AND k.trigger_id IS NOT NULL AND i.trigger_agent_loop AND s.active_turn_id IS NULL AND `+triggerNoticeActivityReady+` AND s.stop_revision=s.applied_stop_revision AND NOT COALESCE(t.has_unknown_tool_results,false) AND NOT EXISTS(SELECT 1 FROM manager_inputs q WHERE q.session_id=s.id AND q.status IN ('queued','started')) AND i.seq=(SELECT max(q.seq) FROM manager_inputs q WHERE q.session_id=s.id AND q.trigger_agent_loop) AND (t.input_id=i.id OR i.turn_id IS NULL) AND (t.status IN ('completed','failed','canceled','interrupted') OR (i.turn_id IS NULL AND i.status IN ('rejected','canceled'))) AND EXISTS(SELECT 1 FROM manager_trigger_notification_targets nt WHERE nt.task_id=k.id AND NOT EXISTS(SELECT 1 FROM manager_trigger_notifications n WHERE n.source_input_id=i.id AND n.conversation_id=nt.conversation_id)) ORDER BY i.created_at,i.id LIMIT 50`)
 	if err != nil {
 		return err
 	}
@@ -100,8 +119,8 @@ func (s *Store) materializeTriggerNotice(ctx context.Context, id string) error {
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
 	var task, status, text string
 	var turn sql.NullString
-	var ready bool
-	err = tx.QueryRowContext(ctx, `SELECT s.task_id,i.turn_id,COALESCE(t.status,i.status),COALESCE(t.result_summary,''),`+ordinaryTaskResult+` AND s.active_turn_id IS NULL AND COALESCE(s.background_process_count=0,false) AND s.block_reason IS NULL AND s.stop_revision=s.applied_stop_revision AND NOT COALESCE(t.has_unknown_tool_results,false) AND NOT EXISTS(SELECT 1 FROM manager_inputs q WHERE q.session_id=s.id AND q.status IN ('queued','started')) AND i.seq=(SELECT max(q.seq) FROM manager_inputs q WHERE q.session_id=s.id AND q.trigger_agent_loop) FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id LEFT JOIN manager_turns t ON t.id=i.turn_id WHERE i.id=$1 FOR SHARE OF s SKIP LOCKED`, id).Scan(&task, &turn, &status, &text, &ready)
+	var ready, unknownActivity bool
+	err = tx.QueryRowContext(ctx, `SELECT s.task_id,i.turn_id,COALESCE(t.status,i.status),COALESCE(t.result_summary,''),`+triggerNoticeUnknownActivity+`,`+ordinaryTaskResult+` AND s.active_turn_id IS NULL AND `+triggerNoticeActivityReady+` AND s.stop_revision=s.applied_stop_revision AND NOT COALESCE(t.has_unknown_tool_results,false) AND NOT EXISTS(SELECT 1 FROM manager_inputs q WHERE q.session_id=s.id AND q.status IN ('queued','started')) AND i.seq=(SELECT max(q.seq) FROM manager_inputs q WHERE q.session_id=s.id AND q.trigger_agent_loop) FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id LEFT JOIN manager_turns t ON t.id=i.turn_id WHERE i.id=$1 FOR SHARE OF s SKIP LOCKED`, id).Scan(&task, &turn, &status, &text, &unknownActivity, &ready)
 	if errors.Is(err, sql.ErrNoRows) {
 		// Contended sources remain eligible for the next sweep.
 		return nil
@@ -109,7 +128,7 @@ func (s *Store) materializeTriggerNotice(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	if !ready {
+	if !ready || (unknownActivity && strings.TrimSpace(redactNoticeText(text)) == "") {
 		return nil
 	}
 	switch status {
@@ -117,7 +136,7 @@ func (s *Store) materializeTriggerNotice(ctx context.Context, id string) error {
 	default:
 		return nil
 	}
-	body, markdownProviders := noticeSummary(status, text)
+	body, markdownProviders := noticeSummaryWithActivity(status, text, unknownActivity)
 	_, err = tx.ExecContext(ctx, `INSERT INTO manager_trigger_notifications(id,task_id,source_input_id,source_turn_id,conversation_id,trigger_id,trigger_version,target,text,result_status,content_format)
  SELECT gen_random_uuid(),task_id,$2,$3,conversation_id,trigger_id,trigger_version,target,$4,$5,
  CASE WHEN target->>'provider'=ANY($6::text[]) THEN 'markdown' ELSE 'text' END

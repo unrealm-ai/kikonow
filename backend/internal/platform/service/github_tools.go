@@ -4,12 +4,13 @@ const (
 	GitHubCreateIssue       = "github_create_issue"
 	GitHubAddComment        = "github_add_comment"
 	GitHubCreatePullRequest = "github_create_pull_request"
+	GitHubCreateBranch      = "github_create_branch"
 	GitHubPushCommit        = "github_push_commit"
 )
 
 func IsGitHubWriteTool(name string) bool {
 	switch name {
-	case GitHubCreateIssue, GitHubAddComment, GitHubCreatePullRequest, GitHubPushCommit:
+	case GitHubCreateIssue, GitHubAddComment, GitHubCreatePullRequest, GitHubCreateBranch, GitHubPushCommit:
 		return true
 	}
 	return false

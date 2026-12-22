@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -146,11 +147,16 @@ func (s *server) startBuiltin(ctx context.Context, id string, timing *builtinTim
 		scan := bufio.NewScanner(stderr)
 		for scan.Scan() {
 			var v struct {
-				Event  string             `json:"event"`
-				Port   int                `json:"port"`
-				Level  string             `json:"level"`
-				Reason string             `json:"reason"`
-				Timing *builtinNodeTiming `json:"startup_timing"`
+				Event       string             `json:"event"`
+				Port        int                `json:"port"`
+				Level       string             `json:"level"`
+				Reason      string             `json:"reason"`
+				Stage       string             `json:"stage"`
+				ProcessID   string             `json:"process_id"`
+				TurnID      string             `json:"origin_turn_id"`
+				OperationID string             `json:"operation_id"`
+				ErrorCode   string             `json:"error_code"`
+				Timing      *builtinNodeTiming `json:"startup_timing"`
 			}
 			if json.Unmarshal(scan.Bytes(), &v) == nil && v.Event == "server.started" && v.Port > 0 {
 				select {
@@ -158,8 +164,12 @@ func (s *server) startBuiltin(ctx context.Context, id string, timing *builtinTim
 				default:
 				}
 			}
-			if v.Level == "ERROR" || v.Level == "WARN" {
-				s.log.Warn("Builtin diagnostic", "event", v.Event, "reason", v.Reason, "session_id", id)
+			if v.Level == "ERROR" || v.Level == "WARN" || v.Event == "process.supervisor_diagnostic" {
+				level := slog.LevelWarn
+				if v.Level == "INFO" {
+					level = slog.LevelInfo
+				}
+				s.log.Log(context.Background(), level, "Builtin diagnostic", "event", v.Event, "reason", v.Reason, "stage", v.Stage, "error_code", v.ErrorCode, "process_id", v.ProcessID, "turn_id", v.TurnID, "operation_id", v.OperationID, "session_id", id)
 			}
 		}
 		if scan.Err() != nil {

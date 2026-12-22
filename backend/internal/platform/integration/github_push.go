@@ -19,7 +19,6 @@ import (
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
-var workGitRef = regexp.MustCompile(`^kiko/[a-zA-Z0-9][a-zA-Z0-9._/-]{0,194}$`)
 var githubSHA1 = regexp.MustCompile(`^[0-9a-f]{40}$`)
 var errGitHubPushUnknown = errors.New("gitHub push outcome unknown; verify the branch head before retrying")
 
@@ -43,8 +42,8 @@ func (p *MCPProber) PushGitHubCommit(ctx context.Context, plugin service.Runtime
 		return githubWriteResponse(nil, "github_write_not_authorized", "This GitHub connection or tool is not authorized.")
 	}
 	target := githubPushTarget{githubTarget: githubTarget{Owner: in.Owner, Repo: in.Repo}, branch: in.Branch, commit: in.Commit}
-	if !target.validTarget() || !validGitHubWorkBranch(target.branch) || !githubSHA1.MatchString(target.commit) {
-		return githubWriteResponse(nil, "github_push_invalid_target", "Specify the exact commit and an existing kiko/ work branch in the authorized GitHub repository.")
+	if !target.validTarget() || !validGitHubBranch(target.branch) || !githubSHA1.MatchString(target.commit) {
+		return githubWriteResponse(nil, "github_push_invalid_target", "Specify the exact commit and an existing work branch in the authorized GitHub repository.")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 75*time.Second)
 	defer cancel()
@@ -76,18 +75,6 @@ func (t githubPushTarget) push(ctx context.Context, c *http.Client, token string
 	}
 	return githubWriteResponse(map[string]any{"commit_sha": t.commit, "branch": t.branch, "already_present": current == t.commit,
 		"url": "https://github.com/" + t.path() + "/commit/" + t.commit}, "", "")
-}
-
-func validGitHubWorkBranch(branch string) bool {
-	if !workGitRef.MatchString(branch) || strings.Contains(branch, "..") {
-		return false
-	}
-	for _, part := range strings.Split(branch, "/") {
-		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".") || strings.HasSuffix(part, ".lock") {
-			return false
-		}
-	}
-	return true
 }
 
 func (t githubPushTarget) allowedRemoteHead(ctx context.Context, c *http.Client, token string) (string, error) {

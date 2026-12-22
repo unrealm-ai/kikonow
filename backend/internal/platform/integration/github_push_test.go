@@ -23,7 +23,7 @@ func TestGitHubPushBranchPolicyFailsClosed(t *testing.T) {
 		allowed                            bool
 	}{
 		{"work branch", "main", `{"protected":false,"commit":{"sha":"` + current + `"}}`, "[]", 200, true},
-		{"default branch", "kiko/task", `{"protected":false,"commit":{"sha":"` + current + `"}}`, "[]", 200, false},
+		{"default branch", "feature/task", `{"protected":false,"commit":{"sha":"` + current + `"}}`, "[]", 200, false},
 		{"protected branch", "main", `{"protected":true,"commit":{"sha":"` + current + `"}}`, "[]", 200, false},
 		{"ruleset", "main", `{"protected":false,"commit":{"sha":"` + current + `"}}`, `[{"type":"pull_request"}]`, 200, false},
 		{"unknown branch protection", "main", `{"commit":{"sha":"` + current + `"}}`, "[]", 200, false},
@@ -31,7 +31,7 @@ func TestGitHubPushBranchPolicyFailsClosed(t *testing.T) {
 		{"unknown rules", "main", `{"protected":false,"commit":{"sha":"` + current + `"}}`, "null", 200, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			target := githubPushTarget{githubTarget: githubTarget{Owner: "example", Repo: "test"}, branch: "kiko/task", commit: strings.Repeat("b", 40)}
+			target := githubPushTarget{githubTarget: githubTarget{Owner: "example", Repo: "test"}, branch: "feature/task", commit: strings.Repeat("b", 40)}
 			client := &http.Client{Transport: catalogTransport(func(req *http.Request) (*http.Response, error) {
 				if req.Method != http.MethodGet || req.URL.Host != "api.github.com" || req.Header.Get("Authorization") != "Bearer fixture" {
 					t.Fatalf("unexpected request %s %s", req.Method, req.URL)
@@ -39,12 +39,12 @@ func TestGitHubPushBranchPolicyFailsClosed(t *testing.T) {
 				switch req.URL.Path {
 				case "/repos/example/test":
 					return githubWriteResponseFixture(200, fmt.Sprintf(`{"default_branch":%q}`, tc.defaultBranch)), nil
-				case "/repos/example/test/branches/kiko/task":
-					if !strings.HasSuffix(req.URL.EscapedPath(), url.PathEscape("kiko/task")) {
+				case "/repos/example/test/branches/feature/task":
+					if !strings.HasSuffix(req.URL.EscapedPath(), url.PathEscape("feature/task")) {
 						t.Fatal("branch ref was not a single path segment")
 					}
 					return githubWriteResponseFixture(tc.status, tc.branch), nil
-				case "/repos/example/test/rules/branches/kiko/task":
+				case "/repos/example/test/rules/branches/feature/task":
 					return githubWriteResponseFixture(200, tc.rules), nil
 				default:
 					t.Fatalf("unexpected URL: %s", req.URL)
@@ -67,9 +67,14 @@ func TestGitHubPushBranchPolicyFailsClosed(t *testing.T) {
 			}
 		})
 	}
-	for _, branch := range []string{"main", "kiko/a..b", "kiko/a.lock", "kiko/a//b", "kiko/../b", "refs/tags/kiko/a"} {
-		if validGitHubWorkBranch(branch) {
+	for _, branch := range []string{"", "HEAD", "-branch", "feature/a..b", "feature/a.lock", "feature/a//b", "feature/../b", "feature/a:tag", "feature/a@{1}", "feature/a b", "feature/a."} {
+		if validGitHubBranch(branch) {
 			t.Fatal("unsafe branch accepted", branch)
+		}
+	}
+	for _, branch := range []string{"main", "hotfix-87", "feature/issue-87", "release/2026.12", "修复/问题", "feature/a@b", "feature/x./y"} {
+		if !validGitHubBranch(branch) {
+			t.Fatal("valid branch rejected", branch)
 		}
 	}
 }
@@ -95,14 +100,14 @@ func writeGitFixture(t *testing.T, dir, path, contents string) {
 
 func TestGitHubPushActualGitBundleKeepsOneMultiFileCommit(t *testing.T) {
 	source, remote := t.TempDir(), t.TempDir()
-	gitFixture(t, source, "init", "--quiet", "-b", "kiko/task")
+	gitFixture(t, source, "init", "--quiet", "-b", "feature/task")
 	gitFixture(t, remote, "init", "--quiet", "--bare")
 	writeGitFixture(t, source, "change.txt", "old")
 	writeGitFixture(t, source, "delete.txt", "remove me")
 	gitFixture(t, source, "add", "--", "change.txt", "delete.txt")
 	gitFixture(t, source, "commit", "--quiet", "-m", "base")
 	base := gitFixture(t, source, "rev-parse", "HEAD")
-	gitFixture(t, source, "push", "--quiet", remote, "HEAD:refs/heads/kiko/task")
+	gitFixture(t, source, "push", "--quiet", remote, "HEAD:refs/heads/feature/task")
 	writeGitFixture(t, source, "change.txt", "new")
 	writeGitFixture(t, source, "add.txt", "added")
 	writeGitFixture(t, source, "not-staged.txt", "do not ship")
@@ -125,10 +130,10 @@ func TestGitHubPushActualGitBundleKeepsOneMultiFileCommit(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if err := pushWithGuard(t.Context(), dir, "file", remote, "kiko/task", commit, base, ""); err != nil {
+	if err := pushWithGuard(t.Context(), dir, "file", remote, "feature/task", commit, base, ""); err != nil {
 		t.Fatal("real local push was rejected", err)
 	}
-	if head := gitFixture(t, remote, "rev-parse", "refs/heads/kiko/task"); head != commit {
+	if head := gitFixture(t, remote, "rev-parse", "refs/heads/feature/task"); head != commit {
 		t.Fatalf("wrong remote head %q", head)
 	}
 	if changes := gitFixture(t, remote, "diff-tree", "--no-commit-id", "--name-status", "-r", commit); changes != "A\tadd.txt\nM\tchange.txt\nD\tdelete.txt" {
@@ -145,7 +150,7 @@ func TestGitHubPushActualGitBundleKeepsOneMultiFileCommit(t *testing.T) {
 	}
 	// A delete or a changed remote head between preflight and Git's actual
 	// advertisement must not recreate or overwrite the work branch.
-	gitFixture(t, remote, "update-ref", "-d", "refs/heads/kiko/task")
+	gitFixture(t, remote, "update-ref", "-d", "refs/heads/feature/task")
 	next, err := prepareGitHubBundle(t.Context(), bytes.NewReader(bundle), commit, base)
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +160,7 @@ func TestGitHubPushActualGitBundleKeepsOneMultiFileCommit(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if err := pushWithGuard(t.Context(), next, "file", remote, "kiko/task", commit, base, ""); err == nil {
+	if err := pushWithGuard(t.Context(), next, "file", remote, "feature/task", commit, base, ""); err == nil {
 		t.Fatal("deleted branch was recreated")
 	}
 	checkGitHubPushLostResponse(t, bundle, commit, base)
@@ -163,12 +168,12 @@ func TestGitHubPushActualGitBundleKeepsOneMultiFileCommit(t *testing.T) {
 
 func checkGitHubPushLostResponse(t *testing.T, bundle []byte, commit, base string) {
 	t.Helper()
-	target := githubPushTarget{githubTarget: githubTarget{Owner: "example", Repo: "test"}, branch: "kiko/task", commit: commit}
+	target := githubPushTarget{githubTarget: githubTarget{Owner: "example", Repo: "test"}, branch: "feature/task", commit: commit}
 	client := &http.Client{Transport: catalogTransport(func(r *http.Request) (*http.Response, error) {
 		switch r.URL.Path {
 		case "/repos/example/test":
 			return githubWriteResponseFixture(200, `{"default_branch":"main"}`), nil
-		case "/repos/example/test/branches/kiko/task":
+		case "/repos/example/test/branches/feature/task":
 			return githubWriteResponseFixture(200, `{"protected":false,"commit":{"sha":"`+base+`"}}`), nil
 		default:
 			return githubWriteResponseFixture(200, "[]"), nil
@@ -187,13 +192,13 @@ func checkGitHubPushLostResponse(t *testing.T, bundle []byte, commit, base strin
 func TestGitHubPushAlreadyPresentDoesNotSend(t *testing.T) {
 	const commit = "1000000000000000000000000000000000000000"
 	var calls int
-	target := githubPushTarget{githubTarget: githubTarget{"example", "test"}, branch: "kiko/task", commit: commit}
+	target := githubPushTarget{githubTarget: githubTarget{"example", "test"}, branch: "feature/task", commit: commit}
 	client := &http.Client{Transport: catalogTransport(func(r *http.Request) (*http.Response, error) {
 		calls++
 		switch {
-		case strings.HasSuffix(r.URL.Path, "/rules/branches/kiko/task"):
+		case strings.HasSuffix(r.URL.Path, "/rules/branches/feature/task"):
 			return githubWriteResponseFixture(200, "[]"), nil
-		case strings.HasSuffix(r.URL.Path, "/branches/kiko/task"):
+		case strings.HasSuffix(r.URL.Path, "/branches/feature/task"):
 			return githubWriteResponseFixture(200, `{"protected":false,"commit":{"sha":"`+commit+`"}}`), nil
 		default:
 			return githubWriteResponseFixture(200, `{"default_branch":"main"}`), nil

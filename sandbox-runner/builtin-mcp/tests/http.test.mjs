@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer, request } from 'node:http';
 import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   Client,
@@ -32,7 +33,13 @@ function manage(socketPath, method, path, value) {
 
 async function fixture(
   t,
-  { recoveryOnly = false, feishuCLIBackend, wecomCLIBackend, kikoCLIBackend } = {},
+  {
+    recoveryOnly = false,
+    crashBeforeRelease = false,
+    feishuCLIBackend,
+    wecomCLIBackend,
+    kikoCLIBackend,
+  } = {},
 ) {
   const root = await mkdtemp('/tmp/builtin-http-');
   const cwd = join(root, 'work');
@@ -74,6 +81,7 @@ async function fixture(
         port: 0,
         allowed_hosts: ['127.0.0.1'],
         discovery_token: discovery,
+        ...(crashBeforeRelease ? { crash_before_release: true } : {}),
         ...(feishuCLIBackend ? { feishu_cli_backend: feishuCLIBackend } : {}),
         ...(wecomCLIBackend ? { wecom_cli_backend: wecomCLIBackend } : {}),
         ...(kikoCLIBackend ? { kiko_cli_backend: kikoCLIBackend } : {}),
@@ -148,6 +156,7 @@ async function fixture(
     },
     root,
     cwd,
+    state,
     logs: () => logs,
     get url() {
       return url;
@@ -157,9 +166,12 @@ async function fixture(
     window,
     manage: (method, path, value) => manage(socket, method, path, value),
     async restart() {
-      const exited = once(child, 'exit');
-      child.kill('SIGKILL');
-      await exited;
+      if (child.exitCode === null && child.signalCode === null) {
+        const exited = once(child, 'exit');
+        child.kill('SIGKILL');
+        await exited;
+      }
+      crashBeforeRelease = false;
       await rm(socket);
       args[args.indexOf('--runner-boot-id') + 1] = randomUUID();
       args[args.indexOf('--connection-id') + 1] = randomUUID();
@@ -443,6 +455,47 @@ test('the managed Bash window grants Feishu only to the current turn', supported
   });
   assert.equal(empty.structuredContent.exit_code, 0, JSON.stringify(empty));
 });
+
+test(
+  'crash after attachment before release recovers as failure and reopens the HTTP gate',
+  { ...supported, timeout: 90_000 },
+  async (t) => {
+    const f = await fixture(t, { recoveryOnly: true, crashBeforeRelease: true });
+    assert.equal((await f.manage('POST', '/execution-window', f.window)).status, 200);
+    const client = await f.client(f.window.access_token);
+    const exited = once(f.child, 'exit');
+    const request = client
+      .callTool({
+        name: 'bash_start',
+        arguments: { command: 'touch unexpected', yield_time_ms: 0 },
+      })
+      .catch(() => {});
+    assert.deepEqual(await exited, [null, 'SIGKILL']);
+    await request;
+    await client.close();
+    await f.restart();
+    const recovered = (await f.manage('GET', '/state')).body;
+    assert.equal(recovered.verified, true);
+    assert.equal(recovered.active + recovered.unknown + recovered.pending_writes, 0);
+    assert.equal((await f.manage('POST', '/execution-window', f.window)).status, 200);
+    // Inspect the durable receipt only after releasing the exclusive ledger lock.
+    const stopped = once(f.child, 'exit');
+    f.child.kill('SIGTERM');
+    await stopped;
+    const db = new DatabaseSync(join(f.state, 'processes.sqlite'), { readOnly: true });
+    try {
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM processes').get().n, 0);
+      const op = db.prepare('SELECT body FROM operations').get();
+      const record = JSON.parse(op.body);
+      assert.equal(record.phase, 'complete');
+      assert.equal(record.process_id, null);
+      assert.equal(record.result.structuredContent.error.code, 'spawn_failed');
+    } finally {
+      db.close();
+    }
+    await assert.rejects(stat(join(f.cwd, 'unexpected')), { code: 'ENOENT' });
+  },
+);
 
 test(
   'crashed HTTP builtin keeps the gate until the original group exits; never replays',

@@ -668,9 +668,29 @@ func (w *Worker) reportTaskAsync(ctx context.Context, sessionID, turnID string) 
 }
 
 func (w *Worker) recordActivity(ctx context.Context, work repository.Work, state integration.Activity, err error) error {
+	wasUnknown := work.BlockReason != nil && *work.BlockReason == "sandbox_activity_unknown"
 	if !activityKnown(state, err) {
 		reason := "sandbox_activity_unknown"
+		if w.Log != nil && !wasUnknown {
+			cause := "unsettled_writes"
+			switch {
+			case err != nil:
+				cause = "runner_state_request_failed"
+			case !state.Verified:
+				cause = "runner_state_unverified"
+			case state.Unknown != 0:
+				cause = "unknown_processes"
+			}
+			w.Log.Warn("Sandbox activity not confirmed", "event", "session.activity_unknown", "session_id", work.SessionID,
+				"assignment_id", work.AssignmentID, "generation", work.Generation, "reason", cause,
+				"verified", state.Verified, "active", state.Active, "unknown", state.Unknown, "pending_writes", state.PendingWrites)
+		}
 		return w.Store.Activity(ctx, work, nil, &reason)
+	}
+	if w.Log != nil && wasUnknown {
+		w.Log.Info("Sandbox activity confirmed again", "event", "session.activity_recovered", "session_id", work.SessionID,
+			"assignment_id", work.AssignmentID, "generation", work.Generation,
+			"active", state.Active, "unknown", state.Unknown, "pending_writes", state.PendingWrites)
 	}
 	return w.Store.Activity(ctx, work, &state.Active, nil)
 }

@@ -17,6 +17,7 @@ export interface InputReceipt {
 
 export interface ProcessEvents {
   attached(pid: number, identity: string): void;
+  releasing?(): void;
   spawned(pid: number, identity: string): void;
   data(stream: Stream, bytes: Buffer): void;
   streamClosed(stream: Stream): void;
@@ -24,6 +25,7 @@ export interface ProcessEvents {
   deadline(): void;
   closed(): void;
   lost(): void;
+  diagnostic?(stage: string, reason: string): void;
 }
 
 export interface ProcessHandle {
@@ -53,14 +55,19 @@ async function activate(
   signal: AbortSignal,
   canStart: () => boolean,
 ): Promise<void> {
+  let phase = 'group_establish';
   try {
-    await group.establish(command, exited);
+    await group.establish(command, exited, (reason) => events.diagnostic?.(phase, reason));
     events.attached(group.pid, group.identity);
     if (signal.aborted || !canStart()) throw new SpawnFailure('cancelled');
+    phase = 'release_start';
+    events.releasing?.();
     await start();
+    phase = 'await_started';
     await started;
     events.spawned(group.pid, group.identity);
   } catch (error) {
+    events.diagnostic?.(phase, error instanceof SpawnFailure ? error.code : 'activation_failed');
     // Use only the owned supervisor connection; never a historical PID.
     await group.signal('SIGKILL');
     throw error instanceof SpawnFailure
@@ -138,8 +145,10 @@ export async function spawnPipe(
       /* close without a complete stream remains unknown. */
     });
   }
-  child.once('exit', () => {
+  child.once('exit', (code, signal) => {
     exited = true;
+    if (signal || code !== 0)
+      events.diagnostic?.('supervisor_exit', signal ? 'signal_' + signal : 'exit_' + code);
     // Let the control socket drain its ordered exit message even when the
     // supervisor was killed with its own group. EOF without one is unknown.
   });
@@ -159,7 +168,9 @@ export async function spawnPipe(
   });
   if (!input.stdin_open) child.stdin.end();
   const pid = child.pid!;
-  const group = new ProcessGroup(pid, bridge.signal);
+  const group = new ProcessGroup(pid, bridge.signal, (reason) =>
+    events.diagnostic?.('group_inspect', reason),
+  );
   try {
     await activate(
       group,
@@ -250,7 +261,9 @@ export async function spawnPty(
     if (error.code === 'EIO') events.streamClosed('pty');
   });
   stream.once('close', () => events.closed());
-  const group = new ProcessGroup(terminal.pid, bridge.signal);
+  const group = new ProcessGroup(terminal.pid, bridge.signal, (reason) =>
+    events.diagnostic?.('group_inspect', reason),
+  );
   try {
     await activate(
       group,
