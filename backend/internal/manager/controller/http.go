@@ -30,6 +30,7 @@ type Server struct {
 	Images               *imagegen.Service
 	AssistantToolAllowed func(context.Context, string, string, string, string, *platform.ExecutionCapabilities) (bool, error)
 	TrustedProxies       []netip.Prefix
+	GithubHooks          service.GithubHooks
 	Service              *service.Service
 	Authenticate         func(context.Context, string) (string, error)
 	Origin               string

@@ -35,6 +35,8 @@ faq:
 | **固定提醒** | 节点催办、例会提醒、截止日跟进 | 固定触发时间、时区、必填通知目标群 | 投递状态与任务执行状态分开记录 |
 | **接收外部事件（Webhook）** | GitHub Issue/PR、GitLab 事件、监控告警、CRM 变更 | 回调 URL `POST /api/triggers/events/{trigger_id}`、签名/一次性凭据、处理提示词、可选结果群 | 签名校验 + 速率限制 + **稳定事件 ID 自动幂等去重** |
 
+**GitHub Issue 自动订阅**：选择 GitHub Issue 触发器，填写仓库（owner/repo 或 GitHub 仓库地址）和具备该仓库 Webhooks 写权限的访问令牌。可[创建 Fine-grained PAT](https://github.com/settings/personal-access-tokens/new)，选择目标仓库并在 Repository permissions 中设置 Webhooks 为 Read and write。KIKO 使用公开 HTTPS 地址自动配置 Issues Webhook，只处理新建 Issue。令牌仅用于本次配置，不会保存；代码读写需另行授权 GitHub 能力包。配置失败会保留暂停触发器，编辑同一触发器、重新填写令牌即可重试。
+
 > [!TIP]
 > **GitLab 签名模式**：创建时默认以**暂停（paused）**状态打开，便于管理员先复制回调 URL，导入 GitLab Signing Token 后再一键启用。
 

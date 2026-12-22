@@ -225,3 +225,43 @@ func triggerCredentialActive(ctx context.Context, tx *sql.Tx, triggerID, keyID s
 	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM manager_trigger_credentials WHERE trigger_id=$1 AND key_id=$2 AND status='active')`, triggerID, keyID).Scan(&active)
 	return active, err
 }
+
+// GithubSetupSecret is an internal setup operation, never an HTTP response.
+// Reuse the current active signer so retrying the same subscription does not
+// rotate keys or accumulate credentials.
+func (s *Store) GithubSetupSecret(ctx context.Context, w, actor, agent, id string) (string, error) {
+	var secret string
+	err := s.readTriggerAdmin(ctx, w, actor, agent, func(tx *sql.Tx) error {
+		var adapter string
+		if err := tx.QueryRowContext(ctx, `SELECT config->>'adapter' FROM manager_triggers WHERE workspace_id=$1 AND agent_id=$2 AND id=$3 FOR UPDATE`, w, agent, id).Scan(&adapter); err != nil {
+			return visibleError(err)
+		}
+		if adapter != "github_issue" {
+			return service.Fail("invalid_github_subscription", 400, "不是 GitHub Issue 触发器")
+		}
+		var key string
+		var raw []byte
+		err := tx.QueryRowContext(ctx, `SELECT key_id,ciphertext FROM manager_trigger_credentials WHERE trigger_id=$1 AND status='active' ORDER BY created_at DESC,key_id LIMIT 1`, id).Scan(&key, &raw)
+		if errors.Is(err, sql.ErrNoRows) {
+			first, err := s.insertTriggerCredential(ctx, tx, id, "")
+			secret = first.Secret
+			return err
+		}
+		if err != nil {
+			return err
+		}
+		a, err := s.triggerCipher()
+		if err != nil {
+			return err
+		}
+		if len(raw) < a.NonceSize() {
+			return service.Fail("trigger_secret_unavailable", 503, "签名凭据无效")
+		}
+		plain, err := a.Open(nil, raw[:a.NonceSize()], raw[a.NonceSize():], []byte(id+":"+key))
+		if err == nil {
+			secret = string(plain)
+		}
+		return err
+	})
+	return secret, err
+}

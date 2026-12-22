@@ -78,7 +78,12 @@ func (s *Server) saveTrigger(r *http.Request, actor string) (any, int, error) {
 	if e != nil {
 		return nil, 503, e
 	}
-	v, e := st.SaveTrigger(r.Context(), workspace(r), actor, r.PathValue("agent_id"), r.PathValue("trigger_id"), q)
+	var v service.Trigger
+	if q.GithubSubscription != nil {
+		v, e = s.saveGithubSubscription(r, actor, st, q)
+	} else {
+		v, e = st.SaveTrigger(r.Context(), workspace(r), actor, r.PathValue("agent_id"), r.PathValue("trigger_id"), q)
+	}
 	s.triggerEndpoint(&v)
 	if r.Method == http.MethodPost {
 		return struct {

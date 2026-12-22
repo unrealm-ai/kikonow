@@ -35,6 +35,8 @@ Open **AI Employees → select an employee → Automation Tasks** to configure t
 | **Fixed Reminder** | Milestone follow-ups, recurring meeting reminders, deadline nudges | Fixed trigger timestamp, timezone, required target notification group | Delivery status and task execution status are recorded separately |
 | **Inbound External Event (Webhook)** | GitHub Issues/PRs, GitLab events, monitoring alerts, CRM updates | Callback URL `POST /api/triggers/events/{trigger_id}`, signature / one-time credential, handling prompt, optional result group | Signature verification + rate limiting + **automatic idempotent deduplication by stable event ID** |
 
+**Automatic GitHub Issue subscriptions**: Select the GitHub Issue trigger, enter the repository (owner/repo or its GitHub URL) and an access token with Webhooks write permission for that repository. [Create a fine-grained PAT](https://github.com/settings/personal-access-tokens/new), select the repository, and set Webhooks to Read and write under Repository permissions. KIKO uses its public HTTPS URL to configure an Issues webhook and only processes newly opened issues. The token is used for setup and is not stored; code access requires a separately authorized GitHub capability package. If setup fails, the trigger stays paused. Edit the same trigger and enter the token again to retry.
+
 > [!TIP]
 > **GitLab Signing Mode**: Newly created GitLab signing triggers start in the **paused** state by default so administrators can copy the callback URL, configure the GitLab Signing Token, and then enable the trigger with one click.
 
