@@ -146,7 +146,7 @@ ffprobe -v error -show_entries stream=codec_type sample.wav`, "yield_time_ms": 1
 			}
 			tool("bash_start", map[string]any{"without_cli_credentials": true, "command": `set -eu
 test ! -e unexpected
-test -z "${GH_TOKEN-}${LARKSUITE_CLI_TENANT_ACCESS_TOKEN-}${LARKSUITE_CLI_APP_ID-}"
+test -z "${GH_TOKEN-}${LARKSUITE_CLI_TENANT_ACCESS_TOKEN-}${LARKSUITE_CLI_APP_ID-}${LARKSUITE_CLI_PROXY_KEY-}${KIKO_CLI_GRANT-}"
 ffmpeg -version >/dev/null
 echo cli-local`, "yield_time_ms": 10000})
 			return

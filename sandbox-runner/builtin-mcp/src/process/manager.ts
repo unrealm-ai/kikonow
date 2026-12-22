@@ -484,7 +484,9 @@ export class ProcessManager {
           ...this.config,
           environment: {
             ...this.config.environment,
-            ...this.windowEnvironment?.(operation.origin.origin_turn_id),
+            ...(input.without_cli_credentials
+              ? {}
+              : this.windowEnvironment?.(operation.origin.origin_turn_id)),
             // Never select a developer's default login or a previous process's profile.
             ...cliDefaults(join(this.config.runtime_directory, record.process_id)),
             ...cli?.env,

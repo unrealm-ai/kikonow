@@ -59,6 +59,13 @@ func admittedFeishuCLIPins(cfg service.HarnessConfig) (out []platform.RuntimeAcc
 		cfg.Mode == "task" && cfg.WorkRole != "ordinary" || cfg.Configuration.Capabilities == nil {
 		return nil
 	}
+	// A package's explicitly assigned lark-cli account takes precedence
+	// over the channel default. Never mix the two apps' credentials.
+	if cfg.CLIGrant != "" && slices.ContainsFunc(cfg.Resources.CLIAccounts, func(pin platform.RuntimeAccountPin) bool {
+		return pin.PluginID == platform.CatalogID("plugin", "feishu-cli")
+	}) {
+		return nil
+	}
 	for _, pin := range cfg.Configuration.Capabilities.Accounts {
 		adapter, ok := platform.BusinessAdapter(pin.PluginID)
 		if ok && adapter.Provider == "feishu" && pin.Source == platform.ChannelPluginSource && pin.ChannelDefault {
@@ -72,11 +79,7 @@ func matchesFeishuCLIPin(pin platform.RuntimeAccountPin, binding platform.Feishu
 }
 
 func (s *Server) prepareFeishuCLI(ctx context.Context, v *service.HarnessConfig, id service.DelegationIdentity, supported bool) {
-	// An explicitly assigned CLI account owns lark-cli for this turn. Never
-	// combine its tenant token with the default channel's proxy credentials.
-	if !supported || (v.CLIGrant != "" && slices.ContainsFunc(v.Resources.CLIAccounts, func(pin platform.RuntimeAccountPin) bool {
-		return pin.PluginID == platform.CatalogID("plugin", "feishu-cli")
-	})) {
+	if !supported {
 		return
 	}
 	pins := admittedFeishuCLIPins(*v)

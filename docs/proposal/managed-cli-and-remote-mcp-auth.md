@@ -61,6 +61,8 @@ Backend 复用[现有插件连接与加密存储](../../backend/docs/platform-pl
 | `fields` | 多个静态字段，以 JSON 对象加密保存，按 `from` 映射。未声明验证器的静态凭据只校验格式，界面显示已配置、尚未向服务商验证。 |
 | `custom` | 声明 Backend 的 `provider`，保存时验证，运行时返回 `CLIIssuance`。用 `issued` 引用签发字段，原始秘密字段禁止直接发放。飞书只传应用 ID 和短期令牌，其他身份选项为清单常量。 |
 
+同时配置飞书渠道和飞书 CLI 插件时，生效的插件授权优先，Backend 在同一轮不下发渠道代理授权。未授予插件权限时仍按原渠道规则执行。显式设置 `without_cli_credentials=true` 时，进程也不接收渠道和 `kiko` 的授权环境变量。
+
 飞书连接验证和运行时换票相互独立。运行时按工作区、员工、提供方、连接 ID、插件版本、连接版本和来源修订隔离，在单个 Backend 进程内合并并发请求。只复用有有效期的签发结果，提前一分钟刷新。保存或撤销后清除本机对应缓存，其他实例通过版本和实时授权检查阻止旧值发放。缓存命中仍须在发放前后复查权限。长期 Token 不进入此缓存。
 
 **发放边界。** 优先发短期 Access Token。静态 Token 本身就是实际发放的秘密，需让用户知道它可能长期有效。Refresh Token、OAuth Client Secret、应用签名私钥和平台根密钥留在 Backend。定义不能读取任意连接字段、指定任意宿主路径或通过自带脚本参与换码。配置只允许业务变量名，禁止覆盖 `PATH`、`HOME`、`BASH_ENV`、动态加载器和平台管理变量等。程序路径由 Runner 自行装配。
@@ -114,7 +116,6 @@ Backend 复用[现有插件连接与加密存储](../../backend/docs/platform-pl
 
 参考：[官方 Rust 客户端构建器](https://github.com/WecomTeam/wecom-cli/blob/a4f7071/crates/wecom/src/client/builder.rs) · [企微官方鉴权传输层](https://github.com/WecomTeam/wecom-cli/blob/a4f7071/crates/wecom-cli/src/transport/backend.rs) · [飞书 Sidecar 协议](https://pkg.go.dev/github.com/larksuite/cli@v1.0.101/sidecar)。
 
-### 给执行 Agent 的契约
 ## 4. 设计复核与接入验收
 
 ### 接入一个普通 Token CLI

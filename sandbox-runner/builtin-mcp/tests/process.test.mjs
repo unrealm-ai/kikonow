@@ -103,6 +103,7 @@ async function fixture(t, managed = false) {
     cwd,
     config,
     stopChangedCLI: (digest) => manager.stopChangedCLI(digest),
+    setWindowEnvironment: (resolve) => manager.setWindowEnvironment(resolve),
     interceptProcessEvents(intercept) {
       const events = manager.events.bind(manager);
       manager.events = (live, runtime) => intercept(events(live, runtime));
@@ -173,9 +174,14 @@ test('explicitly uncredentialed Bash skips issuance and survives grant removal',
   assert.equal(blocked.structuredContent.error.code, 'cli_authorization_unavailable');
   assert.match(blocked.structuredContent.error.message, /without_cli_credentials/);
   await assert.rejects(readFile(join(f.cwd, 'unexpected')), { code: 'ENOENT' });
+  f.setWindowEnvironment(() => ({
+    KIKO_CLI_GRANT: 'test-only',
+    LARKSUITE_CLI_PROXY_KEY: 'test-only',
+  }));
   const local = { without_cli_credentials: true };
   await assert.rejects(f.start('true', { without_cli_credentials: 'yes' }));
-  const check = 'test -z "$GH_TOKEN$LARKSUITE_CLI_TENANT_ACCESS_TOKEN" && test -n "$GH_CONFIG_DIR"';
+  const check =
+    'test -z "$GH_TOKEN$LARKSUITE_CLI_TENANT_ACCESS_TOKEN$KIKO_CLI_GRANT$LARKSUITE_CLI_PROXY_KEY" && test -n "$GH_CONFIG_DIR"';
   const tty = await f.start(check, { ...local, tty: true, yield_time_ms: 3000 });
   assert.equal(tty.structuredContent.exit_code, 0);
   const job = await f.start(check + ' && read -r line && echo "$line" > result', {

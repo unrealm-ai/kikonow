@@ -45,6 +45,7 @@ Each Skill is a standard directory anchored by a top-level `SKILL.md` file, opti
 | `ffmpeg-media` | Media inspection and conversion | Content | Inspect streams with ffprobe and transcode with FFmpeg |
 | `github-files` | GitHub repository files | Engineering | Read a file with gh and save it in the project |
 | `feishu-bot` | Feishu app operations | Office | Preview and send requests as a custom app |
+| `code-review` | GitHub PR Review | Engineering | Inspects diffs for edge cases, defects, and convention compliance |
 
 ### Enable a CLI in a capability package
 
@@ -52,12 +53,11 @@ Add an official CLI plugin to the employee’s package to include its matching S
 
 - **FFmpeg** requires no account. Ask the employee to check a video’s duration and audio streams.
 - **GitHub CLI** uses an employee-specific GitHub.com personal access token. Start with read access to the target repository and ask the employee to download its README into the project.
-- **Feishu CLI** uses a custom app’s App ID and App Secret. The platform obtains a tenant token for the app. Grant the app the required permissions and document access.
+- **Feishu CLI** uses a custom app’s App ID and App Secret. The platform obtains a tenant token for the app. Grant the app the required permissions and document access. If the employee also has a Feishu channel binding, `lark-cli` uses the app assigned by the active package. The channel proxy grant is omitted for that turn.
 
 Multiple packages can reference the same Skill version. If two different Skills share a technical name or two packages pin different versions of the same Skill, remove the conflicting reference or align the versions in the employee’s enabled packages.
 
 **Use trusted environments only.** By default, a new Bash process, its scripts and its children can read all granted CLI tokens. If any required credential is missing, the command won’t start. For local work, ask the employee to set `without_cli_credentials=true` in `bash_start` to skip issuance for that process. This leaves existing login files in place. Disconnecting blocks future issuance. Revoke or rotate exposed tokens at the provider.
-| `code-review` | GitHub PR Review | Engineering | Inspects diffs for edge cases, defects, and convention compliance |
 
 ### Four Ways to Import Custom Skills
 

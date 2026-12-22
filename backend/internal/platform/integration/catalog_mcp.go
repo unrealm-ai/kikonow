@@ -78,12 +78,7 @@ func (p *MCPProber) conversation(ctx context.Context, client *http.Client, id, e
 		if endpoint != "https://mcp.feishu.cn/mcp" {
 			return nil, mcpProtocolError()
 		}
-		secret := c.headers.Get("X-Lark-MCP-TAT")
-		var app feishuCredentials
-		if json.Unmarshal([]byte(secret), &app) != nil {
-			return nil, service.Fail("invalid_plugin_credential", 422, "需要飞书应用的 App ID 和 App Secret")
-		}
-		token, _, err := exchangeTenantToken(ctx, client, app)
+		token, err := tenantToken(ctx, client, c.headers.Get("X-Lark-MCP-TAT"))
 		if err != nil {
 			return nil, err
 		}

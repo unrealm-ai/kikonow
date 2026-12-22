@@ -66,7 +66,8 @@ function parseWindow(value: unknown): Window {
       (key) => !WINDOW_KEYS.includes(key) && !OPTIONAL_WINDOW_KEYS.includes(key),
     ) ||
     ('cli_grant' in input &&
-      (!input.open || typeof input.cli_grant !== 'string' ||
+      (!input.open ||
+        typeof input.cli_grant !== 'string' ||
         input.cli_grant.length > 4096 ||
         !/^[a-z0-9_-]+:[a-f0-9]{64}(,[a-z0-9_-]+:[a-f0-9]{64})*\.[A-Za-z0-9_.-]{32,4031}$/.test(
           input.cli_grant,

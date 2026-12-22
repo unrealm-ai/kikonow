@@ -153,16 +153,9 @@ func (s *Server) serveRelayRPC(w http.ResponseWriter, r *http.Request, store rel
 	if rpc.Method == "tools/list" && cfg.Mode == "chat" && cfg.ChatCatalogGroup {
 		ctx = platform.WithGroupToolCatalog(ctx)
 	}
-	// Use persisted validated tool catalog instead of executing a live external
-	// MCP tools/list probe before every single tools/call; unvalidated connectors
-	// still probe live inside ResolveCatalog.
-	var resources platform.RuntimeResources
-	var e error
-	if rpc.Method == "tools/call" {
-		resources, e = s.Runtime.ResolveCatalog(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID)
-	} else {
-		resources, e = s.Runtime.Resolve(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID, false)
-	}
+	// Resolve the session's frozen tool set and recheck its pinned account.
+	// ResolveCatalog is for discovery and deliberately omits account secrets.
+	resources, e := s.Runtime.Resolve(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID, false)
 	if e != nil {
 		fail(-32001, "Connection unavailable")
 		return
