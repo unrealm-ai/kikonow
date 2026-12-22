@@ -85,19 +85,27 @@ func (s *PluginService) probeAccount(ctx context.Context, p Plugin, secret strin
 	}
 	return tools, err
 }
-func (s *PluginService) PutAccount(ctx context.Context, w, a, employee, plugin string, r PluginAccountPut) (PluginAccount, error) {
+
+func (r *PluginAccountPut) validateStaticAccount(employee, plugin string) error {
 	if IsCLIPlugin(plugin) && employee == "" {
-		return PluginAccount{}, Fail("cli_employee_required", 400, "请为指定员工单独连接 CLI 账号")
+		return Fail("cli_employee_required", 400, "请为指定员工单独连接 CLI 账号")
 	}
 	if r.TenantOAuth != nil {
-		return PluginAccount{}, Fail("invalid_plugin_credential", 400, "请从 OAuth 入口配置应用")
+		return Fail("invalid_plugin_credential", 400, "请从 OAuth 入口配置应用")
 	}
 	r.Name = strings.TrimSpace(r.Name)
 	if (r.Name == "" && !IsWechatDraftPlugin(plugin)) || utf8.RuneCountInString(r.Name) > 100 || !agentUUID(r.PluginVersionID) || r.Version < 0 {
-		return PluginAccount{}, Fail("invalid_plugin_account", 400, "账号名称或版本无效")
+		return Fail("invalid_plugin_account", 400, "账号名称或版本无效")
 	}
 	if r.Secret != nil && (len(*r.Secret) > 8192 || strings.ContainsAny(*r.Secret, "\r\n\x00")) {
-		return PluginAccount{}, Fail("invalid_plugin_credential", 400, "插件凭据无效")
+		return Fail("invalid_plugin_credential", 400, "插件凭据无效")
+	}
+	return nil
+}
+
+func (s *PluginService) PutAccount(ctx context.Context, w, a, employee, plugin string, r PluginAccountPut) (PluginAccount, error) {
+	if err := r.validateStaticAccount(employee, plugin); err != nil {
+		return PluginAccount{}, err
 	}
 	var baseline staticConnectionBaseline
 	e := s.Store.WithWorkspace(ctx, w, func(t PluginTx) error { return baseline.read(ctx, t, a, employee, plugin, r) })

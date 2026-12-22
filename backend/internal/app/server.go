@@ -270,10 +270,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	mcpImportDone := startMCPNetworkImport(ctx, log, mcpNetwork)
 	defer func() { stop(); <-mcpImportDone }()
-	catalog, err := service.BuiltinCatalog()
-	if err == nil {
-		err = catalog.ValidateCLIProviders(plugins.CLIProviders)
-	}
+	catalog, err := loadTemplateCatalog(plugins.CLIProviders)
 	if err != nil {
 		log.Error("Invalid official template catalog", "reason", err.Error())
 		return 1
