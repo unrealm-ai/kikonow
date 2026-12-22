@@ -73,10 +73,17 @@ func validateTriggerWrite(q service.TriggerWrite) error {
 	}
 	switch c.Adapter {
 	case "generic":
-		if c.RepositoryID != 0 || c.InstallationID != nil {
+		if c.RepositoryID != 0 || c.InstallationID != nil || c.Repository != "" || c.HookConfigured {
 			return service.Fail("invalid_trigger_configuration", 400, "通用Hook不可含GitHub配置")
 		}
 	case "github_issue":
+		if c.Repository != "" {
+			if name, ok := service.GithubRepositoryName(c.Repository); !ok || name != c.Repository || (q.Enabled && !c.HookConfigured) {
+				return service.Fail("invalid_github_subscription", 400, "GitHub 自动订阅尚未配置完成")
+			}
+		} else if c.HookConfigured {
+			return service.Fail("invalid_github_subscription", 400, "缺少 GitHub 仓库")
+		}
 		if !service.ValidGithubID(c.RepositoryID) || c.InstallationID != nil && !service.ValidGithubID(*c.InstallationID) || len(q.AllowedActions) != 1 || q.AllowedActions[0] != "create_task" {
 			return service.Fail("invalid_trigger_configuration", 400, "GitHub配置无效")
 		}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -41,6 +42,8 @@ type githubWriteRequest struct {
 	resource   string
 	number     int64
 	draft      bool
+	branch     string
+	commit     string
 	body       any
 }
 
@@ -88,6 +91,16 @@ func parseGitHubWrite(name string, data []byte) (githubWriteRequest, bool) {
 			validGitHubBody(in.Body) && strings.TrimSpace(in.Body) != "" {
 			return githubWriteRequest{repository: in.path(), resource: "/issues/" + strconv.FormatInt(in.Number, 10) + "/comments", number: in.Number, body: map[string]string{"body": in.Body}}, true
 		}
+	case service.GitHubCreateBranch:
+		var in struct {
+			githubTarget
+			Branch string `json:"branch"`
+			Commit string `json:"commit_sha"`
+		}
+		if decodeGitHubWrite(data, &in) && in.validTarget() && validGitHubBranch(in.Branch) && githubSHA1.MatchString(in.Commit) {
+			return githubWriteRequest{repository: in.path(), resource: "/git/refs", branch: in.Branch, commit: in.Commit,
+				body: map[string]string{"ref": "refs/heads/" + in.Branch, "sha": in.Commit}}, true
+		}
 	case service.GitHubCreatePullRequest:
 		var in struct {
 			githubTarget
@@ -132,9 +145,26 @@ func (t githubText) validText() bool {
 		utf8.RuneCountInString(t.Title) <= 256 && validGitHubBody(t.Body)
 }
 
+// Apply Git's branch/ref syntax, without requiring a naming prefix. The
+// write target is always constructed under refs/heads/, not a caller-supplied
+// refspec. GitHub remains authoritative for repository-specific rules.
 func validGitHubBranch(ref string) bool {
-	return ref != "" && strings.TrimSpace(ref) == ref && !strings.ContainsAny(ref, ":\r\n\x00") &&
-		utf8.RuneCountInString(ref) <= 250
+	if ref == "" || ref == "HEAD" || !utf8.ValidString(ref) || strings.HasPrefix(ref, "-") ||
+		strings.HasSuffix(ref, ".") || strings.Contains(ref, "..") || strings.Contains(ref, "@{") ||
+		strings.ContainsAny(ref, " ~^:?*[\\") {
+		return false
+	}
+	for _, r := range ref {
+		if r < 32 || r == 127 {
+			return false
+		}
+	}
+	for _, part := range strings.Split(ref, "/") {
+		if part == "" || strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
+			return false
+		}
+	}
+	return true
 }
 
 func newGitHubWriteRequest(ctx context.Context, spec githubWriteRequest, auth string) (*http.Request, error) {
@@ -157,16 +187,36 @@ func newGitHubWriteRequest(ctx context.Context, spec githubWriteRequest, auth st
 func finishGitHubWrite(res *http.Response, spec githubWriteRequest, name string) (json.RawMessage, error) {
 	switch res.StatusCode {
 	case http.StatusCreated:
+		if name == service.GitHubCreateBranch {
+			return readGitHubBranchResult(res, spec)
+		}
 		return readGitHubWriteResult(res, spec, name)
 	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
 		return githubWriteResponse(nil, "github_write_denied", "GitHub denied the write, or the target does not exist. Check the connected account's access and repository permissions.")
 	case http.StatusUnprocessableEntity, http.StatusBadRequest, http.StatusConflict:
-		return githubWriteResponse(nil, "github_write_rejected", "GitHub rejected the request. Check the issue, branch names, and whether the pull request already exists.")
+		return githubWriteResponse(nil, "github_write_rejected", "GitHub rejected the request. Check the issue, branch names, commit, and whether the branch or pull request already exists.")
 	case http.StatusTooManyRequests:
 		return githubWriteResponse(nil, "github_write_rate_limited", "GitHub rate-limited the write. Check the target before retrying.")
 	default:
 		return nil, errGitHubWriteUnknown
 	}
+}
+
+func readGitHubBranchResult(res *http.Response, spec githubWriteRequest) (json.RawMessage, error) {
+	var result struct {
+		Ref    string `json:"ref"`
+		Object struct {
+			SHA  string `json:"sha"`
+			Type string `json:"type"`
+		} `json:"object"`
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, (2<<20)+1))
+	if err != nil || len(data) > 2<<20 || json.Unmarshal(data, &result) != nil ||
+		result.Ref != "refs/heads/"+spec.branch || result.Object.SHA != spec.commit || result.Object.Type != "commit" {
+		return nil, errGitHubWriteUnknown
+	}
+	return githubWriteResponse(map[string]string{"branch": spec.branch, "ref": result.Ref, "commit_sha": result.Object.SHA,
+		"url": "https://github.com/" + spec.repository + "/tree/" + url.PathEscape(spec.branch)}, "", "")
 }
 
 func readGitHubWriteResult(res *http.Response, spec githubWriteRequest, name string) (json.RawMessage, error) {

@@ -180,7 +180,7 @@
   {
     "key": "github",
     "name": "GitHub",
-    "description": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建 PR 和推送工作分支。",
+    "description": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建分支与 PR、推送工作分支。",
     "endpoint": "https://api.githubcopilot.com/mcp/readonly",
     "auth": "bearer",
     "tools": [
@@ -193,6 +193,7 @@
       "github_create_issue",
       "github_add_comment",
       "github_create_pull_request",
+      "github_create_branch",
       "github_push_commit"
     ]
   },

@@ -306,6 +306,10 @@ func testManagerRuntime(t *testing.T, mode string) {
 	db, models, workspace, actor := modelFixture(t)
 	models.AllowLoopbackHTTP = true
 	budget := 180 * time.Second
+	if mode == "capabilities" {
+		// Real Pi/Runner restarts, credential revocation and post-cancellation continuation.
+		budget = 5 * time.Minute
+	}
 	if mode == "chat" {
 		// This case runs the full conversation lifecycle, including Engine
 		// restarts and the final channel round trip, under one budget.
@@ -675,6 +679,9 @@ func testManagerRuntime(t *testing.T, mode string) {
 		until := deadline
 		if mode != "chat" {
 			timeout := 25 * time.Second
+			if mode == "capabilities" {
+				timeout = 60 * time.Second
+			}
 			if podmanMode || mode == "switch" || liveEventModel || mode == "video" || mode == "workspace-mcp" || mode == "human" || strings.HasPrefix(mode, "card-human") {
 				timeout = 100 * time.Second
 			}

@@ -242,6 +242,11 @@ func (e *eventWriter) publishTool(state *toolState) {
 	}
 	if state.Status == "failed" || state.Status == "unknown" {
 		failure = map[string]string{"code": "tool_" + state.Status, "message": "上游工具未提供成功的确定结果"}
+		if raw, ok := state.Output.(map[string]any); ok {
+			if detail, ok := raw["content"].(map[string]string); ok && detail["error_code"] != "" {
+				failure = map[string]string{"code": detail["error_code"], "message": "远程工具调用未成功，结果：" + detail["outcome"]}
+			}
+		}
 	}
 	inState, outState := "unavailable", "unavailable"
 	if state.InputKnown {

@@ -266,7 +266,7 @@ func TestChannelBusinessPackageLegacyButtonAndRelayRevocation(t *testing.T) {
 	if err = store.RecordCapabilityCall(ctx, id, call); err != nil {
 		t.Fatal(err)
 	}
-	if err = store.FinishRelayCall(ctx, id, call.ID, "succeeded"); err != nil {
+	if err = store.FinishRelayCall(ctx, id, call.ID, "succeeded", ""); err != nil {
 		t.Fatal(err)
 	}
 	reviewExec(t, db, `UPDATE platform_channel_bindings SET enabled=false WHERE id=$1`, b.ID)

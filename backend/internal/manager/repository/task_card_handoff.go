@@ -313,7 +313,7 @@ func (s *Store) dispatchCardHandoff(ctx context.Context, tx *sql.Tx, h cardHando
  a.admission_epoch,s.lifecycle='active' AND COALESCE(cv.lifecycle,space.lifecycle)='active' AND s.card_released_at IS NULL AND s.stop_revision=h.source_stop_revision AND s.applied_stop_revision=s.stop_revision
  AND s.background_process_count=0 AND s.block_reason IS NULL AND t.status='interrupted' AND t.error->>'code'='awaiting_work_commit'
  AND NOT t.has_unknown_tool_results AND e.state IN ('working','awaiting_files')
- AND NOT EXISTS(SELECT FROM manager_capability_calls active WHERE active.turn_id=t.id AND active.status='authorized')
+ AND NOT EXISTS(SELECT FROM manager_capability_calls active WHERE active.turn_id=t.id AND active.status IN ('authorized','unknown'))
  AND CASE WHEN h.target_lifecycle_epoch IS NOT NULL THEN
    a.enabled AND a.chat_lifecycle_epoch=h.target_lifecycle_epoch
    AND sender.enabled AND sender.chat_lifecycle_epoch=h.source_lifecycle_epoch

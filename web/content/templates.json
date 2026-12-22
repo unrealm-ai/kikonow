@@ -1,5 +1,5 @@
 {
-  "revision": 24,
+  "revision": 25,
   "templates": [
     {
       "key": "business-analyst",
@@ -648,7 +648,7 @@
           {
             "key": "github",
             "name": "GitHub",
-            "description": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建 PR 和推送工作分支。",
+            "description": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建分支与 PR、推送工作分支。",
             "onboarding": "deferred",
             "skills": [],
             "plugins": ["github"]
@@ -688,7 +688,7 @@
           {
             "key": "github",
             "name": "GitHub",
-            "description": "Connect with a personal access token (PAT) or GitHub OAuth to read pull requests, issues, and commits in authorized repositories. With write permission, create issues, add comments, open pull requests, and push to work branches.",
+            "description": "Connect with a personal access token (PAT) or GitHub OAuth to read pull requests, issues, and commits in authorized repositories. With write permission, create issues, add comments, create branches, open pull requests, and push to work branches.",
             "onboarding": "deferred",
             "skills": [],
             "plugins": ["github"]
@@ -813,8 +813,8 @@
     "github": {
       "name_zh": "GitHub",
       "name_en": "GitHub",
-      "summary_zh": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建 PR 和推送工作分支。",
-      "summary_en": "Connect with a personal access token (PAT) or GitHub OAuth to read pull requests, issues, and commits in authorized repositories. With write permission, create issues, add comments, open pull requests, and push to work branches."
+      "summary_zh": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建分支与 PR、推送工作分支。",
+      "summary_en": "Connect with a personal access token (PAT) or GitHub OAuth to read pull requests, issues, and commits in authorized repositories. With write permission, create issues, add comments, create branches, open pull requests, and push to work branches."
     },
     "hithink": {
       "name_zh": "同花顺 A 股行情",

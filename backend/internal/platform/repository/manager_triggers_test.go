@@ -428,3 +428,51 @@ func TestTriggerAcceptedVersionSurvivesEditButNotHardRevocation(t *testing.T) {
 	}
 	assertScope(fourth.InputID, next.Version, 0, true)
 }
+
+func TestGithubSubscriptionPausedSetupAndSigning(t *testing.T) {
+	st, _, w, actor, agent, _, _ := triggerFixture(t)
+	ctx := context.Background()
+	q := manager.TriggerWrite{Kind: "webhook", Name: "GitHub auto", Config: json.RawMessage(`{"adapter":"github_issue","repositoryId":123,"repository":"acme/project"}`), AllowedActions: []string{"create_task"}}
+	b, e := st.SaveTrigger(ctx, w, actor, agent, "", q)
+	if e != nil || b.Enabled || b.InitialCredential == nil {
+		t.Fatal(b.Enabled, e)
+	}
+	first, e := st.GithubSetupSecret(ctx, w, actor, agent, b.ID)
+	if e != nil || first != b.InitialCredential.Secret {
+		t.Fatal("initial signer mismatch", e)
+	}
+	second, e := st.GithubSetupSecret(ctx, w, actor, agent, b.ID)
+	if e != nil || second != first {
+		t.Fatal("retry rotated signer", e)
+	}
+	sign := func(event, body string) (manager.TriggerReceipt, bool, error) {
+		mac := hmac.New(sha256.New, []byte(first))
+		_, _ = mac.Write([]byte(body))
+		return st.ReceiveTriggerGithub(ctx, b.ID, "sha256="+hex.EncodeToString(mac.Sum(nil)), event, manager.NewID(), []byte(body), time.Now())
+	}
+	if _, ignored, e := sign("ping", `{"repository":{"id":123,"full_name":"acme/project"}}`); e != nil || !ignored {
+		t.Fatal("paused ping", ignored, e)
+	}
+	issue := `{"action":"opened","repository":{"id":123,"full_name":"acme/project"},"issue":{"id":456,"number":7,"title":"bug","body":"repro"}}`
+	if _, _, e := sign("issues", issue); e == nil {
+		t.Fatal("paused hook accepted issue")
+	}
+	q.Enabled = true
+	q.Version = b.Version
+	if _, e = st.SaveTrigger(ctx, w, actor, agent, b.ID, q); e == nil {
+		t.Fatal("incomplete auto hook enabled")
+	}
+	q.Config = json.RawMessage(`{"adapter":"github_issue","repositoryId":123,"repository":"acme/project","hookConfigured":true}`)
+	b, e = st.SaveTrigger(ctx, w, actor, agent, b.ID, q)
+	if e != nil || !b.Enabled {
+		t.Fatal("activation", e)
+	}
+	got, ignored, e := sign("issues", issue)
+	if e != nil || ignored || got.TaskID == "" {
+		t.Fatal("issue admission", got, ignored, e)
+	}
+	again, _, e := sign("issues", issue)
+	if e != nil || !again.Duplicate || again.TaskID != got.TaskID {
+		t.Fatal("duplicate issue", again, e)
+	}
+}

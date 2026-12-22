@@ -50,6 +50,7 @@ interface LiveProcess {
   handle?: ProcessHandle;
   decoders: Map<Stream, OutputDecoder>;
   ended: Set<Stream>;
+  transportClosed?: boolean;
   listeners: Set<() => void>;
   checking?: Promise<void>;
 }
@@ -185,9 +186,20 @@ export class ProcessManager {
   private recover(): void {
     const unresolved = this.store.transaction(() => {
       const recovered: ProcessRecord[] = [];
+      const unreleased = new Set<string>();
+      const operations = this.store.operations();
+      const pendingStarts = new Set(
+        operations.filter((op) => op.tool === 'bash_start').map((op) => op.process_id),
+      );
       const released = this.store.enterContainerGeneration();
       this.store.recoverFileCalls();
       for (const record of this.store.unresolved()) {
+        if (record.start_released === false && pendingStarts.has(record.process_id)) {
+          // No Bash start could have been sent before this persisted boundary.
+          unreleased.add(record.process_id);
+          this.store.removeUnstarted(record.process_id);
+          continue;
+        }
         if (retainsEnvironment(record)) {
           if (released) record.instance_released = true;
           record.state = 'lost';
@@ -202,13 +214,22 @@ export class ProcessManager {
           recovered.push(record);
         }
       }
-      for (const operation of this.store.operations()) {
-        if (operation.phase !== 'complete')
+      for (const operation of operations) {
+        if (operation.phase !== 'complete') {
+          const neverStarted =
+            operation.tool === 'bash_start' &&
+            (operation.phase === 'prepared' ||
+              (operation.process_id !== null && unreleased.has(operation.process_id)));
+          if (neverStarted) operation.process_id = null;
           this.store.putOperation({
             ...operation,
             phase: 'complete',
-            result: this.failure(operation, 'execution_indeterminate'),
+            result: this.failure(
+              operation,
+              neverStarted ? 'spawn_failed' : 'execution_indeterminate',
+            ),
           });
+        }
       }
       return recovered;
     });
@@ -404,6 +425,7 @@ export class ProcessManager {
     return {
       process_id: processId(),
       state: 'starting',
+      start_released: false,
       exit_code: null,
       termination_signal: null,
       deadline_at: null,
@@ -497,16 +519,23 @@ export class ProcessManager {
         () => !this.effectsBlocked,
       );
     } catch (error) {
-      if (error instanceof SpawnFailure) {
+      if (error instanceof StoreFailure) throw error;
+      if (error instanceof SpawnFailure || record.start_released === false) {
+        this.live.delete(record.process_id);
         this.store.transaction(() => {
           this.store.removeUnstarted(record.process_id);
           operation.process_id = null;
           this.store.putOperation(operation);
         });
-        this.live.delete(record.process_id);
-        throw new ProcessFailure(error.code);
+        throw new ProcessFailure(error instanceof SpawnFailure ? error.code : 'spawn_failed');
       }
       record.state = 'lost';
+      // The driver has closed its output streams/connection before throwing;
+      // disable queued callbacks before testing the original group's absence.
+      this.live.delete(record.process_id);
+      if (recoveredGroupGone(record, this.domain)) this.releaseRecovered(record);
+      else if (this.domain && record.process_domain === this.domain)
+        this.unsettledRecovered.set(record.process_id, record);
       this.save(live);
       this.logLost(record, 'launch_indeterminate');
       throw new ProcessFailure('execution_indeterminate');
@@ -533,9 +562,25 @@ export class ProcessManager {
       if (this.live.get(live.record.process_id) === live) this.background(action);
     };
     return {
+      diagnostic: (stage, reason) =>
+        this.log(
+          'process.supervisor_diagnostic',
+          'Managed process supervisor diagnostic',
+          {
+            ...live.record.origin,
+            process_id: live.record.process_id,
+            stage,
+            reason,
+          },
+          reason === 'group_scan_recovered' ? 'INFO' : 'WARN',
+        ),
       attached: (pid, identity) => {
         live.record.pid = pid;
         live.record.process_identity = identity;
+        this.save(live);
+      },
+      releasing: () => {
+        live.record.start_released = true;
         this.save(live);
       },
       lost: () =>
@@ -545,6 +590,7 @@ export class ProcessManager {
           // The listener may report a missing exit frame after a live
           // inspection already proved the original process group empty.
           if (record.group_quiescent !== true) record.group_quiescent = null;
+          if (live.transportClosed) record.output_closed = true;
           this.save(live);
           this.logLost(record, 'supervisor_closed_without_exit');
         }),
@@ -616,9 +662,12 @@ export class ProcessManager {
         }),
       closed: () =>
         background(() => {
-          live.record.output_closed = live.record.tty
-            ? live.ended.has('pty')
-            : live.ended.has('stdout') && live.ended.has('stderr');
+          live.transportClosed = true;
+          live.record.output_closed =
+            live.record.state === 'lost' ||
+            (live.record.tty
+              ? live.ended.has('pty')
+              : live.ended.has('stdout') && live.ended.has('stderr'));
           this.save(live);
         }),
     };
@@ -921,6 +970,7 @@ export class ProcessManager {
           this.store.expire(record);
       });
     }
+    this.background(() => this.refreshRecovered());
     for (const live of this.live.values()) {
       if (live.checking || !live.handle) continue;
       this.check(live).catch(() => this.storageFailed());
@@ -937,7 +987,11 @@ export class ProcessManager {
 
   private async inspect(live: LiveProcess): Promise<void> {
     const record = live.record;
-    const quiet = await live.handle!.group.inspect();
+    let quiet = await live.handle!.group.inspect();
+    // A lost supervisor cannot provide its original identity any more.
+    // Only an absent original group in this same kernel process domain or
+    // prior durable group proof can settle it; never signal a saved PID.
+    if (record.state === 'lost' && recoveredGroupGone(record, this.domain)) quiet = true;
     if (this.closing || this.failed) return;
     if (record.group_quiescent !== quiet) {
       record.group_quiescent = quiet;
@@ -992,7 +1046,7 @@ export class ProcessManager {
           for (const live of this.live.values())
             if (retainsEnvironment(live.record)) {
               live.record.state = 'lost';
-              live.record.group_quiescent = null;
+              if (live.record.group_quiescent !== true) live.record.group_quiescent = null;
               live.record.output_closed = false;
               this.store.putProcess(live.record);
             }

@@ -61,6 +61,7 @@ type MCPTool struct {
 	Description  string          `json:"description"`
 	InputSchema  json.RawMessage `json:"input_schema"`
 	SchemaDigest string          `json:"schema_digest"`
+	ReadOnly     bool            `json:"read_only,omitempty"`
 }
 type PluginAccount struct {
 	AuthMethod         string     `json:"auth_method"`

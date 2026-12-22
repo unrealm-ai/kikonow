@@ -66,6 +66,8 @@ export interface ProcessCompletion {
 export interface ProcessRecord extends ProcessSummary {
   cli_digest?: string;
   instance_released?: boolean;
+  // False proves start was never dispatched. Older records without this field remain conservative.
+  start_released?: boolean;
   owner_boot: string;
   executor_boot_id: string;
   origin: ProcessContext;

@@ -101,6 +101,27 @@ type RuntimePlugin struct {
 	Headers          map[string]string `json:"headers"`
 	Tools            []MCPTool         `json:"tools"`
 }
+
+// MCP annotations describe the provider's advertised behavior, not permission.
+// The official GitHub readonly transport is also known for already cached catalogues.
+func (p RuntimePlugin) ReadOnlyTool(name string) bool {
+	if p.PluginID == CatalogID("plugin", "github") && p.Endpoint == githubReadonlyEndpoint {
+		return !IsGitHubWriteTool(name)
+	}
+	for _, tool := range p.Tools {
+		if tool.Name == name {
+			return tool.ReadOnly
+		}
+	}
+	return false
+}
+
+// MCPNotDispatched wraps failures during connection setup, before tools/call.
+type MCPNotDispatched struct{ Cause error }
+
+func (e *MCPNotDispatched) Error() string { return e.Cause.Error() }
+func (e *MCPNotDispatched) Unwrap() error { return e.Cause }
+
 type RuntimeService struct {
 	Channels *ChannelService
 	Packages *PackageService
@@ -213,21 +234,27 @@ func (s *RuntimeService) effectivePackages(ctx context.Context, w, actor, employ
 }
 
 func (s *RuntimeService) Resolve(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, probe bool) (RuntimeResources, error) {
-	return s.resolve(ctx, w, actor, employee, snapshot, session, probe, false)
+	return s.resolve(ctx, w, actor, employee, snapshot, session, probe, false, false)
 }
 
 // ResolveCatalog reuses a validated connector's persisted tools for display.
-// Execution still uses Resolve with live probe and authorization.
+// It does not retrieve standalone connector credentials.
 func (s *RuntimeService) ResolveCatalog(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string) (RuntimeResources, error) {
-	return s.resolve(ctx, w, actor, employee, snapshot, session, true, true)
+	return s.resolve(ctx, w, actor, employee, snapshot, session, true, true, true)
 }
 
-func (s *RuntimeService) resolve(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, probe, preferSaved bool) (RuntimeResources, error) {
+// ResolveInvocation uses the saved catalogue where valid but retrieves real
+// credentials for the trusted relay. Never expose this result to the Engine.
+func (s *RuntimeService) ResolveInvocation(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string) (RuntimeResources, error) {
+	return s.resolve(ctx, w, actor, employee, snapshot, session, true, true, false)
+}
+
+func (s *RuntimeService) resolve(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, probe, preferSaved, catalogOnly bool) (RuntimeResources, error) {
 	packs, problems, err := s.effectiveResources(ctx, w, actor, employee, snapshot)
 	if err != nil {
 		return RuntimeResources{}, err
 	}
-	out, probed, err := s.resolveResources(ctx, w, actor, employee, snapshot, session, packs, probe, preferSaved)
+	out, probed, err := s.resolveResources(ctx, w, actor, employee, snapshot, session, packs, probe, preferSaved, catalogOnly)
 	if err != nil {
 		return out, err
 	}
@@ -238,7 +265,7 @@ func (s *RuntimeService) resolve(ctx context.Context, w, actor, employee string,
 		if err != nil {
 			return RuntimeResources{}, err
 		}
-		current, _, e := s.resolveResources(ctx, w, actor, employee, snapshot, session, packs, false, preferSaved)
+		current, _, e := s.resolveResources(ctx, w, actor, employee, snapshot, session, packs, false, preferSaved, catalogOnly)
 		if e != nil {
 			return RuntimeResources{}, e
 		}
@@ -296,7 +323,7 @@ func runtimePluginPins(packs []CapabilityPackage, snapshot *ExecutionCapabilitie
 	return plugins
 }
 
-func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, packs []CapabilityPackage, probe, preferSaved bool) (RuntimeResources, bool, error) {
+func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, packs []CapabilityPackage, probe, preferSaved, catalogOnly bool) (RuntimeResources, bool, error) {
 	out := RuntimeResources{Skills: []RuntimeSkill{}, Plugins: []RuntimePlugin{}, Problems: []string{}}
 	probed := false
 	probeCtx, cancel := context.WithTimeout(ctx, 18*time.Second)
@@ -373,7 +400,7 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 			}
 			continue
 		}
-		v, e := s.Plugins.runtimePlugin(ctx, w, actor, employee, account, pin.VersionID, preferSaved)
+		v, e := s.Plugins.runtimePlugin(ctx, w, actor, employee, account, pin.VersionID, catalogOnly)
 		if e != nil {
 			if !runtimeUnavailable(e) {
 				return out, false, e

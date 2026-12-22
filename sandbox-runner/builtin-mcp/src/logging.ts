@@ -32,6 +32,7 @@ export type LogFields = {
   runtime_id?: string;
   error_code?: string;
   reason?: string;
+  stage?: string;
   dropped_records?: number;
 };
 

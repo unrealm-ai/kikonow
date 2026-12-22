@@ -10,6 +10,16 @@ const spec = JSON.parse(await readFile(process.argv[3], 'utf8'));
 const { process: config } = configuration(spec.launch_args, process.env);
 const log = () => {};
 const processes = new ProcessManager(config, log);
+if (spec.crash_before_release) {
+  const events = processes.events.bind(processes);
+  processes.events = (live, runtime) => ({
+    ...events(live, runtime),
+    releasing() {
+      // Real process crash after durable attachment but before start release.
+      process.kill(process.pid, 'SIGKILL');
+    },
+  });
+}
 const host = await startHttp({
   config,
   processes,

@@ -22,7 +22,7 @@ func githubWritePlugin() service.RuntimePlugin {
 		PluginID: service.CatalogID("plugin", "github"),
 		Endpoint: "https://api.githubcopilot.com/mcp/readonly",
 		Headers:  map[string]string{"Authorization": "Bearer test-credential"},
-		Tools:    []service.MCPTool{{Name: service.GitHubCreateIssue}, {Name: service.GitHubAddComment}, {Name: service.GitHubCreatePullRequest}},
+		Tools:    []service.MCPTool{{Name: service.GitHubCreateIssue}, {Name: service.GitHubAddComment}, {Name: service.GitHubCreatePullRequest}, {Name: service.GitHubCreateBranch}},
 	}
 }
 
@@ -30,6 +30,7 @@ func TestGitHubWriteActions(t *testing.T) {
 	for _, c := range []struct {
 		name, path, args, wantBody, response string
 	}{
+		{service.GitHubCreateBranch, "/git/refs", `{"owner":"example","repo":"test","branch":"feature/issue-87","commit_sha":"1234567890123456789012345678901234567890"}`, `{"ref":"refs/heads/feature/issue-87","sha":"1234567890123456789012345678901234567890"}`, `{"ref":"refs/heads/feature/issue-87","object":{"sha":"1234567890123456789012345678901234567890","type":"commit"}}`},
 		{service.GitHubCreateIssue, "/issues", `{"owner":"example","repo":"test","title":"Bug","body":"Repro"}`, `{"title":"Bug","body":"Repro"}`, `{"number":7,"html_url":"https://github.com/example/test/issues/7"}`},
 		{service.GitHubAddComment, "/issues/8/comments", `{"owner":"example","repo":"test","number":8,"body":"Verified"}`, `{"body":"Verified"}`, `{"id":8,"html_url":"https://github.com/example/test/issues/8#issuecomment-8"}`},
 		{service.GitHubAddComment, "/issues/9/comments", `{"owner":"example","repo":"test","number":9,"body":"Verified"}`, `{"body":"Verified"}`, `{"id":7,"html_url":"https://github.com/example/test/pull/9#issuecomment-7"}`},
@@ -64,6 +65,9 @@ func TestGitHubWriteRejectsUnauthorizedOrOutOfScopeRequests(t *testing.T) {
 	})}}
 	writable := githubWritePlugin()
 	for _, c := range []struct{ name, args string }{
+		{service.GitHubCreateBranch, `{"owner":"example","repo":"test","branch":"feature/bad..name","commit_sha":"1234567890123456789012345678901234567890"}`},
+		{service.GitHubCreateBranch, `{"owner":"example","repo":"test","branch":"topic","commit_sha":"main"}`},
+		{service.GitHubCreateBranch, `{"owner":"example","repo":"test","branch":"topic","commit_sha":"1234567890123456789012345678901234567890","force":true}`},
 		{service.GitHubCreateIssue, `{"owner":"example","repo":"test","title":"Bug","state":"closed"}`},
 		{service.GitHubCreateIssue, `{"owner":"example","repo":"../test","title":"Bug"}`},
 		{service.GitHubCreateIssue, `{"owner":"example","repo":"test","title":"  "}`},
@@ -121,8 +125,8 @@ func TestGitHubWriteDiscoveryKeepsPinnedReadOnlyVersion(t *testing.T) {
 		t.Fatal("GitHub plugin missing")
 	}
 	item := catalog.Plugins[i]
-	want := []string{service.GitHubCreateIssue, service.GitHubAddComment, service.GitHubCreatePullRequest, service.GitHubPushCommit}
-	if len(item.PublicTools) != len(want) || len(item.Tools) != 10 {
+	want := []string{service.GitHubCreateIssue, service.GitHubAddComment, service.GitHubCreatePullRequest, service.GitHubCreateBranch, service.GitHubPushCommit}
+	if len(item.PublicTools) != len(want) || len(item.Tools) != 11 {
 		t.Fatalf("unexpected plugin inventory: %v", item.Tools)
 	}
 	p := &MCPProber{Client: &http.Client{Transport: catalogTransport(func(r *http.Request) (*http.Response, error) {
@@ -147,16 +151,57 @@ func TestGitHubWriteDiscoveryKeepsPinnedReadOnlyVersion(t *testing.T) {
 		return githubWriteResponseFixture(http.StatusOK, `{"jsonrpc":"2.0","id":`+string(request.ID)+`,"result":`+body+`}`), nil
 	})}}
 	d := item.Definition()
-	for _, tools := range [][]service.MCPTool{nil, item.PublicTools} {
+	prior := slices.DeleteFunc(slices.Clone(item.PublicTools), func(tool service.MCPTool) bool {
+		return tool.Name == service.GitHubCreateBranch
+	})
+	for _, tools := range [][]service.MCPTool{nil, prior, item.PublicTools} {
 		d.GitHubWriteTools = tools
 		got, err := p.Probe(t.Context(), d, "test-only")
 		if err != nil || len(got) != 1+len(tools) || got[0].Name != "issue_read" {
 			t.Fatalf("discovery: %v %v", got, err)
 		}
 		for i, tool := range got[1:] {
-			if tool.Name != want[i] || tool.Description == "spoof" || tool.SchemaDigest == "" {
+			if tool.Name != tools[i].Name || tool.Description == "spoof" || tool.SchemaDigest == "" {
 				t.Fatalf("wrong write contract: %+v", tool)
 			}
 		}
+	}
+}
+
+func TestGitHubCreateBranchRejectsExistingAndUncertainResponse(t *testing.T) {
+	const args = `{"owner":"example","repo":"test","branch":"topic","commit_sha":"1234567890123456789012345678901234567890"}`
+	for _, c := range []struct {
+		status     int
+		body, code string
+	}{
+		{422, `{"message":"Reference already exists"}`, "github_write_rejected"},
+		{403, `{"message":"Rule prohibited"}`, "github_write_denied"},
+		{502, "", ""},
+		{201, `{"ref":"refs/heads/wrong","object":{"sha":"1234567890123456789012345678901234567890","type":"commit"}}`, ""},
+		{201, `{"ref":"refs/heads/topic","object":{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","type":"commit"}}`, ""},
+	} {
+		count := 0
+		p := &MCPProber{Client: &http.Client{Transport: catalogTransport(func(req *http.Request) (*http.Response, error) {
+			count++
+			if req.Method != "POST" || req.URL.Path != "/repos/example/test/git/refs" {
+				t.Fatalf("unexpected request: %s %s", req.Method, req.URL)
+			}
+			return githubWriteResponseFixture(c.status, c.body), nil
+		})}}
+		out, err := p.CallTool(t.Context(), githubWritePlugin(), service.GitHubCreateBranch, json.RawMessage(args))
+		if count != 1 || c.code == "" && !errors.Is(err, errGitHubWriteUnknown) ||
+			c.code != "" && (err != nil || !strings.Contains(string(out), c.code)) {
+			t.Fatalf("status=%d calls=%d result=%s error=%v", c.status, count, out, err)
+		}
+	}
+	plugin := githubWritePlugin()
+	plugin.Tools = slices.DeleteFunc(plugin.Tools, func(t service.MCPTool) bool { return t.Name == service.GitHubCreateBranch })
+	p := &MCPProber{Client: &http.Client{Transport: catalogTransport(func(*http.Request) (*http.Response, error) {
+		t.Fatal("unauthorized branch create reached upstream")
+		return nil, nil
+	})}}
+	out, err := p.CallTool(t.Context(), plugin, service.GitHubCreateBranch, json.RawMessage(args))
+	if err != nil || !strings.Contains(string(out), "github_write_not_authorized") {
+		t.Fatalf("%s %v", out, err)
 	}
 }

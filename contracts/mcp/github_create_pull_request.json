@@ -23,13 +23,11 @@
       "head": {
         "type": "string",
         "description": "Existing pushed source branch in this repository.",
-        "maxLength": 250,
         "minLength": 1
       },
       "base": {
         "type": "string",
         "description": "Target branch in this repository.",
-        "maxLength": 250,
         "minLength": 1
       },
       "title": {

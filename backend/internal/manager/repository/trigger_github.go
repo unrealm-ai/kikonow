@@ -63,7 +63,7 @@ func (s *Store) ReceiveTriggerGithub(ctx context.Context, id, signature, event, 
 	if !active {
 		return bad()
 	}
-	if !b.Enabled {
+	if !b.Enabled && event != "ping" {
 		return out, false, service.Fail("trigger_disabled", 403, "触发器已停用")
 	}
 	var ignored bool

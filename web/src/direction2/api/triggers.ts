@@ -2,12 +2,12 @@ import { t as tr } from '../i18n';
 import {platformRequest,post} from './platform';
 import type {Page} from './manager';
 export type EventSource = 'github' | 'gitlab' | 'gitlab_token' | 'custom';
-export interface TriggerConfig {source?:EventSource;prompt?:string;action?:'create_task'|'send_message';repositoryId?:number;installationId?:number;cron?:string;timezone?:string;description?:string;businessKey?:{mode:'empty'|'fixed'|'period';value?:string;period?:string};adapter?:string}
+export interface TriggerConfig {source?:EventSource;prompt?:string;action?:'create_task'|'send_message';repositoryId?:number;repository?:string;hookConfigured?:boolean;installationId?:number;cron?:string;timezone?:string;description?:string;businessKey?:{mode:'empty'|'fixed'|'period';value?:string;period?:string};adapter?:string}
 export interface TriggerGroupCandidate {id:string;provider:string;name:string;evidence:'member'|'observed'|'provider_verified'}
 export interface TriggerTarget {conversation_id:string;provider:string;label:string}
 export interface TriggerNotification {source_input_id:string|null;source_turn_id:string|null;task_id:string|null;reminder_event_id?:string|null;conversation_id:string;status:string;context_status:string;context_error:string|null;error_code:string|null;created_at:string}
 export interface TriggerWrite {name:string;notification_targets:{conversation_id:string}[];kind:'schedule'|'webhook';enabled:boolean;config:TriggerConfig;allowed_actions:string[]}
-export interface Trigger extends TriggerWrite {endpoint?:string;last_verified_at?:string;id:string;workspace_id:string;agent_id:string;version:string;created_at:string;updated_at:string;next_due:string|null}
+export interface Trigger extends TriggerWrite {endpoint?:string;github_setup_error?:string;last_verified_at?:string;id:string;workspace_id:string;agent_id:string;version:string;created_at:string;updated_at:string;next_due:string|null}
 export interface TriggerCredential {key_id:string;status:string;created_at:string;secret?:string}
 export interface TriggerEvent {id:string;event_id:string;event_name?:string;execution_status?:string;action:string;binding_version:string;status:string;received_at:string;scheduled_for?:string;reason?:string;receipt:{event_id:string;status:string;task_id?:string;session_id?:string;task_space_id?:string;input_id?:string;duplicate:boolean}|null}
 const base=(w:string,a:string)=>`/workspaces/${encodeURIComponent(w)}/agents/${encodeURIComponent(a)}/triggers`;
@@ -20,7 +20,7 @@ export const triggersApi={
  notifications:(w:string,a:string,id:string,signal:AbortSignal)=>platformRequest<{items:TriggerNotification[];truncated:boolean}>(`${path(w,a,id)}/notifications?limit=100`,{signal}),
  list:(w:string,a:string,signal?:AbortSignal)=>platformRequest<{items:Trigger[]}>(base(w,a),signal?{signal}:{}),
  get:(w:string,a:string,id:string,signal:AbortSignal)=>platformRequest<Trigger>(path(w,a,id),{signal}),
- save:(w:string,a:string,body:TriggerWrite & {signing_token?:string},signal:AbortSignal,existing?:Trigger)=>platformRequest<Trigger & {initial_credential?:TriggerCredential}>(existing?path(w,a,existing.id):base(w,a),{...(existing?{method:'PUT',body:JSON.stringify({...body,version:existing.version})}:post(body)),signal}),
+ save:(w:string,a:string,body:TriggerWrite & {signing_token?:string;github_subscription?:{repository:string;token:string}},signal:AbortSignal,existing?:Trigger)=>platformRequest<Trigger & {initial_credential?:TriggerCredential}>(existing?path(w,a,existing.id):base(w,a),{...(existing?{method:'PUT',body:JSON.stringify({...body,version:existing.version})}:post(body)),signal}),
  credentials:(w:string,a:string,id:string,signal:AbortSignal)=>platformRequest<{items:TriggerCredential[]}>(`${path(w,a,id)}/credentials`,{signal}),
  createCredential:(w:string,a:string,id:string,signal:AbortSignal)=>platformRequest<TriggerCredential>(`${path(w,a,id)}/credentials`,{...post({}),signal}),
  importCredential:(w:string,a:string,id:string,signing_token:string,signal:AbortSignal)=>platformRequest<TriggerCredential>(`${path(w,a,id)}/credentials`,{...post({signing_token}),signal}),

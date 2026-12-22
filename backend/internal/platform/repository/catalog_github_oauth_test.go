@@ -471,19 +471,21 @@ func assertGitHubCatalogUpgrade(t *testing.T, store service.PluginStore, prober 
 		for _, tc := range []struct {
 			def  service.Plugin
 			want int
-		}{{pinned, 0}, {latest, 4}} {
+		}{{pinned, 0}, {latest, 5}} {
 			live, err := prober.Probe(ctx, tc.def, "shared-pat")
 			if err != nil {
 				return err
 			}
 			n := 0
+			branchCreate := false
 			for _, tool := range live {
 				if service.IsGitHubWriteTool(tool.Name) {
 					n++
 				}
+				branchCreate = branchCreate || tool.Name == service.GitHubCreateBranch
 			}
-			if n != tc.want {
-				t.Fatalf("GitHub version %s lists %d write tools, want %d", tc.def.VersionID, n, tc.want)
+			if n != tc.want || branchCreate != (tc.want > 0) {
+				t.Fatalf("GitHub version %s lists %d write tools, branch create=%v, want %d", tc.def.VersionID, n, branchCreate, tc.want)
 			}
 		}
 		return nil

@@ -112,6 +112,8 @@ test('Official GitHub defaults to PAT and opens OAuth for the selected connectio
       try {
         const picker=document.querySelector('select[aria-label="认证方式"]');
         assert.equal(picker.value,'bearer');
+        const patLink=document.querySelector('a[href="https://github.com/settings/personal-access-tokens/new"]'); assert.ok(patLink); assert.equal(patLink.target,'_blank');
+        assert.match(document.body.textContent,/Contents、Pull requests 读写权限/);
         const password=document.querySelector('input[type=password]');
         password.value='fixture-pat'; password.dispatchEvent(new window.Event('input',{bubbles:true})); await pause();
         button(source==='workspace'?'测试并保存为空间共享账号':'测试并保存账号').click(); await pause();
@@ -120,6 +122,7 @@ test('Official GitHub defaults to PAT and opens OAuth for the selected connectio
         assert.equal(saved.url.includes('/agents/employee/'),source==='agent');
         picker.value='oauth'; picker.dispatchEvent(new window.Event('change',{bubbles:true})); await pause();
         assert.equal(document.querySelector('input[type=password]'),null);
+        assert.equal(document.querySelector('a[href="https://github.com/settings/personal-access-tokens/new"]'),null);
         if (source==='workspace') assert.match(document.body.textContent,/2 位 AI 员工/);
         button('前往 GitHub 授权').click(); await pause();
         const grant=m.calls.find(c=>c.url.endsWith('/oauth/authorize'));

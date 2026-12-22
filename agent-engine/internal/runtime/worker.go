@@ -70,11 +70,6 @@ func (w *Worker) Run(ctx context.Context, a repository.Assignment, wake <-chan s
 			wait(ctx, ticker)
 			continue
 		}
-		client, err = closeUnresolvedPi(current, client)
-		if err != nil {
-			w.Log.Error("Pi close unresolved after remote call", "event", "session.cleanup_failed", "session_id", a.SessionID)
-			return
-		}
 		lazy := mayWarmChat(current)
 		if bridge == nil {
 			bridge, err = newChatToolBridge()
@@ -263,7 +258,7 @@ func workerWaitQuiet(current repository.Work, verifiedQuiet, verifiedSettled boo
 }
 
 func releasableBlockReason(reason *string) bool {
-	return reason != nil && (*reason == "remote_tool_outcome_unknown" || *reason == "native_identity_uncommitted")
+	return reason != nil && *reason == "native_identity_uncommitted"
 }
 
 func sessionLocallyQuiet(work repository.Work) bool {
@@ -285,16 +280,6 @@ func waitForWork(ctx context.Context, wake <-chan struct{}, quiet bool) bool {
 	case <-timer.C:
 		return true
 	}
-}
-
-func closeUnresolvedPi(work repository.Work, client harnessClient) (harnessClient, error) {
-	if client == nil || work.BlockReason == nil || *work.BlockReason != "remote_tool_outcome_unknown" {
-		return client, nil
-	}
-	if err := client.Close(); err != nil {
-		return client, err
-	}
-	return nil, nil
 }
 
 func (w *Worker) ready(ctx context.Context, current *repository.Work, state integration.Activity, err error) bool {
@@ -683,9 +668,29 @@ func (w *Worker) reportTaskAsync(ctx context.Context, sessionID, turnID string) 
 }
 
 func (w *Worker) recordActivity(ctx context.Context, work repository.Work, state integration.Activity, err error) error {
+	wasUnknown := work.BlockReason != nil && *work.BlockReason == "sandbox_activity_unknown"
 	if !activityKnown(state, err) {
 		reason := "sandbox_activity_unknown"
+		if w.Log != nil && !wasUnknown {
+			cause := "unsettled_writes"
+			switch {
+			case err != nil:
+				cause = "runner_state_request_failed"
+			case !state.Verified:
+				cause = "runner_state_unverified"
+			case state.Unknown != 0:
+				cause = "unknown_processes"
+			}
+			w.Log.Warn("Sandbox activity not confirmed", "event", "session.activity_unknown", "session_id", work.SessionID,
+				"assignment_id", work.AssignmentID, "generation", work.Generation, "reason", cause,
+				"verified", state.Verified, "active", state.Active, "unknown", state.Unknown, "pending_writes", state.PendingWrites)
+		}
 		return w.Store.Activity(ctx, work, nil, &reason)
+	}
+	if w.Log != nil && wasUnknown {
+		w.Log.Info("Sandbox activity confirmed again", "event", "session.activity_recovered", "session_id", work.SessionID,
+			"assignment_id", work.AssignmentID, "generation", work.Generation,
+			"active", state.Active, "unknown", state.Unknown, "pending_writes", state.PendingWrites)
 	}
 	return w.Store.Activity(ctx, work, &state.Active, nil)
 }

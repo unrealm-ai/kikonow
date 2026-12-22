@@ -40,12 +40,24 @@ func (w *Worker) warmChatRunner(ctx context.Context, work repository.Work) *chat
 	go func() {
 		defer close(p.done)
 		defer cancel()
-		p.runner, p.err = w.prepareRunner(ctx, work)
-		if p.err == nil && work.Generation <= 1 {
-			_, p.err = p.runner.Prepare(ctx, work.SessionID)
+		if err := p.prepare(ctx, work, w.prepareRunner); err != nil && w.Log != nil {
+			w.Log.Warn("Speculative session binding preparation failed", "event", "sandbox.prewarm_failed", "session_id", work.SessionID, "error", err)
 		}
 	}()
 	return p
+}
+
+// The first-generation binding is speculative: no tool window has opened.
+// Keep a successfully allocated Runner even if this Prepare fails; actual tool
+// admission will Prepare again. Required replacement-ledger restoration is
+// still part of prepareRunner and its error must not be ignored.
+func (p *chatRunnerWarmup) prepare(ctx context.Context, work repository.Work, prepareRunner func(context.Context, repository.Work) (*integration.Runner, error)) error {
+	p.runner, p.err = prepareRunner(ctx, work)
+	if p.err == nil && work.Generation <= 1 {
+		_, err := p.runner.Prepare(ctx, work.SessionID)
+		return err
+	}
+	return nil
 }
 
 func (p *chatRunnerWarmup) wait(ctx context.Context) (*integration.Runner, error) {
@@ -60,7 +72,7 @@ func (p *chatRunnerWarmup) wait(ctx context.Context) (*integration.Runner, error
 func (p *chatRunnerWarmup) finishedWithError() bool {
 	select {
 	case <-p.done:
-		return p.err != nil && p.runner == nil
+		return p.err != nil
 	default:
 		return false
 	}

@@ -43,7 +43,7 @@
 | 服务 | 空间或数字人提供 | Backend 出站行为 |
 |---|---|---|
 | A 股行情快查、Exa | 免认证 | 模板绑定时从随版本发布的工具定义建立共享连接，任务开始时重新核对服务端 schema。 |
-| GitHub | 个人访问令牌（默认）或网页授权 | 两种连接都通过官方只读 MCP 验证身份。新版另外提供建 Issue、追加 Issue/PR 评论和从既有分支创建 PR（默认正式，可选草稿）和推送沙箱提交；写权限由 GitHub 校验。 |
+| GitHub | 个人访问令牌（默认）或网页授权 | 两种连接都通过官方只读 MCP 验证身份。新版另外提供建 Issue、追加 Issue/PR 评论、创建分支、从既有分支创建 PR（默认正式，可选草稿）和推送沙箱提交；写权限由 GitHub 校验。 |
 | Tavily | Tavily API Key | 保存连接时通过用量接口校验 Key；执行工具时通过 Bearer 请求头访问 Tavily 官方 MCP。 |
 | 同花顺、智谱 | 同花顺 API Key、带联网搜索权益的智谱 Key | 同花顺用 `X-api-key`，智谱用 Bearer。 |
 | 飞书 | 自建应用 App ID 和 App Secret | 每次建立 MCP 会话时换取有效租户令牌，并随请求发送文档工具白名单。 |
@@ -62,9 +62,9 @@ DingTalk Documents, Sheets, AI Tables, Wiki, Calendar, Minutes, and To-dos are s
 
 默认选择个人访问令牌（PAT）。管理员可在 GitHub 创建限定仓库的 fine-grained PAT，为所需的 Contents、Issues 和 Pull requests 授予读取权限，在连接表单中填写并测试。使用 PAT 的部署可以省略下面的 GitHub App 配置。
 
-新版插件的写工具没有额外的启停开关：继续沿用员工能力包、连接和 GitHub 仓库授权。旧版已固定的插件和会话不会自动增加写工具；升级后按现有流程重新验证连接。只读凭据仍能查询，调用写工具会被 GitHub 拒绝。需要写入时，给目标仓库的 PAT 授予所需的 Issues 和/或 Pull requests 写权限。创建 Issue、评论和 PR 使用 GitHub 官方 REST API，不请求审核、不合并，也不改已有 Issue 或评论。
+新版插件的写工具没有额外的启停开关：继续沿用员工能力包、连接和 GitHub 仓库授权。旧版已固定的插件和会话不会自动增加写工具；升级后按现有流程重新验证连接。只读凭据仍能查询，调用写工具会被 GitHub 拒绝。需要写入时，给目标仓库的 PAT 授予所需的 Issues 和/或 Pull requests 写权限。创建 Issue、评论、分支和 PR 使用 GitHub 官方 REST API，不请求审核、不合并，也不改已有 Issue 或评论。
 
-推送需另外授予目标仓库 Contents 写权限。员工在当前沙箱 Git 仓库选择文件并提交，再将准确的 HEAD 导出为完整 Git bundle。在现有已授权的会话或任务项目内提供路径，最多 64 MiB。工具只推送到该仓库已存在且确认无保护规则的 `kiko/` 工作分支；不推默认分支或保护状态不明的分支，不创建或删除远端引用，不推标签，也不强推。KIKO 只接受可快进的线性提交，比较 Git 实际看到的远端旧 SHA，并核对推送后的远端新 SHA。GitHub 凭据不进入模型、Runner Bash 或包内 Git 配置；GitHub 端也应要求受保护分支走 PR，并且不给该连接绕过规则的权限。结果不明时先查询远端 SHA，不自动重推。默认正式 PR 可以指向受保护分支，但合并仍由 GitHub 的仓库规则决定。源码运行的 Backend 和 Runner 环境需安装 Git，发行镜像随包提供。
+创建分支和推送需要授予目标仓库 Contents 写权限。分支创建工具使用已存在的准确提交 SHA 创建任意合法分支名，不限定命名前缀，不覆盖已有分支。员工在当前沙箱 Git 仓库选择文件并提交，再将准确的 HEAD 导出为完整 Git bundle。在现有已授权的会话或任务项目内提供路径，最多 64 MiB。工具只推送到该仓库已存在且确认无保护规则的工作分支，不限定命名前缀；不推默认分支或保护状态不明的分支，推送不创建或删除远端引用，不推标签，也不强推。KIKO 只接受可快进的线性提交，比较 Git 实际看到的远端旧 SHA，并核对推送后的远端新 SHA。GitHub 凭据不进入模型、Runner Bash 或包内 Git 配置；GitHub 端也应要求受保护分支走 PR，并且不给该连接绕过规则的权限。结果不明时先查询远端 SHA，不自动重推。默认正式 PR 可以指向受保护分支，但合并仍由 GitHub 的仓库规则决定。源码运行的 Backend 和 Runner 环境需安装 Git，发行镜像随包提供。
 
 启用网页授权需要为本部署注册一个 GitHub App。
 

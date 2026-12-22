@@ -81,7 +81,11 @@
           "application/json": {
             "schema": {
               "$ref": "#/schemas/Write",
-              "not": { "required": ["signing_token"] }
+              "not": {
+                "required": [
+                  "signing_token"
+                ]
+              }
             }
           }
         }
@@ -721,11 +725,17 @@
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 9007199254740991
+                },
+                "repository": {
+                  "type": "string",
+                  "maxLength": 140
+                },
+                "hookConfigured": {
+                  "type": "boolean"
                 }
               },
               "required": [
-                "adapter",
-                "repositoryId"
+                "adapter"
               ]
             },
             {
@@ -847,6 +857,27 @@
               "conversation_id"
             ]
           }
+        },
+        "github_subscription": {
+          "type": "object",
+          "writeOnly": true,
+          "additionalProperties": false,
+          "required": [
+            "repository",
+            "token"
+          ],
+          "properties": {
+            "repository": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "token": {
+              "type": "string",
+              "maxLength": 4096,
+              "writeOnly": true
+            }
+          },
+          "description": "Optional GitHub Issue setup; resolves repository ID and configures the webhook with a one-use token. Retry on the same paused trigger."
         }
       },
       "required": [
@@ -854,6 +885,38 @@
         "enabled",
         "config",
         "allowed_actions"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "not": {
+              "required": [
+                "github_subscription"
+              ]
+            }
+          },
+          "then": {
+            "properties": {
+              "config": {
+                "if": {
+                  "properties": {
+                    "adapter": {
+                      "const": "github_issue"
+                    }
+                  },
+                  "required": [
+                    "adapter"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "repositoryId"
+                  ]
+                }
+              }
+            }
+          }
+        }
       ]
     },
     "Trigger": {
@@ -863,7 +926,12 @@
     "CreatedTrigger": {
       "$ref": "#/schemas/TriggerFields",
       "properties": {
-        "initial_credential": { "$ref": "#/schemas/Credential", "required": ["secret"] }
+        "initial_credential": {
+          "$ref": "#/schemas/Credential",
+          "required": [
+            "secret"
+          ]
+        }
       },
       "unevaluatedProperties": false
     },
@@ -917,6 +985,13 @@
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 9007199254740991
+                },
+                "repository": {
+                  "type": "string",
+                  "maxLength": 140
+                },
+                "hookConfigured": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -1082,6 +1157,10 @@
         "last_verified_at": {
           "type": "string",
           "format": "date-time"
+        },
+        "github_setup_error": {
+          "type": "string",
+          "description": "Setup-only error code. The returned trigger is paused; retry setup on this trigger, not a new one."
         }
       }
     },
@@ -1261,10 +1340,18 @@
     "post": {
       "operationId": "receiveNativeTriggerEvent",
       "security": [
-        { "githubWebhookSignature": [] },
-        { "gitlabWebhookSignature": [] },
-        { "gitlabWebhookToken": [] },
-        { "customWebhookToken": [] }
+        {
+          "githubWebhookSignature": []
+        },
+        {
+          "gitlabWebhookSignature": []
+        },
+        {
+          "gitlabWebhookToken": []
+        },
+        {
+          "customWebhookToken": []
+        }
       ],
       "description": "Receives the original POST body over HTTP or HTTPS, up to 256 KiB. No cookies, Origin or query. The hook's credentials authenticate each delivery. GitHub signs the original JSON or URL-encoded form. GitLab signing mode covers message ID, timestamp and body with a five-minute window. Legacy token mode is explicit. Custom sources use Bearer authentication and optional Idempotency-Key (absent means a new task each time). Each new business event creates a task with the saved prompt and event data, including any repository or project identity supplied by the sender. Same delivery and body replay the original receipt, conflicting body returns 409. Authenticated webhook rate budget applies.",
       "responses": {

@@ -168,6 +168,8 @@ TS supervisor 在运行 Bash 前先报告 ready；builtin 持久化监督身份�
 
 每条命令的 supervisor 与 Bash 属于独立受管进程组。TERM 后 supervisor 保持运行，按固定 5 秒宽限期升级；强制收尾先通过直接子进程句柄取得 Bash 的实际退出结果，再向自身进程组发送 KILL，包括终止 supervisor 本身。不能取得实际结果时不伪造退出码。管理连接断开也触发该收尾流程。
 
+进程组扫描（`ps` 或 `/proc`）暂时失败不是命令退出事实。启动握手在原有期限内重试扫描；正常运行中的 supervisor 不扫描进程表；从 Bash 实际退出或进入终止阶段开始按需扫描，不因单次扫描失败退出，继续检查并执行原有命令截止时间、停止及强制收尾，不把失败扫描当成空组。启动前持久化 start 放行标记；确认未放行时明确失败并释放活动，已可能放行时保留 unknown，不重放。真正丢失控制连接或退出回执仍保留 unknown；启动不确定或运行中失联也按同域原组不存在及旧输出写入方结束的证据释放活动，不改写 unknown 结果。诊断通过私有控制通道记录 `process.supervisor_diagnostic`（stage、reason）、`process.lost`，Runner 保留 session_id、process_id、来源 turn_id、operation_id；Engine 在活动状态首次转为未知或恢复时记录 active、unknown、pending_writes 和 verified。日志不包含命令、输出、路径、凭证或任意异常原文。
+
 不再使用 pidfd 或遍历旧 PID 精确回收。supervisor 异常死亡后保持 lost / unknown，交 Runner 核对或环境回收；进程组能力覆盖普通同组后代，不保证处理主动 setsid 等脱离组的程序。容器销毁可作为环境级兜底，裸目录不能以清空账本宣告停稳。
 
 ## 7. 打包与目录示意

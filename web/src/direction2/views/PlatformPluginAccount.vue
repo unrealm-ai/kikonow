@@ -272,6 +272,10 @@ onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch;
         {{ credentialLabel }}<template v-if="!wechat">{{ t('resources.pluginAccount.writeOnlySuffix') }}</template>
         <NInput v-model:value="secret" type="password" autocomplete="new-password" :disabled="saving" />
       </label>
+      <p v-if="github && !oauth && (mustReplace || replace)" class="resource-hint-sm">
+        {{ t('resources.pluginAccount.cred.githubPatHint') }}
+        <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">{{ t('resources.pluginAccount.cred.githubCreatePAT') }}</a>
+      </p>
       <NAlert v-if="mustReplace && account && !methodChanged" type="warning">{{ oauth ? t('resources.pluginAccount.warning.reauth') : t('resources.pluginAccount.warning.reprovideCred') }}</NAlert>
       <template v-if="crm">
         <p class="resource-hint-sm">{{ t('resources.pluginAccount.crm.hint') }}</p>

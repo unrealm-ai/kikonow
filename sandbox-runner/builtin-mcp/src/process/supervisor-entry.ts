@@ -1,12 +1,16 @@
 import { spawn } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
-import { groupMembers } from './group.js';
+import { groupMembers, groupScanReason } from './group.js';
 
+// The diagnostic is a private control frame, not command stdout/stderr.
+let diagnostic: ((stage: string, reason: string) => Promise<void>) | undefined;
+let phase = 'configuration';
 async function run(): Promise<void> {
   const [path, command, runtime] = process.argv.slice(2);
   if (!path || command === undefined || !/^[1-9][0-9]*$/.test(runtime ?? ''))
     throw new Error('Invalid supervisor configuration.');
+  phase = 'connect';
   const socket = createConnection(path);
   let commandCreated = false;
   let exited = false;
@@ -31,6 +35,7 @@ async function run(): Promise<void> {
     );
     return outgoing;
   };
+  diagnostic = (stage, reason) => send({ type: 'diagnostic', stage, reason });
   const stop = () => {
     if (killAt) return;
     killAt = Date.now() + 5000;
@@ -72,6 +77,7 @@ async function run(): Promise<void> {
   });
   // No business process exists until the owner has durably attached this
   // ready supervisor and explicitly released the start handshake.
+  phase = 'await_start';
   await send({ type: 'ready', pid: process.pid });
   const launchTimer = setTimeout(() => startResolve(false), 5000);
   const allowed = await startAllowed;
@@ -81,6 +87,7 @@ async function run(): Promise<void> {
     return;
   }
 
+  phase = 'spawn_bash';
   const child = spawn('/bin/bash', ['-c', command], {
     stdio: 'inherit',
     env: process.env,
@@ -105,14 +112,31 @@ async function run(): Promise<void> {
       resolve();
     });
   });
+  phase = 'group_monitor';
+  let scanFailed = false;
   while (true) {
     const exitedBeforeScan = exited;
-    const current = (await groupMembers(process.pid)).filter(
-      (member) => member.pid !== process.pid,
-    );
+    let current: Awaited<ReturnType<typeof groupMembers>> | undefined;
+    // Active commands need no process-table scan until Bash exits or termination starts.
+    if (exitedBeforeScan || killAt || force) {
+      try {
+        current = (await groupMembers(process.pid)).filter((member) => member.pid !== process.pid);
+        if (scanFailed) {
+          await diagnostic('group_monitor', 'group_scan_recovered');
+          scanFailed = false;
+        }
+      } catch (error) {
+        // A failed observation is not proof of lost execution. Keep the
+        // original supervisor alive, retry and still enforce the deadline.
+        if (!scanFailed) {
+          await diagnostic('group_monitor', groupScanReason(error));
+          scanFailed = true;
+        }
+      }
+    }
     // A scan begun before Bash exits may predate a newly forked background
     // child. Confirm emptiness with a scan begun AFTER the exit was observed.
-    if (exitedBeforeScan && !current.length) {
+    if (exitedBeforeScan && current && !current.length) {
       await exitSent;
       break;
     }
@@ -132,6 +156,7 @@ async function run(): Promise<void> {
     }
     await delay(50);
   }
+  phase = 'drain';
   await outgoing;
   await new Promise<void>((resolve) => {
     if (socket.destroyed) resolve();
@@ -142,6 +167,9 @@ async function run(): Promise<void> {
 try {
   await run();
 } catch {
+  // The message is deliberately fixed: exception strings can contain command
+  // arguments, paths and environment details.
+  await diagnostic?.(phase, 'supervisor_exception').catch(() => {});
   // Without a live supervisor/connection, the owner records unknown and does
   // not send signals to historical PIDs. Runner/environment cleanup follows.
   process.exit(70);

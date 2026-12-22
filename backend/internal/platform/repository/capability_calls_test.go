@@ -118,11 +118,12 @@ func TestCapabilityReceiptUsesOriginalTurnAfterAssignmentRelease(t *testing.T) {
 	reviewExec(t, db, `INSERT INTO manager_capability_calls(id,workspace_id,session_id,turn_id,native_tool_call_id,plugin_id,tool_name,status)
  VALUES($1,$2,$3,$4,'native:status',$5,'lookup','authorized'),($6,$2,$3,$4,'relay:status',$5,'lookup','authorized')`,
 		native, workspace, session.ID, turn, manager.NewID(), relay)
+	reviewExec(t, db, `UPDATE manager_capability_calls SET status='unknown',error_code='turn_finished_without_receipt',finished_at=now() WHERE id=$1`, relay)
 	reviewExec(t, db, `UPDATE manager_sessions SET block_reason='remote_tool_outcome_unknown' WHERE id=$1`, session.ID)
 	channelTestRequire(t, store.Release(ctx, id.EngineID, id.SessionID, id.AssignmentID, id.Generation))
 
 	assertChannelError(t, store.FinishCapabilityCall(ctx, id, native, "succeeded", manager.NewID()), "capability_call_conflict")
-	assertChannelError(t, store.FinishRelayCall(ctx, id, native, "succeeded"), "capability_call_conflict")
+	assertChannelError(t, store.FinishRelayCall(ctx, id, native, "succeeded", ""), "capability_call_conflict")
 	channelTestRequire(t, store.FinishCapabilityCall(ctx, id, native, "succeeded", input))
 	assertChannelError(t, store.FinishCapabilityCall(ctx, id, native, "failed", input), "capability_call_conflict")
 
@@ -131,8 +132,8 @@ func TestCapabilityReceiptUsesOriginalTurnAfterAssignmentRelease(t *testing.T) {
 	newAssignment.Generation++
 	reviewExec(t, db, `UPDATE manager_sessions SET engine_id=$2,assignment_id=$3,generation=$4 WHERE id=$1`,
 		session.ID, newAssignment.EngineID, newAssignment.AssignmentID, newAssignment.Generation)
-	assertChannelError(t, store.FinishRelayCall(ctx, newAssignment, relay, "failed"), "capability_call_conflict")
-	channelTestRequire(t, store.FinishRelayCall(ctx, id, relay, "succeeded"))
+	assertChannelError(t, store.FinishRelayCall(ctx, newAssignment, relay, "failed", ""), "capability_call_conflict")
+	channelTestRequire(t, store.FinishRelayCall(ctx, id, relay, "succeeded", ""))
 	var succeeded int
 	channelTestRequire(t, db.QueryRowContext(ctx, `SELECT count(*) FROM manager_capability_calls WHERE turn_id=$1 AND status='succeeded'`, turn).Scan(&succeeded))
 	if succeeded != 2 {

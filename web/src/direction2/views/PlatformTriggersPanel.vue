@@ -28,6 +28,8 @@ const fresh = (): TriggerWrite => ({
   allowed_actions: ['create_task']
 });
 const form = ref<TriggerWrite>(fresh());
+const githubRepository = ref(''), githubToken = ref('');
+const githubSetupRequired = computed(() => form.value.config.adapter === 'github_issue' && (!existing.value || (!!form.value.config.repository && !form.value.config.hookConfigured)));
 const scheduleTab = ref<'schedule' | 'webhook' | 'chat'>('schedule');
 const visibleItems = computed(() => items.value.filter(row => row.kind === scheduleTab.value && row.config.action !== 'send_message'));
 const needsGitLabSetup = computed(() => !existing.value && form.value.config.source === 'gitlab');
@@ -223,6 +225,7 @@ async function load() {
   finally { if (g === generation && r === read) loading.value = false; }
 }
 function discard() {
+  githubRepository.value = ''; githubToken.value = '';
   ++editGeneration; editor.value = false; targetsLoading.value = false;
   error.value = '';
   existing.value = undefined; form.value = fresh(); baseline.value = JSON.stringify(form.value);
@@ -232,7 +235,7 @@ function open(row?: Trigger) {
   if (!allowed.value || busy.value) return;
   eventSample.value = '';
   sampleEventName.value = 'push';
-  ++editGeneration; existing.value = row;
+  ++editGeneration; existing.value = row; githubRepository.value = row?.config.repository || ''; githubToken.value = '';
   form.value = row ? JSON.parse(JSON.stringify({ name: row.name || t('triggers.fallbackName'), kind: row.kind, enabled: row.enabled, config: row.config, allowed_actions: row.allowed_actions, notification_targets: row.notification_targets || [] })) : fresh();
   if (!row && scheduleTab.value === 'webhook') {
     form.value.kind = 'webhook';
@@ -255,6 +258,7 @@ function keyMode(v: 'empty' | 'fixed' | 'period') {
 }
 async function save() {
   if (!allowed.value || busy.value || targetsLoading.value || !!targetsError.value) return false;
+  if (githubSetupRequired.value && (!githubRepository.value.trim() || !githubToken.value.trim())) { error.value = t('triggers.error.githubSetupRequired'); return false; }
   if (!form.value.name.trim()) { error.value = t('triggers.error.nameRequired'); return false; }
   if (form.value.config.adapter === 'event' && !form.value.config.prompt?.trim()) {
     error.value = t('triggers.error.promptRequired'); return false;
@@ -265,11 +269,13 @@ async function save() {
   try {
     const config = { ...form.value.config };
     if (form.value.kind === 'schedule') delete config.timezone;
-    const { initial_credential, ...result } = await triggersApi.save(w, a, { ...form.value, config, enabled: saveEnabled.value, name: form.value.name.trim() }, controller.signal, row);
+    const { initial_credential, ...result } = await triggersApi.save(w, a, { ...form.value, config, enabled: saveEnabled.value, name: form.value.name.trim(),
+      ...(githubSetupRequired.value ? { github_subscription: { repository: githubRepository.value.trim(), token: githubToken.value.trim() } } : {})
+    }, controller.signal, row);
     if (g !== generation) return false;
     scheduleTab.value = form.value.kind;
     discard();
-    notice.value = row ? t('triggers.notice.saved') : result.enabled ? t('triggers.notice.createdEnabled') : t('triggers.notice.createdDisabled');
+    notice.value = result.github_setup_error ? t('triggers.notice.githubSetupIncomplete') + ' (' + result.github_setup_error + ')' : row ? t('triggers.notice.saved') : result.enabled ? t('triggers.notice.createdEnabled') : t('triggers.notice.createdDisabled');
     void load();
     void detail(result, initial_credential);
     return true;
@@ -438,7 +444,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller.abort(); detail
           </div>
           <div class="trigger-summary">
             <span v-if="item.kind === 'schedule'">{{ t('triggers.card.scheduleSummary', { schedule: describeCron(item.config.cron), timezone: item.config.timezone || t('triggers.card.platformTimezone') }) }}</span>
-            <span v-else-if="item.config.adapter === 'github_issue'">{{ t('triggers.card.repositoryIdPrefix') }}<code>{{ item.config.repositoryId }}</code></span>
+            <span v-else-if="item.config.adapter === 'github_issue'">{{ t('triggers.card.repositoryIdPrefix') }}<code>{{ item.config.repository || item.config.repositoryId }}</code></span>
             <WebhookCopyField v-else-if="item.endpoint" :key="item.endpoint" :value="item.endpoint" :label="t('triggers.copy.endpointLabel')" :copy-label="t('triggers.copy.endpointButton')" compact />
             <span v-else>{{ t('triggers.card.endpointPrefix') }}<code>/api/triggers/webhook/{{ item.id }}</code></span>
             <p v-if="item.config.description" class="trigger-description">{{ item.config.action === 'send_message' ? t('triggers.card.reminderBody', { text: item.config.description }) : t('triggers.card.executionContent', { text: item.config.description }) }}</p>
@@ -507,12 +513,26 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller.abort(); detail
               <p class="field-note">{{ t('triggers.editor.eventSaveNote') }}</p>
             </template>
             <template v-else-if="form.config.adapter === 'github_issue'">
+              <template v-if="!existing || form.config.repository">
+                <NFormItem :label="t('triggers.editor.githubRepositoryLabel')">
+                  <NInput v-model:value="githubRepository" placeholder="owner/repo" :disabled="!!existing" />
+                </NFormItem>
+                <NFormItem v-if="githubSetupRequired" :label="t('triggers.editor.githubTokenLabel')">
+                  <NInput v-model:value="githubToken" type="password" show-password-on="click" :input-props="{ autocomplete: 'off' }" />
+                </NFormItem>
+                <p v-if="githubSetupRequired" class="field-note">
+                  {{ t('triggers.editor.githubAutoSetupNote') }}
+                  <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">{{ t('triggers.editor.githubCreatePAT') }}</a>
+                </p>
+              </template>
+              <template v-else>
               <NFormItem :label="t('triggers.editor.githubRepoIdLabel')">
                 <NInputNumber :value="form.config.repositoryId || null" :min="1" :precision="0" @update:value="v => { if (v) form.config.repositoryId = v; else delete form.config.repositoryId; }" />
               </NFormItem>
               <NFormItem :label="t('triggers.editor.githubInstallationIdLabel')">
                 <NInputNumber :value="form.config.installationId || null" :min="1" :precision="0" @update:value="v => { if (v) form.config.installationId = v; else delete form.config.installationId; }" />
               </NFormItem>
+              </template>
               <p class="field-note">{{ t('triggers.editor.githubIssueNote') }}</p>
             </template>
 
@@ -649,7 +669,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller.abort(); detail
                 <p v-if="selected.config.source?.startsWith('gitlab')" class="field-note">{{ t('triggers.setup.eventGitlabTestNote') }}</p>
               </template>
               <p v-else-if="selected.config.adapter === 'github_issue'" class="field-note">
-                {{ t('triggers.setup.githubIssueNote') }}
+                {{ selected.config.repository ? selected.config.hookConfigured ? t('triggers.setup.githubAutoConfigured') : t('triggers.notice.githubSetupIncomplete') : t('triggers.setup.githubIssueNote') }}
               </p>
               <template v-else>
                 <p class="field-note">{{ t('triggers.setup.genericNote') }}</p>

@@ -20,8 +20,6 @@ import (
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/skillasset"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
@@ -283,38 +281,30 @@ func runtimeCapabilityAcceptance(t *testing.T, ctx context.Context, db *sql.DB, 
 	}
 	call("POST", base+"/sessions/"+unknown+"/stop", map[string]any{}, "")
 	wait(func() bool {
-		var reason *string
-		var active *string
-		err := db.QueryRowContext(ctx, `SELECT block_reason,active_turn_id FROM manager_sessions WHERE id=$1`, unknown).Scan(&reason, &active)
-		return err == nil && reason != nil && *reason == "remote_tool_outcome_unknown" && active == nil
+		var reason, active *string
+		var unknownCalls int
+		err := db.QueryRowContext(ctx, `SELECT block_reason,active_turn_id,
+ (SELECT count(*) FROM manager_capability_calls c WHERE c.session_id=$1 AND c.status='unknown')
+ FROM manager_sessions WHERE id=$1`, unknown).Scan(&reason, &active, &unknownCalls)
+		return err == nil && reason == nil && active == nil && unknownCalls == 1
 	})
+	// The original call may have reached the provider: keep the unknown
+	// receipt, but allow an independent subsequent input to run normally.
 	call("POST", base+"/sessions/"+unknown+"/inputs", map[string]string{"text": "capability-auto"}, "cap-after-unknown")
-	var turnCount int
-	if err = db.QueryRowContext(ctx, `SELECT count(*) FROM manager_turns WHERE session_id=$1`, unknown).Scan(&turnCount); err != nil || turnCount != 1 {
-		t.Fatal("unknown remote outcome allowed another Turn", err)
+	wait(func() bool {
+		var completed bool
+		err := db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM manager_turns WHERE session_id=$1 AND turn_no=2 AND status='completed')`, unknown).Scan(&completed)
+		return err == nil && completed
+	})
+	var uncertain int
+	if err = db.QueryRowContext(ctx, `SELECT count(*) FROM manager_capability_calls WHERE session_id=$1 AND status='unknown'`, unknown).Scan(&uncertain); err != nil || uncertain != 1 {
+		t.Fatal("unknown remote evidence was lost", uncertain, err)
 	}
-	_, archiveErr := (&manager.Service{Store: &managerrepo.Store{DB: db}}).ArchiveConversation(ctx, w, actor, c)
-	assertArchiveConflict(t, archiveErr, "conversation_busy")
-	call("POST", base+"/sessions/"+unknown+"/stop", map[string]any{}, "")
-	waitConversationQuiescent(t, ctx, db, c, wait)
-	call("POST", base+"/conversations/"+c+"/archive", map[string]any{}, "")
-	var retained *string
-	if err = db.QueryRowContext(ctx, `SELECT block_reason FROM manager_sessions WHERE id=$1`, unknown).Scan(&retained); err != nil || retained == nil || *retained != "remote_tool_outcome_unknown" {
-		t.Fatalf("archive erased remote uncertainty: %v %v", retained, err)
-	}
-	// Fixture-only operator evidence: this server confirms its pending
-	// operation stopped. Production does not guess this from cancellation.
 	releaseOnce.Do(func() { close(release) })
 	select {
 	case <-hangingStopped:
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
-	}
-	if _, err = db.ExecContext(ctx, `UPDATE manager_capability_calls SET status='failed',error_code='fixture_verified_stopped',finished_at=now() WHERE session_id=$1 AND status='authorized'`, unknown); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = db.ExecContext(ctx, `UPDATE manager_sessions SET block_reason=NULL WHERE id=$1 AND block_reason='remote_tool_outcome_unknown'`, unknown); err != nil {
-		t.Fatal(err)
 	}
 	waitConversationQuiescent(t, ctx, db, c, wait)
 	call("POST", base+"/conversations/"+c+"/archive", map[string]any{}, "")
@@ -433,6 +423,7 @@ func runtimeCapabilityReply(t *testing.T, w http.ResponseWriter, body runtimeReq
 			}
 		}
 	}
+
 	if target != "" {
 		args, err := json.Marshal(arguments)
 		if err != nil {

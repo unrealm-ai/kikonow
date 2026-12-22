@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 	"net"
@@ -41,7 +42,7 @@ func TestMCPProbeHTTPSAndStream(t *testing.T) {
 					if r.Header.Get("Mcp-Session-Id") != "session-test" {
 						t.Error("session missing")
 					}
-					result = map[string]any{"tools": []any{map[string]any{"name": "read", "description": "Read", "inputSchema": map[string]any{"type": "object"}}}}
+					result = map[string]any{"tools": []any{map[string]any{"name": "read", "description": "Read", "annotations": map[string]any{"readOnlyHint": true}, "inputSchema": map[string]any{"type": "object"}}}}
 				default:
 					t.Error(q.Method)
 					return
@@ -69,7 +70,7 @@ func TestMCPProbeHTTPSAndStream(t *testing.T) {
 			defer ts.Close()
 			p := &MCPProber{Client: ts.Client()}
 			tools, e := p.Probe(context.Background(), service.Plugin{Name: "test", Endpoint: ts.URL, AuthType: "bearer"}, "test-only")
-			if e != nil || len(tools) != 1 || tools[0].SchemaDigest == "" {
+			if e != nil || len(tools) != 1 || tools[0].SchemaDigest == "" || !tools[0].ReadOnly {
 				t.Fatal(tools, e)
 			}
 		})
@@ -114,3 +115,57 @@ type stringCloser struct{ *strings.Reader }
 
 func (s stringCloser) Close() error { return nil }
 func ioNop(s string) stringCloser   { return stringCloser{strings.NewReader(s)} }
+
+func TestMCPCallErrorClasses(t *testing.T) {
+	for _, tc := range []struct {
+		status     int
+		body, code string
+	}{
+		{401, "", "mcp_auth_failed"},
+		{403, "", "mcp_auth_failed"},
+		{503, "", "mcp_upstream_http_error"},
+		{200, "not json", "mcp_protocol_error"},
+		{200, `{"jsonrpc":"2.0","id":3,"error":{"code":-32000,"message":"secret-body"}}`, "mcp_upstream_rpc_error"},
+	} {
+		t.Run(tc.code+fmt.Sprint(tc.status), func(t *testing.T) {
+			ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var q struct {
+					ID     int    `json:"id"`
+					Method string `json:"method"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&q); err != nil {
+					t.Error(err)
+					return
+				}
+				switch q.Method {
+				case "initialize":
+					fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{}}}}`, q.ID)
+				case "notifications/initialized":
+					w.WriteHeader(202)
+				case "tools/call":
+					w.WriteHeader(tc.status)
+					fmt.Fprint(w, tc.body)
+				}
+			}))
+			defer ts.Close()
+			p := &MCPProber{Client: ts.Client()}
+			_, err := p.CallTool(t.Context(), service.RuntimePlugin{Endpoint: ts.URL, Headers: map[string]string{}}, "lookup", json.RawMessage("{}"))
+			var problem *service.Error
+			if !errors.As(err, &problem) || problem.Code != tc.code || strings.Contains(problem.Message, "secret-body") {
+				t.Fatalf("err=%v", err)
+			}
+		})
+	}
+}
+
+func TestMCPConnectionFailureBeforeDispatch(t *testing.T) {
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	ts.Close()
+	p := &MCPProber{Client: ts.Client()}
+	_, err := p.CallTool(t.Context(), service.RuntimePlugin{Endpoint: ts.URL, Headers: map[string]string{}}, "write", json.RawMessage("{}"))
+	var before *service.MCPNotDispatched
+	var problem *service.Error
+	if !errors.As(err, &before) || !errors.As(err, &problem) || problem.Code != "mcp_network_error" {
+		t.Fatalf("err=%v", err)
+	}
+}

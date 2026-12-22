@@ -183,7 +183,33 @@ test('Existing fixed reminders and new reminder entry are both hidden',async()=>
     assert.equal(m.calls.filter(v=>v.init.method).length,0);
   }finally{await m.cleanup()}
 });
-test('GitHub Issue adapter uses real dedicated config and signature instructions',async()=>{const gh={...trigger,config:{adapter:'github_issue',repositoryId:123,installationId:456}};const m=await mount({handle:(url,init)=>!init.method&&url.endsWith('/tr-1')?Response.json(gh):null});try{button('新增自动化任务').click();await pause();await choose(0,'GitHub 新建 Issue');const nums=document.querySelectorAll('.n-input-number input');for(const [i,n] of [123,456].entries()){nums[i].value=String(n);nums[i].dispatchEvent(new window.Event('input',{bubbles:true}));nums[i].dispatchEvent(new window.Event('blur',{bubbles:true}));}await pause();button('创建并启用').click();await pause();const c=m.calls.find(c=>c.init.method==='POST');assert.equal(c.body.kind,'webhook');assert.equal(c.body.config.adapter,'github_issue');assert.deepEqual(c.body.allowed_actions,['create_task']);assert.match(document.body.textContent,/\/api\/triggers\/github\/tr-1/);assert.match(document.body.textContent,/X-Hub-Signature-256/);assert.doesNotMatch(document.body.textContent,/X-Timestamp 的原值/)}finally{await m.cleanup()}});
+test('GitHub Issue automatic setup sends repository and a one-use token, without numeric IDs', async()=>{
+  let saved;
+  const m=await mount({handle:(url,init,body)=>{
+    if(init.method==='POST'&&url.endsWith('/triggers')){
+      saved={...trigger,name:body.name,kind:'webhook',enabled:true,config:{adapter:'github_issue',repositoryId:123,repository:'acme/project',hookConfigured:true},endpoint:'https://hooks.example.test/api/triggers/github/tr-1'};
+      return Response.json(saved);
+    }
+    if(saved&&!init.method&&url.endsWith('/tr-1'))return Response.json(saved);
+  }});
+  try{
+    button('新增自动化任务').click();await pause();await choose(0,'GitHub 新建 Issue');
+    assert.equal(document.querySelectorAll('.n-input-number input').length,0);
+    const patLink=document.querySelector('a[href="https://github.com/settings/personal-access-tokens/new"]');assert.ok(patLink);assert.equal(patLink.target,'_blank');
+    assert.match(document.body.textContent,/Webhooks 设置为 Read and write/);
+    fill('owner/repo','acme/project');
+    const password=document.querySelector('input[type=password]');assert.ok(password);
+    password.value='test-pat';password.dispatchEvent(new window.Event('input',{bubbles:true}));
+    await pause();button('创建并启用').click();await pause();
+    const c=m.calls.find(c=>c.init.method==='POST');assert.ok(c);
+    assert.equal(c.body.kind,'webhook');assert.deepEqual(c.body.config,{adapter:'github_issue'});
+    assert.deepEqual(c.body.github_subscription,{repository:'acme/project',token:'test-pat'});
+    assert.deepEqual(c.body.allowed_actions,['create_task']);
+    assert.match(document.body.textContent,/已自动配置 Issues Webhook/);
+    assert.doesNotMatch(document.body.textContent,/test-pat/);
+    assert.equal(button('复制密钥'),undefined);
+  }finally{await m.cleanup()}
+});
 test('All six calendar key periods are selectable and inherit the platform timezone',async()=>{for(const [period,label] of [['minute','分钟'],['hour','小时'],['day','日'],['week','周（周一开始）'],['month','月'],['year','年']]){const m=await mount();try{button('新增自动化任务').click();await pause();fill('让员工完成什么工作','周期汇总');assert.equal(document.querySelector('input[placeholder="Asia/Shanghai"]'),null);await choose(2,'按日历周期');await choose(3,label);assert.match(document.body.textContent,/周从周一开始/);assert.match(document.body.textContent,/UTC 起止时刻/);button('创建并启用').click();await pause();const c=m.calls.find(c=>c.init.method==='POST');assert.deepEqual(c.body.config.businessKey,{mode:'period',period});assert.equal(c.body.config.timezone,undefined);assert.equal(c.body.config.business_key,undefined)}finally{await m.cleanup()}}});
 test('Fixed calendar key uses unchanged user value',async()=>{const m=await mount();try{button('新增自动化任务').click();await pause();fill('让员工完成什么工作','业务汇总');await choose(2,'固定业务键');fill('固定业务键','customer-42');button('创建并启用').click();await pause();assert.deepEqual(m.calls.find(c=>c.init.method==='POST').body.config.businessKey,{mode:'fixed',value:'customer-42'})}finally{await m.cleanup()}});
 test('Candidate resolution uses provider evidence and does not select pending or late results',async()=>{let finish;const m=await mount({handle:(url,init)=>url.includes('/selectors/groups?')?Response.json({items:[candidate('observed','wecom')],next_cursor:null}):url.endsWith('/trigger-group-candidates/resolve')?new Promise(r=>finish=r):null});try{button('新增自动化任务').click();await pause();button('选择').click();await pause();const c=m.calls.find(c=>c.url.endsWith('/trigger-group-candidates/resolve'));assert.deepEqual(c.body,{provider:'wecom',candidate_id:'observed'});assert.equal(button('移除此群'),undefined);assert.equal(button('创建并启用').disabled,true);m.workspace.value='w2';await pause();finish(Response.json({conversation_id:'late-conversation'}));await pause();assert.equal(button('移除此群'),undefined);assert.doesNotMatch(document.body.textContent,/late-conversation/)}finally{await m.cleanup()}});

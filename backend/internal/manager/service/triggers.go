@@ -13,7 +13,8 @@ import (
 )
 
 type Trigger struct {
-	InitialCredential   *TriggerCredential `json:"-"` // Included only in the successful creation response.
+	GithubSetupError    string             `json:"github_setup_error,omitempty"` // Only returned after a partial setup.
+	InitialCredential   *TriggerCredential `json:"-"`                            // Included only in the successful creation response.
 	Endpoint            string             `json:"endpoint,omitempty"`
 	LastVerifiedAt      *time.Time         `json:"last_verified_at,omitempty"`
 	Name                string             `json:"name"`
@@ -32,14 +33,15 @@ type Trigger struct {
 	NextDue             *time.Time         `json:"next_due"`
 }
 type TriggerWrite struct {
-	SigningToken        *string         `json:"signing_token,omitempty"`
-	Name                string          `json:"name"`
-	NotificationTargets json.RawMessage `json:"notification_targets"`
-	Version             int64           `json:"version,string"`
-	Kind                string          `json:"kind"`
-	Enabled             bool            `json:"enabled"`
-	Config              json.RawMessage `json:"config"`
-	AllowedActions      []string        `json:"allowed_actions"`
+	GithubSubscription  *GithubSubscription `json:"github_subscription,omitempty"`
+	SigningToken        *string             `json:"signing_token,omitempty"`
+	Name                string              `json:"name"`
+	NotificationTargets json.RawMessage     `json:"notification_targets"`
+	Version             int64               `json:"version,string"`
+	Kind                string              `json:"kind"`
+	Enabled             bool                `json:"enabled"`
+	Config              json.RawMessage     `json:"config"`
+	AllowedActions      []string            `json:"allowed_actions"`
 }
 type TriggerCommand struct {
 	Version     int     `json:"version"`

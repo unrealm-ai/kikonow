@@ -24,7 +24,9 @@ const events = () => ({
 async function fixture(t, command, preload) {
   const root = await mkdtemp(join(tmpdir(), 'builtin-handshake-'));
   const seen = [];
+  const diagnostics = [];
   const callbacks = events();
+  callbacks.diagnostic = (stage, reason) => diagnostics.push({ stage, reason });
   callbacks.exit = (code, signal) => seen.push({ code, signal });
   const bridge = await control(root, callbacks);
   const child = spawn(
@@ -50,7 +52,7 @@ async function fixture(t, command, preload) {
     await rm(root, { recursive: true, force: true });
   });
   assert.equal(await bridge.ready, child.pid);
-  return { root, bridge, child, seen, exited };
+  return { root, bridge, child, seen, exited, diagnostics };
 }
 
 test('ready waits for explicit start; Bash exit 70 is an actual command result', async (t) => {
@@ -171,3 +173,27 @@ test(
     assert.deepEqual(await groupMembers(f.child.pid), []);
   },
 );
+
+test('a transient failed group scan does not lose a real Bash exit result', async (t) => {
+  const f = await fixture(t, 'sleep 0.2; exit 7', './scan-failure-loader.mjs');
+  await f.bridge.start();
+  await f.bridge.started;
+  assert.deepEqual(await f.exited, { code: 0, signal: null });
+  assert.deepEqual(f.seen, [{ code: 7, signal: null }]);
+  assert.deepEqual(f.diagnostics, [
+    { stage: 'group_monitor', reason: 'ps_exit_nonzero' },
+    { stage: 'group_monitor', reason: 'group_scan_recovered' },
+  ]);
+});
+
+test('a timed-out process-group scan records the cause and preserves Bash exit', async (t) => {
+  const f = await fixture(t, 'sleep 0.2; exit 7', './scan-timeout-loader.mjs');
+  await f.bridge.start();
+  await f.bridge.started;
+  assert.deepEqual(await f.exited, { code: 0, signal: null });
+  assert.deepEqual(f.seen, [{ code: 7, signal: null }]);
+  assert.deepEqual(f.diagnostics, [
+    { stage: 'group_monitor', reason: 'ps_timeout' },
+    { stage: 'group_monitor', reason: 'group_scan_recovered' },
+  ]);
+});

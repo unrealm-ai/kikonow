@@ -38,6 +38,7 @@ Plugin:
           description: {type: string}
           input_schema: {type: object}
           schema_digest: {type: string, pattern: '^[a-f0-9]{64}$'}
+          read_only: {type: boolean}
 Authorize:
   type: object
   additionalProperties: false

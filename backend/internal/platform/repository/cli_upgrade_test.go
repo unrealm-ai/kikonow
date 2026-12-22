@@ -7,7 +7,7 @@ import (
 )
 
 func TestCLIUpgradePreservesRevision23(t *testing.T) {
-	const last = "000171_official_cli.sql"
+	const last = "000172_official_cli.sql"
 	db := workspaceTestDBThrough(t, last)
 	ctx := t.Context()
 	tx, err := db.BeginTx(ctx, nil)

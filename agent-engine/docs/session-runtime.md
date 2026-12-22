@@ -128,13 +128,19 @@ bash_start 返回 running 表示工具 RPC 已完成、命令仍存活。进程�
 
 正常 Turn 结束只要求本轮请求已排空、结果可判定，不等待已确认后台进程退出；同一会话仍只有一个活动 Turn。Session.execution 用 background_process_count 单独表达后台存活数，未知时为 null 并 blocked；idle 只表示没有活动 Turn 或排队 Input，不等于可以销毁环境。首版有后台进程时保留所属 Pi 运行实例、Runner 绑定及 Sandbox 引用，不做自动闲置回收；异常换实例先收尾旧进程，不实现跨实例接管后台命令。
 
+### 主聊 Runner 预热失败恢复
+
+主聊为已知空闲会话异步准备 Runner。首代 Session 的 builtin MCP 预热属于可选准备；若 Runner 已创建但该次 `Prepare` 失败，保留 Runner，真正的工具调用仍按现有权限校验、`Prepare`、活动状态确认和执行窗口开启流程处理，不自动重放任何文件或命令操作。替换实例的持久活动账本恢复属于必需准备，失败不能视为可执行，后续输入可重新准备同一环境。
+
+回归：先令首代预热的 `Prepare` 返回未确认，再使用同一 Runner 完成 read 和 bash，验证只分配一次 Runner、只开启一个执行窗口；同时验证替换实例恢复失败仍可被后续准备重试。见 `internal/runtime/chat_runner_test.go`。
+
 ## 7. 停止、撤权与回收
 
 公开 stop 每次覆盖受理时已有工作，不要求 key；Engine 读取持久停止边界，拒绝旧队列继续开始，发送 clear_queue 和 abort，并等待停稳；取消后回收 Pi 进程，防止与迟到 prompt 前置检查竞争，并仅对 task 通过 Runner 管理接口关闭本执行 Session 的新执行、收尾其后台进程，即使 active_turn_id 为空也执行收尾。共享 Sandbox 内其他 Session 的工作不受影响。进程保留 origin_turn_id 及对应 Input.seq，停止按该来源核对范围；收尾确认前不启动边界后的 Input。取消不自动等于外部副作用回滚。
 
 Runner 的门禁按执行 Session 绑定实例、代次和内部控制修订，与固定 MCP Token 分开。标准 MCP 请求不会自动携带平台 Turn ID；轮次关联由 Engine 当前运行窗口和 Runner 管理状态建立，builtin HTTP 入口在准入时固定可信上下文，不要求给 Pi 打补丁或发送原归档的私有 _meta。前一轮未确认排空时不能切换窗口，必要时关闭旧连接；固定 Token 不能隔离旧 Pi，新实例启动仍须确认旧 Pi 已退出。正常切轮保留已确认后台进程；stop 关闭窗口并收尾本 Session，完成后记录已应用停止边界，下一轮仍使用原 Token。
 
-远程 HTTP MCP 不经过 Runner，停止 Pi/连接不能证明远端操作已停止。原执行结果未知则保留事实；只在确认旧执行不能与新轮重叠、环境安全后开启后续工作。否则 Session.execution.state 保持 blocked，即使 Turn 已记 interrupted 也不清除阻塞。
+远程 HTTP MCP 不经过 Runner，停止 Pi/连接不能证明远端写操作已停止。明确只读或未派发的失败收口为 failed；可能有副作用且结果不明的调用标记 unknown，按原调用/Turn 保留证据并禁止自动重放。远程未知结果不冻结 Session 或阻止新 Input；Agent 可继续回复和处理独立工作。本地 Runner 活动、安全边界与未提交的原生身份仍按原规则停稳。
 
 当前通过逐轮配置领取和白名单扩展的逐 MCP 调用重验传播撤权；每次调用包含只读目录探测与实际 schema 核验。获准集合变化后，在安全轮次边界重建 Pi 并关闭旧连接，继续原生历史和原 Session 快照；不实现热重载或后台推送。静态账号版本改变时旧 Session 不换账号。已获准却缺少可确认结果的远程调用保留审计并令 Session blocked，Runner 的空闲采样不能清除此状态。远端凭据刷新/撤销遵循提供方能力，不承诺瞬间收回已发凭据。
 
