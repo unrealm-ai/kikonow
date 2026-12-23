@@ -5,6 +5,11 @@ ARG TARGETOS
 ARG TARGETARCH
 ENV CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH
 
+FROM go-base AS cli-build
+WORKDIR /cli
+COPY sandbox-runner/install-cli.sh sandbox-runner/cli-artifacts.txt ./
+RUN sh install-cli.sh "$TARGETARCH"
+
 FROM go-base AS go-build
 WORKDIR /src/agent-engine
 COPY agent-engine/go.mod agent-engine/go.sum ./
@@ -50,6 +55,7 @@ WORKDIR /src/sandbox-runner/builtin-mcp
 COPY sandbox-runner/builtin-mcp/package*.json ./
 RUN npm ci --no-audit --no-fund && npm rebuild node-pty
 COPY sandbox-runner/builtin-mcp/ ./
+COPY backend/internal/platform/service/catalog/plugins/manifest.json /src/backend/internal/platform/service/catalog/plugins/manifest.json
 COPY contracts/mcp/bash_*.json contracts/mcp/apply_patch.json contracts/mcp/view_image.json contracts/mcp/claude_*.json /src/contracts/mcp/
 COPY agent-engine/internal/builtin/catalog.json /tmp/expected-builtin-catalog.json
 RUN npm run build && node dist/catalog.js --all >/tmp/generated-builtin-catalog.json && \
@@ -83,7 +89,7 @@ RUN --mount=type=cache,target=/root/.npm case "$TARGETARCH" in \
     && rm -rf package "$archive"
 
 FROM node:24.18.1-trixie-slim AS sandbox
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get -o Acquire::Retries=4 update && apt-get -o Acquire::Retries=4 install -y --no-install-recommends \
     bash ca-certificates fd-find ffmpeg git procps python3 ripgrep \
     python3-openpyxl python3-pandas python3-lxml python3-pil python3-venv \
     libreoffice-calc libreoffice-impress poppler-utils fonts-noto-cjk \
@@ -101,6 +107,8 @@ ENV PATH=/opt/office/bin:$PATH \
 RUN install -d -o node -g node /mnt/kikoteam \
     && install -d -m 1777 /mnt/context /var/tmp/kikoteam/temp
 WORKDIR /opt/kikoteam
+COPY --from=cli-build /out/ /usr/local/bin/
+RUN mv /usr/local/bin/lark-cli /opt/kikoteam/lark-cli-direct
 COPY --from=runner-build /out/sandbox-runner ./sandbox-runner/bin/sandbox-runner
 COPY --from=feishu-cli-build /out/cli /opt/kikoteam/bin/lark-cli-authsidecar
 COPY --chmod=755 sandbox-runner/bin-lark-cli.sh /usr/local/bin/lark-cli

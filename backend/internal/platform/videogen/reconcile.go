@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	repo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
@@ -105,7 +106,7 @@ func (s *Service) save(ctx context.Context, j job, b []byte) error {
 	return err
 }
 func (s *Service) finish(ctx context.Context, j job) error {
-	return s.Transaction(ctx, func(tx *sql.Tx) error {
+	err := s.Transaction(ctx, func(tx *sql.Tx) error {
 		var payer, billing string
 		var amount int64
 		err := tx.QueryRowContext(ctx, `SELECT payer_account_id,billing_status,unit_price_units*seconds FROM platform_video_generations WHERE id=$1 AND check_token=$2 AND NOT notified FOR UPDATE`, j.id, j.token).Scan(&payer, &billing, &amount)
@@ -130,6 +131,15 @@ func (s *Service) finish(ctx context.Context, j job) error {
 		_, err = tx.ExecContext(ctx, "UPDATE platform_video_generations SET notified=true,billing_status=$2,check_token=NULL WHERE id=$1", j.id, billing)
 		return err
 	})
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "55P03" {
+		// NOWAIT aborted the transaction, including any charge. Retry only
+		// finalization of this ready/failed job, never the supplier request.
+		_, err = s.DB.ExecContext(ctx, `UPDATE platform_video_generations
+ SET check_token=NULL,next_check_at=now()+interval '1 second'
+ WHERE id=$1 AND check_token=$2 AND NOT notified`, j.id, j.token)
+	}
+	return err
 }
 
 // Reconcile advances a bounded batch using recoverable leases.

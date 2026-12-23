@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -40,6 +41,19 @@ func (p *runtimeProbe) Probe(ctx context.Context, _ service.Plugin, _ string) ([
 		tools = append(tools, service.MCPTool{Name: "third", InputSchema: schema, SchemaDigest: d})
 	}
 	return tools, ctx.Err()
+}
+
+func chatAdmissionCapabilities(t *testing.T, db *sql.DB, input string) *service.ExecutionCapabilities {
+	t.Helper()
+	var raw []byte
+	if err := db.QueryRowContext(t.Context(), "SELECT chat_admission_snapshot FROM manager_inputs WHERE id=$1", input).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	var caps service.ExecutionCapabilities
+	if err := json.Unmarshal(raw, &caps); err != nil {
+		t.Fatal(err)
+	}
+	return &caps
 }
 
 func TestRuntimeCapabilitiesPinsScopesRevocationAndSchema(t *testing.T) {
@@ -182,7 +196,17 @@ func TestRuntimeCapabilitiesPinsScopesRevocationAndSchema(t *testing.T) {
 			t.Fatal(e)
 		}
 		caps := row.Configuration.Capabilities
-		if caps == nil || len(caps.Packages) != 1 || caps.Packages[0].Skills[0].VersionID != v2.CurrentVersion.ID {
+		if mode == "chat" {
+			if caps != nil {
+				t.Fatal("chat must bind capabilities per input")
+			}
+			input, _, err := managerSvc.SubmitInput(ctx, w, actor, fresh.ID, "after-upgrade", "Use the updated skill")
+			if err != nil {
+				t.Fatal(err)
+			}
+			caps = chatAdmissionCapabilities(t, db, input.ID)
+		}
+		if caps == nil || len(caps.Packages) != 1 || len(caps.Packages[0].Skills) != 1 || caps.Packages[0].Skills[0].VersionID != v2.CurrentVersion.ID {
 			t.Fatalf("new %s used stale skill: %#v", mode, caps)
 		}
 		if mode == "task" {

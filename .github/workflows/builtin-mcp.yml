@@ -4,6 +4,9 @@ on:
   pull_request:
     paths: &paths
       - 'sandbox-runner/builtin-mcp/**'
+      - 'sandbox-runner/cli-artifacts.txt'
+      - 'sandbox-runner/install-cli.sh'
+      - 'backend/internal/platform/service/catalog/plugins/manifest.json'
       - 'agent-engine/internal/builtin/catalog.json'
       - 'contracts/mcp/bash_*.json'
       - 'contracts/mcp/apply_patch.json'

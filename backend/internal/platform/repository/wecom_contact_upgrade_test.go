@@ -9,10 +9,9 @@ import (
 )
 
 func TestWecomContactUpgradeRestoresOnlyUnambiguousHistoricalPairs(t *testing.T) {
-	db, models, workspace, actor := modelFixtureThrough(t, "000075_shared_email_invitations.sql")
-	model := saveTestModel(t, models, workspace, actor)
+	db, workspace, actor, modelID := legacyModelFixtureThrough(t, "000075_shared_email_invitations.sql")
 	agent, binding := service.NewID(), service.NewID()
-	reviewExec(t, db, `INSERT INTO platform_agents(id,workspace_id,name,model_profile_id,version,config_version,admission_epoch) VALUES($1,$2,'bot',$3,1,1,1)`, agent, workspace, model.ID)
+	reviewExec(t, db, `INSERT INTO platform_agents(id,workspace_id,name,model_profile_id,version,config_version,admission_epoch) VALUES($1,$2,'bot',$3,1,1,1)`, agent, workspace, modelID)
 	reviewExec(t, db, `INSERT INTO platform_channel_bindings(id,workspace_id,agent_id,provider,enabled,connection_generation,rules_version,config_revision,app_id,bot_open_id,external_tenant_id,credential_ciphertext,trigger,history,access,identity_verified_generation)
 	VALUES($1,$2,$3,'wecom',true,5,1,1,'bot','bot','bot',''::bytea,'{}','{}','{}',4)`, binding, workspace, agent)
 	for _, pair := range []struct {

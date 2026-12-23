@@ -228,6 +228,25 @@ paths:
     $ref: ./channels.yaml#/historyAuthorize
   /api/internal/v1/channel-history/{id}/complete:
     $ref: ./channels.yaml#/historyComplete
+  /api/internal/v1/sessions/{session_id}/cli-environment:
+    parameters:
+      - $ref: '#/components/parameters/session'
+    post:
+      operationId: issueCLIEnvironment
+      parameters:
+        - {in: query, name: check, schema: {type: string, enum: ['1']}, description: Revalidate an existing process without issuing credentials. Returns an empty object.}
+        - {in: header, name: X-CLI-Accounts, schema: {type: string, pattern: '^[a-z0-9_-]+:[a-f0-9]{64}(,[a-z0-9_-]+:[a-f0-9]{64})*$'}, description: For check only. Revalidate the original policy keys and account revisions within the current signed grant.}
+      security: [{cliBearer: []}]
+      description: Runner only. Recheck active Input, assignment, generation, package and employee connection revisions before each managed Bash launch. Never persist the response.
+      responses:
+        '200':
+          description: Sensitive child environment. Cache-Control no-store.
+          content:
+            application/json:
+              schema: {type: object, additionalProperties: {type: string}}
+        '401': {description: Invalid grant}
+        '403': {description: Input or authorization expired}
+        '503': {description: Provider unavailable}
   /api/internal/v1/sessions/{session_id}/capability-calls:
     parameters:
       - $ref: '#/components/parameters/session'
@@ -455,6 +474,7 @@ paths:
                   work_role: {enum: [ordinary, assignee, review], description: Trusted role for the current Task Input.}
                   work_mcp_token: {type: string, description: Sensitive work-item MCP credential bound to the Input and role.}
                   human_mcp_token: {type: string, description: Sensitive human confirmation MCP credential bound to the current Input and Session role.}
+                  cli_grant: {type: string, description: Sensitive input-scoped Runner grant signing the complete set of CLI policy keys and opaque account revisions. Never forwarded to a model or Bash.}
                   capability_token: {type: string, description: Sensitive assignment-bound policy credential, additionally bound to the Input for chat. Not an Engine deployment or third-party credential.}
                   resources: {$ref: './capabilities.yaml#/Resources'}
                   configuration:
@@ -550,6 +570,7 @@ components:
     kikoCLIBearer: {type: http, scheme: bearer, description: Turn-scoped signed kiko platform CLI grant forwarded by the Sandbox Runner proxy.}
     humanToolBearer: {type: http, scheme: bearer, description: Scoped to one trusted Engine assignment and active Input.}
     hubBearer: {type: http, scheme: bearer, description: Dedicated KIKO_HUB_TOKEN. Never accepts browser cookies or Engine credentials.}
+    cliBearer: {type: http, scheme: bearer, description: Input and CLI account set bound Runner grant.}
     capabilityBearer: {type: http, scheme: bearer, description: Purpose-bound Pi policy credential; never accepts browser/Engine/Runner/PluginAuth tokens.}
     engineBearer: {type: http, scheme: bearer}
     runnerBearer: {type: http, scheme: bearer}

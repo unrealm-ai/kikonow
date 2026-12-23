@@ -87,7 +87,18 @@ func TestWebGroupHarnessPromptsUseEachTaskActor(t *testing.T) {
 		if n == 0 {
 			sharedChat = chat
 		}
-		if chat != sharedChat || !strings.Contains(prompt, packageNames[n]) || strings.Contains(prompt, packageNames[1-n]) || !strings.Contains(prompt, `名称 "Worker"`) || strings.Contains(prompt, "本任务能力包") {
+		// Chat policy is shared. The input holds the sender's grants and the
+		// resulting task prompt uses that sender's package descriptions.
+		var authorized []string
+		for _, p := range chatAdmissionCapabilities(t, db, input).Packages {
+			if p.Name == packageNames[0] || p.Name == packageNames[1] {
+				authorized = append(authorized, p.Name)
+			}
+		}
+		if len(authorized) != 1 || authorized[0] != packageNames[n] {
+			t.Fatal("wrong chat input package", authorized)
+		}
+		if chat != sharedChat || strings.Contains(prompt, packageNames[n]) || strings.Contains(prompt, packageNames[1-n]) || !strings.Contains(prompt, `名称 "Worker"`) || strings.Contains(prompt, "本任务能力包") {
 			t.Fatal("group chat inherited actor-specific configuration", prompt)
 		}
 		scope, err := store.DelegationSource(ctx, id)

@@ -40,6 +40,10 @@ func TestFeishuCLIGrantPinsLiveBindingAndCredentialScope(t *testing.T) {
 		name  string
 		apply func(*service.HarnessConfig)
 	}{
+		{"explicit Feishu CLI account", func(c *service.HarnessConfig) {
+			c.CLIGrant = "signed-grant"
+			c.Resources.CLIAccounts = []platform.RuntimeAccountPin{{PluginID: platform.CatalogID("plugin", "feishu-cli")}}
+		}},
 		{"report", func(c *service.HarnessConfig) { c.ReportOnly = true }},
 		{"confirmation", func(c *service.HarnessConfig) { c.ConfirmationOnly = true }},
 		{"handoff", func(c *service.HarnessConfig) { c.Mode, c.WorkRole = "task", "assignee" }},

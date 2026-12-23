@@ -6,7 +6,7 @@
 
 > **2026-11-16 关系与生命周期已确认**：一 Task 一 task Session，共享环境归 Conversation；创建、停止、归档、首版放置及三层回收按[业务会话与共享环境生命周期](../architecture/conversation-lifecycle.md)。本页已同步目标设计，执行编排及相关机器契约仍待实现。
 
-状态：2026-11-15 确认产品基线，2026-11-16 已同步能力包及 Conversation / Task / Session / Sandbox 生命周期。资源管理交付按现有 Platform 契约核对，CLI、stdio、OAuth 的后续描述不代表已经交付。本文维护产品概念、参数与行为；生命周期正文见[专项设计](../architecture/conversation-lifecycle.md)，HTTP 入口见[API 设计](../../backend/docs/http-api.md)，完整业务方向见[AI 员工产品设计](digital-employees.md)。
+状态：2026-11-15 确认产品基线，2026-11-16 已同步能力包及 Conversation / Task / Session / Sandbox 生命周期。资源管理交付按现有 Platform 契约核对，官方预装 CLI 以外的 CLI、stdio 和 OAuth 扩展以实际契约为准。本文维护产品概念、参数与行为；生命周期正文见[专项设计](../architecture/conversation-lifecycle.md)，HTTP 入口见[API 设计](../../backend/docs/http-api.md)，完整业务方向见[AI 员工产品设计](digital-employees.md)。
 
 ## 1. 目标与范围
 
@@ -105,7 +105,7 @@ Skill 是包含 `SKILL.md` 的普通目录，可以附带脚本、参考资料�
 
 ### Plugin
 
-一份 Plugin 的长期模型选择 CLI 或 MCP 一种接入类型，可以附带多个普通 Skill 目录。本批仅实现远程 MCP，CLI 和本地 stdio 暂不做，前端隐藏；下述 Runner 与 CLI 描述属于后续范围。CLI 保持命令形式，建议附带命令说明；MCP 按其工具接口接入。Runner 常驻 Sandbox，主动获取 backend 配置并管理环境及插件进程。builtin MCP 提供 HTTP 接入，stdio 插件通过 Runner Gateway 暴露独立 HTTP 端点，远程 HTTP MCP 由 Harness 直连；这些地址写入原生配置。builtin MCP 采用 TS 实现，提供 read、write、edit、grep、find、ls 及 bash_start、bash_poll、bash_write、bash_terminate、bash_list 共 11 个环境工具，复用方案见[内置工具设计](../../sandbox-runner/docs/builtin-mcp.md)。文件工具不新增平台 File / Artifact 资源；[独立模块](../../sandbox-runner/builtin-mcp/README.md) 已实现并完成基本验收，平台编排尚待联调。
+一份 Plugin 的长期模型选择 CLI 或 MCP 一种接入类型，可以附带多个普通 Skill 目录。当前支持远程 MCP 和三种官方 CLI。用户自建 CLI 与本地 stdio 待扩展。CLI 保持命令形式，建议附带命令说明；MCP 按其工具接口接入。Runner 常驻 Sandbox，主动获取 backend 配置并管理环境及插件进程。builtin MCP 提供 HTTP 接入，stdio 插件通过 Runner Gateway 暴露独立 HTTP 端点，远程 HTTP MCP 由 Harness 直连；这些地址写入原生配置。builtin MCP 采用 TS 实现，提供 read、write、edit、grep、find、ls 及 bash_start、bash_poll、bash_write、bash_terminate、bash_list 共 11 个环境工具，复用方案见[内置工具设计](../../sandbox-runner/docs/builtin-mcp.md)。文件工具不新增平台 File / Artifact 资源；[独立模块](../../sandbox-runner/builtin-mcp/README.md) 已实现并完成基本验收，平台编排尚待联调。
 
 | 参数 | 产品约定 |
 | --- | --- |
@@ -133,7 +133,7 @@ PluginAuth 保存某插件在特定账号、租户或环境下的一份认证配
 
 一个插件可以有多份授权。账号在员工绑定能力包所含插件时完成授权，不在统一插件定义中写入业务账号。2026-11-16 已确认同员工多个能力包使用同一插件时共用该员工的一份账号授权，各包工具范围可不同；员工账号授权不构成绕过能力包的插件绑定。无需认证的插件可不绑定授权；其必要的普通接入设置仍应配置。授权属于某工作区不代表所有成员自动可用。
 
-完整认证能力包括静态凭据、OAuth 和 CLI 原生登录，支持发起认证、查询状态、更新凭据、续期、重新授权和撤销；可以分阶段实现。仅交付后端时，由 backend 提供授权地址或设备码、状态查询及适用回调，第三方登录在其授权页面完成。授权回调统一进入 backend。
+平台支持按接入方式发起认证、查询状态、更新凭据、续期、重新授权和撤销。网页授权使用 Backend 提供的授权地址和回调。按[CLI 插件方案](../proposal/managed-cli-and-remote-mcp-auth.md)，CLI 由平台托管可发放的凭据，首版支持免认证、静态 Token 和飞书应用身份换取租户令牌。后续按供应商条件扩展 OAuth、设备码等流程。仅支持原生登录、无法接收外部凭据的 CLI 暂不接入。CLI 的能力包按插件发放凭据，不保证逐条命令鉴权。
 
 认证状态独立于插件版本及临时 Sandbox，每份授权使用独立认证上下文，不能依赖所有工作区共用的宿主登录目录。Token 刷新不生成新插件版本。不能续期时返回需重新授权，保留已完成的执行记录。认证有效和服务可用分别展示；凭据不写入 Skill、插件包、提示词或普通日志。
 
@@ -252,7 +252,7 @@ Sandbox MCP Token 与环境生命周期一致，换 Turn 和进程重启不轮�
 | 阶段 | 交付能力 | 验收样例 |
 | --- | --- | --- |
 | 基础配置与会话 | Agent、ModelProfile、独立 Session、文本 Input、Turn、流式历史、撤回、停止和归档 | 两条输入串行；撤回仅作用于未开始输入；断流后继续执行；新旧会话采用正确配置版本 |
-| 技能与工具 | 员工能力包、Skill 目录、远程 MCP 插件、员工 PluginAuth 静态凭据与工具记录；CLI / stdio 后续 | 同一 Agent 通过获准包使用固定版本资源；多包同插件共用账号但各自限定工具；越权授权引用被拒绝 |
+| 技能与工具 | 员工能力包、Skill 目录、远程 MCP 插件、员工 PluginAuth 静态凭据与工具记录；官方 CLI 与配套 Skill，stdio 后续 | 同一 Agent 通过获准包使用固定版本资源；多包同插件共用账号但各自限定工具；越权授权引用被拒绝 |
 | 认证与继续完善 | OAuth、CLI 登录及续期、原生加载和控制并发行为 | 撤权影响后续调用；响应丢失可查原回执；失联后不重复产生已知或未知外部副作用 |
 
 下列是待实现的验收要求，不表示已经通过运行测试：

@@ -296,6 +296,9 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 			applyTestMigrations(t, ctx, db, "000142_terminal_turn_gate.sql", "000148_process_completion_receipt_queue.sql")
 			reviewExec(t, db, "DROP FUNCTION manager_execution_epoch_matches(uuid,bigint)")
 			applyTestMigrations(t, ctx, db, "000154_chat_admission.sql", "000158_task_execution_admission.sql")
+			// The current reconciler reads the retry timestamp added in 170.
+			// Leave the pending intent and the historical admission rules intact.
+			reviewExec(t, db, "ALTER TABLE manager_task_card_handoffs ADD COLUMN retry_at timestamptz")
 			out = map[string]string{"id": legacyID, "task_id": card.ID}
 		} else {
 			out, err = store.CardHandoffTool(ctx, scope, "card_handoff_prepare", args)

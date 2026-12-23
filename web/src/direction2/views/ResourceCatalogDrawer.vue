@@ -26,6 +26,7 @@ const statusLabels = computed<Record<string,string>>(() => ({
   plugin_authorization_required: t('resources.catalog.status.pluginAuthRequired'),
   plugin_tools_required: t('resources.catalog.status.pluginToolsRequired'),
   package_version_conflict: t('resources.catalog.status.packageConflict'),
+  cli_skill_conflict: t('resources.catalog.status.cliSkillConflict'),
   plugin_tool_changed: t('resources.catalog.status.toolChanged'),
   skill_unavailable: t('resources.skills.error.unavailable'),
   plugin_unavailable: t('resources.catalog.status.pluginUnavailable'),
@@ -120,7 +121,7 @@ function close() {
             <NButton type="primary" :loading="busy" :disabled="!assignable || editingAccount" @click="assign">{{ t('resources.catalog.action.confirmAssign') }}</NButton></div>
         </section>
         <section v-if="!loading" class="catalog-sections">
-          <NButton v-if="canManage && official && !employeeAccountsOnly && item.enabled && item.listed!==false" :disabled="busy" @click="copy">{{ t('resources.catalog.action.copyToWorkspace') }}</NButton>
+          <NButton v-if="canManage && official && !employeeAccountsOnly && !pinnedPlugin?.cli && item.enabled && item.listed!==false" :disabled="busy" @click="copy">{{ t('resources.catalog.action.copyToWorkspace') }}</NButton>
           <template v-if="platformAdmin && canManage && !official && item.enabled">
             <label class="resource-form-label">{{ t('resources.catalog.publish.label') }}
               <NSelect v-model:value="destination" :options="[{label:t('resources.catalog.publish.newOfficial'),value:''},...officials.map(i=>({label:i.name,value:i.id}))]"/>

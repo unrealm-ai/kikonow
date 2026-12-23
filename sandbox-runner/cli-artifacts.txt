@@ -1,0 +1,3 @@
+# GitHub release archive path, member, SHA-256 for Linux amd64, SHA-256 for Linux arm64
+cli/cli/releases/download/v2.102.0/gh_2.102.0_linux_{arch}.tar.gz gh_2.102.0_linux_{arch}/bin/gh bb766f710eef8ede859c18578c72c327597cd4c8a85b06001b1f3843c6019386 7862c86c72f43df3a2d93ddde6f473285b4e2af61b494849846827e513ef6484
+larksuite/cli/releases/download/v1.0.101/lark-cli-1.0.101-linux-{arch}.tar.gz lark-cli 39bdfb5e290bd81061117b66d994f2cdf160a23139ee7bb2e01301c4e3253334 0d464632c2ab595c454de36f42f0d85d7e2f26dbc5254cd863effaabc0fcba8a

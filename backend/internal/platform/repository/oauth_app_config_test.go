@@ -115,7 +115,7 @@ func TestGitHubOAuthAppRotationPinsAuthorization(t *testing.T) {
 	}
 	apps := &service.OAuthAppService{Store: &OAuthAppStore{DB: db}, Secret: rt.Plugins.Secret,
 		RedirectURI: testGitHubRedirect}
-	fixture := &githubFixture{t: t}
+	fixture := &githubFixture{t: t, redirectURI: testGitHubRedirect}
 	wire := &githubConfigTransport{fixture: fixture}
 	s := rt.Plugins
 	s.OAuthApps, s.RedirectURI, s.Probe = apps, testGitHubRedirect, &integration.MCPProber{Client: &http.Client{Transport: wire}}

@@ -156,9 +156,10 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	mcpNetwork := &repository.MCPNetworkSettingsStore{DB: db, LegacyValue: os.Getenv("KIKO_MCP_PRIVATE_CIDRS")}
 	wechatDrafts := &repository.WechatDraftSettingsStore{DB: db}
 	plugins := &service.PluginService{
-		OAuthApps: oauthApps,
-		Store:     repository.NewPluginStore(db),
-		Secret:    []byte(secret), Probe: &integration.MCPProber{LoadPrivateCIDRs: mcpNetwork.Allowed, WechatSettings: wechatDrafts.Current},
+		CLIProviders: integration.CLIProviders(integration.PublicHTTPClient(nil, 10*time.Second, 15*time.Second)),
+		OAuthApps:    oauthApps,
+		Store:        repository.NewPluginStore(db),
+		Secret:       []byte(secret), Probe: &integration.MCPProber{LoadPrivateCIDRs: mcpNetwork.Allowed, WechatSettings: wechatDrafts.Current},
 	}
 	packages := &service.PackageService{Store: repository.NewPackageStore(db)}
 	templates := &service.TemplateService{Store: &repository.TemplateStore{DB: db, EnsureKey: proxySecrets.EnsureKey}, Assets: assets}
@@ -269,7 +270,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	mcpImportDone := startMCPNetworkImport(ctx, log, mcpNetwork)
 	defer func() { stop(); <-mcpImportDone }()
-	catalog, err := service.BuiltinCatalog()
+	catalog, err := loadTemplateCatalog(plugins.CLIProviders)
 	if err != nil {
 		log.Error("Invalid official template catalog", "reason", err.Error())
 		return 1

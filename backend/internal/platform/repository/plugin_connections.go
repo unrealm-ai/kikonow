@@ -56,6 +56,12 @@ func (t *pluginTx) ManagedAccount(ctx context.Context, agent, plugin, version st
 	return p, err
 }
 func (t *pluginTx) SaveAccount(ctx context.Context, p service.PluginAccount, create bool) error {
+	if p.AgentID != "" && p.Enabled && p.Validated && service.IsCLIPlugin(p.PluginID) {
+		pin := service.PackagePlugin{PluginID: p.PluginID, VersionID: p.PluginVersionID}
+		if err := t.model.validateCLISkills(ctx, p.AgentID, nil, pin); err != nil {
+			return err
+		}
+	}
 	tools, e := json.Marshal(p.Tools)
 	if e != nil {
 		return e

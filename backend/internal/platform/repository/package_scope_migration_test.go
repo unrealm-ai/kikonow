@@ -10,9 +10,8 @@ import (
 
 func TestPackageScopeMigrationPreservesGrantsAndSession(t *testing.T) {
 	const before = "000117_platform_timezone.sql"
-	db, models, w, owner := modelFixtureThrough(t, before)
+	db, w, owner, modelID := legacyModelFixtureThrough(t, before)
 	ctx := t.Context()
-	model := saveTestModel(t, models, w, owner)
 	// Seed the 117 schema directly: current employee creation also writes
 	// Xiaohongshu package bindings, which are only introduced in migration 122.
 	employee, id := service.NewID(), service.NewID()
@@ -21,7 +20,7 @@ func TestPackageScopeMigrationPreservesGrantsAndSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	reviewExec(t, db, `INSERT INTO platform_agents(id,workspace_id,name,model_profile_id,enabled,version,config_version,admission_epoch,creator_account_id,usage_config)
- VALUES($1,$2,'Fixture',$3,true,1,1,1,$4,$5)`, employee, w, model.ID, owner, usage)
+ VALUES($1,$2,'Fixture',$3,true,1,1,1,$4,$5)`, employee, w, modelID, owner, usage)
 	reviewExec(t, db, `INSERT INTO platform_agent_versions(workspace_id,agent_id,version,name,role,avatar,instruction,model_profile_id)
  SELECT workspace_id,id,config_version,name,role,avatar,instruction,model_profile_id FROM platform_agents WHERE id=$1`, employee)
 	kept, denied, sender := service.NewID(), service.NewID(), service.NewID()

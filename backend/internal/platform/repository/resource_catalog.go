@@ -113,12 +113,23 @@ func loadPublicationSource(ctx context.Context, m *modelTx, kind string, r servi
 	}
 	return
 }
-func (s *ResourceCatalog) Publish(ctx context.Context, a, kind, dest, id string, r service.ResourcePublication) (out any, err error) {
+
+func validatePublication(kind, dest, id string, r service.ResourcePublication) error {
+	if kind == "plugin" && (service.IsCLIPlugin(id) || service.IsCLIPlugin(r.ResourceID)) {
+		return service.Fail("cli_catalog_only", 400, "CLI 插件仅支持直接分配官方版本")
+	}
 	if r.SourceWorkspaceID == "" || (dest != "" && dest != r.SourceWorkspaceID) {
-		return nil, service.Fail("invalid_source", 400, "请选择来源空间和固定版本")
+		return service.Fail("invalid_source", 400, "请选择来源空间和固定版本")
 	}
 	if (id != "" && r.Version < 1) || (id == "" && r.Version != 0) {
-		return nil, service.Fail("version_required", 400, "资源版本无效")
+		return service.Fail("version_required", 400, "资源版本无效")
+	}
+	return nil
+}
+
+func (s *ResourceCatalog) Publish(ctx context.Context, a, kind, dest, id string, r service.ResourcePublication) (out any, err error) {
+	if err := validatePublication(kind, dest, id, r); err != nil {
+		return nil, err
 	}
 	create := id == ""
 	if create {

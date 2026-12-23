@@ -39,7 +39,7 @@ func videoEditingReply(t *testing.T, w http.ResponseWriter, b runtimeRequest) {
 			results = append(results, fmt.Sprint(m.Content))
 		}
 	}
-	if !strings.Contains(user, videoInstruction) {
+	if strings.Contains(user, "任务回告") || !strings.Contains(user, videoInstruction) {
 		humanTextStream(t, w, "OK")
 		return
 	}
@@ -55,7 +55,11 @@ func videoEditingReply(t *testing.T, w http.ResponseWriter, b runtimeRequest) {
 	tool := func(name string, args any) { humanToolStream(t, w, []string{name}, []any{args}) }
 	for _, entry := range b.Tools {
 		if entry.Function.Name == "mcp__task_delegation__task_card_start_sub_session" {
-			fixtureHandoff(t, w, b, "剪辑短片", videoInstruction, map[string]any{"attachment_ids": ids})
+			files := make([]map[string]string, 0, len(ids))
+			for _, id := range ids {
+				files = append(files, map[string]string{"kind": "input_attachment", "id": id})
+			}
+			fixtureHandoff(t, w, b, "剪辑短片", videoInstruction, map[string]any{"files": files})
 			return
 		}
 	}
@@ -70,8 +74,8 @@ func videoEditingReply(t *testing.T, w http.ResponseWriter, b runtimeRequest) {
 		names := []string{"mcp__builtin__read"}
 		args := []any{map[string]string{"path": loc[1]}}
 		for _, id := range ids {
-			names = append(names, "mcp__input_attachments__file_materialize")
-			args = append(args, map[string]string{"attachment_id": id})
+			names = append(names, "mcp__task_cards__file_materialize")
+			args = append(args, map[string]any{"file": map[string]string{"kind": "input_attachment", "id": id}})
 		}
 		humanToolStream(t, w, names, args)
 	case 4:
@@ -97,7 +101,9 @@ func videoEditingReply(t *testing.T, w http.ResponseWriter, b runtimeRequest) {
 			humanTextStream(t, w, "编码未完成")
 			return
 		}
-		tool("mcp__work_items__save_artifact_to_task_card", map[string]string{"path": "outputs/final.mp4"})
+		tool("mcp__task_cards__save_artifact_to_task_card", map[string]string{"path": "outputs/final.mp4"})
+	case 6:
+		tool("mcp__task_cards__task_card_submit_result", map[string]string{"result": "成片 final.mp4 已完成"})
 	default:
 		humanTextStream(t, w, "成片 final.mp4 已完成")
 	}
@@ -194,7 +200,7 @@ func verifyVideoEditing(t *testing.T, db *sql.DB, runtime *service.RuntimeServic
 		artifact = item["id"].(string)
 		return item["name"] == "final.mp4"
 	})
-	endpoint := server + base + "/tasks/" + task + "/artifacts/" + artifact
+	endpoint := server + base + "/tasks/" + task + "/artifacts/" + artifact + "/content?download=1"
 	req, err := http.NewRequestWithContext(t.Context(), "GET", endpoint, nil)
 	if err != nil {
 		t.Fatal(err)

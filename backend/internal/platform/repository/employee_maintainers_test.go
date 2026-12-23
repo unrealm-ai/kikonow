@@ -249,11 +249,10 @@ func TestEmployeeMaintainersWeComRequiresVerifiedCallbackIdentity(t *testing.T) 
 }
 
 func TestEmployeeMaintainersMigrationBackfillsWorkspaceOwner(t *testing.T) {
-	db, models, workspace, owner := modelFixtureThrough(t, "000104_workspace_owner_model_payer.sql")
-	model := saveTestModel(t, models, workspace, owner)
+	db, workspace, owner, modelID := legacyModelFixtureThrough(t, "000104_workspace_owner_model_payer.sql")
 	agent := service.NewID()
 	if _, err := db.Exec(`INSERT INTO platform_agents(id,workspace_id,name,model_profile_id,version,config_version,admission_epoch)
- VALUES($1,$2,'Legacy employee',$3,1,1,1)`, agent, workspace, model.ID); err != nil {
+ VALUES($1,$2,'Legacy employee',$3,1,1,1)`, agent, workspace, modelID); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile("../../../../event-hub/database/postgres/migrations/000105_employee_maintainers.sql")

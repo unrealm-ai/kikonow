@@ -27,6 +27,7 @@ type HarnessConfig struct {
 	WecomCLIGrant              string                    `json:"wecom_cli_grant,omitempty"`
 	FeishuCLIGrant             string                    `json:"feishu_cli_grant,omitempty"`
 	FeishuCLIAppID             string                    `json:"feishu_cli_app_id,omitempty"`
+	CLIGrant                   string                    `json:"cli_grant,omitempty"`
 	FrozenTaskAdmission        bool                      `json:"-"`
 	ReasoningEffort            string                    `json:"reasoning_effort,omitempty"`
 	ScheduleTimezone           string                    `json:"schedule_timezone,omitempty"`

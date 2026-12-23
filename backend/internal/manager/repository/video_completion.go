@@ -47,6 +47,18 @@ func (s *Store) NotifyVideo(ctx context.Context, tx *sql.Tx, id, status string) 
 	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(card_task_id::text,''),COALESCE(card_edition,0),cli_wait FROM platform_video_generations WHERE id=$1", id).Scan(&card.ID, &card.Edition, &cliWait); err != nil {
 		return err
 	}
+	if card.ID != "" {
+		// The worker may hold its session while publishing an event to the
+		// source chat we already locked. Pin the card and its worker before
+		// publishing files. On contention the reconciler releases the lease.
+		if _, err = tx.ExecContext(ctx, "SELECT id FROM manager_tasks WHERE id=$1 FOR UPDATE NOWAIT", card.ID); err != nil {
+			return err
+		}
+		if _, err = tx.ExecContext(ctx, `SELECT id FROM manager_sessions
+ WHERE task_id=$1 AND card_released_at IS NULL AND lifecycle='active' FOR UPDATE NOWAIT`, card.ID); err != nil {
+			return err
+		}
+	}
 	if status == "failed" && card.ID != "" {
 		if _, err = tx.ExecContext(ctx, "UPDATE manager_task_card_editions SET state='working',result='视频生成失败，可重新提交' WHERE task_id=$1 AND edition=$2 AND state='awaiting_files'", card.ID, card.Edition); err != nil {
 			return err

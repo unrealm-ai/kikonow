@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
@@ -34,6 +35,8 @@ func TestExistingImageConfigUpgradesWithEditingOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	previous.Revision--
+	// Only manual MCP and platform-managed plugins existed at schema 120.
+	previous.Plugins = slices.DeleteFunc(previous.Plugins, func(p service.CatalogPlugin) bool { return p.ExecutionKind == "cli" })
 	for i, p := range previous.Plugins {
 		if p.Key == imagegen.Key {
 			previous.Plugins[i].Tools = p.Tools[:1]

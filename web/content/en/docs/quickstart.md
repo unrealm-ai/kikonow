@@ -60,7 +60,7 @@ cd kikoteam
 ./start.sh
 ```
 
-On first run, `./start.sh` generates `0600`-permissioned `.env` secrets (`KIKO_AUTH_SECRET`, DB credentials), builds the containers, starts PostgreSQL 16.6, applies migrations via `event-hub`, runs `template-catalog` to seed the **7 built-in role templates, 12 official Skills, and official MCP plugins**, and launches `agent-engine`.
+On first run, `./start.sh` generates `0600`-permissioned `.env` secrets (`KIKO_AUTH_SECRET`, DB credentials), builds the containers, starts PostgreSQL 16.6, applies migrations via `event-hub`, runs `template-catalog` to seed the **7 built-in role templates, 15 official Skills, 3 CLI plugins, and official MCP plugins**, and launches `agent-engine`.
 
 Once ready, open:
 

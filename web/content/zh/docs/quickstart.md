@@ -70,7 +70,7 @@ cd kikoteam
 1. 生成权限为 `0600` 的 `.env`（含随机数据库密码与 `KIKO_AUTH_SECRET`）及 `.kiko-local/runtime.env`，并在 `~/.kiko` 初始化持久化目录；
 2. 构建 `web`、`backend`、`event-hub`、`agent-engine` 与 `sandbox-runner` 镜像；
 3. 启动 `postgres:16.6` 与 `backend`，由 `event-hub` 持 PostgreSQL Advisory Lock 自动执行数据库迁移；
-4. 运行 `template-catalog` 同步内置官方 AI 员工模板、12 个官方 Skill 与官方 MCP 插件定义；
+4. 运行 `template-catalog` 同步内置官方 AI 员工模板、15 个官方 Skill、3 个 CLI 与官方 MCP 插件定义；
 5. 启动 `agent-engine` 并向 `backend` 注册心跳。
 
 终端打印访问地址后，在浏览器打开：

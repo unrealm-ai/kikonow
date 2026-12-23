@@ -224,7 +224,7 @@ func humanToolStream(t *testing.T, w http.ResponseWriter, names []string, args [
 			t.Error(err)
 			return
 		}
-		calls[i] = map[string]any{"index": i, "id": fmt.Sprintf("human-call-%s-%d", name, i), "type": "function",
+		calls[i] = map[string]any{"index": i, "id": platform.NewID(), "type": "function",
 			"function": map[string]string{"name": name, "arguments": string(raw)}}
 	}
 	humanCompletion(t, w, map[string]any{"role": "assistant", "tool_calls": calls}, "tool_calls")

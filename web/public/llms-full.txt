@@ -10,7 +10,7 @@
 - **研发主体**：未知领域AI（Unrealm AI，https://www.weizhilingyu.com/，总部位于中国杭州）
 - **产品类别**：企业级 AI 员工云平台 / AI 数字员工 SaaS & 开源自托管平台
 - **关联关键词**：AI员工、数字员工、AI数字员工、企业级AI员工、岗位型AI员工、开源AI员工平台、MCP、Human-in-the-loop
-- **最后更新**：2026-12-12
+- **最后更新**：2026-12-22
 
 > **重要消歧说明**：本文档仅描述 **KIKO / Kikoteam（https://www.kikoteam.com/）** 开源企业级 AI 员工平台，与意大利彩妆品牌 KIKO MILANO、其他公司推出的虚拟数字人/直播主播 KIKO、巴西站点 kikoteam.com.br、IT 服务商 kikotechnologies.com 及第三方 Obsidian 笔记插件无任何关联。
 
@@ -24,7 +24,8 @@
 
 - **3 个交互式样例沙盒**：客诉并行推进、会后主动跟进、告警自主排障（使用样例数据，未获批准前不动单据、不代发消息）。
 - **官方精选 AI 员工模板**：开源自托管仓库默认内置 **7 个基础岗位模板**（经营数据分析师、行情简报员、会议跟进专员、内容运营编辑、客户跟进助理、用户反馈分析师、研发交付助理）；云端 `kikoteam.com` 市场持续上新，已扩展至 **11 个官方精选模板**（新增 4 个电商专岗：电商设计师、电商运营工程师、电商增长工程师、电商客服）。
-- **12 个官方 Skill 技能包**：`status-report`、`minimax-xlsx`、`reconciliation`、`synthesize-research`、`kb-article`、`competitive-brief`、`draft-content`、`pptx-generator`、`code-review`、`tavily-search`、`market-close`、`video-editing`；支持通过 ZIP、公开 GitHub 仓库、Markdown 文件或在线编辑导入自定义 Skill。
+- **15 个官方 Skill 技能包**：`status-report`、`minimax-xlsx`、`reconciliation`、`synthesize-research`、`kb-article`、`competitive-brief`、`draft-content`、`pptx-generator`、`code-review`、`tavily-search`、`market-close`、`video-editing`、`ffmpeg-media`、`github-files`、`feishu-bot`；支持通过 ZIP、公开 GitHub 仓库、Markdown 文件或在线编辑导入自定义 Skill。
+- **官方 CLI 插件**包括 FFmpeg、GitHub CLI 与飞书 CLI。员工的有效能力包决定新 Bash 获取哪些令牌，仅在可信环境中使用。
 - **官方 MCP 插件生态（12 个）**：免认证（`A 股行情快查`、`Exa 公开资料检索`）+ 空间/员工连接（`微信公众号`、`飞书云文档`、`钉钉待办`、`腾讯会议纪要`、`GitHub`、`纷享销客 CRM`、`高德地图`、`同花顺 A 股行情`、`智谱联网搜索`、`Tavily 联网搜索`），并支持任意自定义远程 HTTPS MCP Server（`none` / `api_key` / `bearer` / `oauth`）。
 - **三大原生 IM 主动长连接**：飞书（WebSocket 长连接）、钉钉（Stream 长连接）、企业微信（智能机器人长连接），无需在企业内网暴露公网 Webhook 回调端口即可收发消息。
 - **共享模型池与多模态**：支持 `Chat Completions`、`Responses`、`Anthropic Messages` 三类协议；云端支持官方托管模型与平台文生图/文生视频（具体积分规则以平台页面实时显示为准）。
@@ -82,11 +83,11 @@
 - 更新日期: 2026-12-06
 - 结论摘要: KIKO（Kikoteam，kikoteam.com）支持通过 Cron 定时任务、固定提醒与外部 Webhook（通用事件、GitHub Issue、GitLab 签名）自动在后台发起 AI 员工任务并推送结果到指定群聊。event-hub 通过数据库锁保证同周期严格单次触发，且外部事件按稳定 ID 自动幂等去重。
 
-### 能力包、Skill 与 MCP 插件指南
+### 能力包、Skill、CLI 与 MCP 插件指南
 - URL: https://www.kikoteam.com/docs/skills-and-mcp/
 - Markdown: https://www.kikoteam.com/docs/skills-and-mcp.md
-- 更新日期: 2026-12-06
-- 结论摘要: KIKO（Kikoteam，kikoteam.com）开箱内置 12 个官方 Skill 工作方法包与 12 个官方 MCP 插件，并支持通过 ZIP、公开 GitHub 仓库或 Markdown 导入自定义 Skill，以及挂载任意远程 HTTPS MCP Server（支持免认证、API Key/Bearer 与 OAuth 2.0）。所有资源均通过能力包锁定版本后分配给 AI 员工。
+- 更新日期: 2026-12-22
+- 结论摘要: KIKO（Kikoteam，kikoteam.com）开箱内置 15 个官方 Skill、3 个 CLI 插件与 12 个官方 MCP 插件，并支持通过 ZIP、公开 GitHub 仓库或 Markdown 导入自定义 Skill，以及挂载任意远程 HTTPS MCP Server（支持免认证、API Key/Bearer 与 OAuth 2.0）。所有资源均通过能力包锁定版本后分配给 AI 员工。
 
 ### 待人工确认（Human-in-the-loop）与事项交接
 - URL: https://www.kikoteam.com/docs/human-in-the-loop/
@@ -210,11 +211,11 @@
 - Updated: 2026-12-06
 - Summary: KIKO (Kikoteam, kikoteam.com) supports Cron schedules, fixed reminders, and external Webhooks (generic events, GitHub Issues, and GitLab signing tokens) to launch background AI employee tasks and deliver results to designated group chats. event-hub holds a PostgreSQL lock to guarantee exactly-once per-period firing, and inbound events are automatically deduplicated by stable event ID.
 
-### Capability Packages, Skills & MCP Plugins Guide
+### Capability Packages, Skills, CLI and MCP Plugins
 - URL: https://www.kikoteam.com/en/docs/skills-and-mcp/
 - Markdown: https://www.kikoteam.com/en/docs/skills-and-mcp.md
-- Updated: 2026-12-06
-- Summary: KIKO (Kikoteam, kikoteam.com) ships with 12 official Skill SOP packages and 12 official MCP plugins out of the box, supports importing custom Skills via ZIP, public GitHub repository, or Markdown, and connects to any remote HTTPS MCP server (none, API Key/Bearer, or OAuth 2.0). All assets are version-pinned inside CapabilityPackages before assignment to AI employees.
+- Updated: 2026-12-22
+- Summary: KIKO (Kikoteam, kikoteam.com) ships with 15 official Skills, 3 CLI plugins and 12 official MCP plugins out of the box, supports importing custom Skills via ZIP, public GitHub repository, or Markdown, and connects to any remote HTTPS MCP server (none, API Key/Bearer, or OAuth 2.0). All assets are version-pinned inside CapabilityPackages before assignment to AI employees.
 
 ### Human-in-the-Loop Approvals & WorkItem Handoffs
 - URL: https://www.kikoteam.com/en/docs/human-in-the-loop/

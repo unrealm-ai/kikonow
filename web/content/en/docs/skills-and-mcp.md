@@ -1,11 +1,11 @@
 ---
-title: "Capability Packages, Skills & MCP Plugins Guide"
-seoTitle: "Skills Library & MCP Plugin Guide (12 Official Skills + 12 MCP)"
-description: "Explore the 12 built-in official Skills and 12 official MCP plugins in KIKO (Kikoteam, kikoteam.com) — including WeChat Official Account, Feishu Docs, DingTalk To-Do, Fxiaoke CRM, and GitHub — plus import methods and custom remote HTTPS MCP integration."
-directAnswer: "KIKO (Kikoteam, kikoteam.com) ships with 12 official Skill SOP packages and 12 official MCP plugins out of the box, supports importing custom Skills via ZIP, public GitHub repository, or Markdown, and connects to any remote HTTPS MCP server (none, API Key/Bearer, or OAuth 2.0). All assets are version-pinned inside CapabilityPackages before assignment to AI employees."
+title: "Capability Packages, Skills, CLI and MCP Plugins"
+seoTitle: "Skills and Plugin Guide (15 Skills, 3 CLIs and 12 MCP Plugins)"
+description: "Explore the 15 built-in Skills, 3 CLI plugins and 12 official MCP plugins in KIKO (Kikoteam, kikoteam.com) — including WeChat Official Account, Feishu Docs, DingTalk To-Do, Fxiaoke CRM, and GitHub — plus import methods and custom remote HTTPS MCP integration."
+directAnswer: "KIKO (Kikoteam, kikoteam.com) ships with 15 official Skills, 3 CLI plugins and 12 official MCP plugins out of the box, supports importing custom Skills via ZIP, public GitHub repository, or Markdown, and connects to any remote HTTPS MCP server (none, API Key/Bearer, or OAuth 2.0). All assets are version-pinned inside CapabilityPackages before assignment to AI employees."
 category: capabilities
 order: 1
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-22"
 publishedAt: "2026-12-06"
 translationKey: skills-and-mcp
 tags: ["MCP", "Skill", "CapabilityPackage", "Feishu MCP", "Fxiaoke CRM", "GitHub"]
@@ -25,7 +25,7 @@ faq:
 
 In **KIKO (Kikoteam, `kikoteam.com`)**, a **Skill** defines *how* work should be performed (standards, checklists, and scripts), an **MCP Plugin** provides *which external systems* can be reached, and a **CapabilityPackage** pins both to immutable versions and grants scenario-scoped access to AI employees.
 
-## 1. Twelve Built-In Official Skills
+## 1. Fifteen Built-In Official Skills
 
 Each Skill is a standard directory anchored by a top-level `SKILL.md` file, optionally bundled with `scripts/` (Python, Bash, etc.), `templates/`, and `references/`:
 
@@ -42,7 +42,22 @@ Each Skill is a standard directory anchored by a top-level `SKILL.md` file, opti
 | `draft-content` | Multi-Channel Content Draft | Content Ops | Drafts posts and messages for WeChat Official Accounts, communities, WeCom, or email |
 | `pptx-generator` | Presentation PPT Builder | Content Ops | Produces structured, editable slide decks |
 | `video-editing` | Video Editing & Assembly | Content Ops | Trims and combines uploaded videos, images, and audio (32 MiB per-file limit) into downloadable MP4s |
+| `ffmpeg-media` | Media inspection and conversion | Content | Inspect streams with ffprobe and transcode with FFmpeg |
+| `github-files` | GitHub repository files | Engineering | Read a file with gh and save it in the project |
+| `feishu-bot` | Feishu app operations | Office | Preview and send requests as a custom app |
 | `code-review` | GitHub PR Review | Engineering | Inspects diffs for edge cases, defects, and convention compliance |
+
+### Enable a CLI in a capability package
+
+Add an official CLI plugin to the employee’s package to include its matching Skill. Assigning the Skill alone provides instructions only. Commands run in the sandbox project directory and support pipes and relative paths.
+
+- **FFmpeg** requires no account. Ask the employee to check a video’s duration and audio streams.
+- **GitHub CLI** uses an employee-specific GitHub.com personal access token. Start with read access to the target repository and ask the employee to download its README into the project.
+- **Feishu CLI** uses a custom app’s App ID and App Secret. The platform obtains a tenant token for the app. Grant the app the required permissions and document access. If the employee also has a Feishu channel binding, `lark-cli` uses the app assigned by the active package. The channel proxy grant is omitted for that turn.
+
+Multiple packages can reference the same Skill version. If two different Skills share a technical name or two packages pin different versions of the same Skill, remove the conflicting reference or align the versions in the employee’s enabled packages.
+
+**Use trusted environments only.** By default, a new Bash process, its scripts and its children can read all granted CLI tokens. If any required credential is missing, the command won’t start. For local work, ask the employee to set `without_cli_credentials=true` in `bash_start` to skip issuance for that process. This leaves existing login files in place. Disconnecting blocks future issuance. Revoke or rotate exposed tokens at the provider.
 
 ### Four Ways to Import Custom Skills
 

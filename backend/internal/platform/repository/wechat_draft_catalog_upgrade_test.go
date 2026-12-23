@@ -16,10 +16,13 @@ func TestWechatDraftCatalogUpgradesExistingRelease(t *testing.T) {
 	}
 	previous := current
 	previous.Revision = 16
-	previous.Plugins = slices.DeleteFunc(slices.Clone(current.Plugins), func(p service.CatalogPlugin) bool {
+	// Schema 129 predates CLI support.
+	manual := slices.DeleteFunc(slices.Clone(current.Plugins), func(p service.CatalogPlugin) bool { return p.ExecutionKind == "cli" })
+	previousCount := len(manual)
+	previous.Plugins = slices.DeleteFunc(manual, func(p service.CatalogPlugin) bool {
 		return p.Key == "wechat-official-drafts"
 	})
-	if len(previous.Plugins) != len(current.Plugins)-1 {
+	if len(previous.Plugins) != previousCount-1 {
 		t.Fatal("expected exactly one WeChat draft plugin")
 	}
 	assets := runtimeCapabilityServices(t, db).Skills.Assets

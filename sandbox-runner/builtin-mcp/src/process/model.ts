@@ -18,6 +18,11 @@ export interface ProcessContext {
 // Supplied by the trusted launcher, never by a tool argument. Runtime is not a
 // process ownership key: a later authorized Runtime can manage the same Session.
 export interface ProcessConfig {
+  cli?: (
+    turn: string,
+    signal: AbortSignal,
+    prior?: string,
+  ) => Promise<{ digest: string; env: Record<string, string>; secrets: Buffer[] } | undefined>;
   container_generation?: string;
   activity_source?: ActivitySource;
   workspace_id: string;
@@ -59,6 +64,7 @@ export interface ProcessCompletion {
 }
 
 export interface ProcessRecord extends ProcessSummary {
+  cli_digest?: string;
   instance_released?: boolean;
   // False proves start was never dispatched. Older records without this field remain conservative.
   start_released?: boolean;
@@ -108,6 +114,7 @@ export interface OperationRecord {
 
 export interface StartInput {
   command: string;
+  without_cli_credentials?: boolean;
   cwd: string;
   tty: boolean;
   stdin_open: boolean;

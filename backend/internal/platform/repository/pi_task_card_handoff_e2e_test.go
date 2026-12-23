@@ -17,7 +17,11 @@ import (
 
 // Drive model decisions with a local fixture; execute the actual Pi, Runner,
 // Manager authorization, handoff commit, and recipient turn.
-func TestPiTaskCardHandoffEndToEnd(t *testing.T) {
+func TestPiTaskCardHandoffEndToEnd(t *testing.T) { testPiTaskCardHandoff(t, false) }
+
+func TestManagerRuntimeWorkAmendmentsEndToEnd(t *testing.T) { testPiTaskCardHandoff(t, true) }
+
+func testPiTaskCardHandoff(t *testing.T, revise bool) {
 	if os.Getenv("KIKO_RUNTIME_E2E") != "1" {
 		t.Skip("set KIKO_RUNTIME_E2E=1 for actual Engine/Pi process acceptance")
 	}
@@ -39,6 +43,8 @@ func TestPiTaskCardHandoffEndToEnd(t *testing.T) {
 	const requirement = "核对原始报表，不回滚"
 	const result = "PI_RECIPIENT_VERIFIED_REPORT"
 	const grant = "PI_HANDOFF_FACTS"
+	const changes = "PI_EXTRA_CHECK 再核对昨天的报表"
+	const revised = "PI_REVISED_REPORT"
 	cardID := regexp.MustCompile(`"task_id"\s*:\s*"([0-9a-f-]{36})"`)
 	f.fixtureModel = func(w http.ResponseWriter, body map[string]any) bool {
 		var req runtimeRequest
@@ -81,6 +87,31 @@ func TestPiTaskCardHandoffEndToEnd(t *testing.T) {
 			return true
 		}
 		switch {
+		case strings.Contains(user, "PI_REVISE_CARD"):
+			sub := cardID.FindStringSubmatch(user)
+			if len(sub) != 2 {
+				return fail("missing revision target")
+			}
+			if len(tools) == 0 {
+				return call("task_card_supplement", map[string]any{"task_id": sub[1], "changes": changes})
+			}
+			if !strings.Contains(tools[0], sub[1]) {
+				return fail("revision wasn't accepted on the original card: " + tools[0])
+			}
+			humanTextStream(t, w, "修改已交给原接手员工。")
+			return true
+		case strings.Contains(user, changes):
+			if len(tools) == 0 {
+				return call("task_card_get", map[string]any{})
+			}
+			if !strings.Contains(tools[0], requirement) || !strings.Contains(tools[0], changes) {
+				return fail("worker lost a requirement on revision: " + tools[0])
+			}
+			if len(tools) == 1 {
+				return call("task_card_submit_result", map[string]any{"result": revised})
+			}
+			humanTextStream(t, w, revised)
+			return true
 		case strings.Contains(user, grant):
 			sub := cardID.FindStringSubmatch(user)
 			if len(sub) != 2 {
@@ -137,23 +168,42 @@ func TestPiTaskCardHandoffEndToEnd(t *testing.T) {
 	}
 	route := base + "/sessions/" + sid
 	f.api(t, client, "POST", route+"/inputs", map[string]string{"text": "PI_HANDOFF_START " + requirement}, "pi-handoff", 201)
-	var destination, status, cardState, cardResult string
+	var destination, status, cardState, cardResult, task string
+	requested := false
 	deadline := time.Now().Add(time.Minute)
 	store := &managerrepo.Store{DB: f.db}
 	for time.Now().Before(deadline) {
 		if err := store.ReconcileCardHandoffs(ctx); err != nil {
 			t.Fatal(err)
 		}
-		err = f.db.QueryRowContext(ctx, `SELECT dst.id, COALESCE(turn.status,''), edition.state, edition.result
+		err = f.db.QueryRowContext(ctx, `SELECT h.task_id,dst.id, COALESCE(turn.status,''), edition.state, edition.result
  FROM manager_task_card_handoffs h
  JOIN manager_task_card_editions edition ON edition.task_id=h.task_id AND edition.edition=h.edition
  JOIN manager_sessions dst ON dst.id=h.destination_session_id AND dst.task_id=h.task_id
  LEFT JOIN manager_turns turn ON turn.session_id=dst.id AND turn.input_id=dst.initial_input_id
- WHERE h.source_session_id=$1 AND h.source_agent_id=$2 AND h.target_agent_id=$3 AND h.state='committed'`, sid, source, recipient).Scan(&destination, &status, &cardState, &cardResult)
+ WHERE h.source_session_id=$1 AND h.source_agent_id=$2 AND h.target_agent_id=$3 AND h.state='committed'`, sid, source, recipient).Scan(&task, &destination, &status, &cardState, &cardResult)
 		if err == nil && status == "completed" && cardState == "delivered" && cardResult == result {
 			events := f.api(t, client, "GET", base+"/sessions/"+destination+"/events?type=agent.message", nil, "", 200)
 			if strings.Contains(fmt.Sprint(events["items"]), result) {
-				return
+				if !revise {
+					return
+				}
+				if !requested {
+					f.api(t, client, "POST", route+"/inputs", map[string]any{"text": `PI_REVISE_CARD {"task_id":"` + task + `"}`, "focus": map[string]string{"task_id": task}}, "pi-revise", 201)
+					requested = true
+				}
+				var delivered bool
+				if err := f.db.QueryRowContext(ctx, `SELECT EXISTS (
+ SELECT FROM manager_task_card_editions e
+ JOIN manager_task_card_inputs a ON a.task_id=e.task_id AND a.edition=e.edition
+ JOIN manager_inputs i ON i.id=a.input_id
+ WHERE e.task_id=$1 AND e.edition=2 AND e.state='delivered' AND e.result=$2 AND i.session_id=$3
+ AND NOT EXISTS (SELECT FROM manager_task_card_editions v WHERE v.task_id=e.task_id AND v.edition=1 AND v.requirements LIKE '%'||$4||'%'))`, task, revised, destination, changes).Scan(&delivered); err != nil {
+					t.Fatal(err)
+				}
+				if delivered {
+					return
+				}
 			}
 		}
 		time.Sleep(150 * time.Millisecond)

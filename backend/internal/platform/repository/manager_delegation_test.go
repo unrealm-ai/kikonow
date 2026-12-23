@@ -269,6 +269,11 @@ func TestDelegationScopeAtomicDedupAndRunnerGrants(t *testing.T) {
 	}
 	env := configs.Items[0]
 	path = "/api/internal/v1/sandbox-instances/" + env.ID + "/config?engine_id=" + engine
+	if out = internal("GET", path, env.ConfigToken, ""); out.Code != 401 {
+		t.Fatal("generation-bound Runner credential accepted without generation", out.Code)
+	}
+	generation := strconv.FormatInt(env.Generation, 10)
+	path += "&instance_generation=" + generation
 	if out = internal("GET", path, env.ConfigToken, ""); out.Code != 200 {
 		t.Fatal(out.Code, out.Body.String())
 	}
@@ -278,7 +283,7 @@ func TestDelegationScopeAtomicDedupAndRunnerGrants(t *testing.T) {
 	if out = internal("GET", "/api/internal/v1/engines/"+engine+"/assignments", env.ConfigToken, ""); out.Code != 401 {
 		t.Fatal("Runner credential expanded to Engine authority")
 	}
-	if out = internal("POST", "/api/internal/v1/sandbox-instances/"+env.ID+"/state", secret, `{"engine_id":"`+engine+`","state":"stopped"}`); out.Code != 409 {
+	if out = internal("POST", "/api/internal/v1/sandbox-instances/"+env.ID+"/state", secret, `{"engine_id":"`+engine+`","instance_generation":"`+generation+`","state":"stopped"}`); out.Code != 409 {
 		t.Fatal("live environment reported stopped", out.Code, out.Body.String())
 	}
 	if _, err = s.ControlSession(ctx, w, actor, source.ID, false); err != nil {

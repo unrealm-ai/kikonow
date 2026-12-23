@@ -85,10 +85,14 @@ func verifyChatGeneration(t *testing.T, call func(string, string, any, string) m
 		if err := reconcile(); err != nil {
 			t.Fatal(err)
 		}
-		var notices int
-		if err := db.QueryRow(`SELECT count(*) FROM manager_session_events e JOIN platform_video_generations g ON g.session_id=e.session_id
- WHERE g.session_id=$1 AND g.notified AND e.event->>'type'='agent.message' AND e.event->>'message_id'=g.id::text`, chat).Scan(&notices); err != nil || notices != 1 {
-			t.Fatalf("video completion notices=%d err=%v", notices, err)
+		// The CLI returns the file to Bash. It must not also enqueue a
+		// legacy completion message for the same generation.
+		var jobs, notices int
+		if err := db.QueryRow(`SELECT count(*),count(*) FILTER(WHERE EXISTS (
+ SELECT FROM manager_session_events e WHERE e.session_id=g.session_id
+ AND e.event->>'type'='agent.message' AND e.event->>'message_id'=g.id::text))
+ FROM platform_video_generations g WHERE g.session_id=$1 AND g.cli_wait AND g.notified`, chat).Scan(&jobs, &notices); err != nil || jobs != 1 || notices != 0 {
+			t.Fatalf("finalized CLI jobs=%d duplicate video messages=%d err=%v", jobs, notices, err)
 		}
 	}
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server+base+"/conversations/"+conv+"/files/content?"+url.Values{"path": []string{p}}.Encode(), nil)

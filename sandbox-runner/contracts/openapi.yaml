@@ -73,6 +73,7 @@ paths:
               properties:
                 assignment_id: {type: string, format: uuid}
                 generation: {type: string, pattern: '^[1-9][0-9]*$'}
+                cli_grant: {type: string, maxLength: 4096, description: Sensitive input-scoped grant signing the required CLI policy keys and account revisions.}
                 harness_instance_id: {type: string, format: uuid}
                 turn_id: {type: string, format: uuid}
                 kiko_cli_grant: {type: string, description: Sensitive input-scoped grant for the managed kiko platform CLI proxy. Never persist or render it.}

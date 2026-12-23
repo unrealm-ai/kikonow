@@ -41,12 +41,17 @@ func TestAgentHTTPContract(t *testing.T) {
 			t.Fatal(path, status)
 		}
 	}
-	for _, extra := range []string{`,"harness":"claude"`, `,"thinking_level":"high"`, `,"instruction":null`} {
+	status, out := request("POST", base, `{"name":"Test","model_profile_id":"`+m.ID+`","harness":"claude"}`, cookie)
+	apiError, _ := out["error"].(map[string]any)
+	if status != 409 || apiError["code"] != "agent_harness_model_mismatch" {
+		t.Fatal(status, out)
+	}
+	for _, extra := range []string{`,"thinking_level":"high"`, `,"instruction":null`} {
 		if status, _ := request("POST", base, `{"name":"Test","model_profile_id":"`+m.ID+`"`+extra+`}`, cookie); status != 400 {
 			t.Fatal(status)
 		}
 	}
-	status, out := request("POST", base, `{"name":"Test","model_profile_id":"`+m.ID+`"}`, cookie)
+	status, out = request("POST", base, `{"name":"Test","model_profile_id":"`+m.ID+`"}`, cookie)
 	if status != 201 {
 		t.Fatal(status, out)
 	}
