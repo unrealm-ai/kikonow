@@ -16,6 +16,17 @@ import (
 )
 
 func TestScheduledTaskReportIMCardAndFallbackKeepOccurrence(t *testing.T) {
+	t.Run("with_result_body", func(t *testing.T) {
+		const result = "Review completed."
+		testScheduledTaskReportDetail(t, result, "failed", result)
+	})
+	t.Run("link_only", func(t *testing.T) {
+		testScheduledTaskReportDetail(t, "", "sent", "mock task finished")
+	})
+}
+
+func testScheduledTaskReportDetail(t *testing.T, description, outcome, wantReply string) {
+	t.Helper()
 	db, store, issue := taskDetailGrantFixture(t, "direct")
 	store.TriggerSecret = []byte(strings.Repeat("test", 12))
 	source := *issue.Source
@@ -27,13 +38,22 @@ func TestScheduledTaskReportIMCardAndFallbackKeepOccurrence(t *testing.T) {
 	reviewExec(t, db, `INSERT INTO manager_chat_schedule_runs(schedule_id,due,task_id,status)
  SELECT $1,$2,task_id,'accepted' FROM manager_sessions WHERE id=$3`, id, due, issue.SessionID)
 	task, report, turn := startDetailReport(t, db, store, issue)
-	const result = "Review completed."
-	const want = "[系统消息] 定时任务 · Daily review · 2026-12-23 03:00:00 UTC\n" + result
-	got := callReportDetailTool(t, store, report, task, result)
+	const heading = "[系统消息] 定时任务 · Daily review · 2026-12-23 03:00:00 UTC"
+	got := callReportDetailTool(t, store, report, task, description)
 	if got["status"] != "accepted" {
 		t.Fatal(got)
 	}
-	finishReportDetailDelivery(t, store, "failed", want)
+	wantCardBody := heading
+	if description != "" {
+		wantCardBody += "\n" + description
+	}
+	_, err := store.QueueTaskDetailCard(t.Context(), report, task, description)
+	assertChannelError(t, err, "task_detail_delivery_pending")
+	finishReportDetailDelivery(t, store, outcome, wantCardBody)
+	if outcome == "sent" {
+		_, err = store.QueueTaskDetailCard(t.Context(), report, task, description)
+		assertChannelError(t, err, "task_detail_already_sent")
+	}
 	reviewFinishTurn(t, db, source.Identity.SessionID, report.InputID, turn)
 	for range 2 {
 		channelTestRequire(t, store.MaterializeChannelReplies(t.Context()))
@@ -42,8 +62,8 @@ func TestScheduledTaskReportIMCardAndFallbackKeepOccurrence(t *testing.T) {
 	var body string
 	channelTestRequire(t, db.QueryRow(`SELECT count(*),COALESCE(max(text),'') FROM manager_channel_deliveries WHERE kind=$1`,
 		"task_reply:"+turn).Scan(&count, &body))
-	if count != 1 || body != want {
-		t.Fatalf("scheduled report fallback: %d %q", count, body)
+	if count != 1 || body != heading+"\n"+wantReply {
+		t.Fatalf("scheduled report reply: %d %q", count, body)
 	}
 }
 
@@ -252,7 +272,11 @@ func callReportDetailTool(t *testing.T, store *managerrepo.Store, scope manager.
 	if err != nil {
 		t.Fatal(err)
 	}
-	params := map[string]any{"name": "send_task_detail_link", "arguments": map[string]string{"task_id": task, "text": body}}
+	args := map[string]string{"task_id": task}
+	if body != "" {
+		args["text"] = body
+	}
+	params := map[string]any{"name": "send_task_detail_link", "arguments": args}
 	raw, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params})
 	if err != nil {
 		t.Fatal(err)

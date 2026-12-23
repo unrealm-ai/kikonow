@@ -264,10 +264,9 @@ func scanDeliveryLease(row scanner, authorized bool) (service.ChannelDelivery, e
 	var kind, cardTitle, cardState string
 	e := row.Scan(&v.ID, &v.LeaseToken, &v.BindingID, &v.ConnectionGeneration, &v.ChatID, &v.ReplyToMessageID, &v.ThreadID, &v.Text, &v.Format, &v.Provider, &v.ExternalTenantID, &v.ChatType, &v.RecipientID, &v.ProviderRequestID, &v.TargetDigest, &v.QueryToken, &kind, &v.ArtifactID, &cardTitle, &cardState, &v.Presentation)
 	if cardTitle != "" {
-		v.TaskDetailCard = &service.TaskDetailCard{Title: cardTitle, State: cardState}
-		if strings.HasPrefix(kind, "task_detail:body:") {
-			v.TaskDetailCard.Description = v.Text
-		}
+		// Link-only cards can display schedule metadata while leaving the report
+		// reply to its own delivery.
+		v.TaskDetailCard = &service.TaskDetailCard{Title: cardTitle, State: cardState, Description: v.Text}
 	}
 	// A private task result has its own authorized outbox operation. Address
 	// the original user even if the interactive callback socket has expired.

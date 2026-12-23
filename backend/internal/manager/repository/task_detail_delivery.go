@@ -19,6 +19,7 @@ import (
 type taskDetailDispatchTarget struct {
 	destination                      service.TaskDetailDestination
 	inbox, session, title, execution string
+	reportInput                      string
 }
 
 func (s *Store) QueueTaskDetailCard(ctx context.Context, scope service.DelegationScope, task, description string) (service.TaskDetailDispatchReceipt, error) {
@@ -59,32 +60,28 @@ func (s *Store) QueueTaskDetailCard(ctx context.Context, scope service.Delegatio
 		if err = checkPriorReportCard(ctx, tx, t); err != nil {
 			return out, err
 		}
-		if description != "" {
-			var input string
-			if err = tx.QueryRowContext(ctx, `SELECT text FROM manager_inputs WHERE id=$1 AND source_kind='task_report'`, scope.InputID).Scan(&input); err != nil {
-				return out, err
-			}
-			description = prependResultNotice(scheduledReportOrigin(input), description)
-			if runes := []rune(description); len(runes) > 1000 {
-				description = string(runes[:999]) + "…"
-			}
-		}
 	}
 	issue, err := s.issueTaskDetailGrantTx(ctx, tx, service.TaskDetailIssue{SessionID: t.session, Destination: t.destination, Source: &scope}, origin, true)
 	if err != nil {
 		return out, err
 	}
 	id := service.NewID()
+	schedule := scheduledReportOrigin(t.reportInput)
 	kind := "task_detail:"
+	text := schedule.heading()
 	if description != "" {
 		kind = "task_detail:body:"
+		text = prependResultNotice(schedule, description)
+		if runes := []rune(text); len(runes) > 1000 {
+			text = string(runes[:999]) + "…"
+		}
 	}
 	sealed, err := s.sealTaskDetailURL(id, issue.URL)
 	if err != nil {
 		return out, err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO manager_channel_deliveries(id,inbox_id,binding_id,connection_generation,kind,text)
- VALUES($1,$2,$3,$4,$5,$6)`, id, t.inbox, t.destination.BindingID, t.destination.Generation, kind+id, description)
+ VALUES($1,$2,$3,$4,$5,$6)`, id, t.inbox, t.destination.BindingID, t.destination.Generation, kind+id, text)
 	if err != nil {
 		return out, err
 	}
@@ -115,7 +112,7 @@ func lockTaskDetailDispatchTarget(ctx context.Context, tx *sql.Tx, scope service
  WHEN jsonb_array_length(k.required_actions)>0 THEN 'waiting'
  WHEN k.active_turn_id IS NOT NULL THEN 'running'
  WHEN EXISTS(SELECT FROM manager_inputs q WHERE q.session_id=k.id AND q.status='queued' AND q.trigger_agent_loop) THEN 'queued'
- ELSE 'finished' END`+delegationTables+`
+ ELSE 'finished' END,CASE WHEN i.source_kind='task_report' THEN i.text ELSE '' END`+delegationTables+`
  JOIN manager_tasks tsk ON tsk.id=$9 AND tsk.source_chat_session_id=s.id AND tsk.workspace_id=s.workspace_id
  JOIN manager_sessions k ON k.task_id=tsk.id AND k.card_released_at IS NULL AND k.mode='task'
  JOIN manager_channel_inbox n ON n.input_id=CASE WHEN i.source_kind='task_report' THEN tsk.source_chat_input_id ELSE $8::uuid END
@@ -129,7 +126,7 @@ func lockTaskDetailDispatchTarget(ctx context.Context, tx *sql.Tx, scope service
  AND (i.source_kind='task_report' OR n.principal_id=$7) AND b.enabled AND b.connection_generation=n.connection_generation
  AND k.lifecycle='active' AND tsk.planning_state NOT IN ('planned','canceled') FOR SHARE OF s,b`, v.SessionID, v.EngineID, v.AssignmentID, v.Generation, scope.WorkspaceID, scope.ConversationID, scope.ActorID, scope.InputID, task, scope.ReportTaskID).Scan(
 		&target.inbox, &target.destination.BindingID, &target.destination.Generation, &target.destination.ConversationID, &target.destination.Channel,
-		&target.destination.ChatType, &target.destination.ChatID, &target.destination.TopicID, &target.session, &target.title, &target.execution)
+		&target.destination.ChatType, &target.destination.ChatID, &target.destination.TopicID, &target.session, &target.title, &target.execution, &target.reportInput)
 	if err != nil {
 		return target, visibleError(err)
 	}
