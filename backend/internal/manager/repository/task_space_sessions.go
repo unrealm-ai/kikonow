@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
@@ -45,18 +46,17 @@ func (s *Store) withTaskSpaceSession(ctx context.Context, target service.Target,
 			return visibleError(err)
 		}
 	}
-	if triggerID != "" {
-		var allowed bool
-		if err = tx.QueryRowContext(ctx, `SELECT manager_trigger_admin_allowed(id,$2) FROM manager_triggers WHERE id=$1 FOR SHARE`, triggerID, target.Actor).Scan(&allowed); err != nil {
-			return visibleError(err)
-		}
-		if !dispatch && (!target.Control || !allowed) {
-			return service.Fail("trigger_task_forbidden", 403, "触发器任务仅接受可信事件输入")
-		}
+	if err = lockTaskSpaceSessionTrigger(ctx, tx, target, triggerID, dispatch); err != nil {
+		return err
 	}
 	var owner string
 	var debug bool
-	if err = tx.QueryRowContext(ctx, `SELECT created_by,lifecycle,debug_package_ids IS NOT NULL FROM manager_task_spaces WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, target.Workspace, target.TaskSpaceID).Scan(&owner, &t.state.OwnerLifecycle, &debug); err != nil {
+	if dispatch {
+		err = tx.QueryRowContext(ctx, `SELECT lifecycle FROM manager_task_spaces WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, target.Workspace, target.TaskSpaceID).Scan(&t.state.OwnerLifecycle)
+	} else {
+		err = tx.QueryRowContext(ctx, `SELECT created_by,lifecycle,debug_package_ids IS NOT NULL FROM manager_task_spaces WHERE workspace_id=$1 AND id=$2 FOR UPDATE`, target.Workspace, target.TaskSpaceID).Scan(&owner, &t.state.OwnerLifecycle, &debug)
+	}
+	if err != nil {
 		return visibleError(err)
 	}
 	t.state.AgentID = target.AgentID
@@ -89,6 +89,25 @@ func (s *Store) withTaskSpaceSession(ctx context.Context, target service.Target,
 		return err
 	}
 	return tx.Commit()
+}
+
+func lockTaskSpaceSessionTrigger(ctx context.Context, tx *sql.Tx, target service.Target, triggerID string, dispatch bool) error {
+	if triggerID == "" {
+		return nil
+	}
+	if dispatch {
+		// Keep the trigger locked through input admission and queue reconciliation.
+		var id string
+		return visibleError(tx.QueryRowContext(ctx, `SELECT id FROM manager_triggers WHERE id=$1 AND workspace_id=$2 AND agent_id=$3 FOR SHARE`, triggerID, target.Workspace, target.AgentID).Scan(&id))
+	}
+	var allowed bool
+	if err := tx.QueryRowContext(ctx, `SELECT manager_trigger_admin_allowed(id,$2) FROM manager_triggers WHERE id=$1 FOR SHARE`, triggerID, target.Actor).Scan(&allowed); err != nil {
+		return visibleError(err)
+	}
+	if !target.Control || !allowed {
+		return service.Fail("trigger_task_forbidden", 403, "触发器任务仅接受可信事件输入")
+	}
+	return nil
 }
 
 func authorizeTaskSpaceMutation(ctx context.Context, tx *sql.Tx, target service.Target, owner string, debug bool) error {

@@ -148,38 +148,17 @@ func (s *Store) withSessionAttempt(ctx context.Context, target service.Target, f
 			return err
 		}
 	}
-	if target.Session != "" {
-		if target.Source != nil {
-			if err = s.checkDelegationTx(ctx, tx, target); err != nil {
-				return err
-			}
-		}
-		if err = tx.QueryRowContext(ctx, `SELECT conversation_id FROM manager_sessions WHERE workspace_id=$1 AND id=$2`, target.Workspace, target.Session).Scan(&target.Conversation); err != nil {
-			return visibleError(err)
-		}
-	}
-	// Tool calls and accepted internal runs keep the admitted chat scope.
-	// Bind it to the very same actor, source session and conversation before
-	// bypassing the ordinary (new input) usage-policy check.
-	frozenSource := false
-	if target.Source != nil && target.SourceInputID != "" {
-		var accepted, live bool
-		err = tx.QueryRowContext(ctx, `SELECT COALESCE(bool_or(i.chat_admission_snapshot IS NOT NULL),false),
- COALESCE(bool_or(manager_admitted_chat_input_live(i.id)),false)
- FROM manager_inputs i JOIN manager_sessions src ON src.id=i.session_id
- WHERE i.id=$1 AND src.id=$2 AND src.workspace_id=$3 AND src.conversation_id=$4
- AND COALESCE(i.submitted_by,i.channel_principal_id)::text=$5`,
-			target.SourceInputID, target.Source.SessionID, target.Workspace, target.Conversation, target.Actor).Scan(&accepted, &live)
-		if err != nil {
-			return err
-		}
-		if accepted && !live {
-			return service.Fail("access_revoked", 403, "已受理的对话来源不可用")
-		}
-		frozenSource = accepted
+	frozenSource, err := s.resolveSessionConversation(ctx, tx, &target)
+	if err != nil {
+		return err
 	}
 	var agent string
-	if err = tx.QueryRowContext(ctx, `SELECT agent_id FROM manager_conversations c WHERE workspace_id=$1 AND id=$2 AND ((web_group_id IS NULL AND channel_binding_id IS NULL AND (web_user_id IS NULL OR manager_web_chat_allowed(c,$3))) OR $4 OR $5 OR ($6 AND id=$7::uuid AND ($8 OR manager_web_group_actor_allowed(id,$3))))`, target.Workspace, target.Conversation, target.Actor, dispatch, isChannel, hasGroupSource, nullID(groupSource.ConversationID), frozenSource).Scan(&agent); err != nil {
+	if dispatch {
+		err = tx.QueryRowContext(ctx, `SELECT agent_id FROM manager_conversations WHERE workspace_id=$1 AND id=$2`, target.Workspace, target.Conversation).Scan(&agent)
+	} else {
+		err = tx.QueryRowContext(ctx, `SELECT agent_id FROM manager_conversations c WHERE workspace_id=$1 AND id=$2 AND ((web_group_id IS NULL AND channel_binding_id IS NULL AND (web_user_id IS NULL OR manager_web_chat_allowed(c,$3))) OR $4 OR ($5 AND id=$6::uuid AND ($7 OR manager_web_group_actor_allowed(id,$3))))`, target.Workspace, target.Conversation, target.Actor, isChannel, hasGroupSource, nullID(groupSource.ConversationID), frozenSource).Scan(&agent)
+	}
+	if err != nil {
 		return visibleError(err)
 	}
 	t := &sessionTx{ctx: ctx, tx: tx, target: target, store: s}
@@ -195,10 +174,10 @@ func (s *Store) withSessionAttempt(ctx context.Context, target service.Target, f
 			return service.Fail("employee_access_denied", 403, "没有员工使用权限")
 		}
 	}
-	if err = tx.QueryRowContext(ctx, `SELECT id FROM manager_conversations WHERE id=$1 FOR UPDATE`, target.Conversation).Scan(&workspace); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT id FROM manager_conversations WHERE id=$1 AND workspace_id=$2 AND agent_id=$3 FOR UPDATE`, target.Conversation, target.Workspace, agent).Scan(&workspace); err != nil {
 		return err
 	}
-	if isChannel {
+	if isChannel && !dispatch {
 		if err = tx.QueryRowContext(ctx, `SELECT b.id FROM platform_channel_bindings b JOIN manager_channel_principals p ON p.binding_id=b.id WHERE p.id=$1 FOR SHARE OF b`, target.Actor).Scan(&workspace); err != nil {
 			return visibleError(err)
 		}
@@ -230,6 +209,38 @@ func (s *Store) withSessionAttempt(ctx context.Context, target service.Target, f
 	return t.commitSessionOperation(fn, dispatch)
 }
 
+func (s *Store) resolveSessionConversation(ctx context.Context, tx *sql.Tx, target *service.Target) (bool, error) {
+	if target.Session != "" {
+		if target.Source != nil {
+			if err := s.checkDelegationTx(ctx, tx, *target); err != nil {
+				return false, err
+			}
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT conversation_id FROM manager_sessions WHERE workspace_id=$1 AND id=$2`, target.Workspace, target.Session).Scan(&target.Conversation); err != nil {
+			return false, visibleError(err)
+		}
+	}
+	// Bind an admitted chat scope to the same actor, source session and
+	// conversation before skipping the usage-policy check for new inputs.
+	if target.Source == nil || target.SourceInputID == "" {
+		return false, nil
+	}
+	var accepted, live bool
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(bool_or(i.chat_admission_snapshot IS NOT NULL),false),
+ COALESCE(bool_or(manager_admitted_chat_input_live(i.id)),false)
+ FROM manager_inputs i JOIN manager_sessions src ON src.id=i.session_id
+ WHERE i.id=$1 AND src.id=$2 AND src.workspace_id=$3 AND src.conversation_id=$4
+ AND COALESCE(i.submitted_by,i.channel_principal_id)::text=$5`,
+		target.SourceInputID, target.Source.SessionID, target.Workspace, target.Conversation, target.Actor).Scan(&accepted, &live)
+	if err != nil {
+		return false, err
+	}
+	if accepted && !live {
+		return false, service.Fail("access_revoked", 403, "已受理的对话来源不可用")
+	}
+	return accepted, nil
+}
+
 func (t *sessionTx) lockSession(isChannel, dispatch bool) error {
 	if t.target.ChannelInbox {
 		if !isChannel || dispatch || t.target.Source != nil || t.target.Session != "" {
@@ -244,7 +255,7 @@ func (t *sessionTx) lockSession(isChannel, dispatch bool) error {
 		}
 	} else if t.target.Session != "" {
 		var id string
-		if err := t.tx.QueryRowContext(t.ctx, `SELECT id FROM manager_sessions WHERE id=$1 FOR UPDATE`, t.target.Session).Scan(&id); err != nil {
+		if err := t.tx.QueryRowContext(t.ctx, `SELECT id FROM manager_sessions WHERE id=$1 AND workspace_id=$2 AND conversation_id=$3 AND agent_id=$4 FOR UPDATE`, t.target.Session, t.target.Workspace, t.target.Conversation, t.state.AgentID).Scan(&id); err != nil {
 			return err
 		}
 	} else {

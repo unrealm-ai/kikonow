@@ -1,7 +1,9 @@
 package app
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"os"
@@ -9,7 +11,28 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 )
+
+func TestRuntimeDispatchReportsSafeFailureDetails(t *testing.T) {
+	var output bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&output, nil))
+	runtimeStage(t.Context(), log, "runtime.dispatch_failed", func(context.Context) error {
+		return &repository.DispatchFailure{
+			Step: "write_assignment", WorkspaceID: "fixture-workspace", SessionID: "fixture-session",
+			Cause: &pgconn.PgError{Code: "40P01", Message: "private diagnostic", Detail: "private input"},
+		}
+	})
+	var fields map[string]any
+	if err := json.Unmarshal(output.Bytes(), &fields); err != nil {
+		t.Fatal(err)
+	}
+	if fields["event"] != "runtime.dispatch_failed" || fields["step"] != "write_assignment" || fields["error_code"] != "postgres_40P01" ||
+		fields["workspace_id"] != "fixture-workspace" || fields["session_id"] != "fixture-session" || bytes.Contains(output.Bytes(), []byte("private")) {
+		t.Fatalf("unexpected dispatch log: %s", output.Bytes())
+	}
+}
 
 func TestRuntimeDispatchWakeDoesNotWaitForRepair(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)

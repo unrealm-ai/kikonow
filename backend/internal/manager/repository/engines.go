@@ -48,90 +48,129 @@ type DispatchObservation struct {
 	ReservationStartedAt              time.Time
 }
 
+// DispatchFailure identifies a failed dispatch step and its candidate, if known.
+type DispatchFailure struct {
+	Step, WorkspaceID, SessionID string
+	Cause                        error
+}
+
+func (e *DispatchFailure) Error() string { return e.Step + ": " + e.Cause.Error() }
+func (e *DispatchFailure) Unwrap() error { return e.Cause }
+
 // Dispatch may run in every Backend: parent/Session and Engine row locks make
 // each reservation atomic. At this stage the deployment has one local pool.
 func (s *Store) Dispatch(ctx context.Context) error {
-	return s.DispatchObserved(ctx, nil)
+	return s.DispatchObserved(ctx, nil, nil)
 }
 
-func (s *Store) DispatchObserved(ctx context.Context, onAssigned func(DispatchObservation)) error {
+// DispatchObserved reports isolated candidate failures via onFailure and returns
+// errors that prevent the batch from being processed.
+func (s *Store) DispatchObserved(ctx context.Context, onAssigned func(DispatchObservation), onFailure func(*DispatchFailure)) error {
 	// Allocation is a workspace control-plane action; the Input actor is
 	// separately revalidated by Claim. A revoked Session creator must not
 	// prevent dispatch/rejection of later accepted inputs from other members.
 	if _, err := s.releaseLostPodman(ctx, `b.state<>'unknown' AND EXISTS (
 		SELECT FROM manager_engines e WHERE e.id=b.manager_engine_id AND e.last_seen_at<=now()-interval '15 seconds')`); err != nil {
+		return &DispatchFailure{Step: "release_lost_sandboxes", Cause: err}
+	}
+	targets, err := s.dispatchCandidates(ctx)
+	if err != nil {
 		return err
 	}
+	for _, item := range targets {
+		// A failed candidate can retry after the cursor wraps. Other candidates
+		// in this page can still make progress.
+		s.dispatchCursor.Store(&item.order)
+		target := service.Target{Workspace: item.workspace, Session: item.order.id}
+		observed, failure := s.reserveDispatchCandidate(ctx, target, onAssigned != nil)
+		if failure != nil {
+			if ctx.Err() != nil {
+				return failure
+			}
+			if onFailure != nil {
+				onFailure(failure)
+			}
+			continue
+		}
+		if onAssigned != nil && observed.AssignmentID != "" {
+			onAssigned(observed)
+		}
+	}
+	return nil
+}
+
+type dispatchCandidate struct {
+	workspace string
+	order     dispatchPosition
+}
+
+func (s *Store) dispatchCandidates(ctx context.Context) ([]dispatchCandidate, error) {
 	cursor := s.dispatchCursor.Load()
 	var afterTime, afterID any
 	if cursor != nil {
 		afterTime, afterID = cursor.created, cursor.id
 	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT s.workspace_id,
-		CASE WHEN c.channel_binding_id IS NOT NULL THEN c.channel_created_by WHEN p.id IS NOT NULL THEN p.created_by ELSE m.user_id END,
-		s.id,s.created_at FROM manager_sessions s LEFT JOIN manager_conversations c ON c.id=s.conversation_id
-		LEFT JOIN manager_task_spaces p ON p.id=s.task_space_id LEFT JOIN platform_members m
-		ON m.workspace_id=s.workspace_id AND m.role='owner' AND m.status='active'
+	rows, err := s.DB.QueryContext(ctx, `SELECT s.workspace_id,s.id,s.created_at
+			FROM manager_sessions s LEFT JOIN manager_conversations c ON c.id=s.conversation_id
+			LEFT JOIN manager_task_spaces p ON p.id=s.task_space_id
 		LEFT JOIN manager_engines old ON old.id=s.engine_id
-		WHERE (c.channel_binding_id IS NOT NULL OR p.id IS NOT NULL OR m.user_id IS NOT NULL)
-		AND ((old.sandbox_mode='process' AND old.last_seen_at<=now()-interval '15 seconds') OR `+unassignedRecovery+` OR (s.lifecycle='active' AND COALESCE(c.lifecycle,p.lifecycle)='active'
+			WHERE ((old.sandbox_mode='process' AND old.last_seen_at<=now()-interval '15 seconds') OR `+unassignedRecovery+` OR (s.lifecycle='active' AND COALESCE(c.lifecycle,p.lifecycle)='active'
 		AND ((`+expiredConfirmation+`) OR (s.engine_id IS NULL AND EXISTS (
 			SELECT 1 FROM manager_inputs i WHERE i.session_id=s.id AND i.status='queued' AND i.trigger_agent_loop AND
 			i.work_assignment_id IS NULL AND i.work_submission_id IS NULL AND (s.required_actions='[]' OR i.confirmation_request_id IS NOT NULL OR i.human_request_id IS NOT NULL))))))
 		ORDER BY (s.created_at,s.id)<=($1::timestamptz,$2::uuid),s.created_at,s.id LIMIT 100`, afterTime, afterID)
 	if err != nil {
-		return err
+		return nil, &DispatchFailure{Step: "query_candidates", Cause: err}
 	}
 	defer func() { _ = rows.Close() }() //nolint:errcheck // Explicit close below releases rows before allocation transactions.
-	type candidate struct {
-		target service.Target
-		order  dispatchPosition
-	}
-	var targets []candidate
+	var targets []dispatchCandidate
 	for rows.Next() {
-		var t candidate
-		if err = rows.Scan(&t.target.Workspace, &t.target.Actor, &t.target.Session, &t.order.created); err != nil {
-			if e := rows.Close(); e != nil {
-				return errors.Join(err, e)
-			}
-			return err
+		var t dispatchCandidate
+		if err = rows.Scan(&t.workspace, &t.order.id, &t.order.created); err != nil {
+			return nil, &DispatchFailure{Step: "scan_candidate", WorkspaceID: t.workspace, SessionID: t.order.id, Cause: errors.Join(err, rows.Close())}
 		}
-		t.order.id = t.target.Session
 		targets = append(targets, t)
 	}
-	if err = rows.Err(); err != nil {
-		if e := rows.Close(); e != nil {
-			return errors.Join(err, e)
-		}
-		return err
+	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, &DispatchFailure{Step: "read_candidates", Cause: err}
 	}
-	if err = rows.Close(); err != nil {
-		return err
-	}
-	for _, item := range targets {
-		// A page of unresolved environments must not starve later inputs.
-		s.dispatchCursor.Store(&item.order)
-		target := item.target
-		var observed DispatchObservation
-		startedAt := time.Now()
-		err = s.withDispatchSession(ctx, target, func(value service.SessionTx) error {
+	return targets, nil
+}
+
+func (s *Store) reserveDispatchCandidate(ctx context.Context, target service.Target, observe bool) (DispatchObservation, *DispatchFailure) {
+	var observed DispatchObservation
+	startedAt := time.Now()
+	step := "lock_session"
+	err := retrySessionTransaction(ctx, func() error {
+		step = "lock_session"
+		return s.withSessionAttempt(ctx, target, func(value service.SessionTx) (err error) {
+			defer func() {
+				if err == nil {
+					step = "commit_session"
+				}
+			}()
 			observed = DispatchObservation{} // A rolled-back retry must never emit its reservation.
 			t := value.(*sessionTx)
+			step = "expire_confirmations"
 			if err := t.expireConfirmations(); err != nil {
 				return err
 			}
+			step = "check_queued_inputs"
 			needed, queued, err := t.needsAssignment()
 			if err != nil {
 				return err
 			}
 			if !needed {
+				step = "reconcile_queued_inputs"
 				return service.ReconcileQueuedInputs(value)
 			}
+			step = "lock_sandbox"
 			box, manager, prevMode, err := t.dispatchSandbox()
 			if err != nil {
 				return err
 			}
 			var engine, engineHost, mode string
+			step = "select_engine"
 			err = t.tx.QueryRowContext(ctx, `SELECT e.id,e.host_id,e.sandbox_mode FROM manager_engines e
 				WHERE e.accepting AND e.last_seen_at>now()-interval '15 seconds'
 				AND ($1::uuid IS NULL OR e.id=$1)
@@ -143,6 +182,7 @@ func (s *Store) DispatchObserved(ctx context.Context, onAssigned func(DispatchOb
 					(SELECT count(*) FROM manager_sessions s WHERE s.engine_id=e.id)::float/e.capacity,e.id
 				FOR UPDATE OF e SKIP LOCKED LIMIT 1`, manager, prevMode).Scan(&engine, &engineHost, &mode)
 			if errors.Is(err, sql.ErrNoRows) {
+				step = "reconcile_queued_inputs"
 				return service.ReconcileQueuedInputs(value)
 			}
 			if err != nil {
@@ -151,12 +191,15 @@ func (s *Store) DispatchObserved(ctx context.Context, onAssigned func(DispatchOb
 			// The lock is held, but a scalar count in the selecting statement
 			// may precede a competing commit. Recheck in a fresh statement.
 			var used, capacity int
+			step = "check_engine_capacity"
 			if err = t.tx.QueryRowContext(ctx, `SELECT capacity,(SELECT count(*) FROM manager_sessions WHERE engine_id=$1) FROM manager_engines WHERE id=$1`, engine).Scan(&capacity, &used); err != nil {
 				return err
 			}
 			if used >= capacity {
+				step = "reconcile_queued_inputs"
 				return service.ReconcileQueuedInputs(value)
 			}
+			step = "reserve_sandbox"
 			if box != "" && manager == nil {
 				_, err = t.tx.ExecContext(ctx, `UPDATE manager_conversation_sandboxes SET manager_engine_id=$2,host_id=$3,sandbox_mode=$4,state='preparing',instance_generation=instance_generation+1,provider_instance_id=NULL WHERE id=$1`, box, engine, engineHost, mode)
 				if err != nil {
@@ -172,8 +215,9 @@ func (s *Store) DispatchObserved(ctx context.Context, onAssigned func(DispatchOb
 			}
 			assignment := service.NewID()
 			const assign = `UPDATE manager_sessions SET engine_id=$2,assignment_id=$3,generation=generation+1,native_host_id=$4 WHERE id=$1`
-			if onAssigned == nil || queued != nil {
-				if onAssigned != nil {
+			step = "write_assignment"
+			if !observe || queued != nil {
+				if observe {
 					observed = DispatchObservation{SessionID: target.Session, AssignmentID: assignment, EngineID: engine, QueuedInputID: &queued.id, QueuedAt: &queued.createdAt, ReservationStartedAt: startedAt}
 				}
 				_, err = t.tx.ExecContext(ctx, assign, target.Session, engine, assignment, engineHost)
@@ -185,20 +229,12 @@ func (s *Store) DispatchObserved(ctx context.Context, onAssigned func(DispatchOb
 					SELECT id,created_at FROM manager_inputs WHERE session_id=a.id AND status='queued' AND trigger_agent_loop
 					ORDER BY seq LIMIT 1
 				) q ON true`, target.Session, engine, assignment, engineHost).Scan(&observed.QueuedInputID, &observed.QueuedAt)
-		})
-		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			// Isolate a single failing session so remaining queued sessions in the
-			// 100-item dispatch batch are not starved.
-			continue
-		}
-		if onAssigned != nil && observed.AssignmentID != "" {
-			onAssigned(observed)
-		}
+		}, true)
+	})
+	if err != nil {
+		return DispatchObservation{}, &DispatchFailure{Step: step, WorkspaceID: target.Workspace, SessionID: target.Session, Cause: err}
 	}
-	return nil
+	return observed, nil
 }
 func (s *Store) Assignments(ctx context.Context, engine string) ([]service.Assignment, error) {
 	rows, err := s.DB.QueryContext(ctx, `SELECT id,assignment_id,generation FROM manager_sessions WHERE engine_id=$1 ORDER BY created_at`, engine)
