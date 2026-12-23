@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestEmployeeMaintainersWebAuthorizationAndRevocation(t *testing.T) {

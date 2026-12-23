@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	managercontroller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestAskHumanModeConflictsDoNotFenceAndPureApprovalCanReplay(t *testing.T) {

@@ -3,7 +3,7 @@ package taskdelegation
 import (
 	"maps"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // Chat tool results, like chat prompts, don't expose transfer status. Keep the

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 const chatScheduleColumns = "id,status,instruction,title,rule,next_due"

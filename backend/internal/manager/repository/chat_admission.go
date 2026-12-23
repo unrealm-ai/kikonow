@@ -5,8 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 // recordChatAdmission runs in the trusted input transaction, after the input,

@@ -139,7 +139,7 @@ export async function verifyLiveKeyLocation(
 ) {
   const resp = await fetchImpl(keyLocation, {
     method: "GET",
-    headers: { "user-agent": "kikoteam-indexnow/1.0" },
+    headers: { "user-agent": "kikonow-indexnow/1.0" },
     signal: AbortSignal.timeout(timeoutMs),
   });
   const text = (await resp.text()).trim();
@@ -184,7 +184,7 @@ export async function submitIndexNow({
       method: "POST",
       headers: {
         "content-type": "application/json; charset=utf-8",
-        "user-agent": "kikoteam-indexnow/1.0",
+        "user-agent": "kikonow-indexnow/1.0",
       },
       body: JSON.stringify(payload),
       signal: AbortSignal.timeout(timeoutMs),

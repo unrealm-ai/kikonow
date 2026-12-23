@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (t *pluginTx) ListWechatAccounts(ctx context.Context, agent string) (result []service.WechatAccount, err error) {

@@ -13,11 +13,11 @@ import (
 	"sync"
 	"testing"
 
-	controller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	delegation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
-	repository "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	controller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	delegation "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/taskdelegation"
+	repository "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 func TestDelegationScopeAtomicDedupAndRunnerGrants(t *testing.T) {

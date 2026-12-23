@@ -1,8 +1,8 @@
 ---
 title: "Core Concepts & Object Model"
 seoTitle: "Core Concepts: Agent, CapabilityPackage, Conversation, Task & TaskSpace"
-description: "A structured guide to the core domain objects in KIKO (Kikoteam, kikoteam.com): Agent, CapabilityPackage, Skill, MCP Plugin, Conversation, Task, WorkItem, and TaskSpace."
-directAnswer: "In KIKO (Kikoteam, kikoteam.com), AI employees (Agents) never bind loose tools directly; they attach version-pinned CapabilityPackages that bundle Skills and MCP plugins with per-scenario authorization. At runtime, one foreground Conversation delegates multiple isolated background Tasks in parallel, while cross-employee handoffs run through WorkItems and TaskSpaces."
+description: "A structured guide to the core domain objects in KIKO (KIKONOW, kikoteam.com): Agent, CapabilityPackage, Skill, MCP Plugin, Conversation, Task, WorkItem, and TaskSpace."
+directAnswer: "In KIKO (KIKONOW, kikoteam.com), AI employees (Agents) never bind loose tools directly; they attach version-pinned CapabilityPackages that bundle Skills and MCP plugins with per-scenario authorization. At runtime, one foreground Conversation delegates multiple isolated background Tasks in parallel, while cross-employee handoffs run through WorkItems and TaskSpaces."
 category: getting-started
 order: 3
 updatedAt: "2026-12-06"
@@ -23,7 +23,7 @@ faq:
     a: "In KIKO, each (workspace, member, AI employee) tuple shares one persistent Web DM Conversation, mirroring a continuous working relationship with a real colleague. Longer multi-step jobs are split into individual trackable, archivable background Tasks."
 ---
 
-Understanding the **8 core objects** in **KIKO (Kikoteam, `kikoteam.com`)** lets you structure AI digital workers like a real department — with clear role boundaries, least-privilege tool access, and auditable handoffs.
+Understanding the **8 core objects** in **KIKO (KIKONOW, `kikoteam.com`)** lets you structure AI digital workers like a real department — with clear role boundaries, least-privilege tool access, and auditable handoffs.
 
 ## 1. Configuration Layer: Defining an AI Employee
 

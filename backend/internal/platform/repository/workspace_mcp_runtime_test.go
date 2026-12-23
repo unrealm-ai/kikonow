@@ -17,10 +17,10 @@ import (
 	"testing/fstest"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	pc "github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	gateway "github.com/unrealm-ai/kikoteam/backend/internal/webgw/mcp"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	pc "github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
+	gateway "github.com/unrealm-ai/kikonow/backend/internal/webgw/mcp"
 )
 
 func mountWorkspaceMCPFixture(t *testing.T, mux *http.ServeMux, db *sql.DB, auth *service.AuthService, agents *service.AgentService, models *service.ModelService, cap *service.RuntimeService, mgr *manager.Service, origin, root string) {

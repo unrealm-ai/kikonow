@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (t *packageTx) ValidatePackageSelector(ctx context.Context, agent string, ref service.UsageSelector) error {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	toolcontract "github.com/unrealm-ai/kikoteam/contracts/mcp"
+	toolcontract "github.com/unrealm-ai/kikonow/contracts/mcp"
 )
 
 func TestProgressToolDocumentsVersionAndPendingConfirmation(t *testing.T) {

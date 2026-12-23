@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func noticeContextFixture(t *testing.T) (*sql.DB, *managerrepo.Store, string, string, string, string) {

@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/integration"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
 )
 
 // Publish a single server-named entry into the already-prepared task project.

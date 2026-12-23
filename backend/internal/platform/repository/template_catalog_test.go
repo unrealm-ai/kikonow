@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestBuiltinCatalogReleases(t *testing.T) {

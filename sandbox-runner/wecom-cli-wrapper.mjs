@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const native = "/opt/kikoteam/bin/wecom-cli-native";
+const native = "/opt/kikonow/bin/wecom-cli-native";
 
 // Deny known chat-history/query forms, not the entire messaging service.
 // Business commands and their payloads are not matched as shell text.

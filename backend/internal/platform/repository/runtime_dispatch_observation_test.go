@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	repository "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	repository "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestRuntimeDispatchSystemOwnedFeishuGroupSharesBatchWithoutOwner(t *testing.T) {

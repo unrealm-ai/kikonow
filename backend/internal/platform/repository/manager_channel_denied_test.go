@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
+	managercontroller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
 )
 
 func TestManagerFeishuTriggerMatchReuse(t *testing.T) {

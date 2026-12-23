@@ -6,7 +6,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // The child already receives this card's artifacts through its task context.

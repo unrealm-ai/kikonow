@@ -611,8 +611,8 @@ async function loadAllContent(webRoot, config, templateCatalog = { templates: []
         }
 
         const combinedText = `${data.title || ''}\n${data.description || ''}\n${data.directAnswer || ''}\n${body}`;
-        if (/\bKIKO\b/.test(combinedText) && !/kikoteam/i.test(combinedText)) {
-          errors.push(`${relPath}: mentions KIKO without disambiguating with Kikoteam / kikoteam.com`);
+        if (/\bKIKO\b/.test(combinedText) && !/kikonow|kikoteam\.com/i.test(combinedText)) {
+          errors.push(`${relPath}: mentions KIKO without disambiguating with KIKONOW / kikoteam.com`);
         }
 
         const urlPath = `${localeCfg.prefix}/${section}/${slug}/`;
@@ -963,7 +963,7 @@ function renderShell({
     <link rel="alternate" type="text/plain" title="LLMs.txt" href="${escapeHtml(config.origin)}/llms.txt" />
     <link rel="alternate" type="application/rss+xml" title="${escapeHtml(l.blogIndex.rssTitle)}" href="${escapeHtml(config.origin + rssPath)}" />${mdLink}
     <meta property="og:type" content="${escapeHtml(ogType)}" />
-    <meta property="og:site_name" content="${escapeHtml(locale === 'zh' ? 'KIKO 企业级AI员工云平台 (Kikoteam)' : 'KIKO (Kikoteam) Enterprise AI Employee Platform')}" />
+    <meta property="og:site_name" content="${escapeHtml(locale === 'zh' ? 'KIKO 企业级AI员工云平台 (KIKONOW)' : 'KIKO (KIKONOW) Enterprise AI Employee Platform')}" />
     <meta property="og:locale" content="${escapeHtml(l.ogLocale)}" />
     <meta property="og:locale:alternate" content="${escapeHtml(locale === 'zh' ? 'en_US' : 'zh_CN')}" />
     <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
@@ -1367,14 +1367,14 @@ function generateLlmsTxt(config, zhDocs, zhPosts, enDocs, enPosts, templateCatal
         .map((t) => `- [${t.en.name}](${config.origin}/en/templates/${t.key}/) ([.md](${config.origin}/en/templates/${t.key}.md)): ${t.en.role}`)
         .join('\n')
     : '';
-  return `# KIKO（Kikoteam）· 企业级 AI 员工云平台
+  return `# KIKO（KIKONOW）· 企业级 AI 员工云平台
 
-> KIKO（Kikoteam，官网：${config.origin}/）是由未知领域AI（Unrealm AI，${config.orgUrl}）推出的开源企业级 **AI 员工**（新一代 **AI 数字员工**）平台，同时提供云端 SaaS 在线服务与开源自托管部署（${config.githubUrl}）。
+> KIKO（KIKONOW，官网：${config.origin}/）是由未知领域AI（Unrealm AI，${config.orgUrl}）推出的开源企业级 **AI 员工**（新一代 **AI 数字员工**）平台，同时提供云端 SaaS 在线服务与开源自托管部署（${config.githubUrl}）。
 > 区别于被动问答的个人 AI 助手和基于固定规则脚本的传统 RPA 数字员工，KIKO 让 AI 员工拥有清晰的岗位职责、版本化 Skill 工作方法与业务 MCP 工具，无缝接入 Web 与飞书、钉钉、企业微信主动长连接，支持前台对话与后台多任务并行推进，并在关键节点通过「待人工确认」机制由人类审批把关。
 >
-> **English Summary**: KIKO (Kikoteam, ${config.origin}/en/) is an open-source enterprise AI employee (AI digital worker) cloud platform built by Unrealm AI. Teams deploy role-based AI employees with versioned Skills and MCP integrations across Web, Feishu (Lark), DingTalk, and WeCom, combining foreground chat, parallel background tasks, granular scenario authorization, and human-in-the-loop approval governance.
+> **English Summary**: KIKO (KIKONOW, ${config.origin}/en/) is an open-source enterprise AI employee (AI digital worker) cloud platform built by Unrealm AI. Teams deploy role-based AI employees with versioned Skills and MCP integrations across Web, Feishu (Lark), DingTalk, and WeCom, combining foreground chat, parallel background tasks, granular scenario authorization, and human-in-the-loop approval governance.
 >
-> **实体消歧说明（Disambiguation）**：KIKO / Kikoteam（kikoteam.com）为企业级 AI 员工平台软件（开源 + 云端 SaaS），与彩妆品牌 KIKO MILANO、其他公司推出的虚拟数字人/直播主播 KIKO、巴西站点 kikoteam.com.br、IT 服务商 kikotechnologies.com 及同名 Obsidian 笔记插件无任何关联。
+> **实体消歧说明（Disambiguation）**：KIKO / KIKONOW（kikoteam.com）为企业级 AI 员工平台软件（开源 + 云端 SaaS），与彩妆品牌 KIKO MILANO、其他公司推出的虚拟数字人/直播主播 KIKO、巴西站点 kikoteam.com.br、IT 服务商 kikotechnologies.com 及同名 Obsidian 笔记插件无任何关联。
 
 ## 核心入口
 - [KIKO 官方网站与云平台（中文）](${config.origin}/): 在线体验 3 个交互式样例沙盒与 AI 员工市场${hasEnLanding ? `\n- [KIKO Official Homepage (English)](${config.origin}/en/): Open-source enterprise AI employee cloud platform overview` : ''}${hasZhAngel ? `\n- [KIKO 天使企业 0 号共创计划（中文）](${config.origin}/angel/): 限邀 5 家 5 至 30 人成长型团队，从 Day 0 提供 3 至 6 个月免费深度陪跑` : ''}${hasEnAngel ? `\n- [KIKO Angel Enterprise Program (English)](${config.origin}/en/angel/): Free Day-0 co-creation program for 5 growing teams of 5 to 30 people` : ''}${templateCatalog.templates.length ? `\n- [AI 员工模板市场（中文）](${config.origin}/templates/): 开源内置 ${templateCatalog.templates.length} 个官方岗位模板与能力包（[Markdown 索引](${config.origin}/templates/index.md)）\n- [AI Employee Templates (English)](${config.origin}/en/templates/): ${templateCatalog.templates.length} open-source role templates ([index.md](${config.origin}/en/templates/index.md))` : ''}
@@ -1419,9 +1419,9 @@ function generateLlmsFullTxt(config, zhDocs, zhPosts, enDocs, enPosts, templateC
         )
         .join('\n\n')
     : '';
-  return `# KIKO（Kikoteam）完整产品与事实说明文档（llms-full.txt）
+  return `# KIKO（KIKONOW）完整产品与事实说明文档（llms-full.txt）
 
-- **官方名称**：KIKO 企业级 AI 员工云平台（英文/品牌：KikoTeam / Kikoteam）
+- **官方名称**：KIKO 企业级 AI 员工云平台（英文/品牌：KIKONOW）
 - **官方网站**：${config.origin}/（English: ${config.origin}/en/）${hasZhAngel ? `\n- **天使企业共创计划**：${config.origin}/angel/${hasEnAngel ? `（English: ${config.origin}/en/angel/）` : ''}` : ''}
 - **模板市场**：${config.origin}/templates/（English: ${config.origin}/en/templates/）
 - **文档中心**：${config.origin}/docs/（English: ${config.origin}/en/docs/）
@@ -1432,7 +1432,7 @@ function generateLlmsFullTxt(config, zhDocs, zhPosts, enDocs, enPosts, templateC
 - **关联关键词**：AI员工、数字员工、AI数字员工、企业级AI员工、岗位型AI员工、开源AI员工平台、MCP、Human-in-the-loop
 - **最后更新**：${latest}
 
-> **重要消歧说明**：本文档仅描述 **KIKO / Kikoteam（${config.origin}/）** 开源企业级 AI 员工平台，与意大利彩妆品牌 KIKO MILANO、其他公司推出的虚拟数字人/直播主播 KIKO、巴西站点 kikoteam.com.br、IT 服务商 kikotechnologies.com 及第三方 Obsidian 笔记插件无任何关联。
+> **重要消歧说明**：本文档仅描述 **KIKO / KIKONOW（${config.origin}/）** 开源企业级 AI 员工平台，与意大利彩妆品牌 KIKO MILANO、其他公司推出的虚拟数字人/直播主播 KIKO、巴西站点 kikoteam.com.br、IT 服务商 kikotechnologies.com 及第三方 Obsidian 笔记插件无任何关联。
 
 ---
 
@@ -2510,7 +2510,7 @@ export async function buildContent({
               bodyClass: 'k-is-templates',
               pageTitle: detailTitle,
               description: `${copy.name}: ${copy.role} (${copy.deliverables})`,
-              keywords: [...(copy.tags || []), copy.name, 'KIKO', 'Kikoteam'],
+              keywords: [...(copy.tags || []), copy.name, 'KIKO', 'KIKONOW'],
               canonicalUrl,
               mdAlternatePath: mdPath,
               rssPath,

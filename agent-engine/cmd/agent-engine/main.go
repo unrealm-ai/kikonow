@@ -7,7 +7,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/app"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/app"
 )
 
 func main() {

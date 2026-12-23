@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func steerDelegatingSource(t *testing.T, db *sql.DB, m *manager.Service, d *manager.Delegation, scope manager.DelegationScope, text string) manager.DelegationScope {

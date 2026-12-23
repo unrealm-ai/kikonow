@@ -12,7 +12,7 @@ lock=$state/start.lock.d
 config=$root/.env
 marker=$state/config.sha256
 runtime=$state/runtime.env
-volume=kikoteam-local-postgres-data
+volume=kikonow-local-postgres-data
 pending=
 scratch=
 owns_lock=no
@@ -412,7 +412,7 @@ prepare_local_codex() {
         return 0
     fi
     if command -v lsof >/dev/null 2>&1 && lsof -nP -tiTCP:"$codex_bridge_port" -sTCP:LISTEN >/dev/null 2>&1; then
-        if ! "$DOCKER" ps --filter label=com.docker.compose.project=kikoteam-local \
+        if ! "$DOCKER" ps --filter label=com.docker.compose.project=kikonow-local \
                 --filter label=com.docker.compose.service=agent-engine --format '{{.Ports}}' |
                 grep -Fq "127.0.0.1:$codex_bridge_port->4188/tcp"; then
             printf '%s\n' '本地 Codex 未装配：工具桥端口被占用，其他服务照常启动。' >&2
@@ -507,7 +507,7 @@ compose_exec() {
             export KIKO_SANDBOX_IMAGE
             set -- -f "$scratch/release-sandbox" "$@"; fi
     fi
-    set -- "$DOCKER" compose --project-name kikoteam-local --project-directory "$root" \
+    set -- "$DOCKER" compose --project-name kikonow-local --project-directory "$root" \
         --env-file "$config" -f "$root/compose.yaml" "$@"
     while IFS= read -r item; do
         key=${item%%=*}
@@ -561,7 +561,7 @@ compose_xhs_exec() (
 # Probe only this Compose project's containers and print fixed diagnostic fields.
 # Docker runtime errors may contain arbitrary paths or values; classify, don't echo.
 docker_state_snapshot() (
-    project=kikoteam-local
+    project=kikonow-local
     ids=$("$DOCKER" ps -aq --filter "label=com.docker.compose.project=$project" 2>/dev/null) || return 1
     [ -n "$ids" ] || return 0
     set -f
@@ -590,7 +590,7 @@ docker_recent_stops() (
     until=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
     fmt='{{index .Actor.Attributes "com.docker.compose.service"}}|{{.Actor.ID}}|{{.Action}}|{{.Time}}|{{index .Actor.Attributes "exitCode"}}|{{index .Actor.Attributes "signal"}}'
     events=$("$DOCKER" events --since 24h --until "$until" --filter type=container \
-        --filter label=com.docker.compose.project=kikoteam-local \
+        --filter label=com.docker.compose.project=kikonow-local \
         --filter event=die --filter event=stop --filter event=restart --filter event=oom --filter event=kill \
         --format "$fmt" 2>/dev/null) || return 1
     printf '%s\n' "$events" | awk -F'|' '
@@ -622,7 +622,7 @@ compose_step() {
 }
 
 start_xhs_runtime() {
-    network=kikoteam-local-xhs-instances
+    network=kikonow-local-xhs-instances
     if ! run_step '检查小红书私有连接网络' 15 "$DOCKER" network inspect "$network" >/dev/null; then
         run_step '准备小红书私有连接网络' 15 "$DOCKER" network create "$network" >/dev/null ||
             return $?
@@ -649,7 +649,7 @@ retry_xhs_runtime() {
         [ "${KIKO_XHS_RUNTIME_TOKEN:-}" = "$expected" ]
     ' < "$scratch/xhs-token" ||
         die '运行中的 Backend 未接入当前小红书配置。请在下次计划中的正常启停使配置生效；未重启主服务。'
-    if [ "$("$DOCKER" inspect -f '{{.State.Health.Status}}' kikoteam-local-xhs-runtime-1 2>/dev/null)" = healthy ]; then
+    if [ "$("$DOCKER" inspect -f '{{.State.Health.Status}}' kikonow-local-xhs-runtime-1 2>/dev/null)" = healthy ]; then
         return 0
     fi
     start_xhs_runtime ||
@@ -697,7 +697,7 @@ warm_podman_sandbox_keepid() (
 )
 
 load_local_podman_sandbox() (
-    ref=${1:-localhost/kikoteam/sandbox:local}
+    ref=${1:-localhost/kikonow/sandbox:local}
     desired=$("$DOCKER" image inspect --format '{{.Id}}' "$ref" 2>/dev/null || :)
     loaded=$(compose_exec run --rm -T --no-deps --entrypoint sh agent-engine -ec '
         mkdir -p -- "${XDG_RUNTIME_DIR:-/tmp/kiko-podman}"
@@ -720,9 +720,9 @@ prepare_podman_sandbox_image() {
             die '无法装载或运行 Podman 沙箱；检查上方 Docker/Podman 错误，现有服务未停止。'
         return
     fi
-    if [ -z "$sandbox_image" ] || [ "$sandbox_image" = localhost/kikoteam/sandbox:local ]; then
+    if [ -z "$sandbox_image" ] || [ "$sandbox_image" = localhost/kikonow/sandbox:local ]; then
         run_step '构建 Podman 沙箱镜像' 600 "$DOCKER" build --target sandbox \
-            -f "$root/agent-engine/Dockerfile" -t localhost/kikoteam/sandbox:local "$root" ||
+            -f "$root/agent-engine/Dockerfile" -t localhost/kikonow/sandbox:local "$root" ||
             die 'Podman 沙箱镜像构建失败。'
         run_step '装载并预热 Podman 沙箱镜像' 300 load_local_podman_sandbox ||
             die '无法装载或运行 Podman 沙箱；检查上方 Docker/Podman 错误，现有服务未停止。'

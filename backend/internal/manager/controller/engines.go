@@ -11,10 +11,10 @@ import (
 	"strconv"
 	"time"
 
-	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/assistant"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	cliserver "github.com/unrealm-ai/kikonow/backend/cli/server"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/assistant"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (s *Server) internalRoutes(mux *http.ServeMux) {

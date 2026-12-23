@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"time"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/imagegen"
-	mprepo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/videogen"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/imagegen"
+	mprepo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/videogen"
 )
 
 // A Hub tick or local fallback wakes one bounded reconciliation batch; requests never wait for media I/O.

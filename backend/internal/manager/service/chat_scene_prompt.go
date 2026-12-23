@@ -3,7 +3,7 @@ package service
 import (
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/contracts/prompts"
+	"github.com/unrealm-ai/kikonow/contracts/prompts"
 )
 
 // ChatScenePrompt is presentation metadata about the conversation itself, not

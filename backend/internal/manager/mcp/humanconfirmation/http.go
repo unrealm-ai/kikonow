@@ -10,8 +10,8 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	contract "github.com/unrealm-ai/kikoteam/backend/contracts/humanconfirmation"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	contract "github.com/unrealm-ai/kikonow/backend/contracts/humanconfirmation"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 type Store interface {

@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"net/http"
 
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type Store struct{ DB *sql.DB }

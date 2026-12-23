@@ -23,14 +23,14 @@ import (
 	"testing"
 	"time"
 
-	mr "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/imagegen"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration"
-	pr "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	ps "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	mr "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/imagegen"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration"
+	pr "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	ps "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 // With KIKO_TEST_ARK_MODEL set, run the compiled test binary with the Ark key

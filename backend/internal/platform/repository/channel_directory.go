@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const directoryEligible = `b.enabled AND (b.provider='dingtalk' OR (b.provider='feishu' AND b.external_tenant_id<>''))`

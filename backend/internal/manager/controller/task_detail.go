@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 const publicTaskDetail = "/api/v1/public/task-detail"

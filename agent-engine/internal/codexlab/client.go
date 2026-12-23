@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
-	"github.com/unrealm-ai/kikoteam/shared/localcodex"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
+	"github.com/unrealm-ai/kikonow/shared/localcodex"
 )
 
 type message struct {

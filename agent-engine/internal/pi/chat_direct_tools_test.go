@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	toolcontract "github.com/unrealm-ai/kikoteam/contracts/mcp"
+	toolcontract "github.com/unrealm-ai/kikonow/contracts/mcp"
 )
 
 func TestNativeChatShowsDirectToolsAndKeepsHiddenToolsOut(t *testing.T) {

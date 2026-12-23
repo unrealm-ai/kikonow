@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	ms "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	ps "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	ms "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	ps "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestEmployeeDebugTaskManagementAndSelectedPackages(t *testing.T) {

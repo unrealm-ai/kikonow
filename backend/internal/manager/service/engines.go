@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 type Engine struct {

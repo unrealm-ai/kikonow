@@ -11,7 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/feishucontent"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/feishucontent"
 	"net/url"
 	"strconv"
 )

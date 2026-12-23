@@ -1,7 +1,7 @@
 package postgres
 
 import (
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/testpg"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/testpg"
 	"io/fs"
 	"strings"
 	"testing"

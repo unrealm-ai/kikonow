@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	repo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	repo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type job struct {

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/testpg"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/testpg"
 )
 
 func TestChannelReplyWakeIsCommitOnlyAndExcludesNonChannelTurns(t *testing.T) {

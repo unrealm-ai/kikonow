@@ -24,7 +24,7 @@ import (
 
 	lark "github.com/larksuite/oapi-sdk-go/v3"
 	larkim "github.com/larksuite/oapi-sdk-go/v3/service/im/v1"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/feishucontent"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/feishucontent"
 )
 
 const (

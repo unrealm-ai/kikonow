@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://www.kikoteam.com/?lang=en"><img src="web/public/brand/mark.svg" alt="KIKO" height="40" valign="middle" /></a>&nbsp; KIKO · KikoTeam
+  <a href="https://www.kikoteam.com/?lang=en"><img src="web/public/brand/mark.svg" alt="KIKO" height="40" valign="middle" /></a>&nbsp; KIKO · KIKONOW
 </h1>
 
 <p align="center">
@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/unrealm-ai/kikoteam/stargazers"><img src="https://img.shields.io/github/stars/unrealm-ai/kikoteam?style=flat&amp;label=%E2%98%85&amp;color=159F73" alt="GitHub Stars" /></a>
-  <a href="https://github.com/unrealm-ai/kikoteam/actions/workflows/images.yml"><img src="https://img.shields.io/github/actions/workflow/status/unrealm-ai/kikoteam/images.yml?style=flat&amp;label=images&amp;logo=githubactions&amp;logoColor=white" alt="Container Images CI" /></a>
+  <a href="https://github.com/unrealm-ai/kikonow/stargazers"><img src="https://img.shields.io/github/stars/unrealm-ai/kikonow?style=flat&amp;label=%E2%98%85&amp;color=159F73" alt="GitHub Stars" /></a>
+  <a href="https://github.com/unrealm-ai/kikonow/actions/workflows/images.yml"><img src="https://img.shields.io/github/actions/workflow/status/unrealm-ai/kikonow/images.yml?style=flat&amp;label=images&amp;logo=githubactions&amp;logoColor=white" alt="Container Images CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0_with_Conditions-159F73?style=flat" alt="License: Apache 2.0 with Conditions" /></a>
   <a href="backend/go.mod"><img src="https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat&amp;logo=go&amp;logoColor=white" alt="Go 1.26+" /></a>
   <a href="web/package.json"><img src="https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat&amp;logo=vuedotjs&amp;logoColor=white" alt="Vue 3.5" /></a>
@@ -25,11 +25,11 @@
   <a href="https://www.kikoteam.com/en/templates/">Templates</a> ·
   <a href="https://www.kikoteam.com/en/docs/">Docs</a> ·
   <a href="docs/deployment.md">Deployment</a> ·
-  <a href="https://github.com/unrealm-ai/kikoteam/issues">Issues</a>
+  <a href="https://github.com/unrealm-ai/kikonow/issues">Issues</a>
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme/preview-carousel.webp" alt="KikoTeam preview: homepage delegation, cloud sandbox workbench, long-running task approvals, industry templates, MCP plugins, per-surface permissions, and deliverables" width="100%" />
+  <img src="docs/assets/readme/preview-carousel.webp" alt="KIKONOW preview: homepage delegation, cloud sandbox workbench, long-running task approvals, industry templates, MCP plugins, per-surface permissions, and deliverables" width="100%" />
 </p>
 
 
@@ -51,8 +51,8 @@
 ### Option 1: Local Startup (macOS / Linux)
 
 ```bash
-git clone https://github.com/unrealm-ai/kikoteam.git
-cd kikoteam
+git clone https://github.com/unrealm-ai/kikonow.git
+cd kikonow
 ./start.sh
 ```
 
@@ -79,11 +79,11 @@ cd kikoteam
 
 | Image | Contents |
 | --- | --- |
-| `ghcr.io/unrealm-ai/kikoteam/backend` | Backend service and bundled Web frontend static assets |
-| `ghcr.io/unrealm-ai/kikoteam/event-hub` | Event Hub service and embedded PostgreSQL migrations |
-| `ghcr.io/unrealm-ai/kikoteam/agent-engine` | Agent Engine, Pi / Codex / Claude Code runtimes, managed `kiko` CLI, rootless Podman, and Sandbox Runner |
-| `ghcr.io/unrealm-ai/kikoteam/sandbox` | Standalone Sandbox Runner and builtin-mcp image for Podman mode |
-| `ghcr.io/unrealm-ai/kikoteam/xhs-runtime` | Optional Xiaohongshu runtime image (started on demand) |
+| `ghcr.io/unrealm-ai/kikonow/backend` | Backend service and bundled Web frontend static assets |
+| `ghcr.io/unrealm-ai/kikonow/event-hub` | Event Hub service and embedded PostgreSQL migrations |
+| `ghcr.io/unrealm-ai/kikonow/agent-engine` | Agent Engine, Pi / Codex / Claude Code runtimes, managed `kiko` CLI, rootless Podman, and Sandbox Runner |
+| `ghcr.io/unrealm-ai/kikonow/sandbox` | Standalone Sandbox Runner and builtin-mcp image for Podman mode |
+| `ghcr.io/unrealm-ai/kikonow/xhs-runtime` | Optional Xiaohongshu runtime image (started on demand) |
 
 Release tagging details: [docs/spec/tagged-multiarch-release.md](docs/spec/tagged-multiarch-release.md).
 
@@ -92,7 +92,7 @@ Release tagging details: [docs/spec/tagged-multiarch-release.md](docs/spec/tagge
 ---
 
 ## Architecture
-![KikoTeam architecture diagram](docs/architecture/assets/architecture-sketch-v5.png)
+![KIKONOW architecture diagram](docs/architecture/assets/architecture-sketch-v5.png)
 
 > More design docs: [Architecture Overview](docs/architecture/README.md) · [Domain Model](docs/architecture/domain-model.md) · [Conversation Lifecycle](docs/architecture/conversation-lifecycle.md) · [Feature Status &amp; Roadmap](docs/README.md#功能状态)
 
@@ -101,32 +101,32 @@ Release tagging details: [docs/spec/tagged-multiarch-release.md](docs/spec/tagge
 ## Community &amp; Support
 
 - **Links**: [kikoteam.com](https://www.kikoteam.com/?lang=en) · [Online Docs](https://www.kikoteam.com/en/docs/) · [Blog](https://www.kikoteam.com/en/blog/) · [Repo Docs Index](docs/README.md) · [Angel Enterprise Program](https://www.kikoteam.com/en/angel/)
-- **Feedback**: Open bugs or feature requests in **[GitHub Issues](https://github.com/unrealm-ai/kikoteam/issues)**.
-- **User Group**: Scan below with WeChat or WeCom to join **KikoTeam Official User Group 1** (self-hosted instances can customize the group QR code and contact info under **Platform Admin → Site Settings**).
+- **Feedback**: Open bugs or feature requests in **[GitHub Issues](https://github.com/unrealm-ai/kikonow/issues)**.
+- **User Group**: Scan below with WeChat or WeCom to join **KIKONOW Official User Group 1** (self-hosted instances can customize the group QR code and contact info under **Platform Admin → Site Settings**).
 
 <details>
-<summary>View KikoTeam Official User Group QR Code</summary>
+<summary>View KIKONOW Official User Group QR Code</summary>
 
 <p align="center">
-  <img src="web/public/brand/community-group-qr.jpg" alt="KikoTeam Official User Group 1 (Scan with WeChat or WeCom)" width="260" />
+  <img src="web/public/brand/community-group-qr.jpg" alt="KIKONOW Official User Group 1 (Scan with WeChat or WeCom)" width="260" />
 </p>
 
 </details>
 
-<a href="https://github.com/unrealm-ai/kikoteam/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=unrealm-ai/kikoteam" alt="KikoTeam Contributors" />
+<a href="https://github.com/unrealm-ai/kikonow/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=unrealm-ai/kikonow" alt="KIKONOW Contributors" />
 </a>
 
 <p align="center">
-  <a href="https://star-history.com/#unrealm-ai/kikoteam&Date">
+  <a href="https://star-history.com/#unrealm-ai/kikonow&Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=unrealm-ai/kikoteam&type=Date&theme=dark" />
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=unrealm-ai/kikoteam&type=Date" />
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=unrealm-ai/kikoteam&type=Date" width="840" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=unrealm-ai/kikonow&type=Date&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=unrealm-ai/kikonow&type=Date" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=unrealm-ai/kikonow&type=Date" width="840" />
     </picture>
   </a>
 </p>
 
 ## License
 
-Released under the **[KIKO Open Source License (Apache License 2.0 with Additional Commercial Conditions)](LICENSE)**. Personal learning and research, internal enterprise self-hosting, and private deployment for a single customer's internal use are permitted. Operating this project or its derivative works as a multi-tenant SaaS / managed cloud service, or removing/altering `KIKO` (`KikoTeam`) branding and copyright notices, requires written authorization. See [NOTICE](NOTICE) for third-party attributions.
+Released under the **[KIKO Open Source License (Apache License 2.0 with Additional Commercial Conditions)](LICENSE)**. Personal learning and research, internal enterprise self-hosting, and private deployment for a single customer's internal use are permitted. Operating this project or its derivative works as a multi-tenant SaaS / managed cloud service, or removing/altering `KIKO` (`KIKONOW`) branding and copyright notices, requires written authorization. See [NOTICE](NOTICE) for third-party attributions.

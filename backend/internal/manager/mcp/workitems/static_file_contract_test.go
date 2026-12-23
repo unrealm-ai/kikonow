@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/inputattachments"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/inputattachments"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 type staticFileReader struct{ calls int }

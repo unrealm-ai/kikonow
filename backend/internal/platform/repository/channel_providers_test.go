@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type dingTalkDirectoryFixtureFetcher struct{ fixtureDirectoryFetcher }

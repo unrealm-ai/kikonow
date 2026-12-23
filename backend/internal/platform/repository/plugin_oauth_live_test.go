@@ -16,16 +16,16 @@ import (
 	"testing"
 	"time"
 
-	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
-	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	humanconfirmation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/humanconfirmation"
-	delegation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
-	workitems "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/workitems"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	platformcontroller "github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	cliserver "github.com/unrealm-ai/kikonow/backend/cli/server"
+	managercontroller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	humanconfirmation "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/humanconfirmation"
+	delegation "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/taskdelegation"
+	workitems "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/workitems"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	platformcontroller "github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 // This opt-in acceptance makes billable requests to the configured supplier.

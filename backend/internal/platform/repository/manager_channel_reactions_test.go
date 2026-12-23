@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func TestManagerChannelReceiptReactionAfterDurableInput(t *testing.T) {

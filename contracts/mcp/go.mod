@@ -1,3 +1,3 @@
-module github.com/unrealm-ai/kikoteam/contracts/mcp
+module github.com/unrealm-ai/kikonow/contracts/mcp
 
 go 1.26.0

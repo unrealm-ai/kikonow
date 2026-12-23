@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func stageCatalog(ctx context.Context, catalog service.TemplateCatalog, assets service.SkillAssets) ([]service.SkillVersion, error) {

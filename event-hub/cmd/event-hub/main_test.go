@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/testpg"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/testpg"
 )
 
 // Execute the actual entry point in a subprocess so signal handling and os.Exit

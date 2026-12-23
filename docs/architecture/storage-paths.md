@@ -32,10 +32,10 @@ Workspace
 | 启动方式 | 持久化根 `<root>` | Session Skill 入口 | Engine 私有临时目录 |
 | --- | --- | --- | --- |
 | Mac 原生 Engine | `~/.kiko` | `~/Library/Caches/Kiko/context/<sid>/skills/` | `~/Library/Caches/Kiko/temp/` |
-| Mac 通过 `./start.sh` 跑容器 | 容器内 `/mnt/kikoteam`，宿主机默认绑定 `~/.kiko` | `/mnt/context/<sid>/skills/` | `/var/tmp/kikoteam/temp/` |
-| Linux 容器部署 | `/mnt/kikoteam`，绑定宿主机本地磁盘 | `/mnt/context/<sid>/skills/` | `/var/tmp/kikoteam/temp/` |
+| Mac 通过 `./start.sh` 跑容器 | 容器内 `/mnt/kikonow`，宿主机默认绑定 `~/.kiko` | `/mnt/context/<sid>/skills/` | `/var/tmp/kikonow/temp/` |
+| Linux 容器部署 | `/mnt/kikonow`，绑定宿主机本地磁盘 | `/mnt/context/<sid>/skills/` | `/var/tmp/kikonow/temp/` |
 
-Mac 原生进程使用展开的绝对路径。Backend、Engine 和 Runner 按同一个持久化根解析其负责的文件。容器的 `/mnt/kikoteam/temp/` 位于挂载盘，存有跨进程使用的上传回执和实例锁。Engine 将 `runner.json`、Pi 运行配置和执行凭据写入节点临时盘。Runner 在本机 `/tmp` 下创建权限为 `0700` 的 `kr-…` 目录，在各 Session 的 `b-…` 子目录存放 `launch.json`、管理 socket 和 Bash 控制 socket。这样 Engine 临时目录的长度不会影响 Unix socket。Pi 将 cwd 写进历史，因此每次恢复都在节点临时盘上重建相同的 Session 工作目录。镜像通过 `KIKO_CONTEXT_ROOT` 和 `KIKO_RUNTIME_TEMP_ROOT` 指定表中两处节点路径。
+Mac 原生进程使用展开的绝对路径。Backend、Engine 和 Runner 按同一个持久化根解析其负责的文件。容器的 `/mnt/kikonow/temp/` 位于挂载盘，存有跨进程使用的上传回执和实例锁。Engine 将 `runner.json`、Pi 运行配置和执行凭据写入节点临时盘。Runner 在本机 `/tmp` 下创建权限为 `0700` 的 `kr-…` 目录，在各 Session 的 `b-…` 子目录存放 `launch.json`、管理 socket 和 Bash 控制 socket。这样 Engine 临时目录的长度不会影响 Unix socket。Pi 将 cwd 写进历史，因此每次恢复都在节点临时盘上重建相同的 Session 工作目录。镜像通过 `KIKO_CONTEXT_ROOT` 和 `KIKO_RUNTIME_TEMP_ROOT` 指定表中两处节点路径。
 
 ```text
 <root>/
@@ -83,10 +83,10 @@ Engine 沿用现有 Skill 选择与授权结果，在节点本地建立每个 Se
 
 | Engine 可见的源 | 容器 Sandbox 内目标 |
 | --- | --- |
-| `/mnt/kikoteam/official/skills/` | `/mnt/kikoteam/official/skills/` |
-| `/mnt/kikoteam/workspaces/<W>/skills/` | `/mnt/kikoteam/workspaces/<W>/skills/` |
+| `/mnt/kikonow/official/skills/` | `/mnt/kikonow/official/skills/` |
+| `/mnt/kikonow/workspaces/<W>/skills/` | `/mnt/kikonow/workspaces/<W>/skills/` |
 
-其中 `W` 限定为当前工作区。Session 本地入口也要在 Pi 和沙箱内同路径可见，例如 `/mnt/context/<sid>/skills/sales-report` 指向 `/mnt/kikoteam/workspaces/<W>/skills/<id>/versions/<version>/files/`。共享沙箱须能解析后加入任务的入口。Mac 原生模式使用展开后的对应路径。Session 链接可按固定版本引用重建，在 Pi 和仍引用它的后台进程退出后回收。筛选、同名取舍、升级与撤权留给 Skill 使用专项。
+其中 `W` 限定为当前工作区。Session 本地入口也要在 Pi 和沙箱内同路径可见，例如 `/mnt/context/<sid>/skills/sales-report` 指向 `/mnt/kikonow/workspaces/<W>/skills/<id>/versions/<version>/files/`。共享沙箱须能解析后加入任务的入口。Mac 原生模式使用展开后的对应路径。Session 链接可按固定版本引用重建，在 Pi 和仍引用它的后台进程退出后回收。筛选、同名取舍、升级与撤权留给 Skill 使用专项。
 
 ## 3. 会话记忆的共享方式
 

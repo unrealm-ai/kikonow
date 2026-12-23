@@ -1,7 +1,7 @@
 package runtime
 
 import (
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
 	"time"
 )
 

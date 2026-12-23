@@ -9,9 +9,9 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/integration"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 func digest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }

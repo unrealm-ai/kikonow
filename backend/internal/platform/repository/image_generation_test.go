@@ -19,14 +19,14 @@ import (
 	"testing"
 	"time"
 
-	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
-	controller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/imagegen"
-	repo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	mp "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	cliserver "github.com/unrealm-ai/kikonow/backend/cli/server"
+	controller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/imagegen"
+	repo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	mp "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestImageMigrationPreservesExistingReferralCredit(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/xiaohongshu"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/xiaohongshu"
 )
 
 func specFor(b []byte, ext string) xiaohongshu.MediaSpec {

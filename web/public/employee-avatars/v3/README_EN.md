@@ -1,8 +1,8 @@
 <!-- Modified for KIKO; see the root NOTICE. -->
 
-# KikoTeam 3D Virtual AI Employee Avatar Library (v3)
+# KIKONOW 3D Virtual AI Employee Avatar Library (v3)
 
-This directory stores KikoTeam's dedicated 3D virtual AI employee avatar assets in numbered character subdirectories (`001/`–`072/`, 72 complete sets in total; see `manifest.json` for the full index).
+This directory stores KIKONOW's dedicated 3D virtual AI employee avatar assets in numbered character subdirectories (`001/`–`072/`, 72 complete sets in total; see `manifest.json` for the full index).
 
 - 简体中文：[README.md](README.md) · English: `README_EN.md`
 

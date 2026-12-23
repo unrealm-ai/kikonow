@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://www.kikoteam.com/"><img src="web/public/brand/mark.svg" alt="KIKO" height="40" valign="middle" /></a>&nbsp; KIKO · KikoTeam
+  <a href="https://www.kikoteam.com/"><img src="web/public/brand/mark.svg" alt="KIKO" height="40" valign="middle" /></a>&nbsp; KIKO · KIKONOW
 </h1>
 
 <p align="center">
@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/unrealm-ai/kikoteam/stargazers"><img src="https://img.shields.io/github/stars/unrealm-ai/kikoteam?style=flat&amp;label=%E2%98%85&amp;color=159F73" alt="GitHub Stars" /></a>
-  <a href="https://github.com/unrealm-ai/kikoteam/actions/workflows/images.yml"><img src="https://img.shields.io/github/actions/workflow/status/unrealm-ai/kikoteam/images.yml?style=flat&amp;label=images&amp;logo=githubactions&amp;logoColor=white" alt="Container Images CI" /></a>
+  <a href="https://github.com/unrealm-ai/kikonow/stargazers"><img src="https://img.shields.io/github/stars/unrealm-ai/kikonow?style=flat&amp;label=%E2%98%85&amp;color=159F73" alt="GitHub Stars" /></a>
+  <a href="https://github.com/unrealm-ai/kikonow/actions/workflows/images.yml"><img src="https://img.shields.io/github/actions/workflow/status/unrealm-ai/kikonow/images.yml?style=flat&amp;label=images&amp;logo=githubactions&amp;logoColor=white" alt="Container Images CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache_2.0_with_Conditions-159F73?style=flat" alt="License: Apache 2.0 with Conditions" /></a>
   <a href="backend/go.mod"><img src="https://img.shields.io/badge/Go-1.26+-00ADD8?style=flat&amp;logo=go&amp;logoColor=white" alt="Go 1.26+" /></a>
   <a href="web/package.json"><img src="https://img.shields.io/badge/Vue-3.5-4FC08D?style=flat&amp;logo=vuedotjs&amp;logoColor=white" alt="Vue 3.5" /></a>
@@ -25,11 +25,11 @@
   <a href="https://www.kikoteam.com/templates/">员工模板</a> ·
   <a href="https://www.kikoteam.com/docs/">在线文档</a> ·
   <a href="docs/deployment.md">部署指南</a> ·
-  <a href="https://github.com/unrealm-ai/kikoteam/issues">Issues</a>
+  <a href="https://github.com/unrealm-ai/kikonow/issues">Issues</a>
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme/preview-carousel.webp" alt="KikoTeam 界面预览：首页派活、云端沙箱全屏工作台、长周期任务拍板、行业模板市场、MCP 插件生态、分场景权限与产物交付" width="100%" />
+  <img src="docs/assets/readme/preview-carousel.webp" alt="KIKONOW 界面预览：首页派活、云端沙箱全屏工作台、长周期任务拍板、行业模板市场、MCP 插件生态、分场景权限与产物交付" width="100%" />
 </p>
 
 
@@ -51,8 +51,8 @@
 ### 方式一：本地启动（macOS / Linux）
 
 ```bash
-git clone https://github.com/unrealm-ai/kikoteam.git
-cd kikoteam
+git clone https://github.com/unrealm-ai/kikonow.git
+cd kikonow
 ./start.sh
 ```
 
@@ -79,11 +79,11 @@ cd kikoteam
 
 | 镜像 | 内容 |
 | --- | --- |
-| `ghcr.io/unrealm-ai/kikoteam/backend` | Backend 服务与 Web 前端静态资源 |
-| `ghcr.io/unrealm-ai/kikoteam/event-hub` | Event Hub 服务与内嵌 PostgreSQL 迁移 |
-| `ghcr.io/unrealm-ai/kikoteam/agent-engine` | Agent Engine、Pi / Codex / Claude Code 运行时、`kiko` CLI、rootless Podman 与 Sandbox Runner |
-| `ghcr.io/unrealm-ai/kikoteam/sandbox` | Podman 模式专用的独立 Sandbox Runner 与 builtin-mcp 镜像 |
-| `ghcr.io/unrealm-ai/kikoteam/xhs-runtime` | 可选小红书运行时镜像（按需拉起） |
+| `ghcr.io/unrealm-ai/kikonow/backend` | Backend 服务与 Web 前端静态资源 |
+| `ghcr.io/unrealm-ai/kikonow/event-hub` | Event Hub 服务与内嵌 PostgreSQL 迁移 |
+| `ghcr.io/unrealm-ai/kikonow/agent-engine` | Agent Engine、Pi / Codex / Claude Code 运行时、`kiko` CLI、rootless Podman 与 Sandbox Runner |
+| `ghcr.io/unrealm-ai/kikonow/sandbox` | Podman 模式专用的独立 Sandbox Runner 与 builtin-mcp 镜像 |
+| `ghcr.io/unrealm-ai/kikonow/xhs-runtime` | 可选小红书运行时镜像（按需拉起） |
 
 版本标签与发布规范见 [docs/spec/tagged-multiarch-release.md](docs/spec/tagged-multiarch-release.md)。
 
@@ -92,7 +92,7 @@ cd kikoteam
 ---
 
 ## 系统架构
-![KikoTeam 架构图](docs/architecture/assets/architecture-sketch-v5.png)
+![KIKONOW 架构图](docs/architecture/assets/architecture-sketch-v5.png)
 
 > 更多设计文档：[整体架构速览](docs/architecture/README.md) · [领域模型](docs/architecture/domain-model.md) · [会话生命周期](docs/architecture/conversation-lifecycle.md) · [功能状态与路线图](docs/README.md#功能状态)
 
@@ -101,27 +101,27 @@ cd kikoteam
 ## 社区与支持
 
 - **文档与站点**：[kikoteam.com](https://www.kikoteam.com/) · [在线文档](https://www.kikoteam.com/docs/) · [官方博客](https://www.kikoteam.com/blog/) · [仓库文档索引](docs/README.md) · [天使企业共创计划](https://www.kikoteam.com/angel/)
-- **问题反馈**：Bug 报告和功能建议欢迎直接提 **[GitHub Issues](https://github.com/unrealm-ai/kikoteam/issues)**。
-- **用户交流群**：微信扫码加入 KikoTeam官方用户群:
+- **问题反馈**：Bug 报告和功能建议欢迎直接提 **[GitHub Issues](https://github.com/unrealm-ai/kikonow/issues)**。
+- **用户交流群**：微信扫码加入 KIKONOW官方用户群:
 <p align="center">
-  <img src="web/public/brand/community-group-qr.jpg" alt="KikoTeam 官方用户群1（微信/企业微信扫码加入）" width="260" />
+  <img src="web/public/brand/community-group-qr.jpg" alt="KIKONOW 官方用户群1（微信/企业微信扫码加入）" width="260" />
 </p>
 
 
-<a href="https://github.com/unrealm-ai/kikoteam/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=unrealm-ai/kikoteam" alt="KikoTeam Contributors" />
+<a href="https://github.com/unrealm-ai/kikonow/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=unrealm-ai/kikonow" alt="KIKONOW Contributors" />
 </a>
 
 <p align="center">
-  <a href="https://star-history.com/#unrealm-ai/kikoteam&Date">
+  <a href="https://star-history.com/#unrealm-ai/kikonow&Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=unrealm-ai/kikoteam&type=Date&theme=dark" />
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=unrealm-ai/kikoteam&type=Date" />
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=unrealm-ai/kikoteam&type=Date" width="840" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=unrealm-ai/kikonow&type=Date&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=unrealm-ai/kikonow&type=Date" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=unrealm-ai/kikonow&type=Date" width="840" />
     </picture>
   </a>
 </p>
 
 ## 开源协议
 
-本项目基于 **[KIKO Open Source License（Apache License 2.0 附加商业限制条款）](LICENSE)** 发布：个人学习研究、企业内部自托管、以及为单一客户内部自用提供私有化部署均免费许可；未经书面授权，禁止将本项目或其衍生版本作为多租户 SaaS / 托管云对外商业运营，且禁止移除或篡改 `KIKO`（`KikoTeam`）品牌标识与版权声明。第三方许可见 [NOTICE](NOTICE)。
+本项目基于 **[KIKO Open Source License（Apache License 2.0 附加商业限制条款）](LICENSE)** 发布：个人学习研究、企业内部自托管、以及为单一客户内部自用提供私有化部署均免费许可；未经书面授权，禁止将本项目或其衍生版本作为多租户 SaaS / 托管云对外商业运营，且禁止移除或篡改 `KIKO`（`KIKONOW`）品牌标识与版权声明。第三方许可见 [NOTICE](NOTICE)。

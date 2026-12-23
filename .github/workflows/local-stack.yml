@@ -78,8 +78,8 @@ jobs:
           curl --fail --silent http://localhost:18080/api/v1/auth/options -o /dev/null
       - name: Verify channels, Engine and repeated startup
         run: |
-          docker exec kikoteam-local-event-hub-1 wget -qO- http://127.0.0.1:8081/status | jq -e '.phase == "running" and .workers_configured'
-          test "$(docker inspect -f '{{.State.Health.Status}}' kikoteam-local-agent-engine-1)" = healthy
+          docker exec kikonow-local-event-hub-1 wget -qO- http://127.0.0.1:8081/status | jq -e '.phase == "running" and .workers_configured'
+          test "$(docker inspect -f '{{.State.Health.Status}}' kikonow-local-agent-engine-1)" = healthy
           cp .env /tmp/kiko-env-before
           cp .kiko-local/runtime.env /tmp/kiko-runtime-env-before
           ./start.sh down

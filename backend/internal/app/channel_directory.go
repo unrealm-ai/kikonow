@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/dingtalkdirectory"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/feishudirectory"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/dingtalkdirectory"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/feishudirectory"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func startChannelDirectory(ctx context.Context, s *service.ChannelService, log *slog.Logger) func() {

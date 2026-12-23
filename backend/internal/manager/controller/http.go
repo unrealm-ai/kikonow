@@ -6,7 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/unrealm-ai/kikoteam/backend/internal/requestorigin"
+	"github.com/unrealm-ai/kikonow/backend/internal/requestorigin"
 	"io"
 	"log/slog"
 	"net/http"
@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/imagegen"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/videogen"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/imagegen"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/videogen"
 )
 
 type Server struct {

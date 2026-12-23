@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
 )
 
 func startHumanRejectionWorker(ctx context.Context, store *repository.Store, log *slog.Logger) func() {

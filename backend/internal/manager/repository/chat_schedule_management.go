@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 const managedChatScheduleColumns = `p.id,p.status,p.instruction,p.title,p.rule,p.next_due,p.version,

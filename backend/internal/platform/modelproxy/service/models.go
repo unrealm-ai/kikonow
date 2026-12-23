@@ -14,11 +14,11 @@ import (
 	"time"
 	"unicode/utf8"
 
-	existing "github.com/unrealm-ai/kikoteam/backend/internal/platform/integration"
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
-	upstream "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/integration"
-	repo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	existing "github.com/unrealm-ai/kikonow/backend/internal/platform/integration"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
+	upstream "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/integration"
+	repo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type Models struct {

@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func toolResult(value any, failed bool) (*sdk.CallToolResult, error) {

@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 type timingTransport func(*http.Request) (*http.Response, error)

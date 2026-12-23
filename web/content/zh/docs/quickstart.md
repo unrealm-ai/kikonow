@@ -1,22 +1,22 @@
 ---
 title: "5 分钟快速上手"
 seoTitle: "5 分钟快速上手：云端体验与 Docker 本地一键启动"
-description: "指导你在 5 分钟内通过 kikoteam.com 云端版体验样例沙盒，或使用 Docker Compose 在本地一键启动开源 KIKO（Kikoteam）并跑通首个 AI 员工后台任务。"
-directAnswer: "体验 KIKO（Kikoteam，kikoteam.com）有两条路径：云端版注册登录后可直接打开 3 个交互式样例沙盒或从市场创建 AI 员工；开源自托管只需克隆 github.com/unrealm-ai/kikoteam 并执行 ./start.sh，访问 http://localhost:18080 完成首个管理员注册与模型测试即可。"
+description: "指导你在 5 分钟内通过 kikoteam.com 云端版体验样例沙盒，或使用 Docker Compose 在本地一键启动开源 KIKO（KIKONOW）并跑通首个 AI 员工后台任务。"
+directAnswer: "体验 KIKO（KIKONOW，kikoteam.com）有两条路径：云端版注册登录后可直接打开 3 个交互式样例沙盒或从市场创建 AI 员工；开源自托管只需克隆 github.com/unrealm-ai/kikonow 并执行 ./start.sh，访问 http://localhost:18080 完成首个管理员注册与模型测试即可。"
 category: getting-started
 order: 2
 updatedAt: "2026-12-06"
 publishedAt: "2026-12-06"
 translationKey: quickstart
 tags: ["快速上手", "Docker", "部署", "新手指南"]
-keywords: ["KIKO快速上手", "AI员工教程", "Docker部署AI员工", "Kikoteam安装"]
+keywords: ["KIKO快速上手", "AI员工教程", "Docker部署AI员工", "KIKONOW安装"]
 related:
   - /docs/overview/
   - /docs/employee-market/
   - /docs/self-hosted-deployment/
 steps:
   - name: "选择云端版或拉取开源代码"
-    text: "直接访问 https://www.kikoteam.com/ 注册账号，或在本地执行 git clone https://github.com/unrealm-ai/kikoteam.git 与 ./start.sh 启动容器。"
+    text: "直接访问 https://www.kikoteam.com/ 注册账号，或在本地执行 git clone https://github.com/unrealm-ai/kikonow.git 与 ./start.sh 启动容器。"
   - name: "注册账号并初始化工作区"
     text: "使用邮箱与密码注册（本地自托管首个成功注册登录的账号自动成为平台管理员），系统自动创建个人工作区。"
   - name: "配置或选择大模型"
@@ -34,7 +34,7 @@ faq:
     a: "不需要。全新本地部署默认未开启 SMTP 时支持邮箱密码直接注册（密码 10–72 个 UTF-8 字节）；如需开启邮箱验证码登录与定向邀请邮件，可在平台管理中配置并测试 SMTP。"
 ---
 
-无论你想先快速体验云端产品，还是在本地电脑 / 内网服务器拉起完整开源栈，都可以按本指南在 **5 分钟左右** 跑通 KIKO（Kikoteam，`kikoteam.com`）的第一条 AI 员工后台任务。
+无论你想先快速体验云端产品，还是在本地电脑 / 内网服务器拉起完整开源栈，都可以按本指南在 **5 分钟左右** 跑通 KIKO（KIKONOW，`kikoteam.com`）的第一条 AI 员工后台任务。
 
 ## 路径一：云端在线体验（零部署）
 
@@ -60,8 +60,8 @@ faq:
 ### 2. 克隆仓库并执行 `./start.sh`
 
 ```sh
-git clone https://github.com/unrealm-ai/kikoteam.git
-cd kikoteam
+git clone https://github.com/unrealm-ai/kikonow.git
+cd kikonow
 ./start.sh
 ```
 

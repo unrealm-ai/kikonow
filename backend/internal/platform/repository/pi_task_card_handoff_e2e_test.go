@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
 )
 
 // Drive model decisions with a local fixture; execute the actual Pi, Runner,

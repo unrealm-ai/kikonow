@@ -3,8 +3,8 @@ package taskdelegation
 import (
 	"errors"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/toolrecovery"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/toolrecovery"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 type recoveryHint = toolrecovery.Hint

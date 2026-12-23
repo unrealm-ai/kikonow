@@ -539,7 +539,7 @@ const channels = computed(() => [
         <!-- ================= self-host banner ================= -->
         <section id="home-selfhost" class="section">
           <div class="promo">
-            <code class="promo-term"><span>$</span> git clone …/kikoteam.git<br /><span>$</span> ./start.sh</code>
+            <code class="promo-term"><span>$</span> git clone …/kikonow.git<br /><span>$</span> ./start.sh</code>
             <div class="promo-text">
               <strong>{{ t('home.selfhost.title') }} · <em>{{ t('home.selfhost.highlight') }}</em></strong>
               <span>{{ t('home.selfhost.desc') }}</span>

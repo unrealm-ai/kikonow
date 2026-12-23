@@ -1,4 +1,4 @@
-module github.com/unrealm-ai/kikoteam/backend
+module github.com/unrealm-ai/kikonow/backend
 
 go 1.26.0
 
@@ -45,18 +45,18 @@ require (
 
 require (
 	github.com/gorilla/websocket v1.5.3
-	github.com/unrealm-ai/kikoteam/contracts/environment v0.0.0
-	github.com/unrealm-ai/kikoteam/contracts/mcp v0.0.0
-	github.com/unrealm-ai/kikoteam/contracts/prompts v0.0.0
-	github.com/unrealm-ai/kikoteam/shared/localcodex v0.0.0
-	github.com/unrealm-ai/kikoteam/shared/trigger v0.0.0
+	github.com/unrealm-ai/kikonow/contracts/environment v0.0.0
+	github.com/unrealm-ai/kikonow/contracts/mcp v0.0.0
+	github.com/unrealm-ai/kikonow/contracts/prompts v0.0.0
+	github.com/unrealm-ai/kikonow/shared/localcodex v0.0.0
+	github.com/unrealm-ai/kikonow/shared/trigger v0.0.0
 )
 
-replace github.com/unrealm-ai/kikoteam/shared/trigger => ../shared/trigger
+replace github.com/unrealm-ai/kikonow/shared/trigger => ../shared/trigger
 
 replace (
-	github.com/unrealm-ai/kikoteam/contracts/environment => ../contracts/environment
-	github.com/unrealm-ai/kikoteam/contracts/mcp => ../contracts/mcp
-	github.com/unrealm-ai/kikoteam/contracts/prompts => ../contracts/prompts
-	github.com/unrealm-ai/kikoteam/shared/localcodex => ../shared/localcodex
+	github.com/unrealm-ai/kikonow/contracts/environment => ../contracts/environment
+	github.com/unrealm-ai/kikonow/contracts/mcp => ../contracts/mcp
+	github.com/unrealm-ai/kikonow/contracts/prompts => ../contracts/prompts
+	github.com/unrealm-ai/kikonow/shared/localcodex => ../shared/localcodex
 )

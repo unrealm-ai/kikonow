@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 func (s *Server) runnerToken(id, engine, generation string) string {

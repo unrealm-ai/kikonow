@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 func (b *Backend) Sandboxes(ctx context.Context) ([]environment.Descriptor, error) {

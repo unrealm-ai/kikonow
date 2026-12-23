@@ -14,8 +14,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	toolcontract "github.com/unrealm-ai/kikoteam/contracts/mcp"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
+	toolcontract "github.com/unrealm-ai/kikonow/contracts/mcp"
 )
 
 const (

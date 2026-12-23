@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/config"
+	"github.com/unrealm-ai/kikonow/backend/internal/config"
 )
 
 var dingSetupKey = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)

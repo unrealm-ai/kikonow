@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func (s *Store) materializeTaskDetailContexts(ctx context.Context) error {

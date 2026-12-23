@@ -4,7 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 // The owner selects the persistent project shared by this Environment's Sessions.

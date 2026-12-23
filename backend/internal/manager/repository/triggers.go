@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 const triggerColumns = `id,workspace_id,agent_id,kind,enabled,version,config,allowed_actions,created_by,created_at,updated_at,next_due,notification_targets,name,last_verified_at`

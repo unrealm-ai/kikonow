@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 var channelMentionToken = regexp.MustCompile(`@_user_[A-Za-z0-9_]+`)

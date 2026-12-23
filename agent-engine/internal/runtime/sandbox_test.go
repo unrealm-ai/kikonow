@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/integration"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 func TestSandboxColdStartDoesNotSerializeUnrelatedSandbox(t *testing.T) {

@@ -15,8 +15,8 @@ import (
 	"strconv"
 	"time"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 var ratios = map[string]string{"landscape": "16:9", "portrait": "9:16", "square": "1:1"}

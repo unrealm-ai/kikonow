@@ -11,10 +11,10 @@ import (
 	"testing"
 
 	"github.com/gorilla/websocket"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/codexlab"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
-	"github.com/unrealm-ai/kikoteam/shared/localcodex"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/codexlab"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/integration"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/shared/localcodex"
 )
 
 func TestGroupLaneFollowsActorAdmissionAndResolvedResources(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const modelLocalCodexDiscover = "POST /api/v1/workspaces/{workspace_id}/model-profiles/local-codex/discover"

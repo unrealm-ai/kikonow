@@ -16,12 +16,12 @@ import (
 	"strings"
 	"time"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/defaultplugins"
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
-	repo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	mp "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/defaultplugins"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
+	repo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	mp "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const Key = "image-generation"

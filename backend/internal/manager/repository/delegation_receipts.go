@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func (s *Store) DelegatedInputReceipt(ctx context.Context, scope service.DelegationScope, session, id string) (service.Input, error) {

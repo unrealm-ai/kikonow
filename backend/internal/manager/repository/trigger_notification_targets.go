@@ -9,7 +9,7 @@ import (
 	"io"
 	"reflect"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // The snapshot records a server-approved destination, not a renewed grant from

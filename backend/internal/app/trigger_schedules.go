@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
 )
 
 func startTriggerScheduleInitialization(ctx context.Context, store *repository.Store, log *slog.Logger, hubToken string) func() {

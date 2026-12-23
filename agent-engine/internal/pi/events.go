@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
 )
 
 var _ harness.Client = (*Client)(nil)

@@ -28,7 +28,7 @@ Conversation、Task、执行 Session 和共享环境均由 Backend 统一创建/
 
 ## 代码与运行入口
 
-GitHub Actions 随每次 `main` 更新发布 `ghcr.io/unrealm-ai/kikoteam/event-hub`，迁移 SQL 嵌入同版本的 Go 可执行文件。支持的平台和镜像标签见[镜像说明](../README.md#容器镜像)。
+GitHub Actions 随每次 `main` 更新发布 `ghcr.io/unrealm-ai/kikonow/event-hub`，迁移 SQL 嵌入同版本的 Go 可执行文件。支持的平台和镜像标签见[镜像说明](../README.md#容器镜像)。
 
 根目录可用 `make lint COMPONENT=event-hub`。检查器按 `tools/versions.mk` 固定版本自动安装到根 `.tools/`（首次需要网络）；业务函数圈复杂度上限 35，测试不限制复杂度，完整规则见[静态检查](../docs/rules/static-checks.md)。Python 辅助脚本不新增 lint。
 

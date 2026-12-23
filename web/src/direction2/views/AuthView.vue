@@ -1127,7 +1127,7 @@ onUnmounted(() => {
           <span aria-hidden="true">·</span>
           <a :href="isZh ? docsUrl('', 'en-US') : docsUrl('', 'zh-CN')">{{ isZh ? t('common.lang.en') : t('common.lang.zh') }}</a>
           <span aria-hidden="true">·</span>
-          <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener noreferrer">{{ t('common.links.github') }}</a>
+          <a href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener noreferrer">{{ t('common.links.github') }}</a>
           <template v-if="hasSiteContactInfo">
             <span aria-hidden="true">·</span>
             <button

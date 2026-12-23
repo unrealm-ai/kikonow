@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 	"errors"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 	"log/slog"
 	"os"
 	"strings"

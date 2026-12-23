@@ -8,9 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/pressly/goose/v3"
-	"github.com/unrealm-ai/kikoteam/event-hub/database/postgres"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/channel"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/election"
+	"github.com/unrealm-ai/kikonow/event-hub/database/postgres"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/channel"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/election"
 )
 
 func NewLogger() *slog.Logger {

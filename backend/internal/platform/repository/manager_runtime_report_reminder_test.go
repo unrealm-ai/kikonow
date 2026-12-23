@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 const reportLabel = "[系统消息] 任务回告"

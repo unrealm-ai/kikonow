@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/workitems"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	managercontroller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/workitems"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func TestReportedProgressMCPHistoryAndTaskReads(t *testing.T) {

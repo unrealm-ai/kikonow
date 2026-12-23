@@ -3,9 +3,9 @@ package repository
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 	"net/http"
 	"net/http/httptest"
 	"strconv"

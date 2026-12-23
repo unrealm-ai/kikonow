@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/feishucontent"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/feishucontent"
 
 	larkcore "github.com/larksuite/oapi-sdk-go/v3/core"
 	"github.com/larksuite/oapi-sdk-go/v3/event/dispatcher"

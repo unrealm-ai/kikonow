@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const wxFixture = `{"app_id":"wx0123456789abcdef","app_secret":"0123456789abcdef0123456789abcdef"}`

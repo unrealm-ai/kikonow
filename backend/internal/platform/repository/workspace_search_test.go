@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	mc "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	mc "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestWorkspaceSearchFiltersPrivateConversationAndTasks(t *testing.T) {

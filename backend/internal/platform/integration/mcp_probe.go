@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 // MCPProber performs only initialize and tools/list, never tools/call.
@@ -138,7 +138,7 @@ func (c *mcpConversation) call(ctx context.Context, method string, params any, n
 	if e != nil {
 		return nil, e
 	}
-	req.Header.Set("User-Agent", "KikoTeam/1.0")
+	req.Header.Set("User-Agent", "KIKONOW/1.0")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
 	for key := range c.headers {

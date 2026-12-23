@@ -6,7 +6,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 // Bind a plugin only when the generated package was admitted for this input.

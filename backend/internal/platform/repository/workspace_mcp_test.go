@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestWorkspaceMCPLinkIsolationAndRotation(t *testing.T) {

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	repo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	repo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func TestConfirmationExpiryStopAndConcurrentAnswers(t *testing.T) {

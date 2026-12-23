@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // Old in-flight tool calls may still submit a session_id from model history.

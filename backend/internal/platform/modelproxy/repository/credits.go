@@ -11,8 +11,8 @@ import (
 	"math"
 	"time"
 
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type Entry struct {

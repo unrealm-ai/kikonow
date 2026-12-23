@@ -4,7 +4,7 @@ package taskdelegation
 import (
 	_ "embed"
 	"encoding/json"
-	toolcontract "github.com/unrealm-ai/kikoteam/contracts/mcp"
+	toolcontract "github.com/unrealm-ai/kikonow/contracts/mcp"
 )
 
 //go:embed names.json

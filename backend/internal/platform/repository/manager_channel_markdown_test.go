@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	managercontroller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func TestManagerChannelMarkdownDeliveryOverHTTP(t *testing.T) {

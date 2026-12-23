@@ -1,8 +1,8 @@
 ---
 title: "Capability Packages, Skills, CLI and MCP Plugins"
 seoTitle: "Skills and Plugin Guide (15 Skills, 3 CLIs and 12 MCP Plugins)"
-description: "Explore the 15 built-in Skills, 3 CLI plugins and 12 official MCP plugins in KIKO (Kikoteam, kikoteam.com) — including WeChat Official Account, Feishu Docs, DingTalk To-Do, Fxiaoke CRM, and GitHub — plus import methods and custom remote HTTPS MCP integration."
-directAnswer: "KIKO (Kikoteam, kikoteam.com) ships with 15 official Skills, 3 CLI plugins and 12 official MCP plugins out of the box, supports importing custom Skills via ZIP, public GitHub repository, or Markdown, and connects to any remote HTTPS MCP server (none, API Key/Bearer, or OAuth 2.0). All assets are version-pinned inside CapabilityPackages before assignment to AI employees."
+description: "Explore the 15 built-in Skills, 3 CLI plugins and 12 official MCP plugins in KIKO (KIKONOW, kikoteam.com) — including WeChat Official Account, Feishu Docs, DingTalk To-Do, Fxiaoke CRM, and GitHub — plus import methods and custom remote HTTPS MCP integration."
+directAnswer: "KIKO (KIKONOW, kikoteam.com) ships with 15 official Skills, 3 CLI plugins and 12 official MCP plugins out of the box, supports importing custom Skills via ZIP, public GitHub repository, or Markdown, and connects to any remote HTTPS MCP server (none, API Key/Bearer, or OAuth 2.0). All assets are version-pinned inside CapabilityPackages before assignment to AI employees."
 category: capabilities
 order: 1
 updatedAt: "2026-12-22"
@@ -23,7 +23,7 @@ faq:
     a: "Both are supported. KIKO offers Workspace Shared Connections and Employee-Dedicated Accounts. Credentials are validated via live initialize and tools/list probes before encrypted storage and are never echoed in plaintext after saving."
 ---
 
-In **KIKO (Kikoteam, `kikoteam.com`)**, a **Skill** defines *how* work should be performed (standards, checklists, and scripts), an **MCP Plugin** provides *which external systems* can be reached, and a **CapabilityPackage** pins both to immutable versions and grants scenario-scoped access to AI employees.
+In **KIKO (KIKONOW, `kikoteam.com`)**, a **Skill** defines *how* work should be performed (standards, checklists, and scripts), an **MCP Plugin** provides *which external systems* can be reached, and a **CapabilityPackage** pins both to immutable versions and grants scenario-scoped access to AI employees.
 
 ## 1. Fifteen Built-In Official Skills
 

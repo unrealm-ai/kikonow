@@ -9,8 +9,8 @@ import (
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	toolcontract "github.com/unrealm-ai/kikoteam/contracts/mcp"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	toolcontract "github.com/unrealm-ai/kikonow/contracts/mcp"
 )
 
 type identityKey struct{}

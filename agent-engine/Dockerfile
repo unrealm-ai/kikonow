@@ -99,37 +99,37 @@ RUN python3 -m venv --system-site-packages /opt/office && \
     /opt/office/bin/pip install --no-cache-dir 'markitdown[pptx]==0.1.4'
 # Updating the CX version should not rebuild the common OS and office layers.
 ENV PATH=/opt/office/bin:$PATH \
-    NODE_PATH=/opt/kikoteam/agent-engine/node_modules \
-    KIKO_REPO_ROOT=/opt/kikoteam \
-    KIKO_STORAGE_LOCAL_ROOT=/mnt/kikoteam \
+    NODE_PATH=/opt/kikonow/agent-engine/node_modules \
+    KIKO_REPO_ROOT=/opt/kikonow \
+    KIKO_STORAGE_LOCAL_ROOT=/mnt/kikonow \
     KIKO_CONTEXT_ROOT=/mnt/context \
-    KIKO_RUNTIME_TEMP_ROOT=/var/tmp/kikoteam/temp
-RUN install -d -o node -g node /mnt/kikoteam \
-    && install -d -m 1777 /mnt/context /var/tmp/kikoteam/temp
-WORKDIR /opt/kikoteam
+    KIKO_RUNTIME_TEMP_ROOT=/var/tmp/kikonow/temp
+RUN install -d -o node -g node /mnt/kikonow \
+    && install -d -m 1777 /mnt/context /var/tmp/kikonow/temp
+WORKDIR /opt/kikonow
 COPY --from=cli-build /out/ /usr/local/bin/
 # Native Git and gh share the authorized GH_TOKEN; no token is written to configuration.
 RUN git config --system credential.https://github.com.helper '!gh auth git-credential'
-RUN mv /usr/local/bin/lark-cli /opt/kikoteam/lark-cli-direct
+RUN mv /usr/local/bin/lark-cli /opt/kikonow/lark-cli-direct
 COPY --from=runner-build /out/sandbox-runner ./sandbox-runner/bin/sandbox-runner
-COPY --from=feishu-cli-build /out/cli /opt/kikoteam/bin/lark-cli-authsidecar
+COPY --from=feishu-cli-build /out/cli /opt/kikonow/bin/lark-cli-authsidecar
 COPY --chmod=755 sandbox-runner/bin-lark-cli.sh /usr/local/bin/lark-cli
-COPY --from=wecom-cli-build /out/wecom-cli /opt/kikoteam/bin/wecom-cli-native
-COPY sandbox-runner/wecom-cli-wrapper.mjs /opt/kikoteam/bin/wecom-cli-wrapper.mjs
+COPY --from=wecom-cli-build /out/wecom-cli /opt/kikonow/bin/wecom-cli-native
+COPY sandbox-runner/wecom-cli-wrapper.mjs /opt/kikonow/bin/wecom-cli-wrapper.mjs
 COPY --chmod=755 sandbox-runner/bin-wecom-cli.sh /usr/local/bin/wecom-cli
-COPY --from=kiko-cli-build /out/kiko /opt/kikoteam/backend/bin/kiko
-RUN ln -s /opt/kikoteam/backend/bin/kiko /usr/local/bin/kiko && wecom-cli --version && kiko --version
-LABEL io.kikoteam.feishu-cli=authsidecar-v1 io.kikoteam.wecom-cli=token-v1 io.kikoteam.kiko-cli=v1
+COPY --from=kiko-cli-build /out/kiko /opt/kikonow/backend/bin/kiko
+RUN ln -s /opt/kikonow/backend/bin/kiko /usr/local/bin/kiko && wecom-cli --version && kiko --version
+LABEL io.kikonow.feishu-cli=authsidecar-v1 io.kikonow.wecom-cli=token-v1 io.kikonow.kiko-cli=v1
 COPY --from=node-build /src/agent-engine/node_modules ./agent-engine/node_modules
-WORKDIR /opt/kikoteam/sandbox-runner/builtin-mcp
+WORKDIR /opt/kikonow/sandbox-runner/builtin-mcp
 COPY --from=node-build /src/sandbox-runner/builtin-mcp/package.json ./
 COPY --from=node-build /src/sandbox-runner/builtin-mcp/dist ./dist
 COPY --from=node-build /src/sandbox-runner/builtin-mcp/vendor/pi-tools/lib ./vendor/pi-tools/lib
 COPY --from=node-build /src/sandbox-runner/builtin-mcp/vendor/pi-tools/LICENSE ./vendor/pi-tools/LICENSE
 COPY --from=node-build /src/sandbox-runner/builtin-mcp/node_modules ./node_modules
-WORKDIR /opt/kikoteam
+WORKDIR /opt/kikonow
 USER node
-ENTRYPOINT ["/opt/kikoteam/sandbox-runner/bin/sandbox-runner"]
+ENTRYPOINT ["/opt/kikonow/sandbox-runner/bin/sandbox-runner"]
 
 FROM sandbox AS process-engine
 USER root
@@ -140,7 +140,7 @@ RUN npm install --global --no-audit --no-fund "@openai/codex@$KIKO_CODEX_CLI_VER
 COPY --link --from=claude-code-build /out/bin/claude /usr/local/bin/claude
 COPY --link --from=claude-code-build /out/claude-code/ /usr/local/share/doc/claude-code/
 ARG KIKO_CLAUDE_CODE_VERSION
-LABEL io.kikoteam.claude-code.version="$KIKO_CLAUDE_CODE_VERSION"
+LABEL io.kikonow.claude-code.version="$KIKO_CLAUDE_CODE_VERSION"
 RUN test "$(claude --version)" = "$KIKO_CLAUDE_CODE_VERSION (Claude Code)"
 COPY --from=go-build /out/agent-engine ./agent-engine/bin/agent-engine
 COPY agent-engine/scripts/pi.sh agent-engine/scripts/with-codex.sh agent-engine/scripts/codex-app-server.toml ./agent-engine/scripts/
@@ -148,9 +148,9 @@ COPY agent-engine/extensions/capability-policy.mjs agent-engine/extensions/human
 COPY agent-engine/internal/harness/tool-boundary.json ./agent-engine/internal/harness/
 COPY contracts/mcp/*.json ./contracts/mcp/
 # Fail the build if a required chat extension or prompt asset cannot load.
-RUN node --input-type=module -e "await import('file:///opt/kikoteam/agent-engine/extensions/human-tools.mjs')"
+RUN node --input-type=module -e "await import('file:///opt/kikonow/agent-engine/extensions/human-tools.mjs')"
 USER node
-ENTRYPOINT ["/bin/bash", "/opt/kikoteam/agent-engine/scripts/with-codex.sh"]
+ENTRYPOINT ["/bin/bash", "/opt/kikonow/agent-engine/scripts/with-codex.sh"]
 
 # Default published Engine image supports both KIKO_SANDBOX_MODE=process
 # (default) and KIKO_SANDBOX_MODE=podman (nested rootless Podman inside the
@@ -170,11 +170,11 @@ RUN if [ "$ENGINE_GID" != 1000 ]; then groupmod -o -g "$ENGINE_GID" node; fi \
     && echo 'node:100000:65536' > /etc/subuid \
     && echo 'node:100000:65536' > /etc/subgid \
     && install -d -o node -g node -m 0755 /home/node \
-    && install -d -o node -g node -m 0700 /mnt/kikoteam \
+    && install -d -o node -g node -m 0700 /mnt/kikonow \
     && install -d -o node -g node -m 0711 /var/lib/kiko-podman /var/lib/kiko-podman/containers /var/lib/kiko-podman/containers/storage
 COPY deploy/local/podman-containers.conf /etc/containers/containers.conf.d/90-kiko.conf
 ENV HOME=/home/node \
     XDG_RUNTIME_DIR=/tmp/kiko-podman \
     XDG_DATA_HOME=/var/lib/kiko-podman
 USER node
-ENTRYPOINT ["/bin/bash", "/opt/kikoteam/agent-engine/scripts/with-codex.sh"]
+ENTRYPOINT ["/bin/bash", "/opt/kikonow/agent-engine/scripts/with-codex.sh"]

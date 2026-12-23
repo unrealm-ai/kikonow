@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	pr "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	pr "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestHostedAssistantProvisioningBothWorkspacePaths(t *testing.T) {

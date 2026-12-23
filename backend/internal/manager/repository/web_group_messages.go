@@ -7,7 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 const webMessageColumns = `id,group_id,seq,author_kind,COALESCE(sender_id::text,''),COALESCE(agent_id::text,''),display_name,text,mention_agent_ids,created_at`

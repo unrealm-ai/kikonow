@@ -1,8 +1,8 @@
 ---
 title: "核心概念与对象模型"
 seoTitle: "核心概念：AI 员工、能力包、Conversation、Task 与 TaskSpace"
-description: "系统梳理 KIKO（Kikoteam，kikoteam.com）的核心业务对象：Agent、CapabilityPackage、Skill、MCP Plugin、Conversation、Task、WorkItem 与 TaskSpace。"
-directAnswer: "在 KIKO（Kikoteam，kikoteam.com）中，AI 员工（Agent）不直接零散绑定工具，而是通过版本化的能力包（CapabilityPackage）封装 Skill 与 MCP 插件并分场景授权；运行时一个主对话（Conversation）可并行委派多个独立后台任务（Task），跨员工协作通过事项（WorkItem）与任务空间（TaskSpace）隔离推进。"
+description: "系统梳理 KIKO（KIKONOW，kikoteam.com）的核心业务对象：Agent、CapabilityPackage、Skill、MCP Plugin、Conversation、Task、WorkItem 与 TaskSpace。"
+directAnswer: "在 KIKO（KIKONOW，kikoteam.com）中，AI 员工（Agent）不直接零散绑定工具，而是通过版本化的能力包（CapabilityPackage）封装 Skill 与 MCP 插件并分场景授权；运行时一个主对话（Conversation）可并行委派多个独立后台任务（Task），跨员工协作通过事项（WorkItem）与任务空间（TaskSpace）隔离推进。"
 category: getting-started
 order: 3
 updatedAt: "2026-12-06"
@@ -23,7 +23,7 @@ faq:
     a: "在 KIKO 中，同一工作区、同一成员与同一 AI 员工复用唯一一条固定 Web 私聊（Conversation），模拟真实同事的长期沟通关系；具体耗时工作则拆分为多条可追踪、可归档的后台任务（Task）。"
 ---
 
-理解 KIKO（Kikoteam，`kikoteam.com`）的 **8 个核心对象**，有助于你像搭建真实业务部门一样，清晰划分 AI 数字员工的职责、工具权限与协作边界。
+理解 KIKO（KIKONOW，`kikoteam.com`）的 **8 个核心对象**，有助于你像搭建真实业务部门一样，清晰划分 AI 数字员工的职责、工具权限与协作边界。
 
 ## 一、配置层：如何定义一位 AI 员工
 

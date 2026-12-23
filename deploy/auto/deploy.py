@@ -13,14 +13,14 @@ import tempfile
 import time
 from urllib.parse import urlsplit
 
-ROOT = Path("/opt/kikoteam")
+ROOT = Path("/opt/kikonow")
 STATE = ROOT / ".deploy"
 CURRENT = STATE / "current.json"
 PENDING = STATE / "pending.json"
-MAINTENANCE = Path("/var/lib/kikoteam-ingress/maintenance")
+MAINTENANCE = Path("/var/lib/kikonow-ingress/maintenance")
 BACKUPS = STATE / "backups"
 STAGED = STATE / "accepted-run.json"
-REGISTRY = "ghcr.io/unrealm-ai/kikoteam"
+REGISTRY = "ghcr.io/unrealm-ai/kikonow"
 APPS = ("backend", "event-hub", "agent-engine")
 VERSION_TAG = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 COMPOSE = ["docker", "compose", "-f", "compose.yaml", "--env-file", ".env"]
@@ -69,14 +69,14 @@ def registry_release():
     raw = output("docker", "buildx", "imagetools", "inspect", "--raw",
                  REGISTRY + "/backend:verified-deploy", timeout=50)
     a = json.loads(raw)["annotations"]
-    number, sha = a["io.kikoteam.run"], a["org.opencontainers.image.revision"]
-    digests = {app: a["io.kikoteam." + app] for app in APPS}
+    number, sha = a["io.kikonow.run"], a["org.opencontainers.image.revision"]
+    digests = {app: a["io.kikonow." + app] for app in APPS}
     if not (re.fullmatch(r"[1-9][0-9]*", number) and re.fullmatch(r"[0-9a-f]{40}", sha)
             and all(re.fullmatch(r"sha256:[0-9a-f]{64}", d) for d in digests.values())):
         raise ValueError("Invalid registry release pointer")
     target = {"run": int(number), "sha": sha, "digests": digests}
-    if "io.kikoteam.version" in a:
-        version = a["io.kikoteam.version"]
+    if "io.kikonow.version" in a:
+        version = a["io.kikonow.version"]
         if not VERSION_TAG.fullmatch(version):
             raise ValueError("Invalid registry release version")
         target["version"] = version
@@ -108,7 +108,7 @@ def stage_success(metadata):
     version = ref.removeprefix("refs/tags/")
     main_push = ref == "main"
     if (any(metadata.get(k) != v for k, v in required.items())
-            or metadata["head_repository"]["full_name"] != "unrealm-ai/kikoteam"
+            or metadata["head_repository"]["full_name"] != "unrealm-ai/kikonow"
             or (not main_push and not VERSION_TAG.fullmatch(version))):
         raise ValueError("Expected a successful main or version-tag image workflow from the deployment repository")
     sha, number = metadata["head_sha"], metadata["run_number"]
@@ -233,7 +233,7 @@ def configuration(current):
         if cfg[app]["image"] != image_ref(app, current):
             raise RuntimeError(f"{app}: configured tag and installed release differ")
     for app in ("backend", "agent-engine"):
-        mount, = [m for m in cfg[app]["volumes"] if m["target"] == "/mnt/kikoteam"]
+        mount, = [m for m in cfg[app]["volumes"] if m["target"] == "/mnt/kikonow"]
         if mount["type"] != "bind":
             raise ValueError("Expected host bind mount for shared storage")
         data[app] = Path(mount["source"]).resolve(strict=True)
@@ -285,7 +285,7 @@ def backup(folder, data, current):
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     for name in (".env", "compose.yaml", "nginx.conf"):
         shutil.copyfile(ROOT / name, folder / name)
-    shutil.copyfile("/etc/nginx/snippets/kikoteam-maintenance.conf", folder / "maintenance.nginx.conf")
+    shutil.copyfile("/etc/nginx/snippets/kikonow-maintenance.conf", folder / "maintenance.nginx.conf")
     with (folder / "database.dump").open("xb") as f:
         run(*COMPOSE, "exec", "-T", "postgres", "sh", "-ec",
             'exec pg_dump -Fc -U "$POSTGRES_USER" -d "$POSTGRES_DB"', stdout=f, timeout=1800)

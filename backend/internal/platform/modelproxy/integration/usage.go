@@ -3,7 +3,7 @@ package integration
 import (
 	"encoding/json"
 
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
 )
 
 type tokenUsage struct {

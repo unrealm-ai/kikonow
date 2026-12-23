@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // Use the current chat authority and the delivered notification as the read grant.

@@ -2,7 +2,7 @@ package scheduler
 
 import (
 	"context"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/channel"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/channel"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"

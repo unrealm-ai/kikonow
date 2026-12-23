@@ -6,7 +6,7 @@ import (
 	"errors"
 	"net/url"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 // ExpandAppAvailability updates only the named app's all-user visibility flag.

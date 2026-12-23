@@ -67,7 +67,7 @@ func Acquire(ctx context.Context, cfg Config, onState func(string)) (*Session, e
 		return nil, errors.New("invalid PostgreSQL connection configuration")
 	}
 	pc.ConnectTimeout = cfg.ConnectTimeout
-	pc.RuntimeParams["application_name"] = "kikoteam-event-hub"
+	pc.RuntimeParams["application_name"] = "kikonow-event-hub"
 	pc.RuntimeParams["tcp_keepalives_idle"] = "10"
 	pc.RuntimeParams["tcp_keepalives_interval"] = "3"
 	pc.RuntimeParams["tcp_keepalives_count"] = "3"

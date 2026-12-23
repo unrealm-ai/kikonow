@@ -7,7 +7,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type packageConversationSource struct {

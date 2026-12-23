@@ -3,7 +3,7 @@ package channel
 
 import (
 	"errors"
-	"github.com/unrealm-ai/kikoteam/shared/trigger"
+	"github.com/unrealm-ai/kikonow/shared/trigger"
 )
 
 type Credentials struct {

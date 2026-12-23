@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/xiaohongshu"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/xiaohongshu"
 )
 
 type xhsBindingRuntime struct {

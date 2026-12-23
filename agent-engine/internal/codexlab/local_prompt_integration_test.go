@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
-	"github.com/unrealm-ai/kikoteam/contracts/prompts"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
+	"github.com/unrealm-ai/kikonow/contracts/prompts"
 )
 
 // Explicit opt-in: this exercises the user's existing local Codex sign-in.

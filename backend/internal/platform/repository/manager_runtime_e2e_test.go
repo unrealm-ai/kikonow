@@ -21,18 +21,18 @@ import (
 	"testing"
 	"time"
 
-	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
-	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	humanconfirmation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/humanconfirmation"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/inputattachments"
-	platformmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/platform"
-	delegation "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
-	workitems "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/workitems"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	platformcontroller "github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/skillasset"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	cliserver "github.com/unrealm-ai/kikonow/backend/cli/server"
+	managercontroller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	humanconfirmation "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/humanconfirmation"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/inputattachments"
+	platformmcp "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/platform"
+	delegation "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/taskdelegation"
+	workitems "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/workitems"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	platformcontroller "github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/skillasset"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const taskBFollowup = "task-read shared file and check background"
@@ -819,7 +819,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 				if t.Failed() {
 					cleanup, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 					defer cancel()
-					if e := exec.CommandContext(cleanup, "podman", "rm", "--force", "--ignore", "--filter", "label=io.kikoteam.environment="+envID).Run(); e != nil {
+					if e := exec.CommandContext(cleanup, "podman", "rm", "--force", "--ignore", "--filter", "label=io.kikonow.environment="+envID).Run(); e != nil {
 						t.Errorf("remove test environment: %v", e)
 					}
 				}

@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func directoryFixture(t *testing.T) (*sql.DB, *service.ChannelService, *ChannelStore, service.ChannelBinding, string, string) {

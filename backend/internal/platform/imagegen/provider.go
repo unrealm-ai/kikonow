@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 var imageSizes = map[string]string{"square": "1024x1024", "landscape": "1536x1024", "portrait": "1024x1536"}

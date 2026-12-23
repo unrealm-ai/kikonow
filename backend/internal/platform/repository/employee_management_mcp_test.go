@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
-	pmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/platform"
-	mr "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	ms "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	ps "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	cliserver "github.com/unrealm-ai/kikonow/backend/cli/server"
+	pmcp "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/platform"
+	mr "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	ms "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	ps "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type managementMCPFixture struct {

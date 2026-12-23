@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/xiaohongshu"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/xiaohongshu"
 )
 
 type xhsFixture struct {

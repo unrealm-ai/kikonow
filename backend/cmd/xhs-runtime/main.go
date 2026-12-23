@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/xiaohongshu"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/xiaohongshu"
 )
 
 const image = "xpzouying/xiaohongshu-mcp@sha256:4fd9e4d0e8ca0005209df8c88325f31b061e353395b8cf77672902b721734550"

@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/unrealm-ai/kikoteam/contracts/prompts"
+	"github.com/unrealm-ai/kikonow/contracts/prompts"
 )
 
 type request struct {

@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const sessionBeforeReason = `s.required_actions,COALESCE((SELECT planning_state FROM manager_tasks WHERE id=s.task_id),''),COALESCE((SELECT planning_version FROM manager_tasks WHERE id=s.task_id),0),s.id,s.workspace_id,s.agent_id,COALESCE(s.conversation_id::text,''),s.task_id,COALESCE(s.created_by::text,''),s.mode,s.title,s.lifecycle,s.revision,s.initial_input_id,s.configuration,s.created_at,s.archived_at,s.active_turn_id,s.background_process_count,`

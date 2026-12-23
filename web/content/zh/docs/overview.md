@@ -1,15 +1,15 @@
 ---
 title: "平台概览：什么是 KIKO（kikoteam.com）"
 seoTitle: "平台概览：KIKO 企业级 AI 员工与 AI 数字员工云平台"
-description: "了解 KIKO（Kikoteam，kikoteam.com）的产品定位、核心设计原则（接得住·推得动·管得住）、适用边界以及云端 SaaS 与开源自托管双形态。"
-directAnswer: "KIKO（Kikoteam，kikoteam.com）是未知领域AI推出的开源企业级 AI 员工（新一代 AI 数字员工）云平台。它将岗位职责、固定版本 Skill 与业务 MCP 工具打包为团队专属 AI 员工，支持 Web 与飞书、钉钉、企业微信主动长连接、前后台多任务并行推进及「待人工确认」审批治理。"
+description: "了解 KIKO（KIKONOW，kikoteam.com）的产品定位、核心设计原则（接得住·推得动·管得住）、适用边界以及云端 SaaS 与开源自托管双形态。"
+directAnswer: "KIKO（KIKONOW，kikoteam.com）是未知领域AI推出的开源企业级 AI 员工（新一代 AI 数字员工）云平台。它将岗位职责、固定版本 Skill 与业务 MCP 工具打包为团队专属 AI 员工，支持 Web 与飞书、钉钉、企业微信主动长连接、前后台多任务并行推进及「待人工确认」审批治理。"
 category: getting-started
 order: 1
 updatedAt: "2026-12-06"
 publishedAt: "2026-12-06"
 translationKey: overview
 tags: ["平台概览", "AI员工", "AI数字员工", "开源"]
-keywords: ["KIKO", "Kikoteam", "AI员工", "数字员工", "AI数字员工", "企业级AI员工云平台"]
+keywords: ["KIKO", "KIKONOW", "AI员工", "数字员工", "AI数字员工", "企业级AI员工云平台"]
 related:
   - /docs/quickstart/
   - /docs/core-concepts/
@@ -18,12 +18,12 @@ faq:
   - q: "KIKO（kikoteam.com）和普通大模型聊天助手有什么区别？"
     a: "普通聊天助手偏个人问答与单轮内容生成，需要人在窗口里反复催促。KIKO 面向组织协作，给 AI 员工配置固定岗位指令、版本化 Skill 与 MCP 工具，支持驻扎飞书/钉钉/企业微信群聊、前台对话与后台多任务并行推进、跨员工事项交接，并在高风险节点暂停等待人工确认。"
   - q: "KIKO 支持哪些部署方式？"
-    a: "同时提供免运维的云端在线版（https://www.kikoteam.com/）与完整源码的开源自托管部署（https://github.com/unrealm-ai/kikoteam，协议为 Apache-2.0 with Conditions）。内网自托管可将模型凭据与业务数据保留在自有环境。"
+    a: "同时提供免运维的云端在线版（https://www.kikoteam.com/）与完整源码的开源自托管部署（https://github.com/unrealm-ai/kikonow，协议为 Apache-2.0 with Conditions）。内网自托管可将模型凭据与业务数据保留在自有环境。"
   - q: "KIKO 与同名彩妆或虚拟主播有关联吗？"
-    a: "无任何关联。KIKO（Kikoteam，kikoteam.com）是未知领域AI（Unrealm AI）研发的企业级 AI 员工软件平台，与彩妆品牌 KIKO MILANO、其他公司推出的虚拟主播/数字人以及海外同名域名（如 kikoteam.com.br）均无关系。"
+    a: "无任何关联。KIKO（KIKONOW，kikoteam.com）是未知领域AI（Unrealm AI）研发的企业级 AI 员工软件平台，与彩妆品牌 KIKO MILANO、其他公司推出的虚拟主播/数字人以及海外同名域名（如 kikoteam.com.br）均无关系。"
 ---
 
-**KIKO（Kikoteam，官网：`https://www.kikoteam.com/`）** 是由未知领域AI（Unrealm AI）研发的开源企业级 **AI 员工**云平台。不同于传统依赖固定脚本和界面点击的 RPA **数字员工**，也不同于被动等待提问的个人聊天机器人，KIKO 致力于提供可协作、可审计、可治理的新一代 **AI 数字员工**。
+**KIKO（KIKONOW，官网：`https://www.kikoteam.com/`）** 是由未知领域AI（Unrealm AI）研发的开源企业级 **AI 员工**云平台。不同于传统依赖固定脚本和界面点击的 RPA **数字员工**，也不同于被动等待提问的个人聊天机器人，KIKO 致力于提供可协作、可审计、可治理的新一代 **AI 数字员工**。
 
 ## 三大设计原则
 

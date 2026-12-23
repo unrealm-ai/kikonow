@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func taskDetailGrantFixture(t *testing.T, chatType string) (*sql.DB, *managerrepo.Store, manager.TaskDetailIssue) {

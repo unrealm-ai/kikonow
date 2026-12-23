@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
+	managercontroller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/skillasset"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/skillasset"
 )
 
 func TestTaskDetailChannelDispatchAndSilentContext(t *testing.T) {

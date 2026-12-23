@@ -19,7 +19,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 type window struct {

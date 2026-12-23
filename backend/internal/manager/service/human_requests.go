@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type HumanRecipient struct {

@@ -3,7 +3,7 @@
     "key": "ffmpeg-media",
     "name": "音视频检查与转码",
     "file": "ffmpeg-media.md",
-    "source": "KikoTeam",
+    "source": "KIKONOW",
     "license": "repository",
     "sha256": "2ca695ed47a86f2632c3fb645d85d0014d69234ce43120bba4be8a9bec514353"
   },
@@ -11,7 +11,7 @@
     "key": "github-files",
     "name": "GitHub 仓库文件",
     "file": "github-files.md",
-    "source": "KikoTeam",
+    "source": "KIKONOW",
     "license": "repository",
     "sha256": "d05a3e7030e1adbcf2f1e7a901055ad2d8a135fd164282b166baeda47e11fae9"
   },
@@ -19,7 +19,7 @@
     "key": "feishu-bot",
     "name": "飞书应用操作",
     "file": "feishu-bot.md",
-    "source": "KikoTeam",
+    "source": "KIKONOW",
     "license": "repository",
     "sha256": "d2b5c36d367b93f238aeb8bddf6ec2a0ab4706c11aa62f31053251f695f8c42e"
   },
@@ -107,7 +107,7 @@
     "key": "market-close",
     "name": "A 股收盘简报",
     "file": "market-close.md",
-    "source": "KikoTeam",
+    "source": "KIKONOW",
     "license": "repository",
     "sha256": "86e6b540053ba2bde561bc97dbecdca3c20784addefff2ff0b029dcb3c576f37"
   },
@@ -115,7 +115,7 @@
     "key": "video-editing",
     "name": "视频剪辑与素材合成",
     "file": "video-editing.md",
-    "source": "KikoTeam",
+    "source": "KIKONOW",
     "license": "repository",
     "sha256": "c280fa89feeb96db3994898a9b4e4a58b3a917223a2370659c95a08cccfeebab"
   }

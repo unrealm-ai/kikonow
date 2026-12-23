@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // A fenced pending Web request is visible in the assignee's authorized

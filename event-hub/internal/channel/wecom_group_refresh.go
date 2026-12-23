@@ -3,7 +3,7 @@ package channel
 import (
 	"context"
 	"errors"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/election"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/election"
 	"log/slog"
 	"net/url"
 	"reflect"

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	lark "github.com/larksuite/oapi-sdk-go/v3"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/taskdetailurl"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/taskdetailurl"
 )
 
 const sampleTriggerResult = "[系统消息]本次执行已结束\n**合成结果**\n- 第一行"

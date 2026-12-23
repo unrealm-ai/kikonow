@@ -34,7 +34,7 @@ S3 配置不完整、认证失败或服务不可达时明确失败或报告依�
 
 本地 Skill 位于 `official/skills/` 和 `workspaces/<W>/skills/`。共享盘的 `temp/uploads/` 存放上传暂存和回执，`temp/runtime/` 存放实例锁。上传区与项目须位于同一文件系统。
 
-启动器在宿主展开并绑定本地根。Mac 原生默认 `~/.kiko`，Mac Compose 和 Linux 容器默认 `/mnt/kikoteam`，均由 `KIKO_STORAGE_LOCAL_ROOT` 指定。现行挂载参数见[Backend 配置](../../backend/docs/configuration.md#skill-资产配置与本地容器)。
+启动器在宿主展开并绑定本地根。Mac 原生默认 `~/.kiko`，Mac Compose 和 Linux 容器默认 `/mnt/kikonow`，均由 `KIKO_STORAGE_LOCAL_ROOT` 指定。现行挂载参数见[Backend 配置](../../backend/docs/configuration.md#skill-资产配置与本地容器)。
 
 Engine 为 Session 创建指向已选版本的目录链接。隔离沙箱只读挂载官方 Skill 和当前工作区 Skill 两个目录，并使本地 Session 入口与目标均按相同绝对路径可见。[Skill 挂载约定](storage-paths.md#skill-版本目录与沙箱)
 

@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/skillasset"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/skillasset"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestPostgresSkillImmutableVersionsAndIsolation(t *testing.T) {

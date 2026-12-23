@@ -20,9 +20,9 @@ import (
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/skillasset"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/skillasset"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func runtimeCapabilityServices(t *testing.T, db *sql.DB) *service.RuntimeService {

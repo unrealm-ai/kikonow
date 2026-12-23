@@ -15,7 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/channelhistory"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/channelhistory"
 )
 
 const wecomAPIOrigin = "https://qyapi.weixin.qq.com"

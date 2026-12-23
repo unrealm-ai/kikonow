@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	toolcontract "github.com/unrealm-ai/kikoteam/contracts/mcp"
+	toolcontract "github.com/unrealm-ai/kikonow/contracts/mcp"
 )
 
 // Repository keys are permanent. Database IDs are independent of insertion order

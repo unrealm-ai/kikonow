@@ -1,6 +1,6 @@
 #!/bin/sh
 # Consume one acceptance pointer. Per-service :latest tags aren't atomic.
-release_registry=ghcr.io/unrealm-ai/kikoteam
+release_registry=ghcr.io/unrealm-ai/kikonow
 release_apps='backend event-hub agent-engine sandbox xhs-runtime'
 
 valid_release_version() {
@@ -13,10 +13,10 @@ read_remote_release() {
     if [ -n "$release_version" ]; then
         tag=accepted-$(printf '%s' "$release_version" | openssl dgst -sha256 -r | cut -d' ' -f1)
     fi
-    template='{{index .Manifest.Annotations "org.opencontainers.image.version"}} {{index .Manifest.Annotations "org.opencontainers.image.revision"}} {{index .Manifest.Annotations "io.kikoteam.launcher-contract"}}'
+    template='{{index .Manifest.Annotations "org.opencontainers.image.version"}} {{index .Manifest.Annotations "org.opencontainers.image.revision"}} {{index .Manifest.Annotations "io.kikonow.launcher-contract"}}'
     template=$template'{{range .Manifest.Manifests}}{{if .Platform}}{{if eq .Platform.OS "linux"}} {{.Platform.Architecture}}{{end}}{{end}}{{end}}'
     for app in $release_apps; do
-        template=$template' {{index .Manifest.Annotations "io.kikoteam.'"$app"'"}}'
+        template=$template' {{index .Manifest.Annotations "io.kikonow.'"$app"'"}}'
     done
     run_step '读取 GHCR 完整发布批次' 45 "$DOCKER" buildx imagetools inspect --format "$template" "$release_registry/backend:$tag" > "$scratch/remote-release"
 }
@@ -78,11 +78,11 @@ configure_release() {
         case $app in
             sandbox)
                 if [ "$sandbox_mode" = podman ] &&
-                    { [ -z "$sandbox_image" ] || [ "$sandbox_image" = localhost/kikoteam/sandbox:local ]; }; then
+                    { [ -z "$sandbox_image" ] || [ "$sandbox_image" = localhost/kikonow/sandbox:local ]; }; then
                     release_sandbox_ref=$ref
                     # A content-specific local name permits Docker save / Podman load
                     # without credentials or retagging the image of a live engine.
-                    release_sandbox_tag=localhost/kikoteam/sandbox:${digest#sha256:}
+                    release_sandbox_tag=localhost/kikonow/sandbox:${digest#sha256:}
                     printf "  agent-engine:\n    environment:\n      KIKO_SANDBOX_IMAGE: '%s'\n" "$release_sandbox_tag" >> "$scratch/release-sandbox"
                 fi
                 ;;

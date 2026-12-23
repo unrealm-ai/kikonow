@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/xiaohongshu"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/xiaohongshu"
 )
 
 func TestScanVerificationWaitsForSignalAndRetriesSameDraft(t *testing.T) {

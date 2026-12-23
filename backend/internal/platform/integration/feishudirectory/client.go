@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/feishuapi"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/feishuapi"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const origin = "https://open.feishu.cn"

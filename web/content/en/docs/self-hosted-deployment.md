@@ -1,15 +1,15 @@
 ---
 title: "Self-Hosted & Production Deployment Guide"
 seoTitle: "Self-Hosted & Production Deployment Guide (Docker / Nginx / Env Vars)"
-description: "Production deployment reference for self-hosting KIKO (Kikoteam, kikoteam.com): three-container topology, mandatory Nginx internal path blocking, core environment variables, rolling upgrades, and backup checklist."
-directAnswer: "A production KIKO (Kikoteam, kikoteam.com) deployment runs three container images (backend, event-hub, agent-engine) plus PostgreSQL 16+. Expose only one HTTPS domain pointing to backend:8080, block /api/internal/v1/ and all 6 internal /mcp/* paths with HTTP 403 at the reverse proxy, and disable access logs on /tasks/ to prevent bearer token leaks."
+description: "Production deployment reference for self-hosting KIKO (KIKONOW, kikoteam.com): three-container topology, mandatory Nginx internal path blocking, core environment variables, rolling upgrades, and backup checklist."
+directAnswer: "A production KIKO (KIKONOW, kikoteam.com) deployment runs three container images (backend, event-hub, agent-engine) plus PostgreSQL 16+. Expose only one HTTPS domain pointing to backend:8080, block /api/internal/v1/ and all 6 internal /mcp/* paths with HTTP 403 at the reverse proxy, and disable access logs on /tasks/ to prevent bearer token leaks."
 category: deployment
 order: 1
 updatedAt: "2026-12-06"
 publishedAt: "2026-12-06"
 translationKey: self-hosted-deployment
 tags: ["Self-Hosting", "Deployment", "Docker", "Nginx", "PostgreSQL"]
-keywords: ["KIKO deployment", "self-host open source AI employee", "private deployment digital worker", "Kikoteam Docker"]
+keywords: ["KIKO deployment", "self-host open source AI employee", "private deployment digital worker", "KIKONOW Docker"]
 related:
   - /en/docs/quickstart/
   - /en/docs/security-governance/
@@ -18,20 +18,20 @@ faq:
   - q: "Which of the three services can be horizontally scaled across multiple replicas?"
     a: "Both backend (stateless HTTP/SSE and static Web assets) and agent-engine (session execution; assign each instance a unique, stable KIKO_ENGINE_HOST_ID) scale horizontally across multiple replicas. event-hub uses a global active-standby model — you may run hot-standby instances, and PostgreSQL Advisory Locks elect the active leader automatically."
   - q: "If I enable S3-compatible object storage, do I still need a shared local volume?"
-    a: "Yes. S3 (enabled via KIKO_STORAGE_S3_*) stores immutable Skill assets and pinned deliverable file versions. Sandbox working directories and native session histories still require a POSIX filesystem, so multi-replica production deployments must mount the same lock-capable persistent volume at /mnt/kikoteam for backend and agent-engine."
+    a: "Yes. S3 (enabled via KIKO_STORAGE_S3_*) stores immutable Skill assets and pinned deliverable file versions. Sandbox working directories and native session histories still require a POSIX filesystem, so multi-replica production deployments must mount the same lock-capable persistent volume at /mnt/kikonow for backend and agent-engine."
   - q: "What is the recommended order when upgrading to a new version?"
     a: "First back up PostgreSQL, .env, and persistent volumes. Gracefully stop the old event-hub (releasing its Advisory Lock) and start the new version to apply SQL migrations automatically. Next run a one-shot backend sync-catalog job to refresh built-in catalog items. Finally roll backend and agent-engine (using a stop_grace_period of at least 90 seconds)."
 ---
 
-This guide summarizes the repository deployment reference at [docs/deployment.md](https://github.com/unrealm-ai/kikoteam/blob/main/docs/deployment.md) for engineering and operations teams deploying **KIKO (Kikoteam, `kikoteam.com`)** in production on dedicated servers or private corporate networks.
+This guide summarizes the repository deployment reference at [docs/deployment.md](https://github.com/unrealm-ai/kikonow/blob/main/docs/deployment.md) for engineering and operations teams deploying **KIKO (KIKONOW, `kikoteam.com`)** in production on dedicated servers or private corporate networks.
 
 ## 1. Production Container Topology
 
 | Service | Container Image | Default Ports | Scaling Model | Responsibilities |
 | :--- | :--- | :--- | :--- | :--- |
-| `backend` | `ghcr.io/unrealm-ai/kikoteam/backend` | `8080` | **Horizontally scalable** | Sole public traffic entrypoint (API, SSE, Web static bundle, `/docs`, `/blog`, `/healthz`, `/readyz`) |
-| `event-hub` | `ghcr.io/unrealm-ai/kikoteam/event-hub` | `8081` (probes) / `8082` (internal) | **Global active-standby** | Leader election via PostgreSQL Advisory Lock; runs automatic schema migrations, maintains outbound IM connections, and schedules Cron triggers |
-| `agent-engine` | `ghcr.io/unrealm-ai/kikoteam/agent-engine` | `8083` (local probe) | **Horizontally scalable** | Requires a unique, stable `KIKO_ENGINE_HOST_ID`; bounds per-host concurrent sessions with `KIKO_ENGINE_CAPACITY` (default `100`) |
+| `backend` | `ghcr.io/unrealm-ai/kikonow/backend` | `8080` | **Horizontally scalable** | Sole public traffic entrypoint (API, SSE, Web static bundle, `/docs`, `/blog`, `/healthz`, `/readyz`) |
+| `event-hub` | `ghcr.io/unrealm-ai/kikonow/event-hub` | `8081` (probes) / `8082` (internal) | **Global active-standby** | Leader election via PostgreSQL Advisory Lock; runs automatic schema migrations, maintains outbound IM connections, and schedules Cron triggers |
+| `agent-engine` | `ghcr.io/unrealm-ai/kikonow/agent-engine` | `8083` (local probe) | **Horizontally scalable** | Requires a unique, stable `KIKO_ENGINE_HOST_ID`; bounds per-host concurrent sessions with `KIKO_ENGINE_CAPACITY` (default `100`) |
 | `postgres` | `postgres:16.6` | `5432` | Primary-replica HA / Managed PG | Stores domain facts, config versions, encrypted credential references, and reliable session events |
 
 > [!CAUTION]
@@ -106,7 +106,7 @@ server {
 | `KIKO_PUBLIC_ORIGIN` | `backend` | Yes | External browser origin (e.g. `https://kiko.example.com`, no trailing `/`) |
 | `KIKO_ENGINE_TOKEN` | `backend` / `agent-engine` | Yes | Internal shared auth token (**≥32 bytes**, must match on both services) |
 | `KIKO_HUB_TOKEN` | `backend` / `event-hub` | Yes | Internal shared auth token (**≥32 bytes**, must match on both services) |
-| `KIKO_STORAGE_LOCAL_ROOT` | `backend` / `agent-engine` | No | Root directory for persistent storage (container default: `/mnt/kikoteam`) |
+| `KIKO_STORAGE_LOCAL_ROOT` | `backend` / `agent-engine` | No | Root directory for persistent storage (container default: `/mnt/kikonow`) |
 | `KIKO_STORAGE_S3_*` | `backend` / `agent-engine` | No | Setting any variable enables S3-compatible storage; incomplete config fails fast on startup (no silent fallback to local disk) |
 | `KIKO_TRUSTED_PROXY_CIDRS` | `backend` | No | Trusted reverse-proxy subnets (comma-separated CIDRs) |
 | `KIKO_MCP_PRIVATE_CIDRS` | `backend` | No | Legacy import only. Once initialized, manage private MCP access in Platform Administration → Integrations; no restart is required. |

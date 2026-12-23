@@ -7,8 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/defaultplugins"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/defaultplugins"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type EmployeeManagementStore struct {

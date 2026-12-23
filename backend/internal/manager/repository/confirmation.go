@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // WithSession already holds the session lock. The reply belongs to the human

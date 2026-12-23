@@ -1,4 +1,4 @@
-module github.com/unrealm-ai/kikoteam/event-hub
+module github.com/unrealm-ai/kikonow/event-hub
 
 go 1.26.0
 
@@ -23,6 +23,6 @@ require (
 
 replace github.com/pressly/goose/v3 => ./third_party/goose
 
-require github.com/unrealm-ai/kikoteam/shared/trigger v0.0.0
+require github.com/unrealm-ai/kikonow/shared/trigger v0.0.0
 
-replace github.com/unrealm-ai/kikoteam/shared/trigger => ../shared/trigger
+replace github.com/unrealm-ai/kikonow/shared/trigger => ../shared/trigger

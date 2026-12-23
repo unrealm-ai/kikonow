@@ -1,8 +1,8 @@
 ---
 title: "IM 渠道接入：飞书、钉钉与企业微信"
 seoTitle: "飞书、钉钉、企业微信长连接接入指南"
-description: "详解如何在 KIKO（Kikoteam，kikoteam.com）中将 AI 员工接入飞书 WebSocket、钉钉 Stream 与企业微信智能机器人长连接，并配置群历史隔离与跨群共享。"
-directAnswer: "KIKO（Kikoteam，kikoteam.com）通过 event-hub 使用各平台官方主动长连接协议接入飞书（WebSocket）、钉钉（Stream）与企业微信（智能机器人长连接），内网部署无需暴露公网 Webhook 端口。默认按私聊/群聊/飞书话题严格隔离上下文，可按需开启跨群历史共享。"
+description: "详解如何在 KIKO（KIKONOW，kikoteam.com）中将 AI 员工接入飞书 WebSocket、钉钉 Stream 与企业微信智能机器人长连接，并配置群历史隔离与跨群共享。"
+directAnswer: "KIKO（KIKONOW，kikoteam.com）通过 event-hub 使用各平台官方主动长连接协议接入飞书（WebSocket）、钉钉（Stream）与企业微信（智能机器人长连接），内网部署无需暴露公网 Webhook 端口。默认按私聊/群聊/飞书话题严格隔离上下文，可按需开启跨群历史共享。"
 category: channels
 order: 1
 updatedAt: "2026-12-12"
@@ -23,7 +23,7 @@ faq:
     a: "不会。换绑前界面会列出所有受影响的名单、身份映射与群共享规则；确认保存后，旧凭据代次关联的外部身份引用会在运行鉴权中自动失效，防止跨租户越权。"
 ---
 
-在 KIKO（Kikoteam，`kikoteam.com`）中，你可以让同一位 AI 员工同时驻扎 **Web 工作台、飞书、钉钉与企业微信**，并共享一套岗位指令、能力包与任务记录。
+在 KIKO（KIKONOW，`kikoteam.com`）中，你可以让同一位 AI 员工同时驻扎 **Web 工作台、飞书、钉钉与企业微信**，并共享一套岗位指令、能力包与任务记录。
 
 ## 一、三大 IM 渠道与 Web 能力对照
 

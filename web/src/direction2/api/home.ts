@@ -258,7 +258,7 @@ export function stageChatDraft(workspace: string, agentId: string, text: string)
   try { sessionStore()?.setItem(`kiko:template-trial:${workspace}:${agentId}`, text.trim()); } catch { /* storage unavailable */ }
 }
 
-export const SELF_HOST_COMMAND = 'git clone https://github.com/unrealm-ai/kikoteam.git && cd kikoteam && ./start.sh';
+export const SELF_HOST_COMMAND = 'git clone https://github.com/unrealm-ai/kikonow.git && cd kikonow && ./start.sh';
 
 export type HomeHeroVariant = 'wall' | 'backdrop';
 

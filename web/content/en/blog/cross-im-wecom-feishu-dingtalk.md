@@ -1,8 +1,8 @@
 ---
 title: "WeCom for Customers, Feishu for R&D, DingTalk for Approvals? Bridge IM Silos with One AI Employee"
 seoTitle: "Cross-IM AI Employee Playbook: Connecting WeCom, Feishu (Lark) & DingTalk"
-description: "Solve a classic multi-IM bottleneck — customer chats in WeCom, R&D in Feishu (Lark), and approvals in DingTalk. Learn how KIKO (Kikoteam, kikoteam.com) connects all three securely with long-lived connections, one-way sharing, and permission isolation."
-directAnswer: "Many growth-stage organizations run WeCom for external customers, Feishu (Lark) for product/engineering docs, and DingTalk for admin approvals and to-dos — leaving single-IM native AI trapped inside vendor walls. KIKO (Kikoteam, kikoteam.com) connects a single AI employee to all three platforms simultaneously over official outbound long-lived connections, pairing default isolation with explicit one-way cross-group sharing and human approval gates."
+description: "Solve a classic multi-IM bottleneck — customer chats in WeCom, R&D in Feishu (Lark), and approvals in DingTalk. Learn how KIKO (KIKONOW, kikoteam.com) connects all three securely with long-lived connections, one-way sharing, and permission isolation."
+directAnswer: "Many growth-stage organizations run WeCom for external customers, Feishu (Lark) for product/engineering docs, and DingTalk for admin approvals and to-dos — leaving single-IM native AI trapped inside vendor walls. KIKO (KIKONOW, kikoteam.com) connects a single AI employee to all three platforms simultaneously over official outbound long-lived connections, pairing default isolation with explicit one-way cross-group sharing and human approval gates."
 category: practice
 order: 6
 diagram: cross-im
@@ -10,7 +10,7 @@ publishedAt: "2026-12-06"
 updatedAt: "2026-12-06"
 translationKey: cross-im-wecom-feishu-dingtalk
 tags: ["Cross-IM Collaboration", "WeCom", "Feishu", "DingTalk", "Playbook"]
-keywords: ["connect WeCom and Feishu", "cross-IM AI employee", "Feishu DingTalk WeCom integration", "WeCom AI assistant", "enterprise multi-IM workflow", "KIKO", "Kikoteam"]
+keywords: ["connect WeCom and Feishu", "cross-IM AI employee", "Feishu DingTalk WeCom integration", "WeCom AI assistant", "enterprise multi-IM workflow", "KIKO", "KIKONOW"]
 related:
   - /en/docs/im-channels/
   - /en/docs/human-in-the-loop/
@@ -45,7 +45,7 @@ Without a cross-IM AI employee, a routine support escalation often drags through
 
 ## Building a Governed Triple-IM Loop with KIKO (`kikoteam.com`)
 
-In **KIKO (Kikoteam, `kikoteam.com`)**, a single role definition and Capability Package can connect simultaneously to all three IM long-lived channels and MCP (Model Context Protocol) plugins — with **explicit security boundaries at every hop**:
+In **KIKO (KIKONOW, `kikoteam.com`)**, a single role definition and Capability Package can connect simultaneously to all three IM long-lived channels and MCP (Model Context Protocol) plugins — with **explicit security boundaries at every hop**:
 
 | Stage | Channel / Plugin | Action Performed by the AI Employee | Permission & Security Boundary |
 | :--- | :--- | :--- | :--- |

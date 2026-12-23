@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // Register separately: no synthetic inbound record or public actor token.

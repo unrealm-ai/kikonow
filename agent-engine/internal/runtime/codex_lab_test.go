@@ -7,10 +7,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/builtin"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/codexlab"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/builtin"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/codexlab"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/integration"
 )
 
 func TestCodexLabSelectsCurrentAuthorizedTaskCardTools(t *testing.T) {

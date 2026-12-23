@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/contracts/humanconfirmation"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/contracts/humanconfirmation"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 
-	"github.com/unrealm-ai/kikoteam/contracts/prompts"
+	"github.com/unrealm-ai/kikonow/contracts/prompts"
 )
 
 func TestHarnessPromptUsesModeSpecificConfiguration(t *testing.T) {

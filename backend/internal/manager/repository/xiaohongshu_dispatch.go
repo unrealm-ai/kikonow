@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 const xiaohongshuActorQuery = runtimeActorQuery + ` AND (s.mode='task' OR manager_ordinary_chat_input(i.id))`

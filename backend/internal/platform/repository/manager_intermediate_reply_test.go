@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	delegationmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	delegationmcp "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/taskdelegation"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func TestPiIntermediateChatReplyBeforeFinalDelivery(t *testing.T) {

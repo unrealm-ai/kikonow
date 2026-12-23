@@ -1,3 +1,3 @@
-module github.com/unrealm-ai/kikoteam/shared/localcodex
+module github.com/unrealm-ai/kikonow/shared/localcodex
 
 go 1.26.0

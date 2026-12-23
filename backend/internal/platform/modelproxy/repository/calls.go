@@ -9,8 +9,8 @@ import (
 	"math"
 	"time"
 
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (s Store) Admit(ctx context.Context, key, id, protocol string, deadline time.Time) (call proxy.Call, e error) {

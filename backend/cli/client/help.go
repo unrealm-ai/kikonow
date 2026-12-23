@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/backend/cli/client/docs"
+	"github.com/unrealm-ai/kikonow/backend/cli/client/docs"
 )
 
 var docCatalog = docs.MustLoad()

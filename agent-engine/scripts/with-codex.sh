@@ -36,7 +36,7 @@ install_managed_config() {
       [ "$(head -n 1 -- "$config")" = '# KIKO managed Codex App Server config' ] || return 1
   fi
   pending=$(mktemp -- "$1/.kiko-config.XXXXXXXX") || return 1
-  if ! cat /opt/kikoteam/agent-engine/scripts/codex-app-server.toml >"$pending" || ! mv -fT -- "$pending" "$config"; then
+  if ! cat /opt/kikonow/agent-engine/scripts/codex-app-server.toml >"$pending" || ! mv -fT -- "$pending" "$config"; then
     rm -f -- "$pending"
     return 1
   fi
@@ -48,7 +48,7 @@ start_managed_codex() {
   if [ "${KIKO_CODEX_API_AUTOSTART:-1}" != 1 ] || [ -n "${KIKO_RESPONSES_CODEX_WS_URL:-}" ]; then return 0; fi
   if [ -n "${KIKO_RESPONSES_CODEX_WS_TOKEN:-}${KIKO_RESPONSES_CODEX_WS_TOKEN_FILE:-}" ]; then return 1; fi
   command -v codex >/dev/null || return 1
-  local root=${KIKO_STORAGE_LOCAL_ROOT:-/mnt/kikoteam}
+  local root=${KIKO_STORAGE_LOCAL_ROOT:-/mnt/kikonow}
   [[ "$root" == /* && -d "$root" && ! -L "$root" ]] || return 1
   local state="$root/codex"
   # Managed App Server state belongs to the same persistent POSIX data root
@@ -99,6 +99,6 @@ if [ "${KIKO_SANDBOX_MODE:-process}" = podman ]; then
   mkdir -p -- "${XDG_RUNTIME_DIR:-/tmp/kiko-podman}"
 fi
 
-/opt/kikoteam/agent-engine/bin/agent-engine "$@" &
+/opt/kikonow/agent-engine/bin/agent-engine "$@" &
 engine_pid=$!
 wait "$engine_pid"

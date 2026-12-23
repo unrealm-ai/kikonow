@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/repository"
 )
 
 func startHostedAssistant(parent context.Context, store *repository.HostedAssistantStore, log *slog.Logger) func() {

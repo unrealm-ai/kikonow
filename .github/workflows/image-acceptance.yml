@@ -70,14 +70,14 @@ jobs:
             done
           elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
             docker buildx imagetools inspect --raw "$base/backend:verified-deploy" > "$RUNNER_TEMP/verified.json"
-            jq -e '.annotations["io.kikoteam.run"] | type=="string" and test("^[1-9][0-9]*$")' "$RUNNER_TEMP/verified.json" >/dev/null
+            jq -e '.annotations["io.kikonow.run"] | type=="string" and test("^[1-9][0-9]*$")' "$RUNNER_TEMP/verified.json" >/dev/null
             sha=$(jq -er '.annotations["org.opencontainers.image.revision"]' "$RUNNER_TEMP/verified.json")
             digests=$(jq -ce '.annotations | {
-              "backend": .["io.kikoteam.backend"],
-              "event-hub": .["io.kikoteam.event-hub"],
-              "agent-engine": .["io.kikoteam.agent-engine"],
-              "sandbox": .["io.kikoteam.sandbox"],
-              "xhs-runtime": .["io.kikoteam.xhs-runtime"]
+              "backend": .["io.kikonow.backend"],
+              "event-hub": .["io.kikonow.event-hub"],
+              "agent-engine": .["io.kikonow.agent-engine"],
+              "sandbox": .["io.kikonow.sandbox"],
+              "xhs-runtime": .["io.kikonow.xhs-runtime"]
             }' "$RUNNER_TEMP/verified.json")
           else
             echo 'Missing acceptance revision and immutable candidate digests'
@@ -184,10 +184,10 @@ jobs:
         run: |
           docker run --rm --entrypoint /bin/bash "$SANDBOX_IMAGE_ID" -euo pipefail -c '
             test "$(id -u)" = 1000
-            test -x /opt/kikoteam/sandbox-runner/bin/sandbox-runner
-            test -f /opt/kikoteam/sandbox-runner/builtin-mcp/dist/http-main.js
+            test -x /opt/kikonow/sandbox-runner/bin/sandbox-runner
+            test -f /opt/kikonow/sandbox-runner/builtin-mcp/dist/http-main.js
             command -v node rg fd ffmpeg ffprobe gh git lark-cli python3 libreoffice >/dev/null
-            ! /opt/kikoteam/sandbox-runner/bin/sandbox-runner --config /nonexistent 2>/dev/null
+            ! /opt/kikonow/sandbox-runner/bin/sandbox-runner --config /nonexistent 2>/dev/null
           '
           docker run --rm --entrypoint /bin/bash "$ENGINE_IMAGE_ID" -euo pipefail -c '
             test "$(id -u)" = 1000
@@ -204,7 +204,7 @@ jobs:
           set -euo pipefail
           # Manual dispatch can recheck a release from before Claude Code was packaged.
           if ! grep -q ' AS claude-code-build$' agent-engine/Dockerfile; then exit 0; fi
-          version=$(docker image inspect --format '{{index .Config.Labels "io.kikoteam.claude-code.version"}}' "$ENGINE_IMAGE_ID")
+          version=$(docker image inspect --format '{{index .Config.Labels "io.kikonow.claude-code.version"}}' "$ENGINE_IMAGE_ID")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test "$version" = "$(sed -n 's/^ARG KIKO_CLAUDE_CODE_VERSION=//p' agent-engine/Dockerfile)"
           docker run --rm --network none --entrypoint /bin/bash "$ENGINE_IMAGE_ID" -euo pipefail -c '
@@ -227,10 +227,10 @@ jobs:
         run: |
           docker run --rm --network host \
             -e BACKEND_TEST_DATABASE_URL='postgres://postgres:test-only-password@127.0.0.1:5432/postgres?sslmode=disable' \
-            -e KIKO_RUNTIME_E2E=1 -e KIKO_TEST_ENGINE_BINARY=/opt/kikoteam/agent-engine/bin/agent-engine \
+            -e KIKO_RUNTIME_E2E=1 -e KIKO_TEST_ENGINE_BINARY=/opt/kikonow/agent-engine/bin/agent-engine \
             -v "$RUNNER_TEMP/runtime.test:/runtime.test:ro" \
-            -v "$PWD/event-hub/database/postgres/migrations:/opt/kikoteam/event-hub/database/postgres/migrations:ro" \
-            -w /opt/kikoteam/backend/internal/platform/repository --entrypoint /runtime.test "$IMAGE_ID" \
+            -v "$PWD/event-hub/database/postgres/migrations:/opt/kikonow/event-hub/database/postgres/migrations:ro" \
+            -w /opt/kikonow/backend/internal/platform/repository --entrypoint /runtime.test "$IMAGE_ID" \
             -test.run '^Test(ManagerRuntime(Chat|HumanRequests|BashCompletion)|ManagedCLI)EndToEnd$' -test.v -test.timeout 6m
       - name: Run one file task inside the published rootless Podman sandbox
         env:
@@ -242,17 +242,17 @@ jobs:
           [[ -c /dev/fuse ]] || sudo modprobe fuse
           # Use the same OCI image and Docker device/security settings as Host.
           # No host Podman install and no rebuilding either candidate.
-          sandbox=localhost/kikoteam/sandbox:acceptance
+          sandbox=localhost/kikonow/sandbox:acceptance
           docker tag "$SANDBOX_IMAGE_ID" "$sandbox"
           docker save "$sandbox" | docker run --rm -i --init --network host \
             --device /dev/net/tun --device /dev/fuse \
             --security-opt seccomp=unconfined --security-opt apparmor=unconfined --security-opt systempaths=unconfined \
             -e BACKEND_TEST_DATABASE_URL='postgres://postgres:test-only-password@127.0.0.1:5432/postgres?sslmode=disable' \
-            -e KIKO_RUNTIME_E2E=1 -e KIKO_TEST_ENGINE_BINARY=/opt/kikoteam/agent-engine/bin/agent-engine \
+            -e KIKO_RUNTIME_E2E=1 -e KIKO_TEST_ENGINE_BINARY=/opt/kikonow/agent-engine/bin/agent-engine \
             -e "KIKO_TEST_PODMAN_IMAGE=$sandbox" \
             -v "$RUNNER_TEMP/runtime.test:/runtime.test:ro" \
-            -v "$PWD/event-hub/database/postgres/migrations:/opt/kikoteam/event-hub/database/postgres/migrations:ro" \
-            -w /opt/kikoteam/backend/internal/platform/repository --entrypoint /bin/bash "$ENGINE_IMAGE_ID" -euo pipefail -c '
+            -v "$PWD/event-hub/database/postgres/migrations:/opt/kikonow/event-hub/database/postgres/migrations:ro" \
+            -w /opt/kikonow/backend/internal/platform/repository --entrypoint /bin/bash "$ENGINE_IMAGE_ID" -euo pipefail -c '
               mkdir -p -- "$XDG_RUNTIME_DIR"
               podman load -q
               /runtime.test -test.run "^TestManagerRuntimePodman$/^files$" -test.v -test.timeout 6m

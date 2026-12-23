@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	managercontroller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func confirmationFixture(t *testing.T, provider, chatType, threadID string) (*sql.DB, *managerrepo.Store, manager.ChannelDelivery) {

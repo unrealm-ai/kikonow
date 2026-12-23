@@ -3,7 +3,7 @@ package runtime
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
 	"log/slog"
 	"strings"
 	"testing"

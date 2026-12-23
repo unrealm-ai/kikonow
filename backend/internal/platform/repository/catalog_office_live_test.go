@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func verifyOfficeChat(t *testing.T, ctx context.Context, db *sql.DB, runtime *service.RuntimeService, w, actor, model, base, root string, call func(string, string, any, string) map[string]any) {

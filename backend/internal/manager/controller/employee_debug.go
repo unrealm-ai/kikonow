@@ -3,7 +3,7 @@ package controller
 import (
 	"net/http"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func (s *Server) employeeDebugRoutes(mux *http.ServeMux) {

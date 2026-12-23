@@ -1,6 +1,6 @@
 # Pi、CX 和 CC 的会话目录
 
-内置引擎的持久根沿用 `KIKO_STORAGE_LOCAL_ROOT`（容器默认 `/mnt/kikoteam`，Mac 上直接运行 Engine 默认 `~/.kiko`）；本机 CX 使用独立的宿主机数据根 `KIKO_LOCAL_CODEX_DATA_ROOT`（标准启动在 macOS/Linux 使用 `~/.kiko-codex/checkouts/<checkout-key>/`）。两个根不能相同或相互嵌套，都采用同样的相对目录名。KIKO 始终按工作区 ID 和执行 Session ID 分目录，不以业务会话、员工名称或原生 thread ID 替代。
+内置引擎的持久根沿用 `KIKO_STORAGE_LOCAL_ROOT`（容器默认 `/mnt/kikonow`，Mac 上直接运行 Engine 默认 `~/.kiko`）；本机 CX 使用独立的宿主机数据根 `KIKO_LOCAL_CODEX_DATA_ROOT`（标准启动在 macOS/Linux 使用 `~/.kiko-codex/checkouts/<checkout-key>/`）。两个根不能相同或相互嵌套，都采用同样的相对目录名。KIKO 始终按工作区 ID 和执行 Session ID 分目录，不以业务会话、员工名称或原生 thread ID 替代。
 
 | 内容 | 位置 |
 | --- | --- |

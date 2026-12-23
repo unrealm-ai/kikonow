@@ -10,7 +10,7 @@
 
 > **2026-11-16 关系与生命周期已确认**：普通后台任务各有一个执行 Session，Web 私聊可先在主会话办任务，转后台时关联原 Task，共享环境归 Conversation；创建、停止、归档、首版放置及三层回收按[业务会话与共享环境生命周期](../docs/architecture/conversation-lifecycle.md)。下文保留完整目标范围；当前最小实现与限制见仓库运行说明和实施计划。
 
-**存储配置**　Backend 返回获准的 Skill 版本及归属。Mac 原生根默认 `~/.kiko`，容器内根默认 `/mnt/kikoteam`。Pi 历史按平台 `sid` 保留，已选 Skill 由节点本地的 Session 入口链接到正式版本。现行镜像的部署参数见[统一存储配置](../docs/architecture/storage-configuration.md)，目录布局见[文件路径设计](../docs/architecture/storage-paths.md)。
+**存储配置**　Backend 返回获准的 Skill 版本及归属。Mac 原生根默认 `~/.kiko`，容器内根默认 `/mnt/kikonow`。Pi 历史按平台 `sid` 保留，已选 Skill 由节点本地的 Session 入口链接到正式版本。现行镜像的部署参数见[统一存储配置](../docs/architecture/storage-configuration.md)，目录布局见[文件路径设计](../docs/architecture/storage-paths.md)。
 
 Go 实现，可多实例部署，主动向 backend 注册、心跳和对账。backend 分配 Session；Engine 为每个归属自己的活跃 Session 启动一个专属 Pi RPC 进程，运行在 Engine 侧，与 Sandbox 分开。跨轮复用，无后台进程等活动时可释放；后续 Input 通过 Pi 原生 `--session` 加载并继续同一会话。
 
@@ -52,7 +52,7 @@ Engine 通过 `KIKO_SANDBOX_MODE=process|podman` 选择运行方式，默认 `pr
 
 本地 `./start.sh` 会用仓库中的 Dockerfile 构建 Engine，挂载与 Backend 相同的持久目录，并通过 Compose 内部网络注册。Engine 的 `/healthz` 反映进程存活，`/readyz` 在 Backend 确认注册并接收心跳后返回 204。启动器等待后者就绪，再报告完整服务已启动。
 
-发布镜像 `ghcr.io/unrealm-ai/kikoteam/agent-engine` 同时打包 Pi、固定版本的 Codex CLI、固定版本的 Claude Code、Go Runner、builtin MCP、rootless Podman 运行时及其原生依赖。默认以 UID 1000 运行，默认 `KIKO_SANDBOX_MODE=process` 按会话启动子进程，设置 `KIKO_SANDBOX_MODE=podman` 并挂载 `/var/lib/kiko-podman` 命名卷即可在容器内以 `overlay` 存储驱动运行嵌套 rootless Podman 沙箱容器。提供 `DATABASE_URL`、容器可访问的 `KIKO_BACKEND_URL` 和与 Backend 相同的 `KIKO_ENGINE_TOKEN`。为每个实例设置稳定且唯一的 `KIKO_ENGINE_HOST_ID`，将该实例可写的持久卷挂到 `/mnt/kikoteam`，以便重建容器后继续使用原生历史和工作目录。构建上下文为仓库根目录，本地使用 `docker build -f agent-engine/Dockerfile -t kiko-agent-engine .`。镜像标签和发布入口见[仓库镜像说明](../README.md#容器镜像)。
+发布镜像 `ghcr.io/unrealm-ai/kikonow/agent-engine` 同时打包 Pi、固定版本的 Codex CLI、固定版本的 Claude Code、Go Runner、builtin MCP、rootless Podman 运行时及其原生依赖。默认以 UID 1000 运行，默认 `KIKO_SANDBOX_MODE=process` 按会话启动子进程，设置 `KIKO_SANDBOX_MODE=podman` 并挂载 `/var/lib/kiko-podman` 命名卷即可在容器内以 `overlay` 存储驱动运行嵌套 rootless Podman 沙箱容器。提供 `DATABASE_URL`、容器可访问的 `KIKO_BACKEND_URL` 和与 Backend 相同的 `KIKO_ENGINE_TOKEN`。为每个实例设置稳定且唯一的 `KIKO_ENGINE_HOST_ID`，将该实例可写的持久卷挂到 `/mnt/kikonow`，以便重建容器后继续使用原生历史和工作目录。构建上下文为仓库根目录，本地使用 `docker build -f agent-engine/Dockerfile -t kiko-agent-engine .`。镜像标签和发布入口见[仓库镜像说明](../README.md#容器镜像)。
 
 标准镜像默认在容器回环网络启动独立的 Responses API Codex App Server，由容器生成连接凭据，Engine 不等待 App Server 才启动或注册。Pi 仍是默认引擎，模型管理员选择 Codex + Responses 时按现有规则配置模型，不需要设置 App Server。保存原生 CX 历史需保留专用持久卷，详见[镜像中的 API Codex](docs/local-codex-engine-lab.md#镜像中的-api-codex)。宿主机登录的本地 Codex 使用独立连接与登录，不继承这份镜像内配置。
 

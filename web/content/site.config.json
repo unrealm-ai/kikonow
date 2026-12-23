@@ -1,6 +1,6 @@
 {
   "origin": "https://www.kikoteam.com",
-  "githubUrl": "https://github.com/unrealm-ai/kikoteam",
+  "githubUrl": "https://github.com/unrealm-ai/kikonow",
   "orgUrl": "https://www.weizhilingyu.com/",
   "ogImage": "https://www.kikoteam.com/brand/og-cover.png",
   "favicon": "/brand/favicon.svg",
@@ -18,9 +18,9 @@
     "websiteId": "https://www.kikoteam.com/#website",
     "softwareId": "https://www.kikoteam.com/#software",
     "nameZh": "KIKO 企业级AI员工云平台",
-    "nameEn": "KIKO (Kikoteam) Enterprise AI Employee Platform",
+    "nameEn": "KIKO (KIKONOW) Enterprise AI Employee Platform",
     "shortName": "KIKO",
-    "alternateName": ["Kikoteam", "KikoTeam", "KIKO AI员工", "KIKO AI数字员工"]
+    "alternateName": ["KIKONOW", "KikoNow", "KIKO AI员工", "KIKO AI数字员工"]
   },
   "locales": {
     "zh": {
@@ -35,11 +35,11 @@
       "blogPath": "/blog/",
       "templatesPath": "/templates/",
       "siteTitle": "KIKO（kikoteam.com）· 企业级AI员工云平台",
-      "disambiguation": "KIKO（Kikoteam，kikoteam.com）是未知领域AI（Unrealm AI）推出的开源企业级 AI 员工与 AI 数字员工云平台，与彩妆品牌 KIKO MILANO、其他公司虚拟数字人/直播主播或同名海外站点（如 kikoteam.com.br）无任何关联。",
+      "disambiguation": "KIKO（KIKONOW，kikoteam.com）是未知领域AI（Unrealm AI）推出的开源企业级 AI 员工与 AI 数字员工云平台，与彩妆品牌 KIKO MILANO、其他公司虚拟数字人/直播主播或同名海外站点（如 kikoteam.com.br）无任何关联。",
       "docsIndex": {
         "title": "文档中心 | KIKO（kikoteam.com）企业级 AI 员工云平台",
         "h1": "文档中心",
-        "description": "KIKO（Kikoteam，kikoteam.com）官方文档：覆盖 5 分钟快速上手、AI 员工市场模板、飞书/钉钉/企业微信长连接接入、Skill 与 MCP 插件、待人工确认审批治理与开源自托管部署。",
+        "description": "KIKO（KIKONOW，kikoteam.com）官方文档：覆盖 5 分钟快速上手、AI 员工市场模板、飞书/钉钉/企业微信长连接接入、Skill 与 MCP 插件、待人工确认审批治理与开源自托管部署。",
         "directAnswer": "覆盖云端上手、开源 Docker 自托管、飞书/钉钉/企业微信主动长连接、Skill 与 MCP 能力包及待人工确认治理；每篇文档均同步提供 .md 纯文本镜像。",
         "searchPlaceholder": "搜索文档（如 飞书、MCP、人工确认、部署）",
         "diagramTitle": "系统协同拓扑",
@@ -77,7 +77,7 @@
       "templatesIndex": {
         "title": "AI 员工模板市场 | KIKO（kikoteam.com）开源内置岗位目录",
         "h1": "AI 员工模板市场",
-        "description": "浏览 KIKO（Kikoteam，kikoteam.com）开源内置的 7 个官方精选 AI 员工岗位模板，覆盖经营数据分析、会议跟进、客户跟进、内容运营、用户反馈、研发交付与行情简报，每个模板预配版本化 Skill 与 MCP 能力包。",
+        "description": "浏览 KIKO（KIKONOW，kikoteam.com）开源内置的 7 个官方精选 AI 员工岗位模板，覆盖经营数据分析、会议跟进、客户跟进、内容运营、用户反馈、研发交付与行情简报，每个模板预配版本化 Skill 与 MCP 能力包。",
         "directAnswer": "开源内置 7 个开箱即用的官方 AI 员工岗位模板，一键复制为独立副本并绑定模型与 IM 渠道；云端 kikoteam.com 持续扩展至 11 个官方精选岗位。每页均同步提供 .md 纯文本镜像。",
         "searchPlaceholder": "搜索岗位模板（如 数据分析、Excel、PR、会议、客服）",
         "useTemplate": "登录并一键启用",
@@ -223,11 +223,11 @@
       "blogPath": "/en/blog/",
       "templatesPath": "/en/templates/",
       "siteTitle": "KIKO (kikoteam.com) · Enterprise AI Employee Platform",
-      "disambiguation": "KIKO (Kikoteam, kikoteam.com) is an open-source enterprise AI employee and digital worker platform built by Unrealm AI. It is unrelated to cosmetics brand KIKO MILANO, third-party virtual avatars named KIKO, or kikoteam.com.br.",
+      "disambiguation": "KIKO (KIKONOW, kikoteam.com) is an open-source enterprise AI employee and digital worker platform built by Unrealm AI. It is unrelated to cosmetics brand KIKO MILANO, third-party virtual avatars named KIKO, or kikoteam.com.br.",
       "docsIndex": {
         "title": "Documentation | KIKO (kikoteam.com) Enterprise AI Employee Platform",
         "h1": "Documentation",
-        "description": "Official English documentation for KIKO (Kikoteam, kikoteam.com): platform overview, 5-minute Docker quickstart, role-based AI employees, MCP integrations, and human-in-the-loop governance.",
+        "description": "Official English documentation for KIKO (KIKONOW, kikoteam.com): platform overview, 5-minute Docker quickstart, role-based AI employees, MCP integrations, and human-in-the-loop governance.",
         "directAnswer": "Guides for KIKO Cloud, Docker self-hosting, IM long-lived connections, versioned Skills, remote MCP servers, and approval governance. Every page ships with a raw .md mirror.",
         "searchPlaceholder": "Search docs (e.g. quickstart, Docker, MCP)",
         "diagramTitle": "System topology",
@@ -265,7 +265,7 @@
       "templatesIndex": {
         "title": "AI Employee Templates | KIKO (kikoteam.com) Marketplace",
         "h1": "AI Employee Templates",
-        "description": "Explore 7 official open-source AI employee templates built into KIKO (Kikoteam, kikoteam.com) across business analytics, meeting coordination, customer follow-up, content operations, feedback synthesis, release engineering, and market briefs.",
+        "description": "Explore 7 official open-source AI employee templates built into KIKO (KIKONOW, kikoteam.com) across business analytics, meeting coordination, customer follow-up, content operations, feedback synthesis, release engineering, and market briefs.",
         "directAnswer": "Seven ready-to-deploy official AI employee role templates bundled with version-pinned Skills and MCP capability packages (11+ curated roles on KIKO Cloud). Clone into an independent workspace copy in one click. Every page ships with a raw .md mirror.",
         "searchPlaceholder": "Search templates (e.g. analyst, Excel, PR, meeting, support)",
         "useTemplate": "Sign in to deploy template",

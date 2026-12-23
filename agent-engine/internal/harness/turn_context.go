@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/unrealm-ai/kikoteam/contracts/prompts"
+	"github.com/unrealm-ai/kikonow/contracts/prompts"
 )
 
 // TurnContext is kept out of user messages and the harness startup signature.
