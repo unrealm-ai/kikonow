@@ -80,6 +80,10 @@ test('CLI setup binds employee accounts, warns about Bash and skips FFmpeg crede
       }
       assert.match(document.body.textContent,/Bash/);
       assert.equal(document.querySelector('.n-base-selection'),null);
+      if(provider==='github_pat'){
+        assert.ok(document.querySelector('a[href="https://github.com/settings/personal-access-tokens/new"]'));
+        assert.match(document.body.textContent,/Contents.*Pull requests.*Issues/);
+      }
       if(provider==='feishu_app'){
         const app=document.querySelector('input[aria-label="飞书 App ID"]');
         app.value='cli_fixture';app.dispatchEvent(new window.Event('input',{bubbles:true}));
@@ -113,7 +117,7 @@ test('Official GitHub defaults to PAT and opens OAuth for the selected connectio
         const picker=document.querySelector('select[aria-label="认证方式"]');
         assert.equal(picker.value,'bearer');
         const patLink=document.querySelector('a[href="https://github.com/settings/personal-access-tokens/new"]'); assert.ok(patLink); assert.equal(patLink.target,'_blank');
-        assert.match(document.body.textContent,/Contents、Pull requests 读写权限/);
+        assert.match(document.body.textContent,/Contents、Pull requests 读写/);
         const password=document.querySelector('input[type=password]');
         password.value='fixture-pat'; password.dispatchEvent(new window.Event('input',{bubbles:true})); await pause();
         button(source==='workspace'?'测试并保存为空间共享账号':'测试并保存账号').click(); await pause();

@@ -51,7 +51,7 @@ In **KIKO (Kikoteam, `kikoteam.com`)**, a single role definition and Capability 
 | :--- | :--- | :--- | :--- |
 | **1. Issue Intake** | WeCom (long-lived connection) | Captures recent customer messages, filters noise, and extracts customer name, symptoms, repro clues, and severity | Triggered only by authorized support/CSM staff; never sends unapproved replies to customers |
 | **2. Cross-Group Sync** | Feishu (Lark) (WebSocket + Feishu Cloud Docs MCP) | Posts a structured issue card in the internal R&D group using a **one-way read rule** and searches existing FAQs/docs | **One-way sync**: internal group reads customer summary; customer group can never read internal threads |
-| **3. Engineering Triage** | GitHub MCP + DingTalk To-Do MCP | Links recent PRs/commits, outputs debugging leads, and drafts follow-up tasks | Capability Package scoped read-only per group; writes and ticket creation require separate grants |
+| **3. Engineering Triage** | GitHub CLI + DingTalk To-Do MCP | Links recent PRs/commits, outputs debugging leads, and drafts follow-up tasks | Read-only PAT per group; writes and ticket creation require separate grants |
 | **4. Human Confirmation** | Web / DM Pending Human Confirmation | Drafts the external customer response plus compensation/ETA suggestions, entering `requires_action` for CSM review | Only designated approvers can view full context and sign off |
 | **5. Knowledge Compounding** | `kb-article` Skill + Fxiaoke CRM MCP | Once closed, generates a standard FAQ entry and prepares the CRM customer follow-up card | Immutable Skill versions keep FAQ structure consistent |
 

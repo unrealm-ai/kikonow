@@ -245,7 +245,7 @@ const resources = {
   'pluginAccount.status.pendingTools': '待获取工具',
   'pluginAccount.status.reauthRequired': '待重新授权',
   'pluginAccount.cred.githubPat': 'GitHub 个人访问令牌（PAT）',
-  'pluginAccount.cred.githubPatHint': '建议创建细粒度 PAT 并选择目标仓库。读取 Issue 需要 Issues 读取权限；推送代码和提交 PR 需要 Contents、Pull requests 读写权限。需要创建 Issue 或发表评论时，再授予 Issues 写权限。',
+  'pluginAccount.cred.githubPatHint': '创建细粒度 PAT，选择目标仓库。Metadata 默认只读；Contents 只读可 clone/fetch，读写可 push；Pull requests 只读可查询，读写可创建 PR；Issues 只读可查询，读写可创建或评论。自动修复建议 Contents、Pull requests 读写，Issues 只读（需要评论时再开读写）。凭证会注入获授权的员工执行环境。',
   'pluginAccount.cred.githubCreatePAT': '前往 GitHub 创建 PAT',
   'pluginAccount.cred.wecomBotSecret': '企微机器人 Secret',
   'pluginAccount.cred.dingtalkAppSecret': '钉钉应用 Secret',

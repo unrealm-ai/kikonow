@@ -108,6 +108,8 @@ RUN install -d -o node -g node /mnt/kikoteam \
     && install -d -m 1777 /mnt/context /var/tmp/kikoteam/temp
 WORKDIR /opt/kikoteam
 COPY --from=cli-build /out/ /usr/local/bin/
+# Native Git and gh share the authorized GH_TOKEN; no token is written to configuration.
+RUN git config --system credential.https://github.com.helper '!gh auth git-credential'
 RUN mv /usr/local/bin/lark-cli /opt/kikoteam/lark-cli-direct
 COPY --from=runner-build /out/sandbox-runner ./sandbox-runner/bin/sandbox-runner
 COPY --from=feishu-cli-build /out/cli /opt/kikoteam/bin/lark-cli-authsidecar

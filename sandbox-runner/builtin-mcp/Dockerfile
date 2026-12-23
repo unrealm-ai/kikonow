@@ -11,6 +11,7 @@ RUN apt-get -o Acquire::Retries=4 update && apt-get -o Acquire::Retries=4 instal
     && rm -rf /var/lib/apt/lists/* \
     && groupadd -g 10001 sandbox && useradd -u 10001 -g 10001 -m sandbox
 COPY --from=cli-build /out/ /usr/local/bin/
+RUN git config --system credential.https://github.com.helper '!gh auth git-credential'
 WORKDIR /app/sandbox-runner/builtin-mcp
 COPY sandbox-runner/builtin-mcp/package.json sandbox-runner/builtin-mcp/package-lock.json ./
 RUN npm ci --no-audit --no-fund && npm_config_nodedir=/usr/local npm rebuild node-pty

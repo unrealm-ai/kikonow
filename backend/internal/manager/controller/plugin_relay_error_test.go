@@ -9,7 +9,7 @@ import (
 )
 
 func TestRelayFailureOutcomeAndErrorClass(t *testing.T) {
-	github := platform.RuntimePlugin{PluginID: platform.CatalogID("plugin", "github"), Endpoint: "https://api.githubcopilot.com/mcp/readonly"}
+	write := platform.RuntimePlugin{}
 	read := platform.RuntimePlugin{Tools: []platform.MCPTool{{Name: "lookup", ReadOnly: true}}}
 	for _, tc := range []struct {
 		name         string
@@ -18,11 +18,10 @@ func TestRelayFailureOutcomeAndErrorClass(t *testing.T) {
 		err          error
 		status, code string
 	}{
-		{"github cached read", github, "search_issues", platform.Fail("mcp_network_error", 502, "secret"), "failed", "mcp_network_error"},
 		{"declared read", read, "lookup", platform.Fail("mcp_protocol_error", 502, "secret"), "failed", "mcp_protocol_error"},
-		{"write timeout", github, platform.GitHubCreateIssue, platform.Fail("mcp_network_error", 502, "secret"), "unknown", "mcp_network_error"},
-		{"before dispatch", github, platform.GitHubCreateIssue, &platform.MCPNotDispatched{Cause: platform.Fail("mcp_protocol_error", 502, "secret")}, "failed", "mcp_protocol_error"},
-		{"auth rejection", github, platform.GitHubCreateIssue, platform.Fail("mcp_auth_failed", 422, "secret"), "failed", "mcp_auth_failed"},
+		{"write timeout", write, "mutate", platform.Fail("mcp_network_error", 502, "secret"), "unknown", "mcp_network_error"},
+		{"before dispatch", write, "mutate", &platform.MCPNotDispatched{Cause: platform.Fail("mcp_protocol_error", 502, "secret")}, "failed", "mcp_protocol_error"},
+		{"auth rejection", write, "mutate", platform.Fail("mcp_auth_failed", 422, "secret"), "failed", "mcp_auth_failed"},
 		{"unannotated write", platform.RuntimePlugin{}, "mutate", errors.New("secret"), "unknown", "mcp_upstream_error"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

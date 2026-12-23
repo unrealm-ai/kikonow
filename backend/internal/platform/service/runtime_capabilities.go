@@ -103,11 +103,7 @@ type RuntimePlugin struct {
 }
 
 // MCP annotations describe the provider's advertised behavior, not permission.
-// The official GitHub readonly transport is also known for already cached catalogues.
 func (p RuntimePlugin) ReadOnlyTool(name string) bool {
-	if p.PluginID == CatalogID("plugin", "github") && p.Endpoint == githubReadonlyEndpoint {
-		return !IsGitHubWriteTool(name)
-	}
 	for _, tool := range p.Tools {
 		if tool.Name == name {
 			return tool.ReadOnly
@@ -415,6 +411,9 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 	sort.Strings(ids)
 	for _, id := range ids {
 		pin := plugins[id]
+		if pin.PluginID == CatalogID("plugin", "github") {
+			continue // Retired GitHub MCP; configure the GitHub CLI instead.
+		}
 		var account RuntimeAccountPin
 		if snapshot != nil {
 			for _, a := range snapshot.Accounts {

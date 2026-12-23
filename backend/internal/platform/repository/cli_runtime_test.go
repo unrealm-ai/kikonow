@@ -163,6 +163,10 @@ export GH_CONFIG_DIR="$(mktemp -d)" GH_NO_UPDATE_NOTIFIER=1
 printf 'http_unix_socket: %s\n' > "$GH_CONFIG_DIR/config.yml"
 gh api repos/example/cli/contents/sample.txt -H 'Accept: application/vnd.github.raw+json' > downloaded.txt
 test "$(cat downloaded.txt)" = from-local-github
+# Git must resolve exactly the same PAT without echoing it into the transcript.
+credential=$(printf "protocol=https\nhost=github.com\n\n" | git -c credential.helper= -c 'credential.helper=!gh auth git-credential' credential fill)
+test "$(printf "%%s\n" "$credential" | sed -n 's/^password=//p')" = "$GH_TOKEN"
+unset credential
 lark-cli api GET /open-apis/bot/v3/info --dry-run --as bot > feishu.json
 grep -q '"identity": "bot"' feishu.json
 echo "$GH_TOKEN"
@@ -225,7 +229,7 @@ func (f *cliFixture) verify(t *testing.T, db *sql.DB, runtime *service.RuntimeSe
 			t.Fatal(e)
 		}
 		var encrypted []byte
-		if e = db.QueryRowContext(ctx, "SELECT credential FROM platform_plugin_connections WHERE id=$1", account.ID).Scan(&encrypted); e != nil || len(encrypted) == 0 || strings.Contains(string(encrypted), secret) {
+		if e = db.QueryRowContext(ctx, "SELECT credential FROM platform_plugin_effective_connections WHERE id=$1", account.ID).Scan(&encrypted); e != nil || len(encrypted) == 0 || strings.Contains(string(encrypted), secret) {
 			t.Fatal("credential storage failed", e)
 		}
 		connected = append(connected, pin)

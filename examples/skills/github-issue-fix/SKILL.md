@@ -25,7 +25,7 @@ description: "处理已授权仓库的 GitHub Issue：筛选简单且方案明�
 
 ## 2. 工作与验证
 
-1. 确认目标仓库、Issue 编号、main 的基准 commit 和授权范围。使用 GitHub 查询工具检查相关实现和已存在的 PR；如本次任务已有对应 PR，则返回其链接，除非明确要求更新。
+1. 确认目标仓库、Issue 编号、main 的基准 commit 和授权范围。使用 `gh issue view`、`gh pr list` 等原生命令检查相关实现和已存在的 PR；如本次任务已有对应 PR，则返回其链接，除非明确要求更新。
 2. 在当前任务的独立工作目录拉取最新 main，创建 Issue 对应的独立工作分支（如 `kiko/issue-123`）；不操作其他任务工作区。记录从 main 检出的准确基准提交 SHA，供后续创建同名远端分支使用。
 3. 阅读仓库 AGENTS.md、相关 spec、代码及测试。Bug 先复现并定位根因；需求先列出验收条件。按现有设计完成最小的完整修复，不添加无关重构、额外开关或假设性的兼容分支。
 4. 增加或修正足以防止回归的测试。在隔离环境运行复现/验收、相关单测、接口测试和必要的 lint/build；按实际影响补真实执行验证。禁止修改断言、关闭门禁或伪造结果使测试通过。非必需验证未运行时在 PR 清楚注明原因；必需验证不通过则不提交。
@@ -33,9 +33,8 @@ description: "处理已授权仓库的 GitHub Issue：筛选简单且方案明�
 
 ## 3. 创建 PR
 
-- 验证通过后，使用 `github_create_branch`（或已授权等价工具）在记录的基准 SHA 上创建同名远端分支。若分支已存在或写入结果不明，先读取远端分支及相关 PR，确认是否属于本次任务；不得覆盖已有分支。无必要授权则报告阻塞，不直接推 main。
-- 使用独立分支 commit，并通过当前已授权的 GitHub 推送能力送到远端；如果用 KIKO 的 `github_push_commit`，先提交选定变更，再创建仓库相对路径的 Git bundle（例如 `git bundle create fix.bundle HEAD`），按实际工具 schema 调用，确认远端 commit SHA。不得 force-push 或直接 push main。
-- 使用 `github_create_pull_request`（或已授权等价 CLI）从工作分支创建目标为 `main` 的 PR。提交前再次查同 Issue/分支的现有 PR。若推送或创建 PR 结果不明，先查询远端状态，禁止盲目重复写入。
+- 验证通过后在独立工作分支 commit。使用 `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin HEAD` 创建并推送同名远端分支。先检查同名分支是否存在；不覆盖他人的分支，不 force-push，不直接推 main。
+- 使用 `gh pr create --repo <owner>/<repo> --base main --head <branch> --title ... --body-file ...` 提交 PR。先查询该 Issue/分支已有 PR；若 push 或创建 PR 结果不明，先查询远端状态，禁止盲目重复写入。没有 GH_TOKEN 时报告连接需求，不另行登录。
 - PR 标题采用 `fix: <具体问题>` 或 `feat: <明确小需求>`，正文按下列格式。引用实际 Issue 编号（同仓库 `Fixes #123`），复杂问题仅报告，不开占位 PR。禁止自行合并、发布或部署。
 
 ### PR 正文模板

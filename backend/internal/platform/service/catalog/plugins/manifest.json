@@ -22,7 +22,7 @@
   {
     "key": "github-cli",
     "name": "GitHub CLI",
-    "description": "用员工的个人访问令牌查询 GitHub 并将结果保存到项目。",
+    "description": "使用员工的个人访问令牌，通过原生 git 和 gh 操作 GitHub。",
     "endpoint": "cli://gh",
     "auth": "bearer",
     "tools": [],
@@ -176,26 +176,6 @@
       "get_a_share_financials_indicators"
     ],
     "header": "X-api-key"
-  },
-  {
-    "key": "github",
-    "name": "GitHub",
-    "description": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建分支与 PR、推送工作分支。",
-    "endpoint": "https://api.githubcopilot.com/mcp/readonly",
-    "auth": "bearer",
-    "tools": [
-      "list_pull_requests",
-      "pull_request_read",
-      "list_issues",
-      "issue_read",
-      "list_commits",
-      "get_commit",
-      "github_create_issue",
-      "github_add_comment",
-      "github_create_pull_request",
-      "github_create_branch",
-      "github_push_commit"
-    ]
   },
   {
     "key": "tavily",

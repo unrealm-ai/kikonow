@@ -7,13 +7,12 @@ import (
 	"errors"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	"os"
 	"strings"
 	"testing"
 	"time"
 )
 
-func verifyCatalogChat(t *testing.T, ctx context.Context, db *sql.DB, runtime *service.RuntimeService, w, owner, model, base string, call func(string, string, any, string) map[string]any, connectGitHub func(service.Plugin)) {
+func verifyCatalogChat(t *testing.T, ctx context.Context, db *sql.DB, runtime *service.RuntimeService, w, owner, model, base string, call func(string, string, any, string) map[string]any) {
 	t.Helper()
 	catalog, err := service.BuiltinCatalog()
 	if err != nil {
@@ -26,21 +25,12 @@ func verifyCatalogChat(t *testing.T, ctx context.Context, db *sql.DB, runtime *s
 	name := "行情简报员"
 	key, operations := "stock", []string{"query_index"}
 	prompt := "请安排一次后台核对，汇总最近一个交易日 A 股三大指数的点位、涨跌幅、行情时间和数据来源，把简报交付回这个对话。"
-	github := t.Name() == "TestLiveBuiltinGitHub"
-	if github {
-		key, operations = "github", []string{"list_commits", "get_commit"}
-		name = "研发交付助理"
-		prompt = "请安排一次后台核对，查公开项目 octocat/Hello-World 默认分支最近一次提交，把完整 SHA 和提交标题回到本对话。"
-	}
-	employee := createCatalogEmployee(t, ctx, templates, w, owner, model, name, !github)
+	employee := createCatalogEmployee(t, ctx, templates, w, owner, model, name, true)
 	var target service.Plugin
 	for _, p := range catalog.Plugins {
 		if p.Key == key {
 			target = p.Definition()
 		}
-	}
-	if github {
-		connectGitHub(target)
 	}
 	conversation := call("POST", base+"/conversations/web-direct", map[string]string{"agent_id": employee.ID}, "")["id"].(string)
 	chat := call("POST", base+"/sessions", map[string]any{"conversation_id": conversation, "mode": "chat", "input": map[string]string{"text": prompt}}, service.NewID())["id"].(string)
@@ -65,17 +55,6 @@ func verifyCatalogChat(t *testing.T, ctx context.Context, db *sql.DB, runtime *s
 			parts, _ := ev["content"].([]any)
 			for _, part := range parts {
 				msg, _ := part.(map[string]any)["text"].(string)
-				if github {
-					expected := os.Getenv("KIKO_LIVE_GITHUB_COMMIT")
-					if len(expected) != 40 {
-						t.Fatal("independent GitHub commit SHA required")
-					}
-					if strings.Contains(msg, expected) {
-						t.Logf("github chat=%s task=%s verified_commit=%s", chat, task, expected)
-						return
-					}
-					continue
-				}
 				if !strings.Contains(msg, "上证") {
 					continue
 				}

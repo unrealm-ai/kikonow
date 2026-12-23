@@ -53,7 +53,7 @@ flowchart LR
 | **MCP Plugin（插件）** | 外部业务系统连接器 | 基于远程 HTTP/HTTPS MCP 协议；支持免认证、API Key/Bearer 与 OAuth 2.0 |
 
 > [!NOTE]
-> **跨包共用账号、独立限定工具**：如果同一位 AI 员工的两个能力包都挂载了 GitHub MCP，它们复用同一份账号凭据（`PluginAuth`），但 A 包可仅开放只读查询 PR，B 包才允许在指定发布群创建 Issue。
+> **跨包共用账号、独立限定工具**：如果同一位 AI 员工的两个能力包都挂载了 Tavily MCP，它们复用同一份账号凭据（`PluginAuth`），但 A 包可仅开放搜索，B 包可开放搜索与网页提取。
 
 ## 二、运行层：对话与任务如何并行
 

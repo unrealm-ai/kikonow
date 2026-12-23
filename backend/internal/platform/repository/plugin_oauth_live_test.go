@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -32,16 +30,10 @@ import (
 // It never supplies a test provider or rewrites the upstream Pi runtime.
 func TestLiveOAuthConnections(t *testing.T) { liveConnectionAcceptance(t, false) }
 func TestLiveBuiltinOffice(t *testing.T)    { liveConnectionAcceptance(t, true) }
-func TestLiveBuiltinGitHub(t *testing.T)    { liveConnectionAcceptance(t, true) }
 func TestLiveBuiltinMarket(t *testing.T)    { liveConnectionAcceptance(t, true) }
 func liveConnectionAcceptance(t *testing.T, market bool) {
 	if os.Getenv("KIKO_LIVE_MODEL_E2E") != "1" {
 		t.Skip("opt in with KIKO_LIVE_MODEL_E2E=1 and DEEPSEEK_* credentials")
-	}
-	github := t.Name() == "TestLiveBuiltinGitHub"
-	webConsent := github && os.Getenv("KIKO_LIVE_GITHUB_TOKEN") == ""
-	if webConsent && (os.Getenv("KIKO_LIVE_TEST_GITHUB_CLIENT_ID") == "" || os.Getenv("KIKO_LIVE_TEST_GITHUB_CLIENT_SECRET") == "") {
-		t.Fatal("configure the test GitHub App and register the loopback callback on port 18089")
 	}
 	key, endpoint, modelID := os.Getenv("DEEPSEEK_API_KEY"), os.Getenv("DEEPSEEK_BASE_URL"), os.Getenv("DEEPSEEK_MODEL")
 	if key == "" || endpoint == "" || modelID == "" {
@@ -106,21 +98,6 @@ func liveConnectionAcceptance(t *testing.T, market bool) {
 	mux.Handle("/api/v1/workspaces/{w}/agents/{a}/plugin-accounts/", platformAPI)
 	mux.Handle("/api/v1/workspaces/{w}/agents/{a}/plugins/", platformAPI)
 	backend := httptest.NewUnstartedServer(mux)
-	if webConsent {
-		runtime.Plugins.OAuthApps = &service.OAuthAppService{Store: &OAuthAppStore{DB: db}, Secret: runtime.Plugins.Secret}
-		reviewExec(t, db, `UPDATE platform_accounts SET is_platform_admin=true WHERE id=$1`, actor)
-		id, secret, on, version := os.Getenv("KIKO_LIVE_TEST_GITHUB_CLIENT_ID"), os.Getenv("KIKO_LIVE_TEST_GITHUB_CLIENT_SECRET"), true, int64(0)
-		if _, err = runtime.Plugins.OAuthApps.UpdateGitHub(ctx, actor, service.OAuthAppPatch{ExpectedVersion: &version, Enabled: &on, ClientID: &id, ClientSecret: &secret}); err != nil {
-			t.Fatal(err)
-		}
-		if err := backend.Listener.Close(); err != nil {
-			t.Fatal(err)
-		}
-		backend.Listener, err = net.Listen("tcp4", "127.0.0.1:18089")
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
 	backend.Start()
 	runtime.Plugins.RedirectURI = backend.URL + "/api/v1/auth/callbacks/plugin-oauth"
 	defer backend.Close()
@@ -240,33 +217,7 @@ func liveConnectionAcceptance(t *testing.T, market bool) {
 		return
 	}
 	if market {
-		verifyCatalogChat(t, ctx, db, runtime, workspace, actor, model.ID, base, call, func(p service.Plugin) {
-			if token := os.Getenv("KIKO_LIVE_GITHUB_TOKEN"); token != "" {
-				if _, err := runtime.Plugins.PutAccount(ctx, workspace, actor, "", p.ID, service.PluginAccountPut{Name: "只读 PAT", PluginVersionID: p.VersionID, Secret: &token}); err != nil {
-					t.Fatal(err)
-				}
-				return
-			}
-			out := call("POST", base+"/plugin-accounts/"+p.ID+"/oauth/authorize", map[string]any{"name": "GitHub 验证账号", "plugin_version_id": p.VersionID, "version": 0}, "")
-			path := "/consent/" + service.NewID()
-			mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Referrer-Policy", "no-referrer")
-				w.Header().Set("Cache-Control", "no-store")
-				http.SetCookie(w, &http.Cookie{Name: "kiko_session", Value: cookie, HttpOnly: true, Path: "/api/v1/auth/callbacks/plugin-oauth", SameSite: http.SameSiteLaxMode})
-				http.Redirect(w, r, out["authorization_url"].(string), http.StatusFound)
-			})
-			t.Log("Open this local link in your browser to authorize the test GitHub App:", backend.URL+path)
-			for deadline := time.Now().Add(4 * time.Minute); time.Now().Before(deadline) && ctx.Err() == nil; time.Sleep(time.Second) {
-				a, err := runtime.Plugins.GetAccount(ctx, workspace, actor, "", p.ID, p.VersionID)
-				if err == nil && a.Enabled && a.Validated {
-					return
-				}
-				if err != nil && !errors.Is(err, service.ErrWorkspaceMissing) {
-					t.Fatal(err)
-				}
-			}
-			t.Fatal("GitHub browser authorization did not complete")
-		})
+		verifyCatalogChat(t, ctx, db, runtime, workspace, actor, model.ID, base, call)
 		return
 	}
 	agent, err := (&service.AgentService{Store: NewAgentStore(db)}).Create(ctx, workspace, actor, service.AgentCreate{Name: "Live acceptance", ModelProfileID: model.ID, Role: "业务对账专员"})

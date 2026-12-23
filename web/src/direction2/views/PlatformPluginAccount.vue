@@ -43,7 +43,7 @@ async function copyWechatIP() {
   catch { message.warning(t('resources.pluginAccount.toast.egressCopyFailed')); }
 }
 const crm = computed(() => officialProvider.value === 'https://open.fxiaoke.com/mcp');
-const github = computed(() => officialProvider.value === 'https://api.githubcopilot.com/mcp/readonly');
+const github = computed(() => officialProvider.value === 'cli://gh' || officialProvider.value === 'https://api.githubcopilot.com/mcp/readonly');
 const methods = computed(() => props.plugin.supported_auth_methods ?? [props.plugin.auth_type]);
 const defaultMethod = computed(() => props.plugin.default_auth_method ?? props.plugin.auth_type);
 const authMethod = ref<AuthType>(defaultMethod.value);

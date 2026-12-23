@@ -9,10 +9,10 @@
     },
     "github-files": {
       "category": "dev",
-      "summary_zh": "用员工的个人访问令牌查询 GitHub 并将结果保存到项目。",
-      "summary_en": "Query GitHub with the employee’s personal access token and save results in the project.",
-      "highlights": "仓库查询、文件下载",
-      "highlights_en": "Repository queries and downloads"
+      "summary_zh": "使用员工的个人访问令牌，通过原生 git 和 gh 操作 GitHub。",
+      "summary_en": "Use native git and gh with the employee’s GitHub personal access token.",
+      "highlights": "仓库读写、Issue 与 PR",
+      "highlights_en": "Repository operations, issues and PRs"
     },
     "feishu-bot": {
       "category": "office",
@@ -32,10 +32,10 @@
     },
     "github-cli": {
       "category": "dev",
-      "summary_zh": "用员工的个人访问令牌查询 GitHub 并将结果保存到项目。",
-      "summary_en": "Query GitHub with the employee’s personal access token and save results in the project.",
-      "highlights": "仓库查询、文件下载",
-      "highlights_en": "Repository queries and downloads"
+      "summary_zh": "使用员工的个人访问令牌，通过原生 git 和 gh 操作 GitHub。",
+      "summary_en": "Use native git and gh with the employee’s GitHub personal access token.",
+      "highlights": "仓库读写、Issue 与 PR",
+      "highlights_en": "Repository operations, issues and PRs"
     },
     "feishu-cli": {
       "category": "office",

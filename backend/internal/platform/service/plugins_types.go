@@ -9,7 +9,6 @@ import (
 type Plugin struct {
 	CLI                   *CLIDefinition `json:"cli,omitempty"`
 	ChannelBusinessTools  []MCPTool      `json:"-"`
-	GitHubWriteTools      []MCPTool      `json:"-"`
 	SupportedAuthMethods  []string       `json:"supported_auth_methods"`
 	DefaultAuthMethod     string         `json:"default_auth_method"`
 	DefinitionVersion     int64          `json:"definition_version"`

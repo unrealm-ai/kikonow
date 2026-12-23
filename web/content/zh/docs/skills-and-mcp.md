@@ -1,8 +1,8 @@
 ---
 title: "能力包、Skill、CLI 与 MCP 插件指南"
 seoTitle: "Skill 与插件接入指南（15 个 Skill、3 个 CLI 和 12 个 MCP）"
-description: "详解 KIKO（Kikoteam，kikoteam.com）的 15 个内置官方 Skill、3 个 CLI 和 12 个官方 MCP 插件（含微信公众号、飞书云文档、钉钉待办、纷享销客 CRM、GitHub）、导入方式与自定义远程 HTTPS MCP 接入。"
-directAnswer: "KIKO（Kikoteam，kikoteam.com）开箱内置 15 个官方 Skill、3 个 CLI 插件与 12 个官方 MCP 插件，并支持通过 ZIP、公开 GitHub 仓库或 Markdown 导入自定义 Skill，以及挂载任意远程 HTTPS MCP Server（支持免认证、API Key/Bearer 与 OAuth 2.0）。所有资源均通过能力包锁定版本后分配给 AI 员工。"
+description: "详解 KIKO（Kikoteam，kikoteam.com）的 15 个内置官方 Skill、3 个 CLI 和 11 个官方 MCP 插件（含微信公众号、飞书云文档、钉钉待办、纷享销客 CRM、GitHub）、导入方式与自定义远程 HTTPS MCP 接入。"
+directAnswer: "KIKO（Kikoteam，kikoteam.com）开箱内置 15 个官方 Skill、3 个 CLI 插件与 11 个官方 MCP 插件，并支持通过 ZIP、公开 GitHub 仓库或 Markdown 导入自定义 Skill，以及挂载任意远程 HTTPS MCP Server（支持免认证、API Key/Bearer 与 OAuth 2.0）。所有资源均通过能力包锁定版本后分配给 AI 员工。"
 category: capabilities
 order: 1
 updatedAt: "2026-12-22"
@@ -52,7 +52,7 @@ Skill 是以顶层 `SKILL.md` 为入口的标准目录，可包含 `scripts/`（
 在员工的能力包里添加官方 CLI 插件。插件会带上表中对应的 Skill。单独分配 Skill 只提供操作说明。命令直接在沙箱项目目录运行，支持管道和相对路径。
 
 - **FFmpeg** 无需账号。可以让员工检查上传视频的时长和音轨。
-- **GitHub CLI** 使用员工专属的 GitHub.com 个人访问令牌。建议先只授予目标仓库的读取权限。可以让员工把仓库中的 README 下载到项目。
+- **GitHub CLI** 使用员工专属的 GitHub.com 个人访问令牌。通过原生 git/gh 操作，按需授予目标仓库 Contents、Issues、Pull requests 读写权限。PAT 注入获授权的 Bash 执行环境，旧 GitHub MCP 已停用。
 - **飞书 CLI** 使用自建应用的 App ID 和 App Secret。平台换取租户令牌，命令以应用身份运行。应用需要对应的权限和文档访问权。 如果员工同时绑定飞书渠道，`lark-cli` 优先使用当前能力包指定的应用，本轮不会再注入渠道代理凭据。
 
 同一 Skill 的同一版本可以重复分配。若配套 Skill 与已分配的 Skill 技术名相同但来源不同，或同一 Skill 的版本不一致，请先在该员工启用的能力包里移除重复项或统一版本。
@@ -68,7 +68,7 @@ Skill 是以顶层 `SKILL.md` 为入口的标准目录，可包含 `scripts/`（
 3. **Markdown 文件导入**：适合单文件 `SKILL.md` 轻量 SOP；
 4. **手动在线编辑**：直接在页面编写或迭代正文。
 
-## 二、12 个官方 MCP 插件与自定义扩展
+## 二、11 个官方 MCP 插件与自定义扩展
 
 在「**资源库 → 插件**」中，内置官方插件分为「免认证」与「待空间/员工连接」两类：
 
@@ -76,7 +76,7 @@ Skill 是以顶层 `SKILL.md` 为入口的标准目录，可包含 `scripts/`（
 | :--- | :--- | :--- |
 | **免认证（2）** | `A 股行情快查`、`Exa 公开资料检索` | 无需填写密钥，挂载到能力包即可按授权调用 |
 | **办公与协作（3）** | `飞书云文档`、`钉钉待办`、`腾讯会议纪要` | 读写文档知识库、拉取会议纪要、同步跨平台待办 |
-| **业务与研发（4）** | `纷享销客 CRM`、`GitHub`、`微信公众号`、`高德地图` | 商机/客户跟进、PR/Issue 协作、公众号草稿管理、拜访路线规划 |
+| **业务与研发（3）** | `纷享销客 CRM`、`微信公众号`、`高德地图` | 商机/客户跟进、公众号草稿管理、拜访路线规划 |
 | **数据与搜索（3）** | `同花顺 A 股行情`、`智谱联网搜索`、`Tavily 联网搜索` | 深度行情查询与多路公开资料联网核验 |
 
 > [!TIP]
@@ -88,7 +88,7 @@ Skill 是以顶层 `SKILL.md` 为入口的标准目录，可包含 `scripts/`（
 | :--- | :--- |
 | `none`（免认证） | 公开只读或内网受控免鉴权端点 |
 | `api_key` / `bearer` | 支持工作区共享连接或员工专属账号，凭据加密存储，运行时由 Backend 注入 |
-| `oauth`（OAuth 2.0） | 在员工详情页点击授权，完成浏览器 OAuth 流程与 Token 自动续期（如 GitHub） |
+| `oauth`（OAuth 2.0） | 在员工详情页点击授权，完成浏览器 OAuth 流程与 Token 自动续期 |
 
 ## 三、将资源分配给 AI 员工
 

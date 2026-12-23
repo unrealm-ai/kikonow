@@ -89,9 +89,9 @@ func TestBuiltinResourceCardsHTTP(t *testing.T) {
 			}
 		}
 	}
-	for prefix, state := range map[string]string{base + "/plugins?scope=all&": "missing", "/official-plugins?": ""} {
-		items, total := read(prefix + "q=Authorized%20Repositories&page_size=1")
-		if total != 1 || len(items) != 1 || items[0].ID != service.CatalogID("plugin", "github") || items[0].SharedState != state {
+	for prefix, state := range map[string]string{base + "/plugins?scope=all&": "", "/official-plugins?": ""} {
+		items, total := read(prefix + "q=GitHub%20personal%20access%20token&page_size=1")
+		if total != 1 || len(items) != 1 || items[0].ID != service.CatalogID("plugin", "github-cli") || items[0].SharedState != state {
 			t.Fatalf("unexpected matches or shared state on %s", prefix)
 		}
 	}
@@ -128,7 +128,7 @@ func TestBuiltinResourceCardsHTTP(t *testing.T) {
 		t.Helper()
 		id := service.NewID()
 		_, err := db.Exec(`INSERT INTO platform_plugin_connections(id,workspace_id,agent_id,plugin_id,plugin_version_id,name,version,enabled,validated,credential,validated_at,auth_method)
- SELECT $1,$2,$3,p.id,p.current_version_id,'test',1,true,true,''::bytea,now(),'bearer' FROM platform_plugins p WHERE p.builtin_key='github'`, id, w, agent)
+ SELECT $1,$2,$3,p.id,p.current_version_id,'test',1,true,true,''::bytea,now(),'bearer' FROM platform_plugins p WHERE p.builtin_key='tavily'`, id, w, agent)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -136,7 +136,7 @@ func TestBuiltinResourceCardsHTTP(t *testing.T) {
 	}
 	checkState := func(want string) {
 		t.Helper()
-		items, _ := read(base + "/plugins?scope=official&q=authorized%20repositories")
+		items, _ := read(base + "/plugins?scope=official&q=Tavily")
 		if len(items) != 1 || items[0].SharedState != want {
 			t.Fatalf("expected shared state %s", want)
 		}

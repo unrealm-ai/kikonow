@@ -150,9 +150,6 @@ func platformMCPContract(name string, task bool) (MCPTool, json.RawMessage, erro
 }
 
 func loadPlatformMCPContracts(p *CatalogPlugin) error {
-	if p.Key == "github" {
-		return loadGitHubWriteContracts(p)
-	}
 	var authored func(string) bool
 	switch p.Key {
 	case "video-generation", "image-generation", WechatDraftKey:
