@@ -13,7 +13,9 @@ import (
 
 type webGroupJob struct {
 	id, group, message, agent, actor, workspace string
-	seq, groupEpoch, agentEpoch                 int64
+	seq, groupEpoch, agentEpoch, memberEpoch    int64
+	admissionEpoch                              int64
+	agentEnabled                                bool
 }
 
 const webGroupQueueLimit = 100
@@ -37,6 +39,7 @@ const webGroupInboxCandidate = `SELECT n.id,n.group_id,m.workspace_id,m.created_
  FROM manager_web_group_inbox n
  JOIN manager_web_group_messages m ON m.id=n.message_id
  JOIN platform_web_groups g ON g.id=n.group_id
+ JOIN platform_workspaces w ON w.id=g.workspace_id
  WHERE n.status='pending'
  AND ($1::timestamptz IS NULL OR (m.created_at,n.id)>($1,NULLIF($2,'')::uuid))
  AND NOT EXISTS(SELECT FROM manager_web_group_inbox p
@@ -49,7 +52,7 @@ const webGroupInboxCandidate = `SELECT n.id,n.group_id,m.workspace_id,m.created_
     AND c.web_group_epoch=n.group_epoch AND c.web_group_agent_epoch=n.agent_epoch
   LIMIT 1 OFFSET $3
  ) THEN NOT ` + webGroupInboxAuthorized + ` ELSE true END
- ORDER BY m.created_at,n.id LIMIT 1 FOR SHARE OF g SKIP LOCKED`
+ ORDER BY m.created_at,n.id LIMIT 1 FOR SHARE OF g SKIP LOCKED FOR KEY SHARE OF w SKIP LOCKED`
 
 func (s *Store) ProcessWebGroupInbox(ctx context.Context) error {
 	var after webGroupInboxCursor
@@ -96,13 +99,16 @@ func (s *Store) tryWebGroupInbox(ctx context.Context, after webGroupInboxCursor)
 }
 
 func (s *Store) processWebGroupJob(ctx context.Context, tx *sql.Tx, job webGroupJob) (bool, error) {
-	var allowed bool
-	err := tx.QueryRowContext(ctx, `SELECT n.message_id,n.agent_id,n.sender_id,n.message_seq,n.group_epoch,n.agent_epoch,`+webGroupInboxAuthorized+`
- FROM manager_web_group_inbox n JOIN platform_web_groups g ON g.id=n.group_id
- WHERE n.id=$1 AND n.status='pending' FOR UPDATE OF n SKIP LOCKED`, job.id).Scan(&job.message, &job.agent, &job.actor, &job.seq, &job.groupEpoch, &job.agentEpoch, &allowed)
+	err := tx.QueryRowContext(ctx, `SELECT message_id,agent_id,sender_id,message_seq,group_epoch,agent_epoch,member_epoch
+ FROM manager_web_group_inbox WHERE id=$1 AND status='pending' FOR UPDATE SKIP LOCKED`, job.id).
+		Scan(&job.message, &job.agent, &job.actor, &job.seq, &job.groupEpoch, &job.agentEpoch, &job.memberEpoch)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
+	if err != nil {
+		return false, err
+	}
+	allowed, err := job.authorize(ctx, tx)
 	if err != nil {
 		return false, err
 	}
@@ -120,10 +126,35 @@ func (s *Store) processWebGroupJob(ctx context.Context, tx *sql.Tx, job webGroup
 	if t.state.Session.Execution.QueuedInputCount >= webGroupQueueLimit {
 		return false, nil
 	}
+	if t.state.Conversation.Lifecycle != "active" {
+		return false, visibleError(sql.ErrNoRows)
+	}
+	t.webGroupMemberEpoch = &job.memberEpoch
 	if err = s.appendWebGroupJob(ctx, tx, t, job, 0); err != nil {
 		return false, err
 	}
 	return true, tx.Commit()
+}
+
+func (j *webGroupJob) authorize(ctx context.Context, tx *sql.Tx) (bool, error) {
+	// The group is already locked. Pin the remaining mutable intake facts before
+	// evaluating the policy so the result can cover all Inputs in this batch.
+	err := tx.QueryRowContext(ctx, `SELECT a.enabled,a.admission_epoch FROM platform_agents a
+ JOIN platform_members m ON m.workspace_id=a.workspace_id AND m.user_id=$3
+ JOIN platform_web_group_members gm ON gm.workspace_id=a.workspace_id AND gm.group_id=$4 AND gm.user_id=m.user_id
+ JOIN platform_web_group_agents ga ON ga.workspace_id=a.workspace_id AND ga.group_id=gm.group_id AND ga.agent_id=a.id
+ WHERE a.workspace_id=$1 AND a.id=$2 FOR SHARE OF a,m,gm,ga`, j.workspace, j.agent, j.actor, j.group).
+		Scan(&j.agentEnabled, &j.admissionEpoch)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	var allowed bool
+	err = tx.QueryRowContext(ctx, `SELECT `+webGroupInboxAuthorized+` FROM manager_web_group_inbox n
+ JOIN platform_web_groups g ON g.id=n.group_id WHERE n.id=$1`, j.id).Scan(&allowed)
+	return allowed, err
 }
 
 func (s *Store) webGroupSession(ctx context.Context, tx *sql.Tx, j webGroupJob) (*sessionTx, error) {
@@ -139,9 +170,7 @@ func (s *Store) webGroupSession(ctx context.Context, tx *sql.Tx, j webGroupJob) 
 	if err != nil {
 		return nil, err
 	}
-	if err = tx.QueryRowContext(ctx, `SELECT enabled,admission_epoch FROM platform_agents WHERE id=$1 FOR SHARE`, j.agent).Scan(&t.state.AgentEnabled, &t.state.AdmissionEpoch); err != nil {
-		return nil, err
-	}
+	t.state.AgentEnabled, t.state.AdmissionEpoch = j.agentEnabled, j.admissionEpoch
 	err = tx.QueryRowContext(ctx, `SELECT id FROM manager_sessions WHERE conversation_id=$1 AND mode='chat' FOR UPDATE`, conversation).Scan(&t.target.Session)
 	if err == nil {
 		return t, t.refresh()
@@ -257,6 +286,10 @@ func webGroupInputText(ctx context.Context, tx *sql.Tx, m service.WebGroupMessag
 
 // Every input (including delegated tasks/reports) records the member generation.
 func (t *sessionTx) stampWebGroupInput(id string) error {
+	if t.webGroupMemberEpoch != nil {
+		_, err := t.tx.ExecContext(t.ctx, `UPDATE manager_inputs SET web_group_member_epoch=$2 WHERE id=$1`, id, *t.webGroupMemberEpoch)
+		return err
+	}
 	if t.target.TaskSpaceID != "" {
 		return nil
 	}

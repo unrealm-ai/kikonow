@@ -55,9 +55,11 @@ func TestWebGroupMessagesBatchBoundaryAndPrivateExecution(t *testing.T) {
 	if err = db.QueryRow(`SELECT i.session_id,s.conversation_id,n.input_id FROM manager_web_group_inbox n JOIN manager_inputs i ON i.id=n.input_id JOIN manager_sessions s ON s.id=i.session_id WHERE n.message_id=$1`, second.ID).Scan(&session, &conv, &input); err != nil {
 		t.Fatal(err)
 	}
-	var triggers int
-	if err = db.QueryRow(`SELECT count(*),count(*) FILTER(WHERE trigger_agent_loop) FROM manager_inputs WHERE session_id=$1`, session).Scan(&count, &triggers); err != nil || count != 2 || triggers != 1 {
-		t.Fatal(count, triggers, err)
+	var triggers, admitted int
+	if err = db.QueryRow(`SELECT count(*),count(*) FILTER(WHERE trigger_agent_loop),
+ count(*) FILTER(WHERE web_group_member_epoch=(SELECT member_epoch FROM manager_web_group_inbox WHERE message_id=$2))
+ FROM manager_inputs WHERE session_id=$1`, session, second.ID).Scan(&count, &triggers, &admitted); err != nil || count != 2 || triggers != 1 || admitted != count {
+		t.Fatal(count, triggers, admitted, err)
 	}
 	if _, err = s.Conversation(ctx, w, a, conv); err == nil {
 		t.Fatal("internal conversation exposed")

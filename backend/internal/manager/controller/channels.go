@@ -68,6 +68,7 @@ func (s *ChannelServer) Routes(mux *http.ServeMux) {
 		if e := decode(r, &v); e != nil {
 			return nil, e
 		}
+		v.FeishuTriggerMatched = r.Header.Get("X-Kiko-Feishu-Trigger-Matched") == "1"
 		receipt, err := s.Store.ReceiveChannel(r.Context(), v)
 		if err == nil {
 			s.WakeInbox()

@@ -17,7 +17,10 @@ func (s *PackageStore) WithWorkspace(ctx context.Context, w string, fn func(serv
 	return (&ModelStore{DB: s.DB}).WithWorkspace(ctx, w, func(t service.ModelTx) error { return fn(&packageTx{model: t.(*modelTx)}) })
 }
 
-type packageTx struct{ model *modelTx }
+type packageTx struct {
+	model      *modelTx
+	scopeFacts *packageScopeFacts
+}
 
 func (t *packageTx) Member(ctx context.Context, id string) (service.Member, error) {
 	return t.model.Member(ctx, id)

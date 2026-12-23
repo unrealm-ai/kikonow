@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"golang.org/x/sys/unix"
 )
@@ -79,30 +80,44 @@ func (s *Store) releaseLostPodman(ctx context.Context, where string, args ...any
 
 const unassignedRecovery = `(s.engine_id IS NULL AND (s.active_turn_id IS NOT NULL OR s.stop_revision>s.applied_stop_revision) AND s.generation>0)`
 
-func (t *sessionTx) needsAssignment() (bool, error) {
+type dispatchInput struct {
+	id        string
+	createdAt time.Time
+}
+
+func (t *sessionTx) needsAssignment() (bool, *dispatchInput, error) {
 	var current *string
 	var recoverWork, expiredProcess bool
 	if err := t.tx.QueryRowContext(t.ctx, `SELECT s.engine_id,`+unassignedRecovery+`,
 		COALESCE(e.sandbox_mode='process' AND e.last_seen_at<=now()-interval '15 seconds',false)
 		FROM manager_sessions s LEFT JOIN manager_engines e ON e.id=s.engine_id WHERE s.id=$1`, t.target.Session).Scan(&current, &recoverWork, &expiredProcess); err != nil {
-		return false, err
+		return false, nil, err
 	}
 	if expiredProcess {
-		return t.store.engineStopped(*current)
+		stopped, err := t.store.engineStopped(*current)
+		return stopped, nil, err
 	}
 	if current != nil {
-		return false, nil
+		return false, nil, nil
 	}
 	if recoverWork {
-		return true, nil
+		return true, nil, nil
 	}
 	session := t.state.Session
 	if !t.state.AgentEnabled || t.state.OwnerLifecycle != "active" || session.Lifecycle != "active" || session.Execution.QueuedInputCount == 0 {
-		return false, nil
+		return false, nil, nil
 	}
-	var runnable bool
-	err := t.tx.QueryRowContext(t.ctx, `SELECT EXISTS(SELECT 1 FROM manager_inputs WHERE session_id=$1 AND status='queued' AND trigger_agent_loop AND work_assignment_id IS NULL AND work_submission_id IS NULL AND ($2 OR confirmation_request_id IS NOT NULL OR human_request_id IS NOT NULL))`, session.ID, len(session.Execution.RequiredActions) == 0).Scan(&runnable)
-	return runnable, err
+	// One live trigger is enough to reserve an Engine. Claim will settle any
+	// rejected siblings and recheck eligibility against the current state.
+	var input dispatchInput
+	err := t.tx.QueryRowContext(t.ctx, `SELECT i.id,i.created_at FROM manager_inputs i
+ WHERE i.session_id=$1 AND i.status='queued' AND i.trigger_agent_loop AND i.work_assignment_id IS NULL AND i.work_submission_id IS NULL
+ AND ($3 OR i.confirmation_request_id IS NOT NULL OR i.human_request_id IS NOT NULL) AND `+queuedInputAdmission+`
+ ORDER BY i.seq LIMIT 1`, session.ID, t.state.AdmissionEpoch, len(session.Execution.RequiredActions) == 0).Scan(&input.id, &input.createdAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil, nil
+	}
+	return err == nil, &input, err
 }
 
 // Lock the sandbox before selecting its next manager. A healthy manager keeps

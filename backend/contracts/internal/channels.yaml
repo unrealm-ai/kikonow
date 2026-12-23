@@ -535,6 +535,14 @@
     "post": {
       "operationId": "receiveChannelInbox",
       "description": "Dedicated Hub credential only. SDK verified event identity, pinned tenant and structured bot mention. Accepted means durable ordinary Inbox or handled WeCom control event, never model acceptance. WeCom control content never enters Inbox or Input. Duplicate event/message IDs do not recreate Input or issue a new control reply. Disabled employee still enters Manager for fixed response.",
+      "parameters": [
+        {
+          "name": "X-Kiko-Feishu-Trigger-Matched",
+          "in": "header",
+          "description": "The Hub matched this Feishu group message's text or structured mention against the submitted rules_version. Manager can reuse the match if the stored text and current rules agree with it.",
+          "schema": {"type": "string", "const": "1"}
+        }
+      ],
       "security": [
         {
           "hubBearer": []

@@ -2,6 +2,8 @@ package channel
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 
@@ -36,6 +38,31 @@ func normalizeFeishuPostFixture(t *testing.T, chatType, kind, raw string, mentio
 		t.Fatal("original and authenticated event scope was not preserved")
 	}
 	return got, matched
+}
+
+func TestFeishuInboundForwardsGroupTriggerMatch(t *testing.T) {
+	const raw = `{"text":"release notes"}`
+	for _, chat := range []string{"group", "p2p"} {
+		t.Run(chat, func(t *testing.T) {
+			inbound, matched := normalizeFeishuPostFixture(t, chat, "text", raw, false)
+			if !matched {
+				t.Fatal("fixture did not match")
+			}
+			backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if got := r.Header.Get("X-Kiko-Feishu-Trigger-Matched"); (chat == "group" && got != "1") || (chat != "group" && got != "") {
+					t.Errorf("match header for %s: %q", chat, got)
+				}
+				if err := json.NewEncoder(w).Encode(map[string]string{"id": "00000000-0000-4000-8000-000000000001", "status": "accepted"}); err != nil {
+					t.Error(err)
+				}
+			}))
+			t.Cleanup(backend.Close)
+			client := Backend{URL: backend.URL, HTTP: backend.Client()}
+			if err := client.Inbound(t.Context(), inbound); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
 }
 
 type feishuPostMediaItem struct{ kind, key, name string }

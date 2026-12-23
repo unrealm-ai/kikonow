@@ -36,6 +36,7 @@ type MediaJob struct {
 	MessageID        string `json:"message_id"`
 }
 type ChannelInbound struct {
+	FeishuTriggerMatched bool             `json:"-"`
 	Media                []MediaReference `json:"media,omitempty"`
 	ReplyMessageID       string           `json:"reply_message_id,omitempty"`
 	ControlEligible      bool             `json:"control_eligible,omitempty"`

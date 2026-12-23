@@ -1,9 +1,67 @@
 package repository
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+
+	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
 )
+
+func TestManagerFeishuTriggerMatchReuse(t *testing.T) {
+	db, m, store, _, _, _, binding := channelManagerFixture(t)
+	ctx := t.Context()
+	token := strings.Repeat("h", 40)
+	mux := http.NewServeMux()
+	(&managercontroller.ChannelServer{Store: store, Token: token}).Routes(mux)
+	const helpRule = `{"mention":true,"keywords":["help"]}`
+	for _, tc := range []struct {
+		name, text, rule, updatedRule, wantStatus string
+		marked, wantStoredMatch                   bool
+	}{
+		{"same_version", "help", helpRule, "", "accepted", true, true},
+		{"updated_still_matches", "help", helpRule, `{"regexes":["^help$"]}`, "accepted", true, true},
+		{"updated_no_match", "help", helpRule, `{"keywords":["release"]}`, "rejected", true, true},
+		{"redacted_link", "https://example.test/tasks/" + strings.Repeat("x", 43), `{"keywords":["/tasks/"]}`, "", "rejected", true, false},
+		{"old_hub", "unmatched", helpRule, "", "rejected", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reviewExec(t, db, `UPDATE platform_channel_bindings SET trigger=$2,rules_version=1 WHERE id=$1`, binding, tc.rule)
+			v := inboundFixture(binding, tc.name, tc.name)
+			v.ChatType, v.Text = "group", tc.text
+			body, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, "/api/internal/v1/channel-inbox", bytes.NewReader(body))
+			req.Header.Set("Authorization", "Bearer "+token)
+			if tc.marked {
+				req.Header.Set("X-Kiko-Feishu-Trigger-Matched", "1")
+			}
+			res := httptest.NewRecorder()
+			mux.ServeHTTP(res, req)
+			if res.Code != http.StatusOK {
+				t.Fatalf("inbox returned %d: %s", res.Code, res.Body)
+			}
+			if tc.updatedRule != "" {
+				reviewExec(t, db, `UPDATE platform_channel_bindings SET trigger=$2,rules_version=2 WHERE id=$1`, binding, tc.updatedRule)
+			}
+			if err = store.ProcessChannelInbox(ctx, m); err != nil {
+				t.Fatal(err)
+			}
+			var status, code string
+			var storedMatch bool
+			err = db.QueryRow(`SELECT status,COALESCE(error_code,''),message_metadata @> '{"feishu_trigger_matched":true}' FROM manager_channel_inbox WHERE binding_id=$1 AND provider_event_id=$2`, binding, tc.name).Scan(&status, &code, &storedMatch)
+			if err != nil || status != tc.wantStatus || storedMatch != tc.wantStoredMatch || (status == "rejected" && code != "trigger_not_matched") {
+				t.Fatalf("inbox status=%s error_code=%s stored_match=%v err=%v", status, code, storedMatch, err)
+			}
+		})
+	}
+}
 
 func TestManagerUnauthorizedChannelEventBoundary(t *testing.T) {
 	for _, tc := range []struct {

@@ -120,12 +120,12 @@ func (s *Store) DispatchObserved(ctx context.Context, onAssigned func(DispatchOb
 			if err := t.expireConfirmations(); err != nil {
 				return err
 			}
-			if err := service.ReconcileQueuedInputs(value); err != nil {
+			needed, queued, err := t.needsAssignment()
+			if err != nil {
 				return err
 			}
-			needed, err := t.needsAssignment()
-			if err != nil || !needed {
-				return err
+			if !needed {
+				return service.ReconcileQueuedInputs(value)
 			}
 			box, manager, prevMode, err := t.dispatchSandbox()
 			if err != nil {
@@ -143,7 +143,7 @@ func (s *Store) DispatchObserved(ctx context.Context, onAssigned func(DispatchOb
 					(SELECT count(*) FROM manager_sessions s WHERE s.engine_id=e.id)::float/e.capacity,e.id
 				FOR UPDATE OF e SKIP LOCKED LIMIT 1`, manager, prevMode).Scan(&engine, &engineHost, &mode)
 			if errors.Is(err, sql.ErrNoRows) {
-				return nil
+				return service.ReconcileQueuedInputs(value)
 			}
 			if err != nil {
 				return err
@@ -155,7 +155,7 @@ func (s *Store) DispatchObserved(ctx context.Context, onAssigned func(DispatchOb
 				return err
 			}
 			if used >= capacity {
-				return nil
+				return service.ReconcileQueuedInputs(value)
 			}
 			if box != "" && manager == nil {
 				_, err = t.tx.ExecContext(ctx, `UPDATE manager_conversation_sandboxes SET manager_engine_id=$2,host_id=$3,sandbox_mode=$4,state='preparing',instance_generation=instance_generation+1,provider_instance_id=NULL WHERE id=$1`, box, engine, engineHost, mode)
@@ -172,7 +172,10 @@ func (s *Store) DispatchObserved(ctx context.Context, onAssigned func(DispatchOb
 			}
 			assignment := service.NewID()
 			const assign = `UPDATE manager_sessions SET engine_id=$2,assignment_id=$3,generation=generation+1,native_host_id=$4 WHERE id=$1`
-			if onAssigned == nil {
+			if onAssigned == nil || queued != nil {
+				if onAssigned != nil {
+					observed = DispatchObservation{SessionID: target.Session, AssignmentID: assignment, EngineID: engine, QueuedInputID: &queued.id, QueuedAt: &queued.createdAt, ReservationStartedAt: startedAt}
+				}
 				_, err = t.tx.ExecContext(ctx, assign, target.Session, engine, assignment, engineHost)
 				return err
 			}
@@ -238,8 +241,10 @@ const cardCorrectionInput = `EXISTS(SELECT FROM manager_human_requests hr
  WHERE hr.id=i.human_request_id AND hr.session_id=s.id AND hr.resume_input_id=i.id
  AND hr.card_task_id IS NOT NULL AND hr.state='revised' AND hr.answer->>'decision'='revise')`
 
-const cardChatExecutionInput = `(` + ordinaryChatInput + ` OR ` + webCardCommentInput + ` OR ((` +
-	processCompletionInput + ` OR ` + cardConfirmationResumeInput + `) AND manager_input_actor_allowed(i.id)))`
+const additionalCardChatExecution = webCardCommentInput + ` OR ((` +
+	processCompletionInput + ` OR ` + cardConfirmationResumeInput + `) AND manager_input_actor_allowed(i.id))`
+
+const cardChatExecutionInput = `(` + ordinaryChatInput + ` OR ` + additionalCardChatExecution + `)`
 
 // The completion reconciler checks the actor on every eligible source exactly
 // once, independently from this source-type predicate.
@@ -255,15 +260,21 @@ func (s *Store) HarnessConfig(ctx context.Context, engine, session, assignment s
 	var actor, preference string
 	var acceptedTask bool
 	cfg.InputID = input
-	err := s.DB.QueryRowContext(ctx, `SELECT s.id,s.workspace_id,s.agent_id,COALESCE(s.conversation_id::text,''),COALESCE(s.task_space_id::text,''),COALESCE(s.task_id::text,''),s.mode,s.configuration,COALESCE(i.submitted_by::text,i.channel_principal_id::text,''),COALESCE(s.trigger_id::text,''),COALESCE(we.binding_version,s.trigger_version,0),COALESCE(i.trigger_event_id::text,''),i.channel_principal_id,COALESCE(i.channel_generation,0),c.web_group_id IS NOT NULL,i.source_kind='task_report',
+	err := s.DB.QueryRowContext(ctx, `WITH admission AS MATERIALIZED (
+ SELECT i.id,manager_runtime_input_actor_allowed(i.id) AS actor_allowed,manager_ordinary_chat_source(i.id) AS ordinary
+ FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id
+ WHERE i.id=$5 AND s.id=$2 AND s.engine_id=$1 AND s.assignment_id=$3 AND s.generation=$4
+ AND i.status='started' AND i.turn_id=s.active_turn_id
+ )
+ SELECT s.id,s.workspace_id,s.agent_id,COALESCE(s.conversation_id::text,''),COALESCE(s.task_space_id::text,''),COALESCE(s.task_id::text,''),s.mode,s.configuration,COALESCE(i.submitted_by::text,i.channel_principal_id::text,''),COALESCE(s.trigger_id::text,''),COALESCE(we.binding_version,s.trigger_version,0),COALESCE(i.trigger_event_id::text,''),i.channel_principal_id,COALESCE(i.channel_generation,0),c.web_group_id IS NOT NULL,i.source_kind='task_report',
  (i.source_kind<>'user' OR i.card_control_supplement OR i.human_request_id IS NOT NULL OR i.confirmation_request_id IS NOT NULL),
- COALESCE((s.mode='task' OR (manager_ordinary_chat_source(i.id) AND manager_runtime_input_actor_allowed(i.id))) AND i.source_kind='user' AND i.trigger_agent_loop AND i.trigger_event_id IS NULL
+ COALESCE((s.mode='task' OR (admission.ordinary AND admission.actor_allowed)) AND i.source_kind='user' AND i.trigger_agent_loop AND i.trigger_event_id IS NULL
  AND i.work_assignment_id IS NULL AND i.confirmation_request_id IS NULL AND s.trigger_id IS NULL
  AND (manager_web_chat_allowed(c,i.submitted_by) OR (c.channel_chat_type='direct' AND i.channel_principal_id IS NOT NULL))
  AND NOT EXISTS(SELECT FROM manager_tasks k JOIN manager_inputs orig ON orig.id=k.source_chat_input_id
    WHERE k.id=s.task_id AND orig.source_kind<>'user' AND i.seq=1),false),
  EXISTS(SELECT FROM platform_workspaces w WHERE w.id=s.workspace_id AND w.assistant_agent_id=s.agent_id),
- `+cardChatExecutionInput+`,
+ ((admission.ordinary AND admission.actor_allowed) OR `+additionalCardChatExecution+`),
  s.mode='chat' AND c.channel_binding_id IS NOT NULL,
  s.mode='chat' AND COALESCE(c.web_user_id IS NOT NULL OR (c.channel_chat_type='direct' AND c.channel_thread_id='' AND c.channel_created_by IS NOT NULL),false),
  s.mode='chat' AND `+chatIsGroup+`,COALESCE(i.chat_admission_key,(SELECT origin.chat_admission_key FROM manager_inputs origin WHERE origin.id=manager_admitted_chat_source(i.id)),''),
@@ -282,12 +293,12 @@ func (s *Store) HarnessConfig(ctx context.Context, engine, session, assignment s
  COALESCE((SELECT tz.timezone FROM platform_timezone_settings tz WHERE tz.singleton AND s.mode='chat'),''),
  CASE WHEN s.mode<>'chat' THEN '' WHEN `+chatIsGroup+` THEN 'group' ELSE 'private' END,
  `+chatSceneName+`,a.reasoning_effort,s.task_execution_epoch IS NOT NULL
- FROM manager_sessions s JOIN manager_inputs i ON i.session_id=s.id LEFT JOIN manager_conversations c ON c.id=s.conversation_id
+ FROM admission JOIN manager_inputs i ON i.id=admission.id JOIN manager_sessions s ON i.session_id=s.id LEFT JOIN manager_conversations c ON c.id=s.conversation_id
  LEFT JOIN manager_task_spaces p ON p.id=s.task_space_id JOIN platform_agents a ON a.id=s.agent_id
  LEFT JOIN manager_trigger_events we ON we.id=i.trigger_event_id AND we.session_id=s.id AND we.task_id=s.task_id AND we.trigger_id=s.trigger_id
  LEFT JOIN manager_webhook_payloads wf ON wf.event_id=we.id AND we.input_id=i.id AND wf.as_file
  LEFT JOIN platform_agent_versions av ON s.mode='task' AND av.workspace_id=s.workspace_id AND av.agent_id=s.agent_id AND av.version=(s.configuration->>'agent_version')::bigint
- WHERE (manager_runtime_input_actor_allowed(i.id) OR manager_human_chat_input_allowed(i.id)) AND s.engine_id=$1 AND s.id=$2 AND s.assignment_id=$3 AND s.generation=$4 AND i.id=$5 AND i.status='started' AND i.turn_id=s.active_turn_id AND s.stop_revision=s.applied_stop_revision AND COALESCE(c.lifecycle,p.lifecycle)='active' AND s.lifecycle='active' AND a.enabled AND manager_execution_epoch_matches(i.id,a.admission_epoch)`, engine, session, assignment, generation, input).
+ WHERE (admission.actor_allowed OR manager_human_chat_input_allowed(i.id)) AND s.stop_revision=s.applied_stop_revision AND COALESCE(c.lifecycle,p.lifecycle)='active' AND s.lifecycle='active' AND a.enabled AND manager_execution_epoch_matches(i.id,a.admission_epoch)`, engine, session, assignment, generation, input).
 		Scan(&cfg.SessionID, &cfg.WorkspaceID, &cfg.AgentID, &cfg.ConversationID, &cfg.TaskSpaceID, &cfg.TaskID, &cfg.Mode, &data, &actor, &cfg.TriggerID, &cfg.TriggerVersion, &cfg.TriggerEventID, &cfg.ChannelPrincipalID, &cfg.ChannelGeneration, &cfg.WebGroup, &cfg.ReportOnly, &cfg.PreserveAssistantCatalogue, &cfg.EmployeeManagementEligible, &cfg.KikoAssistant, &cfg.ChatExecution, &cfg.ChatCatalogChannel, &cfg.ChatCatalogPrivate, &cfg.ChatCatalogGroup, &cfg.ChatAdmissionKey, &cfg.HumanTools, &cfg.ConfirmationOnly, &cfg.CardBoundaryCorrection, &cfg.Employee.Name, &cfg.Employee.Role, &cfg.Employee.Instruction, &cfg.TodoStarted, &file.EventID, &file.SHA256, &file.Body, &cfg.ScheduleTimezone, &cfg.ChatScene.Kind, &cfg.ChatScene.Name, &preference, &acceptedTask)
 	if err != nil {
 		return cfg, "", visibleError(err)

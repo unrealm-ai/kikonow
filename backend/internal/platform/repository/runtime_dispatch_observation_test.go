@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"database/sql"
 	"testing"
 
 	repository "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
@@ -49,5 +50,45 @@ func TestRuntimeDispatchObservationRequiresCommittedAssignment(t *testing.T) {
 	got := observed[0]
 	if got.SessionID != chat.ID || got.EngineID != engine || got.QueuedAt == nil || got.QueuedInputID == nil || *got.QueuedInputID != *chat.InitialInputID {
 		t.Fatalf("observation lost durable input correlation: %+v", got)
+	}
+}
+
+func TestRuntimeDispatchDefersMixedQueueCleanupToAssignedEngine(t *testing.T) {
+	db, svc, _, workspace, actor, agent, _ := managerFixture(t)
+	ctx := t.Context()
+	conv, err := svc.CreateConversation(ctx, workspace, actor, manager.CreateConversation{AgentID: agent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat, _, err := svc.CreateSession(ctx, workspace, actor, "", manager.CreateSession{ConversationID: conv.ID, Mode: "chat"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, _, err := svc.SubmitInput(ctx, workspace, actor, chat.ID, "stale", "queued before employee restart")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reviewExec(t, db, `UPDATE platform_agents SET enabled=false,admission_epoch=admission_epoch+1 WHERE id=$1`, agent)
+	reviewExec(t, db, `UPDATE platform_agents SET enabled=true WHERE id=$1`, agent)
+	live, _, err := svc.SubmitInput(ctx, workspace, actor, chat.ID, "live", "queued after employee restart")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := svc.Store.(*repository.Store)
+	engine := manager.NewID()
+	if err = store.RegisterEngine(ctx, manager.Engine{ID: engine, HostID: "runtime-fixture", Endpoint: "http://127.0.0.1:9000", Capacity: 1}); err != nil {
+		t.Fatal(err)
+	}
+	var observed repository.DispatchObservation
+	if err = store.DispatchObserved(ctx, func(value repository.DispatchObservation) { observed = value }); err != nil {
+		t.Fatal(err)
+	}
+	if observed.EngineID != engine || observed.SessionID != chat.ID || observed.QueuedInputID == nil || *observed.QueuedInputID != live.ID {
+		t.Fatalf("dispatch did not select the live input: %+v", observed)
+	}
+	var status string
+	var reason sql.NullString
+	if err = db.QueryRow(`SELECT status,rejection_reason FROM manager_inputs WHERE id=$1`, stale.ID).Scan(&status, &reason); err != nil || status != "queued" || reason.Valid {
+		t.Fatalf("manager settled an assigned queue: status=%s reason=%v err=%v", status, reason, err)
 	}
 }

@@ -9,6 +9,61 @@ import (
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
+func TestChannelFirstInputRollsBackNewSession(t *testing.T) {
+	db, m, s, workspace, _, employee, feishu := channelManagerFixture(t)
+	for _, provider := range []string{"feishu", "dingtalk", "wecom"} {
+		t.Run(provider, func(t *testing.T) {
+			ctx := t.Context()
+			binding, tenant, bot := feishu, "tenant", "robot"
+			if provider != "feishu" {
+				binding = manager.NewID()
+				if provider == "wecom" {
+					tenant, bot = provider, provider
+				}
+				reviewExec(t, db, `INSERT INTO platform_channel_bindings(id,workspace_id,agent_id,provider,connection_generation,identity_verified_generation,rules_version,config_revision,enabled,app_id,external_tenant_id,bot_open_id,credential_ciphertext,trigger,history,access)
+ VALUES($1,$2,$3,$4,1,1,1,1,true,$4,$5,$6,decode('00','hex'),'{}','{"enabled":false,"limit":20}','{"mode":"all"}')`, binding, workspace, employee, provider, tenant, bot)
+			}
+			v := inboundFixture(binding, "first", "sender")
+			v.BotID, v.ExternalTenantID, v.SenderTenant, v.SenderIDType = bot, tenant, tenant, "user_id"
+			v.ProviderDirected = provider == "wecom"
+			s.SnapshotCapabilities = func(_ context.Context, tx *sql.Tx, _, _, _ string) (service.ExecutionCapabilities, error) {
+				var exists bool
+				if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM manager_sessions sess JOIN manager_conversations c ON c.id=sess.conversation_id WHERE c.channel_binding_id=$1)`, binding).Scan(&exists); err != nil || !exists {
+					t.Fatalf("new session missing in input transaction: %v", err)
+				}
+				return service.ExecutionCapabilities{}, manager.Fail("configuration_unusable", 422, "fixture cannot accept input")
+			}
+			box, err := s.ReceiveChannel(ctx, v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = s.ProcessChannelInbox(ctx, m); err != nil {
+				t.Fatal(err)
+			}
+			var rejectedWithoutSession bool
+			if err = db.QueryRow(`SELECT n.status='rejected' AND n.error_code='configuration_unusable' AND n.input_id IS NULL
+ AND NOT EXISTS(SELECT FROM manager_sessions sess WHERE sess.conversation_id=n.conversation_id) FROM manager_channel_inbox n WHERE n.id=$1`, box.ID).Scan(&rejectedWithoutSession); err != nil || !rejectedWithoutSession {
+				t.Fatalf("failed input left a session: %v", err)
+			}
+			s.SnapshotCapabilities = SnapshotCapabilities
+			v.ProviderEventID, v.ProviderMessageID = "second", "second"
+			box, err = s.ReceiveChannel(ctx, v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = s.ProcessChannelInbox(ctx, m); err != nil {
+				t.Fatal(err)
+			}
+			var acceptedWithSnapshot bool
+			if err = db.QueryRow(`SELECT EXISTS(SELECT FROM manager_channel_inbox n JOIN manager_inputs i ON i.id=n.input_id
+ JOIN manager_sessions sess ON sess.id=i.session_id WHERE n.id=$1 AND n.status='accepted' AND sess.conversation_id=n.conversation_id
+ AND i.seq=1 AND i.chat_admission_snapshot IS NOT NULL)`, box.ID).Scan(&acceptedWithSnapshot); err != nil || !acceptedWithSnapshot {
+				t.Fatalf("following message did not open and enter the session: %v", err)
+			}
+		})
+	}
+}
+
 func TestOrdinaryChatAdmissionFreezesEachMessageAndSteeringScope(t *testing.T) {
 	db, m, s, w, _, _, binding := channelManagerFixture(t)
 	ctx := t.Context()

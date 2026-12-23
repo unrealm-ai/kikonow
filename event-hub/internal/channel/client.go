@@ -166,6 +166,9 @@ func (b *Backend) request(ctx context.Context, method, path string, in, out any)
 		return e
 	}
 	req.Header.Set("Authorization", "Bearer "+b.Token)
+	if inbound, ok := in.(Inbound); ok && inbound.FeishuTriggerMatched && path == "/api/internal/v1/channel-inbox" {
+		req.Header.Set("X-Kiko-Feishu-Trigger-Matched", "1")
+	}
 	if method == http.MethodPost && path == "/api/internal/v1/channel-deliveries/claim" {
 		req.Header.Set("X-Kiko-Delivery-Markdown", "1")
 		req.Header.Set("X-Kiko-Delivery-Media", "1")

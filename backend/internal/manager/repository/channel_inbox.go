@@ -57,10 +57,6 @@ func (s *Store) ReceiveChannel(ctx context.Context, v service.ChannelInbound) (o
 	}
 	metadata.ReplyMessageID = v.ReplyMessageID
 	metadata.QuotedText = strings.TrimSpace(redactTaskDetailBearer(v.QuotedText))
-	metadataJSON, err := json.Marshal(metadata)
-	if err != nil {
-		return out, err
-	}
 	data, err := json.Marshal(v)
 	if err != nil {
 		return out, err
@@ -102,14 +98,23 @@ func (s *Store) ReceiveChannel(ctx context.Context, v service.ChannelInbound) (o
 			return out, nil
 		}
 	}
-	if err = persistChannelInbound(ctx, tx, v, provider, identityEpoch, metadataJSON, fingerprint, &out); err != nil {
+	if err = persistChannelInbound(ctx, tx, v, provider, identityEpoch, metadata, fingerprint, &out); err != nil {
 		return out, err
 	}
 	return out, tx.Commit()
 }
 
-func persistChannelInbound(ctx context.Context, tx *sql.Tx, v service.ChannelInbound, provider string, identityEpoch int64, metadataJSON []byte, fingerprint string, out *service.ChannelReceipt) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO manager_channel_inbox(id,binding_id,connection_generation,config_revision,rules_version,provider_event_id,provider_message_id,fingerprint,external_tenant_id,external_chat_id,chat_type,sender_id,text,message_type,bot_mentioned,thread_id,trigger_created_at_ms,identity_epoch,message_metadata,provider_directed) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) ON CONFLICT DO NOTHING`, out.ID, v.BindingID, v.ConnectionGeneration, v.ConfigRevision, v.RulesVersion, v.ProviderEventID, v.ProviderMessageID, fingerprint, v.ExternalTenantID, v.ExternalChatID, v.ChatType, v.SenderID, redactTaskDetailBearer(v.Text), v.MessageType, v.BotMentioned, v.ThreadID, v.CreatedAtMS, identityEpoch, metadataJSON, v.ProviderDirected)
+func persistChannelInbound(ctx context.Context, tx *sql.Tx, v service.ChannelInbound, provider string, identityEpoch int64, metadata service.ChannelMessageMetadata, fingerprint string, out *service.ChannelReceipt) error {
+	// A redacted body must still be matched against the stored text.
+	storedText := redactTaskDetailBearer(v.Text)
+	metadataJSON, err := json.Marshal(struct {
+		service.ChannelMessageMetadata
+		FeishuTriggerMatched bool `json:"feishu_trigger_matched,omitempty"`
+	}{metadata, provider == "feishu" && v.ChatType == "group" && v.FeishuTriggerMatched && storedText == v.Text})
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO manager_channel_inbox(id,binding_id,connection_generation,config_revision,rules_version,provider_event_id,provider_message_id,fingerprint,external_tenant_id,external_chat_id,chat_type,sender_id,text,message_type,bot_mentioned,thread_id,trigger_created_at_ms,identity_epoch,message_metadata,provider_directed) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) ON CONFLICT DO NOTHING`, out.ID, v.BindingID, v.ConnectionGeneration, v.ConfigRevision, v.RulesVersion, v.ProviderEventID, v.ProviderMessageID, fingerprint, v.ExternalTenantID, v.ExternalChatID, v.ChatType, v.SenderID, storedText, v.MessageType, v.BotMentioned, v.ThreadID, v.CreatedAtMS, identityEpoch, metadataJSON, v.ProviderDirected)
 	if err != nil {
 		return err
 	}
@@ -156,6 +161,7 @@ type inboxWork struct {
 	Kind                                                                       string
 	ID, Binding, Lease, Workspace, Agent, Principal, Conversation, MessageType string
 	Generation                                                                 int64
+	FeishuMatchedRulesVersion                                                  int64
 	Text                                                                       string
 }
 
@@ -183,7 +189,9 @@ func (s *Store) ProcessChannelInboxOne(ctx context.Context, m *service.Service, 
 	}()
 	var tenant, chat, kind, sender, thread string
 	var mentioned, directed bool
-	err = tx.QueryRowContext(ctx, `SELECT id,binding_id,connection_generation,external_tenant_id,external_chat_id,chat_type,sender_id,text,message_type,bot_mentioned,thread_id,provider_directed,created_at FROM manager_channel_inbox n WHERE NOT EXISTS(SELECT 1 FROM manager_channel_groups g WHERE n.chat_type='group' AND g.binding_id=n.binding_id AND g.identity_epoch=n.identity_epoch AND g.external_tenant_id=n.external_tenant_id AND g.external_chat_id=n.external_chat_id AND g.state='pending') AND ((n.status='pending' AND (n.lease_until IS NULL OR n.lease_until<now())) OR (n.status='processing' AND n.lease_until<now())) AND NOT EXISTS(SELECT 1 FROM manager_channel_inbox prior WHERE prior.binding_id=n.binding_id AND prior.identity_epoch=n.identity_epoch AND prior.external_tenant_id=n.external_tenant_id AND prior.external_chat_id=n.external_chat_id AND prior.chat_type=n.chat_type AND prior.thread_id=n.thread_id AND (prior.created_at,prior.id)<(n.created_at,n.id) AND prior.status IN ('pending','processing','history')) ORDER BY n.created_at,n.id FOR UPDATE OF n SKIP LOCKED LIMIT 1`).Scan(&w.ID, &w.Binding, &w.Generation, &tenant, &chat, &kind, &sender, &w.Text, &w.MessageType, &mentioned, &thread, &directed, &w.CreatedAt)
+	err = tx.QueryRowContext(ctx, `SELECT id,binding_id,connection_generation,external_tenant_id,external_chat_id,chat_type,sender_id,text,message_type,bot_mentioned,thread_id,provider_directed,created_at,
+ CASE WHEN message_metadata->'feishu_trigger_matched'='true'::jsonb THEN rules_version ELSE 0 END
+ FROM manager_channel_inbox n WHERE NOT EXISTS(SELECT 1 FROM manager_channel_groups g WHERE n.chat_type='group' AND g.binding_id=n.binding_id AND g.identity_epoch=n.identity_epoch AND g.external_tenant_id=n.external_tenant_id AND g.external_chat_id=n.external_chat_id AND g.state='pending') AND ((n.status='pending' AND (n.lease_until IS NULL OR n.lease_until<now())) OR (n.status='processing' AND n.lease_until<now())) AND NOT EXISTS(SELECT 1 FROM manager_channel_inbox prior WHERE prior.binding_id=n.binding_id AND prior.identity_epoch=n.identity_epoch AND prior.external_tenant_id=n.external_tenant_id AND prior.external_chat_id=n.external_chat_id AND prior.chat_type=n.chat_type AND prior.thread_id=n.thread_id AND (prior.created_at,prior.id)<(n.created_at,n.id) AND prior.status IN ('pending','processing','history')) ORDER BY n.created_at,n.id FOR UPDATE OF n SKIP LOCKED LIMIT 1`).Scan(&w.ID, &w.Binding, &w.Generation, &tenant, &chat, &kind, &sender, &w.Text, &w.MessageType, &mentioned, &thread, &directed, &w.CreatedAt, &w.FeishuMatchedRulesVersion)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -264,10 +272,10 @@ func isTransientInboxError(err error) bool {
 func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.Service, w *inboxWork, kind, tenant, chat, sender, thread string, mentioned, directed bool) error {
 	var err error
 	var enabled, agentEnabled bool
-	var generation, identityEpoch int64
+	var generation, identityEpoch, rulesVersion int64
 	var boundTenant, provider string
 	var trigger, history []byte
-	if err = tx.QueryRowContext(ctx, `SELECT b.workspace_id,b.agent_id,b.enabled,a.enabled,b.connection_generation,b.identity_epoch,b.external_tenant_id,b.trigger,b.history,b.provider FROM platform_channel_bindings b JOIN platform_agents a ON a.id=b.agent_id WHERE b.id=$1 FOR SHARE OF b,a`, w.Binding).Scan(&w.Workspace, &w.Agent, &enabled, &agentEnabled, &generation, &identityEpoch, &boundTenant, &trigger, &history, &provider); err != nil {
+	if err = tx.QueryRowContext(ctx, `SELECT b.workspace_id,b.agent_id,b.enabled,a.enabled,b.connection_generation,b.identity_epoch,b.external_tenant_id,b.trigger,b.history,b.provider,b.rules_version FROM platform_channel_bindings b JOIN platform_agents a ON a.id=b.agent_id WHERE b.id=$1 FOR SHARE OF b,a`, w.Binding).Scan(&w.Workspace, &w.Agent, &enabled, &agentEnabled, &generation, &identityEpoch, &boundTenant, &trigger, &history, &provider, &rulesVersion); err != nil {
 		return err
 	}
 	w.Provider = provider
@@ -290,7 +298,7 @@ func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.
 	}
 
 	if kind == "group" {
-		match, e := channelInboundTriggerMatches(provider, trigger, w.Text, mentioned, directed)
+		match, e := channelInboundTriggerMatches(w, trigger, rulesVersion, mentioned, directed)
 		if e != nil {
 			return e
 		}
@@ -378,32 +386,14 @@ func (s *Store) finishChannelAccessDenied(ctx context.Context, tx *sql.Tx, w inb
 
 func (s *Store) submitChannelInput(ctx context.Context, m *service.Service, w inboxWork) error {
 	started := time.Now()
-	var err error
 	var history struct {
 		Enabled bool `json:"enabled"`
 	}
-	if err = json.Unmarshal(w.History, &history); err != nil {
+	if err := json.Unmarshal(w.History, &history); err != nil {
 		return err
 	}
 	channelCtx := service.WithChannelActor(ctx, service.ChannelActor{ID: w.Principal, Generation: w.Generation, NeedsContextReceipt: w.Kind == "group" && history.Enabled, InboxID: w.ID, ConfirmationOnly: w.confirmationOnly, Attachments: w.Attachments})
-	var session string
-	err = s.DB.QueryRowContext(ctx, `SELECT id FROM manager_sessions WHERE conversation_id=$1 AND mode='chat'`, w.Conversation).Scan(&session)
-	if errors.Is(err, sql.ErrNoRows) {
-		v, _, e := m.CreateSession(channelCtx, w.Workspace, w.Principal, "", service.CreateSession{ConversationID: w.Conversation, Mode: "chat"})
-		err = e
-		session = v.ID
-		if e != nil {
-			var conflict *service.Error
-			if errors.As(e, &conflict) && conflict.Code == "chat_session_exists" {
-				err = s.DB.QueryRowContext(ctx, `SELECT id FROM manager_sessions WHERE conversation_id=$1 AND mode='chat'`, w.Conversation).Scan(&session)
-			}
-		}
-	}
-	var input service.Input
-	var replayed bool
-	if err == nil {
-		input, replayed, err = m.SubmitInputMode(channelCtx, w.Workspace, w.Principal, session, "channel_"+strings.ReplaceAll(w.ID, "-", ""), w.Text, "")
-	}
+	input, replayed, err := m.SubmitChannelInput(channelCtx, w.Workspace, w.Conversation, w.Text)
 	if err != nil {
 		var e *service.Error
 		if !errors.As(err, &e) || e.Status >= 500 {
@@ -411,7 +401,7 @@ func (s *Store) submitChannelInput(ctx context.Context, m *service.Service, w in
 		}
 		return s.finishChannelFailure(ctx, w, e.Code)
 	}
-	s.channelInboxLog(ctx, w, "channel.input_persisted", "input_id", input.ID, "session_id", session, "input_seq", input.Seq, "delivery_mode", input.DeliveryMode, "replayed", replayed, "submit_ms", time.Since(started).Milliseconds(),
+	s.channelInboxLog(ctx, w, "channel.input_persisted", "input_id", input.ID, "session_id", input.SessionID, "input_seq", input.Seq, "delivery_mode", input.DeliveryMode, "replayed", replayed, "submit_ms", time.Since(started).Milliseconds(),
 		"inbox_to_input_ms", max(0, time.Since(w.CreatedAt).Milliseconds()))
 	_, err = s.DB.ExecContext(ctx, `UPDATE manager_channel_inbox SET status='accepted',input_id=$3,lease_token=NULL,lease_until=NULL,updated_at=now() WHERE id=$1 AND lease_token=$2 AND status='processing'`, w.ID, w.Lease, input.ID)
 	return err

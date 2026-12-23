@@ -16,6 +16,19 @@ type packageConversationSource struct {
 	otherBindingEpochs              map[string]int64
 }
 
+// These facts are shared only within one capability snapshot transaction.
+// Package lists and the result of evaluating each package stay independent.
+type packageScopeFacts struct {
+	sources     map[[2]string]packageSourceResult
+	epochs      map[string]map[string]int64
+	departments map[[3]string]sql.NullBool
+}
+
+type packageSourceResult struct {
+	source packageConversationSource
+	err    error
+}
+
 // PackageConversationScopeAllows applies only the package restriction. Its
 // caller must verify employee admission and the actual runtime Input first.
 func (t *packageTx) PackageConversationScopeAllows(ctx context.Context, p service.CapabilityPackage, actor string) (bool, error) {
@@ -62,6 +75,11 @@ func groupCatalogRule(rule service.PackageConversationRule) service.PackageConve
 }
 
 func (t *packageTx) currentPackageBindingEpochs(ctx context.Context, agent string) (map[string]int64, error) {
+	if t.scopeFacts != nil {
+		if epochs, ok := t.scopeFacts.epochs[agent]; ok {
+			return epochs, nil
+		}
+	}
 	rows, err := t.model.tx.QueryContext(ctx, `SELECT id,identity_epoch FROM platform_channel_bindings WHERE workspace_id=$1 AND agent_id=$2`, t.model.workspace, agent)
 	if err != nil {
 		return nil, err
@@ -76,10 +94,29 @@ func (t *packageTx) currentPackageBindingEpochs(ctx context.Context, agent strin
 		}
 		epochs[id] = epoch
 	}
-	return epochs, rows.Err()
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	if t.scopeFacts != nil {
+		t.scopeFacts.epochs[agent] = epochs
+	}
+	return epochs, nil
 }
 
 func (t *packageTx) packageConversationSource(ctx context.Context, employee, actor string) (packageConversationSource, error) {
+	if t.scopeFacts == nil {
+		return t.loadPackageConversationSource(ctx, employee, actor)
+	}
+	key := [2]string{employee, actor}
+	result, ok := t.scopeFacts.sources[key]
+	if !ok {
+		result.source, result.err = t.loadPackageConversationSource(ctx, employee, actor)
+		t.scopeFacts.sources[key] = result
+	}
+	return result.source, result.err
+}
+
+func (t *packageTx) loadPackageConversationSource(ctx context.Context, employee, actor string) (packageConversationSource, error) {
 	source := packageConversationSource{channel: "web", person: actor}
 	if _, trigger := service.TriggerExecutionFrom(ctx); trigger {
 		return source, sql.ErrNoRows
@@ -111,8 +148,8 @@ func (t *packageTx) packageConversationSource(ctx context.Context, employee, act
 		err := t.model.tx.QueryRowContext(ctx, `SELECT c.web_group_id
  FROM manager_conversations c JOIN platform_web_groups g ON g.id=c.web_group_id AND g.workspace_id=c.workspace_id AND g.status='active'
  WHERE c.id=$1 AND c.workspace_id=$2 AND c.agent_id=$3 AND c.channel_binding_id IS NULL
- AND c.lifecycle='active' AND manager_web_group_actor_allowed(c.id,$4)`,
-			g.ConversationID, t.model.workspace, employee, actor).Scan(&source.group)
+ AND c.lifecycle='active' AND ($5 OR manager_web_group_actor_allowed(c.id,$4))`,
+			g.ConversationID, t.model.workspace, employee, actor, service.ValidatedChatIntake(ctx)).Scan(&source.group)
 		return source, err
 	}
 	return source, nil
@@ -208,7 +245,16 @@ func (t *packageTx) packageDepartmentMatch(ctx context.Context, src packageConve
 	if err != nil {
 		return sql.NullBool{}, err
 	}
+	key := [3]string{src.binding, src.person, string(raw)}
+	if t.scopeFacts != nil {
+		if match, ok := t.scopeFacts.departments[key]; ok {
+			return match, nil
+		}
+	}
 	var match sql.NullBool
 	err = t.model.tx.QueryRowContext(ctx, `SELECT platform_channel_directory_department_match($1,$2,$3::jsonb)`, src.binding, src.person, raw).Scan(&match)
+	if err == nil && t.scopeFacts != nil {
+		t.scopeFacts.departments[key] = match
+	}
 	return match, err
 }

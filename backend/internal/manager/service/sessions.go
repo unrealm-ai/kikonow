@@ -323,7 +323,7 @@ func DeliveryMode(mode string) (string, error) {
 	return mode, nil
 }
 func (s *Service) submitInputVersion(ctx context.Context, w, actor, id, key, text, requestedMode string, source *DelegationScope, expected *int64, ids []string, paths ...string) (Input, bool, error) {
-	return s.submitFocused(ctx, w, actor, id, key, text, requestedMode, source, expected, nil, ids, paths...)
+	return s.submitFocused(ctx, Target{Workspace: w, Actor: actor, Session: id}, key, text, requestedMode, source, expected, ids, paths...)
 }
 
 // Raw Session writes cannot replace card-scoped Web control. Main chat and
@@ -345,7 +345,7 @@ func (s *Service) SubmitCardInput(ctx context.Context, w, actor, id, key, text, 
 		}
 		mode = "queue"
 	}
-	return s.submitFocused(context.WithValue(ctx, webCardSessionInput{}, true), w, actor, id, key, text, mode, nil, nil, focus, ids, paths...)
+	return s.submitFocused(context.WithValue(ctx, webCardSessionInput{}, true), Target{Workspace: w, Actor: actor, Session: id, Focus: focus}, key, text, mode, nil, nil, ids, paths...)
 }
 
 // Keep fingerprints for inputs without focus compatible with earlier clients.
@@ -365,13 +365,13 @@ func inputFingerprint(text, mode string, ids, paths []string, focus *CardFocus) 
 	return hash, err
 }
 
-func (s *Service) submitFocused(ctx context.Context, w, actor, id, key, text, requestedMode string, source *DelegationScope, expected *int64, focus *CardFocus, ids []string, paths ...string) (Input, bool, error) {
+func (s *Service) submitFocused(ctx context.Context, target Target, key, text, requestedMode string, source *DelegationScope, expected *int64, ids []string, paths ...string) (Input, bool, error) {
 	mode, modeErr := DeliveryMode(requestedMode)
 	if modeErr != nil {
 		return Input{}, false, modeErr
 	}
 	var trusted []Attachment
-	if ch, ok := ChannelActorFrom(ctx); ok && source == nil && ch.ID == actor && ValidID(ch.InboxID) && key == "channel_"+strings.ReplaceAll(ch.InboxID, "-", "") && !ch.ConfirmationOnly {
+	if ch, ok := ChannelActorFrom(ctx); ok && source == nil && ch.ID == target.Actor && ValidID(ch.InboxID) && key == "channel_"+strings.ReplaceAll(ch.InboxID, "-", "") && !ch.ConfirmationOnly {
 		trusted = ch.Attachments
 	}
 	if (!validMessageText(text, paths, ids) && (text != "" || len(trusted) == 0)) || !validAttachmentSelection(paths, ids, source != nil) {
@@ -380,15 +380,19 @@ func (s *Service) submitFocused(ctx context.Context, w, actor, id, key, text, re
 	if !validKey(key) {
 		return Input{}, false, Fail("idempotency_key_required", 400, "提交输入需要有效去重键")
 	}
-	fp, err := inputFingerprint(text, mode, ids, paths, focus)
+	fp, err := inputFingerprint(text, mode, ids, paths, target.Focus)
 	if err != nil {
 		return Input{}, false, err
 	}
-	d := Dedup{Kind: "session_input", Target: id, Key: key, Fingerprint: fp}
+	d := Dedup{Kind: "session_input", Target: target.Session, Key: key, Fingerprint: fp}
 	initialDedup := d
 	var out Input
 	replayed := false
-	target := Target{Focus: focus, Workspace: w, Actor: actor, Session: id, DedupLock: d.Kind + ":" + id + ":" + key}
+	// Inbox appends resolve the Session under the conversation lock before
+	// looking up the same dedup key used by previously accepted channel inputs.
+	if !target.ChannelInbox {
+		target.DedupLock = d.Kind + ":" + d.Target + ":" + d.Key
+	}
 	if source != nil {
 		target.Source = &source.Identity
 		target.SourceInputID = source.InputID
@@ -396,6 +400,11 @@ func (s *Service) submitFocused(ctx context.Context, w, actor, id, key, text, re
 	}
 	err = s.Store.WithSession(ctx, target, func(tx SessionTx) error {
 		out, d, replayed = Input{}, initialDedup, false
+		session, err := openInputSession(tx, target)
+		if err != nil {
+			return err
+		}
+		d.Target = session
 		if ctx.Value(webCardSessionInput{}) != nil {
 			if err := checkWebCardSessionControl(tx, false); err != nil {
 				return err
@@ -426,11 +435,11 @@ func (s *Service) submitFocused(ctx context.Context, w, actor, id, key, text, re
 		if err = admitted(tx.State()); err != nil {
 			return err
 		}
-		out, err = s.appendInputMode(ctx, tx, actor, text, mode, paths, ids, trusted)
+		out, err = s.appendInputMode(ctx, tx, target.Actor, text, mode, paths, ids, trusted)
 		if err != nil {
 			return err
 		}
-		d.SessionID = id
+		d.SessionID = d.Target
 		d.InputID = out.ID
 		if err = tx.RecordDedup(d); err != nil {
 			return err

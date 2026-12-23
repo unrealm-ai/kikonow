@@ -3,6 +3,7 @@ package service
 import "time"
 
 type Target struct {
+	ChannelInbox                                       bool // Bind the input transaction to the channel's main chat.
 	CardID                                             string
 	CardEdition                                        int
 	WorkspaceMCPAgent                                  string

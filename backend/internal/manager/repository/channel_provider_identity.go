@@ -88,9 +88,12 @@ func nativeChannelMedia(provider, messageType string, media []service.MediaRefer
 	}
 	return false
 }
-func channelInboundTriggerMatches(provider string, trigger []byte, text string, mentioned, directed bool) (bool, error) {
-	if provider != "feishu" {
-		return mentioned || provider == "wecom" && directed, nil
+func channelInboundTriggerMatches(w *inboxWork, trigger []byte, rulesVersion int64, mentioned, directed bool) (bool, error) {
+	if w.Provider != "feishu" {
+		return mentioned || w.Provider == "wecom" && directed, nil
 	}
-	return channelTriggerMatches(trigger, text, mentioned)
+	if w.FeishuMatchedRulesVersion == rulesVersion {
+		return true, nil
+	}
+	return channelTriggerMatches(trigger, w.Text, mentioned)
 }

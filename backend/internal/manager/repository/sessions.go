@@ -87,12 +87,13 @@ func (s *Store) Session(ctx context.Context, w, actor, id string) (service.Sessi
 }
 
 type sessionTx struct {
-	delegationInput *delegatedInputAdmission
-	ctx             context.Context
-	tx              *sql.Tx
-	target          service.Target
-	state           service.SessionState
-	store           *Store
+	delegationInput     *delegatedInputAdmission
+	webGroupMemberEpoch *int64
+	ctx                 context.Context
+	tx                  *sql.Tx
+	target              service.Target
+	state               service.SessionState
+	store               *Store
 }
 
 func (s *Store) WithSession(ctx context.Context, target service.Target, fn func(service.SessionTx) error) error {
@@ -223,15 +224,33 @@ func (s *Store) withSessionAttempt(ctx context.Context, target service.Target, f
 		return err
 	}
 	t.state.OwnerLifecycle = t.state.Conversation.Lifecycle
-	if target.Session != "" {
-		if err = tx.QueryRowContext(ctx, `SELECT id FROM manager_sessions WHERE id=$1 FOR UPDATE`, target.Session).Scan(&workspace); err != nil {
-			return err
-		}
-		if err = t.refresh(); err != nil {
-			return err
-		}
+	if err = t.lockSession(isChannel, dispatch); err != nil {
+		return err
 	}
 	return t.commitSessionOperation(fn, dispatch)
+}
+
+func (t *sessionTx) lockSession(isChannel, dispatch bool) error {
+	if t.target.ChannelInbox {
+		if !isChannel || dispatch || t.target.Source != nil || t.target.Session != "" {
+			return service.Fail("invalid_argument", 400, "渠道输入无效")
+		}
+		err := t.tx.QueryRowContext(t.ctx, `SELECT id FROM manager_sessions WHERE conversation_id=$1 AND mode='chat' FOR UPDATE`, t.target.Conversation).Scan(&t.target.Session)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	} else if t.target.Session != "" {
+		var id string
+		if err := t.tx.QueryRowContext(t.ctx, `SELECT id FROM manager_sessions WHERE id=$1 FOR UPDATE`, t.target.Session).Scan(&id); err != nil {
+			return err
+		}
+	} else {
+		return nil
+	}
+	return t.refresh()
 }
 
 func (s *Store) lockSessionSource(ctx context.Context, tx *sql.Tx, target service.Target) error {
@@ -650,8 +669,12 @@ func (t *sessionTx) CancelQueued(reason string) ([]service.Input, error) {
 	}
 	return items, rows.Err()
 }
+
+const queuedInputAdmission = `(manager_execution_epoch_matches(i.id,$2) AND
+ (manager_runtime_input_admission_allowed(i.id) OR manager_human_chat_input_allowed(i.id)))`
+
 func (t *sessionTx) RejectUnavailableInputs() ([]service.Input, error) {
-	rows, err := t.tx.QueryContext(t.ctx, `WITH rejected AS (UPDATE manager_inputs i SET status='rejected',rejection_reason=CASE WHEN NOT $2 OR NOT manager_execution_epoch_matches(i.id,$3) THEN 'agent_disabled' ELSE 'access_revoked' END,finished_at=now() WHERE i.session_id=$1 AND i.status='queued' AND (NOT $2 OR NOT manager_execution_epoch_matches(i.id,$3) OR NOT (manager_runtime_input_admission_allowed(i.id) OR manager_human_chat_input_allowed(i.id))) RETURNING `+inputColumns+`) SELECT `+inputColumns+` FROM rejected ORDER BY seq`, t.target.Session, t.state.AgentEnabled, t.state.AdmissionEpoch)
+	rows, err := t.tx.QueryContext(t.ctx, `WITH rejected AS (UPDATE manager_inputs i SET status='rejected',rejection_reason=CASE WHEN NOT $3 OR NOT manager_execution_epoch_matches(i.id,$2) THEN 'agent_disabled' ELSE 'access_revoked' END,finished_at=now() WHERE i.session_id=$1 AND i.status='queued' AND (NOT $3 OR NOT `+queuedInputAdmission+`) RETURNING `+inputColumns+`) SELECT `+inputColumns+` FROM rejected ORDER BY seq`, t.target.Session, t.state.AdmissionEpoch, t.state.AgentEnabled)
 	if err != nil {
 		return nil, err
 	}

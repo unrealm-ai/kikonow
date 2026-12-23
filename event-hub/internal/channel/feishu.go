@@ -47,6 +47,8 @@ type MediaJob struct {
 	MessageID        string `json:"message_id"`
 }
 type Inbound struct {
+	FeishuTriggerMatched bool `json:"-"`
+
 	Media            []MediaReference `json:"media,omitempty"`
 	LogProvider      string           `json:"-"`
 	LogCallbackID    string           `json:"-"`
@@ -139,6 +141,7 @@ func normalize(b Binding, f *Filter, e *larkim.P2MessageReceiveV1) (Inbound, boo
 	v.Media = feishuMedia(v.MessageType, value(m.Content))
 	v.BotMentioned = mentioned
 	match, err := f.Match(v.ChatType, v.Text, mentioned)
+	v.FeishuTriggerMatched = err == nil && match && v.ChatType == "group"
 	return v, match, err
 }
 

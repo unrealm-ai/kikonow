@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"slices"
 
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
@@ -29,7 +28,11 @@ func SnapshotCapabilities(ctx context.Context, tx *sql.Tx, w, actor, employee st
 			return out, err
 		}
 	}
-	evaluator := &packageTx{model: &modelTx{tx: tx, workspace: w}}
+	evaluator := &packageTx{model: &modelTx{tx: tx, workspace: w}, scopeFacts: &packageScopeFacts{
+		sources:     make(map[[2]string]packageSourceResult),
+		epochs:      make(map[string]map[string]int64),
+		departments: make(map[[3]string]sql.NullBool),
+	}}
 	scope := ctx
 	if service.GroupToolCatalog(ctx) {
 		scope = service.WithoutGroupToolCatalog(ctx)
@@ -44,12 +47,8 @@ func SnapshotCapabilities(ctx context.Context, tx *sql.Tx, w, actor, employee st
 			return out, err
 		}
 	}
-	for i, p := range out.Packages {
-		filtered, e := snapshotUsableResources(ctx, evaluator, p)
-		if e != nil {
-			return out, e
-		}
-		out.Packages[i] = filtered
+	if err = evaluator.loadSnapshotResources(ctx, out.Packages); err != nil {
+		return out, err
 	}
 	managed := map[string]bool{}
 	if !debug {
@@ -226,43 +225,6 @@ func authorizeSnapshotSource(ctx context.Context, tx *sql.Tx, w, actor, employee
 	return nil
 }
 
-func snapshotUsableResources(ctx context.Context, t *packageTx, p service.CapabilityPackage) (service.CapabilityPackage, error) {
-	if err := t.loadResources(ctx, &p); err != nil {
-		return p, err
-	}
-	skills := []service.PackageSkill{}
-	for _, pin := range p.Skills {
-		state, err := t.ValidateSkill(ctx, pin)
-		if snapshotUnavailable(err) {
-			continue
-		}
-		if err != nil {
-			return p, err
-		}
-		if state.Enabled {
-			skills = append(skills, pin)
-		}
-	}
-	plugins := []service.PackagePlugin{}
-	for _, pin := range p.Plugins {
-		state, err := t.ValidatePlugin(ctx, pin)
-		if snapshotUnavailable(err) {
-			continue
-		}
-		if err != nil {
-			return p, err
-		}
-		if state.Enabled {
-			if err = ensureExecutionConnection(ctx, t.model.tx, t.model.workspace, p.AgentID, pin); err != nil {
-				return p, err
-			}
-			plugins = append(plugins, pin)
-		}
-	}
-	p.Skills, p.Plugins = skills, plugins
-	return p, nil
-}
-
 // An anonymous plugin has no credential to request. Admit its connection for
 // discovery; revocation leaves a disabled row and is never undone here.
 func ensureExecutionConnection(ctx context.Context, tx *sql.Tx, workspace, employee string, pin service.PackagePlugin) error {
@@ -277,11 +239,6 @@ SELECT $1,$2,platform_plugin_connection_owner($2,$5,v.plugin_id),v.plugin_id,v.i
 WHERE v.id=$3 AND v.plugin_id=$4 AND v.auth_type='none'
 ON CONFLICT DO NOTHING`, service.NewID(), workspace, pin.VersionID, pin.PluginID, employee)
 	return err
-}
-
-func snapshotUnavailable(err error) bool {
-	var e *service.Error
-	return errors.Is(err, service.ErrWorkspaceMissing) || errors.As(err, &e) && (e.Status == 404 || e.Status == 409)
 }
 
 func debugPackageSelection(ctx context.Context, tx *sql.Tx, w, employee string) (map[string]bool, bool, error) {
