@@ -140,6 +140,58 @@ func TestSteeringDoesNotOvertakeEarlierQueuedTrigger(t *testing.T) {
 	}
 }
 
+func TestChannelGroupSteersActiveSpeakerWhileOtherSpeakerWaits(t *testing.T) {
+	db, store, work := triggerFixture(t)
+	ctx := t.Context()
+	binding, a, b, conversation := fixtureID(40), fixtureID(41), fixtureID(42), fixtureID(43)
+	claimExec(t, db, `INSERT INTO platform_channel_bindings(id,workspace_id,agent_id,provider,connection_generation,rules_version,config_revision,enabled,app_id,external_tenant_id,credential_ciphertext,trigger,history,access)
+ VALUES($1,$2,$3,'feishu',1,1,1,true,'app','tenant',''::bytea,'{}','{}','{"mode":"all","group_members_enabled":true}')`, binding, work.WorkspaceID, work.AgentID)
+	claimExec(t, db, `INSERT INTO manager_channel_principals(id,workspace_id,binding_id,provider,external_tenant_id,external_user_id)
+ VALUES($1,$3,$4,'feishu','tenant','speaker-a'),($2,$3,$4,'feishu','tenant','speaker-b')`, a, b, work.WorkspaceID, binding)
+	claimExec(t, db, `INSERT INTO manager_conversations(id,workspace_id,agent_id,channel_created_by,channel_binding_id,external_chat_id,channel_tenant_id,channel_chat_type,channel_thread_id)
+ VALUES($1,$2,$3,$4,$5,'chat','tenant','group','topic')`, conversation, work.WorkspaceID, work.AgentID, a, binding)
+	claimExec(t, db, `UPDATE manager_sessions SET conversation_id=$2,created_by=NULL,channel_created_by=$3 WHERE id=$1`, work.SessionID, conversation, a)
+	work, err := store.Refresh(ctx, work.Assignment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	insert := func(id, principal string, seq int, text, delivery string, trigger bool) {
+		t.Helper()
+		claimExec(t, db, `INSERT INTO manager_inputs(id,workspace_id,session_id,channel_principal_id,channel_generation,admission_epoch,seq,text,trigger_agent_loop,delivery_mode)
+ VALUES($1,$2,$3,$4,1,1,$5,$6,$7,$8)`, id, work.WorkspaceID, work.SessionID, principal, seq, text, trigger, delivery)
+	}
+	initial, historyB, waiting, historyA, followup := fixtureID(20), fixtureID(21), fixtureID(22), fixtureID(23), fixtureID(24)
+	insert(initial, a, 1, "first request", "steer", true)
+	root, err := store.Claim(ctx, work, fixtureID(30))
+	if err != nil || root == nil || root.Input.ID != initial {
+		t.Fatal(root, err)
+	}
+	insert(historyB, b, 2, "context for B", "queue", false)
+	insert(waiting, b, 3, "request from B", "queue", true)
+	if input, err := store.ClaimSteering(ctx, work, *root); err != nil || input != nil {
+		t.Fatalf("B entered A's turn: %v %v", input, err)
+	}
+	insert(historyA, a, 4, "context for A", "queue", false)
+	insert(followup, a, 5, "follow-up from A", "steer", true)
+	if fresh, err := store.Refresh(ctx, work.Assignment); err != nil || !fresh.SteeringQueued {
+		t.Fatalf("A's follow-up did not wake steering: %v %v", fresh, err)
+	}
+	input, err := store.ClaimSteering(ctx, work, *root)
+	if err != nil || input == nil || input.ID != followup || !strings.Contains(input.Text, "context for A") || strings.Contains(input.Text, "context for B") || strings.Contains(input.Text, "request from B") {
+		t.Fatalf("A's steer picked the wrong batch: %v %v", input, err)
+	}
+	if err := store.ContextReceipt(ctx, work, followup, "committed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Complete(ctx, work, *root, "completed", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	next, err := store.Claim(ctx, work, fixtureID(31))
+	if err != nil || next == nil || next.Input.ID != waiting || !strings.Contains(next.Input.Text, "context for B") {
+		t.Fatalf("B's request and history did not get their own turn: %v %v", next, err)
+	}
+}
+
 func TestSteeringChecksOnlyTheCandidateBatch(t *testing.T) {
 	for _, invalidFirst := range []bool{false, true} {
 		name := "later revocation does not block steer"

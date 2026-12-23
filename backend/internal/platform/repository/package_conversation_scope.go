@@ -45,7 +45,9 @@ func (t *packageTx) PackageConversationScopeAllows(ctx context.Context, p servic
 	rule := p.ConversationScope.Private
 	if source.group != "" {
 		rule = p.ConversationScope.Group
-		if service.GroupToolCatalog(ctx) {
+		if source.binding != "" {
+			rule = groupSelectors(rule)
+		} else if service.GroupToolCatalog(ctx) {
 			rule = groupCatalogRule(rule)
 		}
 		// Any still-current group/person entry determines whether its category
@@ -66,11 +68,16 @@ func (t *packageTx) PackageConversationScopeAllows(ctx context.Context, p servic
 // group allowlist must still match; person-only lists don't affect schemas.
 func groupCatalogRule(rule service.PackageConversationRule) service.PackageConversationRule {
 	hasAllow := len(rule.Allow) != 0
-	rule.Allow = slices.DeleteFunc(slices.Clone(rule.Allow), func(v service.UsageSelector) bool { return v.Kind != "group" })
-	rule.Deny = slices.DeleteFunc(slices.Clone(rule.Deny), func(v service.UsageSelector) bool { return v.Kind != "group" })
+	rule = groupSelectors(rule)
 	if rule.Mode == "allowlist" && hasAllow && len(rule.Allow) == 0 {
 		rule.Mode = "inherit_with_blacklist"
 	}
+	return rule
+}
+
+func groupSelectors(rule service.PackageConversationRule) service.PackageConversationRule {
+	rule.Allow = slices.DeleteFunc(slices.Clone(rule.Allow), func(v service.UsageSelector) bool { return v.Kind != "group" })
+	rule.Deny = slices.DeleteFunc(slices.Clone(rule.Deny), func(v service.UsageSelector) bool { return v.Kind != "group" })
 	return rule
 }
 

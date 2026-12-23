@@ -63,6 +63,48 @@ func TestGroupLaneFollowsActorAdmissionAndResolvedResources(t *testing.T) {
 	}
 }
 
+func TestChannelGroupReusesNativeSessionAcrossSpeakers(t *testing.T) {
+	t.Setenv("KIKO_RUNTIME_TEMP_ROOT", t.TempDir())
+	worker := Worker{Root: t.TempDir(), Backend: &integration.Backend{URL: "http://127.0.0.1:8010"}}
+	w := repository.Work{WorkspaceID: NewID(), AgentID: NewID(), ConversationID: NewID(), Mode: "chat", ChatGroup: true, Assignment: repository.Assignment{SessionID: NewID()}}
+	channel := true
+	cfg := integration.HarnessConfig{WorkspaceID: w.WorkspaceID, AgentID: w.AgentID, ConversationID: w.ConversationID,
+		SessionID: w.SessionID, Mode: w.Mode, ChatAdmissionKey: "original", ChatCatalogChannel: &channel}
+	newTurn := func() repository.Turn {
+		principal := NewID()
+		return repository.Turn{ID: NewID(), Input: repository.Input{ID: NewID(), PrincipalType: "channel", ChannelPrincipalID: &principal}}
+	}
+	a, b := newTurn(), newTurn()
+	first, _, err := worker.prepareConfiguration(t.Context(), w, a, cfg, integration.Endpoint{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ChatAdmissionKey = "changed capabilities"
+	second, _, err := worker.prepareConfiguration(t.Context(), w, b, cfg, integration.Endpoint{})
+	if err != nil || first.Directory != second.Directory || first.RuntimeDirectory != second.RuntimeDirectory {
+		t.Fatalf("speakers did not share the Pi journal: %q %q %v", first.Directory, second.Directory, err)
+	}
+	piID := NewID()
+	if err = os.WriteFile(filepath.Join(first.Directory, "session.json"), []byte(`{"id":"`+piID+`"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	plan := planPi(second.piConfig(), "", groupLane(w, cfg, b.Input))
+	if got, err := plan.resolveNative(NewID()); err != nil || got != piID {
+		t.Fatalf("Pi did not resume the group journal: %q %v", got, err)
+	}
+	root, temp := t.TempDir(), filepath.Join(t.TempDir(), "runtime")
+	record, _, _, _, claudeID, _, err := prepareClaudeCodeDirectories(root, w, temp, "", groupLane(w, cfg, a.Input), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = writeCodexSessionRecord(record, claudeID, claudeCodeHarness); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, _, got, resume, err := prepareClaudeCodeDirectories(root, w, temp, "", groupLane(w, cfg, b.Input), false); err != nil || !resume || got != claudeID {
+		t.Fatalf("Claude Code did not resume the group journal: %q %t %v", got, resume, err)
+	}
+}
+
 func TestPiGroupShardsNeverReadLegacyOrAnotherActor(t *testing.T) {
 	t.Setenv("KIKO_RUNTIME_TEMP_ROOT", t.TempDir())
 	t.Setenv("KIKO_CONTEXT_ROOT", t.TempDir())
@@ -300,7 +342,7 @@ func TestCodexGroupWireIsolation(t *testing.T) {
 			cfg.Configuration.ModelID, cfg.Configuration.BaseURL, cfg.APIKey = "fixture-model", "http://127.0.0.1:7003/v1", "fixture-key"
 			a := repository.Input{ID: NewID(), PrincipalType: "web", SubmittedBy: NewID()}
 			b := repository.Input{ID: NewID(), PrincipalType: "web", SubmittedBy: NewID()}
-			legacy, aID, bID, reportID := NewID(), NewID(), NewID(), NewID()
+			legacy, aID, bID, reportID, sharedID := NewID(), NewID(), NewID(), NewID(), NewID()
 
 			type wireCall struct {
 				method, id string
@@ -338,7 +380,7 @@ func TestCodexGroupWireIsolation(t *testing.T) {
 					case "thread/start", "thread/resume", "thread/read":
 						id := req.Params.ThreadID
 						if req.Method == "thread/start" {
-							ids := []string{aID, bID, reportID}
+							ids := []string{aID, bID, reportID, sharedID}
 							i := started.Add(1)
 							if i > uint32(len(ids)) {
 								t.Errorf("unexpected extra thread/start")
@@ -393,6 +435,12 @@ func TestCodexGroupWireIsolation(t *testing.T) {
 			check(a, aID, wireCall{method: "thread/resume", id: aID})
 			cfg.ReportOnly = true
 			check(a, reportID, wireCall{method: "thread/start", ephemeral: true})
+			channel := true
+			cfg.ChatCatalogChannel, cfg.ReportOnly = &channel, false
+			a = repository.Input{ID: a.ID, PrincipalType: "channel", ChannelPrincipalID: &a.SubmittedBy}
+			b = repository.Input{ID: b.ID, PrincipalType: "channel", ChannelPrincipalID: &b.SubmittedBy}
+			check(a, sharedID, wireCall{method: "thread/start"})
+			check(b, sharedID, wireCall{method: "thread/resume", id: sharedID})
 		})
 	}
 }

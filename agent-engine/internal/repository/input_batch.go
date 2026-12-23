@@ -12,25 +12,25 @@ import (
 // prepareBatch is called while holding the session lock. The trigger owns the
 // execution authority; preceding context rows retain their own durable identity.
 func prepareBatch(ctx context.Context, tx *sql.Tx, w Work, input *Input, turn string) error {
-	_, err := prepareInputBatch(ctx, tx, w, input, turn, false, false)
+	_, err := prepareInputBatch(ctx, tx, w, input, turn, false, false, 0)
 	return err
 }
 
 // Steering verifies only the chosen batch. Confirmation-only input is kept
 // out of both ordinary batches and the unrelated history of prior inputs.
-func prepareInputBatch(ctx context.Context, tx *sql.Tx, w Work, input *Input, turn string, steer, restricted bool) (bool, error) {
+func prepareInputBatch(ctx context.Context, tx *sql.Tx, w Work, input *Input, turn string, steer, restricted bool, afterSeq int64) (bool, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id,text,source_kind,attachments,card_control_supplement,
  CASE WHEN NOT $6 THEN true WHEN $7 THEN manager_human_chat_input_allowed(id)
  ELSE (chat_admission_snapshot IS NOT NULL OR admission_epoch=(SELECT admission_epoch FROM manager_inputs root WHERE root.id=$5))
  AND manager_runtime_input_admission_allowed(id) END AS eligible
- FROM manager_inputs WHERE session_id=$1 AND status='queued' AND seq<=$2
+ FROM manager_inputs WHERE session_id=$1 AND status='queued' AND seq>$8 AND seq<=$2
  AND (NOT $6 OR CASE WHEN $7 THEN id=$5 ELSE NOT EXISTS(SELECT FROM manager_human_chat_inputs h WHERE h.input_id=manager_inputs.id) END)
  AND (NOT EXISTS(SELECT 1 FROM manager_human_dm_context h WHERE h.input_id=manager_inputs.id)
  OR (channel_principal_id=(SELECT channel_principal_id FROM manager_inputs root WHERE root.id=$5)
  AND admission_epoch=(SELECT admission_epoch FROM manager_inputs root WHERE root.id=$5)
  AND manager_runtime_input_actor_allowed(manager_inputs.id))) AND work_assignment_id IS NULL AND work_submission_id IS NULL
  AND (($4::uuid IS NOT NULL AND human_request_id=$4) OR ($4 IS NULL AND human_request_id IS NULL AND
- (($3::uuid IS NULL AND confirmation_request_id IS NULL) OR confirmation_request_id=$3))) ORDER BY seq`, w.SessionID, input.Seq, input.ConfirmationRequestID, input.HumanRequestID, input.ID, steer, restricted)
+ (($3::uuid IS NULL AND confirmation_request_id IS NULL) OR confirmation_request_id=$3))) ORDER BY seq`, w.SessionID, input.Seq, input.ConfirmationRequestID, input.HumanRequestID, input.ID, steer, restricted, afterSeq)
 	if err != nil {
 		return false, err
 	}

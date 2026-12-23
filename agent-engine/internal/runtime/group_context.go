@@ -14,9 +14,8 @@ import (
 	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
 )
 
-// A visible group Conversation remains one KIKO Session. Its _raw_ native
-// history (tool results, generated paths, plugin output) is not group history.
-// Only the same authenticated actor and admitted scope may share a journal.
+// Group history lives outside the old conversation-wide record. Channel groups
+// retain one journal per KIKO chat; Web groups retain per-actor journals.
 type groupNativeLane struct {
 	isolated   bool
 	persistent bool
@@ -25,10 +24,15 @@ type groupNativeLane struct {
 }
 
 func groupLane(w repository.Work, cfg integration.HarnessConfig, input repository.Input) groupNativeLane {
-	if w.Mode != "chat" || !(w.ChatGroup || cfg.ChatCatalogGroup) {
+	if w.Mode != "chat" || (!w.ChatGroup && !cfg.ChatCatalogGroup) {
 		return groupNativeLane{}
 	}
 	lane := groupNativeLane{isolated: true}
+	if cfg.ChatCatalogChannel != nil && *cfg.ChatCatalogChannel && !cfg.ConfirmationOnly {
+		// Start a fresh journal for the group instead of adopting earlier history
+		// from either the legacy chat record or an individual group member.
+		return groupNativeLane{isolated: true, persistent: true, key: "shared"}
+	}
 	if cfg.ConfirmationOnly || cfg.ReportOnly || cfg.ChatAdmissionKey == "" ||
 		input.ProcessCompletion || input.CorrectionOnly || input.ConfirmationRequestID != nil || input.HumanRequestID != nil {
 		return lane
@@ -264,8 +268,7 @@ func groupTurnDirectory(runtimeDir, turnID string) (string, error) {
 	return dir, ensurePrivateDir(dir)
 }
 
-// Read only the native identity in exactly this private shard; never fall back
-// to another actor's record (including the legacy conversation-wide record).
+// Read the native identity from the selected directory, without a legacy fallback.
 func groupNativeRecord(directory, protocol string) (string, error) {
 	file := filepath.Join(directory, "session.json")
 	const maxRecord = 8192

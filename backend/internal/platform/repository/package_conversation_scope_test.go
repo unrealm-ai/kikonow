@@ -138,6 +138,16 @@ func TestPackageConversationSceneRuntimeSnapshotAndDirectory(t *testing.T) {
 	check(principal, pack, false) // Actual conversation changes scene, not caller input.
 	pack.ConversationScope.Group.Enabled = true
 	check(principal, pack, true)
+	person := service.UsageSelector{Channel: "feishu", Kind: "user", ID: "ou_a", BindingID: b.ID, IdentityEpoch: b.IdentityEpoch}
+	group := service.UsageSelector{Channel: "feishu", Kind: "group", ID: "chat", BindingID: b.ID, IdentityEpoch: b.IdentityEpoch}
+	pack.ConversationScope.Group.Deny = []service.UsageSelector{person, dept}
+	check(principal, pack, true)
+	pack.ConversationScope.Group.Deny = append(pack.ConversationScope.Group.Deny, group)
+	check(principal, pack, false)
+	pack.ConversationScope.Group = service.PackageConversationRule{Enabled: true, Mode: "allowlist", Allow: []service.UsageSelector{person}}
+	check(principal, pack, false)
+	pack.ConversationScope.Group.Allow = append(pack.ConversationScope.Group.Allow, group)
+	check(principal, pack, true)
 }
 
 func TestPackageConversationManualSpacePersonalScene(t *testing.T) {
