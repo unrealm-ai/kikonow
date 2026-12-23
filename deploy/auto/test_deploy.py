@@ -153,6 +153,13 @@ class DeploymentTest(unittest.TestCase):
         self.assertFalse(deploy.PENDING.exists())
         self.assertEqual(deploy.read(deploy.CURRENT), self.old)
 
+    def test_migration_failure_does_not_start_backend(self):
+        self.mock["run"].side_effect = RuntimeError("migration failed")
+        with self.assertRaisesRegex(RuntimeError, "migration failed"):
+            deploy.tick()
+        self.mock["start"].assert_not_called()
+        self.assertTrue(deploy.MAINTENANCE.exists())
+
     def test_failed_migration_pauses_future_attempts(self):
         self.mock["output"].return_value = '{"phase":"failed"}'
         with self.assertRaises(RuntimeError):

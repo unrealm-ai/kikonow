@@ -236,6 +236,11 @@ const resources: Record<keyof typeof zh, string> = {
 
   // Plugin account & shared connections
   'pluginAccount.defaultName': '{plugin} account',
+  'cli.dedicated': 'Employee account only',
+  'cli.configured': 'Configured. The provider has not verified this account.',
+  'cli.save': 'Save account',
+  'cli.details': 'Preinstalled commands {commands} ({version}) include the following Skills — {skills}.',
+  'cli.trust': 'While the package is active, every new Bash shell and its children can read the token. Use only trusted environments and grant minimal permissions. Disconnecting cannot recall copied tokens.',
   'pluginAccount.heading.active': 'Account in use',
   'pluginAccount.heading.shared': 'Workspace shared account',
   'pluginAccount.status.verified': 'Verified',
@@ -437,6 +442,7 @@ const resources: Record<keyof typeof zh, string> = {
   'catalog.status.packageConflict': 'Package changed; please reselect',
   'catalog.status.toolChanged': 'Tools changed; please re-verify',
   'catalog.status.pluginUnavailable': 'Plugin unavailable',
+  'catalog.status.cliSkillConflict': 'A bundled CLI Skill conflicts with an assigned Skill. Check names and versions in this employee’s enabled packages.',
   'catalog.status.notFound': 'Target not found',
   'catalog.latestVersion': 'Latest version: {version}',
   'catalog.versionFiles': 'Version files ({count})',

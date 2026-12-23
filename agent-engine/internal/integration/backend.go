@@ -28,6 +28,7 @@ type HarnessConfig struct {
 	WecomCLIGrant              string       `json:"wecom_cli_grant,omitempty"`
 	FeishuCLIGrant             string       `json:"feishu_cli_grant,omitempty"`
 	FeishuCLIAppID             string       `json:"feishu_cli_app_id,omitempty"`
+	CLIGrant                   string       `json:"cli_grant,omitempty"`
 	ChatCatalogGroup           bool         `json:"chat_catalog_group,omitempty"`
 	ChatAdmissionKey           string       `json:"chat_admission_key,omitempty"`
 	ReasoningEffort            string       `json:"reasoning_effort,omitempty"`

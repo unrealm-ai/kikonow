@@ -234,8 +234,10 @@ func TestChannelArtifactProjectionDefersOnlyTheAffectedSelectionLane(t *testing.
 		channelTestRequire(t, err)
 		channelTestRequire(t, store.ProcessChannelInbox(ctx, svc))
 		turn := manager.NewID()
+		// No text reply is queued here. Put the turn past the two-second
+		// grace period so this sweep actually reaches the artifact trigger.
 		reviewExec(t, db, `INSERT INTO manager_turns(id,workspace_id,session_id,input_id,turn_no,assignment_id,generation,status,finished_at)
- SELECT $2,$3,i.session_id,i.id,1,$4,1,'completed',now() FROM manager_channel_inbox n JOIN manager_inputs i ON i.id=n.input_id WHERE n.id=$1`, n.ID, turn, workspace, manager.NewID())
+ SELECT $2,$3,i.session_id,i.id,1,$4,1,'completed',now()-interval '3 seconds' FROM manager_channel_inbox n JOIN manager_inputs i ON i.id=n.input_id WHERE n.id=$1`, n.ID, turn, workspace, manager.NewID())
 		for _, name := range fileNames {
 			file := manager.NewID()
 			reviewExec(t, db, `INSERT INTO manager_task_artifacts(id,turn_id,path,name,media_type,version,size_bytes)

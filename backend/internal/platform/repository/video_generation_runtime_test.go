@@ -173,14 +173,12 @@ func videoGenerationReply(t *testing.T, w http.ResponseWriter, body runtimeReque
 	if cardVideoReply(t, w, body) {
 		return
 	}
-	const name = "mcp__video_generation__generate_video"
-	var path, input, output string
+	var input, output string
 	count := 0
 	for _, m := range body.Messages {
 		if m.Role == "user" {
 			input = fmt.Sprint(m.Content)
 			count, output = 0, ""
-			path = videoOutputPath.FindString(input)
 		}
 		if m.Role == "tool" {
 			count++
@@ -204,24 +202,31 @@ func videoGenerationReply(t *testing.T, w http.ResponseWriter, body runtimeReque
 		}
 		return
 	}
-	if path != "" {
-		if count == 0 {
-			humanToolStream(t, w, []string{"mcp__task_cards__save_artifact_to_task_card"}, []any{map[string]string{"path": path}})
-		} else {
-			humanTextStream(t, w, "MP4 已发布。")
+	if count < 2 {
+		if count == 1 && !videoOutputPath.MatchString(output) {
+			t.Errorf("video generation did not finish: %.500s", output)
+			humanTextStream(t, w, "视频生成失败。")
+			return
 		}
+		humanToolStream(t, w, []string{"mcp__builtin__bash_start"}, []any{map[string]any{
+			"command":       "kiko media video --prompt 'A portrait close-up of a jade-green ceramic teacup on a wooden table, a delicate curl of steam rises in morning light, steady camera.' --aspect-ratio portrait --seconds 4 --request-key morning-tea-v1",
+			"yield_time_ms": 10000,
+		}})
 		return
 	}
-	if count < 2 {
-		for _, tool := range body.Tools {
-			if tool.Function.Name == name {
-				humanToolStream(t, w, []string{name}, []any{map[string]any{"prompt": "A portrait close-up of a jade-green ceramic teacup on a wooden table, a delicate curl of steam rises in morning light, steady camera.", "aspect_ratio": "portrait", "seconds": 4, "request_key": "morning-tea-v1"}})
-				return
-			}
+	if count == 2 {
+		path := videoOutputPath.FindString(output)
+		if path == "" {
+			t.Errorf("video replay failed: %.500s", output)
+		} else if reportToolCatalog(body)["mcp__task_delegation__reply_with_files"] != "" {
+			humanToolStream(t, w, []string{"mcp__task_delegation__reply_with_files"}, []any{map[string]any{"files": []map[string]string{{"kind": "project_file", "path": path}}}})
+			return
+		} else {
+			humanToolStream(t, w, []string{"mcp__task_cards__task_card_submit_result"}, []any{map[string]string{"result": "MP4 已发布。"}})
+			return
 		}
-		t.Error("video tool missing")
 	}
-	humanTextStream(t, w, "视频已提交，等待成片。")
+	humanTextStream(t, w, "MP4 已发布。")
 }
 func (f *videoRuntimeFixture) verify(t *testing.T, call func(string, string, any, string) map[string]any, server, token, w, actor string, agent service.Agent) {
 	t.Helper()

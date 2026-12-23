@@ -8,14 +8,13 @@ import (
 )
 
 func TestPlannedTasksUpgradePreservesStartedWork(t *testing.T) {
-	db, models, w, actor := modelFixtureThrough(t, "000044_notification_group_candidates.sql")
-	model := saveTestModel(t, models, w, actor)
+	db, w, actor, modelID := legacyModelFixtureThrough(t, "000044_notification_group_candidates.sql")
 	agent, conv, task, session := manager.NewID(), manager.NewID(), manager.NewID(), manager.NewID()
 	for _, x := range []struct {
 		q    string
 		args []any
 	}{
-		{`INSERT INTO platform_agents(id,workspace_id,name,version,config_version,admission_epoch,model_profile_id)VALUES($1,$2,'legacy',1,1,1,$3)`, []any{agent, w, model.ID}},
+		{`INSERT INTO platform_agents(id,workspace_id,name,version,config_version,admission_epoch,model_profile_id)VALUES($1,$2,'legacy',1,1,1,$3)`, []any{agent, w, modelID}},
 		{`INSERT INTO manager_conversations(id,workspace_id,agent_id,created_by)VALUES($1,$2,$3,$4)`, []any{conv, w, agent, actor}},
 		{`INSERT INTO manager_tasks(id,workspace_id,conversation_id,agent_id)VALUES($1,$2,$3,$4)`, []any{task, w, conv, agent}},
 		{`INSERT INTO manager_sessions(id,workspace_id,agent_id,conversation_id,task_id,created_by,mode,configuration)VALUES($1,$2,$3,$4,$5,$6,'task','{}')`, []any{session, w, agent, conv, task, actor}},

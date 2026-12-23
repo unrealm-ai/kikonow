@@ -63,6 +63,23 @@ var cardCopy = map[string]map[string]*ResourceCard{
 	},
 }
 
+// Keep bilingual CLI copy editable without changing the executable policy or
+// the immutable Skill version. Other resource cards retain their existing keys.
+func init() {
+	var cards map[string]map[string]*ResourceCard
+	if err := readCatalogJSON("cli-cards", &cards); err != nil {
+		panic(err)
+	}
+	for kind, items := range cards {
+		for key, item := range items {
+			if cardCopy[kind] == nil || cardCopy[kind][key] != nil || item == nil || item.SummaryZH == "" || item.SummaryEN == "" || item.Highlights == "" || item.HighlightsEN == "" {
+				panic("invalid CLI card: " + kind + "/" + key)
+			}
+			cardCopy[kind][key] = item
+		}
+	}
+}
+
 func BuiltinResourceCard(kind, key string) *ResourceCard {
 	return cardCopy[kind][key]
 }

@@ -5,7 +5,7 @@ import WechatCredentialHelp from '../components/WechatCredentialHelp.vue';
 import { platformSettings } from '../api/platform-settings';
 import { activeWorkspaceId, D2ApiError } from '../api/client';
 import { pluginsApi, type AuthType, type Plugin, type PluginAccount, type ConnectionOwner } from '../api/capabilities';
-import { t } from '../i18n';
+import { isZh, t } from '../i18n';
 
 const props = defineProps<{ employeeId: string; plugin: Plugin; versionId: string; canManage: boolean; allowSourceChange?: boolean; authorizationId?: string | undefined; createAuthorization?: boolean; upgradeSelection?: boolean }>();
 const emit = defineEmits<{ account: [value: PluginAccount | undefined]; busy: [value: boolean]; dirty: [value: boolean]; upgradeAuthorization: [id: string] }>();
@@ -21,6 +21,10 @@ const officialProvider = computed(() => props.plugin.scope === 'official' ? prop
 const feishu = computed(() => ['https://mcp.feishu.cn/mcp', 'https://open.feishu.cn/open-apis'].includes(officialProvider.value));
 const wecom = computed(() => officialProvider.value === 'https://qyapi.weixin.qq.com/cli');
 const dingtalkApp = computed(() => officialProvider.value === 'https://api.dingtalk.com');
+const cli = computed(() => props.plugin.cli);
+const cliFields = computed(() => cli.value?.auth.fields ?? []);
+const cliValues = ref<Record<string, string>>({});
+const localValidation = computed(() => !!cli.value && cli.value.auth.type !== 'none' && !cli.value.auth.provider);
 const wechat = computed(() => officialProvider.value === 'https://api.weixin.qq.com/cgi-bin/draft/add');
 const wechatEgress = ref(''), wechatSetupError = ref('');
 watch(wechat, (enabled, _, cleanup) => {
@@ -44,7 +48,7 @@ const methods = computed(() => props.plugin.supported_auth_methods ?? [props.plu
 const defaultMethod = computed(() => props.plugin.default_auth_method ?? props.plugin.auth_type);
 const authMethod = ref<AuthType>(defaultMethod.value);
 const methodChanged = computed(() => !!account.value && authMethod.value !== (account.value.auth_method ?? props.plugin.auth_type));
-const connectionStatus = computed(() => account.value?.enabled && account.value.validated ? t('resources.pluginAccount.status.verified') : props.plugin.auth_type==='none' && account.value?.enabled ? t('resources.pluginAccount.status.pendingTools') : t('resources.pluginAccount.status.reauthRequired'));
+const connectionStatus = computed(() => account.value?.enabled && account.value.validated ? (localValidation.value ? t('resources.cli.configured') : t('resources.pluginAccount.status.verified')) : props.plugin.auth_type==='none' && account.value?.enabled ? t('resources.pluginAccount.status.pendingTools') : t('resources.pluginAccount.status.reauthRequired'));
 const credentialLabel = computed(() => {
   if (github.value) return t('resources.pluginAccount.cred.githubPat');
   switch (officialProvider.value) {
@@ -59,6 +63,7 @@ const credentialLabel = computed(() => {
   }
 });
 const replace = ref(false);
+watch(replace, active => { if (!active) cliValues.value = {}; });
 const source = ref<ConnectionOwner>('workspace'), revision = ref(0);
 const pendingPrivate = ref(false), sharedAvailable = ref(false);
 const availableAccounts = ref<PluginAccount[]>([]);
@@ -73,7 +78,7 @@ const credentialEditor = computed(() => props.canManage && source.value !== 'non
 let pendingAuthorization = '';
 const sharedOptions = computed(() => availableAccounts.value.filter(value => value.authorization_id && value.enabled && value.validated)
   .map(value => ({ label: value.external_account ? `${value.name} (${value.external_account})` : value.name, value: value.authorization_id! })));
-const showSourceOptions = computed(() => !!props.employeeId && props.plugin.auth_type !== 'none' && (!wechat.value || sharedAvailable.value));
+const showSourceOptions = computed(() => !cli.value && !!props.employeeId && props.plugin.auth_type !== 'none' && (!wechat.value || sharedAvailable.value));
 const owner = computed(() => source.value==='agent' ? props.employeeId : '');
 const oauth = computed(() => authMethod.value === 'oauth');
 watch(authMethod, () => { secret.value = ''; replace.value = false; });
@@ -134,10 +139,12 @@ let epoch = 0;
 let controller: AbortController | undefined;
 const mustReplace = computed(() => !account.value || account.value.plugin_version_id !== props.versionId || !account.value.enabled || methodChanged.value);
 async function load() {
+  cliValues.value = {};
   pendingPrivate.value = false; sharedAvailable.value = false; choosingShared.value = false;
   authMethod.value = defaultMethod.value;
   appID.value='';tenantTools.value='';tenantScopes.value='';tenantEndpoint.value='';tenantIssuer.value='';tenantClient.value='';tenantSecret.value='';
   const current = ++epoch; ready.value=false; name.value=''; controller?.abort(); loading.value = true; error.value = ''; account.value = undefined; secret.value = ''; replace.value = false; emit('account', undefined);
+  if (cli.value && (props.plugin.auth_type==='none' || !props.employeeId)) { loading.value = false; return; }
   const w = activeWorkspaceId.value;
   try {
     const selected = props.employeeId ? await pluginsApi.source(w,props.employeeId,props.plugin.id,props.versionId) : undefined;
@@ -151,8 +158,8 @@ async function load() {
     sharedSelection.value = selected?.authorization_id ?? '';
     canManageShared.value = selected?.can_select_shared !== false;
     usesNamedConnections.value = selected?.can_select_shared !== undefined;
-    if (wechat.value && selected) {
-      sharedAvailable.value = selected.workspace_available ?? (selected.source === 'workspace' && !!a?.enabled && !!a.validated);
+    if ((wechat.value || cli.value) && selected) {
+      sharedAvailable.value = !cli.value && (selected.workspace_available ?? (selected.source === 'workspace' && !!a?.enabled && !!a.validated));
       if (!sharedAvailable.value && selected.source === 'workspace') {
         let privateAccount: PluginAccount | undefined;
         try { privateAccount = await pluginsApi.account(w,props.employeeId,props.plugin.id,props.versionId); }
@@ -178,13 +185,23 @@ async function load() {
 }
 watch(() => [props.employeeId, props.plugin.id, props.versionId, props.authorizationId, props.createAuthorization, activeWorkspaceId.value], () => { consent=undefined; pendingAuthorization=''; void load(); }, { immediate: true });
 watch(() => props.versionId, () => { secret.value = ''; });
-watch(() => (pendingPrivate.value && (!wechat.value || sharedAvailable.value)) || !!secret.value || !!appID.value.trim() || replace.value || methodChanged.value || (ready.value && !loading.value && name.value !== baselineName.value), value => emit('dirty', value));
+watch(() => (pendingPrivate.value && !cli.value && (!wechat.value || sharedAvailable.value)) || Object.values(cliValues.value).some(Boolean) || !!secret.value || !!appID.value.trim() || replace.value || methodChanged.value || (ready.value && !loading.value && name.value !== baselineName.value), value => emit('dirty', value));
 const needsAppID = computed(() => feishu.value || wechat.value || wecom.value || dingtalkApp.value);
 const appIDLabel = computed(() => t(wechat.value ? 'resources.pluginAccount.field.wechatAppId'
   : wecom.value ? 'resources.pluginAccount.field.wecomBotId'
   : dingtalkApp.value ? 'resources.pluginAccount.field.dingtalkAppKey'
   : 'resources.pluginAccount.field.feishuAppId'));
-const canSave = computed(() => (!wechat.value || !!wechatEgress.value) && (!(mustReplace.value || replace.value) || !needsAppID.value || !!appID.value.trim()) && credentialEditor.value && ready.value && !loading.value && !saving.value && (wechat.value && mustReplace.value || !!name.value.trim()) && (oauth.value || authMethod.value === 'none' || (!(mustReplace.value || replace.value) || !!secret.value)));
+const credentialsReady = computed(() => {
+  if (oauth.value || authMethod.value === 'none' || !(mustReplace.value || replace.value)) return true;
+  if (cli.value) return cliFields.value.length > 0 && cliFields.value.every(f => !!cliValues.value[f.key]?.trim());
+  return !!secret.value && (!needsAppID.value || !!appID.value.trim());
+});
+const canSave = computed(() => (!wechat.value || !!wechatEgress.value) && credentialEditor.value && ready.value && !loading.value && !saving.value && (wechat.value && mustReplace.value || !!name.value.trim()) && credentialsReady.value);
+function credentialPayload() {
+  if (!cli.value) return needsAppID.value ? JSON.stringify({app_id:appID.value.trim(),app_secret:secret.value}) : secret.value;
+  if (cli.value.auth.type === 'token') return cliValues.value.token ?? '';
+  return JSON.stringify(Object.fromEntries(cliFields.value.map(f => [f.key, f.secret ? cliValues.value[f.key] : cliValues.value[f.key]?.trim()])));
+}
 async function save() {
   if (!canSave.value) return;
   const current = epoch; const w = activeWorkspaceId.value;
@@ -206,17 +223,18 @@ async function save() {
     const result = await pluginsApi.saveAccount(
       w, owner.value, props.plugin.id,
       { name: wechat.value && mustReplace.value ? '' : name.value.trim(), plugin_version_id: props.versionId, version: account.value?.version || 0,
-        ...(createAuthorization ? { create_authorization: true } : grant ? { authorization_id: grant } : {}), ...(methods.value.length > 1 ? {auth_method: authMethod.value} : {}), ...(authMethod.value !== 'none' && (mustReplace.value || replace.value) ? { secret: needsAppID.value ? JSON.stringify({app_id:appID.value.trim(),app_secret:secret.value}) : secret.value } : {}) },
+        ...(createAuthorization ? { create_authorization: true } : grant ? { authorization_id: grant } : {}), ...(methods.value.length > 1 ? {auth_method: authMethod.value} : {}), ...(authMethod.value !== 'none' && (mustReplace.value || replace.value) ? { secret: credentialPayload() } : {}) },
       controller.signal
     );
     if (current !== epoch) return;
+    cliValues.value = {};
     if (pendingPrivate.value) {
       saving.value = false; emit('busy', false);
       await load();
     } else {
       account.value = result; name.value = result.name || name.value; baselineName.value = name.value; secret.value = ''; replace.value = false; emit('account', result);
     }
-    message.success(t('resources.pluginAccount.toast.saved'));
+    message.success(localValidation.value ? t('resources.cli.configured') : t('resources.pluginAccount.toast.saved'));
   } catch (e) { if (current === epoch) error.value = e instanceof Error ? e.message : t('resources.pluginAccount.error.probeFailed'); }
   finally { clearTimeout(timeout); if (current === epoch) { saving.value = false; emit('busy', false); } }
 }
@@ -229,11 +247,14 @@ async function revoke() {
   } catch (e) { if (current === epoch) { if(e instanceof D2ApiError && e.code==='upstream_revocation_unconfirmed') await load();error.value = e instanceof Error ? e.message : t('resources.pluginAccount.error.revokeFailed'); } }
   finally { saving.value = false; emit('busy', false); }
 }
-onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch; controller?.abort(); secret.value = ''; emit('busy', false); emit('dirty', false); });
+onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch; controller?.abort(); cliValues.value = {}; secret.value = ''; emit('busy', false); emit('dirty', false); });
 </script>
 
 <template>
-  <div class="resource-fieldset">
+  <p v-if="cli" class="resource-hint-sm">{{ t('resources.cli.details', { commands: cli.commands.join(', '), version: cli.version, skills: cli.skills.join(', ') }) }}</p>
+  <p v-if="cli && plugin.auth_type==='none'" class="resource-hint-sm">{{ t('resources.connection.noAuth') }}</p>
+  <div v-else-if="!cli || employeeId" class="resource-fieldset">
+    <NAlert v-if="cli" type="warning">{{ t('resources.cli.trust') }}</NAlert>
     <div class="resource-fieldset-head">
       <strong>{{ plugin.auth_type==='none'?t('resources.tools.heading'):employeeId ? t('resources.pluginAccount.heading.active') : t('resources.pluginAccount.heading.shared') }}</strong>
       <span v-if="account" class="status-pill" :class="account.enabled && account.validated ? 'status-pill--success' : 'status-pill--warning'">
@@ -255,7 +276,7 @@ onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch;
       <p v-if="wechatEgress"><code>{{ wechatEgress }}</code> <NButton size="tiny" secondary @click="copyWechatIP">{{ t('resources.pluginAccount.action.copyEgress') }}</NButton></p>
       <p v-else>{{ wechatSetupError || t('resources.pluginAccount.wechat.egressPending') }}</p>
     </NAlert>
-    <p v-if="pendingPrivate && (!wechat || sharedAvailable)" class="resource-hint-sm">{{ t('resources.pluginAccount.pendingPrivateHint') }}</p>
+    <p v-if="pendingPrivate && !cli && (!wechat || sharedAvailable)" class="resource-hint-sm">{{ t('resources.pluginAccount.pendingPrivateHint') }}</p>
     <label v-if="methods.length > 1" class="resource-form-label">{{ t('resources.common.authMethod') }}
       <select v-model="authMethod" :aria-label="t('resources.common.authMethod')" :disabled="!credentialEditor || !ready || loading || saving">
         <option v-for="method in methods" :key="method" :value="method">{{ method==='bearer' ? t('resources.auth.pat') : t('resources.auth.oauthWeb') }}</option>
@@ -282,7 +303,7 @@ onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch;
       </div>
       <div class="resource-detail-row">
         <span class="resource-detail-lbl">{{ t('resources.pluginAccount.field.probeResult') }}</span>
-        <span class="resource-detail-val tabular-num">{{ connectionStatus }}<template v-if="account.validated">{{ t('resources.pluginAccount.visibleToolsSuffix', { count: account.tools.length }) }}</template></span>
+        <span class="resource-detail-val tabular-num">{{ connectionStatus }}<template v-if="!cli && account.validated">{{ t('resources.pluginAccount.visibleToolsSuffix', { count: account.tools.length }) }}</template></span>
       </div>
     </div>
     <div v-if="credentialEditor" style="display: flex; flex-direction: column; gap: 10px;">
@@ -297,7 +318,14 @@ onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch;
         {{ appIDLabel }}
         <NInput v-model:value="appID" :input-props="{ 'aria-label': appIDLabel }" :disabled="saving" />
       </label>
-      <label v-if="!oauth && plugin.auth_type !== 'none' && (mustReplace || replace)" class="resource-form-label">
+      <template v-if="cli && (mustReplace || replace)">
+        <label v-for="field in cliFields" :key="field.key" class="resource-form-label">
+          {{ isZh ? field.zh : field.en }}<template v-if="field.secret">{{ t('resources.pluginAccount.writeOnlySuffix') }}</template>
+          <NInput :value="cliValues[field.key] ?? ''" @update:value="value => cliValues[field.key] = value" :type="field.secret ? 'password' : 'text'"
+            :input-props="{ 'aria-label': isZh ? field.zh : field.en }" :autocomplete="field.secret ? 'new-password' : 'off'" :disabled="saving" />
+        </label>
+      </template>
+      <label v-else-if="!cli && !oauth && plugin.auth_type !== 'none' && (mustReplace || replace)" class="resource-form-label">
         {{ credentialLabel }}<template v-if="!wechat">{{ t('resources.pluginAccount.writeOnlySuffix') }}</template>
         <NInput v-model:value="secret" type="password" autocomplete="new-password" :disabled="saving" />
       </label>
@@ -318,7 +346,7 @@ onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch;
         </template>
       </template>
       <div class="resource-actions">
-        <NButton type="primary" secondary size="small" :loading="saving" :disabled="!canSave" @click="save">{{ github && oauth ? t('resources.pluginAccount.action.authorizeGithub') : oauth ? (source==='workspace'?t('resources.pluginAccount.action.connectShared'):t('resources.pluginAccount.action.connectDedicated')) : plugin.auth_type==='none'?t('resources.pluginAccount.action.rediscoverTools'):(source==='workspace'?t('resources.pluginAccount.action.saveShared'):t('resources.pluginAccount.action.saveAccount')) }}</NButton>
+        <NButton type="primary" secondary size="small" :loading="saving" :disabled="!canSave" @click="save">{{ localValidation ? t('resources.cli.save') : github && oauth ? t('resources.pluginAccount.action.authorizeGithub') : oauth ? (source==='workspace'?t('resources.pluginAccount.action.connectShared'):t('resources.pluginAccount.action.connectDedicated')) : plugin.auth_type==='none'?t('resources.pluginAccount.action.rediscoverTools'):(source==='workspace'?t('resources.pluginAccount.action.saveShared'):t('resources.pluginAccount.action.saveAccount')) }}</NButton>
         <NPopconfirm v-if="account?.enabled" @positive-click="revoke">
           <template #trigger>
             <NButton size="small" type="error" quaternary :disabled="saving">{{ t('resources.pluginAccount.action.revoke') }}</NButton>

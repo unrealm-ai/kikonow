@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -107,8 +108,33 @@ func TestNamedPluginAuthorizationsKeepEmployeesAndVersionsIndependent(t *testing
 }
 
 func TestPluginAuthorizationMigrationPreservesExistingCatalogues(t *testing.T) {
+	for _, legacy := range []bool{false, true} {
+		name := "main"
+		if legacy {
+			name = "pre-release"
+		}
+		t.Run(name, func(t *testing.T) { testPluginAuthorizationMigration(t, legacy) })
+	}
+}
+func testPluginAuthorizationMigration(t *testing.T, legacy bool) {
 	ctx := context.Background()
-	db := workspaceTestDBThrough(t, "000172_plugin_credential_reuse.sql")
+	base := "000174_plugin_credential_reuse.sql"
+	if legacy {
+		base = "000171_zzzz.sql"
+	}
+	db := workspaceTestDBThrough(t, base)
+	if legacy {
+		data, err := os.ReadFile("testdata/legacy_000172_plugin_credential_reuse.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = db.ExecContext(ctx, strings.Split(string(data), "-- +goose Down")[0]); err != nil {
+			t.Fatal(err)
+		}
+		// A deployed pre-release has recorded 172 for the alias DDL. The upstream
+		// CLI 172 must not be replayed by Goose. 174 repairs that gap explicitly.
+		base = "000172_official_cli.sql"
+	}
 	actor := service.NewID()
 	insertWorkspaceAccount(t, db, actor, "authorization-migration@example.test")
 	w, err := (&service.WorkspaceService{Store: NewWorkspaceStore(db)}).Create(ctx, actor, "Migration", "")
@@ -136,7 +162,11 @@ func TestPluginAuthorizationMigrationPreservesExistingCatalogues(t *testing.T) {
 	}
 	reviewExec(t, db, `INSERT INTO platform_plugin_connections(id,workspace_id,plugin_id,plugin_version_id,name,version,enabled,validated,credential,validated_at,auth_method,credential_source_id)
  VALUES($1,$2,$3,$4,'Root',7,true,true,$5,now(),'bearer',NULL),($6,$2,$3,$7,'Alias',1,true,true,''::bytea,now(),'bearer',$1)`, root, w.ID, plugin, first, []byte("fixture-ciphertext"), alias, next)
-	applyTestMigrations(t, ctx, db, "000172_plugin_credential_reuse.sql", "")
+	applyTestMigrations(t, ctx, db, base, "")
+	var cliOK bool
+	if err = db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid='platform_plugin_versions'::regclass AND attname='cli_definition' AND NOT attisdropped) AND EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='platform_plugin_versions'::regclass AND conname='platform_plugin_versions_check' AND pg_get_constraintdef(oid) LIKE '%cli://%')`).Scan(&cliOK); err != nil || !cliOK {
+		t.Fatalf("CLI migrations not reconciled: %v", err)
+	}
 	for _, pair := range [][2]string{{first, root}, {next, alias}} {
 		var id, grant, endpoint string
 		var revision int64

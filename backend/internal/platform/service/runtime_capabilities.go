@@ -88,6 +88,8 @@ type RuntimeSkill struct {
 }
 type RuntimePlugin struct {
 	ChannelBindingID string `json:"-"`
+	cli              *CLIDefinition
+	cliSecret        string
 	catalogValidated bool
 	SourceRevision   int64             `json:"-"`
 	Source           string            `json:"source,omitempty"`
@@ -133,6 +135,7 @@ type RuntimePackageSummary struct {
 }
 
 type RuntimeResources struct {
+	CLIAccounts      []RuntimeAccountPin     `json:"-"`
 	Skills           []RuntimeSkill          `json:"skills"`
 	Plugins          []RuntimePlugin         `json:"plugins"`
 	Problems         []string                `json:"problems"`
@@ -142,7 +145,21 @@ type RuntimeResources struct {
 // Effective intersects each original package with that same package's current
 // grant. It never flattens caller scopes across packages or adds new resources.
 func (s *RuntimeService) Effective(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities) ([]CapabilityPackage, error) {
-	if (admittedChatInput(ctx) != "" || admittedTaskInput(ctx) != "") && snapshot != nil {
+	packs, _, err := s.effectiveResources(ctx, w, actor, employee, snapshot)
+	return packs, err
+}
+
+func (s *RuntimeService) effectiveResources(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities) ([]CapabilityPackage, []string, error) {
+	packs, err := s.effectivePackages(ctx, w, actor, employee, snapshot, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	problems, err := s.attachCLI(ctx, w, actor, employee, snapshot, packs)
+	return packs, problems, err
+}
+
+func (s *RuntimeService) effectivePackages(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, live bool) ([]CapabilityPackage, error) {
+	if !live && (admittedChatInput(ctx) != "" || admittedTaskInput(ctx) != "") && snapshot != nil {
 		// Manager already selected the execution-specific pins at admission.
 		// Resource transactions still validate the active input and the exact
 		// resource/credential, without recomputing package defaults.
@@ -206,7 +223,7 @@ func (s *RuntimeService) Effective(ctx context.Context, w, actor, employee strin
 		}
 		for _, plugin := range old.Plugins {
 			for _, live := range current.Plugins {
-				if live.PluginID == plugin.PluginID {
+				if live.PluginID == plugin.PluginID && (!IsCLIPlugin(plugin.PluginID) || live.VersionID == plugin.VersionID) {
 					plugin.ToolGrants = intersectPluginGrants(plugin.ToolGrants, live.ToolGrants)
 					p.Plugins = append(p.Plugins, plugin)
 					break
@@ -235,7 +252,7 @@ func (s *RuntimeService) ResolveInvocation(ctx context.Context, w, actor, employ
 }
 
 func (s *RuntimeService) resolve(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, probe, preferSaved, catalogOnly bool) (RuntimeResources, error) {
-	packs, err := s.Effective(ctx, w, actor, employee, snapshot)
+	packs, problems, err := s.effectiveResources(ctx, w, actor, employee, snapshot)
 	if err != nil {
 		return RuntimeResources{}, err
 	}
@@ -244,9 +261,9 @@ func (s *RuntimeService) resolve(ctx context.Context, w, actor, employee string,
 		return out, err
 	}
 	if probed {
-		// Only re-evaluate package provenance after an actual live network probe;
-		// skip the redundant second pass when all tools came from saved catalog.
-		packs, err = s.Effective(ctx, w, actor, employee, snapshot)
+		// Re-evaluate package provenance as well as resources after discovery.
+		// A shared tool can remain usable after revocation of one of its packages.
+		packs, problems, err = s.effectiveResources(ctx, w, actor, employee, snapshot)
 		if err != nil {
 			return RuntimeResources{}, err
 		}
@@ -256,6 +273,7 @@ func (s *RuntimeService) resolve(ctx context.Context, w, actor, employee string,
 		}
 		out = intersectRuntime(out, current)
 	}
+	out.Problems = append(out.Problems, problems...)
 	for _, pack := range packs {
 		if out.hasPackageResource(pack) {
 			out.PackageSummaries = append(out.PackageSummaries, RuntimePackageSummary{Name: pack.Name, Description: pack.Description})
@@ -409,6 +427,12 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 				}
 			}
 		}
+		if def := cliCatalog()[pin.PluginID]; def != nil {
+			if def.Auth.Type != "none" && account.ID != "" {
+				out.CLIAccounts = append(out.CLIAccounts, account)
+			}
+			continue
+		}
 		if account.ID == "" {
 			out.Problems = append(out.Problems, "plugin_authorization_missing:"+pin.PluginID)
 			continue
@@ -462,6 +486,7 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 
 func intersectRuntime(discovered, current RuntimeResources) RuntimeResources {
 	out := RuntimeResources{Skills: current.Skills, Plugins: []RuntimePlugin{}, Problems: append(discovered.Problems, current.Problems...)}
+	out.CLIAccounts = current.CLIAccounts
 	for _, p := range discovered.Plugins {
 		for _, now := range current.Plugins {
 			if p.PluginID != now.PluginID || p.VersionID != now.VersionID || p.AccountID != now.AccountID || p.AccountVersion != now.AccountVersion {
@@ -651,6 +676,12 @@ func (s *PluginService) runtimePlugin(ctx context.Context, w, actor, employee st
 			return Fail("plugin_authorization_changed", 403, "插件账号已变更或撤销，原会话不会切换账号")
 		}
 		out = RuntimePlugin{SourceRevision: pin.SourceRevision, Source: a.Source, PluginID: pin.PluginID, VersionID: version, AccountID: a.ID, AccountVersion: a.Version, Endpoint: p.Endpoint, Headers: map[string]string{}, Tools: a.Tools, catalogValidated: a.Validated}
+		if p.CLI != nil || IsCLIPlugin(p.ID) {
+			if a.Source != "agent" || employee == "" || !p.compatibleCLI() {
+				return cliIncompatible()
+			}
+			out.cli = p.CLI
+		}
 		if catalogOnly {
 			return nil // The trusted relay acquires real credentials at invocation.
 		}
@@ -664,6 +695,10 @@ func (s *PluginService) runtimePlugin(ctx context.Context, w, actor, employee st
 		}
 		if err != nil {
 			return err
+		}
+		if out.cli != nil {
+			out.cliSecret = secret
+			return nil
 		}
 		switch p.AuthType {
 		case "bearer", "oauth":

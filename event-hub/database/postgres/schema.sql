@@ -5509,8 +5509,10 @@ CREATE TABLE public.platform_plugin_versions (
     handler_key text,
     default_tools jsonb DEFAULT '[]'::jsonb NOT NULL,
     default_scenes jsonb DEFAULT '[]'::jsonb NOT NULL,
+    cli_definition jsonb,
     CONSTRAINT platform_plugin_versions_auth_type_check CHECK ((auth_type = ANY (ARRAY['none'::text, 'bearer'::text, 'api_key'::text, 'oauth'::text]))),
-    CONSTRAINT platform_plugin_versions_check CHECK ((((execution_kind = 'remote'::text) AND (distribution = 'manual'::text) AND (handler_key IS NULL)) OR ((execution_kind = 'platform_managed'::text) AND (distribution = 'all_agents'::text) AND (workspace_id IS NULL) AND (handler_key IS NOT NULL)))),
+    CONSTRAINT platform_plugin_versions_check CHECK ((((execution_kind = 'remote'::text) AND (distribution = 'manual'::text) AND (handler_key IS NULL)) OR ((execution_kind = 'platform_managed'::text) AND (distribution = 'all_agents'::text) AND (workspace_id IS NULL) AND (handler_key IS NOT NULL)) OR ((execution_kind = 'cli'::text) AND (distribution = 'manual'::text) AND (workspace_id IS NULL) AND (handler_key IS NULL) AND (endpoint ~~ 'cli://%'::text)))),
+    CONSTRAINT platform_plugin_versions_check1 CHECK (((cli_definition IS NULL) OR ((execution_kind = 'cli'::text) AND (jsonb_typeof(cli_definition) = 'object'::text)))),
     CONSTRAINT platform_plugin_versions_public_tools_check CHECK ((jsonb_typeof(public_tools) = 'array'::text)),
     CONSTRAINT platform_plugin_versions_version_check CHECK ((version > 0))
 );

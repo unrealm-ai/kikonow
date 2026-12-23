@@ -44,6 +44,12 @@ func CompatiblePluginCredential(old, next Plugin, method string) bool {
 	if old.ID != next.ID {
 		return false
 	}
+	if old.CLI != nil || next.CLI != nil {
+		if old.CLI == nil || next.CLI == nil || !next.compatibleCLI() || old.CLI.Auth.Type != next.CLI.Auth.Type || old.CLI.Auth.Provider != next.CLI.Auth.Provider ||
+			!slices.EqualFunc(old.CLI.Auth.Fields, next.CLI.Auth.Fields, func(a, b CLIField) bool { return a.Key == b.Key && a.Secret == b.Secret }) {
+			return false
+		}
+	}
 	a, err := pluginCredentialTarget(old, method)
 	if err != nil {
 		return false
@@ -157,7 +163,12 @@ func (s *PluginService) prepareUpgradeReuse(ctx context.Context, w, actor, emplo
 	}
 	// Probe outside the workspace transaction. No secret is returned or persisted
 	// in a new row, and no pending capability is granted by this read.
-	tools, err := s.probeAccount(ctx, target, token)
+	var tools []MCPTool
+	if target.CLI != nil {
+		err = s.verifyCLI(ctx, target, token)
+	} else {
+		tools, err = s.probeAccount(ctx, target, token)
+	}
 	if err != nil {
 		return nil, err
 	}

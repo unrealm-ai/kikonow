@@ -186,7 +186,7 @@ jobs:
             test "$(id -u)" = 1000
             test -x /opt/kikoteam/sandbox-runner/bin/sandbox-runner
             test -f /opt/kikoteam/sandbox-runner/builtin-mcp/dist/http-main.js
-            command -v node rg fd ffmpeg ffprobe python3 libreoffice >/dev/null
+            command -v node rg fd ffmpeg ffprobe gh git lark-cli python3 libreoffice >/dev/null
             ! /opt/kikoteam/sandbox-runner/bin/sandbox-runner --config /nonexistent 2>/dev/null
           '
           docker run --rm --entrypoint /bin/bash "$ENGINE_IMAGE_ID" -euo pipefail -c '
@@ -231,7 +231,7 @@ jobs:
             -v "$RUNNER_TEMP/runtime.test:/runtime.test:ro" \
             -v "$PWD/event-hub/database/postgres/migrations:/opt/kikoteam/event-hub/database/postgres/migrations:ro" \
             -w /opt/kikoteam/backend/internal/platform/repository --entrypoint /runtime.test "$IMAGE_ID" \
-            -test.run '^TestManagerRuntime(Chat|HumanRequests|BashCompletion)EndToEnd$' -test.v -test.timeout 6m
+            -test.run '^Test(ManagerRuntime(Chat|HumanRequests|BashCompletion)|ManagedCLI)EndToEnd$' -test.v -test.timeout 6m
       - name: Run one file task inside the published rootless Podman sandbox
         env:
           ENGINE_IMAGE_ID: ${{ steps.images.outputs.agent_engine }}

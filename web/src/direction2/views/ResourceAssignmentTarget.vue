@@ -70,7 +70,7 @@ const locked=computed(()=>props.locked || creating.value || accountBusy.value ||
     </details>
     <PlatformPluginAccount v-if="kind==='plugin' && selectedDefinition" :key="employee+selectedDefinition.version_id" :employee-id="employee" :plugin="selectedDefinition" :version-id="selectedDefinition.version_id" :can-manage="!props.locked"
       @account="value => account=value" @dirty="v=>{dirty=v;emit('dirty',v)}" @busy="v=>{accountBusy=v;emit('busy',v)}"/>
-    <PluginToolList v-if="kind==='plugin'" :account="account" />
+    <PluginToolList v-if="kind==='plugin' && !selectedDefinition?.cli" :account="account" />
     <NAlert v-if="error" type="error">{{error}}</NAlert>
   </template>
 </template>

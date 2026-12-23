@@ -18,7 +18,7 @@ export type WorkforceSkillResource = Omit<WorkspaceSkill,'promptTemplate'|'requi
  versionId:string;platformResource:Skill;
 };
 export type WorkforcePluginResource = Pick<McpServerEndpoint,'id'|'name'|'endpoint'|'authType'|'enabled'> & {
- protocol:'Streamable HTTP';status:null;tools:null;allowedTools:null;whitelistMatched:null;
+ protocol:'Streamable HTTP'|'CLI';status:null;tools:null;allowedTools:null;whitelistMatched:null;
  accountScope:'employee';platformResource:Plugin;
 };
 export interface PlatformEmailInvitation {
@@ -46,10 +46,9 @@ export function skillResourceForWorkforce(raw:Skill):WorkforceSkillResource {
  platformResource:structuredClone(raw)};
 }
 export function pluginResourceForWorkforce(raw:Plugin):WorkforcePluginResource {
- // Platform plugin endpoints implement Streamable HTTP; authentication and tool
- // discovery belong to a specific employee account, not this workspace row.
+ // CLI definitions have no MCP tool discovery. Connections belong to the employee.
  return {id:raw.id,name:raw.name,endpoint:raw.endpoint,authType:raw.auth_type==='none'?'no_auth':raw.auth_type==='bearer'?'bearer_token':'api_key',
- enabled:raw.enabled,protocol:'Streamable HTTP',status:null,tools:null,allowedTools:null,whitelistMatched:null,accountScope:'employee',platformResource:structuredClone(raw)};
+ enabled:raw.enabled,protocol:raw.cli?'CLI':'Streamable HTTP',status:null,tools:null,allowedTools:null,whitelistMatched:null,accountScope:'employee',platformResource:structuredClone(raw)};
 }
 export function invitationResourceForWorkforce(raw:PlatformEmailInvitation):WorkforceInvitationResource {
  if(raw.kind!=='email'||!raw.email)throw new Error(t('api.workforce.resources.notEmailInvitation'));

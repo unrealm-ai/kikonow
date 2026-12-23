@@ -109,6 +109,7 @@ try {
       ...(typeof fields.kiko_cli_backend === 'string'
         ? { kikoCLIBackend: fields.kiko_cli_backend.replace(/\/$/, '') }
         : {}),
+      cliURL: typeof fields.cli_url === 'string' ? fields.cli_url : undefined,
     });
     process.once('SIGTERM', stop);
     process.once('SIGINT', stop);

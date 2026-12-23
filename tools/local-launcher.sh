@@ -749,7 +749,10 @@ start_services() {
     fi
     compose_step '等待旧 Engine 停稳' 110 stop --timeout 90 agent-engine
     compose_step '等待旧 Event Hub 退出' 45 stop --timeout 25 event-hub
-    compose_step '启动 Backend、Event Hub 并等待迁移' 360 up -d --no-build --wait --wait-timeout 180 backend event-hub
+    compose_step '等待旧 Backend 退出' 45 stop --timeout 25 backend
+    compose_step '启动 PostgreSQL' 180 up -d --no-build --wait --wait-timeout 120 postgres
+    compose_step 'Event Hub 独立迁移数据库' 680 run --pull never --rm --no-deps event-hub migrate
+    compose_step '启动新版 Backend、Event Hub' 360 up -d --no-build --wait --wait-timeout 180 backend event-hub
     if [ "$host_mode" = yes ]; then
         compose_step '初始化服务器默认设置（不创建账号）' 45 exec -T backend /app/backend host-install-init
     fi

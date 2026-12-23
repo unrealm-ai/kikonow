@@ -9,13 +9,13 @@
 - 空间 owner/admin 可以创建命名共享连接，并给指定数字人选择具体账号。普通员工维护人可以维护独享连接，不能分配共享授权。历史默认连接继续按原选择解析。撤下单个员工的绑定只影响该员工；撤销业务授权会让所有引用它的版本与员工失去调用权限。
 - 手动升级独立插件时，原授权仍有效且认证方式、完整 endpoint、认证头、OAuth issuer、resource、应用身份和 scopes 兼容，后端重新发现工具并复用授权。失败时保留原配置。管理员也可以在升级时选择目标版本已验证的另一份共享授权，换绑与升级一起提交。
 - 同一外部身份和授权范围的 OAuth 重连可以恢复原授权及各版已验证目录。新身份、新认证目标或无法证明身份一致的凭据替换需要独立授权。已分配的命名连接拒绝就地换号。能力包可以按工具名和输入 Schema 摘要保存授权，显式升级保留旧工具范围，新增或 Schema 已变更的工具须重新选择。
-- 迁移 `000173` 将旧根连接的凭据移动到独立授权，保留加密关联 ID、历史连接 ID、版本快照及共享/独享选择。先停旧 Backend，再由 Event Hub 执行迁移，然后启动新版 Backend。已上线库的回退需要保留业务授权的向前修复或从部署前数据库备份恢复。
+- 迁移 `000174` 收口早期分支数据库与 main 的 CLI 迁移历史；`000175` 将旧根连接的凭据移动到独立授权，保留加密关联 ID、历史连接 ID、版本快照及共享/独享选择。先停旧 Backend，再由 Event Hub 执行迁移，然后启动新版 Backend。已上线库的回退需要保留业务授权的向前修复或从部署前数据库备份恢复。
 
 ### Shared authorizations and plugin upgrades
 
 Workspace owners and admins create named connections and assign them to individual employees. Compatible plugin versions share the authorization and keep separate tool inventories. Removing an employee's binding affects that employee. Revoking the authorization affects every binding. Compatible manual upgrades retain the original grant. An admin can also select a validated target-version grant as part of the upgrade transaction. The capability package retains its existing tool scope, and admins can approve added tools or changed schemas in the package editor.
 
-Migration `000173` preserves existing connection IDs, selections and task snapshots. Stop the previous Backend, apply the migration through Event Hub and start the new Backend. Rollback requires a data-preserving forward fix or restoration of the pre-deployment database backup.
+Migration `000174` reconciles the pre-release alias schema with main’s CLI migrations; `000175` preserves existing connection IDs, selections and task snapshots. Stop the previous Backend, apply the migration through Event Hub and start the new Backend. Rollback requires a data-preserving forward fix or restoration of the pre-deployment database backup.
 
 ## 管理入口
 

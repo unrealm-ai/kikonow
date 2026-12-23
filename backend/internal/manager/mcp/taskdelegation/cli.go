@@ -21,7 +21,18 @@ func InvokeCLI(ctx context.Context, d *manager.Delegation, id manager.Delegation
 	if len(bytes.TrimSpace(rawArgs)) > 0 {
 		dec := json.NewDecoder(bytes.NewReader(rawArgs))
 		dec.DisallowUnknownFields()
-		if err := dec.Decode(&args); err != nil {
+		// Listing is scoped to the current chat. Do not silently ignore a
+		// task selector or any other argument from a mutation command.
+		if op == "list_todos" {
+			var page struct {
+				Cursor string `json:"cursor"`
+				Limit  int    `json:"limit"`
+			}
+			if err := dec.Decode(&page); err != nil {
+				return map[string]any{"error": map[string]string{"code": "invalid_argument", "message": "请求参数无效"}}, http.StatusBadRequest
+			}
+			args.Cursor, args.Limit = page.Cursor, page.Limit
+		} else if err := dec.Decode(&args); err != nil {
 			return map[string]any{"error": map[string]string{"code": "invalid_argument", "message": "请求参数无效"}}, http.StatusBadRequest
 		}
 	}

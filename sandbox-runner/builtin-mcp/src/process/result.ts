@@ -24,7 +24,10 @@ export function processError(code: string, extra: Record<string, unknown> = {}):
       ...extra,
       error: {
         code,
-        message: 'Process operation could not complete. Inspect the error code and process state.',
+        message:
+          code === 'cli_authorization_unavailable' || code === 'cli_authorization_changed'
+            ? 'Managed CLI authorization failed. Check credentials. For a new command that needs no managed credentials, set without_cli_credentials=true in bash_start.'
+            : 'Process operation could not complete. Inspect the error code and process state.',
       },
     },
     true,

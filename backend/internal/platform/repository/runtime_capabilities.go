@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
@@ -106,6 +107,8 @@ func (t *packageTx) groupToolCatalogue(ctx context.Context, actor string, packag
 		}
 		if !allowed {
 			p.Skills = nil
+			// Group-wide discovery may expose MCP schemas, never CLI grants or their bundled Skills.
+			p.Plugins = slices.DeleteFunc(slices.Clone(p.Plugins), func(pin service.PackagePlugin) bool { return service.IsCLIPlugin(pin.PluginID) })
 			p.WechatBindingIDs = nil
 			p.XiaohongshuBindingIDs = nil
 		}
@@ -263,6 +266,9 @@ func snapshotUsableResources(ctx context.Context, t *packageTx, p service.Capabi
 // An anonymous plugin has no credential to request. Admit its connection for
 // discovery; revocation leaves a disabled row and is never undone here.
 func ensureExecutionConnection(ctx context.Context, tx *sql.Tx, workspace, employee string, pin service.PackagePlugin) error {
+	if service.IsCLIPlugin(pin.PluginID) {
+		return nil // A CLI never needs an anonymous MCP discovery connection.
+	}
 	if err := installPublicConnection(ctx, tx, workspace, pin.PluginID, pin.VersionID); err != nil {
 		return err
 	}

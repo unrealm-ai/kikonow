@@ -23,6 +23,7 @@ func (s *Server) internalRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/mcp/plugin-connections/{connection_id}", s.pluginRelay)
 	mux.HandleFunc("POST /api/internal/v1/task-results/callback", s.internal(s.taskResult))
 	mux.HandleFunc("POST /api/internal/v1/sessions/{session_id}/process-completions", s.internal(s.processCompletions))
+	mux.HandleFunc("POST /api/internal/v1/sessions/{session_id}/cli-environment", s.internalCredential(s.cliEnvironment, s.cliCredential))
 	mux.HandleFunc("POST /api/internal/v1/sessions/{session_id}/capability-calls", s.internalCredential(s.capabilityCall, s.capabilityCredential))
 	mux.HandleFunc("GET /api/internal/v1/engines/{engine_id}/sandboxes", s.internal(s.sandboxes))
 	mux.HandleFunc("POST /api/internal/v1/sandbox-instances/{environment_id}/state", s.internal(s.sandboxState))
@@ -254,6 +255,13 @@ func nativeTurnScopedHarness(harness string) bool {
 }
 
 func (s *Server) signResourceCredentials(v *service.HarnessConfig, id service.DelegationIdentity) error {
+	if digest := platform.CLIAccountDigest(v.Resources.CLIAccounts); digest != "" && allowsCLI(*v) && service.ValidID(v.InputID) {
+		signed, err := service.SignChatCapability(s.EngineToken+"/cli/"+digest, v.InputID, id)
+		if err != nil {
+			return err
+		}
+		v.CLIGrant = digest + "." + signed
+	}
 	if v.ConversationID == "" {
 		v.Resources.Plugins = slices.DeleteFunc(v.Resources.Plugins, func(p platform.RuntimePlugin) bool { return platform.IsWechatDraftPlugin(p.PluginID) })
 	}

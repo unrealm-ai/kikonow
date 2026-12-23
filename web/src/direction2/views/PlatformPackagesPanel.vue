@@ -490,14 +490,14 @@ onUnmounted(discard);
                     @busy="value => busyAccounts[b.plugin_id] = value"
                     @dirty="value => dirtyAccounts[b.plugin_id] = value"
                   />
-                  <fieldset v-if="employeeId && preparing!==b.plugin_id && accounts[b.plugin_id]?.tools.some(tool => tool.schema_digest)" class="resource-fieldset">
+                  <fieldset v-if="employeeId && !pluginDefinition(b.plugin_id)?.cli && preparing!==b.plugin_id && accounts[b.plugin_id]?.tools.some(tool => tool.schema_digest)" class="resource-fieldset">
                     <legend>{{ t('resources.packages.toolGrants') }}</legend>
                     <NCheckbox v-for="tool in accounts[b.plugin_id]?.tools.filter(item => item.schema_digest)" :key="tool.name"
                       :checked="selectedPackageTool(b,tool)" :disabled="!canManage || busy" @update:checked="checked => setPackageTool(b,tool,checked)">
                       {{ tool.name }}
                     </NCheckbox>
                   </fieldset>
-                  <PluginToolList v-if="employeeId" :account="accounts[b.plugin_id]" />
+                  <PluginToolList v-if="employeeId && !pluginDefinition(b.plugin_id)?.cli" :account="accounts[b.plugin_id]" />
                 </div>
                 <div v-if="wechatAdded || wechatLegacyPin" class="resource-fieldset">
                   <div class="resource-fieldset-head">

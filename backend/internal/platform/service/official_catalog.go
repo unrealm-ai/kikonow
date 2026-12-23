@@ -49,21 +49,22 @@ func (s CatalogSkill) Prepare(ctx context.Context, assets SkillAssets) (SkillBun
 }
 
 type CatalogPlugin struct {
-	Key                   string    `json:"key"`
-	Name                  string    `json:"name"`
-	Description           string    `json:"description"`
-	Endpoint              string    `json:"endpoint"`
-	Auth                  string    `json:"auth"`
-	Issuer                string    `json:"issuer,omitempty"`
-	Scopes                string    `json:"scopes,omitempty"`
-	Header                string    `json:"header,omitempty"`
-	Tools                 []string  `json:"tools"`
-	PublicTools           []MCPTool `json:"public_tools,omitempty"`
-	ExecutionKind         string    `json:"execution_kind,omitempty"`
-	Distribution          string    `json:"distribution,omitempty"`
-	HandlerKey            string    `json:"handler_key,omitempty"`
-	DefaultScenes         []string  `json:"default_scenes,omitempty"`
-	RequiresConfiguration bool      `json:"requires_configuration,omitempty"`
+	CLI                   *CLIDefinition `json:"cli,omitempty"`
+	Key                   string         `json:"key"`
+	Name                  string         `json:"name"`
+	Description           string         `json:"description"`
+	Endpoint              string         `json:"endpoint"`
+	Auth                  string         `json:"auth"`
+	Issuer                string         `json:"issuer,omitempty"`
+	Scopes                string         `json:"scopes,omitempty"`
+	Header                string         `json:"header,omitempty"`
+	Tools                 []string       `json:"tools"`
+	PublicTools           []MCPTool      `json:"public_tools,omitempty"`
+	ExecutionKind         string         `json:"execution_kind,omitempty"`
+	Distribution          string         `json:"distribution,omitempty"`
+	HandlerKey            string         `json:"handler_key,omitempty"`
+	DefaultScenes         []string       `json:"default_scenes,omitempty"`
+	RequiresConfiguration bool           `json:"requires_configuration,omitempty"`
 }
 
 const githubReadonlyEndpoint = "https://api.githubcopilot.com/mcp/readonly"
@@ -77,6 +78,9 @@ func (p Plugin) IsOfficialGitHub() bool {
 }
 
 func (p *Plugin) SetAuthMethods() {
+	if p.Scope == "official" && (p.CLI != nil || IsCLIPlugin(p.ID)) {
+		p.SharedConnectionState = ""
+	}
 	p.SupportedAuthMethods = []string{p.AuthType}
 	if p.IsOfficialGitHub() {
 		p.SupportedAuthMethods = []string{"bearer", "oauth"}
@@ -196,16 +200,28 @@ func loadResources(c *TemplateCatalog) (map[string]TemplateResource, error) {
 		}
 		refs[r.Key] = r
 	}
+	envNames := map[string]bool{}
 	for i := range c.Plugins {
 		p := &c.Plugins[i]
 		if err := loadPlatformMCPContracts(p); err != nil {
 			return nil, err
 		}
+		key := strings.ReplaceAll(p.Key, "-", "_")
+		if refs[key].ID != "" || !templateKey.MatchString(key) {
+			return nil, fmt.Errorf("invalid catalog key %q", p.Key)
+		}
+		if p.ExecutionKind == "cli" {
+			if err := p.prepareCLI(refs, envNames); err != nil {
+				return nil, err
+			}
+			refs[key] = p.Ref()
+			continue
+		}
 		r := p.Ref()
 		d := p.Definition()
 		// Authenticated remote plugins may discover their entire tool catalogue
 		// from the connected account rather than ship static tool names.
-		if refs[r.Key].ID != "" || !templateKey.MatchString(r.Key) || p.Auth == "none" && len(p.Tools) == 0 {
+		if p.CLI != nil || p.Auth == "none" && len(p.Tools) == 0 {
 			return nil, fmt.Errorf("invalid catalog plugin %q", p.Key)
 		}
 		if p.Auth == "none" && len(p.PublicTools) != len(p.Tools) {

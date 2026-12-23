@@ -77,3 +77,9 @@ Engine 通过 `KIKO_SANDBOX_MODE=process|podman` 选择运行方式，默认 `pr
 裸 Sandbox 执行内置表格和演示文稿 Skill 时，发布镜像提供 `openpyxl`、pandas、LibreOffice、`markitdown[pptx]`、`pptxgenjs` 和中文字体。直接在宿主机启动 Engine 时，应在其 PATH 上安装相同的 Python 和 LibreOffice 依赖，并将 NODE_PATH 指向运行过 `npm ci` 的 agent-engine/node_modules 绝对路径。
 
 视频剪辑与素材合成通过受管 Bash 调用运行镜像中的 FFmpeg 和 ffprobe。原生启动时，Engine 的 PATH 也需要包含 `ffmpeg` 和 `ffprobe`，并支持 libx264 编码和 AAC 编码。员工配置及下载方式见[官方 Skill 一览](../docs/guides/employees-and-capabilities.md#32-内置官方-skill-一览)。
+
+### 官方预装 CLI
+
+`agent-engine/Dockerfile` 的 sandbox 与派生 Engine 镜像提供 Debian trixie 的 FFmpeg、Git，以及 [制品清单](../sandbox-runner/cli-artifacts.txt) 固定版本和 SHA-256 的 GitHub CLI 2.102.0 与飞书 CLI 1.0.101，支持 Linux amd64 和 arm64。裸机 process 模式需在 Engine 的 PATH 上安装这三个程序。升级时先执行数据库迁移 162、163，再同步官方目录版本 24，并配套更新 Backend、Engine 和 Runner。旧 Runner 不识别 CLI 授权字段，不能与新环境混用。
+
+本地先构建 Engine、Runner 和 builtin-mcp，并按 Backend README 设置测试数据库。在 backend 目录执行 `KIKO_RUNTIME_E2E=1 go test -count=1 -run '^TestManagedCLIEndToEnd$' ./internal/platform/repository`。该测试使用真实 Pi、Bash、三个 CLI 与本地模拟服务，无需个人凭据。GitHub 读取本地 Unix socket，飞书请求仅预演。

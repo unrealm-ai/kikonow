@@ -11,15 +11,10 @@ import (
 )
 
 func TestFeishuPermissionMigrationReconcilesExistingAccess(t *testing.T) {
-	db, _, workspace, _ := modelFixtureThrough(t, "000056_human_requests.sql")
-	// This fixture intentionally predates the current model service's schema.
-	model, agent, binding := service.NewID(), service.NewID(), service.NewID()
-	if _, err := db.Exec(`INSERT INTO platform_model_profiles(id,workspace_id,name,protocol,base_url,model_id,version,has_key,validated,credential,credential_revision,vision_status,tested_at)
-		VALUES($1,$2,'Fixture','chat_completions','https://models.example.test/v1','mock',1,false,true,''::bytea,1,'unknown',now())`, model, workspace); err != nil {
-		t.Fatal(err)
-	}
+	db, workspace, _, modelID := legacyModelFixtureThrough(t, "000056_human_requests.sql")
+	agent, binding := service.NewID(), service.NewID()
 	if _, err := db.Exec(`INSERT INTO platform_agents(id,workspace_id,name,model_profile_id,version,config_version,admission_epoch,usage_config)
-		VALUES($1,$2,'existing QR',$3,1,1,1,'{"access":{"mode":"allowlist","group_members_enabled":true}}')`, agent, workspace, model); err != nil {
+		VALUES($1,$2,'existing QR',$3,1,1,1,'{"access":{"mode":"allowlist","group_members_enabled":true}}')`, agent, workspace, modelID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO platform_channel_bindings(id,workspace_id,agent_id,provider,enabled,connection_generation,rules_version,config_revision,app_id,credential_ciphertext,trigger,history,access)

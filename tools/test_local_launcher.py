@@ -112,6 +112,7 @@ case "$*" in
   'volume ls'*) [ "${OLD_VOLUME:-}" != yes ] || printf '%s\n' kikoteam-local-postgres-data; exit 0 ;;
   'volume inspect '*) [ "${OLD_VOLUME:-}" = yes ]; exit $? ;;
   *' build backend event-hub agent-engine'*) [ "${FAIL_BUILD:-}" != yes ]; exit $? ;;
+  *' run --pull never --rm --no-deps event-hub migrate') [ "${FAIL_MIGRATION:-}" != yes ]; exit $? ;;
   *' up -d --no-build --wait --wait-timeout 180 backend event-hub')
     printf '%s:%s\n' "$KIKO_LOCAL_UID" "$KIKO_LOCAL_GID" > home/observed-runtime-owner
     printf 'bind=%s\nport=%s\norigin=%s\nsandbox=%s\n' "${KIKO_LOCAL_BIND:-}" "${KIKO_LOCAL_PORT:-}" "${KIKO_PUBLIC_ORIGIN:-}" "${KIKO_SANDBOX_MODE:-}" > home/observed-network
@@ -347,6 +348,9 @@ esac''')
         actions = (
              "stop --timeout 90 agent-engine",
             "stop --timeout 25 event-hub",
+            "stop --timeout 25 backend",
+            "up -d --no-build --wait --wait-timeout 120 postgres",
+            "run --pull never --rm --no-deps event-hub migrate",
             "up -d --no-build --wait --wait-timeout 180 backend event-hub",
             "run --pull never --rm --no-deps template-catalog",
             "up -d --no-build --wait --wait-timeout 180 --no-deps agent-engine",
@@ -364,6 +368,12 @@ esac''')
         self.assertIn(" ps", self.commands()[-1])
         self.launch("logs")
         self.assertIn(" logs", self.commands()[-1])
+
+    def test_migration_failure_never_starts_new_backend(self):
+        self.launch(FAIL_MIGRATION="yes", success=False)
+        self.assertTrue(any(c.endswith("stop --timeout 25 backend") for c in self.commands()))
+        self.assertTrue(any(c.endswith("event-hub migrate") for c in self.commands()))
+        self.assertFalse(any(c.endswith("backend event-hub") and " up " in c for c in self.commands()))
 
     def test_first_run_opens_browser_only_with_bootstrap_token(self):
         self.stub("open", 'printf "%s\\n" "$1" > "$HOME/opened"')

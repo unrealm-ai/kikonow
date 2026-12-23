@@ -24,6 +24,24 @@ const tools = await Promise.all(
   }),
 );
 await mkdir(output, { recursive: true });
+// Bake the release allowlist into the image. A launch response can only
+// supply values, never declare its own variable names or redaction policy.
+const plugins = JSON.parse(
+  await readFile(
+    new URL(
+      '../../../backend/internal/platform/service/catalog/plugins/manifest.json',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+);
+const policies = plugins
+  .filter((p) => p.execution_kind === 'cli')
+  .map(({ key, cli }) => {
+    const { env = {}, defaults = {}, config_dir } = cli;
+    return { key, env, defaults, config_dir };
+  });
+await writeFile(new URL('cli-policy.json', output), JSON.stringify(policies) + '\n');
 await writeFile(new URL('bash-tools.json', output), JSON.stringify({ tools }) + '\n');
 for (const name of ['apply_patch', 'view_image']) {
   const { description, inputSchema } = JSON.parse(

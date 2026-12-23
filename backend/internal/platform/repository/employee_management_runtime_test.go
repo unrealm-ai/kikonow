@@ -28,7 +28,7 @@ func TestEmployeeManagementEngineWebSkillPermission(t *testing.T) {
 	member, _ := f.register(t, memberClient, "management-user@example.test")
 	reviewExec(t, f.db, `INSERT INTO platform_members(workspace_id,user_id,role) VALUES($1,$2,'member')`, w, member)
 	model := f.createModel(t, ownerClient, "chat_completions", true)
-	employee := f.api(t, ownerClient, "POST", "/workspaces/"+w+"/agents", map[string]string{"name": "物流员工", "platform_model_id": model}, "", 201)["id"].(string)
+	employee := f.api(t, ownerClient, "POST", "/workspaces/"+w+"/agents", map[string]string{"name": "物流员工", "harness": "pi", "platform_model_id": model}, "", 201)["id"].(string)
 	reviewExec(t, f.db, "UPDATE platform_credit_wallets SET balance_units=10000000000000 WHERE account_id=$1", owner)
 	f.fixtureModel = func(out http.ResponseWriter, body map[string]any) bool {
 		return employeeManagementFixtureReply(t, out, body)
@@ -44,7 +44,7 @@ func TestEmployeeManagementEngineWebSkillPermission(t *testing.T) {
 	base := "/workspaces/" + w
 	c := f.api(t, memberClient, "POST", base+"/conversations/web-direct", map[string]string{"agent_id": employee}, "", 200)
 	// Use an actual Web message as the root; the model fixture drives the normal
-	// delegation tool, then interprets the execution Agent's MCP denial.
+	// delegation tool, then interprets the execution Agent's CLI denial.
 	chat := f.api(t, memberClient, "POST", base+"/sessions", map[string]any{"mode": "chat", "conversation_id": c["id"], "input": map[string]string{"text": installFixturePrompt}}, ps.NewID(), 201)
 	for ctx.Err() == nil {
 		var result string
@@ -56,8 +56,8 @@ func TestEmployeeManagementEngineWebSkillPermission(t *testing.T) {
 			}
 			var count int
 			if err = f.db.QueryRow(`SELECT count(*) FROM manager_session_events e JOIN manager_sessions s ON s.id=e.session_id JOIN manager_tasks k ON k.id=s.task_id
- WHERE k.source_chat_session_id=$1 AND e.event->>'type'='agent.tool_result' AND (e.event->>'title' LIKE '%list_employee_resources%' OR e.event->>'title' LIKE '%get_employee%')`, chat["id"]).Scan(&count); err != nil || count != 2 {
-				t.Fatal("no real management tool result", count, err)
+ WHERE k.source_chat_session_id=$1 AND e.event->>'type'='agent.tool_result' AND e.event->>'title' LIKE '%bash_start%'`, chat["id"]).Scan(&count); err != nil || count != 2 {
+				t.Fatal("expected two CLI tool results", count, err)
 			}
 			return
 		}
@@ -80,31 +80,42 @@ func employeeManagementFixtureReply(t *testing.T, out http.ResponseWriter, body 
 	if json.Unmarshal(b, &r) != nil || !strings.Contains(string(b), installFixturePrompt) {
 		return false
 	}
-	var delegation, resources, get string
-	for _, tool := range r.Tools {
-		name := tool.Function.Name
-		if strings.HasSuffix(name, "__task_card_start_sub_session") {
-			delegation = name
-		}
-		if strings.HasSuffix(name, "get_employee") {
-			get = name
-		}
-		if strings.HasSuffix(name, "list_employee_resources") {
-			resources = name
+	var user string
+	var results []string
+	for _, m := range r.Messages {
+		switch m.Role {
+		case "user":
+			user, results = reminderText(m.Content), nil
+		case "tool":
+			results = append(results, fmt.Sprint(m.Content))
 		}
 	}
-	last := fmt.Sprint(r.Messages[len(r.Messages)-1].Content)
-	switch {
-	case delegation != "":
+	const denied = "你没有权限安装这个 Skill，请联系员工管理员。"
+	if strings.Contains(user, "任务回告") || strings.Contains(user, "任务回报") {
+		humanTextStream(t, out, denied)
+		return true
+	}
+	tools := reportToolCatalog(r)
+	if tools["mcp__task_delegation__task_card_start_sub_session"] != "" {
 		fixtureHandoff(t, out, r, "安装 Skill 权限测试", installFixturePrompt, nil)
-	case resources != "" && strings.Contains(last, "employee_management_forbidden"):
-		humanTextStream(t, out, "你没有权限安装这个 Skill，请联系员工管理员。")
-	case get != "" && r.Messages[len(r.Messages)-1].Role == "tool":
-		humanToolStream(t, out, []string{get}, []any{map[string]string{"config_key": "capability_packages"}})
-	case resources != "":
-		humanToolStream(t, out, []string{resources}, []any{map[string]string{"resource_type": "skill", "name": "GitHub logistics"}})
-	default:
-		humanTextStream(t, out, "我会先核对安装权限。")
+		return true
 	}
+	commands := []string{
+		"kiko employee resources --resource-type skill --name 'GitHub logistics'",
+		"kiko employee get --config-key capability_packages",
+	}
+	if len(results) == 1 && !strings.Contains(results[0], "exit_code") {
+		t.Errorf("resource query did not finish: %.500s", results[0])
+	}
+	if len(results) >= len(commands) {
+		if !strings.Contains(results[1], "employee_management_forbidden") {
+			t.Errorf("employee config read did not return an authorization denial: %.500s", results[1])
+		}
+		humanTextStream(t, out, denied)
+		return true
+	}
+	humanToolStream(t, out, []string{"mcp__builtin__bash_start"}, []any{map[string]any{
+		"command": commands[len(results)], "yield_time_ms": 10000,
+	}})
 	return true
 }

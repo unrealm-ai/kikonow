@@ -414,7 +414,9 @@ func TestPlannedTaskMCPProtocolAndRemovedTargetTool(t *testing.T) {
 	}
 	callCLI := func(op, rawArgs string) string {
 		t.Helper()
-		out, status := delegation.InvokeCLI(context.Background(), d, scope.Identity, op, false, true, []byte(rawArgs))
+		id := scope.Identity
+		id.InputID = scope.InputID
+		out, status := delegation.InvokeCLI(t.Context(), d, id, op, false, true, []byte(rawArgs))
 		raw, e := json.Marshal(out)
 		if e != nil {
 			t.Fatal(e)

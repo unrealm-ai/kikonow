@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import type { Logger } from '../logging.js';
 import { CursorCodec, processId, requestDigest } from './identity.js';
+import { SecretFilter, cliDefaults, coversCLI } from '../cli.js';
 import { OutputDecoder, ProcessOutput } from './output.js';
 import {
   ProcessFailure,
@@ -42,6 +44,8 @@ import {
 } from './model.js';
 
 interface LiveProcess {
+  filters: Map<Stream, SecretFilter>;
+  secrets: Buffer[];
   record: ProcessRecord;
   handle?: ProcessHandle;
   decoders: Map<Stream, OutputDecoder>;
@@ -471,9 +475,14 @@ export class ProcessManager {
     }
     if (signal.aborted) throw new ProcessFailure('cancelled');
     if (this.effectsBlocked) throw new ProcessFailure('capacity_unavailable');
+    const cli = input.without_cli_credentials
+      ? undefined
+      : await this.config.cli?.(operation.origin.origin_turn_id, signal);
+    if (signal.aborted || this.effectsBlocked) throw new ProcessFailure('cancelled');
     if (this.store.unresolved().length >= PROCESS_LIMIT)
       throw new ProcessFailure('process_limit_exceeded');
     const record = this.newRecord(operation, input);
+    if (cli) record.cli_digest = cli.digest;
     operation.process_id = record.process_id;
     operation.phase = 'effect_pending';
     this.store.transaction(() => {
@@ -481,6 +490,8 @@ export class ProcessManager {
       this.store.putOperation(operation);
     });
     const live: LiveProcess = {
+      filters: new Map(),
+      secrets: cli?.secrets ?? [],
       record,
       decoders: new Map(),
       ended: new Set(),
@@ -495,7 +506,12 @@ export class ProcessManager {
           ...this.config,
           environment: {
             ...this.config.environment,
-            ...this.windowEnvironment?.(operation.origin.origin_turn_id),
+            ...(input.without_cli_credentials
+              ? {}
+              : this.windowEnvironment?.(operation.origin.origin_turn_id)),
+            // Never select a developer's default login or a previous process's profile.
+            ...cliDefaults(join(this.config.runtime_directory, record.process_id)),
+            ...cli?.env,
           },
         },
         this.events(live, input.max_runtime_ms),
@@ -589,9 +605,12 @@ export class ProcessManager {
       data: (stream, bytes) =>
         background(() => {
           const decoder = live.decoders.get(stream) ?? new OutputDecoder();
+          const filter = live.filters.get(stream) ?? new SecretFilter(live.secrets);
+          live.filters.set(stream, filter);
           live.decoders.set(stream, decoder);
           for (let offset = 0; offset < bytes.length; offset += 32768) {
-            const raw = bytes.subarray(offset, offset + 32768);
+            const raw = filter.write(bytes.subarray(offset, offset + 32768));
+            if (!raw.length) continue;
             const decoded = decoder.write(raw);
             this.store.append(
               live.record,
@@ -606,12 +625,13 @@ export class ProcessManager {
         }),
       streamClosed: (stream) =>
         background(() => {
-          const decoded = live.decoders.get(stream)?.write(Buffer.alloc(0), true);
+          const tail = live.filters.get(stream)?.write(Buffer.alloc(0), true) ?? Buffer.alloc(0);
+          const decoded = live.decoders.get(stream)?.write(tail, true);
           if (decoded?.text)
             this.store.append(
               live.record,
               stream,
-              Buffer.alloc(0),
+              tail,
               decoded.text,
               decoded.replaced,
               OUTPUT_BYTES,
@@ -677,12 +697,44 @@ export class ProcessManager {
     return processResult(value);
   }
 
+  async stopChangedCLI(digest?: string) {
+    for (const { record, handle } of this.live.values()) {
+      if (
+        handle &&
+        record.cli_digest &&
+        !coversCLI(digest, record.cli_digest) &&
+        retainsEnvironment(record)
+      ) {
+        await this.stop(record, 'force', 'session_closed');
+      }
+    }
+  }
+
+  private async checkCLI(record: ProcessRecord, operation: OperationRecord, signal: AbortSignal) {
+    if (!record.cli_digest) return;
+    try {
+      if (!(await this.config.cli?.(operation.origin.origin_turn_id, signal, record.cli_digest)))
+        throw new ProcessFailure('cli_authorization_changed');
+    } catch (error) {
+      if (
+        error instanceof ProcessFailure &&
+        error.code === 'cli_authorization_changed' &&
+        !signal.aborted &&
+        retainsEnvironment(record) &&
+        this.live.has(record.process_id)
+      )
+        await this.stop(record, 'force', 'session_closed');
+      throw error;
+    }
+  }
+
   private async poll(
     operation: OperationRecord,
     input: PollInput,
     signal: AbortSignal,
   ): Promise<CallToolResult> {
     const record = this.record(operation, input.process_id);
+    await this.checkCLI(record, operation, signal);
     const initial = this.output.page(record, input.cursor, input.max_output_bytes);
     const live = this.live.get(record.process_id);
     if (!initial.chunks.length && record.state !== 'exited' && record.state !== 'lost' && live) {
@@ -708,6 +760,7 @@ export class ProcessManager {
     const previous = this.writes.get(record.process_id) ?? Promise.resolve();
     this.store.transaction(() => this.store.touchActivity());
     const work = previous.then(async () => {
+      await this.checkCLI(record, operation, signal);
       if (signal.aborted) throw new ProcessFailure('cancelled');
       if (this.effectsBlocked) throw new ProcessFailure('capacity_unavailable');
       const live = this.live.get(record.process_id);

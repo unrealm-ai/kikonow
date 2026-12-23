@@ -101,6 +101,15 @@ func syncCatalogResources(ctx context.Context, tx *sql.Tx, c service.TemplateCat
 		if _, err = tx.ExecContext(ctx, "UPDATE platform_plugins SET builtin_key=$2 WHERE id=$1", r.ID, p.Key); err != nil {
 			return err
 		}
+		if p.ExecutionKind == "cli" {
+			data, err := json.Marshal(p.CLI)
+			if err != nil {
+				return err
+			}
+			if _, err = tx.ExecContext(ctx, "UPDATE platform_plugin_versions SET execution_kind='cli',cli_definition=$2 WHERE id=$1 AND workspace_id IS NULL", r.VersionID, data); err != nil {
+				return err
+			}
+		}
 		if len(p.PublicTools) > 0 {
 			data, err := json.Marshal(p.PublicTools)
 			if err != nil {

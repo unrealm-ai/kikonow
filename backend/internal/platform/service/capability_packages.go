@@ -116,6 +116,7 @@ type PackageResource struct {
 	Enabled          bool
 }
 type PackageTx interface {
+	ConflictingCLIs(context.Context, []string, []string) ([]string, error)
 	Upgrade(context.Context, string, ResourceUpgrade) error
 	Member(context.Context, string) (Member, error)
 	Employee(context.Context, string) error
@@ -451,11 +452,23 @@ func validatePackagePlugins(v *CapabilityPackage) error {
 			return Fail("invalid_package_plugin", 400, "插件引用无效或重复")
 		}
 		seen[r.PluginID] = true
-		if r.ToolGrants != nil && !validPluginToolGrants(*r.ToolGrants) {
+		if r.ToolGrants != nil && (IsCLIPlugin(r.PluginID) || !validPluginToolGrants(*r.ToolGrants)) {
 			return Fail("invalid_package_plugin_tools", 400, "插件工具授权无效或重复")
 		}
 	}
 	return nil
+}
+
+// A grant pointer preserves nil versus an explicitly empty selection on the
+// wire. Compare by content, not pointer identity, for unchanged package edits.
+func samePluginGrant(a, b PackagePlugin) bool {
+	if a.PluginID != b.PluginID || a.VersionID != b.VersionID {
+		return false
+	}
+	if a.ToolGrants == nil || b.ToolGrants == nil {
+		return a.ToolGrants == nil && b.ToolGrants == nil
+	}
+	return slices.Equal(*a.ToolGrants, *b.ToolGrants)
 }
 
 func validPluginToolGrants(grants []PluginToolGrant) bool {
@@ -549,7 +562,9 @@ func validatePackageReferences(ctx context.Context, t PackageTx, v CapabilityPac
 		v.Skills[i].VersionID = state.CurrentVersionID
 	}
 	for i, r := range v.Plugins {
-		if management && slices.Contains(previous.Plugins, r) {
+		if management && slices.ContainsFunc(previous.Plugins, func(old PackagePlugin) bool {
+			return samePluginGrant(old, r)
+		}) {
 			continue
 		}
 		state, e := t.ValidatePlugin(ctx, r)
@@ -621,7 +636,7 @@ func (s *PackageService) Upgrade(ctx context.Context, w, actor, employee string,
 	if r.PackageID != "" && (r.Kind != "plugin" || !agentUUID(r.PackageID)) {
 		return Fail("invalid_resource_upgrade", 400, "指定能力包的升级仅适用于渠道插件")
 	}
-	if r.AuthorizationID != "" && (r.Kind != "plugin" || r.PackageID != "" || !agentUUID(r.AuthorizationID)) {
+	if r.AuthorizationID != "" && (r.Kind != "plugin" || r.PackageID != "" || IsCLIPlugin(r.ResourceID) || !agentUUID(r.AuthorizationID)) {
 		return Fail("invalid_plugin_account", 400, "仅可在独立插件升级时选择新版共享授权")
 	}
 	if r.Kind == "plugin" && r.PackageID == "" && r.AuthorizationID == "" && r.FromVersionID != r.ToVersionID && s.Plugins != nil {

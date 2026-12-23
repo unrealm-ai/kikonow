@@ -110,7 +110,7 @@ func (f *githubFixture) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func TestCatalogGitHubConnectionUpgrade(t *testing.T) {
 	ctx := context.Background()
-	db, _, w, actor := modelFixtureThrough(t, "000081_employee_capability_versions.sql")
+	db, w, actor, modelID := legacyModelFixtureThrough(t, "000081_employee_capability_versions.sql")
 	rt := runtimeCapabilityServices(t, db)
 	catalog, err := service.BuiltinCatalog()
 	if err != nil {
@@ -146,9 +146,6 @@ func TestCatalogGitHubConnectionUpgrade(t *testing.T) {
 		}
 	}
 	publish(3, old)
-	model := service.NewID()
-	// Use the schema that actually existed at the migration boundary.
-	reviewExec(t, db, insertLegacyModel, model, w)
 	s := rt.Plugins
 	s.RedirectURI = "https://kiko.example/api/v1/auth/callbacks/plugin-oauth"
 	id, version := old.Ref().ID, old.Ref().VersionID
@@ -175,7 +172,7 @@ func TestCatalogGitHubConnectionUpgrade(t *testing.T) {
 			t.Fatal(err)
 		}
 		reviewExec(t, db, `INSERT INTO platform_agents(id,workspace_id,name,model_profile_id,version,config_version,admission_epoch,usage_config)
-VALUES($1,$2,$3,$4,1,1,1,$5)`, agentID, w, name, model, usage)
+VALUES($1,$2,$3,$4,1,1,1,$5)`, agentID, w, name, modelID, usage)
 		reviewExec(t, db, `INSERT INTO platform_capability_packages(id,workspace_id,agent_id,name,version,scope)
 VALUES($1,$2,$3,'GitHub',1,$4)`, packageID, w, agentID, scope)
 		reviewExec(t, db, `INSERT INTO platform_capability_package_plugins(workspace_id,package_id,plugin_id,version_id)
@@ -242,9 +239,14 @@ VALUES($1,$2,$3,$4,'legacy',5,true,true,$5,now())`, connection, w, resource.ID, 
 	if snapshot() != before {
 		t.Fatal("catalog upgrade changed a connection, binding or permission")
 	}
-	var count int
-	if err = db.QueryRow("SELECT count(*) FROM platform_plugins WHERE builtin_key LIKE 'github%' AND listed").Scan(&count); err != nil || count != 1 {
-		t.Fatal("expected one official GitHub listing", err)
+	// The PAT preview is superseded by the unified MCP connector. GitHub CLI
+	// has its own listing and connection lifecycle.
+	var listed string
+	err = db.QueryRowContext(ctx, `SELECT string_agg(p.builtin_key, ',' ORDER BY p.builtin_key)
+ FROM platform_plugins p JOIN platform_plugin_versions v ON v.id=p.current_version_id
+ WHERE p.workspace_id IS NULL AND p.builtin_key LIKE 'github%' AND p.listed AND v.execution_kind='remote'`).Scan(&listed)
+	if err != nil || listed != "github" {
+		t.Fatalf("expected only the unified GitHub MCP listing, got %q: %v", listed, err)
 	}
 	previous, err := s.GetAccount(ctx, w, actor, "", preview.Ref().ID, preview.Ref().VersionID)
 	if err != nil || previous.ID != previewID || !previous.Enabled || previous.AuthMethod != "bearer" {

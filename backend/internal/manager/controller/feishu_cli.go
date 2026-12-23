@@ -59,6 +59,13 @@ func admittedFeishuCLIPins(cfg service.HarnessConfig) (out []platform.RuntimeAcc
 		cfg.Mode == "task" && cfg.WorkRole != "ordinary" || cfg.Configuration.Capabilities == nil {
 		return nil
 	}
+	// A package's explicitly assigned lark-cli account takes precedence
+	// over the channel default. Never mix the two apps' credentials.
+	if cfg.CLIGrant != "" && slices.ContainsFunc(cfg.Resources.CLIAccounts, func(pin platform.RuntimeAccountPin) bool {
+		return pin.PluginID == platform.CatalogID("plugin", "feishu-cli")
+	}) {
+		return nil
+	}
 	for _, pin := range cfg.Configuration.Capabilities.Accounts {
 		adapter, ok := platform.BusinessAdapter(pin.PluginID)
 		if ok && adapter.Provider == "feishu" && pin.Source == platform.ChannelPluginSource && pin.ChannelDefault {

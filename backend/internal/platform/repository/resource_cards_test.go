@@ -84,7 +84,7 @@ func TestBuiltinResourceCardsHTTP(t *testing.T) {
 			t.Fatalf("%s: %d", kind, total)
 		}
 		for _, item := range items {
-			if item.Card == nil || item.Card.SummaryZH == "" || item.Card.SummaryEN == "" || item.Card.SummaryZH == item.Card.SummaryEN || item.Card.Highlights == "" {
+			if item.Card == nil || item.Card.SummaryZH == "" || item.Card.SummaryEN == "" || item.Card.SummaryZH == item.Card.SummaryEN || item.Card.Highlights == "" || item.Card.HighlightsEN == "" {
 				t.Fatalf("incomplete card for %s", item.ID)
 			}
 		}
@@ -101,7 +101,11 @@ func TestBuiltinResourceCardsHTTP(t *testing.T) {
 			t.Fatalf("Tavily %s missing from official search", kind)
 		}
 	}
-	items, total := read(base + "/skills?scope=all&q=market-close")
+	items, total := read(base + "/plugins?scope=official&q=WeChat%20Official%20Account%20draft")
+	if total != 1 || len(items) != 1 || items[0].ID != service.CatalogID("plugin", service.WechatDraftKey) {
+		t.Fatal("missing WeChat draft plugin in English search")
+	}
+	items, total = read(base + "/skills?scope=all&q=market-close")
 	if total != 1 || len(items) != 1 || items[0].Count != 1 {
 		t.Fatal("missing pinned reporter skill")
 	}

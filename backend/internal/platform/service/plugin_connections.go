@@ -83,6 +83,9 @@ func (s *PluginService) SharedAccounts(ctx context.Context, w, actor string) ([]
 func (s *PluginService) ConnectionSource(ctx context.Context, w, actor, agent, plugin, version, source string, revision *int64, grants ...string) (ConnectionSource, error) {
 	var out ConnectionSource
 	var catalog *VerifiedPluginCatalog
+	if revision != nil && IsCLIPlugin(plugin) && source != "agent" {
+		return out, Fail("cli_employee_required", 400, "CLI 仅支持员工专属连接")
+	}
 	if revision != nil && source == "workspace" && firstVersion(grants) != "" {
 		var err error
 		catalog, err = s.prepareNamedAuthorization(ctx, w, actor, agent, plugin, version, firstVersion(grants))
@@ -127,8 +130,8 @@ func (s *PluginService) ConnectionSource(ctx context.Context, w, actor, agent, p
 				return e
 			}
 		}
-		out.CanSelectShared = manageShared
-		if manageShared {
+		out.CanSelectShared = manageShared && !IsCLIPlugin(plugin)
+		if out.CanSelectShared {
 			out.AvailableAccounts, e = compatibleSharedAccounts(ctx, t, p)
 			if e != nil {
 				return e

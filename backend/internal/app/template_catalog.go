@@ -11,6 +11,14 @@ import (
 	"time"
 )
 
+func loadTemplateCatalog(providers map[string]service.CLIProvider) (service.TemplateCatalog, error) {
+	catalog, err := service.BuiltinCatalog()
+	if err != nil {
+		return catalog, err
+	}
+	return catalog, catalog.ValidateCLIProviders(providers)
+}
+
 // A standalone Backend can start before Event Hub has migrated its database.
 func startTemplateCatalog(parent context.Context, db *sql.DB, catalog service.TemplateCatalog, assets service.SkillAssets, log *slog.Logger) func() {
 	ctx, cancel := context.WithCancel(parent)

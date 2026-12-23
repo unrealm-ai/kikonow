@@ -22,6 +22,15 @@ func main() {
 		logger.Error("configuration invalid; check EVENT_HUB settings", "event", "config.failed", "reason", err.Error())
 		os.Exit(1)
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if len(os.Args) == 2 && os.Args[1] == "migrate" {
+		if err := app.MigrateOnce(ctx, cfg, postgres.Files(), logger); err != nil {
+			logger.Error("migration failed", app.ErrorAttrs(err)...)
+			os.Exit(1)
+		}
+		return
+	}
 	channels, err := channel.FromEnvironment(os.Getenv, logger)
 	if err != nil {
 		logger.Error("channel configuration invalid", "event", "config.failed")
@@ -42,8 +51,6 @@ func main() {
 			app.Supervise("trigger_notification_contexts", &channel.TriggerNotificationContexts{TriggerNotifications: channel.TriggerNotifications{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}}, logger),
 		}
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	if err := app.Run(ctx, cfg, postgres.Files(), work, logger); err != nil {
 		logger.Error("event hub exited", append([]any{"event", "process.failed", "exit_code", 1}, app.ErrorAttrs(err)...)...)
 		os.Exit(1) // Also terminates workers that exceeded the shutdown budget.

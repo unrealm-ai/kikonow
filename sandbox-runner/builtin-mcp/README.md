@@ -4,6 +4,10 @@ Sandbox 内独立运行的 TypeScript MCP 服务。提供六个 Pi 文件工具�
 
 工具与复用依据见[专项设计](../docs/builtin-mcp.md)，源码归档基线见[source-archive.json](source-archive.json)，Pi 1.5.2 移植清单与差异见[provenance.json](vendor/pi-tools/provenance.json)，许可见[LICENSE](vendor/pi-tools/LICENSE)。
 
+构建会从[官方插件清单](../../backend/internal/platform/service/catalog/plugins/manifest.json)生成 `dist/assets/cli-policy.json`，部署时随 dist 一起更新。CLI 变量组、敏感字段、固定值及进程配置目录均由发行版清单决定。新增认证的步骤见 [CLI 接入说明](../../docs/proposal/managed-cli-and-remote-mcp-auth.md#接入一个普通-token-cli)。
+
+`bash_start` 默认按签名授权中的插件键逐项检查全部变量。缺少任一 CLI 的凭据会拒绝启动，不自动降级或重试。纯本地任务可显式设置 `without_cli_credentials=true`，跳过本次凭据领取和后续账号复核。普通执行窗口、终止与超时规则仍然生效。
+
 ## 工具
 
 | 文件工具            | 用途                                                     |

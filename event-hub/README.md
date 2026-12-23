@@ -52,6 +52,8 @@ make schema                        # 新增迁移后生成快照；不能手改 
 
 测试和快照工具需要专用测试 PG 的 `CREATEDB` 权限，分别新建 `event_hub_test_*`、`event_hub_schema_*` 数据库并清理；示例 DSN 应替换为本机测试实例。快照工具要求 PG 服务端和 `pg_dump` 都是 16.x，且客户端补丁版本不能低于测试服务端；CI 固定服务端和客户端为 16.16。旧客户端导出新服务端时可能带入非确定性的内部列版本（例如 16.15 客户端导出 16.16 的 `pg_attver`）；应升级客户端，不过滤业务结构 SQL。另需 Python 3、Git 执行源码及迁移历史检查。生产 Event Hub 不需要建库权限或 `pg_dump`。CI 入口为 [event-hub.yml](../.github/workflows/event-hub.yml)，对 PR 基线或 push 前提交检查历史不可变性，并运行上述检查与构建；新增正式业务迁移后应同时评审生成的快照。测试无法获得 PG 时，CI 会失败，不静默跳过。
 
+滚动更新涉及不向后兼容的数据库迁移时，先停旧 Engine、Hub 和 Backend，使用同一新版 Event Hub 镜像运行 `event-hub migrate`（复用选举锁，只迁移并退出，不连接 Backend）；成功后启动新版 Backend、常驻 Hub 和 Engine。
+
 运行时由部署环境注入 `EVENT_HUB_DATABASE_URL`，再运行 `./bin/event-hub`。不要将凭据提交到仓库或写入日志。配置如下，所有时间值使用正数 Go duration（例如 `2s`、`10m`）：
 
 | 环境变量 | 默认值 | 作用 |

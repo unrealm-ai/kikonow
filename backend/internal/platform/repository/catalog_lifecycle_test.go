@@ -89,12 +89,11 @@ func TestCatalogRestartAndOptInMarketReporter(t *testing.T) {
 func TestDisableWorkspaceStartersMigration(t *testing.T) {
 	ctx := t.Context()
 	const previous = "000107_builtin_employee_management.sql"
-	db, models, workspace, owner := modelFixtureThrough(t, previous)
-	model := saveTestModel(t, models, workspace, owner)
+	db, workspace, owner, modelID := legacyModelFixtureThrough(t, previous)
 	// This fixture must be writable by schema 107, even as the current agent store evolves.
 	employeeID := service.NewID()
 	reviewExec(t, db, `INSERT INTO platform_agents(id,workspace_id,name,creator_account_id,model_profile_id,version,config_version,admission_epoch)
- VALUES($1,$2,'Legacy employee',$3,$4,1,1,1)`, employeeID, workspace, owner, model.ID)
+ VALUES($1,$2,'Legacy employee',$3,$4,1,1,1)`, employeeID, workspace, owner, modelID)
 	reviewExec(t, db, `INSERT INTO platform_capability_packages(id,workspace_id,agent_id,name,version,scope)
  VALUES($1,$2,$3,'Legacy package',1,'{"mode":"all"}')`, service.NewID(), workspace, employeeID)
 	before := employeeBindings(t, db, workspace)

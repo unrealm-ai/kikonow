@@ -157,10 +157,9 @@ func TestSharedOAuthRotationAndRevocation(t *testing.T) {
 }
 
 func TestPluginConnectionMigrationKeepsRevokedPrivate(t *testing.T) {
-	db, models, w, actor := modelFixtureThrough(t, "000077_official_resources.sql")
-	model := saveTestModel(t, models, w, actor)
+	db, w, _, modelID := legacyModelFixtureThrough(t, "000077_official_resources.sql")
 	agent, p, v, a := service.NewID(), service.NewID(), service.NewID(), service.NewID()
-	reviewExec(t, db, "INSERT INTO platform_agents(id,workspace_id,name,model_profile_id,version,config_version,admission_epoch) VALUES($1,$2,'Reviewer',$3,1,1,1)", agent, w, model.ID)
+	reviewExec(t, db, "INSERT INTO platform_agents(id,workspace_id,name,model_profile_id,version,config_version,admission_epoch) VALUES($1,$2,'Reviewer',$3,1,1,1)", agent, w, modelID)
 	tx, e := db.Begin()
 	if e != nil {
 		t.Fatal(e)
