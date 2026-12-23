@@ -2,9 +2,13 @@ package repository
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +17,122 @@ import (
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 )
+
+func TestTriggerNotificationUsesAcceptedSource(t *testing.T) {
+	db, store, w, actor, agent, conv, _ := triggerNoticeFixture(t)
+	store.TriggerSecret = []byte(strings.Repeat("x", 32))
+	ctx := t.Context()
+	targets := json.RawMessage(`[{"conversation_id":"` + conv + `"}]`)
+	save := func(name, kind, config string) manager.Trigger {
+		t.Helper()
+		binding, err := store.SaveTrigger(ctx, w, actor, agent, "", manager.TriggerWrite{
+			Name: name, Kind: kind, Config: json.RawMessage(config), Enabled: true,
+			AllowedActions: []string{"create_task"}, NotificationTargets: targets,
+		})
+		channelTestRequire(t, err)
+		return binding
+	}
+	check := func(receipt manager.TriggerReceipt, status string, want ...string) {
+		t.Helper()
+		if status == "rejected" {
+			reviewExec(t, db, `UPDATE manager_inputs SET status='rejected',rejection_reason='agent_disabled',finished_at=now() WHERE id=$1`, receipt.InputID)
+		} else {
+			turn := reviewStartTurn(t, db, w, receipt.SessionID, receipt.InputID, manager.NewID(), 1)
+			endNoticeExecution(t, db, receipt.InputID)
+			reviewExec(t, db, `UPDATE manager_turns SET status=$2 WHERE id=$1`, turn, status)
+		}
+		channelTestRequire(t, store.MaterializeTriggerNotifications(ctx))
+		channelTestRequire(t, store.MaterializeTriggerNotifications(ctx))
+		var body string
+		var count int
+		channelTestRequire(t, db.QueryRow(`SELECT count(*),COALESCE(max(n.text),'') FROM manager_trigger_notifications n
+ JOIN manager_web_group_messages m ON m.id=n.web_message_id AND m.text=n.text
+ WHERE n.source_input_id=$1 AND n.result_status=$2 AND n.status='sent'`, receipt.InputID, status).Scan(&count, &body))
+		if count != 1 {
+			t.Fatalf("expected one delivered notice, found %d", count)
+		}
+		for _, value := range want {
+			if !strings.Contains(body, value) {
+				t.Fatalf("missing %q in %q", value, body)
+			}
+		}
+		for _, value := range []string{"RAW_PAYLOAD", "RAW_ISSUE_BODY", "private thought", "token=secret", "/Users/", "@all", "https://example.test/", "Changed schedule"} {
+			if strings.Contains(body, value) {
+				t.Fatalf("unexpected %q in %q", value, body)
+			}
+		}
+	}
+
+	github := save("Issue", "webhook", `{"adapter":"github_issue","repositoryId":123,"repository":"acme/project","hookConfigured":true}`)
+	secret, err := store.GithubSetupSecret(ctx, w, actor, agent, github.ID)
+	channelTestRequire(t, err)
+	for i, status := range []string{"completed", "failed", "interrupted", "canceled", "rejected"} {
+		number := 97 + i
+		body := []byte(fmt.Sprintf(`{"action":"opened","repository":{"id":123,"full_name":"acme/project"},"issue":{"id":%d,"number":%d,"title":"Verify @all [links](https://example.test/)","body":"RAW_ISSUE_BODY"}}`, 500+i, number))
+		mac := hmac.New(sha256.New, []byte(secret))
+		_, _ = mac.Write(body)
+		receipt, _, err := store.ReceiveTriggerGithub(ctx, github.ID, "sha256="+hex.EncodeToString(mac.Sum(nil)), "issues", manager.NewID(), body, time.Now())
+		channelTestRequire(t, err)
+		check(receipt, status, fmt.Sprintf("GitHub Issue #%d", number), "acme/project", "Verify", fmt.Sprintf("https://github.com/acme/project/issues/%d", number))
+	}
+
+	native := save("GitHub events", "webhook", `{"adapter":"event","source":"github","prompt":"Check the event."}`)
+	githubRequest := manager.EventRequest{Header: make(http.Header), Body: []byte(`{"action":"opened","repository":{"id":123,"full_name":"acme/project"},"issue":{"id":700,"number":105,"title":"Native event","body":"RAW_ISSUE_BODY","html_url":"https://example.test/wrong"}}`)}
+	mac := hmac.New(sha256.New, []byte(native.InitialCredential.Secret))
+	_, _ = mac.Write(githubRequest.Body)
+	githubRequest.Header.Set("Content-Type", "application/json")
+	githubRequest.Header.Set("X-GitHub-Event", "issues")
+	githubRequest.Header.Set("X-GitHub-Delivery", manager.NewID())
+	githubRequest.Header.Set("X-Hub-Signature-256", "sha256="+hex.EncodeToString(mac.Sum(nil)))
+	nativeReceipt, _, err := store.ReceiveNativeEvent(ctx, native.ID, githubRequest, time.Now())
+	channelTestRequire(t, err)
+	check(nativeReceipt, "completed", "GitHub Issue #105", "Native event", "https://github.com/acme/project/issues/105")
+
+	hook := save("Invoice hook", "webhook", `{"adapter":"event","source":"custom","prompt":"Check the event."}`)
+	credential, err := store.CreateTriggerCredential(ctx, w, actor, agent, hook.ID)
+	channelTestRequire(t, err)
+	request := manager.EventRequest{Header: make(http.Header),
+		Body: []byte(`{"eventName":"invoice.updated","action":"close","businessKey":"invoice-41","entityId":41,"body":"RAW_PAYLOAD","password":"RAW_PAYLOAD"}`)}
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+credential.Secret)
+	received, _, err := store.ReceiveNativeEvent(ctx, hook.ID, request, time.Now())
+	channelTestRequire(t, err)
+	var eventID string
+	channelTestRequire(t, db.QueryRow(`SELECT event_id FROM manager_trigger_events WHERE id=$1`, received.EventID).Scan(&eventID))
+	check(received, "completed", "invoice.updated", eventID, "action close", "businessKey invoice-41", "entityId 41")
+
+	generic, err := store.SaveTrigger(ctx, w, actor, agent, "", manager.TriggerWrite{
+		Name: "Generic commands", Kind: "webhook", Config: json.RawMessage(`{"adapter":"generic"}`), Enabled: true,
+		AllowedActions: []string{"create_task", "supplement_task"}, NotificationTargets: targets,
+	})
+	channelTestRequire(t, err)
+	first, err := signedTrigger(t, store, generic, *generic.InitialCredential, manager.TriggerCommand{
+		Version: 1, EventID: "original-event", Action: "create_task", Description: "Check the record.",
+	})
+	channelTestRequire(t, err)
+	check(first, "completed", "original-event")
+	followup, err := signedTrigger(t, store, generic, *generic.InitialCredential, manager.TriggerCommand{
+		Version: 1, EventID: "followup-event", Action: "supplement_task", TaskID: first.TaskID, Description: "Check the new values.",
+	})
+	channelTestRequire(t, err)
+	check(followup, "interrupted", "followup-event", "supplement_task")
+
+	schedule := save("Original schedule", "schedule", `{"cron":"* * * * *","timezone":"Asia/Shanghai","description":"Produce a report."}`)
+	due := time.Now().UTC().Truncate(time.Minute).Add(-time.Minute)
+	for _, status := range []string{"completed", "interrupted"} {
+		reviewExec(t, db, `UPDATE manager_triggers SET name='Original schedule',next_due=$2 WHERE id=$1`, schedule.ID, due)
+		tick, err := store.TickTriggerSchedule(ctx, schedule.ID, manager.TriggerScheduleTick{
+			Version: schedule.Version, ExpectedDue: due, RecoveryStartedAt: due.Add(-time.Minute),
+		})
+		channelTestRequire(t, err)
+		if tick.Receipt == nil {
+			t.Fatalf("schedule accepted without a receipt: %+v", tick)
+		}
+		reviewExec(t, db, `UPDATE manager_triggers SET name='Changed schedule' WHERE id=$1`, schedule.ID)
+		check(*tick.Receipt, status, "Original schedule", due.Format("2006-01-02 15:04:05 UTC"))
+		due = due.Add(-time.Minute)
+	}
+}
 
 func triggerNoticeFixture(t *testing.T) (*sql.DB, *managerrepo.Store, string, string, string, string, string) {
 	t.Helper()

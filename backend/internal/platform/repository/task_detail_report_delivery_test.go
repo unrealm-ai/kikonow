@@ -9,10 +9,43 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 )
+
+func TestScheduledTaskReportIMCardAndFallbackKeepOccurrence(t *testing.T) {
+	db, store, issue := taskDetailGrantFixture(t, "direct")
+	store.TriggerSecret = []byte(strings.Repeat("test", 12))
+	source := *issue.Source
+	id := manager.NewID()
+	due := time.Date(2026, 12, 23, 3, 0, 0, 0, time.UTC)
+	reviewExec(t, db, `INSERT INTO manager_chat_schedules(id,workspace_id,source_session_id,source_input_id,actor_id,instruction,rule,status)
+ VALUES($1,$2,$3,$4,$5,'Review','{}','completed')`, id, source.WorkspaceID, source.Identity.SessionID, source.InputID, source.ActorID)
+	reviewExec(t, db, `UPDATE manager_tasks SET card_title='Daily review' WHERE id=(SELECT task_id FROM manager_sessions WHERE id=$1)`, issue.SessionID)
+	reviewExec(t, db, `INSERT INTO manager_chat_schedule_runs(schedule_id,due,task_id,status)
+ SELECT $1,$2,task_id,'accepted' FROM manager_sessions WHERE id=$3`, id, due, issue.SessionID)
+	task, report, turn := startDetailReport(t, db, store, issue)
+	const result = "Review completed."
+	const want = "[系统消息] 定时任务 · Daily review · 2026-12-23 03:00:00 UTC\n" + result
+	got := callReportDetailTool(t, store, report, task, result)
+	if got["status"] != "accepted" {
+		t.Fatal(got)
+	}
+	finishReportDetailDelivery(t, store, "failed", want)
+	reviewFinishTurn(t, db, source.Identity.SessionID, report.InputID, turn)
+	for range 2 {
+		channelTestRequire(t, store.MaterializeChannelReplies(t.Context()))
+	}
+	var count int
+	var body string
+	channelTestRequire(t, db.QueryRow(`SELECT count(*),COALESCE(max(text),'') FROM manager_channel_deliveries WHERE kind=$1`,
+		"task_reply:"+turn).Scan(&count, &body))
+	if count != 1 || body != want {
+		t.Fatalf("scheduled report fallback: %d %q", count, body)
+	}
+}
 
 func TestOrdinaryTaskReportDetailLink(t *testing.T) {
 	for _, outcome := range []string{"sent", "failed", "unknown", "unclaimed"} {

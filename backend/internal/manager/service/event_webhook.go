@@ -39,6 +39,23 @@ type EventPayload struct {
 	formPayload json.RawMessage
 }
 
+// GithubIssue extracts the issue identity from a GitHub event whose body the
+// ingress has already authenticated against its configured signing secret.
+func (p EventPayload) GithubIssue() *TriggerGithubIssue {
+	if p.Source != "github" || p.Name != "issues" {
+		return nil
+	}
+	body := p.Body
+	if p.formPayload != nil {
+		body = p.formPayload
+	}
+	var event githubIssueEvent
+	if json.Unmarshal(body, &event) != nil {
+		return nil
+	}
+	return event.noticeIssue()
+}
+
 func (p EventPayload) AsFile() bool {
 	mediaType := strings.ToLower(strings.TrimSpace(strings.SplitN(p.ContentType, ";", 2)[0]))
 	if len(p.Body) > 8192 || !utf8.Valid(p.Body) || strings.HasPrefix(mediaType, "multipart/") || mediaType == "application/octet-stream" {

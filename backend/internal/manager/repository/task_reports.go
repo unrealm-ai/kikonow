@@ -35,6 +35,7 @@ type reportSource struct {
 	cardCurrent                                                               bool
 	confirmation                                                              *reportConfirmation
 	finishedAt                                                                time.Time
+	schedule                                                                  scheduledResultNotice
 }
 
 // Persist the trusted terminal receipt before trying to wake the original
@@ -43,6 +44,8 @@ type reportSource struct {
 func (s *Store) ReportTaskResult(ctx context.Context, r service.TaskResult) (service.TaskReport, error) {
 	started := time.Now()
 	var src reportSource
+	var scheduleID, scheduleTitle string
+	var scheduledFor sql.NullTime
 	err := s.DB.QueryRowContext(ctx, `SELECT i.workspace_id,k.conversation_id,k.source_chat_session_id,i.id,k.id,
  COALESCE((CASE WHEN orig.id IS NOT NULL THEN COALESCE(orig.submitted_by,orig.channel_principal_id)
  ELSE COALESCE(handoff_authority.submitted_by,handoff_authority.channel_principal_id,i.submitted_by,i.channel_principal_id) END)::text,''),
@@ -52,9 +55,10 @@ func (s *Store) ReportTaskResult(ctx context.Context, r service.TaskResult) (ser
  CASE WHEN t.error->>'code'='awaiting_confirmation' THEN 'awaiting_confirmation' ELSE COALESCE(t.status,i.status) END,
  COALESCE(t.result_summary,''),COALESCE(t.error->>'code',i.rejection_reason,i.cancel_reason,''),s.background_process_count,
  COALESCE(t.has_unknown_tool_results,false),(SELECT count(*) FROM manager_inputs pending WHERE pending.session_id=s.id AND pending.status='queued'),
- COALESCE(t.finished_at,i.finished_at)
+ COALESCE(t.finished_at,i.finished_at),COALESCE(run.schedule_id::text,''),COALESCE(NULLIF(k.card_title,'对话定时任务'),''),run.due
  FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id AND s.workspace_id=i.workspace_id
  JOIN manager_tasks k ON k.id=s.task_id AND k.workspace_id=i.workspace_id
+ LEFT JOIN manager_chat_schedule_runs run ON run.task_id=k.id AND run.status='accepted'
  LEFT JOIN manager_turns t ON t.input_id=i.id AND t.session_id=s.id AND t.workspace_id=i.workspace_id
  LEFT JOIN manager_task_card_handoffs h ON h.id=i.card_handoff_id
  LEFT JOIN manager_inputs handoff_authority ON handoff_authority.id=h.authority_input_id
@@ -64,12 +68,16 @@ func (s *Store) ReportTaskResult(ctx context.Context, r service.TaskResult) (ser
  AND (($1::uuid IS NOT NULL AND t.id=$1 AND t.status IN ('completed','failed','canceled','interrupted'))
    OR ($2::uuid IS NOT NULL AND i.id=$2 AND i.turn_id IS NULL AND i.status IN ('rejected','canceled')))`, nullID(r.TurnID), nullID(r.InputID)).
 		Scan(&src.workspace, &src.conversation, &src.target, &src.input, &src.task, &src.actor, &src.channel, &src.generation,
-			&src.origin, &src.status, &src.text, &src.reasonCode, &src.background, &src.unknown, &src.queued, &src.finishedAt)
+			&src.origin, &src.status, &src.text, &src.reasonCode, &src.background, &src.unknown, &src.queued, &src.finishedAt,
+			&scheduleID, &scheduleTitle, &scheduledFor)
 	if errors.Is(err, sql.ErrNoRows) {
 		return service.TaskReport{}, service.Fail("result_not_ready", 409, "任务结果尚未提交或没有可回报来源")
 	}
 	if err != nil {
 		return service.TaskReport{}, err
+	}
+	if scheduleID != "" {
+		src.schedule = scheduledNotice(scheduleTitle, scheduleID, scheduledFor.Time)
 	}
 	if _, err = s.DB.ExecContext(ctx, `INSERT INTO manager_task_reports(id,workspace_id,source_input_id,source_turn_id,target_session_id,status,origin_chat_input_id)
  VALUES($1,$2,$3,$4,$5,'received',$6) ON CONFLICT(source_input_id) DO NOTHING`,
@@ -253,6 +261,9 @@ func loadReportPresentation(ctx context.Context, tx *sql.Tx, src *reportSource, 
 
 func taskReportText(src reportSource, r service.TaskResult) string {
 	body := map[string]any{"background_process_count": src.background, "has_unknown_tool_results": src.unknown, "queued_input_count": src.queued, "task_id": src.task, "turn_id": r.TurnID, "input_id": src.input, "artifact_candidates": src.artifacts}
+	if src.schedule.Name != "" {
+		body["scheduled_task"] = src.schedule
+	}
 	outcome, preview := src.status, src.text
 	if src.cardState != "" {
 		body["card_state"] = src.cardState

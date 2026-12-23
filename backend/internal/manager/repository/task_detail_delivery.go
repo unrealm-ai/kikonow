@@ -59,6 +59,16 @@ func (s *Store) QueueTaskDetailCard(ctx context.Context, scope service.Delegatio
 		if err = checkPriorReportCard(ctx, tx, t); err != nil {
 			return out, err
 		}
+		if description != "" {
+			var input string
+			if err = tx.QueryRowContext(ctx, `SELECT text FROM manager_inputs WHERE id=$1 AND source_kind='task_report'`, scope.InputID).Scan(&input); err != nil {
+				return out, err
+			}
+			description = prependResultNotice(scheduledReportOrigin(input), description)
+			if runes := []rune(description); len(runes) > 1000 {
+				description = string(runes[:999]) + "…"
+			}
+		}
 	}
 	issue, err := s.issueTaskDetailGrantTx(ctx, tx, service.TaskDetailIssue{SessionID: t.session, Destination: t.destination, Source: &scope}, origin, true)
 	if err != nil {

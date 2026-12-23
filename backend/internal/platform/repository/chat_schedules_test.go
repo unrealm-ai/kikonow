@@ -19,11 +19,21 @@ import (
 )
 
 func TestChatScheduleIdleOccurrenceAndOrdinaryReport(t *testing.T) {
+	testChatScheduleOccurrenceReport(t, "completed")
+}
+
+func TestChatScheduleInterruptedOccurrenceAndOrdinaryReport(t *testing.T) {
+	testChatScheduleOccurrenceReport(t, "interrupted")
+}
+
+func testChatScheduleOccurrenceReport(t *testing.T, outcome string) {
+	t.Helper()
 	db, m, d, scope := plannedFixture(t)
 	ctx := context.Background()
 	at := time.Now().UTC().Truncate(time.Minute).Add(time.Hour)
 	const content = "在任务结果里提醒用户：该喝水了。由平台回告原对话，不发送外部消息。"
-	args := manager.DelegationArgs{Instruction: content, Schedule: &manager.ChatScheduleRule{Frequency: "once", At: &at}}
+	title := "Hydration check"
+	args := manager.DelegationArgs{Title: &title, Instruction: content, Schedule: &manager.ChatScheduleRule{Frequency: "once", At: &at}}
 	raw, err := d.Call(ctx, scope, "create_scheduled_task", args)
 	if err != nil {
 		t.Fatal(err)
@@ -116,17 +126,23 @@ func TestChatScheduleIdleOccurrenceAndOrdinaryReport(t *testing.T) {
 		t.Fatal(requirements, cardState, err)
 	}
 	identity, turn := startHistoryTestTask(t, d.Store.(*repo.Store), scope.WorkspaceID, receipt.SessionID, receipt.InputID)
-	result := "该喝水了。"
-	if _, err = d.Store.(*repo.Store).WorkTool(ctx, manager.WorkScope{Identity: identity.DelegationIdentity, InputID: receipt.InputID}, "finish_task", manager.WorkArguments{TaskID: receipt.TaskID, Result: result}); err != nil {
-		t.Fatal(err)
+	want := "执行服务重启，本轮中断。"
+	if outcome == "completed" {
+		want = "该喝水了。"
+		if _, err = d.Store.(*repo.Store).WorkTool(ctx, manager.WorkScope{Identity: identity.DelegationIdentity, InputID: receipt.InputID}, "finish_task", manager.WorkArguments{TaskID: receipt.TaskID, Result: want}); err != nil {
+			t.Fatal(err)
+		}
 	}
 	reviewFinishTurn(t, db, receipt.SessionID, receipt.InputID, turn)
-	reviewExec(t, db, `UPDATE manager_turns SET result_summary='该喝水了。' WHERE id=$1`, turn)
+	if outcome == "interrupted" {
+		reviewExec(t, db, `UPDATE manager_turns SET status='interrupted',error='{"code":"engine_restarted"}' WHERE id=$1`, turn)
+	}
 	managed, err := m.ManagedChatSchedules(ctx, scope.WorkspaceID, scope.ActorID, scope.AgentID)
 	if err != nil || len(managed) != 1 || len(managed[0].Runs) != 1 || managed[0].Runs[0].Status != "accepted" ||
-		managed[0].Runs[0].TaskID == nil || *managed[0].Runs[0].TaskID != receipt.TaskID || managed[0].Runs[0].ExecutionStatus != "completed" {
+		managed[0].Runs[0].TaskID == nil || *managed[0].Runs[0].TaskID != receipt.TaskID || managed[0].Runs[0].ExecutionStatus != outcome {
 		t.Fatal(managed, err)
 	}
+	reviewExec(t, db, `UPDATE manager_chat_schedules SET title='New title' WHERE id=$1`, plan.ID)
 	report, err := d.Store.(*repo.Store).ReportTaskResult(ctx, manager.TaskResult{TurnID: turn})
 	if err != nil || report.TargetInputID == nil {
 		t.Fatal(report, err)
@@ -135,8 +151,11 @@ func TestChatScheduleIdleOccurrenceAndOrdinaryReport(t *testing.T) {
 	if err != nil || replayed.TargetInputID == nil || *replayed.TargetInputID != *report.TargetInputID {
 		t.Fatal(replayed, err)
 	}
-	if err = db.QueryRow(`SELECT session_id,text FROM manager_inputs WHERE id=$1`, *report.TargetInputID).Scan(&source, &body); err != nil || source != scope.Identity.SessionID || !strings.Contains(body, "该喝水了") {
+	if err = db.QueryRow(`SELECT session_id,text FROM manager_inputs WHERE id=$1`, *report.TargetInputID).Scan(&source, &body); err != nil || source != scope.Identity.SessionID || !strings.Contains(body, want) {
 		t.Fatal(source, body, err)
+	}
+	if !strings.Contains(body, `"scheduled_task":{"name":"Hydration check","scheduled_for":"`+due.Format("2006-01-02 15:04:05 UTC")+`"}`) {
+		t.Fatal("missing occurrence snapshot", body)
 	}
 	if got := logs.String(); !strings.Contains(got, `"due_to_receipt_ms":`) ||
 		!strings.Contains(got, `"input_id":"`) || !strings.Contains(got, plan.ID) || strings.Contains(got, content) {
