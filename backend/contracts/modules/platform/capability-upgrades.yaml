@@ -29,6 +29,10 @@ post:
             resource_id: *uuid
             from_version_id: *uuid
             to_version_id: *uuid
+            authorization_id:
+              type: string
+              format: uuid
+              description: Workspace admin only. Select this validated shared authorization for the new version and commit the account change with the upgrade.
             package_id:
               type: string
               format: uuid

@@ -19,6 +19,7 @@ shared:
     security: *browser
     parameters:
       - &version {in: query, name: plugin_version_id, required: true, schema: *uuid}
+      - &authorization {in: query, name: authorization_id, schema: *uuid, description: Select a named workspace authorization.}
     responses:
       '200': &found {description: Fixed-version connection, content: {application/json: {schema: *account}}}
   put:
@@ -31,7 +32,7 @@ shared:
   delete:
     operationId: revokeSharedPluginAccount
     security: *browser
-    parameters: [*csrf,*version]
+    parameters: [*csrf,*version,*authorization]
     requestBody: {required: true, content: {application/json: {schema: {$ref: './plugin-schemas.yaml#/PluginAccountRevoke'}}}}
     responses: {'204': {description: Connection revoked}}
 source:
@@ -53,7 +54,7 @@ source:
       required: true
       content:
         application/json:
-          schema: {type: object, additionalProperties: false, required: [source, revision], properties: {source: {enum: [workspace, agent]}, revision: {type: integer, minimum: 0}}}
+          schema: {type: object, additionalProperties: false, required: [source, revision], properties: {source: {enum: [workspace, agent, none]}, revision: {type: integer, minimum: 0}, authorization_id: *uuid}}
     responses: {'200': *selected}
 sharedOAuth:
   parameters: [*w,*p]
@@ -74,6 +75,8 @@ sharedOAuth:
               version: {type: integer, minimum: 0}
               plugin_version_id: *uuid
               auth_method: {const: oauth}
+              authorization_id: *uuid
+              create_authorization: {type: boolean, description: Create a distinct named workspace connection at version 0.}
               tenant_oauth:
                 type: object
                 additionalProperties: false

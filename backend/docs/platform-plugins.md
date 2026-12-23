@@ -5,11 +5,17 @@
 ## 配置与存储
 
 - 插件版本固定 HTTPS endpoint。官方 GitHub 支持 PAT（Bearer）和 OAuth，创建连接默认选择 PAT。其余插件沿用定义中的认证方式。插件 API 的 `supported_auth_methods` 和 `default_auth_method` 用于渲染连接表单，`auth_type` 保留历史定义值。
-- `platform_plugin_connections` 中每个空间和插件固定版本有一份共享记录，每个数字人和固定版本可以另有一份专属记录。每条连接以 `auth_method` 记录实际认证方式，静态密钥和 OAuth token 使用带记录关联数据的 AES-GCM 加密。空间自建 OAuth 应用凭据单独保存在 `platform_plugin_oauth_clients`。
-- 手动升级独立插件时，若原账号仍有效且认证目标一致，服务端使用原凭据重新发现新版工具（失败不改变能力包），不要求重复输入。比较实际认证方式、完整 endpoint、认证头，以及 OAuth issuer、resource、应用身份和 scopes。已配置的目标版本连接优先，已撤销连接不会自动恢复。认证目标变化须显式连接新版。
-- 迁移 000172 保留每个版本各自的工具目录和连接 ID；成功升级的连接引用原凭据记录（`credential_source_id`），不复制密文。账号来源、共享/独享边界不变，OAuth 续期锁定同一原始连接，原账号的轮换或撤销使所有引用该凭据的版本同步生效。现有独立连接不自动合并。新版工具在用户明确升级后才用于新轮次。
-- `platform_agent_plugin_connection_settings` 独立保存账号来源和修订号。缺省来源为共享，选定独享后即使撤销连接也保持独享。迁移 000078 将原员工账号和已撤销记录迁为独享，保留原账户 ID、授权版本及密文。
-- 空间 owner/admin 管理连接。前端可查看共享使用人数、已验证的工具和实际 scope。响应不回显业务密钥。OAuth 服务商可通过 token 响应提供可展示的 `account_id`。
+- `platform_plugin_authorizations` 保存业务账号、认证目标及加密凭据，独立于插件发布版本。`platform_plugin_connections` 保留每版连接 ID 和工具目录。兼容版本可引用同一授权，OAuth 续期在该授权行上串行处理，不复制凭据。空间自建 OAuth 应用凭据仍单独保存在 `platform_plugin_oauth_clients`。
+- 空间 owner/admin 可以创建命名共享连接，并给指定数字人选择具体账号。普通员工维护人可以维护独享连接，不能分配共享授权。历史默认连接继续按原选择解析。撤下单个员工的绑定只影响该员工；撤销业务授权会让所有引用它的版本与员工失去调用权限。
+- 手动升级独立插件时，原授权仍有效且认证方式、完整 endpoint、认证头、OAuth issuer、resource、应用身份和 scopes 兼容，后端重新发现工具并复用授权。失败时保留原配置。管理员也可以在升级时选择目标版本已验证的另一份共享授权，换绑与升级一起提交。
+- 同一外部身份和授权范围的 OAuth 重连可以恢复原授权及各版已验证目录。新身份、新认证目标或无法证明身份一致的凭据替换需要独立授权。已分配的命名连接拒绝就地换号。能力包可以按工具名和输入 Schema 摘要保存授权，显式升级保留旧工具范围，新增或 Schema 已变更的工具须重新选择。
+- 迁移 `000173` 将旧根连接的凭据移动到独立授权，保留加密关联 ID、历史连接 ID、版本快照及共享/独享选择。先停旧 Backend，再由 Event Hub 执行迁移，然后启动新版 Backend。已上线库的回退需要保留业务授权的向前修复或从部署前数据库备份恢复。
+
+### Shared authorizations and plugin upgrades
+
+Workspace owners and admins create named connections and assign them to individual employees. Compatible plugin versions share the authorization and keep separate tool inventories. Removing an employee's binding affects that employee. Revoking the authorization affects every binding. Compatible manual upgrades retain the original grant. An admin can also select a validated target-version grant as part of the upgrade transaction. The capability package retains its existing tool scope, and admins can approve added tools or changed schemas in the package editor.
+
+Migration `000173` preserves existing connection IDs, selections and task snapshots. Stop the previous Backend, apply the migration through Event Hub and start the new Backend. Rollback requires a data-preserving forward fix or restoration of the pre-deployment database backup.
 
 ## 管理入口
 
@@ -24,7 +30,7 @@
 | 请求第三方授权 | 两种账号路径下的 `POST oauth/authorize` |
 | 登录服务商后返回 Kiko | `GET /auth/callbacks/plugin-oauth` |
 
-共享连接的 GET 和 DELETE 使用查询参数 `plugin_version_id` 指定版本；PUT 在请求体中提供版本。数字人的专属接口兼容仅有一个版本的旧请求。
+共享连接的 GET 和 DELETE 使用查询参数 `plugin_version_id` 指定版本，可加 `authorization_id` 选择命名授权。PUT 和 OAuth 接口接受 `authorization_id`，也可用 `create_authorization` 新建独立授权。数字人的专属接口兼容仅有一个版本的旧请求。
 
 注册 OAuth 客户端时，回调 URI 使用 Backend 配置的公网 Origin 加上 `/api/v1/auth/callbacks/plugin-oauth`。Backend 校验受保护资源元数据、issuer、PKCE S256、一次性 state 和原浏览器登录会话。使用严格 SameSite Cookie 的浏览器可以从回调页点击「完成插件授权」继续。授权事务十分钟有效，发起人权限、连接版本和数字人来源都在写入前重验。用新 token 实际列出工具后才保存连接。
 

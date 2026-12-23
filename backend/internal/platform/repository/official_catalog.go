@@ -167,6 +167,6 @@ func installPublicConnection(ctx context.Context, tx *sql.Tx, w, plugin, version
  SELECT $4,$1,p.id,v.id,p.name,1,true,true,v.public_tools,''::bytea,now(),'none'
  FROM platform_plugin_versions v JOIN platform_plugins p ON p.id=v.plugin_id
  WHERE p.id=$2 AND v.id=$3 AND p.workspace_id IS NULL AND p.builtin_key IS NOT NULL AND p.enabled AND v.auth_type='none' AND v.public_tools IS NOT NULL
- ON CONFLICT (workspace_id,plugin_id,plugin_version_id) WHERE agent_id IS NULL DO NOTHING`, w, plugin, version, service.NewID())
+ ON CONFLICT DO NOTHING`, w, plugin, version, service.NewID())
 	return err
 }

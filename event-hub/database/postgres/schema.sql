@@ -4252,8 +4252,10 @@ CREATE TABLE public.platform_agent_plugin_connection_settings (
     source text NOT NULL,
     revision bigint NOT NULL,
     updated_by uuid,
+    authorization_id uuid,
+    CONSTRAINT platform_agent_plugin_connection_settings_check CHECK (((authorization_id IS NULL) OR (source = 'workspace'::text))),
     CONSTRAINT platform_agent_plugin_connection_settings_revision_check CHECK ((revision >= 0)),
-    CONSTRAINT platform_agent_plugin_connection_settings_source_check CHECK ((source = ANY (ARRAY['workspace'::text, 'agent'::text])))
+    CONSTRAINT platform_agent_plugin_connection_settings_source_check CHECK ((source = ANY (ARRAY['workspace'::text, 'agent'::text, 'none'::text])))
 );
 
 
@@ -4461,7 +4463,9 @@ CREATE TABLE public.platform_capability_package_plugins (
     workspace_id uuid NOT NULL,
     package_id uuid NOT NULL,
     plugin_id uuid NOT NULL,
-    version_id uuid NOT NULL
+    version_id uuid NOT NULL,
+    tool_grants jsonb,
+    CONSTRAINT platform_capability_package_plugins_tool_grants_check CHECK (((tool_grants IS NULL) OR (jsonb_typeof(tool_grants) = 'array'::text)))
 );
 
 
@@ -5338,6 +5342,35 @@ CREATE TABLE public.platform_oauth_app_configs (
 
 
 --
+-- Name: platform_plugin_authorizations; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_plugin_authorizations (
+    id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    plugin_id uuid NOT NULL,
+    agent_id uuid,
+    definition_version_id uuid NOT NULL,
+    auth_target jsonb NOT NULL,
+    name text NOT NULL,
+    auth_method text NOT NULL,
+    version bigint NOT NULL,
+    credential_revision bigint NOT NULL,
+    enabled boolean NOT NULL,
+    validated boolean NOT NULL,
+    credential bytea NOT NULL,
+    granted_scopes text NOT NULL,
+    external_account text NOT NULL,
+    oauth_app_pin text DEFAULT ''::text NOT NULL,
+    expires_at timestamp with time zone,
+    CONSTRAINT platform_plugin_authorizations_auth_method_check CHECK ((auth_method = ANY (ARRAY['bearer'::text, 'api_key'::text, 'oauth'::text]))),
+    CONSTRAINT platform_plugin_authorizations_auth_target_check CHECK ((jsonb_typeof(auth_target) = 'object'::text)),
+    CONSTRAINT platform_plugin_authorizations_credential_revision_check CHECK ((credential_revision > 0)),
+    CONSTRAINT platform_plugin_authorizations_version_check CHECK ((version > 0))
+);
+
+
+--
 -- Name: platform_plugin_connections; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5364,10 +5397,11 @@ END) STORED,
     expires_at timestamp with time zone,
     external_account text DEFAULT ''::text NOT NULL,
     auth_method text NOT NULL,
-    credential_source_id uuid,
+    authorization_id uuid,
+    default_connection boolean DEFAULT true NOT NULL,
     CONSTRAINT platform_employee_plugin_accounts_version_check CHECK ((version > 0)),
     CONSTRAINT platform_plugin_connections_auth_method_check CHECK ((auth_method = ANY (ARRAY['none'::text, 'bearer'::text, 'api_key'::text, 'oauth'::text]))),
-    CONSTRAINT plugin_connection_alias_no_secret CHECK (((credential_source_id IS NULL) OR ((credential_source_id <> id) AND (octet_length(credential) = 0))))
+    CONSTRAINT plugin_connection_no_inline_secret CHECK ((octet_length(credential) = 0))
 );
 
 
@@ -5381,26 +5415,33 @@ CREATE VIEW public.platform_plugin_effective_connections AS
     c.agent_id,
     c.plugin_id,
     c.plugin_version_id,
-    root.name,
-    root.version,
-    (root.enabled AND c.enabled) AS enabled,
-    (root.validated AND c.validated) AS validated,
+    COALESCE(a.name, c.name) AS name,
+    COALESCE(a.version, c.version) AS version,
+    (COALESCE(a.enabled, true) AND c.enabled) AS enabled,
+    (COALESCE(a.validated, true) AND c.validated) AS validated,
         CASE
-            WHEN root.enabled THEN c.tools
+            WHEN COALESCE(a.enabled, c.enabled) THEN c.tools
             ELSE '[]'::jsonb
         END AS tools,
-    root.credential,
+    COALESCE(a.credential, c.credential) AS credential,
     c.validated_at,
     c.owner_type,
-    root.credential_revision,
-    root.granted_scopes,
-    root.expires_at,
-    root.external_account,
-    root.auth_method,
-    c.credential_source_id,
-    root.plugin_version_id AS credential_version_id
+    COALESCE(a.credential_revision, c.credential_revision) AS credential_revision,
+    COALESCE(a.granted_scopes, c.granted_scopes) AS granted_scopes,
+        CASE
+            WHEN (a.id IS NOT NULL) THEN a.expires_at
+            ELSE c.expires_at
+        END AS expires_at,
+    COALESCE(a.external_account, c.external_account) AS external_account,
+    COALESCE(a.auth_method, c.auth_method) AS auth_method,
+    c.authorization_id,
+    COALESCE(a.definition_version_id, c.plugin_version_id) AS credential_version_id,
+    c.default_connection,
+    COALESCE(a.oauth_app_pin, ''::text) AS oauth_app_pin,
+    a.auth_target
    FROM (public.platform_plugin_connections c
-     JOIN public.platform_plugin_connections root ON (((root.workspace_id = c.workspace_id) AND (root.id = COALESCE(c.credential_source_id, c.id)) AND (root.plugin_id = c.plugin_id) AND (NOT (root.agent_id IS DISTINCT FROM c.agent_id)) AND (root.credential_source_id IS NULL))));
+     LEFT JOIN public.platform_plugin_authorizations a ON (((a.id = c.authorization_id) AND (a.workspace_id = c.workspace_id) AND (a.plugin_id = c.plugin_id) AND (NOT (a.agent_id IS DISTINCT FROM c.agent_id)))))
+  WHERE ((c.authorization_id IS NULL) OR (a.id IS NOT NULL));
 
 
 --
@@ -5424,6 +5465,8 @@ CREATE TABLE public.platform_plugin_oauth_attempts (
     tenant_client_id uuid,
     github_app_pin text DEFAULT ''::text NOT NULL,
     redirect_uri text DEFAULT ''::text NOT NULL,
+    authorization_id uuid,
+    create_authorization boolean DEFAULT false NOT NULL,
     CONSTRAINT platform_plugin_oauth_attempts_github_app_pin_check CHECK (((github_app_pin = ''::text) OR (github_app_pin ~ '^[0-9a-f]{64}$'::text)))
 );
 
@@ -8052,6 +8095,22 @@ ALTER TABLE ONLY public.platform_oauth_app_configs
 
 
 --
+-- Name: platform_plugin_authorizations platform_plugin_authorizations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_plugin_authorizations
+    ADD CONSTRAINT platform_plugin_authorizations_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_plugin_authorizations platform_plugin_authorizations_workspace_id_plugin_id_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_plugin_authorizations
+    ADD CONSTRAINT platform_plugin_authorizations_workspace_id_plugin_id_id_key UNIQUE (workspace_id, plugin_id, id);
+
+
+--
 -- Name: platform_plugin_oauth_attempts platform_plugin_oauth_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9530,17 +9589,31 @@ CREATE INDEX platform_workspaces_pending_starter ON public.platform_workspaces U
 
 
 --
+-- Name: plugin_connection_settings_authorization; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX plugin_connection_settings_authorization ON public.platform_agent_plugin_connection_settings USING btree (authorization_id) WHERE (authorization_id IS NOT NULL);
+
+
+--
 -- Name: plugin_connections_agent_version; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX plugin_connections_agent_version ON public.platform_plugin_connections USING btree (workspace_id, agent_id, plugin_id, plugin_version_id) WHERE (agent_id IS NOT NULL);
+CREATE UNIQUE INDEX plugin_connections_agent_version ON public.platform_plugin_connections USING btree (workspace_id, agent_id, plugin_id, plugin_version_id) WHERE ((agent_id IS NOT NULL) AND default_connection);
+
+
+--
+-- Name: plugin_connections_authorization_version; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX plugin_connections_authorization_version ON public.platform_plugin_connections USING btree (authorization_id, plugin_version_id);
 
 
 --
 -- Name: plugin_connections_workspace_version; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX plugin_connections_workspace_version ON public.platform_plugin_connections USING btree (workspace_id, plugin_id, plugin_version_id) WHERE (agent_id IS NULL);
+CREATE UNIQUE INDEX plugin_connections_workspace_version ON public.platform_plugin_connections USING btree (workspace_id, plugin_id, plugin_version_id) WHERE ((agent_id IS NULL) AND default_connection);
 
 
 --
@@ -9583,6 +9656,13 @@ CREATE TRIGGER check_plugin_owner BEFORE INSERT OR UPDATE ON public.platform_age
 --
 
 CREATE TRIGGER check_plugin_owner BEFORE INSERT OR UPDATE ON public.platform_capability_package_plugins FOR EACH ROW EXECUTE FUNCTION public.platform_check_plugin_owner();
+
+
+--
+-- Name: platform_plugin_authorizations check_plugin_owner; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER check_plugin_owner BEFORE INSERT OR UPDATE ON public.platform_plugin_authorizations FOR EACH ROW EXECUTE FUNCTION public.platform_check_plugin_owner();
 
 
 --
@@ -11919,6 +11999,14 @@ ALTER TABLE ONLY public.platform_agent_model_keys
 
 
 --
+-- Name: platform_agent_plugin_connection_settings platform_agent_plugin_connect_workspace_id_plugin_id_autho_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_agent_plugin_connection_settings
+    ADD CONSTRAINT platform_agent_plugin_connect_workspace_id_plugin_id_autho_fkey FOREIGN KEY (workspace_id, plugin_id, authorization_id) REFERENCES public.platform_plugin_authorizations(workspace_id, plugin_id, id);
+
+
+--
 -- Name: platform_agent_plugin_connection_settings platform_agent_plugin_connection_set_workspace_id_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -12807,6 +12895,30 @@ ALTER TABLE ONLY public.platform_oauth_app_configs
 
 
 --
+-- Name: platform_plugin_authorizations platform_plugin_authorization_plugin_id_definition_version_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_plugin_authorizations
+    ADD CONSTRAINT platform_plugin_authorization_plugin_id_definition_version_fkey FOREIGN KEY (plugin_id, definition_version_id) REFERENCES public.platform_plugin_versions(plugin_id, id);
+
+
+--
+-- Name: platform_plugin_authorizations platform_plugin_authorizations_workspace_id_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_plugin_authorizations
+    ADD CONSTRAINT platform_plugin_authorizations_workspace_id_agent_id_fkey FOREIGN KEY (workspace_id, agent_id) REFERENCES public.platform_agents(workspace_id, id);
+
+
+--
+-- Name: platform_plugin_authorizations platform_plugin_authorizations_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_plugin_authorizations
+    ADD CONSTRAINT platform_plugin_authorizations_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.platform_workspaces(id);
+
+
+--
 -- Name: platform_plugin_oauth_attempts platform_plugin_oauth_attempts_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13391,11 +13503,11 @@ ALTER TABLE ONLY public.platform_xiaohongshu_scan_drafts
 
 
 --
--- Name: platform_plugin_connections plugin_connection_credential_source_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: platform_plugin_connections plugin_connection_authorization_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.platform_plugin_connections
-    ADD CONSTRAINT plugin_connection_credential_source_fk FOREIGN KEY (workspace_id, credential_source_id) REFERENCES public.platform_plugin_connections(workspace_id, id) ON DELETE CASCADE;
+    ADD CONSTRAINT plugin_connection_authorization_fk FOREIGN KEY (workspace_id, plugin_id, authorization_id) REFERENCES public.platform_plugin_authorizations(workspace_id, plugin_id, id);
 
 
 --

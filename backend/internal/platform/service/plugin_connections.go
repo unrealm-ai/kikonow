@@ -23,12 +23,17 @@ type OAuthClientInput struct {
 	Scopes       string   `json:"scopes"`
 }
 type ConnectionSource struct {
-	Source             string         `json:"source"`
-	Revision           int64          `json:"revision"`
-	Account            *PluginAccount `json:"account,omitempty"`
-	WorkspaceAvailable *bool          `json:"workspace_available,omitempty"`
+	Source             string          `json:"source"`
+	AuthorizationID    string          `json:"authorization_id,omitempty"`
+	AvailableAccounts  []PluginAccount `json:"available_accounts,omitempty"`
+	CanSelectShared    bool            `json:"can_select_shared"`
+	Revision           int64           `json:"revision"`
+	Account            *PluginAccount  `json:"account,omitempty"`
+	WorkspaceAvailable *bool           `json:"workspace_available,omitempty"`
 }
 type OAuthAttempt struct {
+	AuthorizationID                                                                      string
+	CreateAuthorization                                                                  bool
 	RedirectURI                                                                          string
 	TenantClientID, GitHubAppPin                                                         string
 	StateHash, Workspace, Actor, SessionHash, Agent, Plugin, PluginVersion, Name, Issuer string
@@ -36,13 +41,15 @@ type OAuthAttempt struct {
 	Verifier                                                                             []byte
 }
 type ConnectionTx interface {
-	ManagedAccount(context.Context, string, string, string) (PluginAccount, error)
+	ManagedAccount(context.Context, string, string, string, ...string) (PluginAccount, error)
 	NoteDiscoveredTools(context.Context, RuntimeAccountPin, []MCPTool) error
 	SessionTools(context.Context, string, string, string, []MCPTool) ([]MCPTool, error)
 	SaveTenantOAuth(context.Context, Plugin) error
 	Source(context.Context, string, string) (ConnectionSource, error)
-	SetSource(context.Context, string, string, string, string, *int64) (ConnectionSource, error)
-	SharedAccounts(context.Context) ([]PluginAccount, error)
+	SetSource(context.Context, string, string, string, string, *int64, ...string) (ConnectionSource, error)
+	SharedAccounts(context.Context, string, string) ([]PluginAccount, error)
+	SharedAuthorization(context.Context, string, string) (PluginAccount, error)
+	SaveVerifiedCatalog(context.Context, VerifiedPluginCatalog) error
 	SaveAttempt(context.Context, OAuthAttempt) error
 	TakeAttempt(context.Context, string, string, string) (OAuthAttempt, error)
 	ClientSecret(context.Context, string) ([]byte, error)
@@ -68,13 +75,21 @@ func (s *PluginService) SharedAccounts(ctx context.Context, w, actor string) ([]
 			return e
 		}
 		var e error
-		out, e = t.SharedAccounts(ctx)
+		out, e = t.SharedAccounts(ctx, "", "")
 		return e
 	})
 	return out, err
 }
-func (s *PluginService) ConnectionSource(ctx context.Context, w, actor, agent, plugin, version, source string, revision *int64) (ConnectionSource, error) {
+func (s *PluginService) ConnectionSource(ctx context.Context, w, actor, agent, plugin, version, source string, revision *int64, grants ...string) (ConnectionSource, error) {
 	var out ConnectionSource
+	var catalog *VerifiedPluginCatalog
+	if revision != nil && source == "workspace" && firstVersion(grants) != "" {
+		var err error
+		catalog, err = s.prepareNamedAuthorization(ctx, w, actor, agent, plugin, version, firstVersion(grants))
+		if err != nil {
+			return out, err
+		}
+	}
 	err := s.Store.WithWorkspace(ctx, w, func(t PluginTx) error {
 		if e := AuthorizeEmployee(ctx, t, actor, agent); e != nil {
 			return e
@@ -82,31 +97,51 @@ func (s *PluginService) ConnectionSource(ctx context.Context, w, actor, agent, p
 		if e := t.AgentExists(ctx, agent); e != nil {
 			return e
 		}
-		p, e := t.Get(ctx, plugin)
+		p, e := resolvePluginVersion(ctx, t, plugin, version)
 		if e != nil {
 			return e
 		}
-		if version == "" {
-			version = p.VersionID
-		} else if p, e = t.GetVersion(ctx, plugin, version); e != nil {
+		version = p.VersionID
+		member, e := t.Member(ctx, actor)
+		if e != nil {
 			return e
 		}
+		manageShared := member.Role == "owner" || member.Role == "admin"
+		current, e := t.Source(ctx, agent, plugin)
+		if e != nil {
+			return e
+		}
+		out = current
 		if revision != nil {
-			if source != "workspace" && source != "agent" {
-				return Fail("invalid_source", 400, "账号来源无效")
+			grant := firstVersion(grants)
+			if catalog != nil {
+				if err := t.SaveVerifiedCatalog(ctx, *catalog); err != nil {
+					return err
+				}
 			}
-			out, e = t.SetSource(ctx, agent, plugin, actor, source, revision)
-		} else {
-			out, e = t.Source(ctx, agent, plugin)
+			if err := validatePluginAccountSelection(ctx, t, p, current, source, grant, manageShared); err != nil {
+				return err
+			}
+			out, e = t.SetSource(ctx, agent, plugin, actor, source, revision, grant)
+			if e != nil {
+				return e
+			}
 		}
-		if e != nil {
-			return e
+		out.CanSelectShared = manageShared
+		if manageShared {
+			out.AvailableAccounts, e = compatibleSharedAccounts(ctx, t, p)
+			if e != nil {
+				return e
+			}
+		}
+		if out.Source == "none" {
+			return nil
 		}
 		owner := ""
 		if out.Source == "agent" {
 			owner = agent
 		}
-		a, e := t.ManagedAccount(ctx, owner, plugin, version)
+		a, e := t.ManagedAccount(ctx, owner, plugin, version, out.AuthorizationID)
 		if e != nil && !errors.Is(e, ErrWorkspaceMissing) {
 			return e
 		}
@@ -129,6 +164,73 @@ func (s *PluginService) ConnectionSource(ctx context.Context, w, actor, agent, p
 		return nil
 	})
 	return out, err
+}
+
+func resolvePluginVersion(ctx context.Context, t PluginTx, plugin, version string) (Plugin, error) {
+	if version == "" {
+		current, err := t.Get(ctx, plugin)
+		if err != nil {
+			return Plugin{}, err
+		}
+		version = current.VersionID
+	}
+	return t.GetVersion(ctx, plugin, version)
+}
+
+func compatibleSharedAccounts(ctx context.Context, t PluginTx, p Plugin) ([]PluginAccount, error) {
+	accounts, err := t.SharedAccounts(ctx, p.ID, p.VersionID)
+	if err != nil || p.AuthType == "none" {
+		return accounts, err
+	}
+	seen := map[string]bool{}
+	for _, account := range accounts {
+		seen[account.AuthorizationID] = true
+	}
+	grants, err := t.SharedAccounts(ctx, p.ID, "")
+	if err != nil {
+		return nil, err
+	}
+	for _, grant := range grants {
+		if grant.AuthorizationID == "" || seen[grant.AuthorizationID] || !grant.Enabled || !grant.Validated {
+			continue
+		}
+		compatible, err := matchesAccountTarget(ctx, t, grant, p)
+		if err != nil {
+			return nil, err
+		}
+		if compatible {
+			accounts = append(accounts, grant)
+		}
+	}
+	return accounts, nil
+}
+
+func validatePluginAccountSelection(ctx context.Context, t PluginTx, p Plugin, current ConnectionSource, source, grant string, manageShared bool) error {
+	switch source {
+	case "agent", "none", "workspace":
+	default:
+		return Fail("invalid_source", 400, "账号来源无效")
+	}
+	if grant == "" {
+		if source == "workspace" && (current.AuthorizationID != "" || !manageShared && current.Source != "workspace") {
+			return Fail("workspace_forbidden", 403, "请由空间管理员选择共享连接")
+		}
+		return nil
+	}
+	if !agentUUID(grant) || source != "workspace" {
+		return Fail("invalid_plugin_account", 400, "共享授权无效")
+	}
+	if !manageShared {
+		return Fail("workspace_forbidden", 403, "没有分配共享连接的权限")
+	}
+	selected, err := t.Account(ctx, "", p.ID, p.VersionID, grant)
+	if err != nil && !errors.Is(err, ErrWorkspaceMissing) {
+		return err
+	}
+	if !selected.Enabled || !selected.Validated {
+		return Fail("plugin_account_required", 409, "这个插件版本没有可用的共享授权")
+	}
+	return nil
 }
 
 type OAuthTokens struct {
@@ -167,12 +269,12 @@ func pinnedConnection(ctx context.Context, t PluginTx, agent string, pin Runtime
 	if want == "" {
 		want = "agent"
 	}
-	if src.Source != want || src.Revision != pin.SourceRevision {
+	if src.Source == "none" || src.Source != want || src.Revision != pin.SourceRevision {
 		return PluginAccount{}, Fail("plugin_authorization_changed", 403, "插件连接来源已变更")
 	}
 	owner := ""
 	if want == "agent" {
 		owner = agent
 	}
-	return t.Account(ctx, owner, pin.PluginID, pin.PluginVersionID)
+	return t.Account(ctx, owner, pin.PluginID, pin.PluginVersionID, src.AuthorizationID)
 }

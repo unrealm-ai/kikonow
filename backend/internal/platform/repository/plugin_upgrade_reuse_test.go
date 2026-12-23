@@ -55,7 +55,9 @@ func TestPluginUpgradeReusesCredentialAcrossVersions(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+		if err := json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result}); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer upstream.Close()
 	plugins := &service.PluginService{Store: NewPluginStore(db), Secret: []byte(strings.Repeat("s", 40)), Probe: &integration.MCPProber{Client: upstream.Client()}}
@@ -167,13 +169,13 @@ func TestPluginUpgradeReusesCredentialAcrossVersions(t *testing.T) {
 		if !found {
 			t.Fatal("new admission did not use effective credential revision")
 		}
-		renewed, e := plugins.GetAccount(ctx, w, actor, owner, p.ID, old)
-		if e != nil || renewed.Version != alias.Version {
-			t.Fatal(e)
+		prior, e := plugins.GetAccount(ctx, w, actor, owner, p.ID, old)
+		if e != nil || prior.CredentialID() == alias.CredentialID() {
+			t.Fatal("an unverifiable static credential replaced the original authorization", e)
 		}
-		runtime, e := plugins.RuntimePlugin(ctx, w, actor, agent.ID, pin(renewed, old), old)
-		if e != nil || runtime.Headers["Authorization"] != "Bearer rotated-key" {
-			t.Fatal("rotation not shared", e)
+		runtime, e := plugins.RuntimePlugin(ctx, w, actor, agent.ID, pin(prior, old), old)
+		if e != nil || runtime.Headers["Authorization"] != "Bearer old-key" {
+			t.Fatal("old version switched identity", e)
 		}
 		// Never send a credential to a changed path, even on the same host.
 		endpoint := upstream.URL + "/different"
@@ -190,11 +192,13 @@ func TestPluginUpgradeReusesCredentialAcrossVersions(t *testing.T) {
 		if e = plugins.RevokeAccount(ctx, w, actor, owner, p.ID, alias.Version, p.VersionID); e != nil {
 			t.Fatal(e)
 		}
-		for _, version := range []string{old, p.VersionID} {
-			revoked, e := plugins.GetAccount(ctx, w, actor, owner, p.ID, version)
-			if e != nil || revoked.Enabled || revoked.Validated || len(revoked.Tools) != 0 {
-				t.Fatal("grant not revoked globally", e)
-			}
+		revoked, e := plugins.GetAccount(ctx, w, actor, owner, p.ID, p.VersionID)
+		if e != nil || revoked.Enabled || revoked.Validated || len(revoked.Tools) != 0 {
+			t.Fatal("replacement was not revoked", e)
+		}
+		prior, e = plugins.GetAccount(ctx, w, actor, owner, p.ID, old)
+		if e != nil || !prior.Enabled || !prior.Validated || len(prior.Tools) == 0 {
+			t.Fatal("revocation affected an independent authorization", e)
 		}
 	}
 }
@@ -214,32 +218,11 @@ func TestPluginUpgradeSharesOAuthRefreshAcrossVersions(t *testing.T) {
 		t.Fatal(e)
 	}
 	old := p.VersionID
-	authorization, e := plugins.AuthorizeOAuth(ctx, w, actor, "browser", "", p.ID, service.PluginAccountPut{Name: "team", PluginVersionID: old})
-	if e != nil {
-		t.Fatal(e)
+	consent := func(definition, identity string, revision int64) service.PluginAccount {
+		t.Helper()
+		return authorizeLedgerAccount(t, ctx, plugins, f, w, actor, p.ID, definition, identity, revision)
 	}
-	req, e := http.NewRequestWithContext(ctx, "GET", authorization, nil)
-	if e != nil {
-		t.Fatal(e)
-	}
-	req.AddCookie(&http.Cookie{Name: "ledger_login", Value: "team"})
-	browser := *f.Client()
-	browser.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	response, e := browser.Do(req)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if e = response.Body.Close(); e != nil {
-		t.Fatal(e)
-	}
-	redirect, e := url.Parse(response.Header.Get("Location"))
-	if e != nil {
-		t.Fatal(e)
-	}
-	a, e := plugins.CompleteOAuth(ctx, actor, "browser", redirect.Query().Get("state"), redirect.Query().Get("code"), f.URL)
-	if e != nil {
-		t.Fatal(e)
-	}
+	a := consent(old, "team", 0)
 	packs := &service.PackageService{Store: NewPackageStore(db), Plugins: plugins}
 	_, e = packs.Create(ctx, w, actor, agent.ID, service.PackageCreate{Name: "ledger", Plugins: []service.PackagePlugin{{PluginID: p.ID, VersionID: old}}})
 	if e != nil {
@@ -258,7 +241,7 @@ func TestPluginUpgradeSharesOAuthRefreshAcrossVersions(t *testing.T) {
 	if e != nil || next.CredentialID() != a.ID {
 		t.Fatal("no shared OAuth grant", e)
 	}
-	reviewExec(t, db, "UPDATE platform_plugin_connections SET expires_at=now() WHERE id=$1", a.ID)
+	reviewExec(t, db, "UPDATE platform_plugin_authorizations SET expires_at=now() WHERE id=(SELECT authorization_id FROM platform_plugin_connections WHERE id=$1)", a.ID)
 	pins := []service.RuntimeAccountPin{{Source: "workspace", PluginID: p.ID, ID: a.ID, Version: a.Version, PluginVersionID: old}, {Source: "workspace", PluginID: p.ID, ID: next.ID, Version: next.Version, PluginVersionID: p.VersionID}}
 	results := make(chan string, 2)
 	errs := make(chan error, 2)
@@ -287,4 +270,49 @@ func TestPluginUpgradeSharesOAuthRefreshAcrossVersions(t *testing.T) {
 	if _, e = plugins.RuntimePlugin(ctx, w, actor, agent.ID, pins[0], old); e == nil {
 		t.Fatal("original continued after alias revoked")
 	}
+	revoked, e := plugins.GetAccount(ctx, w, actor, "", p.ID, old)
+	if e != nil || revoked.Enabled || revoked.Validated {
+		t.Fatal("revocation did not reach the older version", e)
+	}
+	reconnected := consent(p.VersionID, "team", revoked.Version)
+	previous, e := plugins.GetAccount(ctx, w, actor, "", p.ID, old)
+	if e != nil || previous.CredentialID() != reconnected.CredentialID() || !previous.Enabled || !previous.Validated || len(previous.Tools) == 0 {
+		t.Fatal("same-account reconnect did not restore the older validated catalogue", e)
+	}
+	replacement := consent(p.VersionID, "private", reconnected.Version)
+	previous, e = plugins.GetAccount(ctx, w, actor, "", p.ID, old)
+	if e != nil || previous.ExternalAccount != "team" || replacement.ExternalAccount != "private" || previous.CredentialID() == replacement.CredentialID() {
+		t.Fatal("new account changed the prior authorization", e)
+	}
+}
+
+func authorizeLedgerAccount(t *testing.T, ctx context.Context, plugins *service.PluginService, f *oauthLedger, w, actor, plugin, version, identity string, revision int64) service.PluginAccount {
+	t.Helper()
+	authorization, e := plugins.AuthorizeOAuth(ctx, w, actor, "browser", "", plugin, service.PluginAccountPut{Name: identity, PluginVersionID: version, Version: revision})
+	if e != nil {
+		t.Fatal(e)
+	}
+	req, e := http.NewRequestWithContext(ctx, "GET", authorization, nil)
+	if e != nil {
+		t.Fatal(e)
+	}
+	req.AddCookie(&http.Cookie{Name: "ledger_login", Value: identity})
+	browser := *f.Client()
+	browser.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	response, e := browser.Do(req)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = response.Body.Close(); e != nil {
+		t.Fatal(e)
+	}
+	redirect, e := url.Parse(response.Header.Get("Location"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	a, e := plugins.CompleteOAuth(ctx, actor, "browser", redirect.Query().Get("state"), redirect.Query().Get("code"), f.URL)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return a
 }

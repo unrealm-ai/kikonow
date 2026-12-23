@@ -26,29 +26,32 @@ export interface OAuthConfig {issuer:string;client_id:string;client_secret?:stri
 export interface PluginConfig { oauth?:OAuthConfig; name:string; description:string; endpoint:string; auth_type:AuthType; header_name:string }
 export interface Plugin extends PluginConfig, CatalogEntry {supported_auth_methods?:AuthType[];default_auth_method?:AuthType;definition_version:number;shared_connection_state?:"missing"|"connected"|"unvalidated"|"revoked";id:string;enabled:boolean;version:number;version_id:string;created_at:string;updated_at:string}
 export interface PluginTool {name:string;description:string;input_schema:Record<string,unknown>;schema_digest:string}
-export type ConnectionOwner = "workspace"|"agent";
-export interface ConnectionSource {source:ConnectionOwner;revision:number;account?:PluginAccount;workspace_available?:boolean}
-export interface PluginAccount {auth_method?:AuthType;agent_count?:number;external_account?:string;granted_scopes?:string;source?:ConnectionOwner;id:string;plugin_id:string;plugin_version_id:string;name:string;version:number;enabled:boolean;validated:boolean;tools:PluginTool[];validated_at:string}
+export type ConnectionOwner = "workspace"|"agent"|"none";
+export interface ConnectionSource {source:ConnectionOwner;revision:number;account?:PluginAccount;workspace_available?:boolean;authorization_id?:string;available_accounts?:PluginAccount[];can_select_shared?:boolean}
+export interface PluginAccount {authorization_id?:string;auth_method?:AuthType;agent_count?:number;external_account?:string;granted_scopes?:string;source?:ConnectionOwner;id:string;plugin_id:string;plugin_version_id:string;name:string;version:number;enabled:boolean;validated:boolean;tools:PluginTool[];validated_at:string}
 const pluginPath=(w:string,id?:string)=>`${workspacePath(w)}/plugins${id?`/${segment(id)}`:''}`;
 const accountPath=(w:string,a:string,p:string)=>`${workspacePath(w)}${a?`/agents/${segment(a)}`:""}/plugin-accounts/${segment(p)}`;
+type AuthorizationSelection = {authorization_id?:string;create_authorization?:boolean};
+const accountVersionQuery=(v?:string,grant?:string) => v ? `?plugin_version_id=${segment(v)}${grant ? '&authorization_id='+segment(grant) : ''}` : '';
 const sourcePath=(w:string,a:string,p:string,v:string)=>`${workspacePath(w)}/agents/${segment(a)}/plugins/${segment(p)}/connection-source?plugin_version_id=${segment(v)}`;
 export const pluginsApi={
  get:(w:string,id:string,signal:AbortSignal)=>platformRequest<Plugin>(pluginPath(w,id),{signal}),
  shared:(w:string)=>platformRequest<{items:PluginAccount[]}>(workspacePath(w)+"/plugin-accounts"),
  source:(w:string,a:string,p:string,v:string)=>platformRequest<ConnectionSource>(sourcePath(w,a,p,v)),
- setSource:(w:string,a:string,p:string,v:string,source:ConnectionOwner,revision:number)=>platformRequest<ConnectionSource>(sourcePath(w,a,p,v),{method:'PUT',body:JSON.stringify({source,revision})}),
- authorize:(w:string,a:string,p:string,name:string,version:number,plugin_version_id:string,tenant_oauth?:{resource:string,issuer:string,client_id:string,client_secret:string,scopes?:string,read_tools:string[]})=>platformRequest<{authorization_url:string}>(accountPath(w,a,p)+"/oauth/authorize",post({name,version,plugin_version_id,tenant_oauth})),
+ setSource:(w:string,a:string,p:string,v:string,source:ConnectionOwner,revision:number,authorization_id?:string)=>platformRequest<ConnectionSource>(sourcePath(w,a,p,v),{method:'PUT',body:JSON.stringify({source,revision,...(authorization_id ? {authorization_id} : {})})}),
+ authorize:(w:string,a:string,p:string,name:string,version:number,plugin_version_id:string,tenant_oauth?:{resource:string,issuer:string,client_id:string,client_secret:string,scopes?:string,read_tools:string[]},selection?:AuthorizationSelection)=>platformRequest<{authorization_url:string}>(accountPath(w,a,p)+"/oauth/authorize",post({name,version,plugin_version_id,tenant_oauth,...selection})),
  list:(w:string,page=1,signal?:AbortSignal,scope="all",query="")=>platformRequest<Page<Plugin>>(`${scope==="manage"?"/official-plugins":pluginPath(w)}?page=${page}&page_size=20${scope==="manage"?"":`&scope=${scope}`}${query ? `&q=${segment(query)}` : ""}`,signal?{signal}:{}),
  save:(w:string,config:PluginConfig,existing?:Plugin)=>platformRequest<Plugin>(pluginPath(w,existing?.id),existing?{method:'PATCH',body:JSON.stringify({...config,version:existing.version})}:post(config)),
  status:(w:string,p:Plugin)=>platformRequest<Plugin>(pluginPath(w,p.id),{method:'PATCH',body:JSON.stringify({version:p.version,enabled:!p.enabled})}),
  versions:async(w:string,id:string)=>({items:await allVersions(w,id)}),
- account:(w:string,a:string,p:string,v?:string)=>platformRequest<PluginAccount>(accountPath(w,a,p)+(v?`?plugin_version_id=${segment(v)}`:"")),
- saveAccount:(w:string,a:string,p:string,body:{plugin_version_id:string;name:string;version:number;secret?:string;auth_method?:AuthType},signal:AbortSignal)=>platformRequest<PluginAccount>(accountPath(w,a,p),{method:'PUT',body:JSON.stringify(body),signal}),
- revokeAccount:(w:string,a:string,p:string,version:number,v?:string)=>platformRequest<void>(accountPath(w,a,p)+(v?`?plugin_version_id=${segment(v)}`:""),{method:'DELETE',body:JSON.stringify({version})})
+ account:(w:string,a:string,p:string,v?:string,grant?:string)=>platformRequest<PluginAccount>(accountPath(w,a,p)+accountVersionQuery(v,grant)),
+ saveAccount:(w:string,a:string,p:string,body:{plugin_version_id:string;name:string;version:number;secret?:string;auth_method?:AuthType}&AuthorizationSelection,signal:AbortSignal)=>platformRequest<PluginAccount>(accountPath(w,a,p),{method:'PUT',body:JSON.stringify(body),signal}),
+ revokeAccount:(w:string,a:string,p:string,version:number,v?:string,grant?:string)=>platformRequest<void>(accountPath(w,a,p)+accountVersionQuery(v,grant),{method:'DELETE',body:JSON.stringify({version})})
 };
 export interface PackageScope {mode:'inherit_with_blacklist'|'whitelist_with_blacklist';allow_member_ids:string[];deny_member_ids:string[];allow?:UsageSelector[];deny?:UsageSelector[]}
 export interface PackageSkill {skill_id:string;version_id:string}
-export interface PackagePlugin {plugin_id:string;version_id:string}
+export interface PluginToolGrant {name:string;schema_digest:string}
+export interface PackagePlugin {plugin_id:string;version_id:string;tool_grants?:PluginToolGrant[]}
 export interface PackageTriggerScope {enabled?:boolean;mode:'all'|'allowlist';allow_trigger_ids:string[];deny_trigger_ids:string[]}
 export const defaultTriggerScope=():PackageTriggerScope=>({mode:'all',allow_trigger_ids:[],deny_trigger_ids:[]});
 export interface PackageSceneScope {enabled:boolean;mode:'inherit_with_blacklist'|'allowlist';allow:UsageSelector[];deny:UsageSelector[]}
@@ -62,7 +65,7 @@ export interface CapabilityPackage extends PackageInput {channel_provider?:"feis
 const packagePath=(w:string,a:string,id?:string)=>`${workspacePath(w)}/${a?`agents/${segment(a)}/capability-packages`:'capability-package-templates'}${id?`/${segment(id)}`:''}`;
 export const packagesApi={
  get:(w:string,a:string,id:string)=>platformRequest<CapabilityPackage>(packagePath(w,a,id)),
- upgrade:(w:string,a:string,kind:'skill'|'plugin',resource_id:string,from_version_id:string,to_version_id:string,package_id?:string)=>platformRequest<{upgraded:boolean}>(workspacePath(w)+'/agents/'+segment(a)+'/capability-upgrades',post({kind,resource_id,from_version_id,to_version_id,...(package_id ? {package_id} : {})})),
+ upgrade:(w:string,a:string,kind:'skill'|'plugin',resource_id:string,from_version_id:string,to_version_id:string,package_id?:string,authorization_id?:string)=>platformRequest<{upgraded:boolean}>(workspacePath(w)+'/agents/'+segment(a)+'/capability-upgrades',post({kind,resource_id,from_version_id,to_version_id,...(package_id ? {package_id} : {}),...(authorization_id ? {authorization_id} : {})})),
  list:(w:string,a:string,page=1,signal?:AbortSignal)=>platformRequest<Page<CapabilityPackage>>(`${packagePath(w,a)}?page=${page}&page_size=20`,signal?{signal}:{}),
  save:(w:string,a:string,input:PackageInput,existing?:CapabilityPackage)=>{
   // Legacy and scene scopes are distinct authorization models. Never submit both.

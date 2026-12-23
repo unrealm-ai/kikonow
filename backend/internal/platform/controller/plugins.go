@@ -122,7 +122,7 @@ func (s *Server) pluginAccountGet(_ http.ResponseWriter, r *http.Request) (any, 
 	if e := validateConnectionVersion(r, version); e != nil {
 		return nil, 0, e
 	}
-	v, e := s.Plugins.GetAccount(r.Context(), r.PathValue("workspace_id"), a.ID, r.PathValue("agent_id"), r.PathValue("plugin_id"), r.URL.Query().Get("plugin_version_id"))
+	v, e := s.Plugins.GetAccount(r.Context(), r.PathValue("workspace_id"), a.ID, r.PathValue("agent_id"), r.PathValue("plugin_id"), r.URL.Query().Get("plugin_version_id"), r.URL.Query().Get("authorization_id"))
 	return v, 200, e
 }
 func (s *Server) pluginAccountPut(w http.ResponseWriter, r *http.Request) (any, int, error) {
@@ -155,7 +155,7 @@ func (s *Server) pluginAccountDelete(w http.ResponseWriter, r *http.Request) (an
 	if e := validateConnectionVersion(r, version); e != nil {
 		return nil, 0, e
 	}
-	e = s.Plugins.RevokeAccount(r.Context(), r.PathValue("workspace_id"), a.ID, r.PathValue("agent_id"), r.PathValue("plugin_id"), req.Version, r.URL.Query().Get("plugin_version_id"))
+	e = s.Plugins.RevokeAccount(r.Context(), r.PathValue("workspace_id"), a.ID, r.PathValue("agent_id"), r.PathValue("plugin_id"), req.Version, r.URL.Query().Get("plugin_version_id"), r.URL.Query().Get("authorization_id"))
 	if e == nil {
 		s.pluginLog(w, r, a.ID, "plugin.account_revoked", r.PathValue("plugin_id"))
 	}
@@ -181,8 +181,9 @@ func (s *Server) connectionSource(_ http.ResponseWriter, r *http.Request) (any, 
 		return nil, 0, e
 	}
 	var in struct {
-		Source   string `json:"source"`
-		Revision *int64 `json:"revision"`
+		Source          string `json:"source"`
+		Revision        *int64 `json:"revision"`
+		AuthorizationID string `json:"authorization_id"`
 	}
 	if r.Method == "PUT" {
 		if e = decode(r, &in); e != nil {
@@ -192,7 +193,7 @@ func (s *Server) connectionSource(_ http.ResponseWriter, r *http.Request) (any, 
 			return nil, 0, service.Fail("revision_required", 400, "缺少来源修订号")
 		}
 	}
-	v, e := s.Plugins.ConnectionSource(r.Context(), r.PathValue("workspace_id"), a.ID, r.PathValue("agent_id"), r.PathValue("plugin_id"), r.URL.Query().Get("plugin_version_id"), in.Source, in.Revision)
+	v, e := s.Plugins.ConnectionSource(r.Context(), r.PathValue("workspace_id"), a.ID, r.PathValue("agent_id"), r.PathValue("plugin_id"), r.URL.Query().Get("plugin_version_id"), in.Source, in.Revision, in.AuthorizationID)
 	return v, 200, e
 }
 func (s *Server) authorizeOAuth(_ http.ResponseWriter, r *http.Request) (any, int, error) {
@@ -227,6 +228,12 @@ func (s *Server) completeOAuth(w http.ResponseWriter, r *http.Request) (any, int
 	return nil, http.StatusSeeOther, nil
 }
 func validateConnectionVersion(r *http.Request, v string) error {
+	if grant := r.URL.Query().Get("authorization_id"); grant != "" {
+		r.SetPathValue("account_id", grant)
+		if r.PathValue("agent_id") != "" || validIDs(r) != nil {
+			return service.Fail("invalid_plugin_account", 400, "业务授权选择无效")
+		}
+	}
 	if v == "" && r.PathValue("agent_id") != "" {
 		return nil
 	}

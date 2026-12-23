@@ -134,6 +134,7 @@ func TestGitHubOAuthAppRotationPinsAuthorization(t *testing.T) {
 			t.Fatal("client selection or redaction incorrect")
 		}
 		fixture.challenge = u.Query().Get("code_challenge")
+		fixture.redirectURI = u.Query().Get("redirect_uri")
 		return u.Query().Get("state")
 	}
 	patch := func(v int64, enabled bool, client, secret *string) {

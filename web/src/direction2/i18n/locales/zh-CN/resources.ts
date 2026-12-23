@@ -250,6 +250,9 @@ const resources = {
   'pluginAccount.cred.wechatSecret': '公众号 AppSecret',
   'pluginAccount.cred.dingtalkTodoUrl': '钉钉待办专属服务 URL',
   'pluginAccount.cred.default': '账号密钥',
+  'pluginAccount.source.createSharedFirst': '请在插件资源库创建并验证共享连接，然后为此员工选择该连接。',
+  'pluginAccount.source.chooseShared': '选择工作区共享连接',
+  'pluginAccount.source.none': '不使用连接',
   'pluginAccount.source.aria': '账号来源',
   'pluginAccount.source.workspace': '空间共享账号（默认）',
   'pluginAccount.source.agent': '此数字人独享账号',
@@ -301,6 +304,7 @@ const resources = {
   'pluginAccount.error.probeFailed': '账号探测失败',
   'pluginAccount.error.revokeFailed': '撤销失败',
 
+  'sharedConnections.create': '新建共享连接',
   'sharedConnections.title': '空间插件连接',
   'sharedConnections.back': '返回连接列表',
   'sharedConnections.loading': '正在读取连接…',
@@ -316,6 +320,7 @@ const resources = {
   'tools.lazyHint': '使用时获取工具列表',
 
   // Capability packages & editor
+  'packages.toolGrants': '此能力包允许的工具',
   'packages.panelLabel': '能力包',
   'packages.draftLabel': '能力包配置',
   'packages.unavailableId': '不可见或已失效：{id}',

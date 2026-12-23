@@ -27,7 +27,7 @@ func (t *pluginTx) AgentExists(ctx context.Context, id string) error {
 const oauthDefinitionColumns = `CASE WHEN v.auth_type='oauth' THEN jsonb_build_object('issuer',v.oauth_issuer,'client_id',COALESCE((SELECT c.client_id FROM platform_plugin_oauth_clients c WHERE c.id=v.oauth_client_id),''),'id',COALESCE(v.oauth_client_id::text,''),'resource',v.oauth_resource,'scopes',v.oauth_scopes) END`
 const pluginListFilter = `v.distribution='manual' AND p.archived_at IS NULL AND ((p.workspace_id=NULLIF($1,'')::uuid AND $2 IN ('workspace','all')) OR (p.workspace_id IS NULL AND ($2='manage' OR p.listed AND $2 IN ('official','all')))) AND ($3='' OR strpos(lower(p.name),lower($3))>0 OR strpos(lower(p.description),lower($3))>0 OR p.builtin_key=ANY($4::text[]))`
 
-const sharedStateColumn = `CASE WHEN NULLIF($1,'') IS NULL OR v.auth_type='none' THEN '' ELSE COALESCE((SELECT CASE WHEN c.enabled AND c.validated THEN 'connected' WHEN NOT c.enabled THEN 'revoked' ELSE 'unvalidated' END FROM platform_plugin_effective_connections c WHERE c.workspace_id=NULLIF($1,'')::uuid AND c.plugin_id=p.id AND c.plugin_version_id=v.id AND c.agent_id IS NULL),'missing') END`
+const sharedStateColumn = `CASE WHEN NULLIF($1,'') IS NULL OR v.auth_type='none' THEN '' ELSE COALESCE((SELECT CASE WHEN c.enabled AND c.validated THEN 'connected' WHEN NOT c.enabled THEN 'revoked' ELSE 'unvalidated' END FROM platform_plugin_effective_connections c WHERE c.workspace_id=NULLIF($1,'')::uuid AND c.plugin_id=p.id AND c.plugin_version_id=v.id AND c.agent_id IS NULL ORDER BY (c.enabled AND c.validated) DESC,c.default_connection DESC,c.id LIMIT 1),'missing') END`
 const pluginDefinitionCols = `CASE WHEN p.workspace_id IS NULL THEN 'official' ELSE 'workspace' END,coalesce(p.builtin_key,''), ` + sharedStateColumn + `,p.listed,(SELECT count(DISTINCT pkg.agent_id) FROM platform_capability_package_plugins b JOIN platform_capability_packages pkg ON pkg.id=b.package_id WHERE b.plugin_id=p.id AND b.workspace_id=NULLIF($1,'')::uuid),p.id,v.name,v.description,v.endpoint,v.auth_type,v.header_name, ` + oauthDefinitionColumns + `,CASE WHEN p.workspace_id IS NULL THEN v.public_tools END`
 const pluginCols = pluginDefinitionCols + `,p.enabled,p.version,v.version,v.id,p.created_at,p.updated_at`
 const pluginVersionCols = pluginDefinitionCols + `,p.enabled,v.version,v.version,v.id,v.created_at,v.created_at`
@@ -144,9 +144,15 @@ func (s *PluginStore) WithConnection(ctx context.Context, w, id string, fn func(
 		return e
 	}
 	defer tx.Rollback() //nolint:errcheck // No-op after commit.
-	var locked string
-	if e = tx.QueryRowContext(ctx, "SELECT root.id FROM platform_plugin_connections c JOIN platform_plugin_connections root ON root.workspace_id=c.workspace_id AND root.id=COALESCE(c.credential_source_id,c.id) WHERE c.workspace_id=$1 AND c.id=$2 FOR UPDATE OF root", w, id).Scan(&locked); e != nil {
+	var grant sql.NullString
+	if e = tx.QueryRowContext(ctx, "SELECT authorization_id FROM platform_plugin_connections WHERE workspace_id=$1 AND id=$2", w, id).Scan(&grant); e != nil {
 		return workspaceDBError(e)
+	}
+	if grant.Valid {
+		var locked string
+		if e = tx.QueryRowContext(ctx, "SELECT id FROM platform_plugin_authorizations WHERE workspace_id=$1 AND id=$2 FOR UPDATE", w, grant.String).Scan(&locked); e != nil {
+			return workspaceDBError(e)
+		}
 	}
 	if e = fn(&pluginTx{model: &modelTx{workspace: w, tx: tx}}); e != nil {
 		return e

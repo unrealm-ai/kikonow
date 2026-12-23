@@ -44,7 +44,7 @@ func TestPluginVersionsAccountsAndIsolation(t *testing.T) {
 		t.Fatal("secret serialized")
 	}
 	var cipher []byte
-	if e = db.QueryRow(`SELECT credential FROM platform_plugin_connections WHERE id=$1`, account.ID).Scan(&cipher); e != nil {
+	if e = db.QueryRow(`SELECT a.credential FROM platform_plugin_connections c JOIN platform_plugin_authorizations a ON a.id=c.authorization_id WHERE c.id=$1`, account.ID).Scan(&cipher); e != nil {
 		t.Fatal(e)
 	}
 	if strings.Contains(string(cipher), secret) {

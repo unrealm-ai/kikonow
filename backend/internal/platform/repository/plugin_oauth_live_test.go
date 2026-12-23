@@ -399,7 +399,7 @@ func liveConnectionAcceptance(t *testing.T, market bool) {
 		t.Fatalf("no verified original-chat reply for %s; last=%s", expected, last)
 	}
 	run(agent.ID, "team", shared.ID)
-	reviewExec(t, db, "UPDATE platform_plugin_connections SET expires_at=now() WHERE id=$1", shared.ID)
+	reviewExec(t, db, "UPDATE platform_plugin_authorizations SET expires_at=now() WHERE id=(SELECT authorization_id FROM platform_plugin_connections WHERE id=$1)", shared.ID)
 	run(second.ID, "team", shared.ID)
 	if _, refreshes, _ := ledger.counts(); refreshes != 1 {
 		t.Fatal("shared connection refresh count", refreshes)

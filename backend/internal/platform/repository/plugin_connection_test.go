@@ -68,7 +68,7 @@ func TestSharedOAuthRotationAndRevocation(t *testing.T) {
 		t.Fatal("callback replay accepted")
 	}
 	pin := service.RuntimeAccountPin{Source: "workspace", PluginID: p.ID, ID: a.ID, Version: a.Version, PluginVersionID: p.VersionID}
-	reviewExec(t, db, "UPDATE platform_plugin_connections SET expires_at=now() WHERE id=$1", a.ID)
+	reviewExec(t, db, "UPDATE platform_plugin_authorizations SET expires_at=now() WHERE id=(SELECT authorization_id FROM platform_plugin_connections WHERE id=$1)", a.ID)
 	var wait sync.WaitGroup
 	errs := make(chan error, 6)
 	for range 6 {
@@ -141,7 +141,7 @@ func TestSharedOAuthRotationAndRevocation(t *testing.T) {
 	f.mu.Lock()
 	clear(f.refresh)
 	f.mu.Unlock()
-	reviewExec(t, db, "UPDATE platform_plugin_connections SET expires_at=now() WHERE id=$1", a.ID)
+	reviewExec(t, db, "UPDATE platform_plugin_authorizations SET expires_at=now() WHERE id=(SELECT authorization_id FROM platform_plugin_connections WHERE id=$1)", a.ID)
 	current, e = s.ConnectionSource(ctx, w, actor, employee.ID, p.ID, p.VersionID, "", nil)
 	if e != nil {
 		t.Fatal(e)
