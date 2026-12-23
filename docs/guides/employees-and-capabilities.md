@@ -103,7 +103,7 @@ Skill 是一个包含 `SKILL.md` 的完整目录，用于封装某类专业任�
 | --- | --- | --- | --- |
 | `stock` | A 股行情快查 | `none` | 查询三大指数与个股实时行情快照 |
 | `exa` | Exa 公开资料检索 | `none` | 语义化公开网页与技术资料检索 |
-| `github` | GitHub | `bearer` / `oauth` | 仓库、Issue、Pull Request 与代码只读查询 |
+| `github` | GitHub | `bearer` / `oauth` | 查询 Issue、Pull Request 和提交。新版在员工能力包已授权相应工具、且 GitHub 仓库权限允许时，还可创建 Issue、为 Issue 或 PR 添加评论、创建分支、推送工作分支和创建 PR。 |
 | `tavily` | Tavily 联网搜索 | `bearer` | 面向 Agent 的实时网页搜索与正文提取 |
 | `zhipu` | 智谱联网搜索 | `bearer` | 中文互联网实时资讯搜索 |
 | `hithink` | 同花顺 A 股行情 | `api_key` | 深度 A 股行情与财务数据查询 |
@@ -112,6 +112,10 @@ Skill 是一个包含 `SKILL.md` 的完整目录，用于封装某类专业任�
 | `dingtalk` | 钉钉待办 | `api_key` | 查询与管理钉钉待办事项 |
 | `fxiaoke` | 纷享销客 CRM | `oauth` | 客户、商机与跟进记录查询 |
 | `amap` | 高德地图 | `api_key` | 地理编码、POI 搜索与路径规划 |
+
+固定在旧版的能力包和会话继续使用原有工具范围。只读授权仅允许查询。GitHub MCP 与 GitHub CLI 分别授权。
+
+The GitHub MCP plugin reads issues, pull requests, and commits. The current version can also open issues, comment on issues or PRs, create branches, push to work branches, and open PRs when both the employee's capability package and GitHub repository permissions allow the action. Packages and sessions pinned to older versions keep their existing tool access, and read-only authorization allows queries only. GitHub MCP and GitHub CLI are authorized separately.
 
 ## 5. 配置使用范围（两层权限模型）
 
