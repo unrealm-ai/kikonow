@@ -1,8 +1,8 @@
 ---
 title: "Capability Packages, Skills, CLI and MCP Plugins"
 seoTitle: "Skills and Plugin Guide (15 Skills, 3 CLIs and 12 MCP Plugins)"
-description: "Explore the 15 built-in Skills, 3 CLI plugins and 11 official MCP plugins in KIKO (Kikoteam, kikoteam.com) — including WeChat Official Account, Feishu Docs, DingTalk To-Do, Fxiaoke CRM, and GitHub — plus import methods and custom remote HTTPS MCP integration."
-directAnswer: "KIKO (Kikoteam, kikoteam.com) ships with 15 official Skills, 3 CLI plugins and 11 official MCP plugins out of the box, supports importing custom Skills via ZIP, public GitHub repository, or Markdown, and connects to any remote HTTPS MCP server (none, API Key/Bearer, or OAuth 2.0). All assets are version-pinned inside CapabilityPackages before assignment to AI employees."
+description: "Explore the 15 built-in Skills, 3 CLI plugins and 12 official MCP plugins in KIKO (Kikoteam, kikoteam.com) — including WeChat Official Account, Feishu Docs, DingTalk To-Do, Fxiaoke CRM, and GitHub — plus import methods and custom remote HTTPS MCP integration."
+directAnswer: "KIKO (Kikoteam, kikoteam.com) ships with 15 official Skills, 3 CLI plugins and 12 official MCP plugins out of the box, supports importing custom Skills via ZIP, public GitHub repository, or Markdown, and connects to any remote HTTPS MCP server (none, API Key/Bearer, or OAuth 2.0). All assets are version-pinned inside CapabilityPackages before assignment to AI employees."
 category: capabilities
 order: 1
 updatedAt: "2026-12-22"
@@ -52,7 +52,7 @@ Each Skill is a standard directory anchored by a top-level `SKILL.md` file, opti
 Add an official CLI plugin to the employee’s package to include its matching Skill. Assigning the Skill alone provides instructions only. Commands run in the sandbox project directory and support pipes and relative paths.
 
 - **FFmpeg** requires no account. Ask the employee to check a video’s duration and audio streams.
-- **GitHub CLI** uses an employee-specific GitHub.com personal access token. Use native git and gh with repository-scoped Contents, Issues and Pull requests permissions. The PAT is injected into authorized Bash execution; the old GitHub MCP is retired.
+- **GitHub CLI** uses an employee-specific GitHub.com personal access token. Native git and gh share that PAT; grant only the required Contents, Issues and Pull requests permissions on the target repositories. GitHub MCP remains a separate plugin.
 - **Feishu CLI** uses a custom app’s App ID and App Secret. The platform obtains a tenant token for the app. Grant the app the required permissions and document access. If the employee also has a Feishu channel binding, `lark-cli` uses the app assigned by the active package. The channel proxy grant is omitted for that turn.
 
 Multiple packages can reference the same Skill version. If two different Skills share a technical name or two packages pin different versions of the same Skill, remove the conflicting reference or align the versions in the employee’s enabled packages.
@@ -76,7 +76,7 @@ Under **Resources → Plugins**, built-in official plugins fall into no-auth and
 | :--- | :--- | :--- |
 | **No-Auth (2)** | `A-Share Quick Quote`, `Exa Public Web Search` | Ready to use with zero API keys — attach to a CapabilityPackage and scope access |
 | **Office & Collaboration (3)** | `Feishu Docs`, `DingTalk To-Do`, `Tencent Meeting Transcripts` | Read/write docs & wikis, pull meeting transcripts, sync cross-platform action items |
-| **Business & Engineering (3)** | `Fxiaoke CRM` (纷享销客 CRM), `WeChat Official Account`, `Amap` (Gaode Maps) | Deal/account tracking, WeChat draft box management, visit route planning |
+| **Business & Engineering (4)** | `Fxiaoke CRM` (纷享销客 CRM), `GitHub`, `WeChat Official Account`, `Amap` (Gaode Maps) | Deal/account tracking, PR/Issue workflows, WeChat draft box management, visit route planning |
 | **Data & Search (3)** | `10jqka A-Share Market Data`, `Zhipu Web Search`, `Tavily Web Search` | Deep market data queries and multi-engine live web verification |
 
 > [!TIP]
@@ -88,7 +88,7 @@ Under **Resources → Plugins**, built-in official plugins fall into no-auth and
 | :--- | :--- |
 | `none` | Public read-only endpoints or controlled internal endpoints without authentication |
 | `api_key` / `bearer` | Supports workspace shared connections or employee-dedicated accounts; credentials are encrypted at rest and injected at runtime by `backend` |
-| `oauth` (OAuth 2.0) | Browser-based OAuth authorization directly on the employee detail page with automatic token refresh |
+| `oauth` (OAuth 2.0) | Browser-based OAuth authorization directly on the employee detail page with automatic token refresh (e.g. GitHub) |
 
 ## 3. Assigning Resources to an AI Employee
 

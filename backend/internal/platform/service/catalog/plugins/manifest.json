@@ -178,6 +178,26 @@
     "header": "X-api-key"
   },
   {
+    "key": "github",
+    "name": "GitHub",
+    "description": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建分支与 PR、推送工作分支。",
+    "endpoint": "https://api.githubcopilot.com/mcp/readonly",
+    "auth": "bearer",
+    "tools": [
+      "list_pull_requests",
+      "pull_request_read",
+      "list_issues",
+      "issue_read",
+      "list_commits",
+      "get_commit",
+      "github_create_issue",
+      "github_add_comment",
+      "github_create_pull_request",
+      "github_create_branch",
+      "github_push_commit"
+    ]
+  },
+  {
     "key": "tavily",
     "name": "Tavily 联网搜索",
     "description": "使用 Tavily API Key 搜索资讯、提取网页正文、发现站点链接和抓取相关页面。",

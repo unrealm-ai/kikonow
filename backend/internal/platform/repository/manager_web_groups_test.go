@@ -226,3 +226,58 @@ func TestWebGroupUsesUnifiedTriggerAndHistory(t *testing.T) {
 		})
 	}
 }
+
+// A locked group must not block reply delivery to the next healthy group.
+func TestWebGroupReplyLockedGroupDoesNotDelayOtherGroups(t *testing.T) {
+	db, m, s, w, actor, agent, first := webMessageFixture(t)
+	ctx := t.Context()
+	second := manager.NewID()
+	reviewExec(t, db, "INSERT INTO platform_web_groups(id,workspace_id,title,created_by) VALUES($1,$2,'other group',$3)", second, w, actor)
+	reviewExec(t, db, "INSERT INTO platform_web_group_members(group_id,workspace_id,user_id,role,status) VALUES($1,$2,$3,'owner','active')", second, w, actor)
+	reviewExec(t, db, "INSERT INTO platform_web_group_agents(group_id,workspace_id,agent_id,status) VALUES($1,$2,$3,'active')", second, w, agent)
+	inputs := map[string]string{}
+	for _, group := range []string{first, second} {
+		msg, _, err := m.PostWebGroupMessage(ctx, w, actor, group, manager.NewID(), manager.WebGroupPost{Text: "hello", MentionAgentIDs: []string{agent}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = s.ProcessWebGroupInbox(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var input string
+		if err = db.QueryRowContext(ctx, "SELECT input_id FROM manager_web_group_inbox WHERE message_id=$1", msg.ID).Scan(&input); err != nil {
+			t.Fatal(err)
+		}
+		inputs[group] = input
+		reviewExec(t, db, "UPDATE manager_inputs SET status='rejected' WHERE id=$1", input)
+	}
+	lock, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = lock.Rollback() }() //nolint:errcheck // Release fixture lock on failure.
+	var held string
+	if err = lock.QueryRowContext(ctx, "SELECT id FROM platform_web_groups WHERE id=$1 FOR UPDATE", first).Scan(&held); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.MaterializeWebGroupReplies(ctx); err == nil {
+		t.Fatal("expected locked group's retryable error")
+	}
+	check := func(group string, want int) {
+		t.Helper()
+		var count int
+		if e := db.QueryRowContext(ctx, "SELECT count(*) FROM manager_web_group_messages WHERE origin_input_id=$1", inputs[group]).Scan(&count); e != nil || count != want {
+			t.Fatalf("group reply count %d want %d: %v", count, want, e)
+		}
+	}
+	check(first, 0)
+	check(second, 1)
+	if err = lock.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.MaterializeWebGroupReplies(ctx); err != nil {
+		t.Fatal(err)
+	}
+	check(first, 1)
+	check(second, 1)
+}

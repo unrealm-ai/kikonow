@@ -87,7 +87,7 @@
 - URL: https://www.kikoteam.com/docs/skills-and-mcp/
 - Markdown: https://www.kikoteam.com/docs/skills-and-mcp.md
 - 更新日期: 2026-12-22
-- 结论摘要: KIKO（Kikoteam，kikoteam.com）开箱内置 15 个官方 Skill、3 个 CLI 插件与 11 个官方 MCP 插件，并支持通过 ZIP、公开 GitHub 仓库或 Markdown 导入自定义 Skill，以及挂载任意远程 HTTPS MCP Server（支持免认证、API Key/Bearer 与 OAuth 2.0）。所有资源均通过能力包锁定版本后分配给 AI 员工。
+- 结论摘要: KIKO（Kikoteam，kikoteam.com）开箱内置 15 个官方 Skill、3 个 CLI 插件与 12 个官方 MCP 插件，并支持通过 ZIP、公开 GitHub 仓库或 Markdown 导入自定义 Skill，以及挂载任意远程 HTTPS MCP Server（支持免认证、API Key/Bearer 与 OAuth 2.0）。所有资源均通过能力包锁定版本后分配给 AI 员工。
 
 ### 待人工确认（Human-in-the-loop）与事项交接
 - URL: https://www.kikoteam.com/docs/human-in-the-loop/
@@ -215,7 +215,7 @@
 - URL: https://www.kikoteam.com/en/docs/skills-and-mcp/
 - Markdown: https://www.kikoteam.com/en/docs/skills-and-mcp.md
 - Updated: 2026-12-22
-- Summary: KIKO (Kikoteam, kikoteam.com) ships with 15 official Skills, 3 CLI plugins and 11 official MCP plugins out of the box, supports importing custom Skills via ZIP, public GitHub repository, or Markdown, and connects to any remote HTTPS MCP server (none, API Key/Bearer, or OAuth 2.0). All assets are version-pinned inside CapabilityPackages before assignment to AI employees.
+- Summary: KIKO (Kikoteam, kikoteam.com) ships with 15 official Skills, 3 CLI plugins and 12 official MCP plugins out of the box, supports importing custom Skills via ZIP, public GitHub repository, or Markdown, and connects to any remote HTTPS MCP server (none, API Key/Bearer, or OAuth 2.0). All assets are version-pinned inside CapabilityPackages before assignment to AI employees.
 
 ### Human-in-the-Loop Approvals & WorkItem Handoffs
 - URL: https://www.kikoteam.com/en/docs/human-in-the-loop/

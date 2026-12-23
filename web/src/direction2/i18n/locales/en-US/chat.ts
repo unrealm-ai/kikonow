@@ -60,7 +60,6 @@ const chat: Record<keyof typeof zh, string> = {
   'stream.error.refreshFailed': 'Failed to refresh status',
   'stream.reconnecting': 'Connection interrupted, reconnecting',
   'stream.stopped': 'Subscription stopped',
-  'stream.error.reconnectExhausted': 'Repeated reconnection attempts failed. Please reload the session (your login, permissions, or cursor may have changed).',
   'stream.error.cannotRecover': 'Unable to restore connection',
   'stream.error.missingEventCursor': 'Reliable event is missing a resume cursor',
   'stream.error.invalidEventFormat': 'Invalid event format',

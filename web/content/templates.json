@@ -1,5 +1,5 @@
 {
-  "revision": 26,
+  "revision": 25,
   "templates": [
     {
       "key": "business-analyst",
@@ -648,10 +648,10 @@
           {
             "key": "github",
             "name": "GitHub",
-            "description": "使用个人访问令牌（PAT）和原生 git/gh 查询 Issue、PR、提交及推送工作分支。",
+            "description": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建分支与 PR、推送工作分支。",
             "onboarding": "deferred",
             "skills": [],
-            "plugins": ["github_cli"]
+            "plugins": ["github"]
           }
         ],
         "examples": [
@@ -688,10 +688,10 @@
           {
             "key": "github",
             "name": "GitHub",
-            "description": "Use a personal access token (PAT) with native git and gh to read issues, PRs and commits, and push work branches.",
+            "description": "Connect with a personal access token (PAT) or GitHub OAuth to read pull requests, issues, and commits in authorized repositories. With write permission, create issues, add comments, create branches, open pull requests, and push to work branches.",
             "onboarding": "deferred",
             "skills": [],
-            "plugins": ["github_cli"]
+            "plugins": ["github"]
           }
         ],
         "examples": [
@@ -810,11 +810,11 @@
       "summary_zh": "查询授权范围内的客户、商机和跟进记录。",
       "summary_en": "Look up customers, sales opportunities, and follow-up records within the connected account’s scope."
     },
-    "github_cli": {
-      "name_zh": "GitHub CLI",
-      "name_en": "GitHub CLI",
-      "summary_zh": "使用个人访问令牌（PAT）和原生 git/gh 查询 Issue、PR、提交及推送工作分支。",
-      "summary_en": "Use a personal access token (PAT) with native git and gh to read issues, PRs and commits, and push work branches."
+    "github": {
+      "name_zh": "GitHub",
+      "name_en": "GitHub",
+      "summary_zh": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建分支与 PR、推送工作分支。",
+      "summary_en": "Connect with a personal access token (PAT) or GitHub OAuth to read pull requests, issues, and commits in authorized repositories. With write permission, create issues, add comments, create branches, open pull requests, and push to work branches."
     },
     "hithink": {
       "name_zh": "同花顺 A 股行情",

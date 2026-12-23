@@ -148,4 +148,4 @@ Backend 核验工作区归属、资源版本和访问权限。项目中的可编
 
 目录展示复用已验证的工具定义，不读取独立连接的真实凭证；可信 Backend Relay 执行调用时复用同一目录缓存，按原连接版本校验并读取实际认证头，不把上游凭证传给 Engine 或沙箱。
 
-远程工具按原调用记录授权后执行一次，持久化 succeeded / failed / unknown。已明确为只读（MCP 声明 readOnlyHint 且非 destructiveHint）、认证拒绝或未派发的调用失败记 failed；可能已派发的未确认写操作记 unknown。错误返回稳定类别（mcp_auth_failed、mcp_network_error、mcp_protocol_error、mcp_upstream_http_error、mcp_upstream_rpc_error），不暴露凭证或上游任意错误正文。未知调用不自动重放，不再冻结整个 Session；原调用与 Turn 保留未知证据，后续独立输入仍可推进。
+远程工具按原调用记录授权后执行一次，持久化 succeeded / failed / unknown。已明确为只读（官方 GitHub readonly 查询或 MCP 声明 readOnlyHint 且非 destructiveHint）、认证拒绝或未派发的调用失败记 failed；可能已派发的未确认写操作记 unknown。错误返回稳定类别（mcp_auth_failed、mcp_network_error、mcp_protocol_error、mcp_upstream_http_error、mcp_upstream_rpc_error），不暴露凭证或上游任意错误正文。未知调用不自动重放，不再冻结整个 Session；原调用与 Turn 保留未知证据，后续独立输入仍可推进。

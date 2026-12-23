@@ -22,7 +22,7 @@ export function useSessionEvents(workspace: Ref<string>, sessionID: Ref<string>,
   const error = computed(() => !errorState.value ? '' : 'key' in errorState.value ? t(errorState.value.key) : errorState.value.raw);
   const connection = computed(() => !connectionState.value ? '' : 'key' in connectionState.value ? t(connectionState.value.key) : connectionState.value.raw);
   const olderCursor = ref<string | null>(null);
-  let reconnectAttempts = 0;
+  let reconnectDelay = 2000;
   let refreshAgain = false;
   let generation = 0, controller: AbortController | null = null, source: EventSource | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null, refreshPending = false;
@@ -48,21 +48,22 @@ export function useSessionEvents(workspace: Ref<string>, sessionID: Ref<string>,
     source?.close();
     const stream = new EventSource(managerApi.streamURL(w, id, cursor, turnID?.value || ''), { withCredentials: true }); source = stream;
     let last = cursor, reconnecting = false;
-    stream.onopen = () => { if (g === generation) { connectionState.value = { key: 'common.state.connected' }; errorState.value = null; reconnectAttempts = 0; } };
+    stream.onopen = () => { if (g === generation) { connectionState.value = { key: 'common.state.connected' }; errorState.value = null; reconnectDelay = 2000; } };
     async function reconnect(message: LocalizedText = { key: 'chat.stream.reconnecting' }) {
       if (g !== generation || reconnecting) return;
       reconnecting = true; stream.close(); connectionState.value = message;
-      if (++reconnectAttempts > 3) { connectionState.value = { key: 'chat.stream.stopped' }; errorState.value = { key: 'chat.stream.error.reconnectExhausted' }; return; }
+      const delay = reconnectDelay;
+      reconnectDelay = Math.min(delay * 2, 30_000);
       try {
         const current = await managerApi.session(w, id, controller!.signal);
         if (g !== generation) return;
         session.value = current;
-        retry = setTimeout(() => open(last, g, w, id), 2000);
+        retry = setTimeout(() => open(last, g, w, id), delay);
       } catch (e) {
         if (g !== generation) return;
         setError(e, 'chat.stream.error.cannotRecover');
         if (e instanceof D2ApiError && [400, 401, 403, 404].includes(e.status)) { connectionState.value = { key: 'chat.stream.stopped' }; events.value = []; session.value = null; return; }
-        retry = setTimeout(() => { reconnecting = false; void reconnect(); }, 3000);
+        retry = setTimeout(() => { reconnecting = false; void reconnect(); }, delay);
       }
     }
     stream.onerror = () => { void reconnect(); };
@@ -94,7 +95,7 @@ export function useSessionEvents(workspace: Ref<string>, sessionID: Ref<string>,
     });
   }
   async function load(keepHistory = false) {
-    close(); reconnectAttempts = 0;
+    close(); reconnectDelay = 2000;
     if (!keepHistory) { events.value = []; session.value = null; olderCursor.value = null; }
     errorState.value = null; connectionState.value = null; loadingOlder.value = false;
     const g = generation, w = workspace.value, id = sessionID.value;

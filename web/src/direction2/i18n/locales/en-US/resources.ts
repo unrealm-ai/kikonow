@@ -247,7 +247,7 @@ const resources: Record<keyof typeof zh, string> = {
   'pluginAccount.status.pendingTools': 'Pending tool discovery',
   'pluginAccount.status.reauthRequired': 'Re-authorization required',
   'pluginAccount.cred.githubPat': 'GitHub Personal Access Token (PAT)',
-  'pluginAccount.cred.githubPatHint': 'Create a fine-grained PAT for the target repositories. Metadata: read-only (automatic). Contents: read-only for clone/fetch, read/write for push. Pull requests: read-only for viewing, read/write for opening PRs. Issues: read-only for viewing, read/write for creating or commenting. For auto-fix, grant Contents and Pull requests read/write, and Issues read-only unless comments are needed. The token is injected into the authorized employee execution environment.',
+  'pluginAccount.cred.githubPatHint': 'Create a fine-grained PAT for the target repositories. Metadata: read-only (automatic). Contents: read-only for clone/fetch, read/write for push. Pull requests: read-only for viewing, read/write for opening PRs. Issues: read-only for viewing, read/write for creating or commenting. For auto-fix, grant Contents and Pull requests read/write, and Issues read-only unless comments are needed.',
   'pluginAccount.cred.githubCreatePAT': 'Create a PAT on GitHub',
   'pluginAccount.cred.wecomBotSecret': 'WeCom bot secret',
   'pluginAccount.cred.dingtalkAppSecret': 'DingTalk application secret',

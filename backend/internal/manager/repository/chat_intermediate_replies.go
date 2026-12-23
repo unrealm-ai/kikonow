@@ -7,33 +7,16 @@ import (
 	"strings"
 )
 
-// The Engine writes a complete assistant message. Manager projects that event
-// into the original conversation through the existing durable delivery paths.
-func (s *Store) materializeChatIntermediateReplies(ctx context.Context, webGroup bool) error {
-	for range 50 {
-		var id string
-		err := s.DB.QueryRowContext(ctx, `SELECT message_id FROM manager_chat_intermediate_replies
-   WHERE web_group=$1 ORDER BY created_at,message_id LIMIT 1`, webGroup).Scan(&id)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		more, err := s.materializeChatIntermediate(ctx, id)
-		if err != nil || !more {
-			return err
-		}
-	}
-	return nil
+func (s *Store) materializeChannelIntermediates(ctx context.Context) error {
+	return s.materializeChatIntermediateReplies(ctx, false)
 }
 
 // Materialize a bounded snapshot rather than repeatedly picking a single
 // global head. A locked or failed item leaves only that native session pending.
-func (s *Store) materializeChannelIntermediates(ctx context.Context) error {
+func (s *Store) materializeChatIntermediateReplies(ctx context.Context, webGroup bool) error {
 	rows, err := s.DB.QueryContext(ctx, `SELECT message_id,session_id FROM manager_chat_intermediate_replies
- WHERE NOT web_group
- ORDER BY row_number() OVER (PARTITION BY session_id ORDER BY created_at,message_id),created_at,message_id LIMIT 50`)
+ WHERE web_group=$1
+ ORDER BY row_number() OVER (PARTITION BY session_id ORDER BY created_at,message_id),created_at,message_id LIMIT 50`, webGroup)
 	if err != nil {
 		return err
 	}
@@ -62,7 +45,7 @@ func (s *Store) materializeChannelIntermediates(ctx context.Context) error {
 			more, problem = s.materializeChatIntermediate(step, v.id)
 			return problem
 		}); err != nil {
-			s.channelLog(ctx, "channel.materialization_retry", "stage", "intermediate", "session_id", v.session, "message_id", v.id, "error_code", channelErrorCode(err))
+			s.channelLog(ctx, "channel.materialization_retry", "stage", "intermediate", "web_group", webGroup, "session_id", v.session, "message_id", v.id, "error_code", channelErrorCode(err))
 			result = errors.Join(result, err)
 		}
 		if err != nil || !more {
@@ -85,8 +68,8 @@ func (s *Store) materializeChatIntermediate(ctx context.Context, id string) (boo
 	defer func() { _ = tx.Rollback() }()
 	var claimed string
 	err = tx.QueryRowContext(ctx, `SELECT p.message_id FROM manager_chat_intermediate_replies p WHERE p.message_id=$1
- AND (p.web_group OR NOT EXISTS (SELECT FROM manager_chat_intermediate_replies prior
- WHERE NOT prior.web_group AND prior.session_id=p.session_id AND (prior.created_at,prior.message_id)<(p.created_at,p.message_id)))
+	AND NOT EXISTS (SELECT FROM manager_chat_intermediate_replies prior
+	WHERE prior.session_id=p.session_id AND (prior.created_at,prior.message_id)<(p.created_at,p.message_id))
  FOR UPDATE OF p SKIP LOCKED`, id).Scan(&claimed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
@@ -152,6 +135,9 @@ func (s *Store) materializeChatIntermediate(ctx context.Context, id string) (boo
 }
 
 func publishWebGroupIntermediate(ctx context.Context, tx *sql.Tx, id string, v intermediateReply, text string) error {
+	if _, err := tx.ExecContext(ctx, `SET LOCAL lock_timeout = '100ms'`); err != nil {
+		return err
+	}
 	var group string
 	err := tx.QueryRowContext(ctx, `SELECT id FROM platform_web_groups WHERE id=$1 AND workspace_id=$2 AND status='active' FOR SHARE`, v.group, v.workspace).Scan(&group)
 	if errors.Is(err, sql.ErrNoRows) {

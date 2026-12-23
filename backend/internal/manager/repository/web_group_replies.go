@@ -5,14 +5,18 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 )
 
 func (s *Store) MaterializeWebGroupReplies(ctx context.Context) error {
-	if err := s.materializeChatIntermediateReplies(ctx, true); err != nil {
-		return err
-	}
-	rows, err := s.DB.QueryContext(ctx, `SELECT i.id,c.web_group_id FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id JOIN manager_conversations c ON c.id=s.conversation_id LEFT JOIN manager_turns t ON t.id=i.turn_id WHERE c.web_group_id IS NOT NULL AND s.mode='chat' AND i.trigger_agent_loop AND NOT i.web_group_reply_done AND (i.status IN ('rejected','canceled') OR (i.id=t.input_id AND t.status IN ('completed','failed','canceled','interrupted'))) AND NOT EXISTS(SELECT FROM manager_chat_intermediate_replies p WHERE p.turn_id=t.id) ORDER BY i.created_at,i.id LIMIT 20`)
+	intermediateErr := s.materializeChatIntermediateReplies(ctx, true)
+	return errors.Join(intermediateErr, s.materializeFinalWebGroupReplies(ctx))
+}
+
+func (s *Store) materializeFinalWebGroupReplies(ctx context.Context) error {
+	rows, err := s.DB.QueryContext(ctx, `SELECT i.id,c.web_group_id FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id JOIN manager_conversations c ON c.id=s.conversation_id LEFT JOIN manager_turns t ON t.id=i.turn_id WHERE c.web_group_id IS NOT NULL AND s.mode='chat' AND i.trigger_agent_loop AND NOT i.web_group_reply_done AND (i.status IN ('rejected','canceled') OR (i.id=t.input_id AND t.status IN ('completed','failed','canceled','interrupted'))) AND NOT EXISTS(SELECT FROM manager_chat_intermediate_replies p WHERE p.turn_id=t.id)
+ ORDER BY row_number() OVER (PARTITION BY c.web_group_id ORDER BY i.created_at,i.id),i.created_at,i.id LIMIT 20`)
 	if err != nil {
 		return err
 	}
@@ -29,12 +33,20 @@ func (s *Store) MaterializeWebGroupReplies(ctx context.Context) error {
 	if err = errors.Join(rows.Err(), rows.Close()); err != nil {
 		return err
 	}
+	var result error
+	skipped := make(map[string]bool)
 	for _, item := range items {
-		if err = s.materializeWebGroupReply(ctx, item.id, item.group); err != nil {
-			return err
+		if skipped[item.group] {
+			continue
+		}
+		if err = runChannelMaterializationItem(ctx, func(step context.Context) error {
+			return s.materializeWebGroupReply(step, item.id, item.group)
+		}); err != nil {
+			skipped[item.group] = true
+			result = errors.Join(result, err)
 		}
 	}
-	return nil
+	return result
 }
 func (s *Store) materializeWebGroupReply(ctx context.Context, id, group string) error {
 	tx, err := s.DB.BeginTx(ctx, nil)
@@ -42,6 +54,9 @@ func (s *Store) materializeWebGroupReply(ctx context.Context, id, group string) 
 		return err
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
+	if _, err = tx.ExecContext(ctx, `SET LOCAL lock_timeout = '100ms'`); err != nil {
+		return err
+	}
 	var locked string
 	if err = tx.QueryRowContext(ctx, `SELECT id FROM platform_web_groups WHERE id=$1 FOR SHARE`, group).Scan(&locked); err != nil {
 		return err

@@ -53,7 +53,7 @@ flowchart LR
 | **MCP Plugin** | External business system connector | Connects over remote HTTP/HTTPS MCP; supports `none`, API Key/Bearer, and OAuth 2.0 |
 
 > [!NOTE]
-> **Shared account, independent tool scopes**: If two CapabilityPackages on the same AI employee both attach the Tavily MCP plugin, they reuse one account credential (`PluginAuth`), while Package A may allow search only and Package B permits search plus page extraction.
+> **Shared account, independent tool scopes**: If two CapabilityPackages on the same AI employee both attach the GitHub MCP plugin, they reuse one account credential (`PluginAuth`), while Package A may allow only read-only PR lookups and Package B permits creating Issues inside a designated release group.
 
 ## 2. Runtime Layer: Parallel Conversations & Tasks
 

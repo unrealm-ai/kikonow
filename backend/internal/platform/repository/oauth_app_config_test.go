@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
+	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration"
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
@@ -72,4 +76,112 @@ func TestGitHubOAuthAppAdminHTTPStorageAndDisable(t *testing.T) {
 	if got.Version != 3 || got.HasClientSecret {
 		t.Fatal("explicit clear failed", got)
 	}
+}
+
+type githubConfigTransport struct {
+	fixture      *githubFixture
+	exchangeHook func()
+	requests     int
+}
+
+func (f *githubConfigTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.requests++
+	if r.URL.String() == githubIssuer+"/access_token" && f.exchangeHook != nil {
+		f.exchangeHook()
+	}
+	return f.fixture.RoundTrip(r)
+}
+
+func TestGitHubOAuthAppRotationPinsAuthorization(t *testing.T) {
+	db, _, w, actor := modelFixture(t)
+	ctx := context.Background()
+	reviewExec(t, db, `UPDATE platform_accounts SET is_platform_admin=true WHERE id=$1`, actor)
+	rt := runtimeCapabilityServices(t, db)
+	catalog, err := service.BuiltinCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = SyncCatalog(ctx, db, catalog, rt.Skills.Assets); err != nil {
+		t.Fatal(err)
+	}
+	var id, version string
+	for _, plugin := range catalog.Plugins {
+		if plugin.Key == "github" {
+			id, version = plugin.Ref().ID, plugin.Ref().VersionID
+		}
+	}
+	if id == "" {
+		t.Fatal("missing official GitHub plugin")
+	}
+	apps := &service.OAuthAppService{Store: &OAuthAppStore{DB: db}, Secret: rt.Plugins.Secret,
+		RedirectURI: testGitHubRedirect}
+	fixture := &githubFixture{t: t, redirectURI: testGitHubRedirect}
+	wire := &githubConfigTransport{fixture: fixture}
+	s := rt.Plugins
+	s.OAuthApps, s.RedirectURI, s.Probe = apps, testGitHubRedirect, &integration.MCPProber{Client: &http.Client{Transport: wire}}
+	req := service.PluginAccountPut{Name: "GitHub", PluginVersionID: version}
+	begin := func(wantClient string) string {
+		t.Helper()
+		raw, e := s.AuthorizeOAuth(ctx, w, actor, "fixture-browser", "", id, req)
+		if e != nil {
+			t.Fatal(e)
+		}
+		u, e := url.Parse(raw)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if u.Query().Get("client_id") != wantClient || strings.Contains(raw, "fixture-secret") {
+			t.Fatal("client selection or redaction incorrect")
+		}
+		fixture.challenge = u.Query().Get("code_challenge")
+		fixture.redirectURI = u.Query().Get("redirect_uri")
+		return u.Query().Get("state")
+	}
+	patch := func(v int64, enabled bool, client, secret *string) {
+		t.Helper()
+		if _, e := apps.UpdateGitHub(ctx, actor, service.OAuthAppPatch{ExpectedVersion: &v, Enabled: &enabled, ClientID: client, ClientSecret: secret}); e != nil {
+			t.Fatal(e)
+		}
+	}
+	finish := func(state string) (service.PluginAccount, error) {
+		return s.CompleteOAuth(ctx, actor, "fixture-browser", state, "fixture-code", githubIssuer)
+	}
+	if _, e := s.AuthorizeOAuth(ctx, w, actor, "fixture-browser", "", id, req); oauthErrorCode(e) != "github_oauth_unconfigured" || wire.requests != 0 {
+		t.Fatal("unset database configuration attempted authorization", e)
+	}
+	client, secret := "fixture-app", "fixture-secret"
+	patch(0, true, &client, &secret)
+	legacyState := begin(client)
+	patch(1, true, nil, nil)
+	n := wire.requests
+	if _, err = finish(legacyState); oauthErrorCode(err) != "oauth_client_changed" || n != wire.requests {
+		t.Fatal("stale callback reached provider or lacked clear error", err)
+	}
+	current := begin(client)
+	wire.exchangeHook = func() { patch(2, true, nil, nil) }
+	if _, err = finish(current); oauthErrorCode(err) != "oauth_client_changed" {
+		t.Fatal("rotation during exchange saved the stale grant", err)
+	}
+	wire.exchangeHook = nil
+	var accounts int
+	if err = db.QueryRow(`SELECT count(*) FROM platform_plugin_connections WHERE plugin_id=$1`, id).Scan(&accounts); err != nil || accounts != 0 {
+		t.Fatal("stale callback materialized a connection", err)
+	}
+	account, err := finish(begin(client))
+	if err != nil || !account.Enabled || account.AuthMethod != "oauth" {
+		t.Fatal("new attempt did not use saved app", err)
+	}
+	patch(3, false, nil, nil)
+	n = wire.requests
+	if _, err = s.AuthorizeOAuth(ctx, w, actor, "fixture-browser", "", id, req); oauthErrorCode(err) != "github_oauth_unconfigured" || n != wire.requests {
+		t.Fatal("disabled app fell back or attempted provider", err)
+	}
+}
+
+func oauthErrorCode(err error) string {
+	var e *service.Error
+	if errors.As(err, &e) {
+		return e.Code
+	}
+	return ""
 }

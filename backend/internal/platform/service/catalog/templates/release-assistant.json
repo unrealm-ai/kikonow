@@ -41,12 +41,12 @@
       {
         "package_key": "github",
         "name": "GitHub",
-        "description": "使用个人访问令牌（PAT）和原生 git/gh 查询 Issue、PR、提交及推送工作分支。",
+        "description": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建分支与 PR、推送工作分支。",
         "onboarding_requirement": "deferred",
         "skills": [],
         "plugins": [
           {
-            "resource_key": "github_cli"
+            "resource_key": "github"
           }
         ]
       }

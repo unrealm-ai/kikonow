@@ -122,6 +122,39 @@ test('concurrent chat creation conflict submits once to winner without inventing
 test('revoked subscription closes and clears history, does not blindly reconnect',async()=>{
  const m=await mount();try{assert.match(m.host.textContent,/最近消息/);const source=FakeSource.all[0];globalThis.fetch=async()=>Response.json({error:{code:'forbidden',message:'已撤权'}},{status:403});source.emit({type:'stream.error',message:'已撤权'},'');await pause();assert.equal(source.closed,true);assert.doesNotMatch(m.host.textContent,/最近消息/);assert.match(m.host.textContent,/已撤权/);assert.equal(FakeSource.all.length,1);}finally{await m.cleanup()}
 });
+test('private chat resumes from the last event after repeated temporary failures', async t => {
+ const view = await mount();
+ const originalSession = managerApi.session;
+ try {
+   t.mock.timers.enable({apis: ['setTimeout']});
+   const originalStream = FakeSource.all[0];
+   originalStream.emit(event(11), 'last-seen-reply');
+   let requests = 0;
+   managerApi.session = async () => {
+     if (++requests <= 4) throw new Error('temporary network failure');
+     return resource('chat');
+   };
+   originalStream.onerror();
+   await new Promise(setImmediate);
+   for (const delay of [2000, 4000, 8000, 16_000, 30_000]) {
+     t.mock.timers.tick(delay);
+     await new Promise(setImmediate);
+   }
+   assert.equal(requests, 5);
+   assert.equal(originalStream.closed, true);
+   assert.equal(FakeSource.all.length, 2);
+   const resumed = FakeSource.all[1];
+   assert.match(resumed.url, /after=last-seen-reply/);
+   resumed.onopen();
+   resumed.emit(event(12, 'chat', '重连后收到的回复'), 'recovered-reply');
+   await nextTick();
+   assert.match(view.host.textContent, /重连后收到的回复/);
+ } finally {
+   managerApi.session = originalSession;
+   t.mock.timers.reset();
+   await view.cleanup();
+ }
+});
 test('the same tracked card shows worker approval and recovers its newer version through chat events', async () => {
  const request = {type:'confirmation',request_id:'approve-frame',turn_id:'turn',title:'片头',message:'使用这个片头吗？'};
  const id = 'business-task1';
@@ -239,8 +272,26 @@ test('late conflict lookup never submits input after switching workspace',async(
   if(url.endsWith('/conversations/c'))return new Promise(r=>{finish=r});return null;
  }});try{const input=document.querySelector('textarea');input.value='old draft';input.dispatchEvent(new window.Event('input',{bubbles:true}));await pause();button('发送').click();await pause();activeWorkspaceId.value='new';await pause();finish(Response.json({id:'c',chat_session_id:'winner'}));await pause();assert.equal(m.calls.filter(c=>c.url.endsWith('/winner/inputs')).length,0);}finally{await m.cleanup()}
 });
-test('repeated SSE HTTP handshake failures stop even when resource GET still succeeds',async()=>{
- const m=await mount();try{for(let i=0;i<3;i++){FakeSource.all.at(-1).onerror();await new Promise(r=>setTimeout(r,2100))}FakeSource.all.at(-1).onerror();await pause();assert.equal(FakeSource.all.filter(s=>!s.closed).length,0);assert.match(m.host.textContent,/连续重连失败/);assert.equal(FakeSource.all.length,4);}finally{await m.cleanup()}
+test('repeated SSE handshake failures back off when the session remains readable', async t => {
+ const view = await mount();
+ try {
+   t.mock.timers.enable({apis: ['setTimeout']});
+   for (const delay of [2000, 4000, 8000, 16_000, 30_000]) {
+     const failed = FakeSource.all.at(-1);
+     failed.onerror();
+     await new Promise(setImmediate);
+     assert.equal(failed.closed, true);
+     t.mock.timers.tick(delay - 1);
+     assert.equal(FakeSource.all.at(-1), failed);
+     t.mock.timers.tick(1);
+     assert.notEqual(FakeSource.all.at(-1), failed);
+   }
+   assert.equal(FakeSource.all.filter(source => !source.closed).length, 1);
+   assert.equal(FakeSource.all.length, 6);
+ } finally {
+   t.mock.timers.reset();
+   await view.cleanup();
+ }
 });
 test('Chinese IME confirmation does not send a message',async()=>{
  const m=await mount();try{const input=document.querySelector('textarea');input.value='中文';input.dispatchEvent(new window.Event('input',{bubbles:true}));input.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Enter',isComposing:true,bubbles:true}));await pause();assert.equal(m.calls.filter(c=>c.url.endsWith('/inputs')).length,0);}finally{await m.cleanup()}

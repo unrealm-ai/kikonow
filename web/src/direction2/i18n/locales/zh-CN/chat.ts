@@ -58,7 +58,6 @@ const chat = {
   'stream.error.refreshFailed': '状态刷新失败',
   'stream.reconnecting': '连接中断，正在重连',
   'stream.stopped': '订阅已停止',
-  'stream.error.reconnectExhausted': '连续重连失败，请重新加载会话（可能是登录、权限或游标已变化）',
   'stream.error.cannotRecover': '无法恢复连接',
   'stream.error.missingEventCursor': '可靠事件缺少续读游标',
   'stream.error.invalidEventFormat': '事件格式错误',

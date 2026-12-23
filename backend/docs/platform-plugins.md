@@ -4,7 +4,7 @@
 
 ## 配置与存储
 
-- 插件版本固定 HTTPS endpoint。GitHub CLI 使用员工专属 PAT（Bearer），不使用 MCP 或网页 OAuth。其余插件沿用定义中的认证方式。插件 API 的 `supported_auth_methods` 和 `default_auth_method` 用于渲染连接表单，`auth_type` 保留历史定义值。
+- 插件版本固定 HTTPS endpoint。官方 GitHub 支持 PAT（Bearer）和 OAuth，创建连接默认选择 PAT。其余插件沿用定义中的认证方式。插件 API 的 `supported_auth_methods` 和 `default_auth_method` 用于渲染连接表单，`auth_type` 保留历史定义值。
 - `platform_plugin_authorizations` 保存业务账号、认证目标及加密凭据，独立于插件发布版本。`platform_plugin_connections` 保留每版连接 ID 和工具目录。兼容版本可引用同一授权，OAuth 续期在该授权行上串行处理，不复制凭据。空间自建 OAuth 应用凭据仍单独保存在 `platform_plugin_oauth_clients`。
 - 空间 owner/admin 可以创建命名共享连接，并给指定数字人选择具体账号。普通员工维护人可以维护独享连接，不能分配共享授权。历史默认连接继续按原选择解析。撤下单个员工的绑定只影响该员工；撤销业务授权会让所有引用它的版本与员工失去调用权限。
 - 手动升级独立插件时，原授权仍有效且认证方式、完整 endpoint、认证头、OAuth issuer、resource、应用身份和 scopes 兼容，后端重新发现工具并复用授权。失败时保留原配置。管理员也可以在升级时选择目标版本已验证的另一份共享授权，换绑与升级一起提交。
@@ -42,7 +42,7 @@ Migration `000174` reconciles the pre-release alias schema with main’s CLI mig
 
 生产探测仅允许 HTTPS，禁止 URL 用户信息、query 与 fragment；拒绝重定向，不使用环境代理。DNS 结果全部通过地址检查，再绑定解析后的地址连接，避免 DNS rebinding。回环、链路本地、云 metadata/CGNAT 等特殊地址拒绝访问。私网地址默认拒绝；平台管理员可在「插件集成」的 MCP 私网访问设置显式放行必要的私网网段，无需重启，这不会解除 metadata/回环禁令。
 
-保存账号时执行初始化和工具列举。内置同花顺与智谱连接还会分别执行单股行情快照和一次限量搜索来验证实际业务权限。单次探测整体超时 18 秒，每个响应最多 2 MiB，最多 20 页、500 个工具。工具 schema 保存内容摘要，后续包授权与运行时须同时验证工具名和 schema 漂移。
+保存账号时执行初始化和工具列举。内置同花顺、GitHub 与智谱连接还会分别执行单股行情快照、读取登录身份和一次限量搜索来验证实际业务权限。单次探测整体超时 18 秒，每个响应最多 2 MiB，最多 20 页、500 个工具。工具 schema 保存内容摘要，后续包授权与运行时须同时验证工具名和 schema 漂移。
 
 升级到迁移 `000078` 时，先停稳旧 Backend 和 Engine，再由 event-hub 执行迁移，随后启动同一提交构建的新进程。旧 Backend 查询的员工账号表已更名。降级前需处理已经创建的共享连接和 OAuth 版本。
 
@@ -51,7 +51,7 @@ Migration `000174` reconciles the pre-release alias schema with main’s CLI mig
 | 服务 | 空间或数字人提供 | Backend 出站行为 |
 |---|---|---|
 | A 股行情快查、Exa | 免认证 | 模板绑定时从随版本发布的工具定义建立共享连接，任务开始时重新核对服务端 schema。 |
-| GitHub CLI | 员工专属个人访问令牌（PAT） | 通过 GitHub REST 验证身份，执行时向 Bash 注入 GH_TOKEN。 |
+| GitHub | 个人访问令牌（默认）或网页授权 | 两种连接都通过官方只读 MCP 验证身份。新版另外提供建 Issue、追加 Issue/PR 评论、创建分支、从既有分支创建 PR（默认正式，可选草稿）和推送沙箱提交；写权限由 GitHub 校验。 |
 | Tavily | Tavily API Key | 保存连接时通过用量接口校验 Key；执行工具时通过 Bearer 请求头访问 Tavily 官方 MCP。 |
 | 同花顺、智谱 | 同花顺 API Key、带联网搜索权益的智谱 Key | 同花顺用 `X-api-key`，智谱用 Bearer。 |
 | 飞书 | 自建应用 App ID 和 App Secret | 每次建立 MCP 会话时换取有效租户令牌，并随请求发送文档工具白名单。 |
@@ -68,11 +68,27 @@ DingTalk Documents, Sheets, AI Tables, Wiki, Calendar, Minutes, and To-dos are s
 
 ### 配置 GitHub CLI
 
-在员工能力包添加 GitHub CLI，使用限定目标仓库的 fine-grained PAT。Metadata 默认只读；Contents 只读用于 clone/fetch，读写用于 push；Pull requests 只读用于查询，读写用于创建 PR；Issues 只读用于查询，读写用于创建、评论。自动修复一般需要 Contents、Pull requests 读写及 Issues 只读。Webhook 自动订阅另需 Webhooks 读写权限。申请入口：[GitHub PAT](https://github.com/settings/personal-access-tokens/new)。
+GitHub CLI 与 GitHub MCP 是独立插件，二者可以同时存在。CLI 使用员工专属的细粒度 PAT，在获授权的 Bash 中注入 GH_TOKEN；gh 和 GitHub HTTPS 的原生 git 共用此凭据。镜像通过 gh credential helper 处理 Git 凭据，不把 PAT 写入仓库 URL。没有 CLI 授权时仍可使用无凭据的本地 git。
 
-已授权 Bash 执行环境通过通用 CLI 机制注入 GH_TOKEN，gh 读取该变量；git 使用原生 HTTPS 和 gh credential helper（见捆绑 github-files Skill），不引入中转代理，不将 PAT 拼入仓库 URL。未绑定 CLI 仍可使用本地 git；不注入平台 PAT。沙箱内进程可以读取所注入的 PAT，因此使用仓库限定的最小权限凭证。GitHub 端保留分支保护、权限和 PR 审核规则。
+PAT 需要按用途授权：Contents 只读用于 clone/fetch，读写用于 push；Pull requests 只读用于查询，读写用于创建 PR；Issues 只读用于查询，读写用于评论和建单。自动订阅另需 Webhooks 读写配置凭证，不必授予员工 PAT。限制到目标仓库。CLI 的 PAT 对沙箱内进程可见，MCP 的 PAT/OAuth 凭据仍由 Backend 管理，不用于 CLI。
 
-旧 GitHub MCP 不再发布或执行。迁移 000176 保留历史账号、版本、员工绑定和任务快照，但停用旧插件。因 MCP OAuth/共享账号/逐工具授权与 CLI 员工专属 PAT 的授权目标不同，不自动将旧授权转换成能在 Bash 使用的令牌。原员工需在能力包中替换旧插件为 GitHub CLI 并连接 PAT；已连接 GitHub CLI 的员工仍可按正常升级规则复用凭证。升级前先停止旧 Backend、Engine，由 Event Hub 迁移，再启动新版。
+### 配置 GitHub 连接
+
+默认选择个人访问令牌（PAT）。管理员可在 GitHub 创建限定仓库的 fine-grained PAT，为所需的 Contents、Issues 和 Pull requests 授予读取权限，在连接表单中填写并测试。使用 PAT 的部署可以省略下面的 GitHub App 配置。
+
+新版插件的写工具没有额外的启停开关：继续沿用员工能力包、连接和 GitHub 仓库授权。旧版已固定的插件和会话不会自动增加写工具；升级后按现有流程重新验证连接。只读凭据仍能查询，调用写工具会被 GitHub 拒绝。需要写入时，给目标仓库的 PAT 授予所需的 Issues 和/或 Pull requests 写权限。创建 Issue、评论、分支和 PR 使用 GitHub 官方 REST API，不请求审核、不合并，也不改已有 Issue 或评论。
+
+创建分支和推送需要授予目标仓库 Contents 写权限。分支创建工具使用已存在的准确提交 SHA 创建任意合法分支名，不限定命名前缀，不覆盖已有分支。员工在当前沙箱 Git 仓库选择文件并提交，再将准确的 HEAD 导出为完整 Git bundle。在现有已授权的会话或任务项目内提供路径，最多 64 MiB。工具只推送到该仓库已存在且确认无保护规则的工作分支，不限定命名前缀；不推默认分支或保护状态不明的分支，推送不创建或删除远端引用，不推标签，也不强推。KIKO 只接受可快进的线性提交，比较 Git 实际看到的远端旧 SHA，并核对推送后的远端新 SHA。GitHub 凭据不进入模型、Runner Bash 或包内 Git 配置；GitHub 端也应要求受保护分支走 PR，并且不给该连接绕过规则的权限。结果不明时先查询远端 SHA，不自动重推。默认正式 PR 可以指向受保护分支，但合并仍由 GitHub 的仓库规则决定。源码运行的 Backend 和 Runner 环境需安装 Git，发行镜像随包提供。
+
+启用网页授权需要为本部署注册一个 GitHub App。
+
+1. 部署管理员注册 GitHub App，先在「平台管理 → 任务分享与附件」保存对外访问地址，然后复制完整的插件 OAuth 回调地址填入 Callback URL。该地址也用于任务详情链接，发送任务卡片的开关不影响 OAuth。没有保存过此设置的旧部署，OAuth 仍可沿用原部署地址。已经保存的地址以数据库为准；如果之前保存了空地址、但 OAuth 用的是旧环境变量，升级后在此处保存原来的地址即可。发起 OAuth 时，须通过此对外地址登录 KIKO，以便回调携带同一会话。只查询时为 Contents、Issues、Pull requests 选择 Read-only；需要写入时仅提高相关的 Issues、Pull requests 或 Contents 权限，并重新完成授权。将应用安装到需要访问的仓库。
+2. 平台管理员在「设置 → 平台管理 → 插件集成」保存 GitHub 插件 OAuth 的 Client ID、Client Secret 并启用。每套部署配置一次。只读取数据库配置，缺少或禁用时仍可用 PAT。
+3. 空间管理员在 GitHub 插件连接中点「前往 GitHub 授权」。Backend 请求 `offline_access` 用于续期，通过只读端点读取登录身份后保存连接。实际可读仓库取决于应用安装范围和授权用户的权限。[GitHub App 用户授权文档](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app)
+
+从旧版本升级时先停旧 Backend，由 Event Hub 执行迁移 `000082`，再运行目录同步并启动新版 Backend。迁移按每条连接固定的插件版本填入认证方式。连接 ID、加密凭据、员工的版本绑定及能力包权限均保留。已有员工可在原插件版本内切换认证。
+
+编辑共享或独享连接时，表单显示当前方式。切换到 PAT 时必须提交新令牌；OAuth 走网页授权回调。两种方式均在身份验证成功后按原连接版本写入。取消授权、令牌验证失败或晚到的回调会保留当前有效连接。切换成功后，新任务取得更新的连接，旧任务的凭据快照失效。撤销独享连接后，其来源仍是独享。
 
 ### 配置 Tavily API Key
 

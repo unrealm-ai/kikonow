@@ -261,9 +261,6 @@ func mcpProtocolError() error {
 	return service.Fail("mcp_protocol_error", 502, "MCP 协议响应无效或超过限制")
 }
 func (p *MCPProber) Probe(ctx context.Context, plugin service.Plugin, secret string) ([]service.MCPTool, error) {
-	if plugin.ID == service.CatalogID("plugin", "github") {
-		return nil, service.Fail("plugin_unavailable", 409, "GitHub MCP 已停用，请使用 GitHub CLI")
-	}
 	adapter, known := service.BusinessAdapter(plugin.ID)
 	if known && !adapter.MatchesPlugin(plugin) {
 		return nil, mcpProtocolError()
@@ -329,6 +326,9 @@ func (p *MCPProber) Probe(ctx context.Context, plugin service.Plugin, secret str
 			if known && (!adapter.AllowsTool(t.Name) || adapter.AuthoredTool(t.Name)) {
 				continue
 			}
+			if plugin.IsOfficialGitHub() && service.IsGitHubWriteTool(t.Name) {
+				continue // The provider cannot replace a KIKO-owned contract.
+			}
 			if t.Name == "" || len(t.Name) > 256 || len(t.Description) > 16000 || names[t.Name] || len(tools) >= 500 {
 				return nil, mcpProtocolError()
 			}
@@ -348,6 +348,9 @@ func (p *MCPProber) Probe(ctx context.Context, plugin service.Plugin, secret str
 			names[t.Name] = true
 		}
 		if list.Next == "" {
+			if plugin.IsOfficialGitHub() {
+				tools = append(tools, plugin.GitHubWriteTools...)
+			}
 			return append(tools, plugin.ChannelBusinessTools...), nil
 		}
 		if cursors[list.Next] || len(list.Next) > 4096 {
@@ -391,8 +394,8 @@ func (p *MCPProber) CallTool(ctx context.Context, plugin service.RuntimePlugin, 
 			return p.callBusinessTool(ctx, a, plugin, name, args)
 		}
 	}
-	if plugin.PluginID == service.CatalogID("plugin", "github") {
-		return nil, service.Fail("plugin_unavailable", 409, "GitHub MCP 已停用，请使用 GitHub CLI")
+	if plugin.PluginID == service.CatalogID("plugin", "github") && service.IsGitHubWriteTool(name) {
+		return p.callGitHubWrite(ctx, plugin, name, args)
 	}
 	if service.IsWechatDraftPlugin(plugin.PluginID) {
 		return nil, mcpProtocolError()
