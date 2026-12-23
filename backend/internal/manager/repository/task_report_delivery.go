@@ -21,7 +21,7 @@ func (s *Store) materializeTaskReplies(ctx context.Context) (retErr error) {
  ORDER BY d.created_at,d.id LIMIT $1 FOR UPDATE OF d SKIP LOCKED
  ) UPDATE manager_channel_deliveries d SET status='cancelled',error_code='task_detail_report_not_claimed',updated_at=now()
  FROM picked WHERE d.id=picked.id`, channelMaintenanceBatch)
-	rows, err := s.DB.QueryContext(ctx, `SELECT n.id,n.binding_id,n.connection_generation,'task_reply:'||t.id::text,b.provider,t.status,COALESCE(t.result_summary,''),COALESCE(card.text,''),r.id,r.source_input_id,COALESCE(r.source_turn_id::text,''),root.id,t.id,t.finished_at,root.session_id
+	rows, err := s.DB.QueryContext(ctx, `SELECT n.id,n.binding_id,n.connection_generation,'task_reply:'||t.id::text,b.provider,t.status,COALESCE(t.result_summary,''),COALESCE(card.text,''),r.id,r.source_input_id,COALESCE(r.source_turn_id::text,''),root.id,t.id,t.finished_at,root.session_id,root.text
  FROM manager_turns t JOIN manager_inputs root ON root.id=t.input_id JOIN manager_task_reports r ON r.id=root.report_id JOIN manager_sessions src ON src.id=(SELECT session_id FROM manager_inputs WHERE id=r.source_input_id) JOIN manager_tasks k ON k.id=src.task_id JOIN manager_channel_inbox n ON n.input_id=k.source_chat_input_id
  JOIN platform_channel_bindings b ON b.id=n.binding_id
  LEFT JOIN LATERAL (
@@ -42,11 +42,12 @@ func (s *Store) materializeTaskReplies(ctx context.Context) (retErr error) {
 		report, sourceInput, sourceTurn, chatInput, chatTurn      string
 		session                                                   string
 		finishedAt                                                time.Time
+		reportInput                                               string
 	}
 	var pending []reply
 	for rows.Next() {
 		var item reply
-		if err := rows.Scan(&item.inbox, &item.binding, &item.generation, &item.kind, &item.provider, &item.status, &item.summary, &item.cardText, &item.report, &item.sourceInput, &item.sourceTurn, &item.chatInput, &item.chatTurn, &item.finishedAt, &item.session); err != nil {
+		if err := rows.Scan(&item.inbox, &item.binding, &item.generation, &item.kind, &item.provider, &item.status, &item.summary, &item.cardText, &item.report, &item.sourceInput, &item.sourceTurn, &item.chatInput, &item.chatTurn, &item.finishedAt, &item.session, &item.reportInput); err != nil {
 			return err
 		}
 		pending = append(pending, item)
@@ -64,6 +65,7 @@ func (s *Store) materializeTaskReplies(ctx context.Context) (retErr error) {
 		if item.cardText != "" {
 			text, format = item.cardText, "text" // The card was definitively not delivered.
 		}
+		text = prependResultNotice(scheduledReportOrigin(item.reportInput), text)
 		var delivery string
 		err := runChannelMaterializationItem(ctx, func(step context.Context) error {
 			return s.DB.QueryRowContext(step, `INSERT INTO manager_channel_deliveries(id,inbox_id,binding_id,connection_generation,kind,text,content_format)

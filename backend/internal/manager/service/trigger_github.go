@@ -15,6 +15,38 @@ type TriggerWebhookConfig struct {
 	InstallationID *int64 `json:"installationId,omitempty"`
 }
 
+type TriggerGithubIssue struct {
+	Repository string `json:"repository"`
+	Number     int64  `json:"number"`
+	Title      string `json:"title"`
+}
+
+type githubIssueEvent struct {
+	Action     string `json:"action"`
+	Repository struct {
+		ID       int64  `json:"id"`
+		FullName string `json:"full_name"`
+	} `json:"repository"`
+	Installation *struct {
+		ID int64 `json:"id"`
+	} `json:"installation"`
+	Issue struct {
+		ID     int64   `json:"id"`
+		Number int64   `json:"number"`
+		Title  string  `json:"title"`
+		Body   *string `json:"body"`
+	} `json:"issue"`
+}
+
+func (v githubIssueEvent) noticeIssue() *TriggerGithubIssue {
+	name, valid := GithubRepositoryName(v.Repository.FullName)
+	if !valid || name != v.Repository.FullName || !ValidGithubID(v.Repository.ID) ||
+		!ValidGithubID(v.Issue.ID) || !ValidGithubID(v.Issue.Number) {
+		return nil
+	}
+	return &TriggerGithubIssue{Repository: name, Number: v.Issue.Number, Title: v.Issue.Title}
+}
+
 func ValidGithubID(n int64) bool { return n > 0 && n <= 9007199254740991 }
 func GithubTriggerCommand(raw []byte, event, delivery string, c TriggerWebhookConfig) (TriggerCommand, bool, error) {
 	var out TriggerCommand
@@ -24,22 +56,7 @@ func GithubTriggerCommand(raw []byte, event, delivery string, c TriggerWebhookCo
 	if (event != "issues" && event != "ping") || !ValidID(delivery) || !utf8.Valid(raw) || len(raw) > 256*1024 {
 		return bad()
 	}
-	var v struct {
-		Action     string `json:"action"`
-		Repository struct {
-			ID       int64  `json:"id"`
-			FullName string `json:"full_name"`
-		} `json:"repository"`
-		Installation *struct {
-			ID int64 `json:"id"`
-		} `json:"installation"`
-		Issue struct {
-			ID     int64   `json:"id"`
-			Number int64   `json:"number"`
-			Title  string  `json:"title"`
-			Body   *string `json:"body"`
-		} `json:"issue"`
-	}
+	var v githubIssueEvent
 	if err := json.Unmarshal(raw, &v); err != nil {
 		return bad()
 	}
@@ -79,5 +96,6 @@ func GithubTriggerCommand(raw []byte, event, delivery string, c TriggerWebhookCo
 	}
 	key := fmt.Sprintf("[%d,%d]", v.Repository.ID, v.Issue.Number)
 	out = TriggerCommand{Version: 1, EventID: fmt.Sprintf("github-issue-opened-%d-%d", v.Repository.ID, v.Issue.ID), Action: "create_task", Description: description, BusinessKey: &key}
+	out.GithubIssue = v.noticeIssue()
 	return out, false, ValidateTriggerCommand(out)
 }

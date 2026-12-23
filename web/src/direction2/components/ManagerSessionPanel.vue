@@ -285,6 +285,13 @@ const reportedResults = computed(() => {
   return results;
 });
 const legacyAnchors=computed(()=>new Set(rows.value.filter(e=>e.name==='task_delegation_create_session').map(e=>linkedTask(e)?.task_id).filter(Boolean)));
+function cardLinkLabel(event: SessionEvent) {
+  const schedule = taskReport(event)?.schedule;
+  if (schedule) return t('chat.report.scheduledTask', schedule);
+  const label = event.source_kind === 'task_report' ? 'report' : event.source_kind === 'video_generation' ? 'video' : 'delegated';
+  return t('chat.session.card.linkWithAction', { label: t(`chat.session.card.link.${label}`) });
+}
+
 function linkedTask(event: SessionEvent) {
   if (event.task_id && (event.type==='task.card_created' || event.source_kind==='video_generation')) return props.tasks?.find(t=>t.task_id===event.task_id);
   const target = taskReport(event)?.task || toolTaskTarget(event);
@@ -564,7 +571,7 @@ watch(scrollSignature, async () => {
             <button v-else class="card-link" @click="showOrigin(row.task_id)">{{ row.title || t('chat.tool.viewTask') }}</button>
           </template>
 
-          <button v-else-if="linkedTask(row)?.card && (row.source_kind === 'task_report' || row.name === 'task_delegation_create_session' || row.source_kind === 'video_generation')" class="card-link" @click="showOrigin(linkedTask(row)!.task_id)">{{ t('chat.session.card.linkWithAction', { label: row.source_kind === 'task_report' ? t('chat.session.card.link.report') : row.source_kind === 'video_generation' ? t('chat.session.card.link.video') : t('chat.session.card.link.delegated') }) }}</button>
+          <button v-else-if="linkedTask(row)?.card && (row.source_kind === 'task_report' || row.name === 'task_delegation_create_session' || row.source_kind === 'video_generation')" class="card-link" @click="showOrigin(linkedTask(row)!.task_id)">{{ cardLinkLabel(row) }}</button>
 
           <button v-else-if="row.source_kind === 'task_report' && legacyAnchors.has(linkedTask(row)?.task_id)" class="card-link" @click="showOrigin(linkedTask(row)!.task_id)">{{ t('chat.session.card.linkWithAction', { label: t('chat.session.card.link.report') }) }}</button>
 

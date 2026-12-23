@@ -255,6 +255,7 @@ const chat: Record<keyof typeof zh, string> = {
   // Task report
   'report.label': 'Task report',
   'report.defaultTitle': 'Task execution result',
+  'report.scheduledTask': 'Scheduled task · {name} · {time}',
   'report.outcomePending': 'Pending verification',
   'report.invalidFormat': 'Unrecognized report format. Check the session task for the actual result.',
   'report.factReturned': 'Turn result returned',

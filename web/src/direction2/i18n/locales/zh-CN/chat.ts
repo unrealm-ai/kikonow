@@ -253,6 +253,7 @@ const chat = {
   // Task report
   'report.label': '任务回报',
   'report.defaultTitle': '任务执行结果',
+  'report.scheduledTask': '定时任务 · {name} · {time}',
   'report.outcomePending': '结果待核对',
   'report.invalidFormat': '回报格式暂不可识别，请通过会话任务查看实际结果。',
   'report.factReturned': '本轮结果已返回',

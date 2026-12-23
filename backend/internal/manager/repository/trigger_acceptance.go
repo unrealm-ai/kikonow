@@ -87,7 +87,10 @@ func (s *Store) acceptTriggerTx(ctx context.Context, tx *sql.Tx, b service.Trigg
 		return out, service.Fail("trigger_target_forbidden", 403, "触发目标或动作不可用")
 	}
 	eid := service.NewID()
-	payload, err := json.Marshal(q.Command)
+	payload, err := json.Marshal(struct {
+		service.TriggerCommand
+		Notice triggerEventNotice `json:"notification_context"`
+	}{q.Command, snapshotTriggerEventNotice(b, q)})
 	if err != nil {
 		return out, err
 	}

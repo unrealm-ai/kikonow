@@ -24,7 +24,7 @@ const pendingWarning = computed(() => {
 </script>
 <template>
   <section :class="['report-card', { successful, failed: report?.outcome === 'failed' || report?.outcome === 'rejected' }]">
-    <header><span class="report-symbol" aria-hidden="true">{{ successful ? '✓' : '↳' }}</span><div><span class="report-label">{{ t('chat.report.label') }}</span><h3>{{ title || t('chat.report.defaultTitle') }}</h3></div><span class="report-outcome">{{ report ? sessionStatus(report.outcome) : t('chat.report.outcomePending') }}</span></header>
+    <header><span class="report-symbol" aria-hidden="true">{{ successful ? '✓' : '↳' }}</span><div><span class="report-label">{{ t('chat.report.label') }}</span><h3>{{ report?.schedule ? t('chat.report.scheduledTask', report.schedule) : title || t('chat.report.defaultTitle') }}</h3></div><span class="report-outcome">{{ report ? sessionStatus(report.outcome) : t('chat.report.outcomePending') }}</span></header>
     <p v-if="!report" class="report-warning">{{ t('chat.report.invalidFormat') }}</p>
     <template v-else>
       <div class="report-facts"><span>{{ t('chat.report.factReturned') }}</span><span v-if="event.status === 'queued'">{{ t('chat.report.factQueued') }}</span><span v-else-if="event.status === 'started'">{{ t('chat.report.factStarted') }}</span><span v-else>{{ sessionStatus(event.status) }}</span></div>

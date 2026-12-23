@@ -137,6 +137,11 @@ func (s *Store) materializeTriggerNotice(ctx context.Context, id string) error {
 		return nil
 	}
 	body, markdownProviders := noticeSummaryWithActivity(status, text, unknownActivity)
+	origin, err := loadTriggerEventNotice(ctx, tx, task, id)
+	if err != nil {
+		return err
+	}
+	body = prependResultNotice(origin, body)
 	_, err = tx.ExecContext(ctx, `INSERT INTO manager_trigger_notifications(id,task_id,source_input_id,source_turn_id,conversation_id,trigger_id,trigger_version,target,text,result_status,content_format)
  SELECT gen_random_uuid(),task_id,$2,$3,conversation_id,trigger_id,trigger_version,target,$4,$5,
  CASE WHEN target->>'provider'=ANY($6::text[]) THEN 'markdown' ELSE 'text' END

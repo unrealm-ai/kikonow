@@ -44,13 +44,14 @@ type TriggerWrite struct {
 	AllowedActions      []string            `json:"allowed_actions"`
 }
 type TriggerCommand struct {
-	Version     int     `json:"version"`
-	EventID     string  `json:"eventId"`
-	Action      string  `json:"action"`
-	Description string  `json:"description,omitempty"`
-	BusinessKey *string `json:"businessKey,omitempty"`
-	TaskID      string  `json:"taskId,omitempty"`
-	EntityID    string  `json:"entityId,omitempty"`
+	Version     int                 `json:"version"`
+	EventID     string              `json:"eventId"`
+	Action      string              `json:"action"`
+	Description string              `json:"description,omitempty"`
+	BusinessKey *string             `json:"businessKey,omitempty"`
+	TaskID      string              `json:"taskId,omitempty"`
+	EntityID    string              `json:"entityId,omitempty"`
+	GithubIssue *TriggerGithubIssue `json:"-"`
 }
 type TriggerAcceptance struct {
 	Native         *EventPayload

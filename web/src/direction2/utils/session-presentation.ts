@@ -383,6 +383,9 @@ export function taskReport(event: SessionEvent) {
     const value = record(JSON.parse(body.slice(start)));
     const task = taskNavigationTarget(value);
     if (typeof value.result !== 'string' || typeof value.outcome !== 'string' || !task) return null;
+    const scheduled = record(value.scheduled_task);
+    const schedule = typeof scheduled.name === 'string' && typeof scheduled.scheduled_for === 'string'
+      ? { name: scheduled.name, time: scheduled.scheduled_for } : undefined;
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const media = (type: string) => task.kind === 'task' && uuid.test(task.id) && Array.isArray(value.artifact_candidates)
       ? value.artifact_candidates.map(record)
@@ -396,7 +399,7 @@ export function taskReport(event: SessionEvent) {
       ? value.artifact_candidates.map(record).filter(a=>uuid.test(text(a.artifact_id)) && typeof a.media_type==='string' && !['image/png','video/mp4'].includes(a.media_type))
           .map(a=>({artifact_id:text(a.artifact_id),name:text(a.name)||t('chat.artifact.defaultFile'),size_bytes:typeof a.size_bytes==='number'?a.size_bytes:0,media_type:text(a.media_type),version:text(a.version),session_id:''}))
       : [];
-    return { task,files, images: media('image/png'), videos: media('video/mp4'), turnID: text(value.turn_id), outcome: value.outcome, result: value.result, unknown: value.has_unknown_tool_results === true, background: typeof value.background_process_count === 'number' ? value.background_process_count : null, queued: typeof value.queued_input_count === 'number' ? value.queued_input_count : 0 };
+    return { task,files, images: media('image/png'), videos: media('video/mp4'), turnID: text(value.turn_id), outcome: value.outcome, result: value.result, schedule, unknown: value.has_unknown_tool_results === true, background: typeof value.background_process_count === 'number' ? value.background_process_count : null, queued: typeof value.queued_input_count === 'number' ? value.queued_input_count : 0 };
   } catch { return null; }
 }
 export type SessionTaskReport = NonNullable<ReturnType<typeof taskReport>>;

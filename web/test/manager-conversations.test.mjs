@@ -492,6 +492,26 @@ test('failed, unknown and malformed task reports stay visible without a success 
  const m=await mount({override:url=>url.includes('/events?')?Response.json({items:reports,next_cursor:null,resume_cursor:'H'}):null});
  try{assert.equal(m.host.querySelector('.report-card.successful'),null);assert.match(m.host.textContent,/结果未知的工具调用/);assert.match(m.host.textContent,/后台进程状态待确认/);assert.match(m.host.textContent,/2 条排队输入/);assert.match(m.host.textContent,/回报格式暂不可识别/);assert.match(m.host.textContent,/工具失败/);}finally{await m.cleanup()}
 });
+test('scheduled reports show the accepted name and planned time on success and interruption', async () => {
+  const scheduled = (seq, outcome) => reportEvent({
+    seq: String(seq), message_id: `scheduled-${seq}`, input_id: `scheduled-input-${seq}`,
+    content: [{ type: 'text', text: JSON.stringify({
+      session_id: 'task1', outcome, result: 'Result', background_process_count: 0,
+      scheduled_task: { name: 'Daily review', scheduled_for: '2026-12-23 03:00:00 UTC' },
+    }) }],
+  });
+  const reports = [scheduled(12, 'completed'), scheduled(13, 'interrupted')];
+  const m = await mount({ override: url => url.includes('/events?')
+    ? Response.json({ items: reports, next_cursor: null, resume_cursor: 'H' }) : null });
+  try {
+    assert.deepEqual([...m.host.querySelectorAll('.report-card h3')].map(node => node.textContent),
+      ['定时任务 · Daily review · 2026-12-23 03:00:00 UTC', '定时任务 · Daily review · 2026-12-23 03:00:00 UTC']);
+    assert.equal(m.host.querySelectorAll('.report-card.successful').length, 1);
+  } finally {
+    await m.cleanup();
+  }
+});
+
 test('background process remains running and tool tabs support keyboard navigation',async()=>{
  const m=await mount({override:url=>url.includes('/events?')?Response.json({items:[toolEvent({name:'bash_start',input:{command:'long-running-job'},output:{structuredContent:{state:'running',chunks:[],exit_code:null}}})],next_cursor:null,resume_cursor:'H'}):null});
  try{const card=m.host.querySelector('.tool-card');assert.match(card.textContent,/后台运行中/);assert.doesNotMatch(card.textContent,/执行成功/);card.querySelector('.tool-details').open=true;const output=card.querySelectorAll('[role=tab]')[1];output.focus();output.dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));await pause();assert.equal(document.activeElement.textContent,'输入');assert.equal(card.querySelector('[role=tab][aria-selected=true]').textContent,'输入');assert.match(card.querySelector('[role=tabpanel]').textContent,/long-running-job/);}finally{await m.cleanup()}
