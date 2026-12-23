@@ -10,6 +10,7 @@ const labels = computed(() => ({
   in_progress: t('tasks.steps.status.inProgress'),
   done: t('common.state.completed'),
   skipped: t('tasks.steps.status.skipped'),
+  finished: t('tasks.steps.status.finished'),
 }));
 const completed = computed(() => props.progress.steps.filter(step => step.status === 'done').length);
 const activeSteps = computed(() => props.progress.steps.filter(step => step.status === 'in_progress'));
@@ -28,7 +29,7 @@ const summaryStep = computed(() => activeSteps.value.length === 1 ? activeSteps.
         <span class="marker" aria-hidden="true">{{ step.status === 'done' ? '✓' : step.status === 'skipped' ? '−' : '' }}</span>
         <div class="step-copy">
           <span class="step-label">{{ step.label }}</span>
-          <small :class="{ 'visually-hidden': step.status !== 'skipped' && !(submitted && step.status !== 'done') }">{{ submitted && (step.status === 'pending' || step.status === 'in_progress') ? t('tasks.steps.status.unreported') : labels[step.status] }}</small>
+          <small :class="{ 'visually-hidden': !['skipped', 'finished'].includes(step.status) && !(submitted && step.status !== 'done') }">{{ submitted && (step.status === 'pending' || step.status === 'in_progress') ? t('tasks.steps.status.unreported') : labels[step.status] }}</small>
           <p v-if="!submitted && summaryStep === step.id && progress.summary && progress.summary !== step.label">{{ progress.summary }}</p>
           <div v-if="progress.metric?.step_id === step.id" class="metric">
             <progress :value="progress.metric.done" :max="progress.metric.total" :aria-label="t('tasks.steps.metricAria', { label: step.label })" />
@@ -56,7 +57,7 @@ p { margin: 3px 0 0; color: var(--gb-text-secondary, var(--id-text-secondary)); 
 .in_progress { background: var(--gb-accent-soft, rgba(30, 134, 252, 0.09)); }
 .in_progress .marker { border: 3px solid var(--gb-accent, #1680F3); }
 .in_progress .step-label { color: var(--gb-accent-text, #0B6DD3); font-weight: 600; }
-.pending, .skipped { color: var(--gb-text-tertiary, var(--id-text-muted)); }
+.pending, .skipped, .finished { color: var(--gb-text-tertiary, var(--id-text-muted)); }
 .submitted .in_progress { background: transparent; }
 .submitted .in_progress .marker { border: 1px solid var(--gb-border-primary, rgba(28, 28, 28, 0.22)); }
 .submitted .in_progress .step-label { color: var(--gb-text-secondary, var(--id-text-secondary)); }

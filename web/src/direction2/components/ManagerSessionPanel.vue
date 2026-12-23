@@ -16,7 +16,7 @@ import SessionToolCall from './SessionToolCall.vue';
 import SubSessionActivity from './SubSessionActivity.vue';
 import { subSessionHandoff } from '../utils/session-presentation';
 import TaskStepProgress from './TaskStepProgress.vue';
-import type { TaskRecord, ReportedProgress } from '../api/tasks';
+import type { TaskRecord, ReportedProgress, TaskCardState } from '../api/tasks';
 import SessionTaskReport from './SessionTaskReport.vue';
 import D2EmployeeAvatar from './D2EmployeeAvatar.vue';
 import { copyText } from '../utils/clipboard';
@@ -24,7 +24,7 @@ import { useI18n, type MessageKey } from '../i18n';
 import { clockTime, eventText, presentationRows, sessionStatus as status, taskReport, toolFailed, toolTaskTarget, type TaskNavigationTarget } from '../utils/session-presentation';
 import { classifyArtifact, formatArtifactSize } from '../utils/artifact-preview';
 const { t } = useI18n();
-const props = withDefaults(defineProps<{ workspace: string; sessionId: string; dockedTasks?: boolean; attachmentPaths?:string[]; attachmentIds?:string[]; attachmentPending?:boolean; attachmentLookup?:boolean; uploadedAttachments?:Record<string, ProjectAttachment>; title: string; subtitle?: string | undefined; agentAvatar?: string | undefined; assistantAvatar?: boolean | undefined; assistantAvatarBusy?: boolean | undefined; agentId?: string | undefined; task?: boolean; taskCenter?: boolean; stopDisabled?: boolean; hideStop?: boolean; readOnly?: boolean; tasks?: TaskRecord[]; initialProgress?: ReportedProgress | null | undefined; turnId?: string | undefined; embedded?: boolean; publicDetail?: PublicTaskDetailFlow | undefined; artifacts?: TaskArtifact[] | undefined; initialInputText?: string | undefined; initialInputTime?: string | undefined; selectedArtifactId?: string | undefined; composerDraft?: string | undefined }>(), { assistantAvatarBusy: undefined });
+const props = withDefaults(defineProps<{ workspace: string; sessionId: string; dockedTasks?: boolean; attachmentPaths?:string[]; attachmentIds?:string[]; attachmentPending?:boolean; attachmentLookup?:boolean; uploadedAttachments?:Record<string, ProjectAttachment>; title: string; subtitle?: string | undefined; agentAvatar?: string | undefined; assistantAvatar?: boolean | undefined; assistantAvatarBusy?: boolean | undefined; agentId?: string | undefined; task?: boolean; taskCenter?: boolean; stopDisabled?: boolean; hideStop?: boolean; readOnly?: boolean; tasks?: TaskRecord[]; initialProgress?: ReportedProgress | null | undefined; cardState?: TaskCardState['state'] | undefined; turnId?: string | undefined; embedded?: boolean; publicDetail?: PublicTaskDetailFlow | undefined; artifacts?: TaskArtifact[] | undefined; initialInputText?: string | undefined; initialInputTime?: string | undefined; selectedArtifactId?: string | undefined; composerDraft?: string | undefined }>(), { assistantAvatarBusy: undefined });
 const emit = defineEmits<{ openActivity: [task: string]; cardCreated: [id: string]; assistantModelRequired: []; taskTargets: [targets: TaskNavigationTarget[]]; changed: []; sent: []; stopped: []; sending:[busy:boolean]; report:[]; close: []; openTask: [target: TaskNavigationTarget, turn?: string]; selectArtifact: [file: TaskArtifact]; downloadArtifact: [file: TaskArtifact] }>();
 const flow = useSessionEvents(toRef(props, 'workspace'), toRef(props, 'sessionId'), event => {
   if (props.dockedTasks && event.type === 'task.card_created' && event.task_id) emit('cardCreated', event.task_id);
@@ -39,7 +39,8 @@ const shared = computed(() => props.publicDetail?.task.value);
 const rows = computed(() => props.publicDetail?.rows.value ?? flow.rows.value);
 const currentProgress = computed(() => {
   const execution = session.value?.execution;
-  if (!props.task || props.publicDetail || execution?.state !== 'running' || execution.required_actions?.length) return null;
+  if (!props.task || props.publicDetail || props.cardState === 'delivered' || props.cardState === 'stopped' ||
+      execution?.state !== 'running' || execution.required_actions?.length) return null;
   const initial = props.initialProgress?.turn_id === execution.active_turn_id ? props.initialProgress : null;
   // The HTTP snapshot can be newer than the first history page, or older than a live event.
   for (let i = flow.events.value.length - 1; i >= 0; i--) {

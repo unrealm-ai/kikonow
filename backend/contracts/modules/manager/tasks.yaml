@@ -234,7 +234,9 @@ schemas:
           properties:
             id: {type: string, maxLength: 64}
             label: {type: string, maxLength: 80}
-            status: {enum: [pending, in_progress, done, skipped]}
+            status:
+              enum: [pending, in_progress, done, skipped, finished]
+              description: Finished is a display state for an unconfirmed step of a delivered or stopped task card.
       metric:
         type: [object, 'null']
         required: [step_id, done, total, unit]
@@ -310,6 +312,7 @@ schemas:
           result: {type: string}
           required_files: {type: array, items: {type: string}}
           needs_acceptance: {type: boolean}
+          progress: {$ref: '#/schemas/ReportedProgress'}
           handoffs:
             type: array
             items:

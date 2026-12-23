@@ -7,7 +7,7 @@ export interface TaskTurn { id: string; turn_no: string; status: string; started
 type TaskAction = { allowed: boolean; reason: string | null };
 export interface ReportedProgress {
   turn_id: string; seq: string; occurred_at: string; plan_version: string; summary: string;
-  steps: { id: string; label: string; status: 'pending' | 'in_progress' | 'done' | 'skipped' }[];
+  steps: { id: string; label: string; status: 'pending' | 'in_progress' | 'done' | 'skipped' | 'finished' }[];
   metric: { step_id: string; done: number; total: number; unit: string } | null;
 }
 export interface PublishedArtifact {

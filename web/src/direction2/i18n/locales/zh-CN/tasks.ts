@@ -376,6 +376,7 @@ const tasks = {
   'steps.status.pending': '待开始',
   'steps.status.inProgress': '进行中',
   'steps.status.skipped': '已跳过',
+  'steps.status.finished': '已结束',
   'steps.status.unreported': '未回报完成',
   'steps.heading.submitted': '提交时的步骤',
   'steps.heading.previous': '上一轮进展',

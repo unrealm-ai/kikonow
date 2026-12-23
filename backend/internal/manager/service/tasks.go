@@ -196,6 +196,9 @@ func (s *Service) ListTasks(ctx context.Context, w, actor, raw string, f TaskFil
 		}
 		out.NextCursor = &next
 	}
+	for i := range items {
+		items[i].projectCardSteps()
+	}
 	out.Items = items
 	if f.IncludeCounts {
 		out.StatusCounts, err = s.Store.TaskCounts(ctx, w, actor, f)
@@ -206,7 +209,32 @@ func (s *Service) GetTask(ctx context.Context, w, actor, id string) (TaskDetail,
 	if !ValidID(id) {
 		return TaskDetail{}, Fail("resource_not_found", 404, "任务不存在")
 	}
-	return s.Store.Task(ctx, w, actor, id)
+	v, err := s.Store.Task(ctx, w, actor, id)
+	if err == nil {
+		v.Task.projectCardSteps()
+	}
+	return v, err
+}
+
+// projectCardSteps derives the user-facing plan from the current card edition.
+// The stored plan and the model's progress receipts retain the reported states.
+func (v *Task) projectCardSteps() {
+	card := v.Card
+	if card == nil || card.Progress == nil || (card.State != "delivered" && card.State != "stopped") {
+		return
+	}
+	progress := *card.Progress
+	progress.Steps = slices.Clone(progress.Steps)
+	for i := range progress.Steps {
+		switch progress.Steps[i].Status {
+		case "pending", "in_progress":
+			progress.Steps[i].Status = "finished"
+		}
+	}
+	display := *card
+	display.Progress = &progress
+	v.Card = &display
+	v.ReportedProgress = &progress
 }
 
 func (s *Service) TaskArtifact(ctx context.Context, w, actor, taskID, artifactID string) (Artifact, []byte, error) {
