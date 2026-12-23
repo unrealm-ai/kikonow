@@ -77,6 +77,10 @@ func TestManagerRuntimeEmployeePromptsEndToEnd(t *testing.T) {
 
 func TestManagerRuntimeEventWebhook(t *testing.T) { testManagerRuntime(t, "events") }
 
+func TestManagerRuntimeFeishuSystemOwnedGroup(t *testing.T) {
+	testManagerRuntime(t, "feishu-system-group")
+}
+
 func TestManagerRuntimeHumanRequestsEndToEnd(t *testing.T) {
 	testManagerRuntime(t, "human")
 }
@@ -551,7 +555,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 		debugTask = out["task_id"].(string)
 		session = out["session_id"].(string)
 	}
-	if cli == nil && mode != "workspace-mcp" && mode != "debug" && mode != "events" && mode != "video" && !imageMode && !videoGenMode {
+	if cli == nil && mode != "workspace-mcp" && mode != "debug" && mode != "events" && mode != "video" && mode != "feishu-system-group" && !imageMode && !videoGenMode {
 		conversationPath := base + "/conversations"
 		if mode == "report" || mode == "bash-completion" || strings.HasPrefix(mode, "card-human") {
 			conversationPath += "/web-direct"
@@ -753,6 +757,10 @@ func testManagerRuntime(t *testing.T, mode string) {
 	}
 	if mode == "events" {
 		eventWebhookAcceptance(t, ctx, db, store, mux, workspace, actor, agent.ID, eventCommitTool, eventRepo, wait)
+		return
+	}
+	if mode == "feishu-system-group" {
+		runtimeChannelAcceptance(t, ctx, store, svc, workspace, agent.ID, backend.URL, hubToken, actor, wait)
 		return
 	}
 	waitStatus("completed")
@@ -1285,7 +1293,7 @@ func testManagerRuntime(t *testing.T, mode string) {
 		return err == nil && state == "stopped"
 	})
 	markPhase("channel ingress and delivery")
-	runtimeChannelAcceptance(t, ctx, db, store, svc, workspace, agent.ID, backend.URL, hubToken, wait)
+	runtimeChannelAcceptance(t, ctx, store, svc, workspace, agent.ID, backend.URL, hubToken, "", wait)
 	markPhase("engine teardown")
 }
 

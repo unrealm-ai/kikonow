@@ -8,8 +8,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
+	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
 )
 
 func loadRuntimeToken() (string, error) {
@@ -44,6 +46,8 @@ func startRuntimeDispatch(ctx context.Context, store *repository.Store, log *slo
 					fields = append(fields, "oldest_queued_input_id", *v.QueuedInputID, "oldest_queue_wait_ms", max(0, time.Since(*v.QueuedAt).Milliseconds()))
 				}
 				log.Info("Runtime assignment committed", fields...)
+			}, func(failure *repository.DispatchFailure) {
+				logRuntimeDispatchFailure(work, log, failure)
 			})
 			if committed >= 100 { // A full page made progress; keep draining without the fallback delay.
 				signalDispatch(wake)
@@ -159,6 +163,35 @@ func runtimeStage(ctx context.Context, log *slog.Logger, event string, run func(
 	work, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	if err := run(work); err != nil && ctx.Err() == nil {
+		var dispatchFailure *repository.DispatchFailure
+		if errors.As(err, &dispatchFailure) {
+			logRuntimeDispatchFailure(ctx, log, dispatchFailure)
+			return
+		}
 		log.Warn("Runtime maintenance temporarily unavailable", "event", event, "error_code", "maintenance_stage_failed")
 	}
+}
+
+func logRuntimeDispatchFailure(ctx context.Context, log *slog.Logger, failure *repository.DispatchFailure) {
+	var problem *service.Error
+	var postgres *pgconn.PgError
+	code := "unexpected_error"
+	switch {
+	case errors.Is(failure.Cause, context.DeadlineExceeded):
+		code = "deadline_exceeded"
+	case errors.Is(failure.Cause, context.Canceled):
+		code = "context_cancelled"
+	case errors.As(failure.Cause, &problem):
+		code = problem.Code
+	case errors.As(failure.Cause, &postgres):
+		code = "postgres_" + postgres.Code
+	}
+	fields := []any{"event", "runtime.dispatch_failed", "step", failure.Step, "error_code", code}
+	if failure.WorkspaceID != "" {
+		fields = append(fields, "workspace_id", failure.WorkspaceID)
+	}
+	if failure.SessionID != "" {
+		fields = append(fields, "session_id", failure.SessionID)
+	}
+	log.WarnContext(ctx, "Runtime dispatch temporarily unavailable", fields...)
 }
