@@ -60,7 +60,10 @@ func SnapshotCapabilities(ctx context.Context, tx *sql.Tx, w, actor, employee st
 	if err = channelPluginPins(ctx, tx, w, employee, &out, managed); err != nil {
 		return out, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT c.plugin_id,c.id,c.version,c.plugin_version_id,c.owner_type,COALESCE(s.revision,0) FROM platform_plugin_connections c LEFT JOIN platform_agent_plugin_connection_settings s ON s.workspace_id=c.workspace_id AND s.agent_id=$2 AND s.plugin_id=c.plugin_id WHERE c.workspace_id=$1 AND c.agent_id IS NOT DISTINCT FROM platform_plugin_connection_owner($1,$2,c.plugin_id) AND c.enabled AND (c.validated OR EXISTS (SELECT FROM platform_plugin_versions v WHERE v.id=c.plugin_version_id AND v.auth_type='none')) ORDER BY c.plugin_id,c.plugin_version_id`, w, employee)
+	rows, err := tx.QueryContext(ctx, `SELECT c.plugin_id,c.id,c.version,c.plugin_version_id,c.owner_type,COALESCE(s.revision,0) FROM platform_plugin_effective_connections c LEFT JOIN platform_agent_plugin_connection_settings s ON s.workspace_id=c.workspace_id AND s.agent_id=$2 AND s.plugin_id=c.plugin_id WHERE c.workspace_id=$1 AND COALESCE(s.source,'workspace')<>'none'
+ AND c.agent_id IS NOT DISTINCT FROM platform_plugin_connection_owner($1,$2,c.plugin_id)
+ AND ((s.authorization_id IS NULL AND c.default_connection) OR s.authorization_id=c.authorization_id)
+ AND c.enabled AND (c.validated OR EXISTS (SELECT FROM platform_plugin_versions v WHERE v.id=c.plugin_version_id AND v.auth_type='none')) ORDER BY c.plugin_id,c.plugin_version_id`, w, employee)
 	if err != nil {
 		return out, err
 	}

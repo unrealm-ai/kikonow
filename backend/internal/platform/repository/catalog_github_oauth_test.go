@@ -390,7 +390,7 @@ VALUES($1,$2,$3,$4,'legacy',5,true,true,$5,now())`, connection, w, resource.ID, 
 	checkToken(employees[0], pin, "access-1")
 	checkToken(employees[0], sharedPin, "")
 	// On refresh, the runtime reads OAuth metadata from a historically PAT-only definition.
-	reviewExec(t, db, "UPDATE platform_plugin_connections SET expires_at=now() WHERE id=$1", oauth.ID)
+	reviewExec(t, db, "UPDATE platform_plugin_authorizations SET expires_at=now() WHERE id=(SELECT authorization_id FROM platform_plugin_connections WHERE id=$1)", oauth.ID)
 	checkToken(employees[0], pin, "access-2")
 	req.AuthMethod, req.Version = "bearer", oauth.Version
 	invalid := "invalid-pat"

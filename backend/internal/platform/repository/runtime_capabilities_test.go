@@ -340,7 +340,7 @@ func TestAnonymousPluginDiscoveryAndDefinitionUpgrade(t *testing.T) {
 	}
 	second, fresh := newSession()
 	out, err = run.Resolve(ctx, w, actor, agent.ID, fresh, second, true)
-	if err != nil || len(out.Plugins) != 1 || out.Plugins[0].VersionID != next.VersionID || len(out.Plugins[0].Tools) != 3 {
+	if err != nil || len(out.Plugins) != 1 || out.Plugins[0].VersionID != next.VersionID || len(out.Plugins[0].Tools) != 2 {
 		t.Fatal(out, err)
 	}
 	accounts, err := plugins.SharedAccounts(ctx, w, actor)

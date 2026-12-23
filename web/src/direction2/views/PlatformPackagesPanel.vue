@@ -8,7 +8,7 @@ import { activeWorkspaceId, D2ApiError } from '../api/client';
 import { platformRequest } from '../api/platform';
 import {
   packagesApi, defaultTriggerScope, defaultConversationScope, skillsApi, pluginsApi, allPages, workspacePath,
-  isWechatOfficialPlugin as isWechat, wechatAccountsPath, type WechatAccount, type CapabilityPackage, type PackageInput, type Skill, type Plugin, type PluginAccount, type Page, xiaohongshuPath, type XiaohongshuBinding, type XiaohongshuAccountSelection
+  isWechatOfficialPlugin as isWechat, wechatAccountsPath, type WechatAccount, type CapabilityPackage, type PackageInput, type Skill, type Plugin, type PluginAccount, type PluginTool, type PackagePlugin, type Page, xiaohongshuPath, type XiaohongshuBinding, type XiaohongshuAccountSelection
 } from '../api/capabilities';
 import { useResourcePanel, useDraftClose } from '../composables/useResourcePanel';
 import { triggersApi, triggerLabel, type Trigger } from '../api/triggers';
@@ -100,16 +100,18 @@ const accounts = ref<Record<string, PluginAccount | undefined>>({});
 const skillPins = ref<Record<string,string>>({}), pluginPins = ref<Record<string,string>>({});
 const skillNumbers = ref<Record<string,number>>({}), pluginVersions = ref<Record<string,Plugin>>({});
 const preparing = ref('');
+const reconnectPlugin = ref('');
+const upgradeAuthorization = ref('');
 const upgradeReady = computed(() => !busy.value && !dirty.value && canManage.value && !!existing.value && !!props.employeeId);
 function selectedPlugin(id:string, version:string) {
-  return preparing.value === id ? pluginDefinition(id) : pluginVersions.value[version];
+  return preparing.value === id && reconnectPlugin.value === id ? pluginDefinition(id) : pluginVersions.value[version];
 }
 async function boundResource<T>(request:Promise<T>) {
   try {return await request;} catch(e) {if(e instanceof D2ApiError && e.status===404)return; throw e;}
 }
 let epoch = 0;
 let controller: AbortController | undefined;
-function discard() { wechatRebind.value = false; wechatImporting.value = false; wechatError.value = ''; wechatAdded.value = false; wechatSelection.value = []; wechatBefore.value = []; xhsAdded.value = false; xhsSelection.value = []; xhsBefore.value = []; xhsAccounts.value = undefined; preparing.value = ''; show.value = false; ++epoch; controller?.abort(); formError.value = ''; accounts.value = {}; busyAccounts.value = {}; dirtyAccounts.value = {}; }
+function discard() { wechatRebind.value = false; wechatImporting.value = false; wechatError.value = ''; wechatAdded.value = false; wechatSelection.value = []; wechatBefore.value = []; xhsAdded.value = false; xhsSelection.value = []; xhsBefore.value = []; xhsAccounts.value = undefined; preparing.value = ''; reconnectPlugin.value = ''; upgradeAuthorization.value = ''; show.value = false; ++epoch; controller?.abort(); formError.value = ''; accounts.value = {}; busyAccounts.value = {}; dirtyAccounts.value = {}; }
 async function loadResources() {
   const current = epoch, w = activeWorkspaceId.value;
   controller?.abort(); controller = new AbortController(); const signal = controller.signal;
@@ -187,14 +189,29 @@ async function upgrade(kind:'skill'|'plugin',id:string,from:string,to:string) {
   const current=epoch,w=activeWorkspaceId.value,a=props.employeeId;
   saving.value=true; formError.value='';
   try {
-    await packagesApi.upgrade(w,a,kind,id,from,to,pack.channel_provider ? pack.id : undefined);
+    await packagesApi.upgrade(w,a,kind,id,from,to,pack.channel_provider ? pack.id : undefined, kind === 'plugin' && reconnectPlugin.value === id ? upgradeAuthorization.value : undefined);
     const updated=await packagesApi.get(w,a,pack.id);
     if(current!==epoch)return;
     open(updated);
     message.success(t('resources.packages.toast.upgraded'));
     await load();
-  }catch(e){if(current===epoch)formError.value=e instanceof Error?e.message:t('resources.packages.error.upgradeFailed');}
+  }catch(e){
+    if(current===epoch) {
+      formError.value=e instanceof Error?e.message:t('resources.packages.error.upgradeFailed');
+      if(kind==='plugin' && e instanceof D2ApiError && ['plugin_account_required','oauth_reconnect','plugin_secret_required','mcp_auth_failed'].includes(e.code)) reconnectPlugin.value=id;
+    }
+  }
   finally{saving.value=false;}
+}
+function selectedPackageTool(binding: PackagePlugin, tool: PluginTool) {
+  return binding.tool_grants === undefined || binding.tool_grants.some(grant => grant.name === tool.name && grant.schema_digest === tool.schema_digest);
+}
+function setPackageTool(binding: PackagePlugin, tool: PluginTool, enabled: boolean) {
+  const grants = binding.tool_grants ?? accounts.value[binding.plugin_id]?.tools
+    .filter(item => item.schema_digest)
+    .map(item => ({ name: item.name, schema_digest: item.schema_digest })) ?? [];
+  binding.tool_grants = grants.filter(grant => grant.name !== tool.name);
+  if (enabled) binding.tool_grants.push({ name: tool.name, schema_digest: tool.schema_digest });
 }
 const addSkillID = ref<string | null>(null), addPluginID = ref<string | null>(null);
 function addSkill(id: string | null) {
@@ -452,11 +469,11 @@ onUnmounted(discard);
                   </div>
                   <p class="resource-hint-sm">{{ pluginVersions[b.version_id] ? t('resources.packages.currentVersion', { version: pluginVersions[b.version_id]?.definition_version ?? '' }) : t('resources.packages.resourceUnavailable') }} {{ pluginDefinition(b.plugin_id)?.listed === false ? t('resources.packages.unlistedSuffix') : '' }}</p>
                   <template v-if="employeeId && existing && canManage && pluginDefinition(b.plugin_id)?.enabled && b.version_id !== pluginDefinition(b.plugin_id)?.version_id">
-                    <NButton v-if="preparing!==b.plugin_id" size="tiny" secondary :disabled="!upgradeReady || !existing.plugins.some(pin=>pin.plugin_id===b.plugin_id)" @click="preparing=b.plugin_id">{{ t('resources.packages.action.upgradeTo', { version: pluginDefinition(b.plugin_id)!.definition_version }) }}</NButton>
+                    <NButton v-if="preparing!==b.plugin_id" size="tiny" secondary :disabled="!upgradeReady || !existing.plugins.some(pin=>pin.plugin_id===b.plugin_id)" @click="preparing=b.plugin_id; reconnectPlugin=''; upgradeAuthorization=''">{{ t('resources.packages.action.upgradeTo', { version: pluginDefinition(b.plugin_id)!.definition_version }) }}</NButton>
                     <div v-else>
                       <p>{{ pluginDefinition(b.plugin_id)!.auth_type === 'none' ? t('resources.packages.upgradeConfirmNoAuth') : t('resources.packages.upgradeConfirmWithAuth') }}</p>
                       <NButton size="small" type="primary" :disabled="!upgradeReady" @click="upgrade('plugin',b.plugin_id,b.version_id,pluginDefinition(b.plugin_id)!.version_id)">{{ t('resources.packages.action.confirmUpgrade') }}</NButton>
-                      <NButton size="small" quaternary :disabled="busy || dirty" @click="preparing=''">{{ t('resources.packages.action.cancelUpgrade') }}</NButton>
+                      <NButton size="small" quaternary :disabled="busy || dirty" @click="preparing=''; reconnectPlugin=''; upgradeAuthorization=''">{{ t('resources.packages.action.cancelUpgrade') }}</NButton>
                     </div>
                   </template>
                   <PlatformPluginAccount
@@ -465,12 +482,21 @@ onUnmounted(discard);
                     :employee-id="employeeId"
                     :plugin="selectedPlugin(b.plugin_id,b.version_id)!"
                     :allow-source-change="preparing!==b.plugin_id"
+                    :upgrade-selection="preparing===b.plugin_id && reconnectPlugin===b.plugin_id"
+                    @upgrade-authorization="value => upgradeAuthorization = value"
                     :version-id="selectedPlugin(b.plugin_id,b.version_id)!.version_id"
                     :can-manage="canManage && !saving"
                     @account="value => accounts[b.plugin_id] = value"
                     @busy="value => busyAccounts[b.plugin_id] = value"
                     @dirty="value => dirtyAccounts[b.plugin_id] = value"
                   />
+                  <fieldset v-if="employeeId && !pluginDefinition(b.plugin_id)?.cli && preparing!==b.plugin_id && accounts[b.plugin_id]?.tools.some(tool => tool.schema_digest)" class="resource-fieldset">
+                    <legend>{{ t('resources.packages.toolGrants') }}</legend>
+                    <NCheckbox v-for="tool in accounts[b.plugin_id]?.tools.filter(item => item.schema_digest)" :key="tool.name"
+                      :checked="selectedPackageTool(b,tool)" :disabled="!canManage || busy" @update:checked="checked => setPackageTool(b,tool,checked)">
+                      {{ tool.name }}
+                    </NCheckbox>
+                  </fieldset>
                   <PluginToolList v-if="employeeId && !pluginDefinition(b.plugin_id)?.cli" :account="accounts[b.plugin_id]" />
                 </div>
                 <div v-if="wechatAdded || wechatLegacyPin" class="resource-fieldset">

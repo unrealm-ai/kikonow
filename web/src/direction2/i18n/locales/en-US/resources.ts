@@ -257,6 +257,9 @@ const resources: Record<keyof typeof zh, string> = {
   'pluginAccount.cred.wechatSecret': 'Official Account AppSecret',
   'pluginAccount.cred.dingtalkTodoUrl': 'DingTalk To-Do dedicated service URL',
   'pluginAccount.cred.default': 'Account secret',
+  'pluginAccount.source.createSharedFirst': 'Create and verify a shared connection in the plugin catalog, then select it for this employee.',
+  'pluginAccount.source.chooseShared': 'Select a workspace connection',
+  'pluginAccount.source.none': 'No connection',
   'pluginAccount.source.aria': 'Account source',
   'pluginAccount.source.workspace': 'Workspace shared account (default)',
   'pluginAccount.source.agent': 'Dedicated account for this AI employee',
@@ -308,6 +311,7 @@ const resources: Record<keyof typeof zh, string> = {
   'pluginAccount.error.probeFailed': 'Account verification failed',
   'pluginAccount.error.revokeFailed': 'Failed to revoke account',
 
+  'sharedConnections.create': 'Add shared connection',
   'sharedConnections.title': 'Workspace plugin connections',
   'sharedConnections.back': 'Back to connections',
   'sharedConnections.loading': 'Loading connections…',
@@ -323,6 +327,7 @@ const resources: Record<keyof typeof zh, string> = {
   'tools.lazyHint': 'Tool list will be fetched when used',
 
   // Capability packages & editor
+  'packages.toolGrants': 'Tools allowed in this package',
   'packages.panelLabel': 'capability packages',
   'packages.draftLabel': 'Capability package configuration',
   'packages.unavailableId': 'Hidden or invalid: {id}',
@@ -363,7 +368,7 @@ const resources: Record<keyof typeof zh, string> = {
   'packages.optionOfficial': 'Official · {name}',
   'packages.optionWorkspace': 'Workspace · {name}',
   'packages.upgradeConfirmNoAuth': 'Once confirmed, all standalone installations of this plugin for this employee will upgrade.',
-  'packages.upgradeConfirmWithAuth': 'Once confirmed, all standalone installations of this plugin for this employee will upgrade. Connect an account for the new version first.',
+  'packages.upgradeConfirmWithAuth': 'Once confirmed, all standalone installations of this plugin for this employee will upgrade. The existing account is reused when authentication and the service target are unchanged; reconnect only when required.',
   'packages.channelUpgradeConfirm': 'Upgrade this plugin in this channel package only, using the linked bot. Newly accepted work uses the new tools.',
   'packages.wechat.legacyKept': 'The legacy connection stays unchanged. It will switch only after you add a dedicated account for this employee and save the package.',
   'packages.wechat.legacyReadFailed': 'Unable to load legacy WeChat Official Account right now',

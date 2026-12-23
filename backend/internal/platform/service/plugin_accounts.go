@@ -38,7 +38,7 @@ func (s *PluginService) accountSecret(w string, p PluginAccount, secret *string)
 	if len(p.Credential) < a.NonceSize() {
 		return "", errors.New("invalid plugin ciphertext")
 	}
-	v, e := a.Open(nil, p.Credential[:a.NonceSize()], p.Credential[a.NonceSize():], []byte(w+":"+p.PluginID+":"+p.ID+":v1"))
+	v, e := a.Open(nil, p.Credential[:a.NonceSize()], p.Credential[a.NonceSize():], []byte(w+":"+p.PluginID+":"+p.CredentialID()+":v1"))
 	if e != nil {
 		return "", errors.New("plugin credential authentication failed")
 	}
@@ -53,7 +53,7 @@ func (s *PluginService) encryptAccount(w string, p PluginAccount, secret string)
 	if _, e = rand.Read(n); e != nil {
 		return nil, e
 	}
-	return a.Seal(n, n, []byte(secret), []byte(w+":"+p.PluginID+":"+p.ID+":v1")), nil
+	return a.Seal(n, n, []byte(secret), []byte(w+":"+p.PluginID+":"+p.CredentialID()+":v1")), nil
 }
 func (s *PluginService) GetAccount(ctx context.Context, w, a, employee, plugin string, versions ...string) (PluginAccount, error) {
 	var out PluginAccount
@@ -65,30 +65,44 @@ func (s *PluginService) GetAccount(ctx context.Context, w, a, employee, plugin s
 			return e
 		}
 		var e error
-		out, e = t.ManagedAccount(ctx, employee, plugin, firstVersion(versions))
+		out, e = t.ManagedAccount(ctx, employee, plugin, firstVersion(versions), accountSelection(versions))
 		return e
 	})
 	return out, e
 }
 func (s *PluginService) probeAccount(ctx context.Context, p Plugin, secret string) ([]MCPTool, error) {
+	tools, _, err := s.probeAccountIdentity(ctx, p, secret)
+	return tools, err
+}
+
+func (s *PluginService) probeAccountIdentity(ctx context.Context, p Plugin, secret string) ([]MCPTool, string, error) {
 	if s.Probe == nil {
-		return nil, Fail("mcp_unavailable", 503, "MCP 探测未配置")
+		return nil, "", Fail("mcp_unavailable", 503, "MCP 探测未配置")
 	}
 	tools, err := s.Probe.Probe(ctx, p, secret)
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	if verifier, ok := s.Probe.(interface {
+		VerifyConnectionIdentity(context.Context, Plugin, string) (string, error)
+	}); ok {
+		id, err := verifier.VerifyConnectionIdentity(ctx, p, secret)
+		return tools, id, err
 	}
 	if verifier, ok := s.Probe.(interface {
 		VerifyConnection(context.Context, Plugin, string) error
 	}); ok {
 		err = verifier.VerifyConnection(ctx, p, secret)
 	}
-	return tools, err
+	return tools, "", err
 }
 
 func (r *PluginAccountPut) validateStaticAccount(employee, plugin string) error {
 	if IsCLIPlugin(plugin) && employee == "" {
 		return Fail("cli_employee_required", 400, "请为指定员工单独连接 CLI 账号")
+	}
+	if err := validateAccountSelection(employee, *r); err != nil {
+		return err
 	}
 	if r.TenantOAuth != nil {
 		return Fail("invalid_plugin_credential", 400, "请从 OAuth 入口配置应用")
@@ -108,9 +122,8 @@ func (s *PluginService) PutAccount(ctx context.Context, w, a, employee, plugin s
 		return PluginAccount{}, err
 	}
 	var baseline staticConnectionBaseline
-	e := s.Store.WithWorkspace(ctx, w, func(t PluginTx) error { return baseline.read(ctx, t, a, employee, plugin, r) })
+	e := s.Store.WithWorkspace(ctx, w, func(t PluginTx) error { return baseline.read(ctx, s, t, w, a, employee, plugin, r) })
 	p, out := baseline.definition, baseline.account
-	legacy, currentVersion, sourceRevision := baseline.legacy, baseline.currentVersion, baseline.sourceRevision
 	if e != nil {
 		return PluginAccount{}, e
 	}
@@ -126,9 +139,16 @@ func (s *PluginService) PutAccount(ctx context.Context, w, a, employee, plugin s
 	} else if secret == "" {
 		return PluginAccount{}, Fail("plugin_secret_required", 400, "请填写账号凭据")
 	}
-	tools, e := s.verifyStaticAccount(ctx, p, secret, &r.Name)
+	tools, identity, e := s.verifyStaticAccount(ctx, p, secret, &r.Name)
 	if e != nil {
 		return PluginAccount{}, e
+	}
+	if p.AuthType != "none" {
+		target, err := pluginCredentialTarget(p, p.AuthType)
+		if err != nil {
+			return PluginAccount{}, err
+		}
+		out.Target = target
 	}
 	out.Credential, e = s.encryptAccount(w, out, secret)
 	if e != nil {
@@ -136,7 +156,10 @@ func (s *PluginService) PutAccount(ctx context.Context, w, a, employee, plugin s
 	}
 	out.PluginVersionID = r.PluginVersionID
 	out.AuthMethod = p.AuthType
-	out.GrantedScopes, out.ExternalAccount, out.ExpiresAt = "", "", nil
+	if identity == "" && r.Secret == nil {
+		identity = out.ExternalAccount
+	}
+	out.GrantedScopes, out.ExternalAccount, out.OAuthAppPin, out.ExpiresAt = "", identity, "", nil
 	out.Source = "workspace"
 	if employee != "" {
 		out.Source = "agent"
@@ -148,65 +171,88 @@ func (s *PluginService) PutAccount(ctx context.Context, w, a, employee, plugin s
 	out.Tools = tools
 	out.ValidatedAt = time.Now().UTC()
 	e = s.Store.WithWorkspace(ctx, w, func(t PluginTx) error {
-		if e := AuthorizeEmployee(ctx, t, a, employee); e != nil {
-			return e
-		}
-		if e := connectionOwner(ctx, t, employee); e != nil {
-			return e
-		}
-		cur, e := t.Get(ctx, plugin)
-		if e != nil {
-			return e
-		}
-		if !cur.Enabled || cur.Version != currentVersion {
-			return Fail("plugin_version_conflict", 409, "探测期间插件已更新，请重试")
-		}
-		if legacy != nil {
-			cur, err := t.Account(ctx, employee, plugin, legacy.PluginVersionID)
-			if err != nil {
-				return err
-			}
-			if cur.Version != legacy.Version {
-				return Fail("plugin_version_conflict", 409, "原账号已变更")
-			}
-		}
-		if err := t.SaveAccount(ctx, out, r.Version == 0 || legacy != nil); err != nil {
-			return err
-		}
-		if employee != "" {
-			_, err := t.SetSource(ctx, employee, plugin, a, "agent", &sourceRevision)
-			return err
-		}
-		// Return the current number of employees using this shared connection.
-		// They may already be assigned when the connection is first created.
-		var err error
-		out, err = t.ManagedAccount(ctx, "", plugin, out.PluginVersionID)
-		return err
+		return baseline.save(ctx, t, a, employee, plugin, r, &out)
 	})
 	if e == nil && IsCLIPlugin(plugin) {
 		s.cliTokens.invalidate(w, employee, plugin)
 	}
 	return out, e
 }
-func (s *PluginService) verifyStaticAccount(ctx context.Context, p Plugin, secret string, name *string) ([]MCPTool, error) {
+
+func (b staticConnectionBaseline) save(ctx context.Context, t PluginTx, actor, employee, plugin string, r PluginAccountPut, out *PluginAccount) error {
+	if e := AuthorizeEmployee(ctx, t, actor, employee); e != nil {
+		return e
+	}
+	if e := connectionOwner(ctx, t, employee); e != nil {
+		return e
+	}
+	cur, e := t.Get(ctx, plugin)
+	if e != nil {
+		return e
+	}
+	if !cur.Enabled || cur.Version != b.currentVersion {
+		return Fail("plugin_version_conflict", 409, "探测期间插件已更新，请重试")
+	}
+	if b.legacy != nil {
+		cur, err := t.Account(ctx, employee, plugin, b.legacy.PluginVersionID)
+		if err != nil {
+			return err
+		}
+		if cur.Version != b.legacy.Version {
+			return Fail("plugin_version_conflict", 409, "原账号已变更")
+		}
+	}
+	if out.AuthorizationID != "" {
+		prior, err := t.Account(ctx, employee, plugin, out.PluginVersionID, r.AuthorizationID)
+		if err != nil {
+			return err
+		}
+		if prior.AuthorizationID != out.AuthorizationID || prior.Version != out.Version-1 || prior.CredentialRevision != b.account.CredentialRevision {
+			return Fail("plugin_version_conflict", 409, "原账号已变更")
+		}
+	}
+	if err := t.SaveAccount(ctx, *out, r.Version == 0 || b.legacy != nil); err != nil {
+		return err
+	}
+	if employee != "" {
+		if out.AuthMethod != "none" {
+			out.AuthorizationID = out.CredentialID()
+			out.ReplacementID = ""
+		}
+		_, err := t.SetSource(ctx, employee, plugin, actor, "agent", &b.sourceRevision)
+		return err
+	}
+	// Return the current number of employees using this shared connection.
+	// They may already be assigned when the connection is first created.
+	var err error
+	grant := r.AuthorizationID
+	if r.CreateAuthorization {
+		grant = out.CredentialID()
+	}
+	*out, err = t.ManagedAccount(ctx, "", plugin, out.PluginVersionID, grant)
+	return err
+}
+
+func (s *PluginService) verifyStaticAccount(ctx context.Context, p Plugin, secret string, name *string) ([]MCPTool, string, error) {
 	if p.CLI != nil || IsCLIPlugin(p.ID) {
-		return []MCPTool{}, s.verifyCLI(ctx, p, secret)
+		return []MCPTool{}, "", s.verifyCLI(ctx, p, secret)
 	}
 	if !IsWechatDraftPlugin(p.ID) || *name != "" {
-		return s.probeAccount(ctx, p, secret)
+		return s.probeAccountIdentity(ctx, p, secret)
 	}
 	var in struct {
 		AppID string `json:"app_id"`
 	}
 	if json.Unmarshal([]byte(secret), &in) != nil || in.AppID == "" {
-		return nil, Fail("wechat_credential_invalid", 422, "公众号 AppID 无效")
+		return nil, "", Fail("wechat_credential_invalid", 422, "公众号 AppID 无效")
 	}
 	verified, err := s.verifyWechatName(ctx, p, secret, in.AppID)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	*name = verified
-	return WechatDraftTools()
+	tools, err := WechatDraftTools()
+	return tools, "", err
 }
 
 func (s *PluginService) RevokeAccount(ctx context.Context, w, a, employee, plugin string, version int64, versions ...string) error {
@@ -218,16 +264,27 @@ func (s *PluginService) RevokeAccount(ctx context.Context, w, a, employee, plugi
 		if e := AuthorizeEmployee(ctx, t, a, employee); e != nil {
 			return e
 		}
-		p, e := t.Account(ctx, employee, plugin, firstVersion(versions))
+		p, e := t.Account(ctx, employee, plugin, firstVersion(versions), accountSelection(versions))
 		if e != nil {
 			return e
 		}
 		if p.Version != version {
 			return Fail("plugin_version_conflict", 409, "账号已更新，请刷新")
 		}
-		def, materialErr = t.GetVersion(ctx, plugin, p.PluginVersionID)
+		versionID := p.PluginVersionID
+		if p.AuthorizationID != "" && p.AuthMethod == "oauth" {
+			versionID = p.CredentialVersionID
+		}
+		def, materialErr = t.GetVersion(ctx, plugin, versionID)
 		if materialErr == nil {
 			def, materialErr = def.forAuthMethod(p.AuthMethod)
+			if materialErr == nil && p.Target != nil {
+				var matches bool
+				matches, materialErr = matchesAccountTarget(ctx, t, p, def)
+				if materialErr == nil && !matches {
+					materialErr = Fail("plugin_authorization_changed", 403, "插件认证目标已变更")
+				}
+			}
 		}
 		if materialErr == nil && def.AuthType == "oauth" && len(p.Credential) > 0 {
 			var app githubOAuthMaterial
@@ -249,8 +306,6 @@ func (s *PluginService) RevokeAccount(ctx context.Context, w, a, employee, plugi
 		p.Credential = []byte{}
 		p.Tools = []MCPTool{}
 		p.ExpiresAt = nil
-		p.GrantedScopes = ""
-		p.ExternalAccount = ""
 		return t.SaveAccount(ctx, p, false)
 	})
 	if err == nil && IsCLIPlugin(plugin) {
@@ -289,7 +344,7 @@ type staticConnectionBaseline struct {
 	legacy                         *PluginAccount
 }
 
-func (b *staticConnectionBaseline) read(ctx context.Context, t PluginTx, a, employee, plugin string, r PluginAccountPut) error {
+func (b *staticConnectionBaseline) read(ctx context.Context, s *PluginService, t PluginTx, w, a, employee, plugin string, r PluginAccountPut) error {
 	if e := AuthorizeEmployee(ctx, t, a, employee); e != nil {
 		return e
 	}
@@ -315,8 +370,13 @@ func (b *staticConnectionBaseline) read(ctx context.Context, t PluginTx, a, empl
 	if e != nil {
 		return e
 	}
-	b.account, e = t.Account(ctx, employee, plugin, r.PluginVersionID)
-	if errors.Is(e, ErrWorkspaceMissing) {
+	if r.CreateAuthorization {
+		b.account = PluginAccount{ID: NewID(), PluginID: plugin, Named: true}
+		e = nil
+	} else {
+		b.account, e = t.Account(ctx, employee, plugin, r.PluginVersionID, r.AuthorizationID)
+	}
+	if errors.Is(e, ErrWorkspaceMissing) && r.AuthorizationID == "" {
 		b.account = PluginAccount{ID: NewID(), AgentID: employee, PluginID: plugin, Tools: []MCPTool{}}
 		if employee != "" && r.Version > 0 {
 			existing, err := t.Account(ctx, employee, plugin, "")
@@ -345,5 +405,37 @@ func (b *staticConnectionBaseline) read(ctx context.Context, t PluginTx, a, empl
 		return Fail("oauth_required", 409, "请通过 OAuth 连接账号")
 	}
 	b.definition, e = b.definition.forAuthMethod(method)
-	return e
+	if e != nil {
+		return e
+	}
+	if b.definition.AuthType == "none" {
+		if r.CreateAuthorization {
+			return Fail("invalid_plugin_account", 400, "免认证插件无需新建授权")
+		}
+		return nil
+	}
+	sameIdentity := r.Secret == nil
+	if !sameIdentity && b.account.AuthMethod == method && b.account.Enabled {
+		previous, err := s.accountSecret(w, b.account, nil)
+		if err != nil {
+			return err
+		}
+		sameIdentity = previous == *r.Secret
+	}
+	return prepareAccountReplacement(ctx, t, b.definition, &b.account, sameIdentity, r.Secret != nil)
+}
+
+func validateAccountSelection(employee string, r PluginAccountPut) error {
+	if r.AuthorizationID != "" && (!agentUUID(r.AuthorizationID) || employee != "") ||
+		r.CreateAuthorization && (employee != "" || r.Version != 0) {
+		return Fail("invalid_plugin_account", 400, "业务授权选择无效")
+	}
+	return nil
+}
+
+func accountSelection(versions []string) string {
+	if len(versions) > 1 {
+		return versions[1]
+	}
+	return ""
 }

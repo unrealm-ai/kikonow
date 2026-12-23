@@ -133,15 +133,21 @@ func (t *packageTx) loadResources(ctx context.Context, p *service.CapabilityPack
 	if e != nil {
 		return e
 	}
-	rows, e := t.model.tx.QueryContext(ctx, `SELECT b.plugin_id,b.version_id FROM platform_capability_package_plugins b WHERE b.workspace_id=$1 AND b.package_id=$2 ORDER BY b.plugin_id`, t.model.workspace, p.ID)
+	rows, e := t.model.tx.QueryContext(ctx, `SELECT b.plugin_id,b.version_id,b.tool_grants FROM platform_capability_package_plugins b WHERE b.workspace_id=$1 AND b.package_id=$2 ORDER BY b.plugin_id`, t.model.workspace, p.ID)
 	if e != nil {
 		return e
 	}
 	defer rows.Close() //nolint:errcheck // Iteration errors checked below.
 	for rows.Next() {
 		var r service.PackagePlugin
-		if e = rows.Scan(&r.PluginID, &r.VersionID); e != nil {
+		var data []byte
+		if e = rows.Scan(&r.PluginID, &r.VersionID, &data); e != nil {
 			return e
+		}
+		if data != nil {
+			if e = json.Unmarshal(data, &r.ToolGrants); e != nil {
+				return e
+			}
 		}
 		p.Plugins = append(p.Plugins, r)
 	}
@@ -267,7 +273,15 @@ func (t *packageTx) saveResources(ctx context.Context, p service.CapabilityPacka
 		}
 	}
 	for _, r := range p.Plugins {
-		if _, e := t.model.tx.ExecContext(ctx, `INSERT INTO platform_capability_package_plugins(workspace_id,package_id,plugin_id,version_id) VALUES($1,$2,$3,$4)`, t.model.workspace, p.ID, r.PluginID, r.VersionID); e != nil {
+		var grants []byte
+		if r.ToolGrants != nil {
+			var err error
+			grants, err = json.Marshal(*r.ToolGrants)
+			if err != nil {
+				return err
+			}
+		}
+		if _, e := t.model.tx.ExecContext(ctx, `INSERT INTO platform_capability_package_plugins(workspace_id,package_id,plugin_id,version_id,tool_grants) VALUES($1,$2,$3,$4,$5)`, t.model.workspace, p.ID, r.PluginID, r.VersionID, grants); e != nil {
 			return e
 		}
 	}
@@ -354,16 +368,52 @@ WHERE b.package_id=p.id AND p.workspace_id=$1 AND p.agent_id=$2 AND b.`+kind+`_i
 		return service.Fail("resource_unbound", 409, "该员工尚未使用此资源")
 	}
 	if selected == r.ToVersionID {
+		if r.AuthorizationID != "" {
+			connection, err := (&pluginTx{model: t.model}).Source(ctx, agent, r.ResourceID)
+			if err != nil {
+				return err
+			}
+			if connection.AuthorizationID != r.AuthorizationID {
+				return service.Fail("capability_version_conflict", 409, "版本已升级，请重新选择员工账号")
+			}
+		}
 		return nil
 	}
 	if err = t.model.validateCLISkills(ctx, agent, ids, service.PackagePlugin{}); err != nil {
 		return err
 	}
 	if kind == "plugin" {
+		if !service.IsCLIPlugin(r.ResourceID) {
+			if err = t.preservePluginToolScope(ctx, agent, r); err != nil {
+				return err
+			}
+		}
 		plugins := &pluginTx{model: t.model}
 		p, e := plugins.GetVersion(ctx, r.ResourceID, r.ToVersionID)
 		if e != nil {
 			return e
+		}
+		if r.Reuse != nil {
+			if e = plugins.reuseUpgradeAccount(ctx, agent, r, p); e != nil {
+				return e
+			}
+		}
+		if r.AuthorizationID != "" {
+			if r.VerifiedCatalog != nil {
+				if err := plugins.SaveVerifiedCatalog(ctx, *r.VerifiedCatalog); err != nil {
+					return err
+				}
+			}
+			account, err := plugins.Account(ctx, "", r.ResourceID, r.ToVersionID, r.AuthorizationID)
+			if err != nil && !errors.Is(err, service.ErrWorkspaceMissing) {
+				return err
+			}
+			if !account.Enabled || !account.Validated {
+				return service.Fail("plugin_account_required", 409, "请先验证指定的共享授权")
+			}
+			if _, err = plugins.SetSource(ctx, agent, r.ResourceID, r.Actor, "workspace", nil, account.AuthorizationID); err != nil {
+				return err
+			}
 		}
 		ready, e := plugins.executionAccountReady(ctx, agent, p)
 		if e != nil {
@@ -382,4 +432,24 @@ WHERE b.package_id=p.id AND p.workspace_id=$1 AND p.agent_id=$2 AND b.`+kind+`_i
 		}
 	}
 	return nil
+}
+
+// Legacy packages allowed the discovered inventory of their old version. An
+// explicit version upgrade carries those names and schemas forward.
+func (t *packageTx) preservePluginToolScope(ctx context.Context, agent string, upgrade service.ResourceUpgrade) error {
+	_, err := t.model.tx.ExecContext(ctx, `UPDATE platform_capability_package_plugins b
+ SET tool_grants=COALESCE((
+ SELECT jsonb_agg(jsonb_build_object('name',tool->>'name','schema_digest',tool->>'schema_digest'))
+ FROM platform_plugin_connections c
+ LEFT JOIN platform_agent_plugin_connection_settings s ON s.workspace_id=c.workspace_id AND s.agent_id=$2 AND s.plugin_id=c.plugin_id
+ CROSS JOIN LATERAL jsonb_array_elements(c.tools) tool
+ WHERE c.workspace_id=$1 AND c.plugin_id=$3 AND c.plugin_version_id=$4 AND COALESCE(s.source,'workspace')<>'none'
+ AND c.agent_id IS NOT DISTINCT FROM platform_plugin_connection_owner($1,$2,$3)
+ AND ((s.authorization_id IS NULL AND c.default_connection) OR s.authorization_id=c.authorization_id)
+ AND tool->>'name' <> '' AND tool->>'schema_digest' <> ''
+ ),'[]'::jsonb)
+ FROM platform_capability_packages p
+ WHERE p.workspace_id=$1 AND p.agent_id=$2 AND p.id=b.package_id AND b.plugin_id=$3
+ AND b.version_id=$5 AND b.tool_grants IS NULL`+standalonePluginPackage("p"), t.model.workspace, agent, upgrade.ResourceID, upgrade.FromVersionID, upgrade.ToVersionID)
+	return err
 }

@@ -87,10 +87,13 @@ func recordCapabilityCall(ctx context.Context, db capabilityCallWriter, v servic
  AND p.workspace_id IS NULL AND p.builtin_key=$20 AND p.enabled AND p.archived_at IS NULL
  AND p.id=$7 AND pv.id=$8 AND pv.endpoint=$21 AND pv.auth_type='api_key' AND pv.header_name=$22))
  OR ($16<>'channel' AND EXISTS (
- SELECT FROM platform_plugin_connections pc JOIN platform_plugins p ON p.id=pc.plugin_id
+ SELECT FROM platform_plugin_effective_connections pc JOIN platform_plugins p ON p.id=pc.plugin_id
  LEFT JOIN platform_agent_plugin_connection_settings choice ON choice.workspace_id=pc.workspace_id AND choice.agent_id=s.agent_id AND choice.plugin_id=pc.plugin_id
  WHERE pc.workspace_id=s.workspace_id AND pc.id=$9 AND pc.version=$10 AND pc.plugin_id=$7 AND pc.plugin_version_id=$8 AND pc.enabled AND pc.validated AND p.enabled AND p.archived_at IS NULL
- AND pc.agent_id IS NOT DISTINCT FROM platform_plugin_connection_owner(s.workspace_id,s.agent_id,pc.plugin_id) AND COALESCE(choice.revision,0)=$18)))
+ AND COALESCE(choice.source,'workspace')<>'none'
+ AND pc.agent_id IS NOT DISTINCT FROM platform_plugin_connection_owner(s.workspace_id,s.agent_id,pc.plugin_id)
+ AND ((choice.authorization_id IS NULL AND pc.default_connection) OR choice.authorization_id=pc.authorization_id)
+ AND COALESCE(choice.revision,0)=$18)))
  AND t.status='running' AND t.input_id=$15 AND manager_runtime_input_actor_allowed(t.input_id) AND t.assignment_id=$3 AND t.generation=$4 AND s.stop_revision=s.applied_stop_revision AND s.lifecycle='active' AND (EXISTS(SELECT 1 FROM manager_conversations c WHERE c.id=s.conversation_id AND c.lifecycle='active') OR EXISTS(SELECT 1 FROM manager_task_spaces p WHERE p.id=s.task_space_id AND p.lifecycle='active'))`, v.SessionID, v.EngineID, v.AssignmentID, v.Generation, c.ID, c.NativeID, c.PluginID, c.VersionID, c.AccountID, c.AccountVersion, c.Tool, c.SchemaDigest, c.Status, c.ErrorCode, c.InputID, c.Source, c.Actor, c.SourceRevision, adapter.Provider, adapter.Key, adapter.Endpoint, adapter.Header)
 	if err != nil {
 		return err

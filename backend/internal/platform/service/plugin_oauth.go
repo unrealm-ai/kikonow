@@ -185,8 +185,11 @@ func (s *PluginService) checkAttempt(ctx context.Context, t PluginTx, a *OAuthAt
 		}
 		a.TenantClientID = p.OAuth.ID
 	}
-	out, e = t.Account(ctx, a.Agent, a.Plugin, a.PluginVersion)
-	if errors.Is(e, ErrWorkspaceMissing) {
+	if a.CreateAuthorization {
+		return p, PluginAccount{ID: a.AuthorizationID, PluginID: a.Plugin, PluginVersionID: a.PluginVersion, Named: true}, nil
+	}
+	out, e = t.Account(ctx, a.Agent, a.Plugin, a.PluginVersion, a.AuthorizationID)
+	if errors.Is(e, ErrWorkspaceMissing) && a.AuthorizationID == "" {
 		out = PluginAccount{ID: NewID(), AgentID: a.Agent, PluginID: a.Plugin, PluginVersionID: a.PluginVersion}
 		e = nil
 	}
@@ -196,6 +199,9 @@ func (s *PluginService) checkAttempt(ctx context.Context, t PluginTx, a *OAuthAt
 	return p, out, e
 }
 func (s *PluginService) AuthorizeOAuth(ctx context.Context, w, actor, session, agent, plugin string, r PluginAccountPut) (string, error) {
+	if err := validateAccountSelection(agent, r); err != nil {
+		return "", err
+	}
 	transport, e := s.oauthTransport()
 	if e != nil {
 		return "", e
@@ -208,40 +214,16 @@ func (s *PluginService) AuthorizeOAuth(ctx context.Context, w, actor, session, a
 	if session == "" || !agentUUID(r.PluginVersionID) || r.Version < 0 || r.Name == "" || utf8.RuneCountInString(r.Name) > 100 || r.Secret != nil || (r.AuthMethod != "" && r.AuthMethod != "oauth") {
 		return "", Fail("invalid_oauth_request", 400, "授权参数无效")
 	}
+	if r.CreateAuthorization && r.AuthorizationID == "" {
+		r.AuthorizationID = NewID()
+	}
 	state := w + "." + randomOAuth()
 	verifier := randomOAuth()
-	a := OAuthAttempt{RedirectURI: redirectURI, Workspace: w, Actor: actor, SessionHash: HashToken(session), Agent: agent, Plugin: plugin, PluginVersion: r.PluginVersionID, Name: r.Name, StateHash: HashToken(state), AccountVersion: r.Version, SourceRevision: -1}
+	a := OAuthAttempt{RedirectURI: redirectURI, Workspace: w, Actor: actor, SessionHash: HashToken(session), Agent: agent, Plugin: plugin, PluginVersion: r.PluginVersionID, Name: r.Name, StateHash: HashToken(state), AccountVersion: r.Version, SourceRevision: -1, AuthorizationID: r.AuthorizationID, CreateAuthorization: r.CreateAuthorization}
 	var p Plugin
 	e = s.Store.WithWorkspace(ctx, w, func(t PluginTx) error {
 		if r.TenantOAuth != nil {
-			if err := pluginAuthorize(ctx, t, actor, true); err != nil {
-				return err
-			}
-			if plugin != CatalogID("plugin", "fxiaoke") {
-				return Fail("invalid_oauth_client", 400, "该插件不支持空间专属 OAuth 应用")
-			}
-			tenant, err := t.GetVersion(ctx, plugin, r.PluginVersionID)
-			if err != nil {
-				return err
-			}
-			u, err := url.Parse(r.TenantOAuth.Resource)
-			if err != nil || !oauthURI(r.TenantOAuth.Resource) || u.Host != "open.fxiaoke.com" || !tenantCRMPath.MatchString(u.EscapedPath()) {
-				return Fail("invalid_oauth_client", 400, "请输入纷享销客的企业 MCP 服务地址")
-			}
-			if len(r.TenantOAuth.ReadTools) == 0 || len(r.TenantOAuth.ReadTools) > 32 {
-				return Fail("invalid_oauth_client", 400, "请指定企业 MCP 中允许读取 CRM 数据的工具名称")
-			}
-			for _, tool := range r.TenantOAuth.ReadTools {
-				if !crmToolName.MatchString(tool) {
-					return Fail("invalid_oauth_client", 400, "CRM 只读工具名称无效")
-				}
-			}
-			tenant.Endpoint = r.TenantOAuth.Resource
-			if err = s.ConfigureOAuth(w, &tenant, r.TenantOAuth); err != nil {
-				return err
-			}
-			tenant.OAuth.ReadTools = r.TenantOAuth.ReadTools
-			if err = t.SaveTenantOAuth(ctx, tenant); err != nil {
+			if err := s.saveTenantOAuthClient(ctx, t, a, r.TenantOAuth); err != nil {
 				return err
 			}
 		}
@@ -288,6 +270,37 @@ func (s *PluginService) AuthorizeOAuth(ctx context.Context, w, actor, session, a
 	u.RawQuery = q.Encode()
 	return u.String(), nil
 }
+func (s *PluginService) saveTenantOAuthClient(ctx context.Context, t PluginTx, a OAuthAttempt, client *OAuthClientInput) error {
+	if err := pluginAuthorize(ctx, t, a.Actor, true); err != nil {
+		return err
+	}
+	if a.Plugin != CatalogID("plugin", "fxiaoke") {
+		return Fail("invalid_oauth_client", 400, "该插件不支持空间专属 OAuth 应用")
+	}
+	tenant, err := t.GetVersion(ctx, a.Plugin, a.PluginVersion)
+	if err != nil {
+		return err
+	}
+	u, err := url.Parse(client.Resource)
+	if err != nil || !oauthURI(client.Resource) || u.Host != "open.fxiaoke.com" || !tenantCRMPath.MatchString(u.EscapedPath()) {
+		return Fail("invalid_oauth_client", 400, "请输入纷享销客的企业 MCP 服务地址")
+	}
+	if len(client.ReadTools) == 0 || len(client.ReadTools) > 32 {
+		return Fail("invalid_oauth_client", 400, "请指定企业 MCP 中允许读取 CRM 数据的工具名称")
+	}
+	for _, tool := range client.ReadTools {
+		if !crmToolName.MatchString(tool) {
+			return Fail("invalid_oauth_client", 400, "CRM 只读工具名称无效")
+		}
+	}
+	tenant.Endpoint = client.Resource
+	if err = s.ConfigureOAuth(a.Workspace, &tenant, client); err != nil {
+		return err
+	}
+	tenant.OAuth.ReadTools = client.ReadTools
+	return t.SaveTenantOAuth(ctx, tenant)
+}
+
 func scopeSubset(actual, allowed string) bool {
 	list := strings.Fields(allowed)
 	for _, v := range strings.Fields(actual) {
@@ -360,49 +373,89 @@ func (s *PluginService) CompleteOAuth(ctx context.Context, actor, session, state
 	if p.OAuth.Scopes != "" && !scopeSubset(tokens.Scope, p.OAuth.Scopes) {
 		return out, Fail("oauth_scope_changed", 409, "服务商授予了未经批准的权限")
 	}
-	tools, e := s.probeAccount(ctx, p, tokens.Access)
+	tools, identity, e := s.probeAccountIdentity(ctx, p, tokens.Access)
 	if e != nil {
 		return out, e
 	}
+	if identity != "" {
+		tokens.ExternalAccount = identity
+	}
 	e = s.Store.WithWorkspace(ctx, w, func(t PluginTx) error {
-		var err error
-		_, out, err = s.checkAttempt(ctx, t, &a)
+		current, account, err := s.checkAttempt(ctx, t, &a)
 		if err != nil {
 			return err
 		}
-		raw, err := json.Marshal(tokens)
-		if err != nil {
-			return err
-		}
-		out.Credential, err = s.encryptAccount(w, out, string(raw))
-		if err != nil {
-			return err
-		}
-		out.Source = "workspace"
-		if a.Agent != "" {
-			out.Source = "agent"
-		}
-		out.Name = a.Name
-		out.AuthMethod = "oauth"
-		out.Version++
-		out.Enabled = true
-		out.Validated = true
-		out.Tools = tools
-		out.ValidatedAt = time.Now().UTC()
-		out.GrantedScopes = tokens.Scope
-		out.ExternalAccount = tokens.ExternalAccount
-		out.ExpiresAt = tokenExpiry(tokens)
-		if err = t.SaveAccount(ctx, out, a.AccountVersion == 0); err != nil {
-			return err
-		}
-		if a.Agent != "" {
-			_, err = t.SetSource(ctx, a.Agent, a.Plugin, actor, "agent", &a.SourceRevision)
-		}
-		return err
+		out = account
+		return s.saveOAuthAuthorization(ctx, t, a, current, app, tokens, tools, &out)
 	})
 	return out, e
 }
+
+func (s *PluginService) saveOAuthAuthorization(ctx context.Context, t PluginTx, a OAuthAttempt, p Plugin, app githubOAuthMaterial, tokens OAuthTokens, tools []MCPTool, out *PluginAccount) error {
+	sameIdentity := out.ExternalAccount != "" && out.ExternalAccount == tokens.ExternalAccount &&
+		scopeSubset(out.GrantedScopes, tokens.Scope) && scopeSubset(tokens.Scope, out.GrantedScopes)
+	if sameIdentity && p.isCatalogGitHubOAuth() {
+		priorApp := out.OAuthAppPin
+		if priorApp == "" && len(out.Credential) > 0 {
+			raw, readErr := s.accountSecret(a.Workspace, *out, nil)
+			var previous OAuthTokens
+			if readErr == nil && json.Unmarshal([]byte(raw), &previous) == nil {
+				priorApp = previous.GitHubAppPin
+			}
+		}
+		sameIdentity = app.permitsGrant(priorApp)
+	}
+	if err := prepareAccountReplacement(ctx, t, p, out, sameIdentity, true); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(tokens)
+	if err != nil {
+		return err
+	}
+	out.Credential, err = s.encryptAccount(a.Workspace, *out, string(raw))
+	if err != nil {
+		return err
+	}
+	out.Source = "workspace"
+	if a.Agent != "" {
+		out.Source = "agent"
+	}
+	out.Name = a.Name
+	out.AuthMethod = "oauth"
+	out.Target, err = pluginCredentialTarget(p, out.AuthMethod)
+	if err != nil {
+		return err
+	}
+	out.Version++
+	out.Enabled = true
+	out.Validated = true
+	out.Tools = tools
+	out.ValidatedAt = time.Now().UTC()
+	out.GrantedScopes = tokens.Scope
+	out.ExternalAccount = tokens.ExternalAccount
+	out.OAuthAppPin = tokens.GitHubAppPin
+	out.ExpiresAt = tokenExpiry(tokens)
+	if err = t.SaveAccount(ctx, *out, a.AccountVersion == 0); err != nil {
+		return err
+	}
+	out.AuthorizationID = out.CredentialID()
+	out.ReplacementID = ""
+	if a.Agent != "" {
+		_, err = t.SetSource(ctx, a.Agent, a.Plugin, a.Actor, "agent", &a.SourceRevision)
+	}
+	return err
+}
+
 func (s *PluginService) accessToken(ctx context.Context, t PluginTx, w string, p Plugin, a PluginAccount) (string, error) {
+	if a.AuthorizationID != "" {
+		compatible, err := matchesAccountTarget(ctx, t, a, p)
+		if err != nil {
+			return "", err
+		}
+		if !compatible {
+			return "", Fail("plugin_authorization_changed", 403, "插件认证目标已变更，请重新连接")
+		}
+	}
 	raw, e := s.accountSecret(w, a, nil)
 	if e != nil || p.AuthType != "oauth" {
 		return raw, e

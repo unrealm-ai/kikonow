@@ -63,6 +63,8 @@ docker exec "$POSTGRES_CONTAINER" createdb -U postgres "$db"
 dsn="postgres://postgres:test-only-password@127.0.0.1:5432/$db?sslmode=disable"
 hub_token=kiko-acceptance-only-hub-token-not-a-secret
 engine_token=kiko-acceptance-only-engine-token-not-a-secret
+# Validate the release cutover command without Backend or channel workers.
+docker run --rm --network host -e "EVENT_HUB_DATABASE_URL=$dsn" "$HUB_IMAGE_ID" migrate
 backend=$(docker run --detach --network host \
     --user "$host_user" --mount "$storage_mount" \
     -e "DATABASE_URL=$dsn" -e KIKO_AUTH_SECRET=kiko-acceptance-only-auth-not-a-secret \
@@ -70,7 +72,7 @@ backend=$(docker run --detach --network host \
     -e KIKO_WEB_DIR=/app/web -e KIKO_STORAGE_LOCAL_ROOT=/mnt/kikoteam \
     -e "KIKO_MODEL_PROXY_ORIGIN=$backend_url" -e "KIKO_HUB_TOKEN=$hub_token" \
     -e KIKO_HUB_CONTROL_URL=http://127.0.0.1:18082 -e "KIKO_ENGINE_TOKEN=$engine_token" "$BACKEND_IMAGE_ID")
-wait_until 'Backend HTTP liveness on the empty database' healthy_backend
+wait_until 'Backend HTTP liveness on the migrated database' healthy_backend
 
 hub=$(docker run --detach --network host \
     -e "EVENT_HUB_DATABASE_URL=$dsn" -e EVENT_HUB_HEALTH_ADDR=127.0.0.1:18081 \

@@ -374,6 +374,7 @@ def tick():
         stop(app)
     backup(folder, data, current)
     switch_tag(current, target)
+    run(*COMPOSE, "run", "--pull", "never", "--rm", "--no-deps", "event-hub", "migrate", timeout=680)
     start("backend")
     start("event-hub")
     phase = output(*COMPOSE, "exec", "-T", "event-hub", "wget", "-qO-", "http://127.0.0.1:8081/status")

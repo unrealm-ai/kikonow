@@ -202,5 +202,5 @@ func TestStandaloneFeishuTaskPluginUpgradePreservesAdmittedTools(t *testing.T) {
 	}
 	check(first, admitted, oldAccount, reads)
 	after, upgraded := open()
-	check(after, upgraded, newAccount, current.Tools)
+	check(after, upgraded, newAccount, reads)
 }

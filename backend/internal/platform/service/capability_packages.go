@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
@@ -22,8 +23,14 @@ type PackageSkill struct {
 	VersionID string `json:"version_id"`
 }
 type PackagePlugin struct {
-	PluginID  string `json:"plugin_id"`
-	VersionID string `json:"version_id"`
+	PluginID   string             `json:"plugin_id"`
+	VersionID  string             `json:"version_id"`
+	ToolGrants *[]PluginToolGrant `json:"tool_grants,omitempty"`
+}
+
+type PluginToolGrant struct {
+	Name         string `json:"name"`
+	SchemaDigest string `json:"schema_digest"`
 }
 type CapabilityPackage struct {
 	ChannelBindingID      string                    `json:"channel_binding_id,omitempty"`
@@ -122,7 +129,10 @@ type PackageTx interface {
 type PackageStore interface {
 	WithWorkspace(context.Context, string, func(PackageTx) error) error
 }
-type PackageService struct{ Store PackageStore }
+type PackageService struct {
+	Store   PackageStore
+	Plugins *PluginService
+}
 
 func packageAuthorize(ctx context.Context, t PackageTx, actor string, write bool) error {
 	m, e := t.Member(ctx, actor)
@@ -366,7 +376,19 @@ func applyPackagePatch(v *CapabilityPackage, r PackagePatch) {
 		v.Skills = *r.Skills
 	}
 	if r.Plugins != nil {
-		v.Plugins = *r.Plugins
+		previous := v.Plugins
+		v.Plugins = slices.Clone(*r.Plugins)
+		for i := range v.Plugins {
+			pin := &v.Plugins[i]
+			if pin.ToolGrants == nil {
+				for _, old := range previous {
+					if old.PluginID == pin.PluginID {
+						pin.ToolGrants = old.ToolGrants
+						break
+					}
+				}
+			}
+		}
 	}
 }
 func validatePackage(v *CapabilityPackage) error {
@@ -430,9 +452,42 @@ func validatePackagePlugins(v *CapabilityPackage) error {
 			return Fail("invalid_package_plugin", 400, "插件引用无效或重复")
 		}
 		seen[r.PluginID] = true
+		if r.ToolGrants != nil && (IsCLIPlugin(r.PluginID) || !validPluginToolGrants(*r.ToolGrants)) {
+			return Fail("invalid_package_plugin_tools", 400, "插件工具授权无效或重复")
+		}
 	}
 	return nil
 }
+
+// A grant pointer preserves nil versus an explicitly empty selection on the
+// wire. Compare by content, not pointer identity, for unchanged package edits.
+func samePluginGrant(a, b PackagePlugin) bool {
+	if a.PluginID != b.PluginID || a.VersionID != b.VersionID {
+		return false
+	}
+	if a.ToolGrants == nil || b.ToolGrants == nil {
+		return a.ToolGrants == nil && b.ToolGrants == nil
+	}
+	return slices.Equal(*a.ToolGrants, *b.ToolGrants)
+}
+
+func validPluginToolGrants(grants []PluginToolGrant) bool {
+	if len(grants) > 500 {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, grant := range grants {
+		if grant.Name == "" || len(grant.Name) > 255 || len(grant.SchemaDigest) != 64 || seen[grant.Name] {
+			return false
+		}
+		if _, err := hex.DecodeString(grant.SchemaDigest); err != nil {
+			return false
+		}
+		seen[grant.Name] = true
+	}
+	return true
+}
+
 func packageIDs(ids []string) bool {
 	if len(ids) > 100 {
 		return false
@@ -507,7 +562,9 @@ func validatePackageReferences(ctx context.Context, t PackageTx, v CapabilityPac
 		v.Skills[i].VersionID = state.CurrentVersionID
 	}
 	for i, r := range v.Plugins {
-		if management && slices.Contains(previous.Plugins, r) {
+		if management && slices.ContainsFunc(previous.Plugins, func(old PackagePlugin) bool {
+			return samePluginGrant(old, r)
+		}) {
 			continue
 		}
 		state, e := t.ValidatePlugin(ctx, r)
@@ -561,11 +618,15 @@ func PackageAllowsMember(p CapabilityPackage, userID string, employeeAllowed boo
 }
 
 type ResourceUpgrade struct {
-	Kind          string `json:"kind"`
-	ResourceID    string `json:"resource_id"`
-	FromVersionID string `json:"from_version_id"`
-	ToVersionID   string `json:"to_version_id"`
-	PackageID     string `json:"package_id,omitempty"`
+	Kind            string                 `json:"kind"`
+	ResourceID      string                 `json:"resource_id"`
+	FromVersionID   string                 `json:"from_version_id"`
+	ToVersionID     string                 `json:"to_version_id"`
+	AuthorizationID string                 `json:"authorization_id,omitempty"`
+	Actor           string                 `json:"-"`
+	PackageID       string                 `json:"package_id,omitempty"`
+	Reuse           *PreparedPluginReuse   `json:"-"`
+	VerifiedCatalog *VerifiedPluginCatalog `json:"-"`
 }
 
 func (s *PackageService) Upgrade(ctx context.Context, w, actor, employee string, r ResourceUpgrade) error {
@@ -575,9 +636,32 @@ func (s *PackageService) Upgrade(ctx context.Context, w, actor, employee string,
 	if r.PackageID != "" && (r.Kind != "plugin" || !agentUUID(r.PackageID)) {
 		return Fail("invalid_resource_upgrade", 400, "指定能力包的升级仅适用于渠道插件")
 	}
+	if r.AuthorizationID != "" && (r.Kind != "plugin" || r.PackageID != "" || IsCLIPlugin(r.ResourceID) || !agentUUID(r.AuthorizationID)) {
+		return Fail("invalid_plugin_account", 400, "仅可在独立插件升级时选择新版共享授权")
+	}
+	if r.Kind == "plugin" && r.PackageID == "" && r.AuthorizationID == "" && r.FromVersionID != r.ToVersionID && s.Plugins != nil {
+		var err error
+		r.Reuse, err = s.Plugins.prepareUpgradeReuse(ctx, w, actor, employee, r)
+		if err != nil {
+			return err
+		}
+	}
+	if r.AuthorizationID != "" && s.Plugins != nil {
+		var err error
+		r.VerifiedCatalog, err = s.Plugins.prepareNamedAuthorization(ctx, w, actor, employee, r.ResourceID, r.ToVersionID, r.AuthorizationID)
+		if err != nil {
+			return err
+		}
+	}
 	return s.Store.WithWorkspace(ctx, w, func(t PackageTx) error {
 		if err := AuthorizeEmployee(ctx, t, actor, employee); err != nil {
 			return err
+		}
+		if r.AuthorizationID != "" {
+			if err := packageAuthorize(ctx, t, actor, true); err != nil {
+				return err
+			}
+			r.Actor = actor
 		}
 		return t.Upgrade(ctx, employee, r)
 	})

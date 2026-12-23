@@ -319,7 +319,7 @@ func (s *ResourceCatalog) Uses(ctx context.Context, w, a, kind, id string, page,
 
 		extra := "false,''"
 		if kind == "plugin" {
-			from += " JOIN platform_plugin_versions def ON def.id=b.version_id LEFT JOIN platform_plugin_connections acct ON acct.workspace_id=b.workspace_id AND acct.agent_id IS NOT DISTINCT FROM platform_plugin_connection_owner(b.workspace_id,a.id,b.plugin_id) AND acct.plugin_id=b.plugin_id AND acct.plugin_version_id=b.version_id LEFT JOIN platform_agent_plugin_connection_settings setting ON setting.workspace_id=b.workspace_id AND setting.agent_id=a.id AND setting.plugin_id=b.plugin_id"
+			from += " JOIN platform_plugin_versions def ON def.id=b.version_id LEFT JOIN platform_agent_plugin_connection_settings setting ON setting.workspace_id=b.workspace_id AND setting.agent_id=a.id AND setting.plugin_id=b.plugin_id LEFT JOIN platform_plugin_effective_connections acct ON acct.workspace_id=b.workspace_id AND acct.agent_id IS NOT DISTINCT FROM platform_plugin_connection_owner(b.workspace_id,a.id,b.plugin_id) AND acct.plugin_id=b.plugin_id AND acct.plugin_version_id=b.version_id AND COALESCE(setting.source,'workspace')<>'none' AND ((setting.authorization_id IS NULL AND acct.default_connection) OR setting.authorization_id=acct.authorization_id)"
 			extra = "COALESCE(acct.enabled AND (acct.validated OR def.auth_type='none'),def.auth_type='none'),COALESCE(setting.source,'workspace')"
 		}
 		from += " WHERE b.workspace_id=$1 AND b." + kind + "_id=$2"

@@ -257,6 +257,7 @@
   "PluginAccount": {
     "type": "object",
     "properties": {
+      "authorization_id": {"type": "string", "format": "uuid", "description": "Stable business authorization shared by compatible version catalogues."},
       "auth_method": {"enum": ["none", "bearer", "api_key", "oauth"]},
       "id": {
         "type": "string",
@@ -336,6 +337,8 @@
   "PluginAccountPut": {
     "type": "object",
     "properties": {
+      "authorization_id": {"type": "string", "format": "uuid", "description": "The named workspace authorization to manage."},
+      "create_authorization": {"type": "boolean", "description": "Create a separate workspace authorization without replacing the existing connection. Requires version 0."},
       "auth_method": {"enum": ["none", "bearer", "api_key"], "description": "Explicit static method. Omitting it preserves the current method, or uses the default on a new connection."},
       "plugin_version_id": {
         "type": "string",
@@ -439,9 +442,13 @@
         "type": "string",
         "enum": [
           "workspace",
-          "agent"
+          "agent",
+          "none"
         ]
       },
+      "authorization_id": {"type": "string", "format": "uuid"},
+      "can_select_shared": {"type": "boolean"},
+      "available_accounts": {"type": "array", "items": {"$ref": "#/PluginAccount"}},
       "revision": {
         "type": "integer",
         "minimum": 0

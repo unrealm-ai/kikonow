@@ -142,16 +142,21 @@ func exchangeTenantToken(ctx context.Context, client *http.Client, app feishuCre
 // Some providers serve tools/list anonymously. Verify the configured account
 // with a bounded read only on an explicit connection test or save.
 func (p *MCPProber) VerifyConnection(ctx context.Context, plugin service.Plugin, secret string) error {
+	_, err := p.VerifyConnectionIdentity(ctx, plugin, secret)
+	return err
+}
+
+func (p *MCPProber) VerifyConnectionIdentity(ctx context.Context, plugin service.Plugin, secret string) (string, error) {
 	if service.IsWechatDraftPlugin(plugin.ID) {
-		return p.verifyWechatDrafts(ctx, secret)
+		return "", p.verifyWechatDrafts(ctx, secret)
 	}
 	var tool, args string
 	switch plugin.ID {
 	case service.CatalogID("plugin", "tavily"):
 		if plugin.AuthType == "bearer" && plugin.Endpoint == "https://mcp.tavily.com/mcp" {
-			return p.verifyTavilyKey(ctx, secret)
+			return "", p.verifyTavilyKey(ctx, secret)
 		}
-		return nil
+		return "", nil
 	case service.CatalogID("plugin", "github"):
 		tool, args = "get_me", "{}"
 	case service.CatalogID("plugin", "zhipu"):
@@ -159,11 +164,11 @@ func (p *MCPProber) VerifyConnection(ctx context.Context, plugin service.Plugin,
 	case service.CatalogID("plugin", "hithink"):
 		tool, args = "get_a_share_prices_snapshot", `{"thscodes":"600519.SH"}`
 	default:
-		return nil
+		return "", nil
 	}
 	data, err := p.CallTool(ctx, service.RuntimePlugin{PluginID: plugin.ID, Endpoint: plugin.Endpoint, Headers: connectionHeaders(plugin, secret)}, tool, json.RawMessage(args))
 	if err != nil {
-		return err
+		return "", err
 	}
 	var result struct {
 		Error   bool `json:"isError"`
@@ -173,12 +178,20 @@ func (p *MCPProber) VerifyConnection(ctx context.Context, plugin service.Plugin,
 	}
 	invalid := service.Fail("mcp_auth_failed", 422, "连接未能完成服务商的只读业务查询，请检查凭据和套餐权限")
 	if json.Unmarshal(data, &result) != nil || result.Error || len(result.Content) == 0 || result.Content[0].Text == "" {
-		return invalid
+		return "", invalid
 	}
 	if plugin.ID == service.CatalogID("plugin", "hithink") && !validHiThinkQuote(result.Content[0].Text) {
-		return invalid
+		return "", invalid
 	}
-	return nil
+	if plugin.IsOfficialGitHub() {
+		var account struct {
+			ID json.Number `json:"id"`
+		}
+		if json.Unmarshal([]byte(result.Content[0].Text), &account) == nil && account.ID != "" {
+			return account.ID.String(), nil
+		}
+	}
+	return "", nil
 }
 
 // Tavily accepts an MCP handshake with an invalid key. The usage endpoint

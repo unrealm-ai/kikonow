@@ -652,11 +652,47 @@ test('unlisted employee plugin retains its name and connection and upgrades expl
   assert.match(document.body.textContent,/MCP fixture/);assert.match(document.body.textContent,/已下架/);
   assert.ok(m.calls.some(c=>c.url.includes('connection-source?plugin_version_id=pv1')));
   button('升级至版本 2').click();await pause();
-  assert.ok(m.calls.some(c=>c.url.includes('connection-source?plugin_version_id=pv2')));
+  assert.ok(!m.calls.some(c=>c.url.includes('connection-source?plugin_version_id=pv2')));
   button('确认升级').click();await pause();await pause();
   assert.equal(m.calls.filter(c=>c.url.endsWith('/capability-upgrades')).length,1);
   assert.match(document.body.textContent,/当前使用版本 2/);
  }finally{await m.cleanup()}
+});
+
+test('credential-compatible plugin upgrade keeps the old connection until confirmation; only an account-required response opens the new form',async()=>{
+ for (const requiresNew of [false,true]) {
+  let saved={...packageItem,plugins:[{plugin_id:'plugin',version_id:'pv1'}]};
+  const latest={...plugin,version_id:'pv2',definition_version:2};
+  const connected={id:'conn',plugin_id:'plugin',plugin_version_id:'pv1',name:'Existing PAT',version:3,enabled:true,validated:true,auth_method:'bearer',tools:[]};
+  const m=await mount(PlatformPackagesPanel,{props:{employeeId:'employee'},handle(url,init){
+    if(url.includes('/capability-packages?')) return Response.json(page([saved]));
+    if(url.endsWith('/capability-packages/package')) return Response.json(saved);
+    if(url.includes('/plugins?')) return Response.json(page([latest]));
+    if(url.includes('/plugins/plugin/versions?')) return Response.json(page([latest,plugin]));
+    if(url.includes('/connection-source?')) {
+      const old=url.includes('plugin_version_id=pv1');
+      return Response.json({source:'agent',revision:1,...(old?{account:connected}:requiresNew?{}:{account:{...connected,plugin_version_id:'pv2'}})});
+    }
+    if(url.endsWith('/capability-upgrades') && init.method==='POST') {
+      if(requiresNew) return Response.json({error:{code:'plugin_account_required',message:'需要连接新版账号'}},{status:409});
+      saved={...saved,version:2,plugins:[{plugin_id:'plugin',version_id:'pv2'}]};
+      return Response.json({upgraded:true});
+    }
+  }});
+  try {
+    button('配置能力包').click();await pause();await pause();
+    button('升级至版本 2').click();await pause();
+    assert.equal(document.querySelector('input[type=password]'),null);
+    assert.ok(!m.calls.some(c=>c.url.includes('connection-source?plugin_version_id=pv2')));
+    button('确认升级').click();await pause();await pause();
+    if(requiresNew) assert.ok(document.querySelector('input[type=password]'));
+    else {
+      assert.equal(document.querySelector('input[type=password]'),null);
+      assert.match(document.body.textContent,/当前使用版本 2/);
+    }
+    assert.ok(!m.calls.some(c=>c.init.method==='PUT'&&c.url.includes('/plugin-accounts')));
+  }finally{await m.cleanup()}
+ }
 });
 
 test('channel package upgrades only its bound plugin without requesting a separate account',async()=>{
@@ -1000,4 +1036,68 @@ test('Official WeChat catalog points to employee packages and offers no new shar
   assert.match(document.body.textContent,/请在员工的能力包中添加独享公众号账号/);
   assert.equal(button('确认分配'),undefined);
  }finally{await m.cleanup();}
+});
+
+test('an employee package saves an explicit tool scope without changing the shared account', async () => {
+  const saved = {...packageItem, plugins:[{plugin_id:'plugin',version_id:'pv1'}]};
+  const tools = [
+    {name:'lookup',description:'Read',schema_digest:'a'.repeat(64)},
+    {name:'edit',description:'Write',schema_digest:'b'.repeat(64)},
+  ];
+  const m = await mount(PlatformPackagesPanel,{props:{employeeId:'employee'},handle(url,init,body) {
+    if (url.includes('/capability-packages?')) return Response.json(page([saved]));
+    if (url.includes('/connection-source?')) return Response.json({
+      source:'workspace', revision:2, authorization_id:'team-authorization', can_select_shared:true,
+      account:{id:'catalogue',authorization_id:'team-authorization',plugin_id:'plugin',plugin_version_id:'pv1',name:'Team account',version:1,enabled:true,validated:true,tools},
+    });
+    if (init.method==='PATCH' && url.endsWith('/capability-packages/package')) return Response.json({...saved,...body});
+  }});
+  try {
+    button('配置能力包').click(); await pause(); await pause();
+    const scope = [...document.querySelectorAll('fieldset')].find(field => field.querySelector('legend')?.textContent==='此能力包允许的工具');
+    const edit = [...scope.querySelectorAll('[role=checkbox]')].find(control => control.textContent.trim()==='edit');
+    edit.click(); await pause();
+    button('保存能力包').click(); await pause();
+    const patch = m.calls.find(call => call.init.method==='PATCH' && call.url.endsWith('/capability-packages/package'));
+    assert.deepEqual(patch.body.plugins[0].tool_grants,[{name:'lookup',schema_digest:'a'.repeat(64)}]);
+    assert.ok(!m.calls.some(call => call.init.method==='PUT' && call.url.includes('connection-source')));
+  } finally { await m.cleanup(); }
+});
+
+test('an incompatible upgrade applies the selected named account with the new plugin version', async () => {
+  let saved = {...packageItem, plugins:[{plugin_id:'plugin',version_id:'pv1'}]};
+  const target = {...plugin,version_id:'pv2',definition_version:2};
+  const account = {id:'catalogue-v2',authorization_id:'target-authorization',plugin_id:'plugin',plugin_version_id:'pv2',name:'Team replacement',version:1,enabled:true,validated:true,tools:[]};
+  const m = await mount(PlatformPackagesPanel,{props:{employeeId:'employee'},handle(url,init,body) {
+    if (url.includes('/capability-packages?')) return Response.json(page([saved]));
+    if (url.endsWith('/capability-packages/package')) return Response.json(saved);
+    if (url.includes('/plugins?')) return Response.json(page([target]));
+    if (url.includes('/plugins/plugin/versions?')) return Response.json(page([target,plugin]));
+    if (url.includes('/connection-source?')) {
+      return Response.json({source:'workspace',revision:1,can_select_shared:true,
+        ...(url.includes('plugin_version_id=pv2') ? {available_accounts:[account]} : {})});
+    }
+    if (url.endsWith('/capability-upgrades') && init.method==='POST') {
+      if (!body.authorization_id) return Response.json({error:{code:'plugin_account_required',message:'需要连接新版账号'}},{status:409});
+      saved = {...saved,version:2,plugins:[{plugin_id:'plugin',version_id:'pv2'}]};
+      return Response.json({upgraded:true});
+    }
+  }});
+  try {
+    button('配置能力包').click(); await pause(); await pause();
+    button('升级至版本 2').click(); await pause();
+    button('确认升级').click(); await pause(); await pause();
+    const selector = [...document.querySelectorAll('label')].find(label => label.textContent.includes('选择工作区共享连接'));
+    assert.ok(selector);
+    selector.querySelector('.n-base-selection').dispatchEvent(new window.MouseEvent('click',{bubbles:true})); await pause();
+    const option = [...document.querySelectorAll('.n-base-select-option')].find(item => item.textContent.trim()==='Team replacement');
+    assert.ok(option);
+    option.click(); await pause();
+    assert.ok(!m.calls.some(call => call.init.method==='PUT' && call.url.includes('connection-source')));
+    button('确认升级').click(); await pause(); await pause();
+    const upgrades = m.calls.filter(call => call.url.endsWith('/capability-upgrades'));
+    assert.equal(upgrades.length,2);
+    assert.equal(upgrades[1].body.authorization_id,'target-authorization');
+    assert.equal(upgrades[1].body.to_version_id,'pv2');
+  } finally { await m.cleanup(); }
 });

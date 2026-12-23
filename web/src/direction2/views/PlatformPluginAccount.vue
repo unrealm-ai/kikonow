@@ -7,8 +7,8 @@ import { activeWorkspaceId, D2ApiError } from '../api/client';
 import { pluginsApi, type AuthType, type Plugin, type PluginAccount, type ConnectionOwner } from '../api/capabilities';
 import { isZh, t } from '../i18n';
 
-const props = defineProps<{ employeeId: string; plugin: Plugin; versionId: string; canManage: boolean; allowSourceChange?: boolean }>();
-const emit = defineEmits<{ account: [value: PluginAccount | undefined]; busy: [value: boolean]; dirty: [value: boolean] }>();
+const props = defineProps<{ employeeId: string; plugin: Plugin; versionId: string; canManage: boolean; allowSourceChange?: boolean; authorizationId?: string | undefined; createAuthorization?: boolean; upgradeSelection?: boolean }>();
+const emit = defineEmits<{ account: [value: PluginAccount | undefined]; busy: [value: boolean]; dirty: [value: boolean]; upgradeAuthorization: [id: string] }>();
 const message = useMessage();
 const baselineName = ref('');
 const account = ref<PluginAccount>();
@@ -66,6 +66,18 @@ const replace = ref(false);
 watch(replace, active => { if (!active) cliValues.value = {}; });
 const source = ref<ConnectionOwner>('workspace'), revision = ref(0);
 const pendingPrivate = ref(false), sharedAvailable = ref(false);
+const availableAccounts = ref<PluginAccount[]>([]);
+const sharedSelection = ref('');
+const choosingShared = ref(false);
+const canManageShared = ref(true);
+const usesNamedConnections = ref(false);
+const needsWorkspaceConnection = computed(() => !!props.employeeId && source.value === 'workspace' &&
+  usesNamedConnections.value && !account.value && props.plugin.auth_type !== 'none');
+const credentialEditor = computed(() => props.canManage && source.value !== 'none' && !needsWorkspaceConnection.value &&
+  (source.value === 'agent' || canManageShared.value));
+let pendingAuthorization = '';
+const sharedOptions = computed(() => availableAccounts.value.filter(value => value.authorization_id && value.enabled && value.validated)
+  .map(value => ({ label: value.external_account ? `${value.name} (${value.external_account})` : value.name, value: value.authorization_id! })));
 const showSourceOptions = computed(() => !cli.value && !!props.employeeId && props.plugin.auth_type !== 'none' && (!wechat.value || sharedAvailable.value));
 const owner = computed(() => source.value==='agent' ? props.employeeId : '');
 const oauth = computed(() => authMethod.value === 'oauth');
@@ -78,7 +90,7 @@ async function changeSource(value:ConnectionOwner){
   saving.value=true;emit('busy',true);
   try {
     if (pendingPrivate.value && value === 'workspace') { await load(); return; }
-    if (value === 'agent' && source.value === 'workspace') {
+    if (value === 'agent' && source.value !== 'agent') {
       let privateAccount: PluginAccount | undefined;
       try { privateAccount = await pluginsApi.account(activeWorkspaceId.value,props.employeeId,props.plugin.id,props.versionId); }
       catch(e) { if (!(e instanceof D2ApiError && e.status === 404)) throw e; }
@@ -94,11 +106,32 @@ async function changeSource(value:ConnectionOwner){
         return;
       }
     }
+    if (value === 'workspace' && canManageShared.value && sharedOptions.value.length) {
+      if (pendingPrivate.value) await load();
+      choosingShared.value = true;
+      return;
+    }
     await pluginsApi.setSource(activeWorkspaceId.value,props.employeeId,props.plugin.id,props.versionId,value,revision.value);
     if(current===epoch)await load();
   }
   catch(e){if(current===epoch)error.value=e instanceof Error?e.message:t('resources.pluginAccount.error.switchFailed')}
   finally{saving.value=false;emit('busy',false)}
+}
+async function selectShared(grant: string | null) {
+  if (!grant) return;
+  if (props.upgradeSelection) {
+    sharedSelection.value = grant;
+    emit('upgradeAuthorization', grant);
+    return;
+  }
+  const current = epoch;
+  saving.value = true; emit('busy', true); error.value = '';
+  try {
+    await pluginsApi.setSource(activeWorkspaceId.value, props.employeeId, props.plugin.id, props.versionId, 'workspace', revision.value, grant);
+    if (current === epoch) await load();
+  } catch (e) {
+    if (current === epoch) error.value = e instanceof Error ? e.message : t('resources.pluginAccount.error.switchFailed');
+  } finally { saving.value = false; emit('busy', false); }
 }
 const ready=ref(false);
 const loading = ref(false), saving = ref(false), error = ref('');
@@ -107,7 +140,7 @@ let controller: AbortController | undefined;
 const mustReplace = computed(() => !account.value || account.value.plugin_version_id !== props.versionId || !account.value.enabled || methodChanged.value);
 async function load() {
   cliValues.value = {};
-  pendingPrivate.value = false; sharedAvailable.value = false;
+  pendingPrivate.value = false; sharedAvailable.value = false; choosingShared.value = false;
   authMethod.value = defaultMethod.value;
   appID.value='';tenantTools.value='';tenantScopes.value='';tenantEndpoint.value='';tenantIssuer.value='';tenantClient.value='';tenantSecret.value='';
   const current = ++epoch; ready.value=false; name.value=''; controller?.abort(); loading.value = true; error.value = ''; account.value = undefined; secret.value = ''; replace.value = false; emit('account', undefined);
@@ -115,8 +148,16 @@ async function load() {
   const w = activeWorkspaceId.value;
   try {
     const selected = props.employeeId ? await pluginsApi.source(w,props.employeeId,props.plugin.id,props.versionId) : undefined;
-    let a = selected ? selected.account : await pluginsApi.account(w,'',props.plugin.id,props.versionId);
+    let a = selected?.account;
+    const grant = props.authorizationId || pendingAuthorization;
+    if (!selected && (!props.createAuthorization || grant)) {
+      a = await pluginsApi.account(w, '', props.plugin.id, props.versionId, grant);
+    }
     if (current !== epoch) return;
+    availableAccounts.value = selected?.available_accounts ?? [];
+    sharedSelection.value = selected?.authorization_id ?? '';
+    canManageShared.value = selected?.can_select_shared !== false;
+    usesNamedConnections.value = selected?.can_select_shared !== undefined;
     if ((wechat.value || cli.value) && selected) {
       sharedAvailable.value = !cli.value && (selected.workspace_available ?? (selected.source === 'workspace' && !!a?.enabled && !!a.validated));
       if (!sharedAvailable.value && selected.source === 'workspace') {
@@ -130,7 +171,10 @@ async function load() {
     }
     source.value=pendingPrivate.value ? 'agent' : selected?.source ?? 'workspace';revision.value=selected?.revision ?? 0;
     authMethod.value=a ? (a.auth_method ?? props.plugin.auth_type) : defaultMethod.value;
-    if(a && consent && source.value===consent.source && a.version>consent.version)consent=undefined;
+    if (a && consent && source.value === consent.source && a.version > consent.version) {
+      consent = undefined;
+      pendingAuthorization = '';
+    }
     ready.value=true;account.value = a; name.value = a?.name ?? t('resources.pluginAccount.defaultName', { plugin: props.plugin.name }); emit('account', a);
   } catch (e) {
     if (current === epoch) {
@@ -139,7 +183,7 @@ async function load() {
     }
   } finally { if (current === epoch) { baselineName.value = name.value; loading.value = false; } }
 }
-watch(() => [props.employeeId, props.plugin.id, props.versionId, activeWorkspaceId.value], () => { consent=undefined; void load(); }, { immediate: true });
+watch(() => [props.employeeId, props.plugin.id, props.versionId, props.authorizationId, props.createAuthorization, activeWorkspaceId.value], () => { consent=undefined; pendingAuthorization=''; void load(); }, { immediate: true });
 watch(() => props.versionId, () => { secret.value = ''; });
 watch(() => (pendingPrivate.value && !cli.value && (!wechat.value || sharedAvailable.value)) || Object.values(cliValues.value).some(Boolean) || !!secret.value || !!appID.value.trim() || replace.value || methodChanged.value || (ready.value && !loading.value && name.value !== baselineName.value), value => emit('dirty', value));
 const needsAppID = computed(() => feishu.value || wechat.value || wecom.value || dingtalkApp.value);
@@ -152,7 +196,7 @@ const credentialsReady = computed(() => {
   if (cli.value) return cliFields.value.length > 0 && cliFields.value.every(f => !!cliValues.value[f.key]?.trim());
   return !!secret.value && (!needsAppID.value || !!appID.value.trim());
 });
-const canSave = computed(() => (!wechat.value || !!wechatEgress.value) && props.canManage && ready.value && !loading.value && !saving.value && (wechat.value && mustReplace.value || !!name.value.trim()) && credentialsReady.value);
+const canSave = computed(() => (!wechat.value || !!wechatEgress.value) && credentialEditor.value && ready.value && !loading.value && !saving.value && (wechat.value && mustReplace.value || !!name.value.trim()) && credentialsReady.value);
 function credentialPayload() {
   if (!cli.value) return needsAppID.value ? JSON.stringify({app_id:appID.value.trim(),app_secret:secret.value}) : secret.value;
   if (cli.value.auth.type === 'token') return cliValues.value.token ?? '';
@@ -164,16 +208,22 @@ async function save() {
   saving.value = true; emit('busy', true); error.value = ''; controller = new AbortController();
   const timeout = setTimeout(() => controller?.abort(), 50000);
   try {
+    const grant = props.authorizationId || (source.value === 'workspace' ? account.value?.authorization_id : undefined);
+    const createAuthorization = !!props.createAuthorization && !account.value;
     if(oauth.value){
       const popup=window.open('about:blank','_blank');if(popup)popup.opener=null;
       try{const tenant=crm.value && tenantEndpoint.value.trim() ? { resource:tenantEndpoint.value.trim(), issuer:tenantIssuer.value.trim(), client_id:tenantClient.value.trim(),client_secret:tenantSecret.value, scopes:tenantScopes.value.trim(), read_tools:tenantTools.value.split(/[,\uff0c\s]+/).filter(Boolean) } : undefined;
-      const {authorization_url}=await pluginsApi.authorize(w,owner.value,props.plugin.id,name.value.trim(),account.value?.version||0,props.versionId,tenant); tenantSecret.value='';
+      const newGrant = createAuthorization ? crypto.randomUUID() : undefined;
+      const {authorization_url}=await pluginsApi.authorize(w,owner.value,props.plugin.id,name.value.trim(),account.value?.version||0,props.versionId,tenant,
+        newGrant ? {create_authorization:true,authorization_id:newGrant} : grant ? {authorization_id:grant} : undefined);
+      pendingAuthorization = newGrant ?? ''; tenantSecret.value='';
         if(current!==epoch){popup?.close();return}consent={source:source.value,version:account.value?.version ?? 0};if(popup)popup.location.replace(authorization_url);else window.location.assign(authorization_url)}
       catch(e){popup?.close();throw e}return;
     }
     const result = await pluginsApi.saveAccount(
       w, owner.value, props.plugin.id,
-      { name: wechat.value && mustReplace.value ? '' : name.value.trim(), plugin_version_id: props.versionId, version: account.value?.version || 0, ...(methods.value.length > 1 ? {auth_method: authMethod.value} : {}), ...(authMethod.value !== 'none' && (mustReplace.value || replace.value) ? { secret: credentialPayload() } : {}) },
+      { name: wechat.value && mustReplace.value ? '' : name.value.trim(), plugin_version_id: props.versionId, version: account.value?.version || 0,
+        ...(createAuthorization ? { create_authorization: true } : grant ? { authorization_id: grant } : {}), ...(methods.value.length > 1 ? {auth_method: authMethod.value} : {}), ...(authMethod.value !== 'none' && (mustReplace.value || replace.value) ? { secret: credentialPayload() } : {}) },
       controller.signal
     );
     if (current !== epoch) return;
@@ -189,10 +239,10 @@ async function save() {
   finally { clearTimeout(timeout); if (current === epoch) { saving.value = false; emit('busy', false); } }
 }
 async function revoke() {
-  if (!account.value || saving.value || !props.canManage) return;
+  if (!account.value || saving.value || !credentialEditor.value) return;
   const current = epoch; saving.value = true; emit('busy', true);
   try {
-    await pluginsApi.revokeAccount(activeWorkspaceId.value, owner.value, props.plugin.id, account.value.version,props.versionId);
+    await pluginsApi.revokeAccount(activeWorkspaceId.value, owner.value, props.plugin.id, account.value.version,props.versionId,source.value === 'workspace' ? account.value.authorization_id : undefined);
     if (current === epoch) { emit('account', undefined); await load(); message.success(t('resources.pluginAccount.toast.revoked')); }
   } catch (e) { if (current === epoch) { if(e instanceof D2ApiError && e.code==='upstream_revocation_unconfirmed') await load();error.value = e instanceof Error ? e.message : t('resources.pluginAccount.error.revokeFailed'); } }
   finally { saving.value = false; emit('busy', false); }
@@ -212,8 +262,15 @@ onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch;
         <span>{{ connectionStatus }}</span>
       </span>
     </div>
-    <NSelect v-if="showSourceOptions" :aria-label="t('resources.pluginAccount.source.aria')" :value="source" :virtual-scroll="false" :options="[{label:t('resources.pluginAccount.source.workspace'),value:'workspace'},{label:t('resources.pluginAccount.source.agent'),value:'agent'}]" :disabled="allowSourceChange===false || !canManage || loading || saving" @update:value="changeSource" />
-    <p v-if="plugin.auth_type!=='none' && !wechat" class="resource-hint-sm">{{ source==='workspace' ? t('resources.pluginAccount.source.workspaceHint') : t('resources.pluginAccount.source.agentHint') }}</p>
+    <NSelect v-if="showSourceOptions" :aria-label="t('resources.pluginAccount.source.aria')" :value="source" :virtual-scroll="false" :options="[{label:t('resources.pluginAccount.source.workspace'),value:'workspace'},{label:t('resources.pluginAccount.source.agent'),value:'agent'},...(!wechat && usesNamedConnections ? [{label:t('resources.pluginAccount.source.none'),value:'none'}] : [])]" :disabled="allowSourceChange===false || !canManage || loading || saving" @update:value="changeSource" />
+    <label v-if="employeeId && canManageShared && sharedOptions.length && (upgradeSelection || choosingShared || source==='workspace')" class="resource-form-label">
+      {{ t('resources.pluginAccount.source.chooseShared') }}
+      <NSelect :aria-label="t('resources.pluginAccount.source.chooseShared')" :virtual-scroll="false" :value="sharedSelection || null" :options="sharedOptions" :disabled="!canManage || loading || saving || allowSourceChange===false && !upgradeSelection" @update:value="selectShared" />
+    </label>
+    <p v-if="needsWorkspaceConnection && !loading && !sharedOptions.length" class="resource-hint-sm">
+      {{ t('resources.pluginAccount.source.createSharedFirst') }}
+    </p>
+    <p v-if="plugin.auth_type!=='none' && !wechat && source!=='none'" class="resource-hint-sm">{{ source==='workspace' ? t('resources.pluginAccount.source.workspaceHint') : t('resources.pluginAccount.source.agentHint') }}</p>
     <NAlert v-if="wechat" :type="wechatEgress ? 'info' : 'warning'">
       <WechatCredentialHelp />
       <p v-if="wechatEgress"><code>{{ wechatEgress }}</code> <NButton size="tiny" secondary @click="copyWechatIP">{{ t('resources.pluginAccount.action.copyEgress') }}</NButton></p>
@@ -221,7 +278,7 @@ onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch;
     </NAlert>
     <p v-if="pendingPrivate && !cli && (!wechat || sharedAvailable)" class="resource-hint-sm">{{ t('resources.pluginAccount.pendingPrivateHint') }}</p>
     <label v-if="methods.length > 1" class="resource-form-label">{{ t('resources.common.authMethod') }}
-      <select v-model="authMethod" :aria-label="t('resources.common.authMethod')" :disabled="!canManage || !ready || loading || saving">
+      <select v-model="authMethod" :aria-label="t('resources.common.authMethod')" :disabled="!credentialEditor || !ready || loading || saving">
         <option v-for="method in methods" :key="method" :value="method">{{ method==='bearer' ? t('resources.auth.pat') : t('resources.auth.oauthWeb') }}</option>
       </select>
     </label>
@@ -249,7 +306,7 @@ onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch;
         <span class="resource-detail-val tabular-num">{{ connectionStatus }}<template v-if="!cli && account.validated">{{ t('resources.pluginAccount.visibleToolsSuffix', { count: account.tools.length }) }}</template></span>
       </div>
     </div>
-    <div v-if="canManage" style="display: flex; flex-direction: column; gap: 10px;">
+    <div v-if="credentialEditor" style="display: flex; flex-direction: column; gap: 10px;">
       <label v-if="plugin.auth_type!=='none' && (!wechat || !mustReplace)" class="resource-form-label">
         {{ t('resources.pluginAccount.field.name') }}
         <NInput v-model:value="name" :disabled="saving || loading" />

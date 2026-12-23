@@ -255,6 +255,9 @@ const resources = {
   'pluginAccount.cred.wechatSecret': '公众号 AppSecret',
   'pluginAccount.cred.dingtalkTodoUrl': '钉钉待办专属服务 URL',
   'pluginAccount.cred.default': '账号密钥',
+  'pluginAccount.source.createSharedFirst': '请在插件资源库创建并验证共享连接，然后为此员工选择该连接。',
+  'pluginAccount.source.chooseShared': '选择工作区共享连接',
+  'pluginAccount.source.none': '不使用连接',
   'pluginAccount.source.aria': '账号来源',
   'pluginAccount.source.workspace': '空间共享账号（默认）',
   'pluginAccount.source.agent': '此数字人独享账号',
@@ -306,6 +309,7 @@ const resources = {
   'pluginAccount.error.probeFailed': '账号探测失败',
   'pluginAccount.error.revokeFailed': '撤销失败',
 
+  'sharedConnections.create': '新建共享连接',
   'sharedConnections.title': '空间插件连接',
   'sharedConnections.back': '返回连接列表',
   'sharedConnections.loading': '正在读取连接…',
@@ -321,6 +325,7 @@ const resources = {
   'tools.lazyHint': '使用时获取工具列表',
 
   // Capability packages & editor
+  'packages.toolGrants': '此能力包允许的工具',
   'packages.panelLabel': '能力包',
   'packages.draftLabel': '能力包配置',
   'packages.unavailableId': '不可见或已失效：{id}',
@@ -361,7 +366,7 @@ const resources = {
   'packages.optionOfficial': '官方 · {name}',
   'packages.optionWorkspace': '空间 · {name}',
   'packages.upgradeConfirmNoAuth': '确认后，此员工所有独立安装该插件的能力包都会升级。',
-  'packages.upgradeConfirmWithAuth': '确认后，此员工所有独立安装该插件的能力包都会升级。请先连接新版本的账号。',
+  'packages.upgradeConfirmWithAuth': '确认后，此员工所有独立安装该插件的能力包都会升级。认证方式和目标一致时沿用原账号；需要重新授权时才提示连接新版账号。',
   'packages.channelUpgradeConfirm': '只升级此渠道能力包里的这个插件，沿用当前机器人授权。新受理的工作会使用新版工具。',
   'packages.wechat.legacyKept': '旧连接保持不变。为此员工添加独享账号并保存能力包后才会切换。',
   'packages.wechat.legacyReadFailed': '暂时无法读取旧公众号账号',

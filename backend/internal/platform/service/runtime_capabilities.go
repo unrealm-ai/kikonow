@@ -222,10 +222,12 @@ func (s *RuntimeService) effectivePackages(ctx context.Context, w, actor, employ
 			}
 		}
 		for _, plugin := range old.Plugins {
-			if slices.ContainsFunc(current.Plugins, func(live PackagePlugin) bool {
-				return live.PluginID == plugin.PluginID && (!IsCLIPlugin(plugin.PluginID) || live.VersionID == plugin.VersionID)
-			}) {
-				p.Plugins = append(p.Plugins, plugin)
+			for _, live := range current.Plugins {
+				if live.PluginID == plugin.PluginID && (!IsCLIPlugin(plugin.PluginID) || live.VersionID == plugin.VersionID) {
+					plugin.ToolGrants = intersectPluginGrants(plugin.ToolGrants, live.ToolGrants)
+					p.Plugins = append(p.Plugins, plugin)
+					break
+				}
 			}
 		}
 		out = append(out, p)
@@ -308,6 +310,9 @@ func runtimePluginPins(packs []CapabilityPackage, snapshot *ExecutionCapabilitie
 				continue // Legacy channel tools have been retired; standalone grants are separate.
 			}
 			key := pin.PluginID + ":" + pin.VersionID
+			if existing, ok := plugins[key]; ok {
+				pin.ToolGrants = unionPluginGrants(existing.ToolGrants, pin.ToolGrants)
+			}
 			plugins[key] = pin
 		}
 	}
@@ -321,6 +326,50 @@ func runtimePluginPins(packs []CapabilityPackage, snapshot *ExecutionCapabilitie
 		}
 	}
 	return plugins
+}
+
+// A nil grant records a legacy whole-plugin selection. Explicit empty grants
+// survive snapshots and never fall back to the full discovered catalogue.
+func intersectPluginGrants(old, current *[]PluginToolGrant) *[]PluginToolGrant {
+	if old == nil {
+		return current
+	}
+	if current == nil {
+		return old
+	}
+	grants := []PluginToolGrant{}
+	for _, grant := range *old {
+		if slices.Contains(*current, grant) {
+			grants = append(grants, grant)
+		}
+	}
+	return &grants
+}
+
+func unionPluginGrants(first, second *[]PluginToolGrant) *[]PluginToolGrant {
+	if first == nil || second == nil {
+		return nil
+	}
+	grants := slices.Clone(*first)
+	for _, grant := range *second {
+		if !slices.Contains(grants, grant) {
+			grants = append(grants, grant)
+		}
+	}
+	return &grants
+}
+
+func authorizedPluginTools(tools []MCPTool, grants *[]PluginToolGrant) []MCPTool {
+	if grants == nil {
+		return tools
+	}
+	allowed := []MCPTool{}
+	for _, tool := range tools {
+		if slices.Contains(*grants, PluginToolGrant{Name: tool.Name, SchemaDigest: tool.SchemaDigest}) {
+			allowed = append(allowed, tool)
+		}
+	}
+	return allowed
 }
 
 func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, packs []CapabilityPackage, probe, preferSaved, catalogOnly bool) (RuntimeResources, bool, error) {
@@ -422,7 +471,7 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 			}
 			tools, e = s.Plugins.sessionTools(probeCtx, w, actor, employee, session, snapshot.ID, account, v, probe)
 		}
-		v.Tools = tools
+		v.Tools = authorizedPluginTools(tools, pin.ToolGrants)
 		if e != nil {
 			out.Problems = append(out.Problems, "plugin_probe_failed:"+pin.PluginID)
 			continue
@@ -609,6 +658,15 @@ func (s *PluginService) runtimePlugin(ctx context.Context, w, actor, employee st
 		a, err := pinnedConnection(ctx, t, employee, pin)
 		if err != nil {
 			return err
+		}
+		if a.AuthorizationID != "" && catalogOnly {
+			compatible, e := matchesAccountTarget(ctx, t, a, p)
+			if e != nil {
+				return e
+			}
+			if !compatible {
+				return Fail("plugin_authorization_changed", 403, "插件认证目标已变更，请重新连接")
+			}
 		}
 		p, err = p.forAuthMethod(a.AuthMethod)
 		if err != nil {

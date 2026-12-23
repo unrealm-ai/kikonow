@@ -118,7 +118,7 @@ func (f *oauthLedger) serve(w http.ResponseWriter, r *http.Request) {
 		access, refresh := service.NewID(), service.NewID()
 		f.tokens[access] = who
 		f.refresh[refresh] = who
-		send(map[string]any{"access_token": access, "token_type": "Bearer", "refresh_token": refresh, "expires_in": 3600, "scope": "ledger.read"})
+		send(map[string]any{"access_token": access, "token_type": "Bearer", "refresh_token": refresh, "expires_in": 3600, "scope": "ledger.read", "account_id": who})
 		return
 	case "/ledger":
 		who := f.tokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
