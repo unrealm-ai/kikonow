@@ -583,6 +583,15 @@ func (s *PluginService) runtimePlugin(ctx context.Context, w, actor, employee st
 		if err != nil {
 			return err
 		}
+		if a.CredentialSourceID != "" {
+			original, e := t.GetVersion(ctx, pin.PluginID, a.CredentialVersionID)
+			if e != nil {
+				return e
+			}
+			if !CompatiblePluginCredential(original, p, a.AuthMethod) {
+				return Fail("plugin_authorization_changed", 403, "插件认证目标已变更，请重新连接")
+			}
+		}
 		p, err = p.forAuthMethod(a.AuthMethod)
 		if err != nil {
 			return err

@@ -193,6 +193,9 @@ func (s *PluginService) checkAttempt(ctx context.Context, t PluginTx, a *OAuthAt
 	if e == nil && out.Version != a.AccountVersion {
 		e = Fail("plugin_version_conflict", 409, "授权期间连接已变更")
 	}
+	if e == nil {
+		e = prepareAccountReplacement(ctx, t, p, &out, true)
+	}
 	return p, out, e
 }
 func (s *PluginService) AuthorizeOAuth(ctx context.Context, w, actor, session, agent, plugin string, r PluginAccountPut) (string, error) {
@@ -403,6 +406,15 @@ func (s *PluginService) CompleteOAuth(ctx context.Context, actor, session, state
 	return out, e
 }
 func (s *PluginService) accessToken(ctx context.Context, t PluginTx, w string, p Plugin, a PluginAccount) (string, error) {
+	if a.CredentialSourceID != "" {
+		original, err := t.GetVersion(ctx, a.PluginID, a.CredentialVersionID)
+		if err != nil {
+			return "", err
+		}
+		if !CompatiblePluginCredential(original, p, a.AuthMethod) {
+			return "", Fail("plugin_authorization_changed", 403, "插件认证目标已变更，请重新连接")
+		}
+	}
 	raw, e := s.accountSecret(w, a, nil)
 	if e != nil || p.AuthType != "oauth" {
 		return raw, e

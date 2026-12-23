@@ -63,25 +63,36 @@ type MCPTool struct {
 	ReadOnly     bool            `json:"read_only,omitempty"`
 }
 type PluginAccount struct {
-	AuthMethod         string     `json:"auth_method"`
-	Source             string     `json:"source"`
-	ExternalAccount    string     `json:"external_account,omitempty"`
-	GrantedScopes      string     `json:"granted_scopes,omitempty"`
-	ExpiresAt          *time.Time `json:"expires_at,omitempty"`
-	CredentialRevision int64      `json:"-"`
-	AgentCount         int        `json:"agent_count,omitempty"`
-	ID                 string     `json:"id"`
-	PluginID           string     `json:"plugin_id"`
-	PluginVersionID    string     `json:"plugin_version_id"`
-	AgentID            string     `json:"agent_id,omitempty"`
-	Name               string     `json:"name"`
-	Version            int64      `json:"version"`
-	Enabled            bool       `json:"enabled"`
-	Validated          bool       `json:"validated"`
-	Tools              []MCPTool  `json:"tools"`
-	ValidatedAt        time.Time  `json:"validated_at"`
-	Credential         []byte     `json:"-"`
+	AuthMethod          string     `json:"auth_method"`
+	Source              string     `json:"source"`
+	ExternalAccount     string     `json:"external_account,omitempty"`
+	GrantedScopes       string     `json:"granted_scopes,omitempty"`
+	ExpiresAt           *time.Time `json:"expires_at,omitempty"`
+	CredentialRevision  int64      `json:"-"`
+	CredentialSourceID  string     `json:"-"`
+	CredentialVersionID string     `json:"-"`
+	DetachCredential    bool       `json:"-"`
+	AgentCount          int        `json:"agent_count,omitempty"`
+	ID                  string     `json:"id"`
+	PluginID            string     `json:"plugin_id"`
+	PluginVersionID     string     `json:"plugin_version_id"`
+	AgentID             string     `json:"agent_id,omitempty"`
+	Name                string     `json:"name"`
+	Version             int64      `json:"version"`
+	Enabled             bool       `json:"enabled"`
+	Validated           bool       `json:"validated"`
+	Tools               []MCPTool  `json:"tools"`
+	ValidatedAt         time.Time  `json:"validated_at"`
+	Credential          []byte     `json:"-"`
 }
+
+func (p PluginAccount) CredentialID() string {
+	if p.CredentialSourceID != "" && !p.DetachCredential {
+		return p.CredentialSourceID
+	}
+	return p.ID
+}
+
 type PluginAccountPut struct {
 	AuthMethod      string            `json:"auth_method,omitempty"`
 	TenantOAuth     *OAuthClientInput `json:"tenant_oauth,omitempty"`

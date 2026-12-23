@@ -1,6 +1,6 @@
 post:
   operationId: upgradeEmployeeCapability
-  description: Upgrade this employee's manual bindings to the current catalog version in one transaction. Specify a channel capability package ID to upgrade only that package using its existing bot binding. Takes effect for newly admitted work.
+  description: Upgrade this employee's manual bindings to the current catalog version in one transaction. Specify a channel capability package ID to upgrade only that package using its existing bot binding. Takes effect for newly admitted work. If the destination has no connection but the existing enabled account has the same authentication method and credential receiver, the server validates the account for the new version and reuses the original credential. It does not change the account source or copy the secret. Changed receivers require explicit connection.
   security:
   - sessionCookie: []
   parameters:

@@ -6,6 +6,8 @@
 
 - 插件版本固定 HTTPS endpoint。官方 GitHub 支持 PAT（Bearer）和 OAuth，创建连接默认选择 PAT。其余插件沿用定义中的认证方式。插件 API 的 `supported_auth_methods` 和 `default_auth_method` 用于渲染连接表单，`auth_type` 保留历史定义值。
 - `platform_plugin_connections` 中每个空间和插件固定版本有一份共享记录，每个数字人和固定版本可以另有一份专属记录。每条连接以 `auth_method` 记录实际认证方式，静态密钥和 OAuth token 使用带记录关联数据的 AES-GCM 加密。空间自建 OAuth 应用凭据单独保存在 `platform_plugin_oauth_clients`。
+- 手动升级独立插件时，若原账号仍有效且认证目标一致，服务端使用原凭据重新发现新版工具（失败不改变能力包），不要求重复输入。比较实际认证方式、完整 endpoint、认证头，以及 OAuth issuer、resource、应用身份和 scopes。已配置的目标版本连接优先，已撤销连接不会自动恢复。认证目标变化须显式连接新版。
+- 迁移 000172 保留每个版本各自的工具目录和连接 ID；成功升级的连接引用原凭据记录（`credential_source_id`），不复制密文。账号来源、共享/独享边界不变，OAuth 续期锁定同一原始连接，原账号的轮换或撤销使所有引用该凭据的版本同步生效。现有独立连接不自动合并。新版工具在用户明确升级后才用于新轮次。
 - `platform_agent_plugin_connection_settings` 独立保存账号来源和修订号。缺省来源为共享，选定独享后即使撤销连接也保持独享。迁移 000078 将原员工账号和已撤销记录迁为独享，保留原账户 ID、授权版本及密文。
 - 空间 owner/admin 管理连接。前端可查看共享使用人数、已验证的工具和实际 scope。响应不回显业务密钥。OAuth 服务商可通过 token 响应提供可展示的 `account_id`。
 

@@ -160,7 +160,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 		Store:     repository.NewPluginStore(db),
 		Secret:    []byte(secret), Probe: &integration.MCPProber{LoadPrivateCIDRs: mcpNetwork.Allowed, WechatSettings: wechatDrafts.Current},
 	}
-	packages := &service.PackageService{Store: repository.NewPackageStore(db)}
+	packages := &service.PackageService{Store: repository.NewPackageStore(db), Plugins: plugins}
 	templates := &service.TemplateService{Store: &repository.TemplateStore{DB: db, EnsureKey: proxySecrets.EnsureKey}, Assets: assets}
 	admins := &service.AdminService{Store: &repository.AdminStore{DB: db}}
 	wecomGroupStore := &repository.WecomGroupRefreshStore{DB: db}

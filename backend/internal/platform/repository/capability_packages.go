@@ -357,6 +357,11 @@ WHERE b.package_id=p.id AND p.workspace_id=$1 AND p.agent_id=$2 AND b.`+kind+`_i
 		if e != nil {
 			return e
 		}
+		if r.Reuse != nil {
+			if e = plugins.reuseUpgradeAccount(ctx, agent, r, p); e != nil {
+				return e
+			}
+		}
 		ready, e := plugins.executionAccountReady(ctx, agent, p)
 		if e != nil {
 			return e

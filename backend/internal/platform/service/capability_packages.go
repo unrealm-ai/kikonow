@@ -121,7 +121,10 @@ type PackageTx interface {
 type PackageStore interface {
 	WithWorkspace(context.Context, string, func(PackageTx) error) error
 }
-type PackageService struct{ Store PackageStore }
+type PackageService struct {
+	Store   PackageStore
+	Plugins *PluginService
+}
 
 func packageAuthorize(ctx context.Context, t PackageTx, actor string, write bool) error {
 	m, e := t.Member(ctx, actor)
@@ -560,11 +563,12 @@ func PackageAllowsMember(p CapabilityPackage, userID string, employeeAllowed boo
 }
 
 type ResourceUpgrade struct {
-	Kind          string `json:"kind"`
-	ResourceID    string `json:"resource_id"`
-	FromVersionID string `json:"from_version_id"`
-	ToVersionID   string `json:"to_version_id"`
-	PackageID     string `json:"package_id,omitempty"`
+	Kind          string               `json:"kind"`
+	ResourceID    string               `json:"resource_id"`
+	FromVersionID string               `json:"from_version_id"`
+	ToVersionID   string               `json:"to_version_id"`
+	PackageID     string               `json:"package_id,omitempty"`
+	Reuse         *PreparedPluginReuse `json:"-"`
 }
 
 func (s *PackageService) Upgrade(ctx context.Context, w, actor, employee string, r ResourceUpgrade) error {
@@ -573,6 +577,13 @@ func (s *PackageService) Upgrade(ctx context.Context, w, actor, employee string,
 	}
 	if r.PackageID != "" && (r.Kind != "plugin" || !agentUUID(r.PackageID)) {
 		return Fail("invalid_resource_upgrade", 400, "指定能力包的升级仅适用于渠道插件")
+	}
+	if r.Kind == "plugin" && r.PackageID == "" && r.FromVersionID != r.ToVersionID && s.Plugins != nil {
+		var err error
+		r.Reuse, err = s.Plugins.prepareUpgradeReuse(ctx, w, actor, employee, r)
+		if err != nil {
+			return err
+		}
 	}
 	return s.Store.WithWorkspace(ctx, w, func(t PackageTx) error {
 		if err := AuthorizeEmployee(ctx, t, actor, employee); err != nil {

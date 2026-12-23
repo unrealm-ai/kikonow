@@ -356,7 +356,7 @@ const resources = {
   'packages.optionOfficial': '官方 · {name}',
   'packages.optionWorkspace': '空间 · {name}',
   'packages.upgradeConfirmNoAuth': '确认后，此员工所有独立安装该插件的能力包都会升级。',
-  'packages.upgradeConfirmWithAuth': '确认后，此员工所有独立安装该插件的能力包都会升级。请先连接新版本的账号。',
+  'packages.upgradeConfirmWithAuth': '确认后，此员工所有独立安装该插件的能力包都会升级。认证方式和目标一致时沿用原账号；需要重新授权时才提示连接新版账号。',
   'packages.channelUpgradeConfirm': '只升级此渠道能力包里的这个插件，沿用当前机器人授权。新受理的工作会使用新版工具。',
   'packages.wechat.legacyKept': '旧连接保持不变。为此员工添加独享账号并保存能力包后才会切换。',
   'packages.wechat.legacyReadFailed': '暂时无法读取旧公众号账号',

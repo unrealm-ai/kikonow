@@ -9,13 +9,18 @@ import (
 	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
 )
 
-const connectionColumns = `id,COALESCE(agent_id::text,''),plugin_id,plugin_version_id,name,version,enabled,validated,tools,credential,validated_at,owner_type,credential_revision,granted_scopes,expires_at,external_account,auth_method`
-const sharedAgentCount = `(SELECT count(DISTINCT pkg.agent_id) FROM platform_capability_package_plugins b JOIN platform_capability_packages pkg ON pkg.id=b.package_id WHERE c.agent_id IS NULL AND b.workspace_id=c.workspace_id AND b.plugin_id=c.plugin_id AND b.version_id=c.plugin_version_id AND pkg.agent_id IS NOT NULL AND platform_plugin_connection_owner(b.workspace_id,pkg.agent_id,b.plugin_id) IS NULL)`
+const connectionColumns = `id,COALESCE(agent_id::text,''),plugin_id,plugin_version_id,name,version,enabled,validated,tools,credential,validated_at,owner_type,credential_revision,granted_scopes,expires_at,external_account,auth_method,COALESCE(credential_source_id::text,''),credential_version_id`
+const sharedAgentCount = `(SELECT count(DISTINCT pkg.agent_id)
+ FROM platform_capability_package_plugins b JOIN platform_capability_packages pkg ON pkg.id=b.package_id
+ JOIN platform_plugin_effective_connections v ON v.workspace_id=b.workspace_id AND v.plugin_id=b.plugin_id AND v.plugin_version_id=b.version_id AND v.agent_id IS NULL
+ WHERE c.agent_id IS NULL AND v.workspace_id=c.workspace_id AND v.plugin_id=c.plugin_id
+ AND COALESCE(v.credential_source_id,v.id)=COALESCE(c.credential_source_id,c.id)
+ AND pkg.agent_id IS NOT NULL AND platform_plugin_connection_owner(b.workspace_id,pkg.agent_id,b.plugin_id) IS NULL)`
 
 func scanConnection(row scanner, extra ...any) (service.PluginAccount, error) {
 	var p service.PluginAccount
 	var tools []byte
-	dest := []any{&p.ID, &p.AgentID, &p.PluginID, &p.PluginVersionID, &p.Name, &p.Version, &p.Enabled, &p.Validated, &tools, &p.Credential, &p.ValidatedAt, &p.Source, &p.CredentialRevision, &p.GrantedScopes, &p.ExpiresAt, &p.ExternalAccount, &p.AuthMethod}
+	dest := []any{&p.ID, &p.AgentID, &p.PluginID, &p.PluginVersionID, &p.Name, &p.Version, &p.Enabled, &p.Validated, &tools, &p.Credential, &p.ValidatedAt, &p.Source, &p.CredentialRevision, &p.GrantedScopes, &p.ExpiresAt, &p.ExternalAccount, &p.AuthMethod, &p.CredentialSourceID, &p.CredentialVersionID}
 	e := row.Scan(append(dest, extra...)...)
 	if e == nil {
 		e = json.Unmarshal(tools, &p.Tools)
@@ -28,7 +33,20 @@ func (t *pluginTx) Account(ctx context.Context, agent, plugin, version string) (
 			return service.PluginAccount{}, err
 		}
 	}
-	rows, e := t.model.tx.QueryContext(ctx, `SELECT `+connectionColumns+` FROM platform_plugin_connections WHERE workspace_id=$1 AND agent_id IS NOT DISTINCT FROM NULLIF($2,'')::uuid AND plugin_id=$3 AND (NULLIF($4,'')::uuid IS NULL OR plugin_version_id=NULLIF($4,'')::uuid) LIMIT 2 FOR UPDATE`, t.model.workspace, agent, plugin, version)
+	// Serialize token refresh, rotation and revocation on the original credential,
+	// including when called through a newer version.
+	const predicate = `c.workspace_id=$1 AND c.agent_id IS NOT DISTINCT FROM NULLIF($2,'')::uuid AND c.plugin_id=$3 AND (NULLIF($4,'')::uuid IS NULL OR c.plugin_version_id=NULLIF($4,'')::uuid)`
+	locks, e := t.model.tx.QueryContext(ctx, `SELECT root.id FROM platform_plugin_connections c JOIN platform_plugin_connections root ON root.workspace_id=c.workspace_id AND root.id=COALESCE(c.credential_source_id,c.id) WHERE `+predicate+` ORDER BY root.id FOR UPDATE OF root`, t.model.workspace, agent, plugin, version)
+	if e != nil {
+		return service.PluginAccount{}, e
+	}
+	for locks.Next() {
+	}
+	e = errors.Join(locks.Err(), locks.Close())
+	if e != nil {
+		return service.PluginAccount{}, e
+	}
+	rows, e := t.model.tx.QueryContext(ctx, `SELECT `+connectionColumns+` FROM platform_plugin_effective_connections c WHERE `+predicate+` LIMIT 2`, t.model.workspace, agent, plugin, version)
 	if e != nil {
 		return service.PluginAccount{}, e
 	}
@@ -60,8 +78,23 @@ func (t *pluginTx) SaveAccount(ctx context.Context, p service.PluginAccount, cre
 	if e != nil {
 		return e
 	}
-	args := []any{t.model.workspace, p.ID, p.AgentID, p.PluginID, p.PluginVersionID, p.Name, p.Version, p.Enabled, p.Validated, tools, p.Credential, p.ValidatedAt, p.GrantedScopes, p.ExpiresAt, p.ExternalAccount, p.AuthMethod}
+	args := []any{t.model.workspace, p.CredentialID(), p.AgentID, p.PluginID, p.PluginVersionID, p.Name, p.Version, p.Enabled, p.Validated, tools, p.Credential, p.ValidatedAt, p.GrantedScopes, p.ExpiresAt, p.ExternalAccount, p.AuthMethod}
 	query := `UPDATE platform_plugin_connections SET name=$6,version=$7,enabled=$8,validated=$9,tools=$10,credential=$11,validated_at=$12,granted_scopes=$13,expires_at=$14,external_account=$15,auth_method=$16,credential_revision=credential_revision+1 WHERE workspace_id=$1 AND id=$2 AND agent_id IS NOT DISTINCT FROM NULLIF($3,'')::uuid AND plugin_id=$4 AND plugin_version_id=$5 AND version=$7-1`
+	if p.DetachCredential {
+		if create || p.CredentialSourceID == "" {
+			return service.Fail("plugin_version_conflict", 409, "连接已更新，请刷新")
+		}
+		args = append(args, p.CredentialSourceID)
+		query = `UPDATE platform_plugin_connections c SET credential_source_id=NULL,name=$6,version=$7,enabled=$8,validated=$9,tools=$10,credential=$11,validated_at=$12,granted_scopes=$13,expires_at=$14,external_account=$15,auth_method=$16,credential_revision=credential_revision+1
+   WHERE c.workspace_id=$1 AND c.id=$2 AND c.agent_id IS NOT DISTINCT FROM NULLIF($3,'')::uuid AND c.plugin_id=$4 AND c.plugin_version_id=$5 AND c.credential_source_id=$17
+   AND EXISTS(SELECT FROM platform_plugin_connections root WHERE root.workspace_id=$1 AND root.id=$17 AND root.version=$7-1)`
+	} else if p.CredentialSourceID != "" {
+		if create {
+			return service.Fail("plugin_version_conflict", 409, "连接已更新，请刷新")
+		}
+		args[4] = p.CredentialVersionID
+		query = `UPDATE platform_plugin_connections SET name=$6,version=$7,enabled=$8,validated=$9,tools=CASE WHEN NOT $8 THEN $10::jsonb ELSE tools END,credential=$11,validated_at=$12,granted_scopes=$13,expires_at=$14,external_account=$15,auth_method=$16,credential_revision=credential_revision+1 WHERE workspace_id=$1 AND id=$2 AND agent_id IS NOT DISTINCT FROM NULLIF($3,'')::uuid AND plugin_id=$4 AND plugin_version_id=$5 AND version=$7-1`
+	}
 	if create {
 		query = `INSERT INTO platform_plugin_connections(workspace_id,id,agent_id,plugin_id,plugin_version_id,name,version,enabled,validated,tools,credential,validated_at,granted_scopes,expires_at,external_account,auth_method) VALUES($1,$2,NULLIF($3,'')::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) ON CONFLICT DO NOTHING`
 	}
@@ -72,6 +105,9 @@ func (t *pluginTx) SaveAccount(ctx context.Context, p service.PluginAccount, cre
 	n, e := r.RowsAffected()
 	if e == nil && n != 1 {
 		return service.Fail("plugin_version_conflict", 409, "连接已更新，请刷新")
+	}
+	if e == nil && p.CredentialSourceID != "" && !p.DetachCredential && p.Enabled {
+		_, e = t.model.tx.ExecContext(ctx, `UPDATE platform_plugin_connections SET tools=$4,validated=$5,validated_at=$6,enabled=true WHERE workspace_id=$1 AND id=$2 AND credential_source_id=$3`, t.model.workspace, p.ID, p.CredentialSourceID, tools, p.Validated, p.ValidatedAt)
 	}
 	return e
 }
@@ -101,7 +137,7 @@ func (t *pluginTx) SetSource(ctx context.Context, a, p, actor, source string, ex
 }
 func (t *pluginTx) SharedAccounts(ctx context.Context) ([]service.PluginAccount, error) {
 	out := []service.PluginAccount{}
-	rows, e := t.model.tx.QueryContext(ctx, `SELECT `+connectionColumns+`,`+sharedAgentCount+` FROM platform_plugin_connections c WHERE workspace_id=$1 AND agent_id IS NULL ORDER BY name,id`, t.model.workspace)
+	rows, e := t.model.tx.QueryContext(ctx, `SELECT `+connectionColumns+`,`+sharedAgentCount+` FROM platform_plugin_effective_connections c WHERE workspace_id=$1 AND agent_id IS NULL AND credential_source_id IS NULL ORDER BY name,id`, t.model.workspace)
 	if e != nil {
 		return nil, e
 	}
@@ -139,7 +175,7 @@ func (t *pluginTx) TakeAttempt(ctx context.Context, state, actor, session string
 	return a, workspaceDBError(e)
 }
 func (t *pluginTx) RefreshAccount(ctx context.Context, p service.PluginAccount) error {
-	_, e := t.model.tx.ExecContext(ctx, `UPDATE platform_plugin_connections SET credential=$3,credential_revision=credential_revision+1,expires_at=$4,validated=$5,version=$6 WHERE workspace_id=$1 AND id=$2`, t.model.workspace, p.ID, p.Credential, p.ExpiresAt, p.Validated, p.Version)
+	_, e := t.model.tx.ExecContext(ctx, `UPDATE platform_plugin_connections SET credential=$3,credential_revision=credential_revision+1,expires_at=$4,validated=$5,version=$6 WHERE workspace_id=$1 AND id=$2`, t.model.workspace, p.CredentialID(), p.Credential, p.ExpiresAt, p.Validated, p.Version)
 	return e
 }
 func (t *pluginTx) executionAccountReady(ctx context.Context, employee string, plugin service.Plugin) (bool, error) {
@@ -191,7 +227,58 @@ func (t *pluginTx) NoteDiscoveredTools(ctx context.Context, pin service.RuntimeA
 		return err
 	}
 	_, err = t.model.tx.ExecContext(ctx, `UPDATE platform_plugin_connections SET tools=$5,validated=true,validated_at=now()
-WHERE workspace_id=$1 AND id=$2 AND version=$3 AND plugin_version_id=$4 AND enabled
-AND (NOT validated OR tools IS DISTINCT FROM $5::jsonb)`, t.model.workspace, pin.ID, pin.Version, pin.PluginVersionID, data)
+WHERE workspace_id=$1 AND id=$2 AND plugin_version_id=$4 AND enabled
+ AND EXISTS(SELECT FROM platform_plugin_effective_connections c WHERE c.workspace_id=$1 AND c.id=$2 AND c.version=$3 AND c.enabled)
+ AND (NOT validated OR tools IS DISTINCT FROM $5::jsonb)`, t.model.workspace, pin.ID, pin.Version, pin.PluginVersionID, data)
 	return err
+}
+
+// reuseUpgradeAccount is called in the same serialized workspace transaction
+// that updates the capability pins. It cannot silently replace an existing
+// destination grant or use a different identity from the selected old version.
+func (t *pluginTx) reuseUpgradeAccount(ctx context.Context, agent string, r service.ResourceUpgrade, target service.Plugin) error {
+	receipt := r.Reuse
+	source, e := t.Source(ctx, agent, r.ResourceID)
+	if e != nil {
+		return e
+	}
+	owner := ""
+	if source.Source == "agent" {
+		owner = agent
+	}
+	conflict := func() error {
+		return service.Fail("plugin_version_conflict", 409, "升级期间账号已变更，请刷新后重试")
+	}
+	if owner != receipt.Owner || source.Revision != receipt.SourceRevision {
+		return conflict()
+	}
+	_, e = t.Account(ctx, owner, r.ResourceID, r.ToVersionID)
+	if e == nil {
+		return conflict()
+	}
+	if !errors.Is(e, service.ErrWorkspaceMissing) {
+		return e
+	}
+	a, e := t.Account(ctx, owner, r.ResourceID, r.FromVersionID)
+	if e != nil {
+		return e
+	}
+	if a.ID != receipt.AccountID || a.CredentialID() != receipt.CredentialID || a.Version != receipt.Version ||
+		a.CredentialRevision != receipt.CredentialRevision || !a.Enabled || !a.Validated {
+		return conflict()
+	}
+	from, e := t.GetVersion(ctx, r.ResourceID, a.CredentialVersionID)
+	if e != nil {
+		return e
+	}
+	if !service.CompatiblePluginCredential(from, target, a.AuthMethod) {
+		return conflict()
+	}
+	tools, e := json.Marshal(receipt.Tools)
+	if e != nil {
+		return e
+	}
+	_, e = t.model.tx.ExecContext(ctx, `INSERT INTO platform_plugin_connections(workspace_id,id,agent_id,plugin_id,plugin_version_id,name,version,enabled,validated,tools,credential,validated_at,auth_method,credential_source_id)
+ VALUES($1,$2,NULLIF($3,'')::uuid,$4,$5,$6,1,true,true,$7,''::bytea,now(),$8,$9)`, t.model.workspace, service.NewID(), owner, r.ResourceID, r.ToVersionID, a.Name, tools, a.AuthMethod, a.CredentialID())
+	return e
 }

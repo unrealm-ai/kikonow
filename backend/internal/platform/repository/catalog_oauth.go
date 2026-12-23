@@ -24,7 +24,7 @@ func (t *pluginTx) tenantOAuth(ctx context.Context, p service.Plugin) (service.P
 }
 func (t *pluginTx) SaveTenantOAuth(ctx context.Context, p service.Plugin) error {
 	var active bool
-	if err := t.model.tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM platform_plugin_connections WHERE workspace_id=$1 AND plugin_version_id=$2 AND enabled) `, t.model.workspace, p.VersionID).Scan(&active); err != nil {
+	if err := t.model.tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM platform_plugin_effective_connections WHERE workspace_id=$1 AND plugin_version_id=$2 AND enabled) `, t.model.workspace, p.VersionID).Scan(&active); err != nil {
 		return err
 	}
 	if active {

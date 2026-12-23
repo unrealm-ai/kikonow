@@ -87,7 +87,7 @@ func recordCapabilityCall(ctx context.Context, db capabilityCallWriter, v servic
  AND p.workspace_id IS NULL AND p.builtin_key=$20 AND p.enabled AND p.archived_at IS NULL
  AND p.id=$7 AND pv.id=$8 AND pv.endpoint=$21 AND pv.auth_type='api_key' AND pv.header_name=$22))
  OR ($16<>'channel' AND EXISTS (
- SELECT FROM platform_plugin_connections pc JOIN platform_plugins p ON p.id=pc.plugin_id
+ SELECT FROM platform_plugin_effective_connections pc JOIN platform_plugins p ON p.id=pc.plugin_id
  LEFT JOIN platform_agent_plugin_connection_settings choice ON choice.workspace_id=pc.workspace_id AND choice.agent_id=s.agent_id AND choice.plugin_id=pc.plugin_id
  WHERE pc.workspace_id=s.workspace_id AND pc.id=$9 AND pc.version=$10 AND pc.plugin_id=$7 AND pc.plugin_version_id=$8 AND pc.enabled AND pc.validated AND p.enabled AND p.archived_at IS NULL
  AND pc.agent_id IS NOT DISTINCT FROM platform_plugin_connection_owner(s.workspace_id,s.agent_id,pc.plugin_id) AND COALESCE(choice.revision,0)=$18)))

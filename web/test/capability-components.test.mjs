@@ -609,11 +609,47 @@ test('unlisted employee plugin retains its name and connection and upgrades expl
   assert.match(document.body.textContent,/MCP fixture/);assert.match(document.body.textContent,/已下架/);
   assert.ok(m.calls.some(c=>c.url.includes('connection-source?plugin_version_id=pv1')));
   button('升级至版本 2').click();await pause();
-  assert.ok(m.calls.some(c=>c.url.includes('connection-source?plugin_version_id=pv2')));
+  assert.ok(!m.calls.some(c=>c.url.includes('connection-source?plugin_version_id=pv2')));
   button('确认升级').click();await pause();await pause();
   assert.equal(m.calls.filter(c=>c.url.endsWith('/capability-upgrades')).length,1);
   assert.match(document.body.textContent,/当前使用版本 2/);
  }finally{await m.cleanup()}
+});
+
+test('credential-compatible plugin upgrade keeps the old connection until confirmation; only an account-required response opens the new form',async()=>{
+ for (const requiresNew of [false,true]) {
+  let saved={...packageItem,plugins:[{plugin_id:'plugin',version_id:'pv1'}]};
+  const latest={...plugin,version_id:'pv2',definition_version:2};
+  const connected={id:'conn',plugin_id:'plugin',plugin_version_id:'pv1',name:'Existing PAT',version:3,enabled:true,validated:true,auth_method:'bearer',tools:[]};
+  const m=await mount(PlatformPackagesPanel,{props:{employeeId:'employee'},handle(url,init){
+    if(url.includes('/capability-packages?')) return Response.json(page([saved]));
+    if(url.endsWith('/capability-packages/package')) return Response.json(saved);
+    if(url.includes('/plugins?')) return Response.json(page([latest]));
+    if(url.includes('/plugins/plugin/versions?')) return Response.json(page([latest,plugin]));
+    if(url.includes('/connection-source?')) {
+      const old=url.includes('plugin_version_id=pv1');
+      return Response.json({source:'agent',revision:1,...(old?{account:connected}:requiresNew?{}:{account:{...connected,plugin_version_id:'pv2'}})});
+    }
+    if(url.endsWith('/capability-upgrades') && init.method==='POST') {
+      if(requiresNew) return Response.json({error:{code:'plugin_account_required',message:'需要连接新版账号'}},{status:409});
+      saved={...saved,version:2,plugins:[{plugin_id:'plugin',version_id:'pv2'}]};
+      return Response.json({upgraded:true});
+    }
+  }});
+  try {
+    button('配置能力包').click();await pause();await pause();
+    button('升级至版本 2').click();await pause();
+    assert.equal(document.querySelector('input[type=password]'),null);
+    assert.ok(!m.calls.some(c=>c.url.includes('connection-source?plugin_version_id=pv2')));
+    button('确认升级').click();await pause();await pause();
+    if(requiresNew) assert.ok(document.querySelector('input[type=password]'));
+    else {
+      assert.equal(document.querySelector('input[type=password]'),null);
+      assert.match(document.body.textContent,/当前使用版本 2/);
+    }
+    assert.ok(!m.calls.some(c=>c.init.method==='PUT'&&c.url.includes('/plugin-accounts')));
+  }finally{await m.cleanup()}
+ }
 });
 
 test('channel package upgrades only its bound plugin without requesting a separate account',async()=>{

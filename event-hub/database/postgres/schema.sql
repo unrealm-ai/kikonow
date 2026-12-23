@@ -5364,9 +5364,43 @@ END) STORED,
     expires_at timestamp with time zone,
     external_account text DEFAULT ''::text NOT NULL,
     auth_method text NOT NULL,
+    credential_source_id uuid,
     CONSTRAINT platform_employee_plugin_accounts_version_check CHECK ((version > 0)),
-    CONSTRAINT platform_plugin_connections_auth_method_check CHECK ((auth_method = ANY (ARRAY['none'::text, 'bearer'::text, 'api_key'::text, 'oauth'::text])))
+    CONSTRAINT platform_plugin_connections_auth_method_check CHECK ((auth_method = ANY (ARRAY['none'::text, 'bearer'::text, 'api_key'::text, 'oauth'::text]))),
+    CONSTRAINT plugin_connection_alias_no_secret CHECK (((credential_source_id IS NULL) OR ((credential_source_id <> id) AND (octet_length(credential) = 0))))
 );
+
+
+--
+-- Name: platform_plugin_effective_connections; Type: VIEW; Schema: public; Owner: -
+--
+
+CREATE VIEW public.platform_plugin_effective_connections AS
+ SELECT c.id,
+    c.workspace_id,
+    c.agent_id,
+    c.plugin_id,
+    c.plugin_version_id,
+    root.name,
+    root.version,
+    (root.enabled AND c.enabled) AS enabled,
+    (root.validated AND c.validated) AS validated,
+        CASE
+            WHEN root.enabled THEN c.tools
+            ELSE '[]'::jsonb
+        END AS tools,
+    root.credential,
+    c.validated_at,
+    c.owner_type,
+    root.credential_revision,
+    root.granted_scopes,
+    root.expires_at,
+    root.external_account,
+    root.auth_method,
+    c.credential_source_id,
+    root.plugin_version_id AS credential_version_id
+   FROM (public.platform_plugin_connections c
+     JOIN public.platform_plugin_connections root ON (((root.workspace_id = c.workspace_id) AND (root.id = COALESCE(c.credential_source_id, c.id)) AND (root.plugin_id = c.plugin_id) AND (NOT (root.agent_id IS DISTINCT FROM c.agent_id)) AND (root.credential_source_id IS NULL))));
 
 
 --
@@ -13354,6 +13388,14 @@ ALTER TABLE ONLY public.platform_xiaohongshu_scan_drafts
 
 ALTER TABLE ONLY public.platform_xiaohongshu_scan_drafts
     ADD CONSTRAINT platform_xiaohongshu_scan_drafts_workspace_id_agent_id_fkey FOREIGN KEY (workspace_id, agent_id) REFERENCES public.platform_agents(workspace_id, id) ON DELETE CASCADE;
+
+
+--
+-- Name: platform_plugin_connections plugin_connection_credential_source_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_plugin_connections
+    ADD CONSTRAINT plugin_connection_credential_source_fk FOREIGN KEY (workspace_id, credential_source_id) REFERENCES public.platform_plugin_connections(workspace_id, id) ON DELETE CASCADE;
 
 
 --

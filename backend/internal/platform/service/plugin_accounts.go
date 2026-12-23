@@ -38,7 +38,7 @@ func (s *PluginService) accountSecret(w string, p PluginAccount, secret *string)
 	if len(p.Credential) < a.NonceSize() {
 		return "", errors.New("invalid plugin ciphertext")
 	}
-	v, e := a.Open(nil, p.Credential[:a.NonceSize()], p.Credential[a.NonceSize():], []byte(w+":"+p.PluginID+":"+p.ID+":v1"))
+	v, e := a.Open(nil, p.Credential[:a.NonceSize()], p.Credential[a.NonceSize():], []byte(w+":"+p.PluginID+":"+p.CredentialID()+":v1"))
 	if e != nil {
 		return "", errors.New("plugin credential authentication failed")
 	}
@@ -53,7 +53,7 @@ func (s *PluginService) encryptAccount(w string, p PluginAccount, secret string)
 	if _, e = rand.Read(n); e != nil {
 		return nil, e
 	}
-	return a.Seal(n, n, []byte(secret), []byte(w+":"+p.PluginID+":"+p.ID+":v1")), nil
+	return a.Seal(n, n, []byte(secret), []byte(w+":"+p.PluginID+":"+p.CredentialID()+":v1")), nil
 }
 func (s *PluginService) GetAccount(ctx context.Context, w, a, employee, plugin string, versions ...string) (PluginAccount, error) {
 	var out PluginAccount
@@ -159,6 +159,15 @@ func (s *PluginService) PutAccount(ctx context.Context, w, a, employee, plugin s
 				return Fail("plugin_version_conflict", 409, "原账号已变更")
 			}
 		}
+		if out.CredentialSourceID != "" {
+			prior, err := t.Account(ctx, employee, plugin, out.PluginVersionID)
+			if err != nil {
+				return err
+			}
+			if prior.CredentialSourceID != out.CredentialSourceID || prior.Version != out.Version-1 || prior.CredentialRevision != baseline.account.CredentialRevision {
+				return Fail("plugin_version_conflict", 409, "原账号已变更")
+			}
+		}
 		if err := t.SaveAccount(ctx, out, r.Version == 0 || legacy != nil); err != nil {
 			return err
 		}
@@ -208,7 +217,11 @@ func (s *PluginService) RevokeAccount(ctx context.Context, w, a, employee, plugi
 		if p.Version != version {
 			return Fail("plugin_version_conflict", 409, "账号已更新，请刷新")
 		}
-		def, materialErr = t.GetVersion(ctx, plugin, p.PluginVersionID)
+		versionID := p.PluginVersionID
+		if p.CredentialSourceID != "" {
+			versionID = p.CredentialVersionID
+		}
+		def, materialErr = t.GetVersion(ctx, plugin, versionID)
 		if materialErr == nil {
 			def, materialErr = def.forAuthMethod(p.AuthMethod)
 		}
@@ -325,5 +338,8 @@ func (b *staticConnectionBaseline) read(ctx context.Context, t PluginTx, a, empl
 		return Fail("oauth_required", 409, "请通过 OAuth 连接账号")
 	}
 	b.definition, e = b.definition.forAuthMethod(method)
-	return e
+	if e != nil {
+		return e
+	}
+	return prepareAccountReplacement(ctx, t, b.definition, &b.account, r.Secret != nil)
 }

@@ -358,7 +358,7 @@ const resources: Record<keyof typeof zh, string> = {
   'packages.optionOfficial': 'Official · {name}',
   'packages.optionWorkspace': 'Workspace · {name}',
   'packages.upgradeConfirmNoAuth': 'Once confirmed, all standalone installations of this plugin for this employee will upgrade.',
-  'packages.upgradeConfirmWithAuth': 'Once confirmed, all standalone installations of this plugin for this employee will upgrade. Connect an account for the new version first.',
+  'packages.upgradeConfirmWithAuth': 'Once confirmed, all standalone installations of this plugin for this employee will upgrade. The existing account is reused when authentication and the service target are unchanged; reconnect only when required.',
   'packages.channelUpgradeConfirm': 'Upgrade this plugin in this channel package only, using the linked bot. Newly accepted work uses the new tools.',
   'packages.wechat.legacyKept': 'The legacy connection stays unchanged. It will switch only after you add a dedicated account for this employee and save the package.',
   'packages.wechat.legacyReadFailed': 'Unable to load legacy WeChat Official Account right now',
