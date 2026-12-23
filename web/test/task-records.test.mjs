@@ -8,8 +8,8 @@ const window = new Window({ url: 'http://127.0.0.1:5173/' });
 for (const key of ['window','document','navigator','HTMLElement','Element','SVGElement','Node','Text','Comment','Image','InputEvent','MouseEvent','KeyboardEvent','HTMLInputElement','Document','MutationObserver','ResizeObserver','getComputedStyle','requestAnimationFrame','cancelAnimationFrame']) {
   const value = key === 'window' ? window : window[key]; if (value !== undefined) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value: typeof value === 'function' && ['getComputedStyle','requestAnimationFrame','cancelAnimationFrame'].includes(key) ? value.bind(window) : value });
 }
-const built = await esbuild.build({ stdin: { contents: "export {default as Detail} from './src/direction2/components/TaskDetailPanel.vue'; export {default as Board} from './src/direction2/views/PlatformWorkItems.vue'; export {default as Center} from './src/direction2/views/TasksAndCollaborationView.vue'; export {default as List} from './src/direction2/views/PlatformTasksView.vue'; export {activeWorkspaceId} from './src/direction2/api/client'; export {createApp,h,nextTick,ref} from 'vue';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', define: { 'import.meta.env.VITE_PLATFORM_REAL':'true', 'import.meta.env.DEV':'false' }, plugins: [{name:'vue',setup(b){b.onLoad({filter:/\.vue$/},async({path})=>({contents:compileScript(parse(await fs.readFile(path,'utf8')).descriptor,{id:path,inlineTemplate:true}).content,loader:'ts'}));}}] });
-const { Detail, Board, Center, List, activeWorkspaceId, createApp, h, nextTick, ref } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
+const built = await esbuild.build({ stdin: { contents: "export {default as Detail} from './src/direction2/components/TaskDetailPanel.vue'; export {default as Board} from './src/direction2/views/PlatformWorkItems.vue'; export {default as Center} from './src/direction2/views/TasksAndCollaborationView.vue'; export {default as List} from './src/direction2/views/PlatformTasksView.vue'; export {activeWorkspaceId} from './src/direction2/api/client'; export {setLocale} from './src/direction2/i18n'; export {createApp,h,nextTick,ref} from 'vue';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, write: false, format: 'esm', platform: 'node', define: { 'import.meta.env.VITE_PLATFORM_REAL':'true', 'import.meta.env.DEV':'false' }, plugins: [{name:'vue',setup(b){b.onLoad({filter:/\.vue$/},async({path})=>({contents:compileScript(parse(await fs.readFile(path,'utf8')).descriptor,{id:path,inlineTemplate:true}).content,loader:'ts'}));}}] });
+const { Detail, Board, Center, List, activeWorkspaceId, setLocale, createApp, h, nextTick, ref } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 const wait = async (ms=60) => { await new Promise(r=>setTimeout(r,ms)); await nextTick(); };
 class Source { static all=[]; constructor(url){this.url=url;this.closed=false;this.listeners=new Map();Source.all.push(this);} addEventListener(t,f){this.listeners.set(t,f);} close(){this.closed=true;} }
 globalThis.EventSource=Source;
@@ -30,6 +30,55 @@ async function mount(component=Detail, override=()=>null, initial={}) {
   const host=document.createElement('div');document.body.appendChild(host);const app=createApp({render:()=>h(component,{...props.value,onNavigate:(...args)=>navigation.push(args)})});app.mount(host);await wait();await wait();
   return {calls,props,host,navigation,async cleanup(){app.unmount();host.remove();await wait();}};
 }
+test('terminal task steps update after SSE and stay finished after refresh', async () => {
+  let state = 'working';
+  const detail = () => {
+    const progress = {
+      turn_id: 'turn-1', plan_version: '1', seq: '1',
+      occurred_at: '2026-11-17T01:00:00Z', summary: '', metric: null,
+      steps: [
+        { id: 'check', label: 'Check', status: state === 'working' ? 'in_progress' : 'finished' },
+        { id: 'send', label: 'Send', status: 'done' },
+      ],
+    };
+    return { ...task(), reported_progress: progress, card: {
+      state, progress, title: 'Delivery', goal: 'Send', required_files: [], edition: 1, version: state === 'working' ? '1' : '2',
+    } };
+  };
+  const override = url => {
+    if (url.endsWith('/tasks/one')) return Response.json(detail());
+    if (url.endsWith('/tasks/one/comments')) return Response.json({ items: [], can_comment: false });
+    return null;
+  };
+  const m = await mount(Detail, override);
+  try {
+    assert.ok(m.host.querySelector('.timeline .in_progress'));
+    state = 'delivered';
+    Source.all[0].listeners.get('task.card_updated')({
+      data: JSON.stringify({ type: 'task.card_updated', session_id: 's-one', task_id: 'one', seq: '2' }),
+      lastEventId: 'live-2',
+    });
+    await wait();
+    assert.equal(m.host.querySelector('.timeline .finished small')?.textContent, '已结束');
+    assert.equal(m.host.querySelector('.timeline .done small')?.textContent, '已完成');
+    assert.equal(m.host.querySelector('.timeline .in_progress'), null);
+  } finally {
+    await m.cleanup();
+  }
+  setLocale('en-US', { persist: false });
+  try {
+    const refreshed = await mount(Detail, override);
+    try {
+      assert.equal(refreshed.host.querySelector('.timeline .finished small')?.textContent, 'Finished');
+      assert.equal(refreshed.host.querySelector('.timeline .done small')?.textContent, 'Completed');
+    } finally {
+      await refreshed.cleanup();
+    }
+  } finally {
+    setLocale('zh-CN', { persist: false });
+  }
+});
+
 test('task center shows only cards and my confirmations; old board links fall back safely', async () => {
   const m = await mount(Center, url => url.endsWith('/human-requests') ? Response.json({items:[],total:0}) : null, {workspace:'w'});
   try {

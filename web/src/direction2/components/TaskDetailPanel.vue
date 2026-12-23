@@ -683,6 +683,7 @@ onUnmounted(() => {
             :workspace="workspaceId"
             :session-id="detail?.session_id || ''"
             :initial-progress="detail?.reported_progress"
+            :card-state="detail?.card?.state"
             :title="detail?.agent.name || t('tasks.detail.defaultAgentTitle')"
             :read-only="!guest && (!!detail?.card || !canSupplement)"
             :task-center="taskCenter"

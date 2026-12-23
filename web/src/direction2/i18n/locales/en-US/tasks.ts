@@ -398,6 +398,7 @@ const tasks: Record<keyof typeof zh, string> = {
   'steps.status.pending': 'Pending',
   'steps.status.inProgress': 'In progress',
   'steps.status.skipped': 'Skipped',
+  'steps.status.finished': 'Finished',
   'steps.status.unreported': 'Not reported complete',
   'steps.heading.submitted': 'Steps at submission',
   'steps.heading.previous': 'Previous round progress',
