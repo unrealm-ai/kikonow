@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme/preview-carousel.webp" alt="KIKONOW preview: homepage delegation, cloud sandbox workbench, long-running task approvals, industry templates, MCP plugins, per-surface permissions, and deliverables" width="100%" />
+  <img src="docs/assets/readme/preview-carousel-en.webp" alt="KIKONOW preview: unified delegation homepage, cloud sandbox workbench, long-running task approvals, AI Employee Plaza, enterprise MCP plugins, per-surface permissions, and multi-IM channels" width="100%" />
 </p>
 
 
@@ -92,7 +92,7 @@ Release tagging details: [docs/spec/tagged-multiarch-release.md](docs/spec/tagge
 ---
 
 ## Architecture
-![KIKONOW architecture diagram](docs/architecture/assets/architecture-sketch-v5.png)
+![KIKONOW system architecture diagram](docs/architecture/assets/architecture-en.png)
 
 > More design docs: [Architecture Overview](docs/architecture/README.md) · [Domain Model](docs/architecture/domain-model.md) · [Conversation Lifecycle](docs/architecture/conversation-lifecycle.md) · [Feature Status &amp; Roadmap](docs/README.md#功能状态)
 
