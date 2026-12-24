@@ -1,6 +1,8 @@
 # 架构手稿维护记录
 
-根 README 使用 [architecture-sketch-v5.png](architecture-sketch-v5.png)，局部更新三端办公渠道、事件回执、原生 Pi 会话、Task 的三条 MCP 连线及持久 Sandbox 的规划标记。
+根 README 已升级为双语矢量高清架构图：英文 `README.md` 使用 [architecture-en.png](architecture-en.png)，中文 `README_ZH.md` 使用 [architecture-zh.png](architecture-zh.png)，同步体现多 Harness 引擎（Pi / Codex / Claude Code / AGY / WorkBuddy）、`process` / Rootless Podman 容器沙箱、受管 CLI、企业 IM 主动长连接以及三条 MCP 与 PluginAuth 凭据中继链路。
+
+历史手稿 [architecture-sketch-v5.png](architecture-sketch-v5.png) 归档保留（曾用于局部更新三端办公渠道、事件回执、原生 Pi 会话、Task 的三条 MCP 连线及持久 Sandbox 的规划标记）。
 
 架构速览中的历史示意使用 [architecture-sketch-v4.png](architecture-sketch-v4.png)，更新于 2026-11-16。使用内置 image_gen 编辑工具，在 v3 上将组件标签统一为 backend，并保留所有组件边界及交互箭头。
 

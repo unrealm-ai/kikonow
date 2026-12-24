@@ -29,7 +29,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/readme/preview-carousel.webp" alt="KIKONOW 界面预览：首页派活、云端沙箱全屏工作台、长周期任务拍板、行业模板市场、MCP 插件生态、分场景权限与产物交付" width="100%" />
+  <img src="docs/assets/readme/preview-carousel-zh.webp" alt="KIKONOW 界面预览：统一工作台首页、云端沙箱全屏工作台、长周期任务拍板、AI 员工广场、企业 MCP 插件生态、分场景权限能力包与多端企业 IM 接入" width="100%" />
 </p>
 
 
@@ -92,7 +92,7 @@ cd kikonow
 ---
 
 ## 系统架构
-![KIKONOW 架构图](docs/architecture/assets/architecture-sketch-v5.png)
+![KIKONOW 系统架构图](docs/architecture/assets/architecture-zh.png)
 
 > 更多设计文档：[整体架构速览](docs/architecture/README.md) · [领域模型](docs/architecture/domain-model.md) · [会话生命周期](docs/architecture/conversation-lifecycle.md) · [功能状态与路线图](docs/README.md#功能状态)
 
