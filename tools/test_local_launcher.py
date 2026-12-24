@@ -58,7 +58,7 @@ class Launcher(unittest.TestCase):
         self.stub("docker", r"""
 printf '%s\n' "$*" >> "$TRACE"
 case "$*" in
-  'ps -aq --filter label=com.docker.compose.project=kikoteam-local')
+  'ps -aq --filter label=com.docker.compose.project=kikonow-local')
     [ "${DIAG_FIXTURE:-}" != yes ] || printf '%s\n' abcdef012345 012345abcdef
     exit 0 ;;
   'inspect --type container --format '*)
@@ -90,10 +90,10 @@ case "$*" in
     if [ "${FIXTURE_OLD_RELEASE:-no}" = yes ]; then contract=; fi
     printf '%s %s %s %s sha256:%s sha256:%s sha256:%s sha256:%s sha256:%s' "$version" "$sha" "$contract" "${FIXTURE_ARCHES:-amd64 arm64}" "$digest1" "$digest2" "$digest3" "$digest4" "$digest5"
     exit 0 ;;
-  'image inspect --format '*'/kikoteam/'*)
+  'image inspect --format '*'/kikonow/'*)
     [ "${CACHED_RELEASE:-}" = yes ] && printf 'linux/arm64\n'
     exit 0 ;;
-  'pull --platform '*'/kikoteam/'*)
+  'pull --platform '*'/kikonow/'*)
     case "$*" in
       */agent-engine@*)
         case "${FAIL_IMAGE:-}" in
@@ -109,7 +109,7 @@ case "$*" in
         ;;
     esac
     exit 0 ;;
-  'volume ls'*) [ "${OLD_VOLUME:-}" != yes ] || printf '%s\n' kikoteam-local-postgres-data; exit 0 ;;
+  'volume ls'*) [ "${OLD_VOLUME:-}" != yes ] || printf '%s\n' kikonow-local-postgres-data; exit 0 ;;
   'volume inspect '*) [ "${OLD_VOLUME:-}" = yes ]; exit $? ;;
   *' build backend event-hub agent-engine'*) [ "${FAIL_BUILD:-}" != yes ]; exit $? ;;
   *' run --pull never --rm --no-deps event-hub migrate') [ "${FAIL_MIGRATION:-}" != yes ]; exit $? ;;
@@ -133,13 +133,13 @@ case "$*" in
     exit $? ;;
   'context inspect --format '*)
     printf 'unix:///var/run/docker.sock\n'; exit 0 ;;
-  'network inspect --format '*kikoteam-local-cx-*)
+  'network inspect --format '*kikonow-local-cx-*)
     [ "${CX_FIXTURE:-}" = yes ] || exit 1
     for d in "$HOME"/.kiko-codex/checkouts/*; do key=${d##*/}; break; done
     short=$(printf '%s' "$key" | cut -c1-12)
     printf 'bridge true %s kcx%s 172.28.244.1\n' "$key" "$short"
     exit 0 ;;
-  'network inspect kikoteam-local-xhs-instances'|'image inspect xpzouying/xiaohongshu-mcp@'*)
+  'network inspect kikonow-local-xhs-instances'|'image inspect xpzouying/xiaohongshu-mcp@'*)
     [ "${NEW_XHS_RESOURCES:-}" != yes ]; exit $? ;;
   *' up -d --no-build --no-deps --wait --wait-timeout 60 xhs-runtime')
     [ "${FAIL_XHS_UP:-}" != yes ]; exit $? ;;
@@ -191,7 +191,7 @@ exit 0
         self.assertIn("action=die time_unix=1796940001 exit_code=1 signal=none", result.stdout)
         self.assertNotIn("redact-secret", result.stdout + result.stderr)
         self.assertTrue(self.commands()[-1].endswith(" logs --tail 100"))
-        self.assertIn("ps -aq --filter label=com.docker.compose.project=kikoteam-local", self.commands())
+        self.assertIn("ps -aq --filter label=com.docker.compose.project=kikonow-local", self.commands())
 
     def test_pinned_version_addresses_the_accepted_manifest(self):
         self.launch("--version", "v1.2.3", FIXTURE_VERSION="v1.2.3")
@@ -565,7 +565,7 @@ esac''')
             self.assertIn(" exec -T backend sh -ec ", check)
             self.assertIn("compose.release-xhs.yaml", up)
             self.assertTrue(up.endswith(" up -d --no-build --no-deps --wait --wait-timeout 60 xhs-runtime"))
-        self.assertIn("network create kikoteam-local-xhs-instances", self.commands())
+        self.assertIn("network create kikonow-local-xhs-instances", self.commands())
         self.assertNotIn(token, self.trace.read_text())
         self.assertEqual(self.cfg.read_bytes(), env_before)
 

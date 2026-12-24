@@ -4,8 +4,8 @@ import "path/filepath"
 
 const (
 	ContainerPort = "18081"
-	RunnerBinary  = "/opt/kikoteam/sandbox-runner/bin/sandbox-runner"
-	BuiltinScript = "/opt/kikoteam/sandbox-runner/builtin-mcp/dist/http-main.js"
+	RunnerBinary  = "/opt/kikonow/sandbox-runner/bin/sandbox-runner"
+	BuiltinScript = "/opt/kikonow/sandbox-runner/builtin-mcp/dist/http-main.js"
 )
 
 // Launch bootstraps one Runner instance.

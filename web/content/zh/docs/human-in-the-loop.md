@@ -1,8 +1,8 @@
 ---
 title: "待人工确认（Human-in-the-loop）与事项交接"
 seoTitle: "待人工确认审批机制与跨员工事项交接指南"
-description: "详解 KIKO（Kikoteam，kikoteam.com）内置的 Human-in-the-loop 人工确认收件箱、requires_action 停稳续跑机制与 WorkItem 跨员工协作看板。"
-directAnswer: "当 AI 员工遇到高风险操作或关键业务拍板时，KIKO（Kikoteam，kikoteam.com）内置的「待人工确认」机制会让任务进入 requires_action 状态安全停稳，仅向指定确认人展示完整背景与候选项；获批答复后在原 Task 与 Session 上原位续跑，且同一问题仅生效一次。"
+description: "详解 KIKO（KIKONOW，kikoteam.com）内置的 Human-in-the-loop 人工确认收件箱、requires_action 停稳续跑机制与 WorkItem 跨员工协作看板。"
+directAnswer: "当 AI 员工遇到高风险操作或关键业务拍板时，KIKO（KIKONOW，kikoteam.com）内置的「待人工确认」机制会让任务进入 requires_action 状态安全停稳，仅向指定确认人展示完整背景与候选项；获批答复后在原 Task 与 Session 上原位续跑，且同一问题仅生效一次。"
 category: governance
 order: 1
 updatedAt: "2026-12-06"
@@ -23,7 +23,7 @@ faq:
     a: "不会。跨员工交接通过 WorkItem 与 Assignment 传递显式移交的目标、进展与固定版本文件；下游员工使用自己独立的 Task、Session、模型配置与能力包权限运行。"
 ---
 
-企业落地 **AI 数字员工** 时，最大的顾虑往往不是“模型不够聪明”，而是“**不敢放手让它改数据、发消息、批退款或触发线上变更**”。KIKO（Kikoteam，`kikoteam.com`）在平台底层原生内置了 **待人工确认（Human-in-the-loop）** 与 **跨员工事项交接（WorkItem）** 两大协同治理机制。
+企业落地 **AI 数字员工** 时，最大的顾虑往往不是“模型不够聪明”，而是“**不敢放手让它改数据、发消息、批退款或触发线上变更**”。KIKO（KIKONOW，`kikoteam.com`）在平台底层原生内置了 **待人工确认（Human-in-the-loop）** 与 **跨员工事项交接（WorkItem）** 两大协同治理机制。
 
 ## 一、待人工确认的工作流（4 步闭环）
 

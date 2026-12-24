@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func eventConfig(raw json.RawMessage) service.EventHookConfig {

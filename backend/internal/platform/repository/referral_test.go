@@ -8,10 +8,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
-	mprepo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
+	mprepo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestReferralHTTPAndAtomicRewards(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 func TestContainerMountsRemainOwnerScopedAndLimited(t *testing.T) {

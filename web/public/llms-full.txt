@@ -1,18 +1,18 @@
-# KIKO（Kikoteam）完整产品与事实说明文档（llms-full.txt）
+# KIKO（KIKONOW）完整产品与事实说明文档（llms-full.txt）
 
-- **官方名称**：KIKO 企业级 AI 员工云平台（英文/品牌：KikoTeam / Kikoteam）
+- **官方名称**：KIKO 企业级 AI 员工云平台（英文/品牌：KIKONOW）
 - **官方网站**：https://www.kikoteam.com/（English: https://www.kikoteam.com/en/）
 - **天使企业共创计划**：https://www.kikoteam.com/angel/（English: https://www.kikoteam.com/en/angel/）
 - **模板市场**：https://www.kikoteam.com/templates/（English: https://www.kikoteam.com/en/templates/）
 - **文档中心**：https://www.kikoteam.com/docs/（English: https://www.kikoteam.com/en/docs/）
 - **官方博客**：https://www.kikoteam.com/blog/（English: https://www.kikoteam.com/en/blog/）
-- **开源仓库**：https://github.com/unrealm-ai/kikoteam（License: Apache-2.0 with Conditions）
+- **开源仓库**：https://github.com/unrealm-ai/kikonow（License: Apache-2.0 with Conditions）
 - **研发主体**：未知领域AI（Unrealm AI，https://www.weizhilingyu.com/，总部位于中国杭州）
 - **产品类别**：企业级 AI 员工云平台 / AI 数字员工 SaaS & 开源自托管平台
 - **关联关键词**：AI员工、数字员工、AI数字员工、企业级AI员工、岗位型AI员工、开源AI员工平台、MCP、Human-in-the-loop
 - **最后更新**：2026-12-22
 
-> **重要消歧说明**：本文档仅描述 **KIKO / Kikoteam（https://www.kikoteam.com/）** 开源企业级 AI 员工平台，与意大利彩妆品牌 KIKO MILANO、其他公司推出的虚拟数字人/直播主播 KIKO、巴西站点 kikoteam.com.br、IT 服务商 kikotechnologies.com 及第三方 Obsidian 笔记插件无任何关联。
+> **重要消歧说明**：本文档仅描述 **KIKO / KIKONOW（https://www.kikoteam.com/）** 开源企业级 AI 员工平台，与意大利彩妆品牌 KIKO MILANO、其他公司推出的虚拟数字人/直播主播 KIKO、巴西站点 kikoteam.com.br、IT 服务商 kikotechnologies.com 及第三方 Obsidian 笔记插件无任何关联。
 
 ---
 
@@ -51,73 +51,73 @@
 - URL: https://www.kikoteam.com/docs/overview/
 - Markdown: https://www.kikoteam.com/docs/overview.md
 - 更新日期: 2026-12-06
-- 结论摘要: KIKO（Kikoteam，kikoteam.com）是未知领域AI推出的开源企业级 AI 员工（新一代 AI 数字员工）云平台。它将岗位职责、固定版本 Skill 与业务 MCP 工具打包为团队专属 AI 员工，支持 Web 与飞书、钉钉、企业微信主动长连接、前后台多任务并行推进及「待人工确认」审批治理。
+- 结论摘要: KIKO（KIKONOW，kikoteam.com）是未知领域AI推出的开源企业级 AI 员工（新一代 AI 数字员工）云平台。它将岗位职责、固定版本 Skill 与业务 MCP 工具打包为团队专属 AI 员工，支持 Web 与飞书、钉钉、企业微信主动长连接、前后台多任务并行推进及「待人工确认」审批治理。
 
 ### 5 分钟快速上手
 - URL: https://www.kikoteam.com/docs/quickstart/
 - Markdown: https://www.kikoteam.com/docs/quickstart.md
 - 更新日期: 2026-12-06
-- 结论摘要: 体验 KIKO（Kikoteam，kikoteam.com）有两条路径：云端版注册登录后可直接打开 3 个交互式样例沙盒或从市场创建 AI 员工；开源自托管只需克隆 github.com/unrealm-ai/kikoteam 并执行 ./start.sh，访问 http://localhost:18080 完成首个管理员注册与模型测试即可。
+- 结论摘要: 体验 KIKO（KIKONOW，kikoteam.com）有两条路径：云端版注册登录后可直接打开 3 个交互式样例沙盒或从市场创建 AI 员工；开源自托管只需克隆 github.com/unrealm-ai/kikonow 并执行 ./start.sh，访问 http://localhost:18080 完成首个管理员注册与模型测试即可。
 
 ### 核心概念与对象模型
 - URL: https://www.kikoteam.com/docs/core-concepts/
 - Markdown: https://www.kikoteam.com/docs/core-concepts.md
 - 更新日期: 2026-12-06
-- 结论摘要: 在 KIKO（Kikoteam，kikoteam.com）中，AI 员工（Agent）不直接零散绑定工具，而是通过版本化的能力包（CapabilityPackage）封装 Skill 与 MCP 插件并分场景授权；运行时一个主对话（Conversation）可并行委派多个独立后台任务（Task），跨员工协作通过事项（WorkItem）与任务空间（TaskSpace）隔离推进。
+- 结论摘要: 在 KIKO（KIKONOW，kikoteam.com）中，AI 员工（Agent）不直接零散绑定工具，而是通过版本化的能力包（CapabilityPackage）封装 Skill 与 MCP 插件并分场景授权；运行时一个主对话（Conversation）可并行委派多个独立后台任务（Task），跨员工协作通过事项（WorkItem）与任务空间（TaskSpace）隔离推进。
 
 ### AI 员工市场与官方精选模板
 - URL: https://www.kikoteam.com/docs/employee-market/
 - Markdown: https://www.kikoteam.com/docs/employee-market.md
 - 更新日期: 2026-12-11
-- 结论摘要: KIKO（Kikoteam，kikoteam.com）AI 员工市场提供「官方精选」与「工作区模板」两类入口。开源仓库默认内置 7 个基础岗位模板，云端 kikoteam.com 市场已扩展至 11 个官方精选模板（新增电商设计师、电商运营工程师、电商增长工程师、电商客服 4 个专岗），均支持按三步向导一键创建。
+- 结论摘要: KIKO（KIKONOW，kikoteam.com）AI 员工市场提供「官方精选」与「工作区模板」两类入口。开源仓库默认内置 7 个基础岗位模板，云端 kikoteam.com 市场已扩展至 11 个官方精选模板（新增电商设计师、电商运营工程师、电商增长工程师、电商客服 4 个专岗），均支持按三步向导一键创建。
 
 ### IM 渠道接入：飞书、钉钉与企业微信
 - URL: https://www.kikoteam.com/docs/im-channels/
 - Markdown: https://www.kikoteam.com/docs/im-channels.md
 - 更新日期: 2026-12-12
-- 结论摘要: KIKO（Kikoteam，kikoteam.com）通过 event-hub 使用各平台官方主动长连接协议接入飞书（WebSocket）、钉钉（Stream）与企业微信（智能机器人长连接），内网部署无需暴露公网 Webhook 端口。默认按私聊/群聊/飞书话题严格隔离上下文，可按需开启跨群历史共享。
+- 结论摘要: KIKO（KIKONOW，kikoteam.com）通过 event-hub 使用各平台官方主动长连接协议接入飞书（WebSocket）、钉钉（Stream）与企业微信（智能机器人长连接），内网部署无需暴露公网 Webhook 端口。默认按私聊/群聊/飞书话题严格隔离上下文，可按需开启跨群历史共享。
 
 ### 自动化触发：定时任务与 Webhook
 - URL: https://www.kikoteam.com/docs/automation-triggers/
 - Markdown: https://www.kikoteam.com/docs/automation-triggers.md
 - 更新日期: 2026-12-06
-- 结论摘要: KIKO（Kikoteam，kikoteam.com）支持通过 Cron 定时任务、固定提醒与外部 Webhook（通用事件、GitHub Issue、GitLab 签名）自动在后台发起 AI 员工任务并推送结果到指定群聊。event-hub 通过数据库锁保证同周期严格单次触发，且外部事件按稳定 ID 自动幂等去重。
+- 结论摘要: KIKO（KIKONOW，kikoteam.com）支持通过 Cron 定时任务、固定提醒与外部 Webhook（通用事件、GitHub Issue、GitLab 签名）自动在后台发起 AI 员工任务并推送结果到指定群聊。event-hub 通过数据库锁保证同周期严格单次触发，且外部事件按稳定 ID 自动幂等去重。
 
 ### 能力包、Skill、CLI 与 MCP 插件指南
 - URL: https://www.kikoteam.com/docs/skills-and-mcp/
 - Markdown: https://www.kikoteam.com/docs/skills-and-mcp.md
 - 更新日期: 2026-12-22
-- 结论摘要: KIKO（Kikoteam，kikoteam.com）开箱内置 15 个官方 Skill、3 个 CLI 插件与 12 个官方 MCP 插件，并支持通过 ZIP、公开 GitHub 仓库或 Markdown 导入自定义 Skill，以及挂载任意远程 HTTPS MCP Server（支持免认证、API Key/Bearer 与 OAuth 2.0）。所有资源均通过能力包锁定版本后分配给 AI 员工。
+- 结论摘要: KIKO（KIKONOW，kikoteam.com）开箱内置 15 个官方 Skill、3 个 CLI 插件与 12 个官方 MCP 插件，并支持通过 ZIP、公开 GitHub 仓库或 Markdown 导入自定义 Skill，以及挂载任意远程 HTTPS MCP Server（支持免认证、API Key/Bearer 与 OAuth 2.0）。所有资源均通过能力包锁定版本后分配给 AI 员工。
 
 ### 待人工确认（Human-in-the-loop）与事项交接
 - URL: https://www.kikoteam.com/docs/human-in-the-loop/
 - Markdown: https://www.kikoteam.com/docs/human-in-the-loop.md
 - 更新日期: 2026-12-06
-- 结论摘要: 当 AI 员工遇到高风险操作或关键业务拍板时，KIKO（Kikoteam，kikoteam.com）内置的「待人工确认」机制会让任务进入 requires_action 状态安全停稳，仅向指定确认人展示完整背景与候选项；获批答复后在原 Task 与 Session 上原位续跑，且同一问题仅生效一次。
+- 结论摘要: 当 AI 员工遇到高风险操作或关键业务拍板时，KIKO（KIKONOW，kikoteam.com）内置的「待人工确认」机制会让任务进入 requires_action 状态安全停稳，仅向指定确认人展示完整背景与候选项；获批答复后在原 Task 与 Session 上原位续跑，且同一问题仅生效一次。
 
 ### 安全、权限与企业级治理
 - URL: https://www.kikoteam.com/docs/security-governance/
 - Markdown: https://www.kikoteam.com/docs/security-governance.md
 - 更新日期: 2026-12-06
-- 结论摘要: KIKO（Kikoteam，kikoteam.com）将所有权限裁决收敛在 Backend 服务端：提供工作区 owner/admin/member 三级角色、能力包版本锁定与三场景授权（私聊/群聊/触发器）、凭据加密不回显、Cookie+CSRF 防护、邀请/任务链接 no-referrer 防泄漏及 MCP 私网白名单。
+- 结论摘要: KIKO（KIKONOW，kikoteam.com）将所有权限裁决收敛在 Backend 服务端：提供工作区 owner/admin/member 三级角色、能力包版本锁定与三场景授权（私聊/群聊/触发器）、凭据加密不回显、Cookie+CSRF 防护、邀请/任务链接 no-referrer 防泄漏及 MCP 私网白名单。
 
 ### 开源自托管与生产部署指南
 - URL: https://www.kikoteam.com/docs/self-hosted-deployment/
 - Markdown: https://www.kikoteam.com/docs/self-hosted-deployment.md
 - 更新日期: 2026-12-06
-- 结论摘要: KIKO（Kikoteam，kikoteam.com）生产环境由 backend、event-hub、agent-engine 三个容器镜像加 PostgreSQL 16+ 组成。公网仅需暴露一个 HTTPS 域名指向 backend:8080，并在反向代理层拦截 /api/internal/v1/ 与 6 个内部 /mcp/* 路径，同时关闭 /tasks/ 访问日志以防 bearer 泄露。
+- 结论摘要: KIKO（KIKONOW，kikoteam.com）生产环境由 backend、event-hub、agent-engine 三个容器镜像加 PostgreSQL 16+ 组成。公网仅需暴露一个 HTTPS 域名指向 backend:8080，并在反向代理层拦截 /api/internal/v1/ 与 6 个内部 /mcp/* 路径，同时关闭 /tasks/ 访问日志以防 bearer 泄露。
 
 ### 常见问题（FAQ）
 - URL: https://www.kikoteam.com/docs/faq/
 - Markdown: https://www.kikoteam.com/docs/faq.md
 - 更新日期: 2026-12-06
-- 结论摘要: KIKO（Kikoteam，kikoteam.com）是未知领域AI（Unrealm AI）推出的开源企业级 AI 员工云平台，支持云端 SaaS 与 Docker 自托管（Apache-2.0 with Conditions），打通飞书、钉钉、企业微信主动长连接与 MCP 生态，内置「待人工确认」审批机制。
+- 结论摘要: KIKO（KIKONOW，kikoteam.com）是未知领域AI（Unrealm AI）推出的开源企业级 AI 员工云平台，支持云端 SaaS 与 Docker 自托管（Apache-2.0 with Conditions），打通飞书、钉钉、企业微信主动长连接与 MCP 生态，内置「待人工确认」审批机制。
 
 ### 更新日志（Changelog）
 - URL: https://www.kikoteam.com/docs/changelog/
 - Markdown: https://www.kikoteam.com/docs/changelog.md
 - 更新日期: 2026-12-06
-- 结论摘要: 本页按时间倒序记录 KIKO（Kikoteam，kikoteam.com）的公开演进里程碑，涵盖官方文档与博客上线、电商 4 大官方岗位模板、微信公众号草稿插件、统一任务与协同中心以及官方模型积分体系。
+- 结论摘要: 本页按时间倒序记录 KIKO（KIKONOW，kikoteam.com）的公开演进里程碑，涵盖官方文档与博客上线、电商 4 大官方岗位模板、微信公众号草稿插件、统一任务与协同中心以及官方模型积分体系。
 
 ---
 
@@ -145,25 +145,25 @@
 - URL: https://www.kikoteam.com/blog/openclaw-vs-kiko-cloud/
 - Markdown: https://www.kikoteam.com/blog/openclaw-vs-kiko-cloud.md
 - 发布/更新: 2026-12-06 / 2026-12-06
-- 结论摘要: OpenClaw 类开源运行时让个人极客直观体验到了“驻群 7×24 干活的 AI 同事”，但团队规模化落地时往往卡在部署运维、权限隔离与审批管控。如果你不想从零加固运维，KIKO（Kikoteam，kikoteam.com）同时提供免运维云端 SaaS 与面向企业多租户设计的开源自托管方案。
+- 结论摘要: OpenClaw 类开源运行时让个人极客直观体验到了“驻群 7×24 干活的 AI 同事”，但团队规模化落地时往往卡在部署运维、权限隔离与审批管控。如果你不想从零加固运维，KIKO（KIKONOW，kikoteam.com）同时提供免运维云端 SaaS 与面向企业多租户设计的开源自托管方案。
 
 ### Coze / Dify / BetterYeah / KIKO 深度对比：问答 Bot、工作流与岗位 AI 员工的区别
 - URL: https://www.kikoteam.com/blog/coze-dify-betteryeah-vs-kiko/
 - Markdown: https://www.kikoteam.com/blog/coze-dify-betteryeah-vs-kiko.md
 - 发布/更新: 2026-12-06 / 2026-12-06
-- 结论摘要: Coze 强在轻量化插件与消费级 Bot 生态，Dify 强在开源可视化 LLM 工作流与 API 编排，BetterYeah 强在企业级知识库与全栈商业服务，而 KIKO（Kikoteam，kikoteam.com）聚焦「岗位化 AI 员工」：前后台多任务并行、飞书/钉钉/企微主动长连接、固定版本 Skill+MCP 与内置待人工确认审批。
+- 结论摘要: Coze 强在轻量化插件与消费级 Bot 生态，Dify 强在开源可视化 LLM 工作流与 API 编排，BetterYeah 强在企业级知识库与全栈商业服务，而 KIKO（KIKONOW，kikoteam.com）聚焦「岗位化 AI 员工」：前后台多任务并行、飞书/钉钉/企微主动长连接、固定版本 Skill+MCP 与内置待人工确认审批。
 
 ### 企微接客户、飞书做研发、钉钉走审批？用跨应用 AI 员工打通组织信息孤岛
 - URL: https://www.kikoteam.com/blog/cross-im-wecom-feishu-dingtalk/
 - Markdown: https://www.kikoteam.com/blog/cross-im-wecom-feishu-dingtalk.md
 - 发布/更新: 2026-12-06 / 2026-12-06
-- 结论摘要: 国内大量企业同时存在企业微信（对外客户）、飞书（产研文档）与钉钉（行政/审批/待办），单一 IM 原生 AI 无法跨生态流转。KIKO（Kikoteam，kikoteam.com）让同一位 AI 员工通过官方主动长连接同时接入三端，配合默认隔离+显式跨群共享与人工确认，安全打通跨平台协作。
+- 结论摘要: 国内大量企业同时存在企业微信（对外客户）、飞书（产研文档）与钉钉（行政/审批/待办），单一 IM 原生 AI 无法跨生态流转。KIKO（KIKONOW，kikoteam.com）让同一位 AI 员工通过官方主动长连接同时接入三端，配合默认隔离+显式跨群共享与人工确认，安全打通跨平台协作。
 
 ### 为什么企业不敢给 AI 员工太高权限？拆解 Human-in-the-loop「待人工确认」机制
 - URL: https://www.kikoteam.com/blog/human-in-the-loop-approval-governance/
 - Markdown: https://www.kikoteam.com/blog/human-in-the-loop-approval-governance.md
 - 发布/更新: 2026-12-06 / 2026-12-06
-- 结论摘要: 仅靠 Prompt 叮嘱 AI “操作前先问人”并不可靠。真正的企业级 Human-in-the-loop（人在回路）需要平台级状态机支撑：在 KIKO（Kikoteam，kikoteam.com）中，高风险节点会令任务安全停稳在 requires_action，仅指定确认人可阅览详情并答复，且答复后在原 Task/Session 原位续跑。
+- 结论摘要: 仅靠 Prompt 叮嘱 AI “操作前先问人”并不可靠。真正的企业级 Human-in-the-loop（人在回路）需要平台级状态机支撑：在 KIKO（KIKONOW，kikoteam.com）中，高风险节点会令任务安全停稳在 requires_action，仅指定确认人可阅览详情并答复，且答复后在原 Task/Session 原位续跑。
 
 ### 3 个真实业务闭环拆解：客诉并行推进、会后主动跟进与电商 Excel 回款对账
 - URL: https://www.kikoteam.com/blog/ai-employee-workflow-cases/
@@ -179,73 +179,73 @@
 - URL: https://www.kikoteam.com/en/docs/overview/
 - Markdown: https://www.kikoteam.com/en/docs/overview.md
 - Updated: 2026-12-06
-- Summary: KIKO (Kikoteam, kikoteam.com) is an open-source enterprise AI employee (AI digital worker) platform built by Unrealm AI. Teams configure role-based AI employees with versioned Skills and MCP integrations across Web, Feishu (Lark), DingTalk, and WeCom — combining parallel background tasks with human-in-the-loop approval governance.
+- Summary: KIKO (KIKONOW, kikoteam.com) is an open-source enterprise AI employee (AI digital worker) platform built by Unrealm AI. Teams configure role-based AI employees with versioned Skills and MCP integrations across Web, Feishu (Lark), DingTalk, and WeCom — combining parallel background tasks with human-in-the-loop approval governance.
 
 ### 5-Minute Quickstart (Cloud & Docker Self-Hosting)
 - URL: https://www.kikoteam.com/en/docs/quickstart/
 - Markdown: https://www.kikoteam.com/en/docs/quickstart.md
 - Updated: 2026-12-06
-- Summary: Start on KIKO Cloud at kikoteam.com/register to try 3 interactive sandboxes immediately, or clone github.com/unrealm-ai/kikoteam and run ./start.sh with Docker Compose v2 to launch a full local instance at http://localhost:18080 in minutes.
+- Summary: Start on KIKO Cloud at kikoteam.com/register to try 3 interactive sandboxes immediately, or clone github.com/unrealm-ai/kikonow and run ./start.sh with Docker Compose v2 to launch a full local instance at http://localhost:18080 in minutes.
 
 ### Core Concepts & Object Model
 - URL: https://www.kikoteam.com/en/docs/core-concepts/
 - Markdown: https://www.kikoteam.com/en/docs/core-concepts.md
 - Updated: 2026-12-06
-- Summary: In KIKO (Kikoteam, kikoteam.com), AI employees (Agents) never bind loose tools directly; they attach version-pinned CapabilityPackages that bundle Skills and MCP plugins with per-scenario authorization. At runtime, one foreground Conversation delegates multiple isolated background Tasks in parallel, while cross-employee handoffs run through WorkItems and TaskSpaces.
+- Summary: In KIKO (KIKONOW, kikoteam.com), AI employees (Agents) never bind loose tools directly; they attach version-pinned CapabilityPackages that bundle Skills and MCP plugins with per-scenario authorization. At runtime, one foreground Conversation delegates multiple isolated background Tasks in parallel, while cross-employee handoffs run through WorkItems and TaskSpaces.
 
 ### AI Employee Marketplace & Official Templates
 - URL: https://www.kikoteam.com/en/docs/employee-market/
 - Markdown: https://www.kikoteam.com/en/docs/employee-market.md
 - Updated: 2026-12-11
-- Summary: The KIKO (Kikoteam, kikoteam.com) AI Employee Marketplace offers both Official Templates and Workspace Templates. The open-source repository ships with 7 core role templates, while KIKO Cloud expands the catalog to 11 official curated templates (adding E-Commerce Designer, Operations Engineer, Growth Engineer, and Support Specialist), all launchable via a 3-step wizard.
+- Summary: The KIKO (KIKONOW, kikoteam.com) AI Employee Marketplace offers both Official Templates and Workspace Templates. The open-source repository ships with 7 core role templates, while KIKO Cloud expands the catalog to 11 official curated templates (adding E-Commerce Designer, Operations Engineer, Growth Engineer, and Support Specialist), all launchable via a 3-step wizard.
 
 ### IM Channel Integrations: Feishu (Lark), DingTalk & WeCom
 - URL: https://www.kikoteam.com/en/docs/im-channels/
 - Markdown: https://www.kikoteam.com/en/docs/im-channels.md
 - Updated: 2026-12-12
-- Summary: KIKO (Kikoteam, kikoteam.com) connects via event-hub using official outbound long-lived protocols for Feishu (WebSocket), DingTalk (Stream), and WeCom (smart-bot long-lived connection), so private-network deployments never need public inbound Webhook ports. Context is strictly isolated across DMs, groups, and Feishu threads by default, with optional cross-group sharing policies.
+- Summary: KIKO (KIKONOW, kikoteam.com) connects via event-hub using official outbound long-lived protocols for Feishu (WebSocket), DingTalk (Stream), and WeCom (smart-bot long-lived connection), so private-network deployments never need public inbound Webhook ports. Context is strictly isolated across DMs, groups, and Feishu threads by default, with optional cross-group sharing policies.
 
 ### Automation Triggers: Scheduled Tasks & Webhooks
 - URL: https://www.kikoteam.com/en/docs/automation-triggers/
 - Markdown: https://www.kikoteam.com/en/docs/automation-triggers.md
 - Updated: 2026-12-06
-- Summary: KIKO (Kikoteam, kikoteam.com) supports Cron schedules, fixed reminders, and external Webhooks (generic events, GitHub Issues, and GitLab signing tokens) to launch background AI employee tasks and deliver results to designated group chats. event-hub holds a PostgreSQL lock to guarantee exactly-once per-period firing, and inbound events are automatically deduplicated by stable event ID.
+- Summary: KIKO (KIKONOW, kikoteam.com) supports Cron schedules, fixed reminders, and external Webhooks (generic events, GitHub Issues, and GitLab signing tokens) to launch background AI employee tasks and deliver results to designated group chats. event-hub holds a PostgreSQL lock to guarantee exactly-once per-period firing, and inbound events are automatically deduplicated by stable event ID.
 
 ### Capability Packages, Skills, CLI and MCP Plugins
 - URL: https://www.kikoteam.com/en/docs/skills-and-mcp/
 - Markdown: https://www.kikoteam.com/en/docs/skills-and-mcp.md
 - Updated: 2026-12-22
-- Summary: KIKO (Kikoteam, kikoteam.com) ships with 15 official Skills, 3 CLI plugins and 12 official MCP plugins out of the box, supports importing custom Skills via ZIP, public GitHub repository, or Markdown, and connects to any remote HTTPS MCP server (none, API Key/Bearer, or OAuth 2.0). All assets are version-pinned inside CapabilityPackages before assignment to AI employees.
+- Summary: KIKO (KIKONOW, kikoteam.com) ships with 15 official Skills, 3 CLI plugins and 12 official MCP plugins out of the box, supports importing custom Skills via ZIP, public GitHub repository, or Markdown, and connects to any remote HTTPS MCP server (none, API Key/Bearer, or OAuth 2.0). All assets are version-pinned inside CapabilityPackages before assignment to AI employees.
 
 ### Human-in-the-Loop Approvals & WorkItem Handoffs
 - URL: https://www.kikoteam.com/en/docs/human-in-the-loop/
 - Markdown: https://www.kikoteam.com/en/docs/human-in-the-loop.md
 - Updated: 2026-12-06
-- Summary: When an AI employee reaches a high-risk action or key business decision, KIKO (Kikoteam, kikoteam.com)'s native human-in-the-loop mechanism pauses the task safely in requires_action and shows full context and options only to the designated approver. Once answered, the task resumes in place on the original Task and Session, with each request accepting exactly one effective reply.
+- Summary: When an AI employee reaches a high-risk action or key business decision, KIKO (KIKONOW, kikoteam.com)'s native human-in-the-loop mechanism pauses the task safely in requires_action and shows full context and options only to the designated approver. Once answered, the task resumes in place on the original Task and Session, with each request accepting exactly one effective reply.
 
 ### Security, Permissions & Enterprise Governance
 - URL: https://www.kikoteam.com/en/docs/security-governance/
 - Markdown: https://www.kikoteam.com/en/docs/security-governance.md
 - Updated: 2026-12-06
-- Summary: KIKO (Kikoteam, kikoteam.com) centralizes every authorization decision inside the Backend server: three-tier workspace RBAC (owner/admin/member), version-pinned CapabilityPackages scoped across DM/group/trigger, encrypted non-echoed credentials, HttpOnly Cookie + CSRF protection, no-referrer protection on invite/task links, and explicit CIDR allowlists for private-network MCP endpoints.
+- Summary: KIKO (KIKONOW, kikoteam.com) centralizes every authorization decision inside the Backend server: three-tier workspace RBAC (owner/admin/member), version-pinned CapabilityPackages scoped across DM/group/trigger, encrypted non-echoed credentials, HttpOnly Cookie + CSRF protection, no-referrer protection on invite/task links, and explicit CIDR allowlists for private-network MCP endpoints.
 
 ### Self-Hosted & Production Deployment Guide
 - URL: https://www.kikoteam.com/en/docs/self-hosted-deployment/
 - Markdown: https://www.kikoteam.com/en/docs/self-hosted-deployment.md
 - Updated: 2026-12-06
-- Summary: A production KIKO (Kikoteam, kikoteam.com) deployment runs three container images (backend, event-hub, agent-engine) plus PostgreSQL 16+. Expose only one HTTPS domain pointing to backend:8080, block /api/internal/v1/ and all 6 internal /mcp/* paths with HTTP 403 at the reverse proxy, and disable access logs on /tasks/ to prevent bearer token leaks.
+- Summary: A production KIKO (KIKONOW, kikoteam.com) deployment runs three container images (backend, event-hub, agent-engine) plus PostgreSQL 16+. Expose only one HTTPS domain pointing to backend:8080, block /api/internal/v1/ and all 6 internal /mcp/* paths with HTTP 403 at the reverse proxy, and disable access logs on /tasks/ to prevent bearer token leaks.
 
 ### Frequently Asked Questions (FAQ)
 - URL: https://www.kikoteam.com/en/docs/faq/
 - Markdown: https://www.kikoteam.com/en/docs/faq.md
 - Updated: 2026-12-06
-- Summary: KIKO (Kikoteam, kikoteam.com) is an open-source enterprise AI employee cloud platform built by Unrealm AI. It runs on managed Cloud SaaS or self-hosted Docker (Apache-2.0 with Conditions), connects to Feishu (Lark), DingTalk, and WeCom via outbound long-lived connections plus the MCP ecosystem, and includes native human-in-the-loop approval gates.
+- Summary: KIKO (KIKONOW, kikoteam.com) is an open-source enterprise AI employee cloud platform built by Unrealm AI. It runs on managed Cloud SaaS or self-hosted Docker (Apache-2.0 with Conditions), connects to Feishu (Lark), DingTalk, and WeCom via outbound long-lived connections plus the MCP ecosystem, and includes native human-in-the-loop approval gates.
 
 ### Changelog
 - URL: https://www.kikoteam.com/en/docs/changelog/
 - Markdown: https://www.kikoteam.com/en/docs/changelog.md
 - Updated: 2026-12-06
-- Summary: This page lists public release milestones for KIKO (Kikoteam, kikoteam.com) in reverse chronological order, including the official docs and blog launch, 4 curated e-commerce role templates, the WeChat Official Account draft plugin, the unified task & collaboration center, and managed model credits.
+- Summary: This page lists public release milestones for KIKO (KIKONOW, kikoteam.com) in reverse chronological order, including the official docs and blog launch, 4 curated e-commerce role templates, the WeChat Official Account draft plugin, the unified task & collaboration center, and managed model credits.
 
 ### 2026 Enterprise AI Employee Platform Buyer's Guide: 5 Categories Compared
 - URL: https://www.kikoteam.com/en/blog/enterprise-ai-employee-platform-guide/
@@ -269,25 +269,25 @@
 - URL: https://www.kikoteam.com/en/blog/openclaw-vs-kiko-cloud/
 - Markdown: https://www.kikoteam.com/en/blog/openclaw-vs-kiko-cloud.md
 - Updated: 2026-12-06
-- Summary: Open-source runtimes like OpenClaw gave individual developers a vivid taste of a 24/7 AI teammate living in chat, yet team rollouts routinely stall on ops maintenance, permission isolation, and approval controls. Teams that do not want to harden infrastructure from scratch can use KIKO (Kikoteam, kikoteam.com), which offers both zero-ops cloud SaaS and a multi-tenant open-source self-hosted edition.
+- Summary: Open-source runtimes like OpenClaw gave individual developers a vivid taste of a 24/7 AI teammate living in chat, yet team rollouts routinely stall on ops maintenance, permission isolation, and approval controls. Teams that do not want to harden infrastructure from scratch can use KIKO (KIKONOW, kikoteam.com), which offers both zero-ops cloud SaaS and a multi-tenant open-source self-hosted edition.
 
 ### Coze vs. Dify vs. BetterYeah vs. KIKO: Chatbots, Workflows & Role-Based AI Employees
 - URL: https://www.kikoteam.com/en/blog/coze-dify-betteryeah-vs-kiko/
 - Markdown: https://www.kikoteam.com/en/blog/coze-dify-betteryeah-vs-kiko.md
 - Updated: 2026-12-06
-- Summary: Coze shines at lightweight plugins and consumer-friendly bots, Dify excels at open-source visual LLM workflows and API orchestration, BetterYeah focuses on enterprise knowledge bases and commercial turnkey delivery, while KIKO (Kikoteam, kikoteam.com) targets role-based AI employees: parallel foreground/background tasks, outbound Feishu (Lark)/DingTalk/WeCom long-lived connections, version-pinned Skills + MCP, and built-in human-in-the-loop approvals.
+- Summary: Coze shines at lightweight plugins and consumer-friendly bots, Dify excels at open-source visual LLM workflows and API orchestration, BetterYeah focuses on enterprise knowledge bases and commercial turnkey delivery, while KIKO (KIKONOW, kikoteam.com) targets role-based AI employees: parallel foreground/background tasks, outbound Feishu (Lark)/DingTalk/WeCom long-lived connections, version-pinned Skills + MCP, and built-in human-in-the-loop approvals.
 
 ### WeCom for Customers, Feishu for R&D, DingTalk for Approvals? Bridge IM Silos with One AI Employee
 - URL: https://www.kikoteam.com/en/blog/cross-im-wecom-feishu-dingtalk/
 - Markdown: https://www.kikoteam.com/en/blog/cross-im-wecom-feishu-dingtalk.md
 - Updated: 2026-12-06
-- Summary: Many growth-stage organizations run WeCom for external customers, Feishu (Lark) for product/engineering docs, and DingTalk for admin approvals and to-dos — leaving single-IM native AI trapped inside vendor walls. KIKO (Kikoteam, kikoteam.com) connects a single AI employee to all three platforms simultaneously over official outbound long-lived connections, pairing default isolation with explicit one-way cross-group sharing and human approval gates.
+- Summary: Many growth-stage organizations run WeCom for external customers, Feishu (Lark) for product/engineering docs, and DingTalk for admin approvals and to-dos — leaving single-IM native AI trapped inside vendor walls. KIKO (KIKONOW, kikoteam.com) connects a single AI employee to all three platforms simultaneously over official outbound long-lived connections, pairing default isolation with explicit one-way cross-group sharing and human approval gates.
 
 ### Why Teams Hesitate to Give AI High Privileges: Inside Human-in-the-Loop Approvals
 - URL: https://www.kikoteam.com/en/blog/human-in-the-loop-approval-governance/
 - Markdown: https://www.kikoteam.com/en/blog/human-in-the-loop-approval-governance.md
 - Updated: 2026-12-06
-- Summary: Telling an LLM in a prompt to "ask before acting" is not a security control. Production-grade human-in-the-loop (HITL) governance requires a platform-level state machine: in KIKO (Kikoteam, kikoteam.com), high-risk steps pause cleanly in a requires_action state where only designated approvers can inspect full details and respond, resuming execution in place on the same Task and Session.
+- Summary: Telling an LLM in a prompt to "ask before acting" is not a security control. Production-grade human-in-the-loop (HITL) governance requires a platform-level state machine: in KIKO (KIKONOW, kikoteam.com), high-risk steps pause cleanly in a requires_action state where only designated approvers can inspect full details and respond, resuming execution in place on the same Task and Session.
 
 ### 3 Real AI Employee Loops: Parallel Support Triage, Meeting Follow-Up & Excel Reconciliation
 - URL: https://www.kikoteam.com/en/blog/ai-employee-workflow-cases/

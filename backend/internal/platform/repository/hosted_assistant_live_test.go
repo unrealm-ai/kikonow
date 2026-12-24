@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 // TestHostedAssistantLive uses an explicitly supplied local, validated model.

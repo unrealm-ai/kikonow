@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
-	mr "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	repo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	mp "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/videogen"
+	cliserver "github.com/unrealm-ai/kikonow/backend/cli/server"
+	mr "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	repo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	mp "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/videogen"
 )
 
 func TestVideoGenerationAdmissionAndRecovery(t *testing.T) {

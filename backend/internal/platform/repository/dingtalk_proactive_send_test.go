@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestDingTalkProactivePermissionObservationOrdering(t *testing.T) {

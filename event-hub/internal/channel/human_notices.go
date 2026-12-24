@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/election"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/election"
 )
 
 type HumanNotices struct {

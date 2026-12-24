@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestMarketOnboardingCollapseAndGlobalReset(t *testing.T) {

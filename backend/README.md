@@ -83,7 +83,7 @@ Web 私聊的项目目录与[文件接口](docs/conversation-files.md)使用会�
 
 ## 部署与退出
 
-GitHub Actions 随每次 `main` 更新发布含 Web 的 `ghcr.io/unrealm-ai/kikoteam/backend`。支持的平台和镜像标签见[镜像说明](../README.md#容器镜像)。
+GitHub Actions 随每次 `main` 更新发布含 Web 的 `ghcr.io/unrealm-ai/kikonow/backend`。支持的平台和镜像标签见[镜像说明](../README.md#容器镜像)。
 
 Web 静态构建产物随 Backend 制成同一容器镜像，平台唯一公网域名路由到 Backend 副本。验收同域页面、静态文件、业务接口、SSE 和外部回调，确认内部组件接口仅在授权的内部访问范围内可用。具体入口与访问范围见[入口分区与路由](docs/http-api.md#入口分区与路由)。静态前端的产品展示名可独立配置。
 

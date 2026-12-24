@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/skillasset"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/skillasset"
 )
 
 func TestTaskCardsIndependentGoalsAndPrivateFiles(t *testing.T) {

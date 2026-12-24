@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 const dingChannelAttempt = `SELECT binding_id,connection_generation,authorized_at,provider_request_id

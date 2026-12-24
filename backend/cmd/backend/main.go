@@ -2,7 +2,7 @@
 package main
 
 import (
-	"github.com/unrealm-ai/kikoteam/backend/internal/app"
+	"github.com/unrealm-ai/kikonow/backend/internal/app"
 	"io"
 	"os"
 )

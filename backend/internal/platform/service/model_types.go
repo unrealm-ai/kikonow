@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
 )
 
 type ProbeInput struct{ Protocol, Endpoint, ModelID, APIKey string }

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func (s *Store) PlannedTaskCommand(ctx context.Context, scope service.DelegationScope, q service.PlannedTaskRequest) (service.PlannedTask, error) {

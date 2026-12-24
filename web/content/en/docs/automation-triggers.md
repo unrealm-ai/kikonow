@@ -1,8 +1,8 @@
 ---
 title: "Automation Triggers: Scheduled Tasks & Webhooks"
 seoTitle: "Automation Triggers Guide: Cron Schedules, Reminders & Webhooks"
-description: "Learn how to configure Cron schedules, one-time reminders, GitHub/GitLab and generic event Webhooks in KIKO (Kikoteam, kikoteam.com), along with idempotent deduplication and scoped authorization."
-directAnswer: "KIKO (Kikoteam, kikoteam.com) supports Cron schedules, fixed reminders, and external Webhooks (generic events, GitHub Issues, and GitLab signing tokens) to launch background AI employee tasks and deliver results to designated group chats. event-hub holds a PostgreSQL lock to guarantee exactly-once per-period firing, and inbound events are automatically deduplicated by stable event ID."
+description: "Learn how to configure Cron schedules, one-time reminders, GitHub/GitLab and generic event Webhooks in KIKO (KIKONOW, kikoteam.com), along with idempotent deduplication and scoped authorization."
+directAnswer: "KIKO (KIKONOW, kikoteam.com) supports Cron schedules, fixed reminders, and external Webhooks (generic events, GitHub Issues, and GitLab signing tokens) to launch background AI employee tasks and deliver results to designated group chats. event-hub holds a PostgreSQL lock to guarantee exactly-once per-period firing, and inbound events are automatically deduplicated by stable event ID."
 category: channels
 order: 2
 updatedAt: "2026-12-06"
@@ -23,7 +23,7 @@ faq:
     a: "No. Each CapabilityPackage must explicitly declare which trigger IDs are allowed to invoke it (supporting allowlists and denylists, with deny taking precedence). Unapproved CapabilityPackages are blocked during automated task runs."
 ---
 
-Beyond manual `@` delegation in chat, **KIKO (Kikoteam, `kikoteam.com`)** lets you configure **Automation Tasks (Triggers)** so AI employees work proactively on a schedule or in response to external business events — such as publishing a daily A-share market close brief, compiling a Friday engineering digest, or triaging new GitHub and GitLab Issues.
+Beyond manual `@` delegation in chat, **KIKO (KIKONOW, `kikoteam.com`)** lets you configure **Automation Tasks (Triggers)** so AI employees work proactively on a schedule or in response to external business events — such as publishing a daily A-share market close brief, compiling a Friday engineering digest, or triaging new GitHub and GitLab Issues.
 
 ## Supported Trigger Types
 

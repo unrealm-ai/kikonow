@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/pi"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/pi"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
 )
 
 func TestChatMCPReadinessRedactsUnexpectedAndStaleInput(t *testing.T) {

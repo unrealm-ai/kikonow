@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	inputattachments "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/inputattachments"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	inputattachments "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/inputattachments"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func TestInputAttachmentOnBashReceiptSteer(t *testing.T) {

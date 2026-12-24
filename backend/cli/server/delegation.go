@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/taskdelegation"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func (s *Server) handleDelegation(ctx context.Context, cfg manager.HarnessConfig, grant Grant, group, action string, rawArgs []byte) (any, int) {

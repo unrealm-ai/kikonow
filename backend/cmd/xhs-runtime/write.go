@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/xiaohongshu"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/xiaohongshu"
 )
 
 func decodeWrite(w http.ResponseWriter, req *http.Request) (xiaohongshu.Write, error) {

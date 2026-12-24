@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	ps "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	ps "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type fixture struct {

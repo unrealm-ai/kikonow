@@ -10,8 +10,8 @@ import (
 	"encoding/base64"
 	"errors"
 
-	repo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	repo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type Secrets struct{ Root []byte }

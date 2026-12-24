@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (s *Server) handleEmployee(ctx context.Context, cfg manager.HarnessConfig, actor string, grant Grant, action string, rawArgs []byte) (any, int) {

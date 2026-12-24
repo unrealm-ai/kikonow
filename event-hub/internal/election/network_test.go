@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/testpg"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/testpg"
 )
 
 // Keep the server-facing socket alive after blackholing traffic. This deliberately

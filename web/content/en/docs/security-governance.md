@@ -1,8 +1,8 @@
 ---
 title: "Security, Permissions & Enterprise Governance"
 seoTitle: "Security & Governance: RBAC, Scoped Capabilities, Encryption & SSRF"
-description: "Comprehensive overview of the security architecture in KIKO (Kikoteam, kikoteam.com): workspace RBAC, scenario-scoped authorization, encrypted secret storage, channel identity verification, share-link leak protection, and MCP private-network allowlists."
-directAnswer: "KIKO (Kikoteam, kikoteam.com) centralizes every authorization decision inside the Backend server: three-tier workspace RBAC (owner/admin/member), version-pinned CapabilityPackages scoped across DM/group/trigger, encrypted non-echoed credentials, HttpOnly Cookie + CSRF protection, no-referrer protection on invite/task links, and explicit CIDR allowlists for private-network MCP endpoints."
+description: "Comprehensive overview of the security architecture in KIKO (KIKONOW, kikoteam.com): workspace RBAC, scenario-scoped authorization, encrypted secret storage, channel identity verification, share-link leak protection, and MCP private-network allowlists."
+directAnswer: "KIKO (KIKONOW, kikoteam.com) centralizes every authorization decision inside the Backend server: three-tier workspace RBAC (owner/admin/member), version-pinned CapabilityPackages scoped across DM/group/trigger, encrypted non-echoed credentials, HttpOnly Cookie + CSRF protection, no-referrer protection on invite/task links, and explicit CIDR allowlists for private-network MCP endpoints."
 category: governance
 order: 2
 updatedAt: "2026-12-06"
@@ -23,7 +23,7 @@ faq:
     a: "Self-hosted deployments block private-network addresses by default. Operators can permit specific trusted private subnets in the MCP private network settings, while loopback and link-local addresses are permanently blocked and never permitted."
 ---
 
-Built for production enterprise teams, **KIKO (Kikoteam, `kikoteam.com`)** enforces four security engineering principles: **default deny, least privilege, server-side enforcement, and honest status reporting**. The frontend renders only actions permitted by server responses, while `backend` enforces all authentication, authorization, and boundary checks before execution.
+Built for production enterprise teams, **KIKO (KIKONOW, `kikoteam.com`)** enforces four security engineering principles: **default deny, least privilege, server-side enforcement, and honest status reporting**. The frontend renders only actions permitted by server responses, while `backend` enforces all authentication, authorization, and boundary checks before execution.
 
 ## 1. Authentication & Role-Based Access Control (RBAC)
 

@@ -19,8 +19,8 @@
 克隆仓库并运行启动脚本：
 
 ```sh
-git clone https://github.com/unrealm-ai/kikoteam.git
-cd kikoteam
+git clone https://github.com/unrealm-ai/kikonow.git
+cd kikonow
 ./start.sh
 ```
 
@@ -155,7 +155,7 @@ AI 员工需要绑定模型配置才能对话和执行任务，可任选「模�
 ```
 
 > [!WARNING]
-> **切勿轻易删除 `.env` 和 `.kiko-local/`**：`.env` 中的 `KIKO_AUTH_SECRET` 用于加密数据库中保存的所有模型 API Key 与插件凭据。一旦丢失且已有数据库卷存在，启动器会拒绝生成新密钥以防损坏既有加密数据。备份数据库（`kikoteam-local-postgres-data` 卷）时，请务必同时备份 `.env`、`.kiko-local/` 以及 `~/.kiko` 目录。
+> **切勿轻易删除 `.env` 和 `.kiko-local/`**：`.env` 中的 `KIKO_AUTH_SECRET` 用于加密数据库中保存的所有模型 API Key 与插件凭据。一旦丢失且已有数据库卷存在，启动器会拒绝生成新密钥以防损坏既有加密数据。备份数据库（`kikonow-local-postgres-data` 卷）时，请务必同时备份 `.env`、`.kiko-local/` 以及 `~/.kiko` 目录。
 
 ## 下一步
 

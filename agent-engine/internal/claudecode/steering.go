@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
 )
 
 // ToolSteering keeps a currently unfinished MCP reply from crossing the

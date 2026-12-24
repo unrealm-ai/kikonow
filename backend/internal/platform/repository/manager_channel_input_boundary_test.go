@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // Exercise the trusted storage path without pretending a scheduler or a public

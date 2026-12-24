@@ -44,15 +44,15 @@ Engine 从受信任的归属 ID 推导路径，拒绝挂载源中的符号链接
 | --- | --- |
 | `KIKO_SANDBOX_MODE=process` | 默认值。保持原有本机子进程启动方式，适用于本地 Docker Compose（`./start.sh`）与原生启动。 |
 | `KIKO_SANDBOX_MODE=podman` | 由接单的 Agent Engine 通过 rootless Podman 为每个 Environment 创建隔离容器（支持 Docker 容器内嵌套 Podman 与宿主机原生启动）。配置值拼错时 Engine 启动报错。 |
-| `KIKO_SANDBOX_IMAGE` | 可选。指定已装入该 Engine 的 Podman 存储、含匹配 Runner 和 builtin 的镜像，默认 `localhost/kikoteam/sandbox:local`。 |
+| `KIKO_SANDBOX_IMAGE` | 可选。指定已装入该 Engine 的 Podman 存储、含匹配 Runner 和 builtin 的镜像，默认 `localhost/kikonow/sandbox:local`。 |
 | `KIKO_SANDBOX_BACKEND_URL` | 可选。容器内 Runner 领取配置使用的地址，默认沿用 `KIKO_BACKEND_URL`。macOS 配合 Podman Machine 且 Backend 在宿主回环监听时，可设为 `http://host.containers.internal:<端口>`。 |
 
-**容器内嵌套 Podman（Docker Compose / 生产容器部署）**　官方 `ghcr.io/unrealm-ai/kikoteam/agent-engine` 镜像已内置 rootless Podman（`crun`、`slirp4netns`、`fuse-overlayfs`）及容器内配置，挂载独立命名卷到 `/var/lib/kiko-podman` 即可使用 `overlay` 存储驱动（无需慢速 VFS）。本地部署只需在 `.env` 设置 `KIKO_SANDBOX_MODE=podman` 后运行 `./start.sh`（自动附加 `deploy/local/compose.podman.yaml` 并构建装载本地 `sandbox` 镜像）；生产部署则将 `KIKO_SANDBOX_IMAGE` 指向对应版本的 `ghcr.io/unrealm-ai/kikoteam/sandbox@sha256:...` 并在 `podman-storage` 卷内提前拉取。
+**容器内嵌套 Podman（Docker Compose / 生产容器部署）**　官方 `ghcr.io/unrealm-ai/kikonow/agent-engine` 镜像已内置 rootless Podman（`crun`、`slirp4netns`、`fuse-overlayfs`）及容器内配置，挂载独立命名卷到 `/var/lib/kiko-podman` 即可使用 `overlay` 存储驱动（无需慢速 VFS）。本地部署只需在 `.env` 设置 `KIKO_SANDBOX_MODE=podman` 后运行 `./start.sh`（自动附加 `deploy/local/compose.podman.yaml` 并构建装载本地 `sandbox` 镜像）；生产部署则将 `KIKO_SANDBOX_IMAGE` 指向对应版本的 `ghcr.io/unrealm-ai/kikonow/sandbox@sha256:...` 并在 `podman-storage` 卷内提前拉取。
 
 **宿主机原生 Engine + Rootless Podman**　也可以直接在本机以非 root 账号启动 Engine，构建或拉取 `sandbox` 镜像后设置 `KIKO_SANDBOX_MODE=podman`：
 
 ```sh
-podman build --target sandbox -f agent-engine/Dockerfile -t localhost/kikoteam/sandbox:local .
+podman build --target sandbox -f agent-engine/Dockerfile -t localhost/kikonow/sandbox:local .
 export KIKO_SANDBOX_MODE=podman
 ```
 
@@ -65,7 +65,7 @@ Linux 上使用同一 rootless 账号和 Podman 存储；启用 SELinux 的节�
 `TestManagerRuntimePodman` 复用现有 PostgreSQL、Backend、Pi 和 builtin 端到端用例。模型端提供确定性响应，Engine 和工具调用真实运行。用例覆盖上传与产物、同环境任务共享、定向停止、普通退出、Engine 退出后的跨宿主接管、Engine 在线时移除或暂停容器后的重建，以及同一聊天和任务在两种模式间切换后的历史、项目和账本。数据库回归验证容量释放、队列保留和过时回报。
 
 ```sh
-KIKO_RUNTIME_E2E=1 KIKO_TEST_PODMAN_IMAGE=localhost/kikoteam/sandbox:local \
+KIKO_RUNTIME_E2E=1 KIKO_TEST_PODMAN_IMAGE=localhost/kikonow/sandbox:local \
   go test -count=1 -run '^TestManagerRuntimePodman$' ./internal/platform/repository
 ```
 

@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/election"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/testpg"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/election"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/testpg"
 )
 
 func testLogger() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }

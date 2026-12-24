@@ -1,8 +1,8 @@
 ---
 title: "Human-in-the-Loop Approvals & WorkItem Handoffs"
 seoTitle: "Human-in-the-Loop Approval Governance & WorkItem Handoffs Guide"
-description: "Deep dive into KIKO (Kikoteam, kikoteam.com)'s built-in human-in-the-loop approval inbox, requires_action pause-and-resume lifecycle, and cross-employee WorkItem collaboration board."
-directAnswer: "When an AI employee reaches a high-risk action or key business decision, KIKO (Kikoteam, kikoteam.com)'s native human-in-the-loop mechanism pauses the task safely in requires_action and shows full context and options only to the designated approver. Once answered, the task resumes in place on the original Task and Session, with each request accepting exactly one effective reply."
+description: "Deep dive into KIKO (KIKONOW, kikoteam.com)'s built-in human-in-the-loop approval inbox, requires_action pause-and-resume lifecycle, and cross-employee WorkItem collaboration board."
+directAnswer: "When an AI employee reaches a high-risk action or key business decision, KIKO (KIKONOW, kikoteam.com)'s native human-in-the-loop mechanism pauses the task safely in requires_action and shows full context and options only to the designated approver. Once answered, the task resumes in place on the original Task and Session, with each request accepting exactly one effective reply."
 category: governance
 order: 1
 updatedAt: "2026-12-06"
@@ -23,7 +23,7 @@ faq:
     a: "No. Cross-employee handoffs pass only explicit goals, progress summaries, and pinned file versions via WorkItem and Assignment. Downstream employees run inside their own isolated Task, Session, model configuration, and CapabilityPackage permissions."
 ---
 
-When enterprises adopt **AI digital workers**, the top concern is rarely whether the model is smart enough — it is **whether teams can trust it to modify data, message customers, issue refunds, or trigger production changes**. **KIKO (Kikoteam, `kikoteam.com`)** builds two native governance primitives directly into the platform runtime: **Human-in-the-loop approvals** and **cross-employee WorkItem handoffs**.
+When enterprises adopt **AI digital workers**, the top concern is rarely whether the model is smart enough — it is **whether teams can trust it to modify data, message customers, issue refunds, or trigger production changes**. **KIKO (KIKONOW, `kikoteam.com`)** builds two native governance primitives directly into the platform runtime: **Human-in-the-loop approvals** and **cross-employee WorkItem handoffs**.
 
 ## 1. The 4-Step Human-in-the-Loop Workflow
 

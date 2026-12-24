@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	workmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/workitems"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/skillasset"
-	modelproxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	workmcp "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/workitems"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/skillasset"
+	modelproxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestTaskCardCrossEmployeeHandoff(t *testing.T) {

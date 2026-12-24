@@ -4,8 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 // The conversation, chat session, first input and dedup receipt commit together.

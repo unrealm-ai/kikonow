@@ -1,25 +1,25 @@
 ---
 title: "Changelog"
 seoTitle: "Changelog: KIKO (kikoteam.com) Releases & Product Milestones"
-description: "Track recent core product iterations, official MCP plugin and AI Employee Marketplace template releases, and documentation/blog infrastructure updates for KIKO (Kikoteam, kikoteam.com)."
-directAnswer: "This page lists public release milestones for KIKO (Kikoteam, kikoteam.com) in reverse chronological order, including the official docs and blog launch, 4 curated e-commerce role templates, the WeChat Official Account draft plugin, the unified task & collaboration center, and managed model credits."
+description: "Track recent core product iterations, official MCP plugin and AI Employee Marketplace template releases, and documentation/blog infrastructure updates for KIKO (KIKONOW, kikoteam.com)."
+directAnswer: "This page lists public release milestones for KIKO (KIKONOW, kikoteam.com) in reverse chronological order, including the official docs and blog launch, 4 curated e-commerce role templates, the WeChat Official Account draft plugin, the unified task & collaboration center, and managed model credits."
 category: deployment
 order: 3
 updatedAt: "2026-12-06"
 publishedAt: "2026-12-06"
 translationKey: changelog
 tags: ["Changelog", "Releases", "Product Updates"]
-keywords: ["KIKO changelog", "Kikoteam release notes", "AI employee updates"]
+keywords: ["KIKO changelog", "KIKONOW release notes", "AI employee updates"]
 related:
   - /en/docs/overview/
   - /en/docs/employee-market/
   - /en/docs/skills-and-mcp/
 faq:
   - q: "Where can I inspect granular source code commit history?"
-    a: "Complete open-source commit history and Release notes are hosted at https://github.com/unrealm-ai/kikoteam. Feature requests and bug reports are welcome via GitHub Issues."
+    a: "Complete open-source commit history and Release notes are hosted at https://github.com/unrealm-ai/kikonow. Feature requests and bug reports are welcome via GitHub Issues."
 ---
 
-This page tracks key milestones in **KIKO (Kikoteam, `kikoteam.com`)** for workspace users and self-hosted operators. For commit-level source changes, see the [GitHub repository history](https://github.com/unrealm-ai/kikoteam).
+This page tracks key milestones in **KIKO (KIKONOW, `kikoteam.com`)** for workspace users and self-hosted operators. For commit-level source changes, see the [GitHub repository history](https://github.com/unrealm-ai/kikonow).
 
 ## 2026-12
 

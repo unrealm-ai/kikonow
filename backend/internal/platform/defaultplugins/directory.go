@@ -5,7 +5,7 @@ import (
 	"context"
 	"database/sql"
 
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
 )
 
 type reader interface {

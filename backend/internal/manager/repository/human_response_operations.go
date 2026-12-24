@@ -9,7 +9,7 @@ import (
 	"errors"
 	"regexp"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 var humanOperationID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)

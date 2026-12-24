@@ -10,7 +10,7 @@ import (
 	"net/http"
 	"strings"
 
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
 )
 
 const MaxBody = 16 << 20

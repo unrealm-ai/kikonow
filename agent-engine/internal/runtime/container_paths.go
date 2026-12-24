@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 // The Engine controls ancestors of these mounts. Refuse symlinks in mount

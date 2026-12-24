@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/pressly/goose/v3"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/testpg"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/testpg"
 )
 
 func TestPackageSceneMigrationRejectsAuthorizationDowngrade(t *testing.T) {

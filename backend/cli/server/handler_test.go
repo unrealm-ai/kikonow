@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	cliclient "github.com/unrealm-ai/kikoteam/backend/cli/client"
-	platformmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/platform"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/imagegen"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/videogen"
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	cliclient "github.com/unrealm-ai/kikonow/backend/cli/client"
+	platformmcp "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/platform"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/imagegen"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/videogen"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 const (

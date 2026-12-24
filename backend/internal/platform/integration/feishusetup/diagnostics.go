@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/feishuapi"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/feishudirectory"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/feishuapi"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/feishudirectory"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (c *Client) get(ctx context.Context, path, token string) (map[string]json.RawMessage, error) {

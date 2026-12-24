@@ -7,7 +7,7 @@ import (
 	"errors"
 	"net/http"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func (s *Server) handleGroupHistory(ctx context.Context, cfg manager.HarnessConfig, grant Grant, action string, rawArgs []byte) (any, int) {

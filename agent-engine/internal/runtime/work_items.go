@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/integration"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
 )
 
 func (w *Worker) fenceWorkBoundary(ctx context.Context, work repository.Work, turn repository.Turn, client harnessClient, steer *steering) (string, error) {

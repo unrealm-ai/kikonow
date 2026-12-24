@@ -1,8 +1,8 @@
 ---
 title: "Why Teams Hesitate to Give AI High Privileges: Inside Human-in-the-Loop Approvals"
 seoTitle: "Human-in-the-Loop Architecture: Enterprise AI Employee Approval Governance"
-description: "Explore the trust gap blocking enterprise AI agent adoption, and see how KIKO (Kikoteam, kikoteam.com) delivers controlled autonomy via the requires_action state machine, single-use receipts, and layered permission isolation."
-directAnswer: "Telling an LLM in a prompt to \"ask before acting\" is not a security control. Production-grade human-in-the-loop (HITL) governance requires a platform-level state machine: in KIKO (Kikoteam, kikoteam.com), high-risk steps pause cleanly in a requires_action state where only designated approvers can inspect full details and respond, resuming execution in place on the same Task and Session."
+description: "Explore the trust gap blocking enterprise AI agent adoption, and see how KIKO (KIKONOW, kikoteam.com) delivers controlled autonomy via the requires_action state machine, single-use receipts, and layered permission isolation."
+directAnswer: "Telling an LLM in a prompt to \"ask before acting\" is not a security control. Production-grade human-in-the-loop (HITL) governance requires a platform-level state machine: in KIKO (KIKONOW, kikoteam.com), high-risk steps pause cleanly in a requires_action state where only designated approvers can inspect full details and respond, resuming execution in place on the same Task and Session."
 category: architecture
 order: 7
 diagram: hitl-flow
@@ -10,7 +10,7 @@ publishedAt: "2026-12-06"
 updatedAt: "2026-12-06"
 translationKey: human-in-the-loop-approval-governance
 tags: ["Human-in-the-loop", "Approvals", "Security Governance", "Architecture"]
-keywords: ["human-in-the-loop AI", "AI agent approval workflow", "requires_action state machine", "enterprise AI digital employee security", "pending human confirmation", "KIKO", "Kikoteam"]
+keywords: ["human-in-the-loop AI", "AI agent approval workflow", "requires_action state machine", "enterprise AI digital employee security", "pending human confirmation", "KIKO", "KIKONOW"]
 related:
   - /en/docs/human-in-the-loop/
   - /en/docs/security-governance/
@@ -40,7 +40,7 @@ This is the **trust gap** of enterprise AI adoption. Closing it does not mean as
 
 ## 5 Engineering Details Behind KIKO's Pending Human Confirmation
 
-In **KIKO (Kikoteam, `kikoteam.com`)**, human approval is not a casual chat message — it is a formal protocol spanning `agent-engine`, `backend`, and the Web workbench:
+In **KIKO (KIKONOW, `kikoteam.com`)**, human approval is not a casual chat message — it is a formal protocol spanning `agent-engine`, `backend`, and the Web workbench:
 
 1. **Explicit paused state (`requires_action`)**: When a background task invokes the internal `human-confirmations` MCP (Model Context Protocol) tool, its `Session` transitions cleanly into a waiting state, carrying a structured question, supporting context, and proposed options.
 2. **Dedicated inbox & direct alerts**: A persistent top-bar badge surfaces unresolved confirmations across the workspace (`Tasks → Pending Human Confirmation`), paired with direct-message channel reminders to designated approvers so sign-off requests never vanish inside noisy group chats.

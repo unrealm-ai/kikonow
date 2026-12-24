@@ -665,7 +665,7 @@ export async function githubApiGet(url, token, fetchImpl = fetch) {
     Accept: 'application/vnd.github+json',
     Authorization: `Bearer ${token}`,
     'X-GitHub-Api-Version': '2022-11-28',
-    'User-Agent': 'kikoteam-prompts-review-gate',
+    'User-Agent': 'kikonow-prompts-review-gate',
   };
   return fetchJsonWithRetry(url, headers, fetchImpl);
 }

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 var cliRevisions = regexp.MustCompile("^[a-z0-9_-]+:[a-f0-9]{64}(,[a-z0-9_-]+:[a-f0-9]{64})*$")

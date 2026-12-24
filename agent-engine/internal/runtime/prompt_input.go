@@ -5,9 +5,9 @@ import (
 	"time"
 	_ "time/tzdata" // Keep platform IANA timezones available in minimal deployment images.
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
-	"github.com/unrealm-ai/kikoteam/contracts/prompts"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/integration"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/contracts/prompts"
 )
 
 // Report source is already labelled by the platform. Preserve the input

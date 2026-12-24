@@ -12,7 +12,7 @@ import (
 
 func TestVerificationEmailSubjects(t *testing.T) {
 	for purpose, want := range map[string]string{
-		"login": "KikoTeam 登录验证码", "register": "KikoTeam 注册验证码", "reset_password": "KikoTeam 重置密码验证码",
+		"login": "KIKONOW 登录验证码", "register": "KIKONOW 注册验证码", "reset_password": "KIKONOW 重置密码验证码",
 	} {
 		t.Run(purpose, func(t *testing.T) {
 			msg, err := verificationMessage(purpose, "042681")

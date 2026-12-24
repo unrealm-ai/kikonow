@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/defaultplugins"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/defaultplugins"
 )
 
 // AgentCardResources is the directory summary shared by all active workspace members.

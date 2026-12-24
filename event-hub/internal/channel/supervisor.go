@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/election"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/election"
 )
 
 type Runner func(context.Context, Binding, *Backend) error

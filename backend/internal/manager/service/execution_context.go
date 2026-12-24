@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (v HarnessConfig) ExecutionContext(ctx context.Context) context.Context {

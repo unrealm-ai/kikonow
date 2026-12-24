@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func TestWebGroupHTTPAuthenticationAndUntrustedFields(t *testing.T) {

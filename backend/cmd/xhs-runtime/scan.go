@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/xiaohongshu"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/xiaohongshu"
 )
 
 const accountVerificationWindow = 30 * time.Second

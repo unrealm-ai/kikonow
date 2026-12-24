@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func numberedHumanAnswer(ctx context.Context, tx *sql.Tx, viewer humanViewer, id, kind string, count int, answer service.HumanAnswer, open bool) (service.HumanAnswer, map[string]any, error) {

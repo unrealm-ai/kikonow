@@ -49,7 +49,7 @@ class DeploymentTest(unittest.TestCase):
     def test_staging_requires_success_and_three_promoted_indexes(self):
         metadata = {"name": "Publish images", "event": "push", "head_branch": "main",
                     "status": "completed", "conclusion": "failure", "path": ".github/workflows/images.yml",
-                    "head_repository": {"full_name": "unrealm-ai/kikoteam"}, "head_sha": self.new["sha"],
+                    "head_repository": {"full_name": "unrealm-ai/kikonow"}, "head_sha": self.new["sha"],
                     "run_number": self.new["run"]}
         self.mock["release"].return_value = dict(self.old, version="v1.9.9")
         with self.assertRaises(ValueError):
@@ -67,7 +67,7 @@ class DeploymentTest(unittest.TestCase):
     def test_tagged_stage_requires_three_matching_aliases_and_newer_version(self):
         metadata = {"name": "Publish images", "event": "push", "head_branch": "v1.10.0",
                     "status": "completed", "conclusion": "success", "path": ".github/workflows/images.yml",
-                    "head_repository": {"full_name": "unrealm-ai/kikoteam"}, "head_sha": self.new["sha"],
+                    "head_repository": {"full_name": "unrealm-ai/kikonow"}, "head_sha": self.new["sha"],
                     "run_number": self.new["run"]}
         self.mock["release"].return_value = dict(self.old, run=56, version="v1.9.9")
         index = json.dumps({"annotations": {

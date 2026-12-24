@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type wechatDraftWriter interface {

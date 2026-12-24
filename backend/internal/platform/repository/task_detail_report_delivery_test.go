@@ -4,15 +4,15 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	delegationmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
+	delegationmcp "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/taskdelegation"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func TestScheduledTaskReportIMCardAndFallbackKeepOccurrence(t *testing.T) {

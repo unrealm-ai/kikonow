@@ -1,9 +1,9 @@
 package runtime
 
 import (
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/codexlab"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/codexlab"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/integration"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
 )
 
 // Shared by the native HTTP adapters. The Manager-signed current Input selects

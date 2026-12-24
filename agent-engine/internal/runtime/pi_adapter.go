@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/pi"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/pi"
 )
 
 // preparedSession combines the shared assembly with the Pi projection data.

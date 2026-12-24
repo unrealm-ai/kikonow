@@ -4,8 +4,8 @@ import (
 	"database/sql"
 	"testing"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func dingSessionReplyFixture(t *testing.T, kind, format string) (*sql.DB, *managerrepo.Store, manager.ChannelDelivery) {

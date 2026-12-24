@@ -7,10 +7,10 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/database/postgres"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/app"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/channel"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/scheduler"
+	"github.com/unrealm-ai/kikonow/event-hub/database/postgres"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/app"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/channel"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/scheduler"
 )
 
 var version = "dev"

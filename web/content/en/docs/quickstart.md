@@ -1,21 +1,21 @@
 ---
 title: "5-Minute Quickstart (Cloud & Docker Self-Hosting)"
 seoTitle: "Quickstart: Launch KIKO Enterprise AI Employee Platform in 5 Minutes"
-description: "Get started with KIKO (Kikoteam, kikoteam.com) on KIKO Cloud or spin up a complete self-hosted stack locally with Docker Compose and ./start.sh."
-directAnswer: "Start on KIKO Cloud at kikoteam.com/register to try 3 interactive sandboxes immediately, or clone github.com/unrealm-ai/kikoteam and run ./start.sh with Docker Compose v2 to launch a full local instance at http://localhost:18080 in minutes."
+description: "Get started with KIKO (KIKONOW, kikoteam.com) on KIKO Cloud or spin up a complete self-hosted stack locally with Docker Compose and ./start.sh."
+directAnswer: "Start on KIKO Cloud at kikoteam.com/register to try 3 interactive sandboxes immediately, or clone github.com/unrealm-ai/kikonow and run ./start.sh with Docker Compose v2 to launch a full local instance at http://localhost:18080 in minutes."
 category: getting-started
 order: 2
 updatedAt: "2026-12-06"
 publishedAt: "2026-12-06"
 translationKey: quickstart
 tags: ["Quickstart", "Docker", "Self-Hosting", "MCP"]
-keywords: ["KIKO quickstart", "install Kikoteam", "self-host AI employee", "open source AI coworker Docker"]
+keywords: ["KIKO quickstart", "install KIKONOW", "self-host AI employee", "open source AI coworker Docker"]
 related:
   - /en/docs/overview/
   - /en/blog/enterprise-ai-employee-platform-guide/
 steps:
   - name: "Choose Cloud or clone the open-source repository"
-    text: "Sign up at https://www.kikoteam.com/register for zero-ops cloud usage, or run git clone https://github.com/unrealm-ai/kikoteam.git and execute ./start.sh."
+    text: "Sign up at https://www.kikoteam.com/register for zero-ops cloud usage, or run git clone https://github.com/unrealm-ai/kikonow.git and execute ./start.sh."
   - name: "Create the initial admin account"
     text: "Register with email and password at http://localhost:18080. The first successfully signed-in account automatically becomes the platform administrator."
   - name: "Configure and probe an LLM endpoint"
@@ -33,7 +33,7 @@ faq:
     a: "KIKO supports Chat Completions (OpenAI, DeepSeek, Qwen, vLLM, Ollama-compatible), OpenAI Responses API, and Anthropic Messages API."
 ---
 
-Choose either **managed KIKO Cloud** (zero setup) or **open-source local Docker** to run your first **KIKO (Kikoteam, `kikoteam.com`)** background task in about 5 minutes.
+Choose either **managed KIKO Cloud** (zero setup) or **open-source local Docker** to run your first **KIKO (KIKONOW, `kikoteam.com`)** background task in about 5 minutes.
 
 ## Option 1: KIKO Cloud (Zero Ops)
 
@@ -55,8 +55,8 @@ Choose either **managed KIKO Cloud** (zero setup) or **open-source local Docker*
 ### 2. Clone and Start
 
 ```sh
-git clone https://github.com/unrealm-ai/kikoteam.git
-cd kikoteam
+git clone https://github.com/unrealm-ai/kikonow.git
+cd kikonow
 ./start.sh
 ```
 
@@ -79,4 +79,4 @@ http://localhost:18080
 
 ### 4. Production Deployment Notes
 
-When moving to production behind Nginx, Caddy, or Kubernetes Ingress, expose only `backend:8080` over HTTPS and **block internal paths** (`/api/internal/v1/` and internal `/mcp/*` endpoints) at the proxy layer. See the full repository guide at [docs/deployment.md](https://github.com/unrealm-ai/kikoteam/blob/main/docs/deployment.md) or our [Chinese production deployment guide](/docs/self-hosted-deployment/).
+When moving to production behind Nginx, Caddy, or Kubernetes Ingress, expose only `backend:8080` over HTTPS and **block internal paths** (`/api/internal/v1/` and internal `/mcp/*` endpoints) at the proxy layer. See the full repository guide at [docs/deployment.md](https://github.com/unrealm-ai/kikonow/blob/main/docs/deployment.md) or our [Chinese production deployment guide](/docs/self-hosted-deployment/).

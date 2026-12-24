@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/taskdelegation"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/workitems"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/skillasset"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/taskdelegation"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/workitems"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/skillasset"
 )
 
 func TestChannelMediaOnlyAppendAndMergedReportTargets(t *testing.T) {

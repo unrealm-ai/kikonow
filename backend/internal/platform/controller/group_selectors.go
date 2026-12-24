@@ -1,7 +1,7 @@
 package controller
 
 import (
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 	"net/http"
 	"strconv"
 )

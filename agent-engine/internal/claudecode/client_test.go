@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
 )
 
 const sessionID = "2772b14b-abc3-4d10-848e-38ef69635b71"

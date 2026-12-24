@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	toolcontract "github.com/unrealm-ai/kikoteam/contracts/mcp"
+	toolcontract "github.com/unrealm-ai/kikonow/contracts/mcp"
 )
 
 // Catalog is generated with node dist/catalog.js --all from builtin-mcp.

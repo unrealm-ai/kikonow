@@ -3,7 +3,7 @@ package service
 import (
 	"slices"
 
-	"github.com/unrealm-ai/kikoteam/contracts/prompts"
+	"github.com/unrealm-ai/kikonow/contracts/prompts"
 )
 
 // PlatformChatInstruction is the stable shared policy stored with chat Sessions.

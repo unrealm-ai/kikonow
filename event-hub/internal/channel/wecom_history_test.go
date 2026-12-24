@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/channelhistory"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/channelhistory"
 	"net/http"
 	"net/http/httptest"
 	"testing"

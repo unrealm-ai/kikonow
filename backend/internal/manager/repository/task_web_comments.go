@@ -8,9 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	"github.com/unrealm-ai/kikoteam/contracts/prompts"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/contracts/prompts"
 )
 
 // The workspace task card is authorized independently of conversations, raw turns and files.

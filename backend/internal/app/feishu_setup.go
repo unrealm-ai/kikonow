@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func startFeishuSetup(ctx context.Context, s *service.FeishuSetupService, log *slog.Logger) func() {

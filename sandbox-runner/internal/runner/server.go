@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 type server struct {

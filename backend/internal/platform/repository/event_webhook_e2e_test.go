@@ -21,10 +21,10 @@ import (
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const eventTestPrompt = "根据 metadata.event 只执行对应的一项。\n1. push：调用 GitHub 的 get_commit，sha 参数逐字复制 body.after。阅读返回的 shipping.go 补丁，用一句中文告诉研发群免运费门槛发生了什么变化。回复中写出减号和加号两行中各自的具体数字。"

@@ -7,8 +7,8 @@ import (
 	"io/fs"
 	"log/slog"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/database/postgres"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/election"
+	"github.com/unrealm-ai/kikonow/event-hub/database/postgres"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/election"
 )
 
 // MigrateOnce applies the embedded migrations under the same elected lock as

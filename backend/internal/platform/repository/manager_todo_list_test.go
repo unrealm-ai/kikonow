@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	cliserver "github.com/unrealm-ai/kikoteam/backend/cli/server"
-	mr "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	cliserver "github.com/unrealm-ai/kikonow/backend/cli/server"
+	mr "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func TestPlannedTodoListCLIOnlyListsAuthorizedActiveTodos(t *testing.T) {

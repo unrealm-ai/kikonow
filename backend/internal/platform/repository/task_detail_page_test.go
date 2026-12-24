@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/skillasset"
+	managercontroller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/skillasset"
 )
 
 const taskDetailPagePath = "/api/v1/public/task-detail"

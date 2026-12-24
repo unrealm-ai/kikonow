@@ -3,8 +3,8 @@ package controller
 import (
 	"net/http"
 
-	mp "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/videogen"
+	mp "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/videogen"
 )
 
 func (s *Server) videoRoutes(m *http.ServeMux) {

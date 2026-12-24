@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"testing"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestChannelFirstInputRollsBackNewSession(t *testing.T) {

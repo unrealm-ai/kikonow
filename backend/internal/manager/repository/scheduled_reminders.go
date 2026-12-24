@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // Caller holds the employee/trigger locks. Reminder registration and advancing

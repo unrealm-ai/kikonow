@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // Called after locking the session. A new statement sees an intent committed

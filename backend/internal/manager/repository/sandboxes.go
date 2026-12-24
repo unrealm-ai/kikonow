@@ -7,8 +7,8 @@ import (
 	"errors"
 	"regexp"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 // The membership predicate is shared by enumeration, reclaim and restart. A

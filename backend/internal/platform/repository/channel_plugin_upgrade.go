@@ -6,7 +6,7 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 // A managed package upgrades independently of manual installations of the

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type WorkOverview struct {

@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/contracts/prompts"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/contracts/prompts"
 )
 
 type processCompletionOrigin struct {

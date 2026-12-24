@@ -7,7 +7,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func (s *Store) CompleteHumanNotice(ctx context.Context, id string, v service.DeliveryCompletion) error {

@@ -6,8 +6,8 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const columns = `id,name,protocol,base_url,upstream_model_id,input_price_units,output_price_units,

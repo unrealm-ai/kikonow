@@ -1,7 +1,7 @@
 ---
 title: "3 个真实业务闭环拆解：客诉并行推进、会后主动跟进与电商 Excel 回款对账"
 seoTitle: "AI 员工落地案例：客诉并行、会议跟进与电商 Excel 对账实录"
-description: "拒绝空洞概念，逐一拆解 KIKO（Kikoteam，kikoteam.com）3 个高频可复刻的 AI 数字员工业务闭环：输入材料、执行过程、真实交付物与人工确认节点。"
+description: "拒绝空洞概念，逐一拆解 KIKO（KIKONOW，kikoteam.com）3 个高频可复刻的 AI 数字员工业务闭环：输入材料、执行过程、真实交付物与人工确认节点。"
 directAnswer: "最适合企业首批落地的 AI 员工场景，往往具备“高频、非结构化输入、交付物可验收”三大特征。本文拆解客诉并行处理、会后待办主动跟进与零售电商 Excel 回款对账 3 个真实闭环——前两者可在 kikoteam.com 首页沙盒直接交互体验，后者已内置官方模板。"
 category: practice
 order: 8
@@ -10,7 +10,7 @@ publishedAt: "2026-12-06"
 updatedAt: "2026-12-06"
 translationKey: ai-employee-workflow-cases
 tags: ["场景案例", "客诉处理", "会议跟进", "Excel对账", "AI员工"]
-keywords: ["AI客诉处理", "AI会议跟进专员", "AI Excel对账", "经营数据分析师", "AI员工案例", "KIKO", "Kikoteam"]
+keywords: ["AI客诉处理", "AI会议跟进专员", "AI Excel对账", "经营数据分析师", "AI员工案例", "KIKO", "KIKONOW"]
 related:
   - /docs/employee-market/
   - /docs/quickstart/
@@ -26,7 +26,7 @@ faq:
 
 评估一个 **AI 员工** 平台好不好用，最直接的方法不是看 PPT 概念图，而是看它在真实工作流里 **“收什么输入、中间怎么跑、交出什么文件、在哪里停下来让人确认”**。
 
-下面拆解 **KIKO（Kikoteam，`kikoteam.com`）** 最具代表性的 **3 个高频业务闭环**（均对应平台内置样例沙盒或官方精选模板）。
+下面拆解 **KIKO（KIKONOW，`kikoteam.com`）** 最具代表性的 **3 个高频业务闭环**（均对应平台内置样例沙盒或官方精选模板）。
 
 ## 案例一：客诉太多处理不过来？前后台「并行推进」
 
@@ -67,4 +67,4 @@ faq:
 | **Excel 回款对账** | 沙箱脚本确定性计算 | 合并明细 Excel、差异表、晨会经营结论 | 调账、核销入账、对外催款 |
 
 > [!TIP]
-> 此外，开源仓库 [README 真实案例区](https://github.com/unrealm-ai/kikoteam#真实案例) 还记录了「内容运营编辑」在后台自动生成 1080×1080 品牌海报原图、设计规范 Markdown 与 10 秒竖版宣传短片的完整实测产物，欢迎结合 [5 分钟快速上手](/docs/quickstart/) 亲自验证。
+> 此外，开源仓库 [README 真实案例区](https://github.com/unrealm-ai/kikonow#真实案例) 还记录了「内容运营编辑」在后台自动生成 1080×1080 品牌海报原图、设计规范 Markdown 与 10 秒竖版宣传短片的完整实测产物，欢迎结合 [5 分钟快速上手](/docs/quickstart/) 亲自验证。

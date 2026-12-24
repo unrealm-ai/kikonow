@@ -246,14 +246,14 @@ jobs:
           if [[ "$GITHUB_REF" == refs/heads/main ]] && read_ref "$base/backend:verified-deploy" "$pointer"; then
             previous_sha=$(revision_of "$pointer")
             [[ "$previous_sha" =~ ^[0-9a-f]{40}$ ]]
-            previous_run=$(jq -er '.annotations["io.kikoteam.run"]' "$pointer")
+            previous_run=$(jq -er '.annotations["io.kikonow.run"]' "$pointer")
             [[ "$previous_run" =~ ^[1-9][0-9]*$ ]]
             if (( publish_run <= previous_run )); then
               publish_run=$((previous_run + 1))
             fi
             if [[ "$(version_of "$pointer")" == "$COMMIT_SHA" && "$(revision_of "$pointer")" == "$COMMIT_SHA" ]]; then
               publish_run=$previous_run
-              gh_run=$(jq -er '.annotations["io.kikoteam.github-run"]' "$pointer")
+              gh_run=$(jq -er '.annotations["io.kikonow.github-run"]' "$pointer")
             fi
           fi
           # An accepted, per-version checkpoint is written before aliases. A
@@ -261,26 +261,26 @@ jobs:
           if read_ref "$bundle" "$existing"; then
             [[ "$(revision_of "$existing")" == "$COMMIT_SHA" && "$(version_of "$existing")" == "$VERSION" ]]
             DIGESTS=$(jq -cer '[.annotations |
-              {"backend": .["io.kikoteam.backend"], "event-hub": .["io.kikoteam.event-hub"],
-               "agent-engine": .["io.kikoteam.agent-engine"], "sandbox": .["io.kikoteam.sandbox"],
-               "xhs-runtime": .["io.kikoteam.xhs-runtime"]}][0]' "$existing")
+              {"backend": .["io.kikonow.backend"], "event-hub": .["io.kikonow.event-hub"],
+               "agent-engine": .["io.kikonow.agent-engine"], "sandbox": .["io.kikonow.sandbox"],
+               "xhs-runtime": .["io.kikonow.xhs-runtime"]}][0]' "$existing")
             has_bundle=yes
           else
             has_bundle=no
           fi
           [[ "$publish_run" =~ ^[1-9][0-9]*$ && "$gh_run" =~ ^[1-9][0-9]*$ ]]
-          annotations=(--annotation "index:io.kikoteam.run=$publish_run"
-            --annotation "index:io.kikoteam.github-run=$gh_run"
-            --annotation "index:io.kikoteam.launcher-contract=start-v1"
+          annotations=(--annotation "index:io.kikonow.run=$publish_run"
+            --annotation "index:io.kikonow.github-run=$gh_run"
+            --annotation "index:io.kikonow.launcher-contract=start-v1"
             --annotation "index:org.opencontainers.image.version=$VERSION"
             --annotation "index:org.opencontainers.image.revision=$COMMIT_SHA")
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            annotations+=(--annotation "index:io.kikoteam.version=$VERSION")
+            annotations+=(--annotation "index:io.kikonow.version=$VERSION")
           fi
           for app in "${apps[@]}"; do
             digest=$(jq -er --arg app "$app" '.[$app]' <<< "$DIGESTS")
             verify_index "$app" "$digest"
-            annotations+=(--annotation "index:io.kikoteam.$app=$digest")
+            annotations+=(--annotation "index:io.kikonow.$app=$digest")
             for alias in "${aliases[@]}"; do
               if read_ref "$base/$app:$alias" "$existing"; then
                 if [[ "$(digest_of "$existing")" != "$digest" ]]; then
@@ -297,10 +297,10 @@ jobs:
             docker buildx imagetools inspect --raw "$1" > "$RUNNER_TEMP/verify-pointer.json"
             jq -e --arg run "$publish_run" --arg github_run "$gh_run" --arg version "$VERSION" --arg sha "$COMMIT_SHA" --argjson digests "$DIGESTS" '
               .annotations as $a |
-              $a["io.kikoteam.run"] == $run and $a["io.kikoteam.github-run"] == $github_run and $a["org.opencontainers.image.version"] == $version and
+              $a["io.kikonow.run"] == $run and $a["io.kikonow.github-run"] == $github_run and $a["org.opencontainers.image.version"] == $version and
               $a["org.opencontainers.image.revision"] == $sha and
-              $a["io.kikoteam.launcher-contract"] == "start-v1" and
-              all($digests | to_entries[]; . as $d | $a["io.kikoteam." + $d.key] == $d.value)
+              $a["io.kikonow.launcher-contract"] == "start-v1" and
+              all($digests | to_entries[]; . as $d | $a["io.kikonow." + $d.key] == $d.value)
             ' "$RUNNER_TEMP/verify-pointer.json" >/dev/null
           }
           if [[ "$has_bundle" == no ]]; then create_pointer "$bundle"; fi

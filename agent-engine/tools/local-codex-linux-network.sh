@@ -10,7 +10,7 @@ key=${data##*/}
 case "$key" in ''|*[!0-9a-f]*) exit 2 ;; esac
 [ "${#key}" = 64 ] || exit 2
 short=$(printf '%s' "$key" | cut -c1-12)
-network=kikoteam-local-cx-$short
+network=kikonow-local-cx-$short
 bridge=kcx$short
 record=$data/linux-bind.ip
 

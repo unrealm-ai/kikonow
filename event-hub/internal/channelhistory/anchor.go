@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/feishucontent"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/taskdetailurl"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/feishucontent"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/taskdetailurl"
 )
 
 // ResolveNotificationAnchor validates a provider-owned sent message. It never

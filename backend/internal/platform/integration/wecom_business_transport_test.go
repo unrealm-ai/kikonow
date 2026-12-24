@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	contract "github.com/unrealm-ai/kikoteam/contracts/mcp"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
+	contract "github.com/unrealm-ai/kikonow/contracts/mcp"
 )
 
 type wecomTestTransport func(*http.Request) (*http.Response, error)

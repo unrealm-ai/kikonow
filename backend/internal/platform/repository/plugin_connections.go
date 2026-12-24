@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const connectionColumns = `id,COALESCE(agent_id::text,''),plugin_id,plugin_version_id,name,version,enabled,validated,tools,credential,validated_at,owner_type,credential_revision,granted_scopes,expires_at,external_account,auth_method,COALESCE(authorization_id::text,''),credential_version_id,NOT default_connection,oauth_app_pin,auth_target`

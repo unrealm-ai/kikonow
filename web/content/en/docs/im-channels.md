@@ -1,8 +1,8 @@
 ---
 title: "IM Channel Integrations: Feishu (Lark), DingTalk & WeCom"
 seoTitle: "Feishu (Lark), DingTalk & WeCom Long-Lived Connection Guide"
-description: "Step-by-step reference for connecting AI employees in KIKO (Kikoteam, kikoteam.com) to Feishu WebSocket, DingTalk Stream, and WeCom smart-bot long-lived connections, plus group history isolation and cross-group sharing."
-directAnswer: "KIKO (Kikoteam, kikoteam.com) connects via event-hub using official outbound long-lived protocols for Feishu (WebSocket), DingTalk (Stream), and WeCom (smart-bot long-lived connection), so private-network deployments never need public inbound Webhook ports. Context is strictly isolated across DMs, groups, and Feishu threads by default, with optional cross-group sharing policies."
+description: "Step-by-step reference for connecting AI employees in KIKO (KIKONOW, kikoteam.com) to Feishu WebSocket, DingTalk Stream, and WeCom smart-bot long-lived connections, plus group history isolation and cross-group sharing."
+directAnswer: "KIKO (KIKONOW, kikoteam.com) connects via event-hub using official outbound long-lived protocols for Feishu (WebSocket), DingTalk (Stream), and WeCom (smart-bot long-lived connection), so private-network deployments never need public inbound Webhook ports. Context is strictly isolated across DMs, groups, and Feishu threads by default, with optional cross-group sharing policies."
 category: channels
 order: 1
 updatedAt: "2026-12-12"
@@ -23,7 +23,7 @@ faq:
     a: "No. Before saving a credential rebind, the UI lists all affected allowlists/denylists, identity mappings, and group sharing rules. Once confirmed, external identity references tied to the previous credential epoch are automatically invalidated during runtime authorization to prevent cross-tenant escalation."
 ---
 
-In **KIKO (Kikoteam, `kikoteam.com`)**, a single AI employee can simultaneously operate in the **Web workbench, Feishu (Lark), DingTalk, and WeCom** while sharing one set of role instructions, CapabilityPackages, and task records.
+In **KIKO (KIKONOW, `kikoteam.com`)**, a single AI employee can simultaneously operate in the **Web workbench, Feishu (Lark), DingTalk, and WeCom** while sharing one set of role instructions, CapabilityPackages, and task records.
 
 ## 1. IM Channels & Web Workbench Comparison
 

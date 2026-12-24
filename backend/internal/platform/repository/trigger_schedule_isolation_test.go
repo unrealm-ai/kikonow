@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	repo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	repo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func TestTriggerScheduleInitializationFailureDoesNotHideReadySchedules(t *testing.T) {

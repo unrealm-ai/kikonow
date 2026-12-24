@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/repository"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 	"log/slog"
 	"time"
 )

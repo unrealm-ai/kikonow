@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (s *Server) marketOnboardingRoutes(m *http.ServeMux) {

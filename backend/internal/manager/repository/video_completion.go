@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func taskVideoStatuses(ctx context.Context, tx *sql.Tx, id string) ([]service.TaskVideoStatus, error) {

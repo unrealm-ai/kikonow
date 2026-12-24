@@ -19,8 +19,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/integration"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 // Podman manages only the physical instance. Sessions, tools, execution
@@ -119,8 +119,8 @@ func (p *Podman) Check(ctx context.Context) error {
 		if err := warmKeepIDLayer(ctx, id); err != nil {
 			return err
 		}
-		feature, featureErr := podmanTimeout(ctx, 5*time.Second, "image", "inspect", "--format", `{{index .Labels "io.kikoteam.feishu-cli"}}`, "--", id)
-		wecom, wecomErr := podmanTimeout(ctx, 5*time.Second, "image", "inspect", "--format", `{{index .Labels "io.kikoteam.wecom-cli"}}`, "--", id)
+		feature, featureErr := podmanTimeout(ctx, 5*time.Second, "image", "inspect", "--format", `{{index .Labels "io.kikonow.feishu-cli"}}`, "--", id)
+		wecom, wecomErr := podmanTimeout(ctx, 5*time.Second, "image", "inspect", "--format", `{{index .Labels "io.kikonow.wecom-cli"}}`, "--", id)
 		p.mu.Lock()
 		if p.imageID == "" {
 			p.imageID = id
@@ -132,9 +132,9 @@ func (p *Podman) Check(ctx context.Context) error {
 	return nil
 }
 
-const environmentLabel = "io.kikoteam.environment"
-const generationLabel = "io.kikoteam.generation"
-const engineLabel = "io.kikoteam.engine"
+const environmentLabel = "io.kikonow.environment"
+const generationLabel = "io.kikonow.generation"
+const engineLabel = "io.kikonow.engine"
 
 func instanceName(v environment.Descriptor) string {
 	return "kiko-env-" + v.ID + "-" + strconv.FormatInt(v.Generation, 10)

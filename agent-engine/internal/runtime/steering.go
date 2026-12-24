@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
 )
 
 // The prompt reader and the steering loop share one outstanding input per Turn.

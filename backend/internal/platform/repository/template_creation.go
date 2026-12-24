@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/defaultplugins"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/defaultplugins"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (s *TemplateStore) LoadCreation(ctx context.Context, w, a string, r service.TemplateCreation) (v service.TemplateVersion, assets []service.TemplateAsset, e error) {

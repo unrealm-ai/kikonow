@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func validOAuthURL(raw string) bool {

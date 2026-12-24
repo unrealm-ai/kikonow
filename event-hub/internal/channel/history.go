@@ -8,7 +8,7 @@ import (
 	"time"
 
 	larkcore "github.com/larksuite/oapi-sdk-go/v3/core"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/channelhistory"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/channelhistory"
 )
 
 type historyItem struct {

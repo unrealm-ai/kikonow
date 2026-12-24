@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/config"
-	mprepo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/repository"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/config"
+	mprepo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func localFirstRunEnabled(origin, proxies string) bool {

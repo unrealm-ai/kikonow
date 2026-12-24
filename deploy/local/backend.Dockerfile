@@ -14,9 +14,9 @@ RUN go mod download
 COPY backend/ ./
 RUN CGO_ENABLED=0 go build -trimpath -o /out/backend ./cmd/backend
 FROM alpine:3.23
-ENV KIKO_STORAGE_LOCAL_ROOT=/mnt/kikoteam
+ENV KIKO_STORAGE_LOCAL_ROOT=/mnt/kikonow
 RUN apk add --no-cache ca-certificates ffmpeg git && adduser -D -u 10001 kiko \
-    && mkdir -p /mnt/kikoteam && chown kiko:kiko /mnt/kikoteam
+    && mkdir -p /mnt/kikonow && chown kiko:kiko /mnt/kikonow
 WORKDIR /app
 COPY --from=build /out/backend /app/backend
 COPY --from=web /src/web/dist /app/web

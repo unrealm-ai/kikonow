@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	ps "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	ps "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const installFixturePrompt = "GitHub Skill 已验证，帮我把它安装到当前 AI 员工"

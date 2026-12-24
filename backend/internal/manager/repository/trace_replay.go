@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 const replayRole = `EXISTS(SELECT 1 FROM platform_members m

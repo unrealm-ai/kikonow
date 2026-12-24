@@ -16,10 +16,10 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
-	repo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	mp "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
+	repo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	mp "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const Key = "video-generation"

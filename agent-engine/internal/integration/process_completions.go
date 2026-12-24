@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
 )
 
 // ReportProcessCompletions conveys terminal evidence from the Runner's private

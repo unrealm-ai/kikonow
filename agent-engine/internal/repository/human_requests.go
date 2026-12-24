@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/unrealm-ai/kikoteam/contracts/prompts"
+	"github.com/unrealm-ai/kikonow/contracts/prompts"
 )
 
 var errHumanResumeScopeChanged = errors.New("human continuation scope changed")

@@ -15,13 +15,13 @@ import (
 	"strings"
 	"testing"
 
-	managercontroller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/humanconfirmation"
-	workmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/workitems"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/skillasset"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	managercontroller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/humanconfirmation"
+	workmcp "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/workitems"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/skillasset"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestTaskCardConfirmationAfterExecutionEnds(t *testing.T) {

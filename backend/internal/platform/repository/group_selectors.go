@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type GroupSelectorStore struct{ DB *sql.DB }

@@ -8,8 +8,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/election"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/testpg"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/election"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/testpg"
 )
 
 type activeSQLWork struct {

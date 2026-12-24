@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // Capture trusted channel activity without manufacturing an inbound event or

@@ -1,8 +1,8 @@
 ---
 title: "AI Employee Marketplace & Official Templates"
 seoTitle: "AI Employee Marketplace: Official Role Templates & Custom Spec"
-description: "Browse the official curated templates in the KIKO (Kikoteam, kikoteam.com) AI Employee Marketplace (7 built-in open-source roles + 4 cloud e-commerce roles), category/industry filters, and the 12-field custom template specification."
-directAnswer: "The KIKO (Kikoteam, kikoteam.com) AI Employee Marketplace offers both Official Templates and Workspace Templates. The open-source repository ships with 7 core role templates, while KIKO Cloud expands the catalog to 11 official curated templates (adding E-Commerce Designer, Operations Engineer, Growth Engineer, and Support Specialist), all launchable via a 3-step wizard."
+description: "Browse the official curated templates in the KIKO (KIKONOW, kikoteam.com) AI Employee Marketplace (7 built-in open-source roles + 4 cloud e-commerce roles), category/industry filters, and the 12-field custom template specification."
+directAnswer: "The KIKO (KIKONOW, kikoteam.com) AI Employee Marketplace offers both Official Templates and Workspace Templates. The open-source repository ships with 7 core role templates, while KIKO Cloud expands the catalog to 11 official curated templates (adding E-Commerce Designer, Operations Engineer, Growth Engineer, and Support Specialist), all launchable via a 3-step wizard."
 category: marketplace
 order: 1
 updatedAt: "2026-12-11"
@@ -23,7 +23,7 @@ faq:
     a: "Open AI Employee Marketplace -> Workspace Templates to package a proven employee as a standardized template (with {{parameter}} placeholders). Template copies never include private external account credentials or channel identity mappings, keeping reuse safe."
 ---
 
-The **AI Employee Marketplace** is the default landing page after signing into **KIKO (Kikoteam, `kikoteam.com`)**. It turns proven operational SOPs into one-click reusable templates so teams do not have to draft prompts and wire tools from scratch.
+The **AI Employee Marketplace** is the default landing page after signing into **KIKO (KIKONOW, `kikoteam.com`)**. It turns proven operational SOPs into one-click reusable templates so teams do not have to draft prompts and wire tools from scratch.
 
 Templates are organized by a two-level **Industry → Role Focus** taxonomy (6 core industries: `E-Commerce`, `Software Dev`, `Content & Marketing`, `Enterprise Services`, `Finance & Research`, `General Office`, plus 3 extended industries: `Manufacturing`, `Healthcare`, `Education`, such as `E-Commerce - Visual Design`, `E-Commerce - Operations`, and `Software Dev - Full-Stack Engineer`) together with a **controlled multi-dimensional tag library** spanning 3 dimensions (`Capabilities`, `Collaboration`, `Tools & Readiness`; 2–5 tags per template across at least 2 dimensions on publish, with OR within a dimension and AND across dimensions).
 

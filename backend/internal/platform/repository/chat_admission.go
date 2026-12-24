@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (t *modelTx) AuthorizeAdmittedChatRuntime(ctx context.Context, input, actor, employee string) error {

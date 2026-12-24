@@ -46,7 +46,7 @@ test('only the official CLI child receives the token, with a disposable config d
       return Response.json({ token: 'short-fixture-token' });
     },
     (binary, actual, options) => {
-      assert.equal(binary, '/opt/kikoteam/bin/wecom-cli-native');
+      assert.equal(binary, '/opt/kikonow/bin/wecom-cli-native');
       assert.deepEqual(actual, args);
       assert.equal(options.env.WECOM_CLI_ACCESS_TOKEN, 'short-fixture-token');
       assert.equal(options.env.KIKO_WECOM_CLI_GRANT, undefined);
@@ -79,7 +79,7 @@ test('blocked queries never request a token', async () => {
 test('version and top help pass through unbound; bound history help is not a history call', async () => {
   const never = () => assert.fail('unbound help must not fetch a token');
   const execute = (binary, args, options) => {
-    assert.equal(binary, '/opt/kikoteam/bin/wecom-cli-native');
+    assert.equal(binary, '/opt/kikonow/bin/wecom-cli-native');
     assert.equal(options.env.WECOM_CLI_ACCESS_TOKEN, undefined);
     assert.ok(args[0] === '--version' || args[0] === '--help');
     return { status: 17 };

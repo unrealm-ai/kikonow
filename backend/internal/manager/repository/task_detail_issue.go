@@ -8,7 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // IssueTaskDetailGrantTx binds issuance to the same transaction as the

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	xhs "github.com/unrealm-ai/kikoteam/backend/internal/platform/xiaohongshu"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
+	xhs "github.com/unrealm-ai/kikonow/backend/internal/platform/xiaohongshu"
 )
 
 type xiaohongshuAccountStore interface {

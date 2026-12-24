@@ -48,7 +48,7 @@ onMounted(() => {
       <nav>
         <a :href="docsUrl()">{{ t('home.footer.docs') }}</a>
         <a :href="blogUrl()">{{ t('home.footer.blog') }}</a>
-        <a href="https://github.com/unrealm-ai/kikoteam" target="_blank" rel="noopener noreferrer">{{ t('home.footer.github') }}</a>
+        <a href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener noreferrer">{{ t('home.footer.github') }}</a>
         <a :href="landingUrl()">{{ t('home.footer.about') }}</a>
         <button
           v-if="hasSiteContactInfo"

@@ -6,7 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/taskdetailurl"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/taskdetailurl"
 )
 
 const (

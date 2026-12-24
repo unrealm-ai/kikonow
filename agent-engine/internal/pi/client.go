@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
 	"io"
 	"os"
 	"os/exec"

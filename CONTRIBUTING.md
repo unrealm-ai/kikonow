@@ -51,7 +51,7 @@ event-hub/.venv/bin/pip install -r event-hub/requirements-dev.txt
 python3 tools/runtime.py prepare
 
 # 配置本机 PostgreSQL 与大于 32 字节的密钥后启动
-export DATABASE_URL='postgres://localhost:5432/kikoteam_dev?sslmode=disable'
+export DATABASE_URL='postgres://localhost:5432/kikonow_dev?sslmode=disable'
 export KIKO_AUTH_SECRET='replace-with-at-least-32-bytes-secret-key'
 export KIKO_ENGINE_TOKEN='replace-with-at-least-32-bytes-engine-token'
 export KIKO_STORAGE_LOCAL_ROOT="$HOME/.kiko-dev"

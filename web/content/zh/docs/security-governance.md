@@ -1,8 +1,8 @@
 ---
 title: "安全、权限与企业级治理"
 seoTitle: "安全与权限治理：RBAC、能力包隔离、凭据加密与私网防护"
-description: "全面了解 KIKO（Kikoteam，kikoteam.com）的安全架构：工作区 RBAC、分场景授权、密钥加密存储、渠道身份核验、任务链接防泄漏与 SSRF/私网白名单。"
-directAnswer: "KIKO（Kikoteam，kikoteam.com）将所有权限裁决收敛在 Backend 服务端：提供工作区 owner/admin/member 三级角色、能力包版本锁定与三场景授权（私聊/群聊/触发器）、凭据加密不回显、Cookie+CSRF 防护、邀请/任务链接 no-referrer 防泄漏及 MCP 私网白名单。"
+description: "全面了解 KIKO（KIKONOW，kikoteam.com）的安全架构：工作区 RBAC、分场景授权、密钥加密存储、渠道身份核验、任务链接防泄漏与 SSRF/私网白名单。"
+directAnswer: "KIKO（KIKONOW，kikoteam.com）将所有权限裁决收敛在 Backend 服务端：提供工作区 owner/admin/member 三级角色、能力包版本锁定与三场景授权（私聊/群聊/触发器）、凭据加密不回显、Cookie+CSRF 防护、邀请/任务链接 no-referrer 防泄漏及 MCP 私网白名单。"
 category: governance
 order: 2
 updatedAt: "2026-12-06"
@@ -23,7 +23,7 @@ faq:
     a: "自托管默认拒绝访问私网地址；仅当运维人员在 MCP 私网访问设置显式加入可信私网网段白名单时才放行，且环回地址（loopback）与链路本地地址（link-local）永不允许访问。"
 ---
 
-面向真实企业组织，KIKO（Kikoteam，`kikoteam.com`）遵循 **“默认拒绝、最小权限、服务端裁决、状态诚实”** 四项安全工程原则。前端仅根据服务端返回的可执行操作渲染界面，所有鉴权与边界校验均由 `backend` 在执行前强制实施。
+面向真实企业组织，KIKO（KIKONOW，`kikoteam.com`）遵循 **“默认拒绝、最小权限、服务端裁决、状态诚实”** 四项安全工程原则。前端仅根据服务端返回的可执行操作渲染界面，所有鉴权与边界校验均由 `backend` 在执行前强制实施。
 
 ## 一、身份认证与角色权限（RBAC）
 

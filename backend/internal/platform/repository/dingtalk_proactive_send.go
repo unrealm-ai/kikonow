@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (s *ChannelStore) DingTalkProactiveSendPermissionMissing(ctx context.Context, b service.ChannelBinding) (bool, error) {

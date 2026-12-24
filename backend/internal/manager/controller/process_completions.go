@@ -3,7 +3,7 @@ package controller
 import (
 	"net/http"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func (s *Server) processCompletions(r *http.Request) (any, int, error) {

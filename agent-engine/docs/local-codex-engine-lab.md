@@ -28,7 +28,7 @@ Pi 仍是默认执行引擎。同一个 Engine 可以同时运行 Pi 和 Codex �
 - **连接与凭据**：自带 App Server 仅监听容器回环 `127.0.0.1:4187`；启动时生成仅内部使用的随机能力令牌，存放在 0600 临时文件，Engine 只接收路径 `KIKO_RESPONSES_CODEX_WS_TOKEN_FILE`，应用退出清理文件。受管子进程不继承这些连接变量；现有同 UID 的裸 Runner 仍不是系统级安全沙箱，不能将此理解为对任意不可信 shell 的隔离。工具桥默认仅监听容器回环 `127.0.0.1:4188`。两者都不向外发布。模型 API 凭据继续由现有工作区或平台模型配置按调用提供，不是这个连接令牌。
 - **已有连接／禁用**：部署端显式设置 `KIKO_RESPONSES_CODEX_WS_URL` 时，镜像不另启动 API App Server，Engine 使用该回环连接及其 `KIKO_RESPONSES_CODEX_WS_TOKEN` 或 `KIKO_RESPONSES_CODEX_WS_TOKEN_FILE`（只能提供其一）。`KIKO_CODEX_API_AUTOSTART=0` 可关闭镜像自带实例，不影响 Pi 与本地 Codex。
 - **会话工作目录**：API CX 使用 Engine 会话临时根的 `<session_id>/work`，这不是 Runner 项目 CWD，也不改变 Pi 的原生历史。
-- **历史**：托管 API App Server 的 `CODEX_HOME` 是 `$KIKO_STORAGE_LOCAL_ROOT/codex`（Compose 默认 `/mnt/kikoteam/codex`）；随已有 KIKO 磁盘一起持久化、备份。每个执行 Session 在与 Pi 和 Runner 同级的 `cx/session.json` 记录原生 thread ID，App Server 仍自行组织 JSONL，不由 Engine 移动 rollout。已有独立卷不自动迁移或删除；本次目录规范只用于新部署/测试环境。外接 API App Server 自行负责其状态。
+- **历史**：托管 API App Server 的 `CODEX_HOME` 是 `$KIKO_STORAGE_LOCAL_ROOT/codex`（Compose 默认 `/mnt/kikonow/codex`）；随已有 KIKO 磁盘一起持久化、备份。每个执行 Session 在与 Pi 和 Runner 同级的 `cx/session.json` 记录原生 thread ID，App Server 仍自行组织 JSONL，不由 Engine 移动 rollout。已有独立卷不自动迁移或删除；本次目录规范只用于新部署/测试环境。外接 API App Server 自行负责其状态。
 
 ## 本地 Docker 拓扑
 

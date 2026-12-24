@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
 )
 
 func mockMCPServer(t *testing.T, tools func() ([]string, int)) *httptest.Server {

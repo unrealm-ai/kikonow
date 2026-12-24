@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"testing"
 
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
 )
 
 func assertHumanCardRefreshAfterText(t *testing.T, db *sql.DB, store *managerrepo.Store, request, provider string) {

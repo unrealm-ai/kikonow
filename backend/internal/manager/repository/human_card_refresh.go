@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 const humanRefreshJoins = ` JOIN manager_human_requests r ON r.id=n.request_id JOIN platform_channel_bindings b ON b.id=n.binding_id `

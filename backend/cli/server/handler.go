@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	platformmcp "github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/platform"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/imagegen"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/videogen"
+	platformmcp "github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/platform"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/imagegen"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/videogen"
 )
 
 // XiaohongshuInvoker delegates Xiaohongshu CLI actions to the manager controller's

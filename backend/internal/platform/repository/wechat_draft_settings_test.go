@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestWechatDraftSettingsPlatformHTTP(t *testing.T) {

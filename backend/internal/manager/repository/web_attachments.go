@@ -6,7 +6,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 const webAttachmentColumns = `id,name,size,path,CASE WHEN status='downloading' AND expires_at<=clock_timestamp() THEN 'failed' ELSE status END`

@@ -4,7 +4,7 @@ package service
 import (
 	"context"
 	"encoding/json"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 	"time"
 )
 

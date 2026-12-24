@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-KikoTeam 3D Employee Avatar Packager & Ultra-HD GIF Synthesizer.
+KIKONOW 3D Employee Avatar Packager & Ultra-HD GIF Synthesizer.
 
 Takes 5 pixel-locked 3D images per character:
   - front (master 3D front portrait)

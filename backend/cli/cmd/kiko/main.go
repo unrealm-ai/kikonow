@@ -3,7 +3,7 @@ package main
 import (
 	"os"
 
-	"github.com/unrealm-ai/kikoteam/backend/cli/client"
+	"github.com/unrealm-ai/kikonow/backend/cli/client"
 )
 
 var version = "dev"

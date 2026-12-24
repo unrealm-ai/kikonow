@@ -3,14 +3,14 @@ package repository
 import (
 	"context"
 	"errors"
-	managerrepo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 	"testing"
 
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
-	mprepo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	mpservice "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
+	mprepo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	mpservice "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type localCodexFixture struct{}

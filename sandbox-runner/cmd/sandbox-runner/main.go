@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/unrealm-ai/kikoteam/sandbox-runner/internal/runner"
+	"github.com/unrealm-ai/kikonow/sandbox-runner/internal/runner"
 	"os"
 	"os/signal"
 	"syscall"

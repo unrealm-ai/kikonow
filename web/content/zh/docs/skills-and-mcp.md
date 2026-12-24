@@ -1,8 +1,8 @@
 ---
 title: "能力包、Skill、CLI 与 MCP 插件指南"
 seoTitle: "Skill 与插件接入指南（15 个 Skill、3 个 CLI 和 12 个 MCP）"
-description: "详解 KIKO（Kikoteam，kikoteam.com）的 15 个内置官方 Skill、3 个 CLI 和 12 个官方 MCP 插件（含微信公众号、飞书云文档、钉钉待办、纷享销客 CRM、GitHub）、导入方式与自定义远程 HTTPS MCP 接入。"
-directAnswer: "KIKO（Kikoteam，kikoteam.com）开箱内置 15 个官方 Skill、3 个 CLI 插件与 12 个官方 MCP 插件，并支持通过 ZIP、公开 GitHub 仓库或 Markdown 导入自定义 Skill，以及挂载任意远程 HTTPS MCP Server（支持免认证、API Key/Bearer 与 OAuth 2.0）。所有资源均通过能力包锁定版本后分配给 AI 员工。"
+description: "详解 KIKO（KIKONOW，kikoteam.com）的 15 个内置官方 Skill、3 个 CLI 和 12 个官方 MCP 插件（含微信公众号、飞书云文档、钉钉待办、纷享销客 CRM、GitHub）、导入方式与自定义远程 HTTPS MCP 接入。"
+directAnswer: "KIKO（KIKONOW，kikoteam.com）开箱内置 15 个官方 Skill、3 个 CLI 插件与 12 个官方 MCP 插件，并支持通过 ZIP、公开 GitHub 仓库或 Markdown 导入自定义 Skill，以及挂载任意远程 HTTPS MCP Server（支持免认证、API Key/Bearer 与 OAuth 2.0）。所有资源均通过能力包锁定版本后分配给 AI 员工。"
 category: capabilities
 order: 1
 updatedAt: "2026-12-22"
@@ -23,7 +23,7 @@ faq:
     a: "两种都支持。KIKO 支持「工作区共享连接」与「员工专属账号」两种模式；凭据经真实 initialize / tools/list 探测通过后加密入库，保存后绝不回显明文。"
 ---
 
-在 KIKO（Kikoteam，`kikoteam.com`）中，**Skill（技能）** 定义“按什么标准与脚本做事”，**MCP 插件（Plugin）** 提供“能连哪些外部系统”，而 **能力包（CapabilityPackage）** 负责把两者锁定版本并按场景授权给 AI 员工。
+在 KIKO（KIKONOW，`kikoteam.com`）中，**Skill（技能）** 定义“按什么标准与脚本做事”，**MCP 插件（Plugin）** 提供“能连哪些外部系统”，而 **能力包（CapabilityPackage）** 负责把两者锁定版本并按场景授权给 AI 员工。
 
 ## 一、15 个内置官方 Skill 技能包
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestPluginUpgradeReusesCredentialAcrossVersions(t *testing.T) {

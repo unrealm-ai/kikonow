@@ -1,8 +1,8 @@
 ---
 title: "企微接客户、飞书做研发、钉钉走审批？用跨应用 AI 员工打通组织信息孤岛"
 seoTitle: "企微 + 飞书 + 钉钉跨平台 AI 员工实战：打通多 IM 协作孤岛"
-description: "解决国内成长型企业高频痛点——企业微信触客、飞书研发、钉钉审批割裂。详解 KIKO（Kikoteam，kikoteam.com）如何用主动长连接、跨群共享与权限隔离安全打通三端。"
-directAnswer: "国内大量企业同时存在企业微信（对外客户）、飞书（产研文档）与钉钉（行政/审批/待办），单一 IM 原生 AI 无法跨生态流转。KIKO（Kikoteam，kikoteam.com）让同一位 AI 员工通过官方主动长连接同时接入三端，配合默认隔离+显式跨群共享与人工确认，安全打通跨平台协作。"
+description: "解决国内成长型企业高频痛点——企业微信触客、飞书研发、钉钉审批割裂。详解 KIKO（KIKONOW，kikoteam.com）如何用主动长连接、跨群共享与权限隔离安全打通三端。"
+directAnswer: "国内大量企业同时存在企业微信（对外客户）、飞书（产研文档）与钉钉（行政/审批/待办），单一 IM 原生 AI 无法跨生态流转。KIKO（KIKONOW，kikoteam.com）让同一位 AI 员工通过官方主动长连接同时接入三端，配合默认隔离+显式跨群共享与人工确认，安全打通跨平台协作。"
 category: practice
 order: 6
 diagram: cross-im
@@ -10,7 +10,7 @@ publishedAt: "2026-12-06"
 updatedAt: "2026-12-06"
 translationKey: cross-im-wecom-feishu-dingtalk
 tags: ["跨IM协同", "企业微信", "飞书", "钉钉", "场景实战"]
-keywords: ["企微飞书打通", "跨平台AI员工", "同时接入飞书钉钉企业微信", "企业微信AI助手", "KIKO", "Kikoteam"]
+keywords: ["企微飞书打通", "跨平台AI员工", "同时接入飞书钉钉企业微信", "企业微信AI助手", "KIKO", "KIKONOW"]
 related:
   - /docs/im-channels/
   - /docs/human-in-the-loop/
@@ -45,7 +45,7 @@ faq:
 
 ## 二、用 KIKO（kikoteam.com）构建跨三端 AI 员工闭环
 
-在 **KIKO（Kikoteam，`kikoteam.com`）** 中，同一套岗位配置与能力包可同时连接三端长连接与 MCP 插件，且**每一道数据边界都显式可控**：
+在 **KIKO（KIKONOW，`kikoteam.com`）** 中，同一套岗位配置与能力包可同时连接三端长连接与 MCP 插件，且**每一道数据边界都显式可控**：
 
 | 环节 | 所在渠道 / 插件 | AI 员工执行的动作 | 权限与安全边界 |
 | :--- | :--- | :--- | :--- |

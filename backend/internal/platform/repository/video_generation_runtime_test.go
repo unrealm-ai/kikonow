@@ -22,14 +22,14 @@ import (
 	"testing"
 	"time"
 
-	mr "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/controller"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration"
-	pr "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	ps "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/videogen"
+	mr "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration"
+	pr "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	ps "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/videogen"
 )
 
 func TestManagerRuntimeVideoGeneration(t *testing.T) { testManagerRuntime(t, "video-generation") }

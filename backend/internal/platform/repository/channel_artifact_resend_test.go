@@ -3,8 +3,8 @@ package repository
 import (
 	"testing"
 
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/integration/skillasset"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/skillasset"
 )
 
 func TestExplicitPriorChatArtifactResend(t *testing.T) {

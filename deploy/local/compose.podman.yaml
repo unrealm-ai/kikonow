@@ -6,7 +6,7 @@ services:
         ENGINE_GID: ${KIKO_LOCAL_GID:?use start.sh}
     environment:
       KIKO_SANDBOX_MODE: podman
-      KIKO_SANDBOX_IMAGE: ${KIKO_SANDBOX_IMAGE:-localhost/kikoteam/sandbox:local}
+      KIKO_SANDBOX_IMAGE: ${KIKO_SANDBOX_IMAGE:-localhost/kikonow/sandbox:local}
     # Permit the trusted Engine's unprivileged user namespaces, fuse-overlayfs
     # and slirp4netns. Each session environment runs in its own read-only
     # rootless Podman container with default seccomp.

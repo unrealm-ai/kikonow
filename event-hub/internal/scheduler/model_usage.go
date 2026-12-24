@@ -4,8 +4,8 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/channel"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/election"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/channel"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/election"
 )
 
 // ModelUsage triggers Backend settlement while this Event Hub holds leadership.

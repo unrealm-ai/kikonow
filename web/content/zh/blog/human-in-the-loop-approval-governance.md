@@ -1,8 +1,8 @@
 ---
 title: "为什么企业不敢给 AI 员工太高权限？拆解 Human-in-the-loop「待人工确认」机制"
 seoTitle: "Human-in-the-loop 拆解：企业级 AI 员工「待人工确认」审批治理架构"
-description: "探讨企业 AI Agent 落地中的“信任鸿沟”，拆解 KIKO（Kikoteam，kikoteam.com）如何用 requires_action 状态机、单次生效回执与四层权限隔离实现可控自主。"
-directAnswer: "仅靠 Prompt 叮嘱 AI “操作前先问人”并不可靠。真正的企业级 Human-in-the-loop（人在回路）需要平台级状态机支撑：在 KIKO（Kikoteam，kikoteam.com）中，高风险节点会令任务安全停稳在 requires_action，仅指定确认人可阅览详情并答复，且答复后在原 Task/Session 原位续跑。"
+description: "探讨企业 AI Agent 落地中的“信任鸿沟”，拆解 KIKO（KIKONOW，kikoteam.com）如何用 requires_action 状态机、单次生效回执与四层权限隔离实现可控自主。"
+directAnswer: "仅靠 Prompt 叮嘱 AI “操作前先问人”并不可靠。真正的企业级 Human-in-the-loop（人在回路）需要平台级状态机支撑：在 KIKO（KIKONOW，kikoteam.com）中，高风险节点会令任务安全停稳在 requires_action，仅指定确认人可阅览详情并答复，且答复后在原 Task/Session 原位续跑。"
 category: architecture
 order: 7
 diagram: hitl-flow
@@ -10,7 +10,7 @@ publishedAt: "2026-12-06"
 updatedAt: "2026-12-06"
 translationKey: human-in-the-loop-approval-governance
 tags: ["Human-in-the-loop", "人工确认", "安全治理", "架构"]
-keywords: ["Human-in-the-loop", "待人工确认", "AI Agent审批机制", "企业AI数字员工安全", "KIKO", "Kikoteam"]
+keywords: ["Human-in-the-loop", "待人工确认", "AI Agent审批机制", "企业AI数字员工安全", "KIKO", "KIKONOW"]
 related:
   - /docs/human-in-the-loop/
   - /docs/security-governance/
@@ -40,7 +40,7 @@ faq:
 
 ## 二、KIKO「待人工确认」的 5 个工程设计细节
 
-在 **KIKO（Kikoteam，`kikoteam.com`）** 中，人工确认不是一句口头聊天，而是一套贯穿 `agent-engine`、`backend` 与前端工作台的正式协议：
+在 **KIKO（KIKONOW，`kikoteam.com`）** 中，人工确认不是一句口头聊天，而是一套贯穿 `agent-engine`、`backend` 与前端工作台的正式协议：
 
 1. **真实状态停稳（`requires_action`）**：后台任务调用内部 `human-confirmations` MCP 发起请求后，当前 `Session` 明确进入等待人工状态，并附带结构化问题、背景上下文与候选项。
 2. **独立收件箱与多端触达**：顶栏常驻未结束确认徽标（汇总工作区待处理数量），点击进入「任务 → 待人工确认」；配合渠道通知向指定确认人发送私聊提醒，避免审批请求淹没在群聊刷屏里。

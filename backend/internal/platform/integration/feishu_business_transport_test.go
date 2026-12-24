@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type feishuBusinessRoundTripper func(*http.Request) (*http.Response, error)

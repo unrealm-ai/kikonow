@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (s *ChannelStore) ObservedChats(ctx context.Context, b service.ChannelBinding, q string) ([]service.ChannelObservedChat, error) {

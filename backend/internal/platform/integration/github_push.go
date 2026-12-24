@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 var githubSHA1 = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -113,7 +113,7 @@ func (t githubPushTarget) readRemote(ctx context.Context, c *http.Client, token,
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-	req.Header.Set("User-Agent", "KikoTeam/1.0")
+	req.Header.Set("User-Agent", "KIKONOW/1.0")
 	res, err := c.Do(req)
 	if err != nil {
 		return err

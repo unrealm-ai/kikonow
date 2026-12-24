@@ -11,11 +11,11 @@ import (
 	"strings"
 	"time"
 
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
-	upstream "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/integration"
-	repo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	mp "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/service"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
+	upstream "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/integration"
+	repo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	mp "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type Calls interface {

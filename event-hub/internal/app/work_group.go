@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/election"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/election"
 )
 
 // WorkGroup shares one elected term; all children stop before releasing it.

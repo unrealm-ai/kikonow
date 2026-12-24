@@ -17,7 +17,7 @@ flowchart LR
         Hub <-->|"内部控制与回调"| Backend
         Engine["agent-engine (含 Pi / Runner / builtin-mcp，可多实例)"] <--> PG
         Engine <-->|"注册心跳 / 领取配置 / 内部 MCP"| Backend
-        Backend --- SharedFS[("持久共享目录 /mnt/kikoteam (+ 可选 S3)")]
+        Backend --- SharedFS[("持久共享目录 /mnt/kikonow (+ 可选 S3)")]
         Engine --- SharedFS
     end
 ```
@@ -26,9 +26,9 @@ flowchart LR
 
 | 服务 | 镜像 | 默认监听端口 | 副本策略 | 说明 |
 | --- | --- | --- | --- | --- |
-| `backend` | `ghcr.io/unrealm-ai/kikoteam/backend` | `8080`（HTTP API、Web 静态资源、`/healthz`、`/readyz`） | **可水平扩展多副本** | 唯一对外接收公网流量的服务；多副本必须共用同一个 `DATABASE_URL` 与 `KIKO_AUTH_SECRET` |
-| `event-hub` | `ghcr.io/unrealm-ai/kikoteam/event-hub` | `8081`（`/healthz`、`/readyz`）<br>`8082`（内部控制端口） | **全局单活（可部署热备实例）** | 通过 PostgreSQL 会话级 Advisory Lock 自动选主；当选实例自动执行数据库迁移、维护飞书/钉钉/企微长连接与定时触发 |
-| `agent-engine` | `ghcr.io/unrealm-ai/kikoteam/agent-engine` | `8083`（本机 `/readyz`） | **可多实例扩展** | 每个实例需设置唯一且稳定的 `KIKO_ENGINE_HOST_ID`，通过 `KIKO_ENGINE_CAPACITY`（默认 `100`）控制单实例同时绑定的会话数 |
+| `backend` | `ghcr.io/unrealm-ai/kikonow/backend` | `8080`（HTTP API、Web 静态资源、`/healthz`、`/readyz`） | **可水平扩展多副本** | 唯一对外接收公网流量的服务；多副本必须共用同一个 `DATABASE_URL` 与 `KIKO_AUTH_SECRET` |
+| `event-hub` | `ghcr.io/unrealm-ai/kikonow/event-hub` | `8081`（`/healthz`、`/readyz`）<br>`8082`（内部控制端口） | **全局单活（可部署热备实例）** | 通过 PostgreSQL 会话级 Advisory Lock 自动选主；当选实例自动执行数据库迁移、维护飞书/钉钉/企微长连接与定时触发 |
+| `agent-engine` | `ghcr.io/unrealm-ai/kikonow/agent-engine` | `8083`（本机 `/readyz`） | **可多实例扩展** | 每个实例需设置唯一且稳定的 `KIKO_ENGINE_HOST_ID`，通过 `KIKO_ENGINE_CAPACITY`（默认 `100`）控制单实例同时绑定的会话数 |
 | `postgres` | `postgres:16.6` | `5432` | 主从高可用或托管 PG | 存储所有业务事实、配置版本、加密凭据引用与会话事件 |
 
 ## 2. 反向代理与必须屏蔽的内部路径
@@ -145,7 +145,7 @@ server {
 
 | 变量名 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `DATABASE_URL` | **是** | — | PostgreSQL 连接 DSN（如 `postgres://kiko:pass@postgres:5432/kikoteam?sslmode=disable`） |
+| `DATABASE_URL` | **是** | — | PostgreSQL 连接 DSN（如 `postgres://kiko:pass@postgres:5432/kikonow?sslmode=disable`） |
 | `KIKO_AUTH_SECRET` | **是** | — | **至少 32 字节**的高熵随机密钥，用于会话签名及数据库中模型/插件凭据加密。**一旦初始化严禁随意更换** |
 | `KIKO_PUBLIC_ORIGIN` | **是** | `http://localhost:18080` | 浏览器访问平台的外部 Origin（生产环境填 `https://kiko.example.com`，末尾不带 `/`） |
 | `KIKO_HTTP_ADDRESS` | 否 | `0.0.0.0:8080` | Backend HTTP 监听地址 |
@@ -168,11 +168,11 @@ server {
 
 ### 3.3 存储配置变量（Backend & Agent Engine）
 
-容器以本地磁盘挂载整个 `KIKO_STORAGE_LOCAL_ROOT`，Mac 原生默认 `~/.kiko`，容器内默认 `/mnt/kikoteam`。开发环境一次性切换及验收见[存储目录方案](architecture/storage-paths.md)。
+容器以本地磁盘挂载整个 `KIKO_STORAGE_LOCAL_ROOT`，Mac 原生默认 `~/.kiko`，容器内默认 `/mnt/kikonow`。开发环境一次性切换及验收见[存储目录方案](architecture/storage-paths.md)。
 
 | 变量名 | 必填 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `KIKO_STORAGE_LOCAL_ROOT` | 否 | `~/.kiko/`（容器内 `/mnt/kikoteam`） | 持久状态根目录，保存项目文件、Pi 历史、Runner 账本与上传回执。本地资产模式还保存 Skill 和固定交付文件 |
+| `KIKO_STORAGE_LOCAL_ROOT` | 否 | `~/.kiko/`（容器内 `/mnt/kikonow`） | 持久状态根目录，保存项目文件、Pi 历史、Runner 账本与上传回执。本地资产模式还保存 Skill 和固定交付文件 |
 | `KIKO_STORAGE_S3_ENDPOINT` | 否 | 空 | S3 兼容对象存储 Endpoint（**任一 `KIKO_STORAGE_S3_*` 非空即启用 S3 模式保存 Skill 资产和已交付的固定文件版本，配置不完整直接报错拒绝启动，不静默回退本地**） |
 | `KIKO_STORAGE_S3_BUCKET` | S3 模式必填 | 空 | S3 Bucket 名称 |
 | `KIKO_STORAGE_S3_REGION` | S3 模式必填 | 空 | S3 Region |
@@ -183,7 +183,7 @@ server {
 | `KIKO_STORAGE_S3_FORCE_PATH_STYLE` | 否 | `false` | MinIO 等要求 Path-Style 访问的对象存储设为 `true` |
 
 > [!IMPORTANT]
-> 即使启用了 S3 存储不可变 Skill 资产，沙箱的工作目录（`workspaces/<W>/projects/<P>/`）和 Pi 原生会话历史依然使用 POSIX 文件系统（`KIKO_STORAGE_LOCAL_ROOT`）。在生产环境部署时，`backend` 与 `agent-engine` 需挂载同一份支持文件锁的持久存储到 `/mnt/kikoteam`，并以相同的 UID/GID 运行。
+> 即使启用了 S3 存储不可变 Skill 资产，沙箱的工作目录（`workspaces/<W>/projects/<P>/`）和 Pi 原生会话历史依然使用 POSIX 文件系统（`KIKO_STORAGE_LOCAL_ROOT`）。在生产环境部署时，`backend` 与 `agent-engine` 需挂载同一份支持文件锁的持久存储到 `/mnt/kikonow`，并以相同的 UID/GID 运行。
 
 ### 3.4 Event Hub 环境变量
 
@@ -211,11 +211,11 @@ server {
 | `KIKO_ENGINE_CAPACITY` | 否 | `100` | 单实例同时绑定的 Session 上限。已绑定的空闲或受阻 Session 在释放前仍占一个名额 |
 | `KIKO_ENGINE_IDLE_TIMEOUT` | 否 | `1m` | 无后台进程活动时释放空闲 Pi RPC 进程的等待时间 |
 | `KIKO_SANDBOX_MODE` | 否 | `process` | `process` 使用本机进程，`podman` 让 Engine 为每个 Environment 创建 rootless Podman 容器（支持 Engine 容器内嵌套 Podman 或宿主机原生运行）。重启 Engine 后，新旧会话下次启动时都使用接单 Engine 的模式 |
-| `KIKO_SANDBOX_IMAGE` | 否 | `localhost/kikoteam/sandbox:local` | 指定已装入本地 Podman 存储的 Runner 工具镜像 |
+| `KIKO_SANDBOX_IMAGE` | 否 | `localhost/kikonow/sandbox:local` | 指定已装入本地 Podman 存储的 Runner 工具镜像 |
 | `KIKO_SANDBOX_BACKEND_URL` | 否 | `KIKO_BACKEND_URL` | 容器内 Runner 领取当前环境配置的 Backend 地址 |
-| `KIKO_STORAGE_LOCAL_ROOT` | 否 | `~/.kiko`（容器内 `/mnt/kikoteam`） | 持久沙箱与原生会话根目录 |
+| `KIKO_STORAGE_LOCAL_ROOT` | 否 | `~/.kiko`（容器内 `/mnt/kikonow`） | 持久沙箱与原生会话根目录 |
 
-本地 Docker Compose（`./start.sh`）默认使用 `process` 模式；在 `.env` 中设置 `KIKO_SANDBOX_MODE=podman` 即可通过 `deploy/local/compose.podman.yaml` 启动容器内嵌套 rootless Podman（使用持久卷 `overlay` 存储，无须 VFS）。生产多实例容器化部署同样可直接使用 `ghcr.io/unrealm-ai/kikoteam/agent-engine`（已内置 Podman）配合 `ghcr.io/unrealm-ai/kikoteam/sandbox` 镜像，或在宿主机原生运行 Engine。[部署配置、隔离范围和存量切换](../sandbox-runner/docs/execution-modes.md)
+本地 Docker Compose（`./start.sh`）默认使用 `process` 模式；在 `.env` 中设置 `KIKO_SANDBOX_MODE=podman` 即可通过 `deploy/local/compose.podman.yaml` 启动容器内嵌套 rootless Podman（使用持久卷 `overlay` 存储，无须 VFS）。生产多实例容器化部署同样可直接使用 `ghcr.io/unrealm-ai/kikonow/agent-engine`（已内置 Podman）配合 `ghcr.io/unrealm-ai/kikonow/sandbox` 镜像，或在宿主机原生运行 Engine。[部署配置、隔离范围和存量切换](../sandbox-runner/docs/execution-modes.md)
 
 ## 4. 数据库迁移与平滑升级流程
 

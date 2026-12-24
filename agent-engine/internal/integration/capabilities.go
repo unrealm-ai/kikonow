@@ -2,7 +2,7 @@ package integration
 
 import (
 	"encoding/json"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/harness"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
 )
 
 type Skill = harness.Skill

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 const humanNoticeReady = `r.state='pending' AND r.fenced_at IS NOT NULL AND r.version=n.request_version AND r.recipient=n.recipient

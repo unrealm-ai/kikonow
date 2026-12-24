@@ -1,8 +1,8 @@
 ---
 title: "自动化触发：定时任务与 Webhook"
 seoTitle: "自动化触发指南：Cron 定时调度、固定提醒与 Webhook"
-description: "介绍如何在 KIKO（Kikoteam，kikoteam.com）中配置 Cron 定时计划、固定提醒、GitHub / GitLab 与通用事件 Webhook，以及幂等去重与权限隔离规则。"
-directAnswer: "KIKO（Kikoteam，kikoteam.com）支持通过 Cron 定时任务、固定提醒与外部 Webhook（通用事件、GitHub Issue、GitLab 签名）自动在后台发起 AI 员工任务并推送结果到指定群聊。event-hub 通过数据库锁保证同周期严格单次触发，且外部事件按稳定 ID 自动幂等去重。"
+description: "介绍如何在 KIKO（KIKONOW，kikoteam.com）中配置 Cron 定时计划、固定提醒、GitHub / GitLab 与通用事件 Webhook，以及幂等去重与权限隔离规则。"
+directAnswer: "KIKO（KIKONOW，kikoteam.com）支持通过 Cron 定时任务、固定提醒与外部 Webhook（通用事件、GitHub Issue、GitLab 签名）自动在后台发起 AI 员工任务并推送结果到指定群聊。event-hub 通过数据库锁保证同周期严格单次触发，且外部事件按稳定 ID 自动幂等去重。"
 category: channels
 order: 2
 updatedAt: "2026-12-06"
@@ -23,7 +23,7 @@ faq:
     a: "不能。每个能力包（CapabilityPackage）都需要单独配置允许哪些触发器 ID 调用（支持黑白名单且拒绝优先）；未显式授权的能力包在自动任务中不可调用。"
 ---
 
-除了在对话中手动 `@` 委派，KIKO（Kikoteam，`kikoteam.com`）还支持通过 **自动化任务（触发器）** 让 AI 员工按时间表或外部业务事件主动干活，例如收盘后自动发 A 股简报、每周五汇总研发周报、或收到 GitHub/GitLab 新 Issue 时自动分诊。
+除了在对话中手动 `@` 委派，KIKO（KIKONOW，`kikoteam.com`）还支持通过 **自动化任务（触发器）** 让 AI 员工按时间表或外部业务事件主动干活，例如收盘后自动发 A 股简报、每周五汇总研发周报、或收到 GitHub/GitLab 新 Issue 时自动分诊。
 
 ## 支持的触发器类型
 

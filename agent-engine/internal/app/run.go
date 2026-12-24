@@ -21,11 +21,11 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/codexlab"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/integration"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/repository"
-	"github.com/unrealm-ai/kikoteam/agent-engine/internal/runtime"
-	"github.com/unrealm-ai/kikoteam/contracts/environment"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/codexlab"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/integration"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/repository"
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/runtime"
+	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
 type Config struct {
@@ -91,7 +91,7 @@ func Load() (Config, error) {
 	case environment.Podman:
 		c.SandboxImage = os.Getenv("KIKO_SANDBOX_IMAGE")
 		if c.SandboxImage == "" {
-			c.SandboxImage = "localhost/kikoteam/sandbox:local"
+			c.SandboxImage = "localhost/kikonow/sandbox:local"
 		}
 		c.SandboxBackendURL = strings.TrimRight(os.Getenv("KIKO_SANDBOX_BACKEND_URL"), "/")
 		if c.SandboxBackendURL != "" {

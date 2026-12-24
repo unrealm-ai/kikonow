@@ -11,8 +11,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/event-hub/database/postgres"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/election"
+	"github.com/unrealm-ai/kikonow/event-hub/database/postgres"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/election"
 )
 
 // Work is the future channel/scheduler integration boundary. Recover must finish

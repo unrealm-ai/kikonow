@@ -442,7 +442,7 @@ test('loadAuthoritativeCodeowners prefers base branch and only falls back on boo
   let requestedUrl = '';
   const fromBase = await loadAuthoritativeCodeowners({
     apiBase: 'https://api.github.com',
-    repository: 'unrealm-ai/kikoteam',
+    repository: 'unrealm-ai/kikonow',
     pullRequest: makePR(),
     files: [{ filename: '.github/CODEOWNERS', status: 'modified' }],
     token: 'token',
@@ -460,7 +460,7 @@ test('loadAuthoritativeCodeowners prefers base branch and only falls back on boo
 
   const bootstrap = await loadAuthoritativeCodeowners({
     apiBase: 'https://api.github.com',
-    repository: 'unrealm-ai/kikoteam',
+    repository: 'unrealm-ai/kikonow',
     pullRequest: makePR(),
     files: [{ filename: '.github/CODEOWNERS', status: 'added' }],
     token: 'token',
@@ -472,7 +472,7 @@ test('loadAuthoritativeCodeowners prefers base branch and only falls back on boo
 
   const missingOnBaseWithoutAdd = await loadAuthoritativeCodeowners({
     apiBase: 'https://api.github.com',
-    repository: 'unrealm-ai/kikoteam',
+    repository: 'unrealm-ai/kikonow',
     pullRequest: makePR(),
     files: [{ filename: 'contracts/prompts/README.md', status: 'modified' }],
     token: 'token',
@@ -489,7 +489,7 @@ test('CLI exits 1 without approval, exits 0 after peer CODEOWNER approval, and w
 
   const server = createServer((req, res) => {
     res.setHeader('content-type', 'application/json');
-    if (req.url === '/repos/unrealm-ai/kikoteam/pulls/99') {
+    if (req.url === '/repos/unrealm-ai/kikonow/pulls/99') {
       res.end(
         JSON.stringify(
           makePR({
@@ -501,7 +501,7 @@ test('CLI exits 1 without approval, exits 0 after peer CODEOWNER approval, and w
       );
       return;
     }
-    if (req.url === '/repos/unrealm-ai/kikoteam/pulls/99/files?per_page=100') {
+    if (req.url === '/repos/unrealm-ai/kikonow/pulls/99/files?per_page=100') {
       res.end(
         JSON.stringify([
           { filename: 'contracts/prompts/session/chat-policy.gotmpl', status: 'modified' },
@@ -509,13 +509,13 @@ test('CLI exits 1 without approval, exits 0 after peer CODEOWNER approval, and w
       );
       return;
     }
-    if (req.url === '/repos/unrealm-ai/kikoteam/pulls/99/reviews?per_page=100') {
+    if (req.url === '/repos/unrealm-ai/kikonow/pulls/99/reviews?per_page=100') {
       res.end(JSON.stringify(currentReviews));
       return;
     }
     if (
       req.url ===
-      '/repos/unrealm-ai/kikoteam/contents/.github/CODEOWNERS?ref=refs%2Fheads%2Fmain'
+      '/repos/unrealm-ai/kikonow/contents/.github/CODEOWNERS?ref=refs%2Fheads%2Fmain'
     ) {
       res.end(JSON.stringify({ encoding: 'base64', content: codeownersBase64 }));
       return;
@@ -542,7 +542,7 @@ test('CLI exits 1 without approval, exits 0 after peer CODEOWNER approval, and w
           env: {
             ...process.env,
             GITHUB_TOKEN: 'placeholder-test-token',
-            GITHUB_REPOSITORY: 'unrealm-ai/kikoteam',
+            GITHUB_REPOSITORY: 'unrealm-ai/kikonow',
             GITHUB_API_URL: apiBase,
             GITHUB_EVENT_PATH: eventPath,
             GITHUB_STEP_SUMMARY: summaryPath,

@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/unrealm-ai/kikoteam/contracts/prompts"
+	"github.com/unrealm-ai/kikonow/contracts/prompts"
 )
 
 // prepareBatch is called while holding the session lock. The trigger owns the

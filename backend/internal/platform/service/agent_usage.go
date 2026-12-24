@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"github.com/unrealm-ai/kikoteam/shared/trigger"
+	"github.com/unrealm-ai/kikonow/shared/trigger"
 	"strings"
 	"unicode/utf8"
 )

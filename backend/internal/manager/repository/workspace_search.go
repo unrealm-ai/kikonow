@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 // Search only the reader's own Web private chats with an existing chat session.

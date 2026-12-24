@@ -1,25 +1,25 @@
 ---
 title: "更新日志（Changelog）"
 seoTitle: "更新日志：KIKO（kikoteam.com）版本演进与能力上新"
-description: "记录 KIKO（Kikoteam，kikoteam.com）近期核心产品迭代、官方 MCP 插件与 AI 员工市场模板上新、以及站点文档与博客基础设施建设。"
-directAnswer: "本页按时间倒序记录 KIKO（Kikoteam，kikoteam.com）的公开演进里程碑，涵盖官方文档与博客上线、电商 4 大官方岗位模板、微信公众号草稿插件、统一任务与协同中心以及官方模型积分体系。"
+description: "记录 KIKO（KIKONOW，kikoteam.com）近期核心产品迭代、官方 MCP 插件与 AI 员工市场模板上新、以及站点文档与博客基础设施建设。"
+directAnswer: "本页按时间倒序记录 KIKO（KIKONOW，kikoteam.com）的公开演进里程碑，涵盖官方文档与博客上线、电商 4 大官方岗位模板、微信公众号草稿插件、统一任务与协同中心以及官方模型积分体系。"
 category: deployment
 order: 3
 updatedAt: "2026-12-06"
 publishedAt: "2026-12-06"
 translationKey: changelog
 tags: ["更新日志", "Changelog", "版本发布"]
-keywords: ["KIKO更新日志", "Kikoteam Changelog", "AI员工新功能"]
+keywords: ["KIKO更新日志", "KIKONOW Changelog", "AI员工新功能"]
 related:
   - /docs/overview/
   - /docs/employee-market/
   - /docs/skills-and-mcp/
 faq:
   - q: "在哪里查看最细粒度的源码提交记录？"
-    a: "完整开源提交与 Release 说明均托管在 https://github.com/unrealm-ai/kikoteam，欢迎通过 GitHub Issues 提交需求或问题反馈。"
+    a: "完整开源提交与 Release 说明均托管在 https://github.com/unrealm-ai/kikonow，欢迎通过 GitHub Issues 提交需求或问题反馈。"
 ---
 
-本页记录 **KIKO（Kikoteam，`kikoteam.com`）** 面向用户与自托管运维的关键里程碑。更细粒度的代码变更请查阅 [GitHub 仓库提交历史](https://github.com/unrealm-ai/kikoteam)。
+本页记录 **KIKO（KIKONOW，`kikoteam.com`）** 面向用户与自托管运维的关键里程碑。更细粒度的代码变更请查阅 [GitHub 仓库提交历史](https://github.com/unrealm-ai/kikonow)。
 
 ## 2026-12
 

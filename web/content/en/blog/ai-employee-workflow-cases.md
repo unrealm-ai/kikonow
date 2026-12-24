@@ -1,7 +1,7 @@
 ---
 title: "3 Real AI Employee Loops: Parallel Support Triage, Meeting Follow-Up & Excel Reconciliation"
 seoTitle: "AI Employee Case Studies: Support Triage, Meeting Follow-Up & Excel Reconciliation"
-description: "Skip abstract hype. Walk through 3 repeatable business loops in KIKO (Kikoteam, kikoteam.com) — exact inputs, execution mechanics, real deliverables, and human confirmation checkpoints."
+description: "Skip abstract hype. Walk through 3 repeatable business loops in KIKO (KIKONOW, kikoteam.com) — exact inputs, execution mechanics, real deliverables, and human confirmation checkpoints."
 directAnswer: "The best starter workflows for enterprise AI employees share three traits: high frequency, unstructured inputs, and verifiable deliverables. This playbook dissects three real loops — parallel customer-complaint triage, proactive post-meeting follow-up, and retail e-commerce Excel reconciliation. The first two are live as interactive sandboxes on the kikoteam.com homepage, and the third ships as an official built-in template."
 category: practice
 order: 8
@@ -10,7 +10,7 @@ publishedAt: "2026-12-06"
 updatedAt: "2026-12-06"
 translationKey: ai-employee-workflow-cases
 tags: ["Case Studies", "Customer Support", "Meeting Follow-Up", "Excel Reconciliation", "AI Employee"]
-keywords: ["AI customer support triage", "AI meeting follow-up specialist", "AI Excel reconciliation", "business data analyst AI", "AI employee use cases", "KIKO", "Kikoteam"]
+keywords: ["AI customer support triage", "AI meeting follow-up specialist", "AI Excel reconciliation", "business data analyst AI", "AI employee use cases", "KIKO", "KIKONOW"]
 related:
   - /en/docs/employee-market/
   - /en/docs/quickstart/
@@ -26,7 +26,7 @@ faq:
 
 The fastest way to evaluate any **AI employee** platform is not a slide deck — it is inspecting **what inputs enter a real workflow, how execution runs in the middle, what files come out, and where the agent stops for human sign-off**.
 
-Below are **3 high-frequency, repeatable workflows** from **KIKO (Kikoteam, `kikoteam.com`)**, each backed by a built-in interactive sandbox or curated official role template.
+Below are **3 high-frequency, repeatable workflows** from **KIKO (KIKONOW, `kikoteam.com`)**, each backed by a built-in interactive sandbox or curated official role template.
 
 ## Case 1: High-Volume Customer Complaints — Parallel Foreground/Background Triage
 
@@ -67,4 +67,4 @@ Below are **3 high-frequency, repeatable workflows** from **KIKO (Kikoteam, `kik
 | **Excel Payout Reconciliation** | Deterministic sandbox script execution | Merged ledger Excel, variance sheet, standup takeaways | Ledger adjustments, write-off posting, external collection notices |
 
 > [!TIP]
-> The open-source repository's [real-world examples section](https://github.com/unrealm-ai/kikoteam#%E7%9C%9F%E5%AE%9E%E6%A1%88%E4%BE%8B) also documents an end-to-end run where the **Content Operations Editor** generated a 1080×1080 brand poster image, a Markdown design spec, and a 10-second vertical promo video in the background. Try it yourself with the [5-Minute Quickstart](/en/docs/quickstart/).
+> The open-source repository's [real-world examples section](https://github.com/unrealm-ai/kikonow#%E7%9C%9F%E5%AE%9E%E6%A1%88%E4%BE%8B) also documents an end-to-end run where the **Content Operations Editor** generated a 1080×1080 brand poster image, a Markdown design spec, and a 10-second vertical promo video in the background. Try it yourself with the [5-Minute Quickstart](/en/docs/quickstart/).

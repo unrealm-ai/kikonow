@@ -7,10 +7,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/imagegen"
-	mp "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/controller"
-	repo "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy/repository"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/imagegen"
+	mp "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/controller"
+	repo "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy/repository"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func (s *Server) imageRoutes(m *http.ServeMux) {

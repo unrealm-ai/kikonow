@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 
-	proxy "github.com/unrealm-ai/kikoteam/backend/internal/platform/modelproxy"
-	"github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	proxy "github.com/unrealm-ai/kikonow/backend/internal/platform/modelproxy"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func ensureAdminStateRow(ctx context.Context, tx *sql.Tx) error {

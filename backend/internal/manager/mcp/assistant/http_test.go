@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/mcp/assistant"
-	ms "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	ps "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/mcp/assistant"
+	ms "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	ps "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 type engineFixture struct{}

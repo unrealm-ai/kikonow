@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"path"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func (s *Store) publishArtifact(ctx context.Context, tx *sql.Tx, src workSource, p string, card cardBinding) (service.Artifact, error) {

@@ -3,7 +3,7 @@ package scheduler
 import (
 	"context"
 	"errors"
-	"github.com/unrealm-ai/kikoteam/event-hub/internal/channel"
+	"github.com/unrealm-ai/kikonow/event-hub/internal/channel"
 	"strconv"
 	"sync/atomic"
 	"testing"

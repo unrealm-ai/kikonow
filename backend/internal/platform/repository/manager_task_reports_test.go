@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	controller "github.com/unrealm-ai/kikoteam/backend/internal/manager/controller"
-	repo "github.com/unrealm-ai/kikoteam/backend/internal/manager/repository"
-	manager "github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
-	platform "github.com/unrealm-ai/kikoteam/backend/internal/platform/service"
+	controller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	repo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
+	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 func TestTaskReportsAtomicCallbackRecoveryAndSuppression(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/unrealm-ai/kikoteam/backend/internal/manager/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
 func (s *Server) streamEvents(w http.ResponseWriter, r *http.Request) {
