@@ -23,7 +23,7 @@ func TestTwoInstancesMigrateOnceAndHandoff(t *testing.T) {
 		stops[i] = stop
 		defer stop()
 		done[i] = make(chan error, 1)
-		go func() { done[i] <- Run(child, config(dsn), files, workers[i], testLogger()) }()
+		go func() { done[i] <- runSingleTerm(child, config(dsn), files, workers[i], testLogger()) }()
 	}
 	leader := 0
 	select {

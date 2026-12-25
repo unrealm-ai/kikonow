@@ -4,14 +4,18 @@ package election
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"net"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
@@ -21,6 +25,48 @@ const LockID int32 = 1
 
 var ErrLost = errors.New("leader session lost")
 var ErrStopping = errors.New("leader session stopping")
+
+// A retryable loss ends the current term just like every other SQL failure. It
+// only permits a fresh election after the application has joined all old work
+// and confirmed local connection cleanup. Do not retry arbitrary callback SQL errors.
+type retryableLoss struct {
+	reason string
+	err    error
+}
+
+func (e *retryableLoss) Error() string { return e.reason }
+func (e *retryableLoss) Unwrap() error { return e.err }
+
+// RetryReason reports a safe classification; no driver error text is logged.
+func RetryReason(err error) string {
+	var loss *retryableLoss
+	if errors.As(err, &loss) {
+		return loss.reason
+	}
+	return ""
+}
+
+func permanentConfigFailure(err error) bool {
+	var pg *pgconn.PgError
+	return errors.As(err, &pg) && (strings.HasPrefix(pg.Code, "28") || pg.Code == "3D000" || pg.Code == "42501")
+}
+
+func connectionFailure(err error) bool {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) {
+		switch pg.Code {
+		case "08000", "08003", "08006", "08007", "57P01", "57P02", "57P03":
+			return true
+		default:
+			return false
+		}
+	}
+	var network net.Error
+	return errors.Is(err, driver.ErrBadConn) || errors.Is(err, sql.ErrConnDone) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &network)
+}
 
 type Config struct {
 	DSN               string
@@ -41,17 +87,18 @@ func (c Config) Validate() error {
 }
 
 type Session struct {
-	db        *sql.DB
-	conn      *sql.Conn
-	pid       int
-	ctx       context.Context
-	cancel    context.CancelCauseFunc
-	gate      chan struct{}
-	draining  chan struct{}
-	drainOnce sync.Once
-	closeOnce sync.Once
-	closed    chan struct{}
-	closeErr  error
+	db             *sql.DB
+	conn           *sql.Conn
+	pid            int
+	ctx            context.Context
+	cancel         context.CancelCauseFunc
+	gate           chan struct{}
+	draining       chan struct{}
+	drainOnce      sync.Once
+	closeOnce      sync.Once
+	closed         chan struct{}
+	physicalClosed <-chan struct{}
+	closeErr       error
 }
 
 func (s *Session) PID() int                 { return s.pid }
@@ -113,10 +160,22 @@ func Acquire(ctx context.Context, cfg Config, onState func(string)) (*Session, e
 						_ = db.Close()   //nolint:errcheck // Best-effort disposal after PID lookup failed; preserve the primary error.
 						return nil, fmt.Errorf("identify elected session: %w", err)
 					}
+					// pgx can return ErrBadConn before asynchronously closing the socket.
+					// Retain just the driver's cleanup signal, never the raw connection.
+					var physicalClosed <-chan struct{}
+					err = conn.Raw(func(raw any) error {
+						physicalClosed = raw.(*stdlib.Conn).Conn().PgConn().CleanupDone()
+						return nil
+					})
+					if err != nil {
+						_ = conn.Close() //nolint:errcheck // Exit after a failed elected connection setup.
+						_ = db.Close()   //nolint:errcheck // Exit after a failed elected connection setup.
+						return nil, fmt.Errorf("observe elected session cleanup: %w", err)
+					}
 					// The application controls graceful shutdown separately from the signal context.
 					term, stop := context.WithCancelCause(context.Background())
 					return &Session{db: db, conn: conn, pid: pid, ctx: term, cancel: stop,
-						gate: make(chan struct{}, 1), draining: make(chan struct{}), closed: make(chan struct{})}, nil
+						gate: make(chan struct{}, 1), draining: make(chan struct{}), closed: make(chan struct{}), physicalClosed: physicalClosed}, nil
 				}
 				report("standby")
 				if err = wait(ctx, cfg.RetryInterval); err != nil {
@@ -126,6 +185,9 @@ func Acquire(ctx context.Context, cfg Config, onState func(string)) (*Session, e
 			_ = conn.Close() //nolint:errcheck // Discard the failed/non-elected connection before retry; no business work was started.
 		}
 		_ = db.Close() //nolint:errcheck // Discard the attempt's pool; no connection from it is reused.
+		if permanentConfigFailure(err) {
+			return nil, fmt.Errorf("election database configuration rejected: %w", err)
+		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -195,17 +257,32 @@ func (s *Session) Do(ctx context.Context, timeout time.Duration, fn func(context
 	defer func() { stopCaller(); stop(); cancel() }()
 	var held bool
 	err := s.conn.QueryRowContext(op, ownsLock, Namespace, LockID).Scan(&held)
-	if err == nil && !held {
-		err = ErrLost
+	var retryReason string
+	switch {
+	case err == nil && !held:
+		err, retryReason = ErrLost, "lock_missing"
+	case errors.Is(op.Err(), context.DeadlineExceeded):
+		if err != nil {
+			retryReason = "lock_check_timeout"
+		}
+	case connectionFailure(err):
+		retryReason = "connection_failed"
 	}
 	if err == nil {
 		err = fn(op, s.conn)
+		if connectionFailure(err) {
+			retryReason = "connection_failed"
+		}
 	}
 	if err == nil {
 		err = op.Err()
 	}
 	if err != nil {
-		s.cancel(errors.Join(ErrLost, err))
+		cause := err
+		if retryReason != "" {
+			cause = &retryableLoss{reason: retryReason, err: err}
+		}
+		s.cancel(errors.Join(ErrLost, cause))
 		return err
 	}
 	return nil
@@ -261,7 +338,20 @@ func (s *Session) Close(ctx context.Context) error {
 			if err == nil && !released {
 				err = ErrLost
 			}
-			s.closeErr = errors.Join(err, s.conn.Close(), s.db.Close())
+			connErr, dbErr := s.conn.Close(), s.db.Close()
+			// Wait for pgx's actual socket cleanup, not just sql.Conn invalidation.
+			// If it exceeds the shared shutdown budget, the application must exit.
+			<-s.physicalClosed
+			if RetryReason(context.Cause(s.ctx)) != "" {
+				// After loss, failure to unlock the old session is expected. The
+				// driver has now closed the physical connection; a future leader
+				// still has to acquire the lock in PostgreSQL, not infer its release.
+				err = nil
+				if errors.Is(connErr, sql.ErrConnDone) {
+					connErr = nil
+				}
+			}
+			s.closeErr = errors.Join(err, connErr, dbErr)
 		}()
 	})
 	select {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/url"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -149,6 +150,14 @@ func TestConnectionLossStopsLeaderAndAllowsTakeover(t *testing.T) {
 	if err := db.PingContext(ctx); err != nil {
 		t.Fatal(err)
 	}
+	if err := leader.Close(ctx); err != nil {
+		t.Fatalf("lost session cleanup: %v", err)
+	}
+	select {
+	case <-leader.physicalClosed:
+	default:
+		t.Fatal("sql.Close returned before pgx's physical cleanup")
+	}
 	next, err := Acquire(ctx, cfg, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -224,5 +233,22 @@ func TestDrainRejectsQueuedWorkButStillAllowsForcedStop(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("forced stop did not cancel admitted SQL")
+	}
+}
+
+func TestElectionRejectsMissingDatabaseWithoutRetrying(t *testing.T) {
+	dsn, _ := testpg.New(t)
+	u, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Path += "_does_not_exist"
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	cfg := testConfig(u.String())
+	cfg.RetryInterval = 30 * time.Second
+	_, err = Acquire(ctx, cfg, nil)
+	if err == nil || errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+		t.Fatalf("configuration error should be fatal without retries: %v", err)
 	}
 }

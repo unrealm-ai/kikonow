@@ -48,6 +48,9 @@ func ErrorAttrs(err error) []any {
 	}
 	backendCode, status := channel.BackendFailureAttrs(err)
 	attrs := []any{"error_code", code}
+	if reason := election.RetryReason(err); reason != "" {
+		attrs = append(attrs, "leader_loss_reason", reason)
+	}
 	var failure *channel.WorkerFailure
 	if errors.As(err, &failure) {
 		attrs = append(attrs, "worker", failure.Worker, "operation", failure.Operation)

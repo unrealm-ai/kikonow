@@ -35,7 +35,7 @@ func TestGracefulStopDuringSQLRetainsLockUntilCleanup(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	w := &activeSQLWork{started: make(chan int, 1), afterSQL: make(chan error, 1), finish: make(chan struct{})}
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, config(dsn), fstest.MapFS{}, w, testLogger()) }()
+	go func() { done <- runSingleTerm(ctx, config(dsn), fstest.MapFS{}, w, testLogger()) }()
 	t.Cleanup(func() {
 		cancel()
 		close(w.finish)
@@ -108,7 +108,7 @@ func TestShutdownReportsWorkerCleanupFailure(t *testing.T) {
 	failure := errors.New("channel cleanup failed")
 	w := &cleanupFailureWork{started: make(chan struct{}), err: errors.Join(context.Canceled, failure)}
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, config(dsn), fstest.MapFS{}, w, testLogger()) }()
+	go func() { done <- runSingleTerm(ctx, config(dsn), fstest.MapFS{}, w, testLogger()) }()
 	select {
 	case <-w.started:
 	case <-time.After(5 * time.Second):
@@ -147,7 +147,7 @@ func TestShutdownDeadlineDoesNotUnlockUnderRunningWork(t *testing.T) {
 	cfg := config(dsn)
 	cfg.ShutdownTimeout = 80 * time.Millisecond
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, cfg, fstest.MapFS{}, w, testLogger()) }()
+	go func() { done <- runSingleTerm(ctx, cfg, fstest.MapFS{}, w, testLogger()) }()
 	var session *election.Session
 	select {
 	case session = <-w.started:

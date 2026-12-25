@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http/httptest"
 	"strings"
@@ -32,6 +33,12 @@ func config(dsn string) Config {
 	c.Election.HeartbeatTimeout = 200 * time.Millisecond
 	c.ShutdownTimeout = 2 * time.Second
 	return c
+}
+
+// Exercise a single term independently from the process retry loop. Production
+// entry-point and reconnect tests separately cover the outer loop and probes.
+func runSingleTerm(ctx context.Context, cfg Config, files fs.FS, work Work, logger *slog.Logger) error {
+	return runTerm(ctx, ctx, cfg, files, work, func(string, int) {}, logger).err
 }
 
 type worker struct {
@@ -64,7 +71,7 @@ func TestRunMigratesBeforeWorkAndReleasesAfterCleanup(t *testing.T) {
 	w := &worker{db: db, started: make(chan int, 1), stopped: make(chan bool, 1)}
 	files := fstest.MapFS{"000001_init.sql": {Data: []byte("-- +goose Up\nCREATE TABLE migrated (id integer);")}}
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, config(dsn), files, w, testLogger()) }()
+	go func() { done <- runSingleTerm(ctx, config(dsn), files, w, testLogger()) }()
 	var pid int
 	select {
 	case pid = <-w.started:
@@ -99,7 +106,7 @@ func TestMigrationFailureDoesNotStartWork(t *testing.T) {
 	w := &worker{db: db, started: make(chan int, 1), stopped: make(chan bool, 1)}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	err := Run(ctx, config(dsn), fstest.MapFS{"000001_bad.sql": {Data: []byte("-- +goose Up\nSELECT 1/0;")}}, w, testLogger())
+	err := runSingleTerm(ctx, config(dsn), fstest.MapFS{"000001_bad.sql": {Data: []byte("-- +goose Up\nSELECT 1/0;")}}, w, testLogger())
 	if err == nil {
 		t.Fatal("migration failure was ignored")
 	}
@@ -117,7 +124,7 @@ func TestLostSessionCancelsWork(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, config(dsn), fstest.MapFS{"000001_init.sql": {Data: []byte("-- +goose Up\nCREATE TABLE migrated (id integer);")}}, w, testLogger())
+		done <- runSingleTerm(ctx, config(dsn), fstest.MapFS{"000001_init.sql": {Data: []byte("-- +goose Up\nCREATE TABLE migrated (id integer);")}}, w, testLogger())
 	}()
 	select {
 	case pid := <-w.started:

@@ -100,7 +100,9 @@ func TestBackendFailureIsNotAcceptance(t *testing.T) {
 		t.Fatal("failed persistence accepted")
 	}
 	s := NewSupervisor(b, "", time.Second, nil)
-	if e := s.Recover(context.Background(), nil); e == nil {
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	if e := s.Recover(ctx, nil); e == nil {
 		t.Fatal("first fetch failure accepted")
 	}
 	if len(s.active) != 0 {
@@ -225,4 +227,31 @@ func TestHotUpdatedRulesReportAppliedWithoutReconnect(t *testing.T) {
 		t.Fatalf("retried applied = %+v, want connected rev=3 rules=3", third)
 	}
 	s.stop()
+}
+
+func TestRecoverRetriesTemporaryBackendWithoutStartingConnections(t *testing.T) {
+	var attempts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if attempts.Add(1) <= 3 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		if err := json.NewEncoder(w).Encode(Snapshot{Revision: 1, Items: []Binding{fixtureBinding()}}); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer srv.Close()
+	b, err := NewBackend(srv.URL, "test-token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewSupervisor(b, "", time.Second, nil)
+	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
+	defer cancel()
+	if err := s.Recover(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	if attempts.Load() != 4 || len(s.active) != 0 {
+		t.Fatalf("invalid recovery: attempts=%d active=%d", attempts.Load(), len(s.active))
+	}
 }

@@ -132,3 +132,37 @@ func TestProcessSignalAndCrashTakeover(t *testing.T) {
 		})
 	}
 }
+
+func TestProcessReconnectsWithoutRestartOnLeaderLoss(t *testing.T) {
+	dsn, db := testpg.New(t)
+	p := startProcess(t, dsn)
+	p.waitState(t, "running")
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	const holder = `SELECT pid FROM pg_locks WHERE locktype='advisory' AND granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database()) AND classid=$1::oid AND objid=$2::oid AND objsubid=2`
+	var old, next int
+	if err := db.QueryRowContext(ctx, holder, 0x4b494b4f, 1).Scan(&old); err != nil {
+		t.Fatal(err)
+	}
+	var terminated bool
+	if err := db.QueryRowContext(ctx, "SELECT pg_terminate_backend($1)", old).Scan(&terminated); err != nil || !terminated {
+		t.Fatalf("terminate elected session: %v", err)
+	}
+	p.waitState(t, "stopping")
+	p.waitState(t, "running")
+	if err := db.QueryRowContext(ctx, holder, 0x4b494b4f, 1).Scan(&next); err != nil || next == old {
+		t.Fatalf("new elected session: old=%d new=%d err=%v", old, next, err)
+	}
+	if err := p.cmd.Process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-p.done:
+		p.done <- err
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+}

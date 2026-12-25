@@ -114,14 +114,17 @@ func (s *Supervisor) fetch(ctx context.Context) error {
 	return nil
 }
 func (s *Supervisor) Recover(ctx context.Context, _ *election.Session) error {
-	var err error
-	delays := []time.Duration{50 * time.Millisecond, 150 * time.Millisecond}
-	for attempt := 0; ; attempt++ {
-		err = s.fetch(ctx)
-		if err == nil || !retryableChannelPoll(err) || attempt >= len(delays) {
+	var retry workerRetry
+	for {
+		err := s.fetch(ctx)
+		if err == nil {
+			return nil
+		}
+		delay, err := retry.next(ctx, s.Logger, workerFailure("channel_supervisor", "recover", err))
+		if err != nil {
 			return err
 		}
-		timer := time.NewTimer(delays[attempt])
+		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
 			timer.Stop()

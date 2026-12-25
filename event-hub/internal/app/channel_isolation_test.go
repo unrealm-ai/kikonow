@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -99,7 +100,7 @@ func TestHubChannelClaimFailuresKeepIngressUntilRealLeaderLoss(t *testing.T) {
 	cfg.Election.HeartbeatTimeout = 5 * time.Second
 	cfg.ShutdownTimeout = 8 * time.Second
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, cfg, files, WorkGroup{w}, logger) }()
+	go func() { done <- runSingleTerm(ctx, cfg, files, WorkGroup{w}, logger) }()
 
 	pid := receiveHubTestValue(t, ctx, w.runPID, done)
 	for range retry {
@@ -206,4 +207,101 @@ type WorkFunc struct {
 func (WorkFunc) Recover(context.Context, *election.Session) error { return nil }
 func (w WorkFunc) Run(ctx context.Context, s *election.Session) error {
 	return w.run(ctx, s)
+}
+
+func TestHubReconnectRefetchesBindingsAndStartsOneFreshConnection(t *testing.T) {
+	dsn, db := testpg.New(t)
+	var revision atomic.Int64
+	revision.Store(1)
+	var inboxes atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body any = map[string]any{"items": []any{}}
+		switch r.URL.Path {
+		case "/api/internal/v1/channel-bindings":
+			v := revision.Load()
+			body = channel.Snapshot{Revision: v, Items: []channel.Binding{{ID: "test-binding", Enabled: true, Provider: "feishu", Revision: v, Generation: v, RulesVersion: v, Credentials: channel.Credentials{AppID: "test-app", AppSecret: "test-only"}}}}
+		case "/api/internal/v1/channel-inbox":
+			inboxes.Add(1)
+			body = map[string]string{"id": "11111111-1111-4111-8111-111111111111", "status": "accepted"}
+		}
+		if err := json.NewEncoder(w).Encode(body); err != nil && r.Context().Err() == nil {
+			t.Error(err)
+		}
+	}))
+	defer srv.Close()
+	created := make(chan observedChannelTerm, 2)
+	connected := make(chan int64, 2)
+	disconnected := make(chan int64, 2)
+	incoming := make(chan struct{}, 1)
+	forwarded := make(chan error, 2)
+	var active atomic.Int32
+	factory := func(logger *slog.Logger) (Work, error) {
+		b, err := channel.NewBackend(srv.URL, "test-token")
+		if err != nil {
+			return nil, err
+		}
+		s := channel.NewSupervisor(b, "127.0.0.1:0", time.Second, logger)
+		s.Connect = func(ctx context.Context, v channel.Binding, b *channel.Backend) error {
+			if active.Add(1) != 1 {
+				t.Error("old provider worker still active while replacement starts")
+			}
+			defer func() { active.Add(-1); disconnected <- v.Generation }()
+			connected <- v.Generation
+			for {
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-incoming:
+					forwarded <- b.Inbound(ctx, channel.Inbound{BindingID: v.ID})
+				}
+			}
+		}
+		w := observedChannelTerm{s, make(chan int, 1)}
+		created <- w
+		return WorkGroup{w}, nil
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	cfg := config(dsn)
+	cfg.Election.HeartbeatInterval = 100 * time.Millisecond
+	cfg.Election.HeartbeatTimeout = 2 * time.Second
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, cfg, fstest.MapFS{}, factory, testLogger()) }()
+	old := receiveHubTestValue(t, ctx, created, done)
+	pid := receiveHubTestValue(t, ctx, old.runPID, done)
+	if v := receiveHubTestValue(t, ctx, connected, done); v != 1 {
+		t.Fatalf("initial generation=%d", v)
+	}
+	incoming <- struct{}{}
+	if err := receiveHubTestValue(t, ctx, forwarded, done); err != nil {
+		t.Fatal(err)
+	}
+	revision.Store(2)
+	if _, err := db.ExecContext(ctx, "SELECT pg_terminate_backend($1)", pid); err != nil {
+		t.Fatal(err)
+	}
+	if v := receiveHubTestValue(t, ctx, disconnected, done); v != 1 {
+		t.Fatalf("closed generation=%d", v)
+	}
+	fresh := receiveHubTestValue(t, ctx, created, done)
+	if fresh.Supervisor == old.Supervisor {
+		t.Fatal("reused old supervisor")
+	}
+	if v := receiveHubTestValue(t, ctx, connected, done); v != 2 {
+		t.Fatalf("recovered stale generation=%d", v)
+	}
+	if inboxes.Load() != 1 {
+		t.Fatal("replayed prior inbound on reconnect")
+	}
+	incoming <- struct{}{}
+	if err := receiveHubTestValue(t, ctx, forwarded, done); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if active.Load() != 0 || inboxes.Load() != 2 {
+		t.Fatalf("unexpected provider/inbox state: active=%d inboxes=%d", active.Load(), inboxes.Load())
+	}
 }

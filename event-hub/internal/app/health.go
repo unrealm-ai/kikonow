@@ -33,6 +33,13 @@ func (h *Health) set(phase string, pid int, workers bool) bool {
 	return changed
 }
 
+// beginReconnect is called only after the old term's goroutines and socket are closed.
+func (h *Health) beginReconnect(workers bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.phase, h.pid, h.workers = "reconnecting", 0, workers
+}
+
 func (h *Health) Handler(logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
