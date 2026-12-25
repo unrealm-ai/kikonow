@@ -78,6 +78,14 @@ func (s *Store) ReceiveTriggerGithub(ctx context.Context, id, signature, event, 
 		}
 		hash := sha256.Sum256(body)
 		out, err = s.acceptTriggerTx(ctx, tx, b, service.TriggerAcceptance{TriggerID: id, BindingVersion: b.Version, EventID: command.EventID, BodyHash: hex.EncodeToString(hash[:]), Command: command, OccurredAt: now})
+		if err != nil || out.Duplicate || !c.HookConfigured || command.GithubIssue == nil || c.Repository == command.GithubIssue.Repository {
+			return err
+		}
+		// The trigger is locked and the new event is accepted in this
+		// transaction. A display-only update must not revoke admitted work.
+		// Bump the edit version to prevent a stale management form overwriting
+		// the new name; leave min_execution_version and credentials untouched.
+		_, err = tx.ExecContext(ctx, `UPDATE manager_triggers SET config=jsonb_set(config,'{repository}',to_jsonb($2::text)),version=version+1,updated_at=clock_timestamp() WHERE id=$1`, id, command.GithubIssue.Repository)
 		return err
 	})
 	return out, ignored && e == nil, e

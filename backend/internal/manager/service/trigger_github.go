@@ -63,8 +63,14 @@ func GithubTriggerCommand(raw []byte, event, delivery string, c TriggerWebhookCo
 	if !ValidGithubID(v.Repository.ID) {
 		return bad()
 	}
-	if v.Repository.ID != c.RepositoryID || (c.Repository != "" && !strings.EqualFold(v.Repository.FullName, c.Repository)) || c.InstallationID != nil && (v.Installation == nil || v.Installation.ID != *c.InstallationID) {
+	if v.Repository.ID != c.RepositoryID || c.InstallationID != nil && (v.Installation == nil || v.Installation.ID != *c.InstallationID) {
 		return out, false, Fail("trigger_source_forbidden", 403, "GitHub来源不匹配")
+	}
+	// Repository IDs are stable; the full name may change after a rename or
+	// transfer. Validate it as metadata before using it in descriptions/URLs.
+	name, valid := GithubRepositoryName(v.Repository.FullName)
+	if (c.Repository != "" || v.Repository.FullName != "") && (!valid || name != v.Repository.FullName) {
+		return bad()
 	}
 	if event == "ping" {
 		return out, true, nil
@@ -84,8 +90,8 @@ func GithubTriggerCommand(raw []byte, event, delivery string, c TriggerWebhookCo
 		return out, true, nil
 	}
 	description := fmt.Sprintf("GitHub Issue #%d: %s\n", v.Issue.Number, v.Issue.Title)
-	if c.Repository != "" {
-		description = fmt.Sprintf("GitHub repository: %s\nIssue: https://github.com/%s/issues/%d\n%s", c.Repository, c.Repository, v.Issue.Number, description)
+	if valid {
+		description = fmt.Sprintf("GitHub repository: %s\nIssue: https://github.com/%s/issues/%d\n%s", name, name, v.Issue.Number, description)
 	}
 	if v.Issue.Body != nil {
 		description += *v.Issue.Body

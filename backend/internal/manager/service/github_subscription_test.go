@@ -77,12 +77,40 @@ func TestGithubSubscriptionPingAndIssueContext(t *testing.T) {
 	if _, ignored, e := GithubTriggerCommand(ping, "ping", NewID(), cfg); e != nil || !ignored {
 		t.Fatal(ignored, e)
 	}
-	if _, _, e := GithubTriggerCommand([]byte(strings.ReplaceAll(string(ping), "acme/project", "acme/other")), "ping", NewID(), cfg); e == nil {
-		t.Fatal("wrong repo name accepted")
+	if _, ignored, e := GithubTriggerCommand([]byte(strings.ReplaceAll(string(ping), "acme/project", "acme/renamed")), "ping", NewID(), cfg); e != nil || !ignored {
+		t.Fatal("renamed repository ping rejected", ignored, e)
+	}
+	if _, _, e := GithubTriggerCommand([]byte(strings.ReplaceAll(string(ping), "123", "456")), "ping", NewID(), cfg); e == nil {
+		t.Fatal("wrong repository ID accepted")
 	}
 	issue := []byte(`{"action":"opened","repository":{"id":123,"full_name":"acme/project"},"issue":{"id":456,"number":7,"title":"bug","body":"repro"}}`)
 	cmd, ignored, e := GithubTriggerCommand(issue, "issues", NewID(), cfg)
 	if e != nil || ignored || !strings.Contains(cmd.Description, "https://github.com/acme/project/issues/7") || cmd.EventID != "github-issue-opened-123-456" {
 		t.Fatal(cmd, ignored, e)
+	}
+}
+
+func TestGithubIssueRepositoryRename(t *testing.T) {
+	cfg := TriggerWebhookConfig{Adapter: "github_issue", RepositoryID: 123, Repository: "acme/project", HookConfigured: true}
+	raw := `{"action":"opened","repository":{"id":123,"full_name":"acme/renamed"},"issue":{"id":456,"number":7,"title":"bug"}}`
+	cmd, ignored, err := GithubTriggerCommand([]byte(raw), "issues", NewID(), cfg)
+	if err != nil || ignored || cmd.GithubIssue == nil || cmd.GithubIssue.Repository != "acme/renamed" ||
+		!strings.Contains(cmd.Description, "https://github.com/acme/renamed/issues/7") ||
+		strings.Contains(cmd.Description, "acme/project") || cmd.EventID != "github-issue-opened-123-456" {
+		t.Fatal(cmd, ignored, err)
+	}
+	for _, payload := range []string{
+		strings.Replace(raw, `"id":123`, `"id":456`, 1),
+		strings.Replace(raw, "acme/renamed", "acme/../invalid", 1),
+		strings.Replace(raw, "acme/renamed", "", 1),
+	} {
+		if _, _, err := GithubTriggerCommand([]byte(payload), "issues", NewID(), cfg); err == nil {
+			t.Fatal("invalid source accepted", payload)
+		}
+	}
+	installation := int64(44)
+	cfg.InstallationID = &installation
+	if _, _, err := GithubTriggerCommand([]byte(raw), "issues", NewID(), cfg); err == nil {
+		t.Fatal("missing installation accepted")
 	}
 }
