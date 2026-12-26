@@ -11,7 +11,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"sync"
 	"syscall"
@@ -71,11 +70,15 @@ func StartObserved(ctx context.Context, cfg Config, session string, timings *Sta
 	if err != nil {
 		return nil, err
 	}
+	workDir, err := prepareWorkDirectory(cfg.RuntimeDirectory, record.cwd)
+	if err != nil {
+		return nil, err
+	}
 	cmd := exec.CommandContext(ctx, cfg.Launcher, "--mode", "rpc", "--session", record.File, "--system-prompt", cfg.systemPromptPath())
 	if cfg.Lifetime != nil {
 		cmd.ExtraFiles = []*os.File{cfg.Lifetime}
 	}
-	cmd.Dir, cmd.Env = filepath.Join(cfg.RuntimeDirectory, "work"), env
+	cmd.Dir, cmd.Env = workDir, env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error {
 		if e := syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM); errors.Is(e, syscall.ESRCH) {

@@ -98,3 +98,48 @@ func TestReplayHistoryRejectsLinksAndForeignMappings(t *testing.T) {
 		t.Fatal(page, err)
 	}
 }
+
+func TestReplayHistoryAcceptsLegacyStorageRootMapping(t *testing.T) {
+	base := t.TempDir()
+	origCurrent, origLegacy := currentStorageRoot, legacyStorageRoot
+	t.Cleanup(func() {
+		currentStorageRoot, legacyStorageRoot = origCurrent, origLegacy
+	})
+	currentStorageRoot = filepath.Join(base, "mnt-kikonow")
+	legacyStorageRoot = filepath.Join(base, "mnt-kikoteam")
+
+	workspace, session := NewID(), ReplaySession{ID: NewID(), NativeID: "bound"}
+	relBase := filepath.Join("workspaces", workspace, "sessions", session.ID, "pi")
+	piDir := filepath.Join(currentStorageRoot, relBase)
+	sessionsDir := filepath.Join(piDir, "sessions")
+	if err := os.MkdirAll(sessionsDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	name := strings.Repeat("b", 32) + ".jsonl"
+	content := replayHeader + `{"type":"message","id":"1","message":{"role":"user","content":[{"type":"text","text":"hello"}]}}` + "\n"
+	if err := os.WriteFile(filepath.Join(sessionsDir, name), []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	writeMapping := func(storedPath string) {
+		t.Helper()
+		b, err := json.Marshal(map[string]string{"id": "bound", "nativeId": "native", "sessionFile": storedPath})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(piDir, "session.json"), b, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	writeMapping(filepath.Join(legacyStorageRoot, relBase, "sessions", name))
+	page, err := readReplay(context.Background(), currentStorageRoot, workspace, session, 0)
+	if err != nil || page.State != "ready" || len(page.Entries) != 1 {
+		t.Fatalf("legacy storage mapping should load cleanly: page=%+v err=%v", page, err)
+	}
+
+	// Foreign legacy path from another session must still be rejected.
+	writeMapping(filepath.Join(legacyStorageRoot, "workspaces", workspace, "sessions", NewID(), "pi", "sessions", name))
+	if _, err := readReplay(context.Background(), currentStorageRoot, workspace, session, 0); err == nil {
+		t.Fatal("foreign legacy storage path was accepted")
+	}
+}
