@@ -1,6 +1,6 @@
 # 架构手稿维护记录
 
-根 README 已升级为双语矢量高清架构图：英文 `README.md` 使用 [architecture-en.png](architecture-en.png)，中文 `README_ZH.md` 使用 [architecture-zh.png](architecture-zh.png)，同步体现多 Harness 引擎（Pi / Codex / Claude Code / AGY / WorkBuddy）、`process` / Rootless Podman 容器沙箱、受管 CLI、企业 IM 主动长连接以及三条 MCP 与 PluginAuth 凭据中继链路。
+根 README 已升级为双语矢量高清架构图：英文 `README.md` 与日/阿语 `docs/ja-JP/README.md`、`docs/ar-SA/README.md` 使用 [architecture-en.png](architecture-en.png)，简体中文 `docs/zh-CN/README.md` 使用 [architecture-zh.png](architecture-zh.png)，同步体现多 Harness 引擎（Pi / Codex / Claude Code / AGY / WorkBuddy）、`process` / Rootless Podman 容器沙箱、受管 CLI、企业 IM 主动长连接以及三条 MCP 与 PluginAuth 凭据中继链路。更新架构图时，须同步检查全部 README 语言版本的图片内容、相对路径与文字说明。
 
 历史手稿 [architecture-sketch-v5.png](architecture-sketch-v5.png) 归档保留（曾用于局部更新三端办公渠道、事件回执、原生 Pi 会话、Task 的三条 MCP 连线及持久 Sandbox 的规划标记）。
 

@@ -7,7 +7,7 @@ ifneq ($(filter-out $(COMPONENTS),$(SELECTED)),)
 $(error Unknown or not yet implemented COMPONENT: $(filter-out $(COMPONENTS),$(SELECTED)))
 endif
 
-.PHONY: lint fmt check lint-workflows tools $(addprefix lint-,$(COMPONENTS)) $(addprefix fmt-,$(COMPONENTS)) $(addprefix check-,$(COMPONENTS))
+.PHONY: lint fmt check check-i18n lint-workflows tools $(addprefix lint-,$(COMPONENTS)) $(addprefix fmt-,$(COMPONENTS)) $(addprefix check-,$(COMPONENTS))
 
 tools: $(GOLANGCI_LINT) $(ACTIONLINT)
 
@@ -17,6 +17,10 @@ check: $(if $(COMPONENT),,lint-workflows) $(addprefix check-,$(SELECTED))
 
 lint-workflows: $(ACTIONLINT)
 	$(ACTIONLINT) -shellcheck= -pyflakes=
+
+check-i18n:
+	node --test .github/scripts/check-i18n.test.mjs
+	node .github/scripts/check-i18n.mjs
 
 $(addprefix lint-,$(COMPONENTS)):
 	$(MAKE) -C $(@:lint-%=%) lint
