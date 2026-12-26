@@ -31,10 +31,15 @@ const {PlatformAdminView,createApp,h,nextTick,NMessageProvider} =
 const wait = async () => { await nextTick(); await new Promise(r => setTimeout(r, 35)); await nextTick(); };
 const root = '/api/v1/platform';
 const mail = root+'/mail-settings';
+const sms = root+'/sms-settings';
 const wechat = root+'/oauth-apps/wechat';
 const github = root+'/oauth-apps/github';
 const channelDownloads = root+'/channel-download-settings';
 const referralSettings = root+'/referral-settings';
+const baseSmsUnset = {
+  version:0,source:'unset',enabled:false,provider:'',sign_name:'',template_code:'',
+  region:'',sdk_app_id:'',access_key_id:'',template_include_ttl:false,secret_configured:false,
+};
 const baseWechatUnset = {
   provider:'wechat',purpose:'auth',version:0,enabled:false,client_id:'',has_client_secret:false,
   source:'unset',redirect_uri:'https://public.example.test/api/v1/auth/callbacks/wechat',callback_domain:'public.example.test',
@@ -57,6 +62,9 @@ async function mount(handle) {
     if (url.endsWith('/task-link-settings') && request.method === 'GET') return Response.json({version:1,origin:'https://public.example.test',enabled:false,oauth_redirect_uri:'https://public.example.test/api/v1/auth/callbacks/plugin-oauth'});
     if (url.endsWith('/credit-settings')) return Response.json({signup_bonus:'0',version:1});
     if (url === referralSettings && request.method === 'GET') return Response.json({enabled:false,version:0});
+    if (url === sms && request.method === 'GET') {
+      try { return await handle(request); } catch { return Response.json(baseSmsUnset); }
+    }
     if (url === wechat && request.method === 'GET') {
       try { return await handle(request); } catch { return Response.json(baseWechatUnset); }
     }
@@ -1062,6 +1070,112 @@ test('MCP private allowlist can be cleared explicitly with the current version',
     assert.equal(m.requests.filter(r=>r.method==='PATCH').length, 0);
     await m.submit('[aria-label="MCP 私网访问"]');
     assert.equal(saved.version, 2);
+    assert.deepEqual(m.errors, []);
+  } finally { await m.close(); }
+});
+
+test('SMS settings support Aliyun and Tencent with test-before-save, secret protection, and lockout errors', async () => {
+  let smsState = { ...baseSmsUnset };
+  let blockDisable = false;
+  const m = await mount(r => {
+    if (r.url === mail) return Response.json(baseMail);
+    if (r.url === sms && r.method === 'GET') return Response.json(smsState);
+    if (r.url === sms + '/test' && r.method === 'POST') {
+      return Response.json({ ok: true, test_receipt: 'sms-receipt-' + r.body.provider + '-' + r.body.version });
+    }
+    if (r.url === sms && r.method === 'PATCH') {
+      if (blockDisable && r.body.enabled === false) {
+        return Response.json({ error: { code: 'platform_admin_login_required', message: 'lockout' } }, { status: 409 });
+      }
+      const { access_key_secret: _secret, test_receipt: _receipt, test_phone: _phone, ...rest } = r.body;
+      smsState = { ...smsState, ...rest, version: smsState.version + 1, source: 'database', secret_configured: true };
+      return Response.json(smsState);
+    }
+    throw new Error('Unexpected endpoint ' + r.url);
+  });
+  try {
+    m.button('注册与邀请').click(); await wait();
+    const smsCard = () => m.host.querySelector('[aria-label="短信验证码登录设置"]');
+    assert.ok(smsCard());
+    const enableBox = () => [...smsCard().querySelectorAll('.n-checkbox')].find(n => n.textContent.includes('启用短信验证码登录'));
+    assert.ok(enableBox());
+    enableBox().click(); await wait();
+
+    // Fill Aliyun config and attempt save before testing -> blocked.
+    await m.edit('platform-sms-sign-name', '奇点科技');
+    await m.edit('platform-sms-template-code', 'SMS_123456789');
+    await m.edit('platform-sms-access-key-id', 'ak-aliyun-1');
+    await m.edit('platform-sms-access-key-secret', 'secret-aliyun-1');
+    assert.equal(m.button('保存短信设置').disabled, true);
+
+    // Invalid test phone is rejected client-side without calling backend.
+    await m.edit('platform-sms-test-phone', '12345');
+    m.button('发送测试短信').click(); await wait();
+    assert.equal(m.requests.filter(r => r.url === sms + '/test').length, 0);
+    assert.match(smsCard().textContent, /11 位中国大陆手机号/);
+
+    // Valid test phone succeeds and unlocks save.
+    await m.edit('platform-sms-test-phone', '13800138000');
+    m.button('发送测试短信').click(); await wait();
+    const testCalls = () => m.requests.filter(r => r.url === sms + '/test');
+    assert.equal(testCalls().length, 1);
+    assert.equal(testCalls()[0].headers.get('X-CSRF-Protection'), '1');
+    assert.deepEqual(testCalls()[0].body, {
+      version: 0,
+      enabled: true,
+      provider: 'aliyun',
+      sign_name: '奇点科技',
+      template_code: 'SMS_123456789',
+      region: '',
+      sdk_app_id: '',
+      access_key_id: 'ak-aliyun-1',
+      template_include_ttl: false,
+      access_key_secret: 'secret-aliyun-1',
+      test_phone: '13800138000',
+    });
+    assert.equal(m.button('保存短信设置').disabled, false);
+
+    await m.submit('[aria-label="短信验证码登录设置"]');
+    const patches = () => m.requests.filter(r => r.url === sms && r.method === 'PATCH');
+    assert.equal(patches().length, 1);
+    assert.equal(patches()[0].body.test_receipt, 'sms-receipt-aliyun-0');
+    assert.equal(patches()[0].body.test_phone, undefined);
+    assert.equal(m.input('platform-sms-access-key-secret').value, '');
+
+    // Switching to Tencent clears secret and requires SDK AppID + new SecretKey.
+    const tencentRadio = [...smsCard().querySelectorAll('.n-radio')].find(n => n.textContent.includes('腾讯云短信'));
+    assert.ok(tencentRadio);
+    tencentRadio.click(); await wait();
+    await m.edit('platform-sms-sign-name', '奇点云');
+    await m.edit('platform-sms-template-code', '2001001');
+    await m.edit('platform-sms-sdk-app-id', '1400000001');
+    await m.edit('platform-sms-access-key-id', 'ak-tencent-1');
+    const ttlBox = [...smsCard().querySelectorAll('.n-checkbox')].find(n => n.textContent.includes('模板包含有效期参数'));
+    assert.ok(ttlBox);
+    ttlBox.click(); await wait();
+
+    // Missing secret rejected client-side.
+    m.button('发送测试短信').click(); await wait();
+    assert.equal(testCalls().length, 1);
+    assert.match(smsCard().textContent, /不能沿用旧密钥/);
+
+    await m.edit('platform-sms-access-key-secret', 'secret-tencent-1');
+    m.button('发送测试短信').click(); await wait();
+    assert.equal(testCalls().length, 2);
+    assert.equal(testCalls()[1].body.provider, 'tencent');
+    assert.equal(testCalls()[1].body.sdk_app_id, '1400000001');
+    assert.equal(testCalls()[1].body.region, 'ap-guangzhou');
+    assert.equal(testCalls()[1].body.template_include_ttl, true);
+    await m.submit('[aria-label="短信验证码登录设置"]');
+    assert.equal(patches().length, 2);
+    assert.equal(patches()[1].body.test_receipt, 'sms-receipt-tencent-1');
+    assert.equal(m.input('platform-sms-access-key-secret').value, '');
+
+    // Lockout error when disabling with only phone-only admin surfaces actionable message.
+    blockDisable = true;
+    enableBox().click(); await wait();
+    await m.submit('[aria-label="短信验证码登录设置"]');
+    assert.match(smsCard().textContent, /不能停用短信登录/);
     assert.deepEqual(m.errors, []);
   } finally { await m.close(); }
 });

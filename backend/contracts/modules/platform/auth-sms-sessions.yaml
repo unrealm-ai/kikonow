@@ -1,0 +1,102 @@
+post:
+  operationId: createSMSSession
+  summary: Authenticate or automatically register with a mainland China SMS verification code
+  description: >-
+    Consumes a single-use SMS verification code and creates an HttpOnly session cookie.
+    If an account already exists for the normalized phone number, signs into that account and
+    returns 200 with created=false. Otherwise atomically creates a new phone-verified account
+    (without requiring email or password), an owned personal workspace, signup credits, optional
+    referral attribution, and a session, returning 201 with created=true.
+    When platform legal agreements are enabled with registration consent required, new account
+    creation requires agreements_accepted=true (returns 400 agreements_acceptance_required
+    without consuming the code); existing accounts are not blocked.
+  security: []
+  responses:
+    '200':
+      description: Existing phone account signed in
+      headers:
+        X-Request-ID:
+          schema:
+            type: string
+          description: Request trace identifier
+        Set-Cookie:
+          schema:
+            type: string
+          description: HttpOnly SameSite=Strict kiko_session; Secure on HTTPS. Never log.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [user, created]
+            properties:
+              user:
+                $ref: ../../openapi.yaml#/components/schemas/User
+              created:
+                type: boolean
+                const: false
+    '201':
+      description: New phone account created and signed in
+      headers:
+        X-Request-ID:
+          schema:
+            type: string
+          description: Request trace identifier
+        Set-Cookie:
+          schema:
+            type: string
+          description: HttpOnly SameSite=Strict kiko_session; Secure on HTTPS. Never log.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [user, created]
+            properties:
+              user:
+                $ref: ../../openapi.yaml#/components/schemas/User
+              created:
+                type: boolean
+                const: true
+    default:
+      description: Structured error (400 invalid phone/code/agreements_acceptance_required,
+        403 CSRF/sms_code_disabled, 429 rate limit, 503 dependency unavailable).
+      content:
+        application/json:
+          schema:
+            $ref: ../../openapi.yaml#/components/schemas/Error
+  parameters:
+  - name: X-CSRF-Protection
+    in: header
+    required: true
+    schema:
+      type: string
+      const: '1'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          properties:
+            phone:
+              type: string
+              maxLength: 32
+              description: Mainland China 11-digit mobile number (accepted with or without +86 prefix).
+            code:
+              type: string
+              pattern: ^[0-9]{6}$
+            challenge_id:
+              type: string
+              format: uuid
+            referral_code:
+              type: string
+              description: Optional UUID from /r/<code>. Applied only when creating a new account; invalid or ineligible codes are ignored.
+            agreements_accepted:
+              type: boolean
+              description: Explicit user confirmation of active legal agreements when platform legal consent is required on sign-up.
+          required:
+          - phone
+          - code
+          - challenge_id

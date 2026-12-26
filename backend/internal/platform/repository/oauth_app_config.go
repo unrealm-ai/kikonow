@@ -149,17 +149,23 @@ func requireNonWechatLoginableAdmin(ctx context.Context, db querier, excluding *
 	if err != nil {
 		return err
 	}
+	smsPolicy, err := readSMSPolicy(ctx, db)
+	if err != nil {
+		return err
+	}
 	var available bool
 	err = db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM platform_accounts
 		WHERE mcp_workspace_id IS NULL AND is_platform_admin
-		AND COALESCE(email,'') <> ''
-		AND (COALESCE(password_hash,'') <> '' OR ($2 AND email_verified))
-		AND ($1::uuid IS NULL OR id <> $1))`, excluding, mailPolicy.Enabled).Scan(&available)
+		AND (
+			(COALESCE(email,'') <> '' AND (COALESCE(password_hash,'') <> '' OR ($2 AND email_verified)))
+			OR ($3 AND phone_verified AND COALESCE(phone,'') <> '')
+		)
+		AND ($1::uuid IS NULL OR id <> $1))`, excluding, mailPolicy.Enabled, smsPolicy.Enabled).Scan(&available)
 	if err != nil {
 		return err
 	}
 	if !available {
-		return service.Fail("platform_admin_login_required", 409, "关闭微信登录后须保留至少一位可通过邮箱登录的平台管理员；请先为管理员绑定邮箱和密码")
+		return service.Fail("platform_admin_login_required", 409, "关闭微信登录后须保留至少一位可通过邮箱或短信登录的平台管理员；请先为管理员绑定邮箱和密码")
 	}
 	return nil
 }

@@ -1,0 +1,133 @@
+settings:
+  get:
+    operationId: getPlatformSMSSettings
+    summary: Read instance SMS verification code transport settings as a platform administrator
+    security:
+    - sessionCookie: []
+    responses:
+      '200':
+        $ref: '#/smsSettingsResponse'
+      default:
+        $ref: '#/error'
+  patch:
+    operationId: updatePlatformSMSSettings
+    summary: Save instance SMS verification code transport settings as a platform administrator
+    description: >-
+      Version zero means no SMS settings have been saved; SMS login/registration is disabled.
+      Supports Aliyun Dysmsapi (aliyun) and Tencent Cloud SMS v3 (tencent) for mainland China
+      (+86) mobile numbers. Every enabled save requires a current test_receipt issued for the
+      same provider configuration, credential, administrator and configuration version.
+      Disabling retains the existing provider configuration and encrypted secret: repeat the
+      existing fields or leave them empty and omit access_key_secret. Settings are stored only
+      in the database.
+    security:
+    - sessionCookie: []
+    parameters:
+    - $ref: '#/csrf'
+    requestBody:
+      $ref: '#/candidateRequest'
+    responses:
+      '200':
+        $ref: '#/smsSettingsResponse'
+      default:
+        $ref: '#/error'
+test:
+  post:
+    operationId: testPlatformSMSSettings
+    summary: Send a test SMS verification code to a mainland China mobile number
+    description: >-
+      Sends a 6-digit verification code using the candidate Aliyun or Tencent Cloud SMS settings
+      without saving them. Requires test_phone (a valid mainland China 11-digit mobile number).
+      Provider acceptance returns a receipt valid for 10 minutes bound to the effective settings,
+      access key secret, administrator, and configuration version.
+    security:
+    - sessionCookie: []
+    parameters:
+    - $ref: '#/csrf'
+    requestBody:
+      $ref: '#/candidateRequest'
+    responses:
+      '200':
+        description: The SMS provider accepted the test verification code for delivery
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ok, test_receipt]
+              properties:
+                ok: { type: boolean, const: true }
+                test_receipt: { type: string, minLength: 1, description: Short-lived proof for an enabled save. }
+      default:
+        $ref: '#/error'
+candidateRequest:
+  required: true
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        description: >-
+          For Test or an enabled save, provider must be aliyun or tencent, and sign_name,
+          template_code, and access_key_id must be nonempty. Tencent Cloud additionally requires
+          sdk_app_id and region (defaults to ap-guangzhou when empty); Aliyun requires an empty
+          sdk_app_id and forces template_include_ttl to false. access_key_secret cannot be empty
+          unless retained from the same saved provider, access_key_id, and sdk_app_id.
+        required: [version, enabled, provider, sign_name, template_code, region, sdk_app_id, access_key_id, template_include_ttl]
+        properties:
+          version: { type: integer, minimum: 0 }
+          enabled: { type: boolean }
+          provider: { type: string, enum: ['', aliyun, tencent] }
+          sign_name: { type: string, maxLength: 64 }
+          template_code: { type: string, maxLength: 64 }
+          region: { type: string, maxLength: 32 }
+          sdk_app_id: { type: string, maxLength: 64 }
+          access_key_id: { type: string, maxLength: 128 }
+          template_include_ttl:
+            type: boolean
+            description: Tencent Cloud only. When true, sends a second template parameter ("5") for the 5-minute TTL.
+          access_key_secret:
+            type: string
+            maxLength: 256
+            writeOnly: true
+            description: Omit or leave blank to retain the current secret only for the same provider, access_key_id, and sdk_app_id.
+          test_phone:
+            type: string
+            maxLength: 32
+            writeOnly: true
+            description: Mainland China 11-digit mobile number (with or without +86). Required for the test operation.
+          test_receipt:
+            type: string
+            writeOnly: true
+            description: Required for an enabled save. Run the separate test operation and submit the receipt with the same SMS profile.
+smsSettingsResponse:
+  description: Effective SMS settings; access_key_secret is never returned
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required: [version, source, enabled, provider, sign_name, template_code, region, sdk_app_id, access_key_id, template_include_ttl, secret_configured]
+        properties:
+          version: { type: integer, minimum: 0 }
+          source: { type: string, enum: [unset, database] }
+          enabled: { type: boolean }
+          provider: { type: string, enum: ['', aliyun, tencent] }
+          sign_name: { type: string }
+          template_code: { type: string }
+          region: { type: string }
+          sdk_app_id: { type: string }
+          access_key_id: { type: string }
+          template_include_ttl: { type: boolean }
+          secret_configured: { type: boolean }
+csrf:
+  name: X-CSRF-Protection
+  in: header
+  required: true
+  schema: { type: string, const: '1' }
+error:
+  description: Structured error
+  content:
+    application/json:
+      schema:
+        $ref: ../../openapi.yaml#/components/schemas/Error

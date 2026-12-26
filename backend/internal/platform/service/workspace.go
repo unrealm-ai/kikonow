@@ -39,6 +39,7 @@ type Member struct {
 	ID           string    `json:"id"`
 	Name         string    `json:"name"`
 	Email        string    `json:"email"`
+	Phone        string    `json:"phone,omitempty"`
 	Role         string    `json:"role"`
 	Status       string    `json:"status"`
 	Version      int64     `json:"version"`

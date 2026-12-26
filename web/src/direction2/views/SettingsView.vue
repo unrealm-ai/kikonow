@@ -454,12 +454,12 @@ async function confirmMemberAction() {
                 <tr v-for="m in members" :key="m.id" :class="{ disabled: m.status === 'disabled' }">
                   <td>
                     <div class="member-cell">
-                      <span class="member-avatar" aria-hidden="true">{{ (m.name || m.email || '?').slice(0, 1) }}</span>
+                      <span class="member-avatar" aria-hidden="true">{{ (m.name || m.email || m.phone || '?').slice(0, 1) }}</span>
                       <span class="member-name" :title="m.name">{{ m.name }}</span>
                       <span v-if="m.id === props.user?.id" class="self-tag">{{ t('settings.workspace.selfTag') }}</span>
                     </div>
                   </td>
-                  <td><code class="mono-text" :title="m.email || ''">{{ m.email || '-' }}</code></td>
+                  <td><code class="mono-text" :title="m.email || m.phone || ''">{{ m.email || m.phone || '-' }}</code></td>
                   <td>
                     <span v-if="m.role === 'owner'" class="role-badge role-badge--owner">
                       {{ t('common.role.owner') }}
@@ -550,10 +550,10 @@ async function confirmMemberAction() {
       <div v-if="pendingMemberAction" class="modal-body-stack">
         <template v-if="realPlatform">
           <div class="member-confirm-summary">
-            <span class="member-avatar" aria-hidden="true">{{ (pendingMemberAction.member.name || pendingMemberAction.member.email || '?').slice(0, 1) }}</span>
+            <span class="member-avatar" aria-hidden="true">{{ (pendingMemberAction.member.name || pendingMemberAction.member.email || pendingMemberAction.member.phone || '?').slice(0, 1) }}</span>
             <div class="member-confirm-meta">
               <strong>{{ pendingMemberAction.member.name }}</strong>
-              <span class="mono-text">{{ pendingMemberAction.member.email || '-' }}</span>
+              <span class="mono-text">{{ pendingMemberAction.member.email || pendingMemberAction.member.phone || '-' }}</span>
             </div>
             <span class="role-badge" :class="pendingMemberAction.member.role === 'admin' ? 'role-badge--admin' : 'role-badge--member'">
               {{ pendingMemberAction.member.role === 'admin' ? t('common.role.admin') : t('settings.shared.roleMember') }}
@@ -573,8 +573,8 @@ async function confirmMemberAction() {
         <p v-else class="modal-body-copy">
           <template v-if="pendingMemberAction.kind === 'status'">
             {{ pendingMemberAction.nextStatus === 'disabled'
-              ? t('settings.workspace.confirmDisableCopy', { name: pendingMemberAction.member.name, email: pendingMemberAction.member.email })
-              : t('settings.workspace.confirmRestoreCopy', { name: pendingMemberAction.member.name, email: pendingMemberAction.member.email }) }}
+              ? t('settings.workspace.confirmDisableCopy', { name: pendingMemberAction.member.name, email: pendingMemberAction.member.email || pendingMemberAction.member.phone || '' })
+              : t('settings.workspace.confirmRestoreCopy', { name: pendingMemberAction.member.name, email: pendingMemberAction.member.email || pendingMemberAction.member.phone || '' }) }}
           </template>
           <template v-else>
             {{ t('settings.workspace.confirmRoleCopy', {

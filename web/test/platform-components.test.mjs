@@ -602,3 +602,105 @@ test('Fresh deployment initial_admin_setup defaults to register, respects explic
     await tick();
   }
 });
+
+test('SMS auth defaults when sms_code_enabled is true, supports auto-register and switching to email, and stays hidden when disabled', async () => {
+  const tick = async () => { await nextTick(); await new Promise(r => setTimeout(r, 30)); await nextTick(); };
+  // 1. Disabled SMS keeps email password login default with no SMS controls.
+  const disabledText = await renderAuth({
+    password_registration_enabled: true,
+    email_code_enabled: false,
+    sms_code_enabled: false,
+    registration_verification_required: false,
+  }, 'login');
+  assert.doesNotMatch(disabledText, /短信验证码/);
+  assert.doesNotMatch(disabledText, /使用手机验证码登录/);
+
+  // 2. Enabled SMS defaults to one-click SMS login/auto-register and forwards referral_code + created flag.
+  for (const created of [true, false]) {
+    const requests = [];
+    const emitted = [];
+    globalThis.fetch = async (url, init = {}) => {
+      const body = init.body ? JSON.parse(init.body) : null;
+      requests.push({ url, method: init.method || 'GET', body });
+      if (url === '/api/v1/site') return Response.json({ legal_documents: [] });
+      if (url === '/api/v1/auth/options') {
+        return Response.json({
+          password_registration_enabled: false,
+          email_code_enabled: false,
+          sms_code_enabled: true,
+          registration_verification_required: true,
+          initial_admin_setup: false,
+        });
+      }
+      if (url === '/api/v1/auth/sms-codes') {
+        return Response.json({ challenge_id: 'sms-ch-1', expires_at: new Date(Date.now() + 300000).toISOString(), resend_after: 60 });
+      }
+      if (url === '/api/v1/auth/sms-sessions') {
+        return Response.json({
+          user: { id: 'u-phone', name: '用户 8000', email: '', phone: '+8613800138000', email_verified: false, phone_verified: true },
+          created,
+        }, { status: created ? 201 : 200 });
+      }
+      throw new Error('Unexpected fetch ' + url);
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () => h(NMessageProvider, null, {
+        default: () => h(AuthView, {
+          referralCode: 'ref-sms-1',
+          onAuthenticated: (session, entry) => emitted.push({ session, entry }),
+        }),
+      }),
+    });
+    app.mount(host);
+    try {
+      await tick();
+      assert.match(host.textContent, /\+86/);
+      assert.match(host.textContent, /未注册的中国大陆手机号验证通过后将自动创建账号/);
+      const phoneInput = host.querySelector('#kiko-sms-phone');
+      const otpInput = host.querySelector('#kiko-sms-otp');
+      assert.ok(phoneInput && otpInput);
+      phoneInput.value = '13800138000';
+      phoneInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+      await tick();
+      const sendBtn = [...host.querySelectorAll('button')].find(b => b.textContent.trim() === '发送验证码');
+      assert.ok(sendBtn && !sendBtn.disabled);
+      sendBtn.click();
+      await tick();
+      assert.ok(requests.some(r => r.url === '/api/v1/auth/sms-codes' && r.body?.phone === '13800138000'));
+      assert.match(sendBtn.textContent, /s 后重发/);
+
+      otpInput.value = '123456';
+      otpInput.dispatchEvent(new window.Event('input', { bubbles: true }));
+      await tick();
+      const form = host.querySelector('#kiko-sms-login-form');
+      assert.ok(form);
+      form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+      await tick();
+      const sessionReq = requests.find(r => r.url === '/api/v1/auth/sms-sessions');
+      assert.ok(sessionReq);
+      assert.deepEqual(sessionReq.body, {
+        phone: '13800138000',
+        code: '123456',
+        challenge_id: 'sms-ch-1',
+        referral_code: 'ref-sms-1',
+      });
+      assert.equal(emitted.length, 1);
+      assert.equal(emitted[0].entry, created ? 'registration' : undefined);
+      assert.equal(emitted[0].session.user.phone, '+8613800138000');
+
+      // Switching to email password login works cleanly.
+      const switchPwd = [...host.querySelectorAll('button')].find(b => b.textContent.trim() === '使用邮箱密码登录');
+      assert.ok(switchPwd);
+      switchPwd.click();
+      await tick();
+      assert.ok(host.querySelector('#kiko-login-email'));
+      assert.ok([...host.querySelectorAll('button')].some(b => b.textContent.trim() === '使用手机验证码登录'));
+    } finally {
+      app.unmount();
+      host.remove();
+      await tick();
+    }
+  }
+});

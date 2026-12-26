@@ -70,3 +70,42 @@ test('Invitation token is consumed from URL without persistent storage',()=>{
  try { assert.equal(readInvitationToken(),'test-secret');assert.equal(replaced,'https://local.example/?keep=1#settings'); }
  finally {globalThis.location=oldLocation;globalThis.history=oldHistory;}
 });
+
+test('Platform SMS challenge and one-click session normalize China phone and map phone-only profile', async () => {
+  const requests = [];
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url, init, body: init.body ? JSON.parse(init.body) : null });
+    if (url.endsWith('/auth/sms-codes')) {
+      return Response.json({ challenge_id: 'sms-challenge-1', expires_at: new Date(Date.now() + 300000).toISOString(), resend_after: 60 });
+    }
+    if (url.endsWith('/auth/sms-sessions')) {
+      return Response.json({
+        user: { id: 'u-sms', name: '用户 8000', email: '', phone: '+8613800138000', email_verified: false, phone_verified: true },
+        created: true,
+      }, { status: 201 });
+    }
+    throw new Error('Unexpected URL ' + url);
+  };
+  const receipt = await platformAuth.sendSmsCode({ phone: '13800138000' });
+  assert.equal(receipt.sent, true);
+  assert.equal(receipt.resendAfterSeconds, 60);
+  const result = await platformAuth.authenticateWithSms({
+    phone: '+86 138-0013-8000',
+    code: '654321',
+    referral_code: 'ref-1',
+    agreements_accepted: true,
+  });
+  assert.equal(result.created, true);
+  assert.equal(result.session.user.phone, '+8613800138000');
+  assert.equal(result.session.user.phoneVerified, true);
+  assert.equal(result.session.user.authProvider, 'phone');
+  assert.equal(requests[0].init.headers.get('X-CSRF-Protection'), '1');
+  assert.deepEqual(requests[0].body, { phone: '13800138000', purpose: 'auth' });
+  assert.deepEqual(requests[1].body, {
+    phone: '+86 138-0013-8000',
+    code: '654321',
+    challenge_id: 'sms-challenge-1',
+    referral_code: 'ref-1',
+    agreements_accepted: true,
+  });
+});

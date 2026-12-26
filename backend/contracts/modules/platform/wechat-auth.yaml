@@ -134,7 +134,7 @@ meWechat:
   delete:
     operationId: unbindMyWechat
     summary: Unbind WeChat from the current authenticated account
-    description: Requires at least one remaining active login method (email+password or verified email when mail is enabled) to prevent account lockout.
+    description: Requires at least one remaining active login method (email+password, verified email when mail is enabled, or verified phone when SMS is enabled) to prevent account lockout.
     security:
     - sessionCookie: []
     parameters:

@@ -86,6 +86,10 @@ func (s *MailSettingsStore) Save(ctx context.Context, actor string, version int6
 }
 
 func requirePasswordAdmin(ctx context.Context, db querier, excluding *string) error {
+	smsPolicy, err := readSMSPolicy(ctx, db)
+	if err != nil {
+		return err
+	}
 	wechatEnabled, err := readWechatLoginEnabled(ctx, db)
 	if err != nil {
 		return err
@@ -95,9 +99,10 @@ func requirePasswordAdmin(ctx context.Context, db querier, excluding *string) er
 		WHERE is_platform_admin
 		AND (
 			(COALESCE(email,'') <> '' AND COALESCE(password_hash,'') <> '')
-			OR ($2 AND EXISTS (SELECT 1 FROM platform_account_wechat_identities w WHERE w.account_id = platform_accounts.id))
+			OR ($2 AND phone_verified AND COALESCE(phone,'') <> '')
+			OR ($3 AND EXISTS (SELECT 1 FROM platform_account_wechat_identities w WHERE w.account_id = platform_accounts.id))
 		)
-		AND ($1::uuid IS NULL OR id <> $1))`, excluding, wechatEnabled).Scan(&available)
+		AND ($1::uuid IS NULL OR id <> $1))`, excluding, smsPolicy.Enabled, wechatEnabled).Scan(&available)
 	if err != nil {
 		return err
 	}
@@ -112,6 +117,10 @@ func preservePasswordAdminWhenMailDisabled(ctx context.Context, db querier, excl
 	if err != nil {
 		return err
 	}
+	smsPolicy, err := readSMSPolicy(ctx, db)
+	if err != nil {
+		return err
+	}
 	wechatEnabled, err := readWechatLoginEnabled(ctx, db)
 	if err != nil {
 		return err
@@ -120,8 +129,9 @@ func preservePasswordAdminWhenMailDisabled(ctx context.Context, db querier, excl
 	err = db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM platform_accounts
 		WHERE is_platform_admin AND id <> $1 AND (
 			(COALESCE(email,'') <> '' AND (COALESCE(password_hash,'') <> '' OR $2))
-			OR ($3 AND EXISTS (SELECT 1 FROM platform_account_wechat_identities w WHERE w.account_id = platform_accounts.id))
-		))`, excluding, mailPolicy.Enabled, wechatEnabled).Scan(&available)
+			OR ($3 AND phone_verified AND COALESCE(phone,'') <> '')
+			OR ($4 AND EXISTS (SELECT 1 FROM platform_account_wechat_identities w WHERE w.account_id = platform_accounts.id))
+		))`, excluding, mailPolicy.Enabled, smsPolicy.Enabled, wechatEnabled).Scan(&available)
 	if err != nil {
 		return err
 	}

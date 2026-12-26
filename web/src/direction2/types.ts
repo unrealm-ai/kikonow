@@ -960,17 +960,19 @@ export interface EmployeeSaveConfigInput {
 
 // ================= 新增前后端 API 契约模型 =================
 
-export type AuthProviderType = 'email' | 'wechat' | 'google';
+export type AuthProviderType = 'email' | 'phone' | 'wechat' | 'google';
 
 export interface UserProfile {
 	 isPlatformAdmin?: boolean;
   id: string;
   name: string;
   email: string;
+  phone?: string | undefined;
   role: string;
   avatarText: string;
   authProvider?: AuthProviderType | undefined;
   emailVerified?: boolean | undefined;
+  phoneVerified?: boolean | undefined;
   hasPassword?: boolean | undefined;
   wechatBound?: boolean | undefined;
   wechatNickname?: string | undefined;
@@ -998,6 +1000,13 @@ export interface SendEmailCodeResponse {
   expiresInSeconds: number;
   resendAfterSeconds: number;
   debugCode?: string | undefined;
+}
+
+export interface SendSmsCodeResponse {
+  sent: boolean;
+  phone: string;
+  expiresInSeconds: number;
+  resendAfterSeconds: number;
 }
 
 export interface GoogleOAuthStartResponse {
@@ -1036,6 +1045,7 @@ export interface WorkspaceMember {
   id: string;
   name: string;
   email: string;
+  phone?: string | undefined;
   role: 'owner' | 'admin' | 'member';
   status: 'active' | 'disabled';
   joinedAt: string;

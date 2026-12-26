@@ -31,7 +31,7 @@ func managerFixtureThrough(t *testing.T, through string) (*sql.DB, *manager.Serv
 		// employee/developer-mode settings, and independent plugin authorizations.
 		// Leave the handoff at 137.
 		applyTestMigrations(t, ctx, db, "000146_web_reply_artifacts.sql", "000154_chat_admission.sql")
-		applyTestMigrations(t, ctx, db, "000173_cli_definition.sql", "000175_plugin_authorizations.sql")
+		applyTestMigrations(t, ctx, db, "000173_cli_definition.sql", "000178_sms_auth.sql")
 	}
 	m := saveTestModel(t, models, w, actor)
 	if _, err := models.Change(ctx, w, actor, m.ID, "set-default", m.Version, true); err != nil {

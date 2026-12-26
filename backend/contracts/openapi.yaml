@@ -319,8 +319,12 @@ paths:
     $ref: ./modules/manager/conversations.yaml#/archive
   /api/v1/auth/email-codes:
     $ref: ./modules/platform/auth-email-codes.yaml
+  /api/v1/auth/sms-codes:
+    $ref: ./modules/platform/auth-sms-codes.yaml
   /api/v1/auth/sessions:
     $ref: ./modules/platform/auth-sessions.yaml
+  /api/v1/auth/sms-sessions:
+    $ref: ./modules/platform/auth-sms-sessions.yaml
   /api/v1/auth/registrations:
     $ref: ./modules/platform/auth-registrations.yaml
   /api/v1/auth/password-reset:
@@ -393,6 +397,10 @@ paths:
     $ref: ./modules/platform/mail-settings.yaml#/settings
   /api/v1/platform/mail-settings/test:
     $ref: ./modules/platform/mail-settings.yaml#/test
+  /api/v1/platform/sms-settings:
+    $ref: ./modules/platform/sms-settings.yaml#/settings
+  /api/v1/platform/sms-settings/test:
+    $ref: ./modules/platform/sms-settings.yaml#/test
   /api/v1/platform/timezone-settings:
     $ref: ./modules/platform/timezone-settings.yaml#/settings
   /api/v1/platform/developer-mode-settings:
@@ -557,8 +565,10 @@ components:
           format: uuid
         email:
           type: string
-          format: email
           maxLength: 254
+        phone:
+          type: string
+          pattern: '^\+861[3-9][0-9]{9}$'
         name:
           type: string
           minLength: 1
@@ -572,6 +582,8 @@ components:
           type: string
           format: date-time
         email_verified:
+          type: boolean
+        phone_verified:
           type: boolean
         has_password:
           type: boolean
@@ -629,8 +641,10 @@ components:
           type: string
         email:
           type: string
-          format: email
           maxLength: 254
+        phone:
+          type: string
+          maxLength: 32
         role:
           type: string
           enum:
@@ -694,7 +708,6 @@ components:
           format: date-time
         contact_email:
           type: string
-          format: email
           maxLength: 254
         link:
           type: string
@@ -726,7 +739,6 @@ components:
           type: string
         contact_email:
           type: string
-          format: email
           maxLength: 254
         email_masked:
           type: string

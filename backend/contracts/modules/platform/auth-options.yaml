@@ -14,6 +14,7 @@ get:
             required:
             - password_registration_enabled
             - email_code_enabled
+            - sms_code_enabled
             - registration_verification_required
             - initial_admin_setup
             - wechat_login_enabled
@@ -22,6 +23,9 @@ get:
                 type: boolean
               email_code_enabled:
                 type: boolean
+              sms_code_enabled:
+                type: boolean
+                description: True when mainland China SMS verification code sign-in/sign-up is enabled in platform SMS settings.
               registration_verification_required:
                 type: boolean
               initial_admin_setup:

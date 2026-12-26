@@ -61,14 +61,18 @@ const isDevMode = import.meta.env.DEV && !realPlatform;
 
 const activeTab = ref<'login' | 'register' | 'wechat'>(props.initialTab === 'register' ? 'register' : 'login');
 let userChangedTab = false;
-const loginMethod = ref<'password' | 'code' | 'forgot'>(props.initialMethod || 'password');
+let userChangedLoginMethod = false;
+let userChangedRegisterMethod = false;
+const loginMethod = ref<'sms' | 'password' | 'code' | 'forgot'>(props.initialMethod || 'password');
+const registerMethod = ref<'sms' | 'email'>('email');
 
 const authConfig = ref<AuthConfig | null>(null);
 const configLoading = ref(realPlatform);
+const smsEnabled = computed(() => realPlatform && authConfig.value?.sms_code_enabled === true);
 const wechatEnabled = computed(() => realPlatform && authConfig.value?.wechat_login_enabled === true);
 const registrationNeedsCode = computed(() => !realPlatform || (authConfig.value?.registration_verification_required === true || (props.preferCodeRegistration === true && authConfig.value?.email_code_enabled === true)));
 const emailRegistrationAvailable = computed(() => !realPlatform || (registrationNeedsCode.value ? authConfig.value?.email_code_enabled === true : authConfig.value?.password_registration_enabled === true));
-const registrationAvailable = computed(() => emailRegistrationAvailable.value || wechatEnabled.value);
+const registrationAvailable = computed(() => emailRegistrationAvailable.value || smsEnabled.value || wechatEnabled.value);
 const initialAdminSetup = computed(() => realPlatform && authConfig.value?.initial_admin_setup === true);
 const codeEnabled = computed(() => !realPlatform || authConfig.value?.email_code_enabled === true);
 const wechatAgreementsAccepted = ref(false);
@@ -79,11 +83,19 @@ async function loadAuthConfig() {
   configLoading.value = true;
   try {
     authConfig.value = await platformAuth.getConfig();
+    if (authConfig.value.sms_code_enabled === true) {
+      if (!props.initialMethod && !props.initialEmail && !props.preferCodeRegistration && !userChangedLoginMethod) {
+        loginMethod.value = 'sms';
+      }
+      if ((!props.preferCodeRegistration && !props.initialEmail && !userChangedRegisterMethod) || !emailRegistrationAvailable.value) {
+        registerMethod.value = 'sms';
+      }
+    }
     if (authConfig.value.initial_admin_setup === true && !props.initialTab && !props.initialMethod && !userChangedTab && registrationAvailable.value) {
-      activeTab.value = emailRegistrationAvailable.value ? 'register' : 'wechat';
+      activeTab.value = (emailRegistrationAvailable.value || smsEnabled.value) ? 'register' : 'wechat';
     }
     if (loginMethod.value === 'forgot' && !authConfig.value.email_code_enabled) {
-      loginMethod.value = 'password'; authError.value = t('shell.auth.error.emailCodeDisabled');
+      loginMethod.value = authConfig.value.sms_code_enabled === true ? 'sms' : 'password'; authError.value = t('shell.auth.error.emailCodeDisabled');
     }
   }
   catch (e) { authError.value = e instanceof Error ? e.message : t('shell.auth.error.configLoadFailed'); }
@@ -118,6 +130,15 @@ const loginCodeModel = reactive({
   code: ''
 });
 
+// SMS login / auto-register form
+const smsFormRef = ref<FormInst | null>(null);
+const smsRegisterFormRef = ref<FormInst | null>(null);
+const smsModel = reactive({
+  phone: '',
+  code: '',
+  agreementsAccepted: false,
+});
+
 // Forgot / Reset Password form
 const forgotFormRef = ref<FormInst | null>(null);
 const forgotModel = reactive({
@@ -139,13 +160,15 @@ const registerModel = reactive({
 });
 
 // Verification code countdown, resend tracking & local debug hint
-const sendingPurpose = ref<'register' | 'login' | 'reset_password' | null>(null);
+const sendingPurpose = ref<'register' | 'login' | 'reset_password' | 'sms' | null>(null);
 const registerCountdown = ref(0);
 const loginCountdown = ref(0);
 const forgotCountdown = ref(0);
+const smsCountdown = ref(0);
 const hasSentRegisterCode = ref(false);
 const hasSentLoginCode = ref(false);
 const hasSentForgotCode = ref(false);
+const hasSentSmsCode = ref(false);
 const registerDebugCode = ref('');
 const loginDebugCode = ref('');
 const forgotDebugCode = ref('');
@@ -175,13 +198,23 @@ function isValidEmail(val: string): boolean {
   return val.trim().length <= 254 && EMAIL_REGEX.test(val.trim());
 }
 
-function startCountdown(purpose: 'register' | 'login' | 'reset_password' | 'verify_login', seconds = 1, markSent = true) {
+function isValidChinaPhone(raw: string): boolean {
+  let digits = raw.trim().replace(/[\s-]+/g, '');
+  if (digits.startsWith('+86')) digits = digits.slice(3);
+  else if (digits.length === 13 && digits.startsWith('86')) digits = digits.slice(2);
+  return /^1[3-9]\d{9}$/.test(digits);
+}
+
+function startCountdown(purpose: 'register' | 'login' | 'reset_password' | 'verify_login' | 'sms', seconds = 1, markSent = true) {
   if (purpose === 'register') {
     registerCountdown.value = seconds;
     if (markSent) hasSentRegisterCode.value = true;
   } else if (purpose === 'login') {
     loginCountdown.value = seconds;
     if (markSent) hasSentLoginCode.value = true;
+  } else if (purpose === 'sms') {
+    smsCountdown.value = seconds;
+    if (markSent) hasSentSmsCode.value = true;
   } else if (purpose === 'verify_login') {
     passwordVerificationCountdown.value = seconds;
   } else {
@@ -192,11 +225,13 @@ function startCountdown(purpose: 'register' | 'login' | 'reset_password' | 'veri
     countdownTimer = setInterval(() => {
       if (registerCountdown.value > 0) registerCountdown.value -= 1;
       if (loginCountdown.value > 0) loginCountdown.value -= 1;
+      if (smsCountdown.value > 0) smsCountdown.value -= 1;
       if (passwordVerificationCountdown.value > 0) passwordVerificationCountdown.value -= 1;
       if (forgotCountdown.value > 0) forgotCountdown.value -= 1;
       if (
         registerCountdown.value <= 0 &&
         loginCountdown.value <= 0 &&
+        smsCountdown.value <= 0 &&
         forgotCountdown.value <= 0 &&
         passwordVerificationCountdown.value <= 0 &&
         countdownTimer
@@ -210,7 +245,7 @@ function startCountdown(purpose: 'register' | 'login' | 'reset_password' | 'veri
 
 function codeRetryDelay(err: unknown): number {
   if (!(err instanceof D2ApiError)) return 1; // No response: the server will check the previous send on retry.
-  if (['resend_too_soon', 'email_delivery_failed'].includes(err.code)) return err.retryAfterSeconds ?? 1;
+  if (['resend_too_soon', 'email_delivery_failed', 'sms_delivery_failed'].includes(err.code)) return err.retryAfterSeconds ?? 1;
   return err.code === 'INVALID_JSON_RESPONSE' || err.status >= 500 ? 1 : 0;
 }
 
@@ -244,6 +279,25 @@ const loginCodeRules = computed<FormRules>(() => ({
   ],
   code: [
     { required: true, message: t('shell.auth.validation.codeRequired'), trigger: ['blur', 'input'] },
+    {
+      validator: (_rule, val: string) => /^\d{6}$/.test((val || '').trim()),
+      message: t('shell.auth.validation.codeDigits'),
+      trigger: 'blur'
+    }
+  ]
+}));
+
+const smsRules = computed<FormRules>(() => ({
+  phone: [
+    { required: true, message: t('shell.auth.validation.phoneRequired'), trigger: ['blur', 'input'] },
+    {
+      validator: (_rule, val: string) => isValidChinaPhone(val || ''),
+      message: t('shell.auth.validation.phoneInvalid'),
+      trigger: 'blur'
+    }
+  ],
+  code: [
+    { required: true, message: t('shell.auth.validation.smsCodeRequired'), trigger: ['blur', 'input'] },
     {
       validator: (_rule, val: string) => /^\d{6}$/.test((val || '').trim()),
       message: t('shell.auth.validation.codeDigits'),
@@ -447,8 +501,11 @@ async function checkAndConsumeWechatCallbackOnMount() {
   await completePendingWechatFallback(false);
 }
 
-function switchLoginMethod(method: 'password' | 'code' | 'forgot') {
-  if (isBusy.value || (method !== 'password' && !codeEnabled.value)) return;
+function switchLoginMethod(method: 'sms' | 'password' | 'code' | 'forgot') {
+  if (isBusy.value) return;
+  if (method === 'sms' && !smsEnabled.value) return;
+  if ((method === 'code' || method === 'forgot') && !codeEnabled.value) return;
+  userChangedLoginMethod = true;
   clearPasswordVerification();
   if (method === 'forgot' && !forgotModel.email.trim() && loginPasswordModel.email.trim()) {
     forgotModel.email = loginPasswordModel.email.trim();
@@ -460,6 +517,16 @@ function switchLoginMethod(method: 'password' | 'code' | 'forgot') {
   if (method !== 'password') {
     authSuccess.value = '';
   }
+}
+
+function switchRegisterMethod(method: 'sms' | 'email') {
+  if (isBusy.value) return;
+  if (method === 'sms' && !smsEnabled.value) return;
+  if (method === 'email' && !emailRegistrationAvailable.value) return;
+  userChangedRegisterMethod = true;
+  registerMethod.value = method;
+  authError.value = '';
+  authSuccess.value = '';
 }
 
 function completeSession(session: AuthSessionResponse, entry?: 'registration') {
@@ -565,6 +632,73 @@ async function handleEmailPasswordLogin(resend = false) {
     authError.value = err instanceof Error ? err.message : t('shell.auth.error.loginFailed');
   } finally {
     passwordLoginAbort = undefined;
+    isSubmitting.value = false;
+  }
+}
+
+async function handleSendSmsCode() {
+  if (!smsEnabled.value) return;
+  const phone = smsModel.phone.trim();
+  if (!phone || !isValidChinaPhone(phone)) {
+    authError.value = t('shell.auth.error.phoneBeforeCode');
+    return;
+  }
+  if (sendingPurpose.value !== null || smsCountdown.value > 0) return;
+
+  authError.value = '';
+  authSuccess.value = '';
+  sendingPurpose.value = 'sms';
+  try {
+    const res = await platformAuth.sendSmsCode({ phone });
+    startCountdown('sms', res.resendAfterSeconds ?? 60);
+    message.success(t('shell.auth.success.smsCodeSent', { minutes: Math.max(1, Math.floor((res.expiresInSeconds || 300) / 60)) }));
+  } catch (err) {
+    const retry = codeRetryDelay(err);
+    if (retry > 0) startCountdown('sms', retry, false);
+    authError.value = err instanceof Error ? err.message : t('shell.auth.error.sendCodeFailed');
+  } finally {
+    sendingPurpose.value = null;
+  }
+}
+
+async function handleSmsAuthenticate(mode: 'login' | 'register') {
+  if (isBusy.value || !smsEnabled.value) return;
+  authError.value = '';
+  authSuccess.value = '';
+  const formRef = mode === 'register' ? smsRegisterFormRef.value : smsFormRef.value;
+  try {
+    await formRef?.validate();
+  } catch {
+    return;
+  }
+  const needsAgreementConsent = realPlatform && registerConsentDocuments.value.length > 0;
+  if (mode === 'register' && needsAgreementConsent && !smsModel.agreementsAccepted) {
+    authError.value = t('shell.auth.validation.agreementsRequired');
+    return;
+  }
+  isSubmitting.value = true;
+  try {
+    const { session, created } = await platformAuth.authenticateWithSms({
+      phone: smsModel.phone.trim(),
+      code: smsModel.code.trim(),
+      ...(props.referralCode ? { referral_code: props.referralCode } : {}),
+      ...(smsModel.agreementsAccepted ? { agreements_accepted: true } : {}),
+    });
+    if (created) {
+      message.success(session.user.isPlatformAdmin ? t('shell.auth.success.registeredAdmin') : t('shell.auth.success.registered'));
+      completeSession(session, 'registration');
+    } else {
+      message.success(t('shell.auth.success.welcomeBack', { name: session.user.name }));
+      completeSession(session);
+    }
+  } catch (err) {
+    if (err instanceof D2ApiError && err.code === 'agreements_acceptance_required') {
+      void loadSiteInfo(true);
+      authError.value = t('shell.auth.validation.agreementsRequired');
+    } else {
+      authError.value = err instanceof Error ? err.message : t('shell.auth.error.smsLoginFailed');
+    }
+  } finally {
     isSubmitting.value = false;
   }
 }
@@ -846,13 +980,17 @@ onUnmounted(() => {
             activeTab === 'wechat'
               ? t('shell.auth.subtitle.wechat')
               : activeTab === 'register'
-                ? (initialAdminSetup ? t('shell.auth.subtitle.adminSetup') : t('shell.auth.subtitle.register'))
+                ? (initialAdminSetup ? t('shell.auth.subtitle.adminSetup') : (registerMethod === 'sms' && smsEnabled ? t('shell.auth.subtitle.registerSms') : t('shell.auth.subtitle.register')))
                 : loginMethod === 'forgot'
                   ? t('shell.auth.subtitle.forgot')
                   : (realPlatform
-                    ? (wechatEnabled
-                      ? t('shell.auth.subtitle.loginWithWechat')
-                      : (codeEnabled ? t('shell.auth.subtitle.loginCodeOrPassword') : t('shell.auth.subtitle.loginPasswordOnly')))
+                    ? (smsEnabled && wechatEnabled
+                      ? t('shell.auth.subtitle.loginWithSmsAndWechat')
+                      : smsEnabled
+                        ? t('shell.auth.subtitle.loginWithSms')
+                        : wechatEnabled
+                          ? t('shell.auth.subtitle.loginWithWechat')
+                          : (codeEnabled ? t('shell.auth.subtitle.loginCodeOrPassword') : t('shell.auth.subtitle.loginPasswordOnly')))
                     : t('shell.auth.subtitle.loginDemo'))
           }}
         </p>
@@ -888,7 +1026,98 @@ onUnmounted(() => {
       >
         <NTabPane name="login" :tab="t('shell.auth.tab.login')">
           <NForm
-            v-if="loginMethod === 'password'"
+            v-if="loginMethod === 'sms' && smsEnabled"
+            id="kiko-sms-login-form"
+            ref="smsFormRef"
+            name="sms-login"
+            method="post"
+            action="/login"
+            :model="smsModel"
+            :rules="smsRules"
+            label-placement="top"
+            :show-require-mark="false"
+            class="auth-form"
+            @submit.prevent="handleSmsAuthenticate('login')"
+          >
+            <NFormItem :label="t('shell.auth.field.phone')" path="phone">
+              <NInput
+                v-model:value="smsModel.phone"
+                :readonly="isBusy"
+                :placeholder="t('shell.auth.placeholder.phone')"
+                size="large"
+                maxlength="20"
+                :input-props="{ id: 'kiko-sms-phone', name: 'tel', type: 'tel', inputmode: 'tel', autocomplete: 'tel-national' }"
+              >
+                <template #prefix>
+                  <span class="sms-phone-prefix">+86</span>
+                </template>
+              </NInput>
+            </NFormItem>
+
+            <NFormItem :label="t('shell.auth.field.smsCode')" path="code">
+              <div class="verify-code-row">
+                <NInput
+                  v-model:value="smsModel.code"
+                  :readonly="isBusy"
+                  :placeholder="t('shell.auth.placeholder.codeShort')"
+                  size="large"
+                  maxlength="6"
+                  class="verify-code-input"
+                  :input-props="{ id: 'kiko-sms-otp', name: 'one-time-code', inputmode: 'numeric', autocomplete: 'one-time-code' }"
+                />
+                <NButton
+                  size="large"
+                  attr-type="button"
+                  class="send-code-btn"
+                  :loading="sendingPurpose === 'sms'"
+                  :disabled="!isValidChinaPhone(smsModel.phone) || smsCountdown > 0 || sendingPurpose !== null || isBusy"
+                  @click="handleSendSmsCode"
+                >
+                  {{ sendButtonLabel(smsCountdown, hasSentSmsCode) }}
+                </NButton>
+              </div>
+            </NFormItem>
+
+            <p class="auth-sms-hint">{{ t('shell.auth.sms.autoRegisterHint') }}</p>
+
+            <div v-if="realPlatform && registerConsentDocuments.length > 0" class="auth-legal-consent" data-testid="auth-sms-legal-consent">
+              <NCheckbox
+                v-model:checked="smsModel.agreementsAccepted"
+                :disabled="isBusy"
+                data-testid="auth-sms-legal-consent-checkbox"
+              >
+                <span class="auth-legal-consent-text">{{ t('shell.auth.legal.agreePrefix') }}<template v-for="(doc, idx) in registerConsentDocuments" :key="doc.slug"><span v-if="idx > 0" class="auth-legal-sep">{{ idx === registerConsentDocuments.length - 1 ? t('shell.auth.legal.conjunction') : listSeparator() }}</span><button
+                    type="button"
+                    class="auth-legal-doc-btn"
+                    :data-testid="`auth-sms-legal-doc-${doc.slug}`"
+                    @click.stop.prevent="openLegalModal(doc.slug)"
+                  >{{ t('shell.auth.legal.docQuote', { title: localizedLegalTitle(doc, locale) }) }}</button></template></span>
+              </NCheckbox>
+            </div>
+
+            <div class="auth-method-row">
+              <button type="button" class="auth-link-btn" @click="switchLoginMethod('password')">
+                {{ t('shell.auth.link.usePasswordLogin') }}
+              </button>
+              <button v-if="codeEnabled" type="button" class="auth-link-btn" @click="switchLoginMethod('code')">
+                {{ t('shell.auth.link.useCodeLogin') }}
+              </button>
+            </div>
+
+            <NButton
+              type="primary"
+              attr-type="submit"
+              size="large"
+              block
+              :loading="isBusy"
+              :disabled="isProcessingOAuthCallback || configLoading || (realPlatform && !authConfig)"
+            >
+              {{ busy ? t('home.authModal.completing') : t('shell.auth.submit.smsAuth') }}
+            </NButton>
+          </NForm>
+
+          <NForm
+            v-else-if="loginMethod === 'password'"
             id="kiko-login-form"
             ref="loginPasswordFormRef"
             name="login"
@@ -951,6 +1180,9 @@ onUnmounted(() => {
             <div class="auth-method-row">
               <button v-if="passwordVerification" type="button" class="auth-link-btn" :disabled="isBusy" @click="clearPasswordVerification(); authError = ''">
                 {{ t('shell.auth.link.editCredentials') }}
+              </button>
+              <button v-if="smsEnabled && !passwordVerification" type="button" class="auth-link-btn" @click="switchLoginMethod('sms')">
+                {{ t('shell.auth.link.useSmsLogin') }}
               </button>
               <button v-if="codeEnabled && !passwordVerification" type="button" class="auth-link-btn" @click="switchLoginMethod('code')">
                 {{ t('shell.auth.link.useCodeLogin') }}
@@ -1028,6 +1260,9 @@ onUnmounted(() => {
             </NAlert>
 
             <div class="auth-method-row">
+              <button v-if="smsEnabled" type="button" class="auth-link-btn" @click="switchLoginMethod('sms')">
+                {{ t('shell.auth.link.useSmsLogin') }}
+              </button>
               <button type="button" class="auth-link-btn" @click="switchLoginMethod('password')">
                 {{ t('shell.auth.link.backToPassword') }}
               </button>
@@ -1151,6 +1386,95 @@ onUnmounted(() => {
 
         <NTabPane name="register" :tab="t('shell.auth.tab.register')">
           <NForm
+            v-if="registerMethod === 'sms' && smsEnabled"
+            id="kiko-sms-register-form"
+            ref="smsRegisterFormRef"
+            name="sms-register"
+            method="post"
+            action="/register"
+            :model="smsModel"
+            :rules="smsRules"
+            label-placement="top"
+            :show-require-mark="false"
+            class="auth-form"
+            @submit.prevent="handleSmsAuthenticate('register')"
+          >
+            <NFormItem :label="t('shell.auth.field.phone')" path="phone">
+              <NInput
+                v-model:value="smsModel.phone"
+                :readonly="isBusy"
+                :placeholder="t('shell.auth.placeholder.phone')"
+                size="large"
+                maxlength="20"
+                :input-props="{ id: 'kiko-sms-register-phone', name: 'tel', type: 'tel', inputmode: 'tel', autocomplete: 'tel-national' }"
+              >
+                <template #prefix>
+                  <span class="sms-phone-prefix">+86</span>
+                </template>
+              </NInput>
+            </NFormItem>
+
+            <NFormItem :label="t('shell.auth.field.smsCode')" path="code">
+              <div class="verify-code-row">
+                <NInput
+                  v-model:value="smsModel.code"
+                  :readonly="isBusy"
+                  :placeholder="t('shell.auth.placeholder.codeShort')"
+                  size="large"
+                  maxlength="6"
+                  class="verify-code-input"
+                  :input-props="{ id: 'kiko-sms-register-otp', name: 'one-time-code', inputmode: 'numeric', autocomplete: 'one-time-code' }"
+                />
+                <NButton
+                  size="large"
+                  attr-type="button"
+                  class="send-code-btn"
+                  :loading="sendingPurpose === 'sms'"
+                  :disabled="!isValidChinaPhone(smsModel.phone) || smsCountdown > 0 || sendingPurpose !== null || isBusy"
+                  @click="handleSendSmsCode"
+                >
+                  {{ sendButtonLabel(smsCountdown, hasSentSmsCode) }}
+                </NButton>
+              </div>
+            </NFormItem>
+
+            <p class="auth-sms-hint">{{ t('shell.auth.sms.autoRegisterHint') }}</p>
+
+            <div v-if="realPlatform && registerConsentDocuments.length > 0" class="auth-legal-consent" data-testid="auth-legal-consent">
+              <NCheckbox
+                v-model:checked="smsModel.agreementsAccepted"
+                :disabled="isBusy"
+                data-testid="auth-legal-consent-checkbox"
+              >
+                <span class="auth-legal-consent-text">{{ t('shell.auth.legal.agreePrefix') }}<template v-for="(doc, idx) in registerConsentDocuments" :key="doc.slug"><span v-if="idx > 0" class="auth-legal-sep">{{ idx === registerConsentDocuments.length - 1 ? t('shell.auth.legal.conjunction') : listSeparator() }}</span><button
+                    type="button"
+                    class="auth-legal-doc-btn"
+                    :data-testid="`auth-legal-doc-${doc.slug}`"
+                    @click.stop.prevent="openLegalModal(doc.slug)"
+                  >{{ t('shell.auth.legal.docQuote', { title: localizedLegalTitle(doc, locale) }) }}</button></template></span>
+              </NCheckbox>
+            </div>
+
+            <div v-if="emailRegistrationAvailable" class="auth-method-row">
+              <button type="button" class="auth-link-btn" @click="switchRegisterMethod('email')">
+                {{ t('shell.auth.link.useEmailRegister') }}
+              </button>
+            </div>
+
+            <NButton
+              type="primary"
+              attr-type="submit"
+              size="large"
+              block
+              :loading="isBusy"
+              :disabled="isProcessingOAuthCallback || configLoading || (realPlatform && !authConfig)"
+            >
+              {{ busy ? t('home.authModal.completing') : t('shell.auth.submit.smsRegister') }}
+            </NButton>
+          </NForm>
+
+          <NForm
+            v-else
             id="kiko-register-form"
             ref="registerFormRef"
             name="register"
@@ -1241,13 +1565,19 @@ onUnmounted(() => {
               </NCheckbox>
             </div>
 
+            <div v-if="smsEnabled" class="auth-method-row">
+              <button type="button" class="auth-link-btn" @click="switchRegisterMethod('sms')">
+                {{ t('shell.auth.link.useSmsRegister') }}
+              </button>
+            </div>
+
             <NButton
               type="primary"
               attr-type="submit"
               size="large"
               block
               :loading="isBusy"
-              :disabled="isProcessingOAuthCallback || configLoading || (realPlatform && !authConfig) || !registrationAvailable"
+              :disabled="isProcessingOAuthCallback || configLoading || (realPlatform && !authConfig) || !emailRegistrationAvailable"
             >
               {{ busy ? t('home.authModal.completing') : t('shell.auth.submit.register') }}
             </NButton>
@@ -1692,6 +2022,22 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+
+.sms-phone-prefix {
+  font-family: var(--id-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--id-text-secondary);
+  padding-right: 4px;
+}
+
+.auth-sms-hint {
+  margin: -4px 0 10px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--id-text-muted);
 }
 
 .verify-code-row {

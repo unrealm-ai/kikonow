@@ -106,6 +106,9 @@ test('PlatformWechatLoginSettings loads callback domain, validates AppID/AppSecr
     if (url.endsWith('/mail-settings')) {
       return Response.json({ version: 0, source: 'unset', enabled: false, registration_verification_required: false, address: '', host: '', username: '', from: '', implicit_tls: true, password_configured: false });
     }
+    if (url.endsWith('/sms-settings')) {
+      return Response.json({ version: 0, source: 'unset', enabled: false, provider: '', sign_name: '', template_code: '', region: '', sdk_app_id: '', access_key_id: '', template_include_ttl: false, secret_configured: false });
+    }
     if (url.endsWith('/oauth-apps/wechat')) {
       if (req.method === 'PATCH') {
         wechatCfg = {
@@ -206,6 +209,7 @@ test('AuthView embeds WeChat QR panel, handles postMessage completion and legal 
       return Response.json({
         password_registration_enabled: true,
         email_code_enabled: false,
+        sms_code_enabled: false,
         wechat_login_enabled: true,
         registration_verification_required: false,
       });
@@ -321,6 +325,8 @@ test('AccountSecurityModal blocks unbind for WeChat-only user until email+passwo
     has_email: false,
     email_verified: false,
     has_password: false,
+    has_phone: false,
+    phone_verified: false,
   };
 
   globalThis.fetch = async (url, init = {}) => {
@@ -333,6 +339,7 @@ test('AccountSecurityModal blocks unbind for WeChat-only user until email+passwo
       return Response.json({
         password_registration_enabled: true,
         email_code_enabled: false,
+        sms_code_enabled: false,
         wechat_login_enabled: true,
         registration_verification_required: false,
       });

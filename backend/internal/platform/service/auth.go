@@ -32,8 +32,10 @@ type Account struct {
 	CreatedAt            time.Time  `json:"created_at"`
 	ID                   string     `json:"id"`
 	Email                string     `json:"email"`
+	Phone                string     `json:"phone,omitempty"`
 	Name                 string     `json:"name"`
 	EmailVerified        bool       `json:"email_verified"`
+	PhoneVerified        bool       `json:"phone_verified,omitempty"`
 	HasPassword          bool       `json:"has_password"`
 	WechatBound          bool       `json:"wechat_bound"`
 	WechatNickname       string     `json:"wechat_nickname,omitempty"`
@@ -103,11 +105,15 @@ type Mailer interface {
 }
 type AuthService struct {
 	ReadMailPolicy       MailPolicyReader
+	ReadSMSPolicy        SMSPolicyReader
 	ReadLegalPolicy      func(context.Context) (LegalConsentPolicy, error)
 	VerificationRequired bool
 	EmailCodeDisabled    bool
+	SMSCodeEnabled       bool
 	Store                AuthStore
+	SMSStore             SMSAuthStore
 	Mailer               Mailer
+	SMSSender            SMSSender
 	Secret               []byte
 	Now                  func() time.Time
 }
