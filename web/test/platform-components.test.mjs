@@ -44,7 +44,7 @@ test('SMTP mode retains code registration with required password, password login
  assert.match(login,/登录密码/);assert.doesNotMatch(login,/使用邮箱验证码登录|忘记密码？/);
  assert.match(login,/KIKO\s*企业级AI员工云平台/);
 });
-test('SMTP code registration requires a valid 10-72 byte password before submitting',async()=>{
+test('SMTP code registration requires a valid 8-72 byte password before submitting',async()=>{
  const requests=[];
  const sessions=[];
  globalThis.fetch=async(url,init)=>{
@@ -78,19 +78,19 @@ test('SMTP code registration requires a valid 10-72 byte password before submitt
   await tick();
   assert.equal(requests.length,0);
   assert.match(form.textContent,/请设置登录密码/);
-  assert.doesNotMatch(form.textContent,/密码需要 10–72 个 UTF-8 字节/);
-  // Short password (<10 bytes) must be rejected without calling /api/v1/auth/registrations.
-  edit('input#kiko-register-password','123456789');
+  assert.doesNotMatch(form.textContent,/密码需要 8–72 个 UTF-8 字节/);
+  // Short password (<8 bytes) must be rejected without calling /api/v1/auth/registrations.
+  edit('input#kiko-register-password','1234567');
   form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
   await tick();
   assert.equal(requests.length,0);
-  assert.match(form.textContent,/密码需要 10–72 个 UTF-8 字节/);
-  // Valid password submits with code + challenge_id + password.
-  edit('input#kiko-register-password','Password1234');
+  assert.match(form.textContent,/密码需要 8–72 个 UTF-8 字节/);
+  // Valid 8-byte password submits with code + challenge_id + password.
+  edit('input#kiko-register-password','Pass1234');
   form.dispatchEvent(new window.Event('submit',{bubbles:true,cancelable:true}));
   await tick();
   assert.equal(requests.length,1);
-  assert.deepEqual(requests[0],{email:'alice@example.test',name:'Alice',code:'123456',method:'code',password:'Password1234',challenge_id:'ch-reg'});
+  assert.deepEqual(requests[0],{email:'alice@example.test',name:'Alice',code:'123456',method:'code',password:'Pass1234',challenge_id:'ch-reg'});
   assert.equal(sessions.length,1);
  }finally{app.unmount();host.remove();}
 });
