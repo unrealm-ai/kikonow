@@ -146,11 +146,26 @@ func isLegacyHomePreviewPath(reqPath string) bool {
 	}
 }
 
+func isPublicLegalEntryPath(reqPath string) bool {
+	switch reqPath {
+	case "/terms", "/terms/", "/privacy", "/privacy/", "/legal", "/legal/":
+		return true
+	}
+	if !strings.HasPrefix(reqPath, "/legal/") {
+		return false
+	}
+	rest := strings.TrimSuffix(strings.TrimPrefix(reqPath, "/legal/"), "/")
+	return service.IsValidLegalSlug(rest)
+}
+
 func isSPAEntryPath(reqPath string) bool {
 	switch reqPath {
 	case "/", "/employees", "/employees/", "/login", "/login/", "/register", "/register/":
 		return true
 	default:
+		if isPublicLegalEntryPath(reqPath) {
+			return true
+		}
 		return strings.HasPrefix(reqPath, "/invite/") && len(reqPath) > len("/invite/")
 	}
 }
@@ -162,7 +177,7 @@ func serveSPAEntry(w http.ResponseWriter, r *http.Request, dir string) {
 		w.Header().Set("X-Robots-Tag", "noindex, nofollow, noarchive")
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
-		if r.URL.Path != "/" && r.URL.Path != "/employees" && r.URL.Path != "/employees/" {
+		if r.URL.Path != "/" && r.URL.Path != "/employees" && r.URL.Path != "/employees/" && !isPublicLegalEntryPath(r.URL.Path) {
 			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 		}
 	}

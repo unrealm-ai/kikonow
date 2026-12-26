@@ -1,5 +1,6 @@
 import { platformRequest, post } from './platform';
 import type { SiteSettings, SiteSettingsWrite } from './site';
+import type { LegalSettings, LegalSettingsWrite } from './legal';
 
 export interface MailSettingsFields {
   enabled: boolean;
@@ -78,6 +79,7 @@ export interface LandingPageSettingsWrite {
 }
 const landingPagePath = '/platform/landing-page-settings';
 const sitePath = '/platform/site-settings';
+const legalPath = '/platform/legal-settings';
 const mailPath = '/platform/mail-settings';
 const githubPath = '/platform/oauth-apps/github';
 const channelDownloadPath = '/platform/channel-download-settings';
@@ -113,6 +115,8 @@ export const platformSettings = {
   saveLandingPage: (data: LandingPageSettingsWrite, signal: AbortSignal) => update<LandingPageSettings>(landingPagePath, data, signal),
   site: (signal: AbortSignal) => platformRequest<SiteSettings>(sitePath, { signal: bounded(signal) }),
   saveSite: (data: SiteSettingsWrite, signal: AbortSignal) => update<SiteSettings>(sitePath, data, signal),
+  legal: (signal: AbortSignal) => platformRequest<LegalSettings>(legalPath, { signal: bounded(signal) }),
+  saveLegal: (data: LegalSettingsWrite, signal: AbortSignal) => update<LegalSettings>(legalPath, data, signal),
   channelDownloads: (signal: AbortSignal) => platformRequest<ChannelDownloadSettings>(channelDownloadPath, { signal: bounded(signal) }),
   saveChannelDownloads: (data: ChannelDownloadSettingsWrite, signal: AbortSignal) =>
     update<ChannelDownloadSettings>(channelDownloadPath, data, signal),

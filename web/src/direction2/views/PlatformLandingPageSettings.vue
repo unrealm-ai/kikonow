@@ -12,8 +12,8 @@ const MAX_HTML_BYTES = 2 * 1024 * 1024;
 const SEGMENT_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 const RESERVED_SEGMENTS = new Set([
   'about', 'angel', 'api', 'assets', 'blog', 'brand', 'channel-logos', 'content-assets', 'directory-guides', 'docs',
-  'employee-avatars', 'employees', 'en', 'healthz', 'home-media', 'invite', 'livez', 'login', 'mcp', 'model-proxy', 'new', 'new1', 'r',
-  'readyz', 'register', 'status', 'tasks', 'templates', 'webhooks',
+  'employee-avatars', 'employees', 'en', 'healthz', 'home-media', 'invite', 'legal', 'livez', 'login', 'mcp', 'model-proxy', 'new', 'new1', 'privacy', 'r',
+  'readyz', 'register', 'status', 'tasks', 'templates', 'terms', 'webhooks',
 ]);
 const RESERVED_EXAMPLES = ['api', 'assets', 'login', 'register', 'tasks', 'r', 'invite'] as const;
 const encoder = new TextEncoder();

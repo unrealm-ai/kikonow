@@ -55,6 +55,7 @@ type Server struct {
 	TaskLinks                 *service.TaskLinkSettingsService
 	LandingPage               *service.LandingPageSettingsService
 	Site                      *service.SiteSettingsService
+	Legal                     *service.LegalSettingsService
 	Channels                  *service.ChannelService
 	Skills                    *service.SkillService
 	Plugins                   *service.PluginService
@@ -97,6 +98,7 @@ func (s *Server) Handler() http.Handler {
 	s.mcpNetworkSettingsRoutes(m)
 	s.landingPageSettingsRoutes(m)
 	s.siteSettingsRoutes(m)
+	s.legalSettingsRoutes(m)
 	s.hostedAssistantRoutes(m)
 	s.localFirstRunRoutes(m)
 	s.referralRoutes(m)
@@ -249,6 +251,10 @@ func requestPolicy(route string) (time.Duration, int64) {
 		// Allow up to 1 MiB decoded QR image plus base64/JSON overhead.
 		return 30 * time.Second, 2 << 20
 	}
+	if route == "PATCH /api/v1/platform/legal-settings" {
+		// Allow up to 12 bilingual Markdown legal documents plus JSON overhead.
+		return 30 * time.Second, 4 << 20
+	}
 	if route == "POST /api/v1/workspaces/{workspace_id}/model-profiles/test" {
 		return 45 * time.Second, 16384
 	}
@@ -388,13 +394,14 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) (any, int, error)
 }
 func (s *Server) register(w http.ResponseWriter, r *http.Request) (any, int, error) {
 	var b struct {
-		Email        string `json:"email"`
-		Name         string `json:"name"`
-		Method       string `json:"method"`
-		Password     string `json:"password"`
-		Code         string `json:"code"`
-		Challenge    string `json:"challenge_id"`
-		ReferralCode string `json:"referral_code"`
+		Email              string `json:"email"`
+		Name               string `json:"name"`
+		Method             string `json:"method"`
+		Password           string `json:"password"`
+		Code               string `json:"code"`
+		Challenge          string `json:"challenge_id"`
+		ReferralCode       string `json:"referral_code"`
+		AgreementsAccepted bool   `json:"agreements_accepted"`
 	}
 	if e := decode(r, &b); e != nil {
 		return nil, 0, e
@@ -402,7 +409,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) (any, int, err
 	var a service.Account
 	var t string
 	var e error
-	ctx := service.WithRegistrationReferral(r.Context(), b.ReferralCode)
+	ctx := service.WithRegistrationAgreementsAccepted(service.WithRegistrationReferral(r.Context(), b.ReferralCode), b.AgreementsAccepted)
 	switch b.Method {
 	case "password":
 		if b.Code != "" || b.Challenge != "" {

@@ -2,7 +2,7 @@ public:
   get:
     operationId: getSiteSettingsPublic
     summary: Read active platform site configuration
-    description: Anonymous-allowed read endpoint returning active site configuration (WeChat group QR code, 0-3 contact emails, phone, ICP filing, public security filing, company name, and company website). Returns built-in defaults before a platform administrator saves custom settings; once saved, cleared optional fields remain empty without falling back to defaults.
+    description: Anonymous-allowed read endpoint returning active site configuration (WeChat group QR code, 0-3 contact emails, phone, ICP filing, public security filing, company name, company website, and lightweight active legal agreement metadata). Returns built-in defaults before a platform administrator saves custom settings; once saved, cleared optional fields remain empty without falling back to defaults.
     security: []
     responses:
       '200':
@@ -10,7 +10,7 @@ public:
         content:
           application/json:
             schema:
-              $ref: '#/siteConfig'
+              $ref: '#/publicSiteConfig'
       default:
         $ref: '#/error'
 settings:
@@ -122,6 +122,30 @@ siteConfig:
     public_security_filing: { type: string, maxLength: 120 }
     company_name: { type: string, maxLength: 120 }
     company_website: { type: string, maxLength: 512 }
+publicSiteConfig:
+  type: object
+  additionalProperties: false
+  required:
+  - wechat_group_qr
+  - contact_emails
+  - contact_phone
+  - icp_filing
+  - public_security_filing
+  - company_name
+  - company_website
+  properties:
+    wechat_group_qr: { type: string }
+    contact_emails:
+      type: array
+      maxItems: 3
+      items: { type: string, maxLength: 254 }
+    contact_phone: { type: string, maxLength: 64 }
+    icp_filing: { type: string, maxLength: 120 }
+    public_security_filing: { type: string, maxLength: 120 }
+    company_name: { type: string, maxLength: 120 }
+    company_website: { type: string, maxLength: 512 }
+    legal:
+      $ref: ./legal-settings.yaml#/publicLegalSummary
 error:
   description: Structured error
   content:

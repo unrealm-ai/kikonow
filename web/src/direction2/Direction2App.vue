@@ -35,7 +35,8 @@ import type { UserProfile, WorkspaceInfo, GlobalSearchResultItem, AuthSessionRes
 import LanguageSwitcher from './components/LanguageSwitcher.vue';
 import RailNavIcon, { type RailNavIconKind } from './components/RailNavIcon.vue';
 import SiteContactModal from './components/SiteContactModal.vue';
-import { hasSiteContactInfo, loadSiteInfo } from './api/site';
+import { allPublicLegalDocuments, hasSiteContactInfo, loadSiteInfo } from './api/site';
+import { legalDocumentPath, localizedLegalTitle } from './api/legal';
 import { provideWorkbenchFullscreen } from './composables/useWorkbenchFullscreen';
 import { useI18n } from './i18n';
 import { naiveLocale, naiveDateLocale } from './i18n/naive';
@@ -1425,6 +1426,16 @@ function openApproval(id: string) {
                       <button v-if="realPlatform" type="button" class="pop-nav-item pop-nav-item--btn" @click="navigate('credits')">{{ t('shell.nav.credits') }}</button>
                       <a :href="docsUrl()" class="pop-nav-item pop-nav-item--link" target="_blank" rel="noopener noreferrer" @click="showAccountPopover = false">{{ t('common.links.docs') }}</a>
                       <a :href="blogUrl()" class="pop-nav-item pop-nav-item--link" target="_blank" rel="noopener noreferrer" @click="showAccountPopover = false">{{ t('common.links.blog') }}</a>
+                      <a
+                        v-for="doc in allPublicLegalDocuments"
+                        :key="doc.slug"
+                        :href="legalDocumentPath(doc.slug, locale)"
+                        class="pop-nav-item pop-nav-item--link"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        :data-testid="`account-legal-${doc.slug}`"
+                        @click="showAccountPopover = false"
+                      >{{ localizedLegalTitle(doc, locale) }}</a>
                       <button v-if="hasSiteContactInfo" type="button" class="pop-nav-item pop-nav-item--btn" data-testid="account-site-contact-trigger" @click="openSiteContactModal">{{ t('shell.siteContact.entryLabel') }}</button>
                       <button
                         type="button"

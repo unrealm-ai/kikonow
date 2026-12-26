@@ -98,12 +98,27 @@ type Mailer interface {
 }
 type AuthService struct {
 	ReadMailPolicy       MailPolicyReader
+	ReadLegalPolicy      func(context.Context) (LegalConsentPolicy, error)
 	VerificationRequired bool
 	EmailCodeDisabled    bool
 	Store                AuthStore
 	Mailer               Mailer
 	Secret               []byte
 	Now                  func() time.Time
+}
+
+func (s *AuthService) requireLegalConsent(ctx context.Context) error {
+	if s.ReadLegalPolicy == nil {
+		return nil
+	}
+	policy, err := s.ReadLegalPolicy(ctx)
+	if err != nil {
+		return err
+	}
+	if policy.Required && !RegistrationAgreementsAcceptedFrom(ctx) {
+		return Fail("agreements_acceptance_required", 400, "请先阅读并同意相关协议后再注册")
+	}
+	return nil
 }
 
 func (s *AuthService) MailPolicy(ctx context.Context) (MailPolicy, error) {
@@ -222,6 +237,9 @@ func passwordHash(password string) (string, error) {
 	return string(b), e
 }
 func (s *AuthService) Register(ctx context.Context, email, name, password, code, id string, sources ...string) (Account, string, error) {
+	if err := s.requireLegalConsent(ctx); err != nil {
+		return Account{}, "", err
+	}
 	policy, policyErr := s.MailPolicy(ctx)
 	if policyErr != nil {
 		return Account{}, "", policyErr
@@ -422,6 +440,9 @@ func (s *AuthService) precheck(ctx context.Context, email, purpose, code, id str
 // RegisterWithPassword is an explicitly unverified local account path. It must
 // never establish mailbox ownership or grant email-bound invitation access.
 func (s *AuthService) RegisterWithPassword(ctx context.Context, email, name, password, source string) (Account, string, error) {
+	if err := s.requireLegalConsent(ctx); err != nil {
+		return Account{}, "", err
+	}
 	policy, policyErr := s.MailPolicy(ctx)
 	if policyErr != nil {
 		return Account{}, "", policyErr

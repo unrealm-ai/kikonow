@@ -304,6 +304,24 @@ const shell: Record<keyof typeof zh, string> = {
   'siteContact.companyHeading': 'Company',
   'siteContact.empty': 'No WeChat group or contact channels are configured.',
   'siteContact.close': 'Close',
+
+  // Legal agreements & public policy pages
+  'auth.validation.agreementsRequired': 'Please read and agree to the required policies before signing up.',
+  'auth.legal.agreePrefix': 'I have read and agree to the ',
+  'auth.legal.docQuote': '{title}',
+  'auth.legal.conjunction': ' and ',
+  'legal.navAria': 'Platform legal documents',
+  'legal.modalFallbackTitle': 'Legal Policy',
+  'legal.pageFallbackTitle': 'Legal & Policies',
+  'legal.updatedAt': 'Last updated: {date}',
+  'legal.openFullPage': 'Open full page',
+  'legal.loading': 'Loading policy document…',
+  'legal.notFoundTitle': 'This policy is unavailable',
+  'legal.notFoundDesc': 'The platform administrator has not enabled this document, or the link is no longer valid.',
+  'legal.loadFailed': 'Failed to load policy document. Please try again.',
+  'legal.emptyContent': 'This policy currently has no content.',
+  'legal.backHome': 'Back to Home',
+  'legal.signInAction': 'Sign In / Sign Up',
 };
 
 export default shell;

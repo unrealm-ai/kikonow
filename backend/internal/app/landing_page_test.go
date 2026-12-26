@@ -632,9 +632,32 @@ func TestLegacyHomePreviewPathsRedirectToRoot(t *testing.T) {
 	if w.Code != http.StatusOK || w.Body.String() != `{"rows":[]}` {
 		t.Fatalf("GET /home-media/manifest.json = %d %q", w.Code, w.Body.String())
 	}
-	for _, reserved := range []string{"about", "new", "new1", "home-media"} {
+	for _, reserved := range []string{"about", "new", "new1", "home-media", "legal", "terms", "privacy"} {
 		if !service.IsReservedLandingPageSegment(reserved) {
 			t.Fatalf("expected %q to be a reserved landing page segment", reserved)
 		}
+	}
+
+	// Public legal routes serve the SPA shell with cache control and without noindex or landing page DB lookups.
+	resolver.calls = nil
+	for _, legalPath := range []string{"/terms", "/terms/", "/privacy", "/privacy/", "/legal", "/legal/", "/legal/terms", "/legal/privacy", "/legal/cookie-policy", "/legal/cookie-policy/"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, legalPath, nil))
+		if w.Code != http.StatusOK || w.Body.String() != spaShell {
+			t.Fatalf("GET %s = %d %q, want SPA shell", legalPath, w.Code, w.Body.String())
+		}
+		if w.Header().Get("Cache-Control") != "no-cache" || w.Header().Get("X-Robots-Tag") != "" {
+			t.Fatalf("GET %s headers = %v", legalPath, w.Header())
+		}
+	}
+	for _, badLegalPath := range []string{"/legal/nested/slug", "/legal/BadUpper", "/legal/bad.html"} {
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, badLegalPath, nil))
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("GET %s = %d, want 404", badLegalPath, w.Code)
+		}
+	}
+	if len(resolver.calls) != 0 {
+		t.Fatalf("public legal paths unexpectedly queried ResolvePublic: %v", resolver.calls)
 	}
 }
