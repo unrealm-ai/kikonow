@@ -581,10 +581,15 @@ func TestModelProxyBrowser(t *testing.T) {
 
 func (f *proxyFixture) startEngine(t *testing.T, ctx context.Context, root string) func() {
 	t.Helper()
+	return f.startEngineFrom(t, ctx, root, root)
+}
+
+func (f *proxyFixture) startEngineFrom(t *testing.T, ctx context.Context, repo, root string) func() {
+	t.Helper()
 	temp := t.TempDir()
 	binary := filepath.Join(temp, "agent-engine")
 	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/agent-engine")
-	build.Dir = filepath.Join(root, "agent-engine")
+	build.Dir = filepath.Join(repo, "agent-engine")
 	if out, e := build.CombinedOutput(); e != nil {
 		t.Fatalf("Engine build failed: %v\n%s", e, out)
 	}

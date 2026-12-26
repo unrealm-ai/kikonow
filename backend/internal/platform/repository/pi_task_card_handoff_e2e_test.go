@@ -164,7 +164,7 @@ func testPiTaskCardHandoff(t *testing.T, revise bool) {
 	if binary := os.Getenv("KIKO_TEST_ENGINE_BINARY"); binary != "" {
 		defer f.startEngineBinary(t, ctx, root, binary, filepath.Join(temp, "state"))()
 	} else {
-		defer f.startEngine(t, ctx, root)()
+		defer f.startEngineFrom(t, ctx, repo, root)()
 	}
 	route := base + "/sessions/" + sid
 	f.api(t, client, "POST", route+"/inputs", map[string]string{"text": "PI_HANDOFF_START " + requirement}, "pi-handoff", 201)
