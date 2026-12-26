@@ -274,6 +274,8 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
     assert.match(m.host.textContent, /先当一次老板/);
     assert.ok(m.host.querySelector('.hero.is-orbit'), '/ renders the orbital employee hero');
     assert.equal(m.host.querySelector('.hero-sub'), null, 'hero keeps the subtitle line removed');
+    assert.equal(m.host.querySelector('.composer-hint'), null, 'composer keeps the keyboard shortcut hint removed');
+    assert.doesNotMatch(m.host.textContent, /Enter 发送|Shift \+ Enter/);
     const orbitCards = [...m.host.querySelectorAll('.orbit-card')];
     assert.equal(orbitCards.length, 12, 'orbital ring shows 12 distinct AI employee cards');
     assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, 'horizontal scrolling marquee is replaced');
@@ -540,6 +542,8 @@ test('homepage copy switches to English without reloading', async () => {
     assert.ok([...m.host.querySelectorAll('.orbit-card')].every(card => button(card, 'Hire me')), 'orbital hire buttons switch to English');
     assert.ok(m.host.querySelector('a[href="/en/"]'), 'English about link points to /en/');
     assert.equal(/把最耗你的工作/.test(m.host.textContent), false);
+    assert.equal(m.host.querySelector('.composer-hint'), null, 'English composer omits the keyboard shortcut hint');
+    assert.doesNotMatch(m.host.textContent, /Enter to send|Shift \+ Enter/);
 
     button(m.host, 'Start your team free').click();
     await wait();
