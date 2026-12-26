@@ -23,7 +23,7 @@ export function readInvitationToken(): string {
 }
 export function validPlatformPassword(value: string): boolean {
   const bytes = new TextEncoder().encode(value).length;
-  return bytes >= 10 && bytes <= 72;
+  return bytes >= 8 && bytes <= 72;
 }
 export const realPlatform = import.meta.env?.VITE_PLATFORM_REAL === true;
 export async function platformRequest<T>(path: string, init: RequestInit = {}): Promise<T> {

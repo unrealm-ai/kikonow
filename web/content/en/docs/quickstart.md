@@ -28,7 +28,7 @@ faq:
   - q: "What are the prerequisites for local Docker self-hosting?"
     a: "macOS 13.3+ or Linux (Ubuntu 22.04+ / Debian 11+), Git, Docker Engine, and Docker Compose v2 with at least 2 CPU cores, 4 GB RAM, and 10 GB free disk space."
   - q: "Do I need an SMTP mail server to test locally?"
-    a: "No. Fresh self-hosted deployments allow direct email + password registration (10–72 UTF-8 bytes) without SMTP. You can optionally configure and test SMTP later in Platform Admin."
+    a: "No. Fresh self-hosted deployments allow direct email + password registration (8–72 UTF-8 bytes) without SMTP. You can optionally configure and test SMTP later in Platform Admin."
   - q: "Which LLM API protocols does KIKO support?"
     a: "KIKO supports Chat Completions (OpenAI, DeepSeek, Qwen, vLLM, Ollama-compatible), OpenAI Responses API, and Anthropic Messages API."
 ---

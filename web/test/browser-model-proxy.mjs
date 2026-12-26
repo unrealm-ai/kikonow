@@ -16,7 +16,7 @@ async function register(email, name) {
   await page.getByPlaceholder('例如：张明').fill(name);
   const form = page.locator('form').filter({hasText:'姓名 / 昵称'});
   await form.getByPlaceholder('name@company.com').fill(email);
-  await page.getByPlaceholder('10–72 个 UTF-8 字节').fill('sample-test-password');
+  await page.getByPlaceholder('8–72 个 UTF-8 字节').fill('sample-test-password');
   const registered = page.waitForResponse(r=>r.url().endsWith('/auth/registrations'));
   await page.getByRole('button',{name:'创建账号并登录'}).click();
   assert.equal((await registered).status(),201);

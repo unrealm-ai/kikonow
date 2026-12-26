@@ -35,8 +35,10 @@ test('Platform errors preserve request identifiers and logout handles 204', asyn
 });
 
 test('Platform password uses backend UTF-8 byte bounds',()=>{
- assert.equal(validPlatformPassword('123456789'),false);
- assert.equal(validPlatformPassword('1234567890'),true);
+ assert.equal(validPlatformPassword('1234567'),false);
+ assert.equal(validPlatformPassword('12345678'),true);
+ assert.equal(validPlatformPassword('密'.repeat(2)),false);
+ assert.equal(validPlatformPassword('密'.repeat(3)),true);
  assert.equal(validPlatformPassword('密'.repeat(24)),true);
  assert.equal(validPlatformPassword('密'.repeat(25)),false);
 });

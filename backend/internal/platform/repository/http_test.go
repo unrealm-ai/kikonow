@@ -337,7 +337,7 @@ func TestHTTPCodeRegistrationRequiresPasswordAndEnablesPasswordLogin(t *testing.
 	for _, payload := range []map[string]any{
 		{"method": "code", "email": email, "name": "User", "code": sink.code, "challenge_id": challengeID},
 		{"method": "code", "email": email, "name": "User", "password": "", "code": sink.code, "challenge_id": challengeID},
-		{"email": email, "name": "User", "password": "123456789", "code": sink.code, "challenge_id": challengeID},
+		{"email": email, "name": "User", "password": "1234567", "code": sink.code, "challenge_id": challengeID},
 	} {
 		w, out := post("/auth/registrations", payload)
 		errObj, _ := out["error"].(map[string]any)
@@ -345,7 +345,7 @@ func TestHTTPCodeRegistrationRequiresPasswordAndEnablesPasswordLogin(t *testing.
 			t.Fatalf("payload %+v: got %d %+v, want 400 invalid_password", payload, w.Code, out)
 		}
 	}
-	const password = "strong-password-123"
+	const password = "pass1234"
 	regRes, regOut := post("/auth/registrations", map[string]any{
 		"method": "code", "email": email, "name": "User", "password": password, "code": sink.code, "challenge_id": challengeID,
 	})

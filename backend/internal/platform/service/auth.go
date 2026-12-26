@@ -215,8 +215,8 @@ func (s *AuthService) issueCode(ctx context.Context, email, purpose, source, pas
 	return ChallengeReceipt{id, exp, EmailCodeResendSeconds}, nil
 }
 func passwordHash(password string) (string, error) {
-	if len(password) < 10 || len(password) > 72 {
-		return "", Fail("invalid_password", 400, "密码需要 10 至 72 个字节")
+	if len(password) < 8 || len(password) > 72 {
+		return "", Fail("invalid_password", 400, "密码需要 8 至 72 个字节")
 	}
 	b, e := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	return string(b), e
