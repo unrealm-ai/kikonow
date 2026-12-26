@@ -622,6 +622,7 @@ const annotatedMessages = computed(() => {
               ref="chatInputRef"
               v-model:value="chatInputText"
               type="textarea"
+              :bordered="false"
               :autosize="{ minRows: 1, maxRows: 6 }"
               :placeholder="t('chat.single.inputPlaceholder', { name: employee.name })"
               :disabled="isGenerating"
@@ -1195,6 +1196,7 @@ const annotatedMessages = computed(() => {
   --n-border: none !important;
   --n-border-hover: none !important;
   --n-border-focus: none !important;
+  --n-border-disabled: none !important;
   --n-box-shadow-focus: none !important;
   --n-color: transparent !important;
   --n-color-focus: transparent !important;

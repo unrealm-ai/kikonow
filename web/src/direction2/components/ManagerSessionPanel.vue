@@ -753,7 +753,7 @@ watch(scrollSignature, async () => {
             <span>{{ t('chat.session.focus.banner', { title: focus.title || t(focus.fallbackKey) }) }}{{ focus.target.artifact_id ? t('chat.session.focus.withArtifact') : '' }}</span>
             <button type="button" :aria-label="t('chat.session.focus.cancelAria')" @click="focus = null">×</button>
           </div>
-          <NInput ref="composer" v-model:value="text" type="textarea" :autosize="{ minRows: 1, maxRows: 6 }" :disabled="!canCompose || submitting || controlBusy" :placeholder="continuing ? t('chat.session.placeholder.continue') : task ? t('chat.session.placeholder.task') : t('chat.session.placeholder.chat')" @keydown.enter.exact="onEnter" />
+          <NInput ref="composer" v-model:value="text" type="textarea" :bordered="false" :autosize="{ minRows: 1, maxRows: 6 }" :disabled="!canCompose || submitting || controlBusy" :placeholder="continuing ? t('chat.session.placeholder.continue') : task ? t('chat.session.placeholder.task') : t('chat.session.placeholder.chat')" @keydown.enter.exact="onEnter" />
           <div class="actions">
             <div v-if="$slots.attachments" class="composer-attachments"><slot name="attachments" /></div>
             <div class="composer-right-controls">
@@ -1534,6 +1534,7 @@ watch(scrollSignature, async () => {
   --n-border: none !important;
   --n-border-hover: none !important;
   --n-border-focus: none !important;
+  --n-border-disabled: none !important;
   --n-box-shadow-focus: none !important;
   --n-color: transparent !important;
   --n-color-focus: transparent !important;
