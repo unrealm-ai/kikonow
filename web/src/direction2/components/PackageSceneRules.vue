@@ -7,7 +7,7 @@ import { toUsageSelector, type SelectionCandidate } from '../api/selectors';
 import PlatformIdentityPicker from './PlatformIdentityPicker.vue';
 import PlatformSelectedSubjects from './PlatformSelectedSubjects.vue';
 import { t } from '../i18n';
-const props=defineProps<{workspace:string;employeeId:string;conversation?:PackageConversationScope|null|undefined;trigger:PackageTriggerScope;disabled:boolean;triggerOptions:{label:string;value:string}[];members:{id:string;name:string;email:string;status:string}[]}>();
+const props=defineProps<{workspace:string;employeeId:string;conversation?:PackageConversationScope|null|undefined;trigger:PackageTriggerScope;disabled:boolean;triggerOptions:{label:string;value:string}[];members:{id:string;name:string;email:string;phone?:string;status:string}[]}>();
 const emit=defineEmits<{ 'update:conversation':[value:PackageConversationScope];'update:trigger':[value:PackageTriggerScope];revoked:[] }>();
 const scenes=computed(()=>[{key:'private',label:t('resources.scenes.private')},{key:'group',label:t('resources.scenes.group')}] as const);
 const triggerEnabled=computed(()=>props.trigger.enabled!==false);
@@ -32,7 +32,7 @@ function remove(key:'private'|'group',index:number){
  scene(key,{[side]:s[side].filter((_,i)=>i!==index)});
 }
 function templateOptions(){
- const result=props.members.map(m=>({label:m.email?`${m.name} (${m.email})`:m.name,value:m.id,disabled:m.status!=='active'}));
+ const result=props.members.map(m=>({label:m.email||m.phone?`${m.name} (${m.email||m.phone})`:m.name,value:m.id,disabled:m.status!=='active'}));
  for(const s of activeList('private'))if(!result.some(m=>m.value===s.id))result.push({label:t('resources.packages.unavailableId',{id:s.id}),value:s.id,disabled:true});
  return result;
 }

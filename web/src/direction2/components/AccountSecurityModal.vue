@@ -265,6 +265,10 @@ async function handleBindEmail() {
               <NTag v-else size="small" round>{{ t('shell.accountSecurity.emailUnbound') }}</NTag>
             </span>
           </div>
+          <div v-if="user?.phone" class="overview-row">
+            <span class="overview-label">{{ t('shell.accountSecurity.phoneLabel') }}</span>
+            <span class="overview-value"><code class="mono-text">{{ user.phone }}</code></span>
+          </div>
           <div class="overview-row">
             <span class="overview-label">{{ t('shell.accountSecurity.passwordLabel') }}</span>
             <span class="overview-value">

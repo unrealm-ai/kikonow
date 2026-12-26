@@ -1,0 +1,59 @@
+post:
+  operationId: requestSMSCode
+  summary: Request a mainland China SMS verification code for unified sign-in and sign-up
+  description: Sends a single-use 6-digit 5-minute SMS verification code to a mainland China (+86)
+    mobile number. Resends invalidate previous codes for the same phone number and purpose.
+    Confirmed provider acceptance starts a 60-second cooldown; failed or uncertain sends may retry
+    after one second. Distributed rate limits apply; no code is returned.
+  security: []
+  responses:
+    '200':
+      description: Success
+      headers:
+        X-Request-ID:
+          schema:
+            type: string
+          description: Request trace identifier
+      content:
+        application/json:
+          schema:
+            $ref: ../../openapi.yaml#/components/schemas/CodeReceipt
+    default:
+      description: Structured error (400 invalid phone/input, 403 CSRF/sms_code_disabled,
+        429 rate limit/cooldown, 503 sms_delivery_failed or dependency unavailable).
+      headers:
+        Retry-After:
+          description: Seconds until another code send can be attempted; on send cooldown or delivery failure.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/json:
+          schema:
+            $ref: ../../openapi.yaml#/components/schemas/Error
+  parameters:
+  - name: X-CSRF-Protection
+    in: header
+    required: true
+    schema:
+      type: string
+      const: '1'
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema:
+          type: object
+          additionalProperties: false
+          properties:
+            phone:
+              type: string
+              maxLength: 32
+              description: Mainland China 11-digit mobile number (accepted with or without +86 prefix; normalized to +861[3-9]xxxxxxxxx).
+            purpose:
+              type: string
+              enum:
+              - auth
+              default: auth
+          required:
+          - phone

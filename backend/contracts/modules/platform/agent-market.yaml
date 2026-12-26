@@ -480,8 +480,12 @@ schemas:
             name: *id001
             email:
               type: string
-              format: email
+              maxLength: 254
+            phone:
+              type: string
+              maxLength: 32
             email_verified: *id003
+            phone_verified: *id003
             is_platform_admin: *id003
             credit_balance: {type: string, description: Current balance in decimal credits.}
             platform_admin_version: *id004

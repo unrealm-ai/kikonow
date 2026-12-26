@@ -18,6 +18,29 @@ export type MailSettings = MailSettingsFields & {
 };
 export type MailSettingsWrite = MailSettingsFields & { version: number; password?: string };
 
+export type SmsProvider = '' | 'aliyun' | 'tencent';
+export interface SmsSettingsFields {
+  enabled: boolean;
+  provider: SmsProvider;
+  sign_name: string;
+  template_code: string;
+  region: string;
+  sdk_app_id: string;
+  access_key_id: string;
+  template_include_ttl: boolean;
+}
+export type SmsSettings = SmsSettingsFields & {
+  version: number;
+  source: 'unset' | 'database';
+  secret_configured: boolean;
+};
+export type SmsSettingsWrite = SmsSettingsFields & {
+  version: number;
+  access_key_secret?: string;
+  test_phone?: string;
+  test_receipt?: string;
+};
+
 export interface GithubOAuthApp {
   provider: 'github';
   purpose: 'plugin';
@@ -100,6 +123,7 @@ const landingPagePath = '/platform/landing-page-settings';
 const sitePath = '/platform/site-settings';
 const legalPath = '/platform/legal-settings';
 const mailPath = '/platform/mail-settings';
+const smsPath = '/platform/sms-settings';
 const githubPath = '/platform/oauth-apps/github';
 const wechatPath = '/platform/oauth-apps/wechat';
 const channelDownloadPath = '/platform/channel-download-settings';
@@ -122,6 +146,10 @@ export const platformSettings = {
   saveMail: (data: MailSettingsWrite & { test_receipt?: string }, signal: AbortSignal) => update<MailSettings>(mailPath, data, signal),
   testMail: (data: MailSettingsWrite, signal: AbortSignal) =>
     platformRequest<{ok: true; test_receipt: string}>(mailPath + '/test', { ...post(data), signal: bounded(signal) }),
+  sms: (signal: AbortSignal) => platformRequest<SmsSettings>(smsPath, { signal: bounded(signal) }),
+  saveSms: (data: SmsSettingsWrite, signal: AbortSignal) => update<SmsSettings>(smsPath, data, signal),
+  testSms: (data: SmsSettingsWrite, signal: AbortSignal) =>
+    platformRequest<{ok: true; test_receipt: string}>(smsPath + '/test', { ...post(data), signal: bounded(signal) }),
   github: (signal: AbortSignal) => platformRequest<GithubOAuthApp>(githubPath, { signal: bounded(signal) }),
   saveGithub: (data: GithubOAuthWrite, signal: AbortSignal) => update<GithubOAuthApp>(githubPath, data, signal),
   wechat: (signal: AbortSignal) => platformRequest<WechatOAuthApp>(wechatPath, { signal: bounded(signal) }),

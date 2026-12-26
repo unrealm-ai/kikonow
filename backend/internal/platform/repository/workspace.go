@@ -102,7 +102,7 @@ type workspaceTx struct {
 func (t *workspaceTx) Workspace() service.Workspace { return t.workspace }
 func (t *workspaceTx) Member(ctx context.Context, user string) (service.Member, error) {
 	var m service.Member
-	err := t.tx.QueryRowContext(ctx, `SELECT m.user_id,a.name,COALESCE(a.email,''),m.role,m.status,m.version,m.created_at,a.mcp_workspace_id IS NOT NULL FROM platform_members m JOIN platform_accounts a ON a.id=m.user_id WHERE m.workspace_id=$1 AND m.user_id=$2`, t.workspace.ID, user).Scan(&m.ID, &m.Name, &m.Email, &m.Role, &m.Status, &m.Version, &m.JoinedAt, &m.WorkspaceMCP)
+	err := t.tx.QueryRowContext(ctx, `SELECT m.user_id,a.name,COALESCE(a.email,''),COALESCE(a.phone,''),m.role,m.status,m.version,m.created_at,a.mcp_workspace_id IS NOT NULL FROM platform_members m JOIN platform_accounts a ON a.id=m.user_id WHERE m.workspace_id=$1 AND m.user_id=$2`, t.workspace.ID, user).Scan(&m.ID, &m.Name, &m.Email, &m.Phone, &m.Role, &m.Status, &m.Version, &m.JoinedAt, &m.WorkspaceMCP)
 	return m, workspaceDBError(err)
 }
 func (t *workspaceTx) SaveWorkspace(ctx context.Context, w service.Workspace) error {
@@ -124,14 +124,14 @@ func (t *workspaceTx) Members(ctx context.Context, page, size int) ([]service.Me
 	if err != nil {
 		return items, 0, err
 	}
-	rows, err := t.tx.QueryContext(ctx, `SELECT m.user_id,a.name,COALESCE(a.email,''),m.role,m.status,m.version,m.created_at FROM platform_members m JOIN platform_accounts a ON a.id=m.user_id WHERE m.workspace_id=$1 AND a.mcp_workspace_id IS NULL ORDER BY m.created_at DESC,m.user_id DESC LIMIT $2 OFFSET $3`, t.workspace.ID, size, (page-1)*size)
+	rows, err := t.tx.QueryContext(ctx, `SELECT m.user_id,a.name,COALESCE(a.email,''),COALESCE(a.phone,''),m.role,m.status,m.version,m.created_at FROM platform_members m JOIN platform_accounts a ON a.id=m.user_id WHERE m.workspace_id=$1 AND a.mcp_workspace_id IS NULL ORDER BY m.created_at DESC,m.user_id DESC LIMIT $2 OFFSET $3`, t.workspace.ID, size, (page-1)*size)
 	if err != nil {
 		return items, 0, err
 	}
 	defer rows.Close() //nolint:errcheck // Read-only cursor cleanup; iteration errors are checked below.
 	for rows.Next() {
 		var m service.Member
-		if err = rows.Scan(&m.ID, &m.Name, &m.Email, &m.Role, &m.Status, &m.Version, &m.JoinedAt); err != nil {
+		if err = rows.Scan(&m.ID, &m.Name, &m.Email, &m.Phone, &m.Role, &m.Status, &m.Version, &m.JoinedAt); err != nil {
 			return items, 0, err
 		}
 		items = append(items, m)

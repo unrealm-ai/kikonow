@@ -4163,12 +4163,17 @@ CREATE TABLE public.platform_accounts (
     platform_admin_version bigint DEFAULT 1 NOT NULL,
     mcp_workspace_id uuid,
     market_onboarding_collapsed_version bigint,
+    phone text,
+    phone_verified boolean DEFAULT false NOT NULL,
     CONSTRAINT platform_accounts_email_check CHECK ((email = lower(email))),
     CONSTRAINT platform_accounts_email_nonempty_check CHECK (((email IS NULL) OR (email <> ''::text))),
     CONSTRAINT platform_accounts_market_onboarding_collapsed_version_check CHECK (((market_onboarding_collapsed_version IS NULL) OR (market_onboarding_collapsed_version >= 0))),
+    CONSTRAINT platform_accounts_phone_check CHECK (((phone IS NULL) OR (phone ~ '^\+861[3-9][0-9]{9}$'::text))),
+    CONSTRAINT platform_accounts_phone_verified_check CHECK (((NOT phone_verified) OR (phone IS NOT NULL))),
     CONSTRAINT platform_accounts_platform_admin_version_check CHECK ((platform_admin_version > 0)),
     CONSTRAINT platform_accounts_verified_requires_email CHECK (((NOT email_verified) OR (email IS NOT NULL))),
-    CONSTRAINT platform_mcp_identity CHECK (((mcp_workspace_id IS NULL) OR ((email IS NOT NULL) AND (email = ('mcp:'::text || (id)::text)) AND (password_hash IS NULL) AND (NOT email_verified) AND (NOT is_platform_admin))))
+    CONSTRAINT platform_mcp_identity CHECK (((mcp_workspace_id IS NULL) OR ((email IS NOT NULL) AND (email = ('mcp:'::text || (id)::text)) AND (password_hash IS NULL) AND (NOT email_verified) AND (NOT is_platform_admin)))),
+    CONSTRAINT platform_mcp_no_phone CHECK (((mcp_workspace_id IS NULL) OR ((phone IS NULL) AND (NOT phone_verified))))
 );
 
 
@@ -5765,6 +5770,52 @@ CREATE TABLE public.platform_skills (
     CONSTRAINT platform_skills_check CHECK (((builtin_key IS NULL) OR (workspace_id IS NULL))),
     CONSTRAINT platform_skills_name_check CHECK (((length(name) >= 1) AND (length(name) <= 100))),
     CONSTRAINT platform_skills_version_check CHECK ((version > 0))
+);
+
+
+--
+-- Name: platform_sms_challenges; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_sms_challenges (
+    id uuid NOT NULL,
+    phone text NOT NULL,
+    purpose text NOT NULL,
+    code_hash text NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    consumed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    sent_at timestamp with time zone,
+    send_retry_at timestamp with time zone,
+    CONSTRAINT platform_sms_challenges_attempts_check CHECK ((attempts >= 0)),
+    CONSTRAINT platform_sms_challenges_phone_check CHECK ((phone ~ '^\+861[3-9][0-9]{9}$'::text)),
+    CONSTRAINT platform_sms_challenges_purpose_check CHECK ((purpose = 'auth'::text))
+);
+
+
+--
+-- Name: platform_sms_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_sms_settings (
+    singleton boolean NOT NULL,
+    version bigint NOT NULL,
+    enabled boolean NOT NULL,
+    provider text NOT NULL,
+    sign_name text NOT NULL,
+    template_code text NOT NULL,
+    region text DEFAULT ''::text NOT NULL,
+    sdk_app_id text DEFAULT ''::text NOT NULL,
+    access_key_id text NOT NULL,
+    access_key_secret_ciphertext bytea,
+    template_include_ttl boolean DEFAULT false NOT NULL,
+    updated_by uuid NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT platform_sms_settings_enabled_provider_check CHECK (((NOT enabled) OR (provider = ANY (ARRAY['aliyun'::text, 'tencent'::text])))),
+    CONSTRAINT platform_sms_settings_provider_check CHECK ((provider = ANY (ARRAY[''::text, 'aliyun'::text, 'tencent'::text]))),
+    CONSTRAINT platform_sms_settings_singleton_check CHECK (singleton),
+    CONSTRAINT platform_sms_settings_version_check CHECK ((version > 0))
 );
 
 
@@ -7549,6 +7600,14 @@ ALTER TABLE ONLY public.platform_accounts
 
 
 --
+-- Name: platform_accounts platform_accounts_phone_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_accounts
+    ADD CONSTRAINT platform_accounts_phone_key UNIQUE (phone);
+
+
+--
 -- Name: platform_accounts platform_accounts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8442,6 +8501,22 @@ ALTER TABLE ONLY public.platform_skills
 
 ALTER TABLE ONLY public.platform_skills
     ADD CONSTRAINT platform_skills_workspace_id_id_key UNIQUE (workspace_id, id);
+
+
+--
+-- Name: platform_sms_challenges platform_sms_challenges_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_sms_challenges
+    ADD CONSTRAINT platform_sms_challenges_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_sms_settings platform_sms_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_sms_settings
+    ADD CONSTRAINT platform_sms_settings_pkey PRIMARY KEY (singleton);
 
 
 --
@@ -9628,6 +9703,13 @@ CREATE INDEX platform_skill_imports_owner_idx ON public.platform_skill_imports U
 --
 
 CREATE INDEX platform_skills_list_idx ON public.platform_skills USING btree (workspace_id, created_at DESC, id DESC);
+
+
+--
+-- Name: platform_sms_challenges_phone_purpose; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX platform_sms_challenges_phone_purpose ON public.platform_sms_challenges USING btree (phone, purpose, created_at DESC);
 
 
 --
@@ -13288,6 +13370,14 @@ ALTER TABLE ONLY public.platform_skills
 
 ALTER TABLE ONLY public.platform_skills
     ADD CONSTRAINT platform_skills_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.platform_workspaces(id);
+
+
+--
+-- Name: platform_sms_settings platform_sms_settings_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_sms_settings
+    ADD CONSTRAINT platform_sms_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.platform_accounts(id);
 
 
 --

@@ -79,11 +79,11 @@ func (s *AdminStore) List(ctx context.Context, actor, q, filter string, p, n int
 		return out, service.Fail("platform_admin_required", 403, "需要平台管理员权限")
 	}
 	pattern := "%" + escapeLike(q) + "%"
-	where := ` WHERE a.mcp_workspace_id IS NULL AND (a.name ILIKE $1 ESCAPE '\' OR COALESCE(a.email,'') ILIKE $1 ESCAPE '\' OR COALESCE(w.nickname,'') ILIKE $1 ESCAPE '\') AND ($2='' OR a.is_platform_admin::text=$2)`
+	where := ` WHERE a.mcp_workspace_id IS NULL AND (a.name ILIKE $1 ESCAPE '\' OR COALESCE(a.email,'') ILIKE $1 ESCAPE '\' OR COALESCE(a.phone,'') ILIKE $1 ESCAPE '\' OR COALESCE(w.nickname,'') ILIKE $1 ESCAPE '\') AND ($2='' OR a.is_platform_admin::text=$2)`
 	if e := s.DB.QueryRowContext(ctx, `SELECT count(*) FROM platform_accounts a LEFT JOIN platform_account_wechat_identities w ON w.account_id=a.id`+where, pattern, filter).Scan(&out.Total); e != nil {
 		return out, e
 	}
-	rows, e := s.DB.QueryContext(ctx, `SELECT a.id,a.name,COALESCE(a.email,''),a.email_verified,COALESCE(a.password_hash,'')<>'',a.is_platform_admin,a.platform_admin_version,a.created_at,
+	rows, e := s.DB.QueryContext(ctx, `SELECT a.id,a.name,COALESCE(a.email,''),COALESCE(a.phone,''),a.email_verified,a.phone_verified,COALESCE(a.password_hash,'')<>'',a.is_platform_admin,a.platform_admin_version,a.created_at,
  w.account_id IS NOT NULL,COALESCE(w.nickname,''),COALESCE(w.avatar_url,''),w.bound_at,
  COALESCE((SELECT balance_units FROM platform_credit_wallets WHERE account_id=a.id),0)
  FROM platform_accounts a LEFT JOIN platform_account_wechat_identities w ON w.account_id=a.id`+where+` ORDER BY a.created_at DESC,a.id DESC LIMIT $3 OFFSET $4`, pattern, filter, n, (p-1)*n)
@@ -95,7 +95,7 @@ func (s *AdminStore) List(ctx context.Context, actor, q, filter string, p, n int
 		var a service.Account
 		var boundAt sql.NullTime
 		var balance int64
-		if e = rows.Scan(&a.ID, &a.Name, &a.Email, &a.EmailVerified, &a.HasPassword, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.WechatBound, &a.WechatNickname, &a.WechatAvatarURL, &boundAt, &balance); e != nil {
+		if e = rows.Scan(&a.ID, &a.Name, &a.Email, &a.Phone, &a.EmailVerified, &a.PhoneVerified, &a.HasPassword, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.WechatBound, &a.WechatNickname, &a.WechatAvatarURL, &boundAt, &balance); e != nil {
 			return out, e
 		}
 		if boundAt.Valid {

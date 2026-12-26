@@ -94,7 +94,7 @@ func (t *authTx) recordReferral(ctx context.Context, a service.Account) error {
 	_, err = t.tx.ExecContext(ctx, `INSERT INTO platform_referral_attributions(new_account_id,referral_code,rewards_version)
  SELECT $1,code,$3 FROM platform_referral_links WHERE code=$2 AND revoked_at IS NULL AND inviter_account_id<>$1
  FOR SHARE ON CONFLICT(new_account_id) DO NOTHING`, a.ID, code, policy.Version)
-	if err != nil || (!a.EmailVerified && !a.WechatBound) {
+	if err != nil || (!a.EmailVerified && !a.PhoneVerified && !a.WechatBound) {
 		return err
 	}
 	return t.payReferral(ctx, a.ID, policy.Version)

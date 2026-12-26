@@ -133,8 +133,8 @@ type querier interface {
 
 func findAccount(ctx context.Context, q querier, email string) (service.Account, error) {
 	var a service.Account
-	e := q.QueryRowContext(ctx, `SELECT id,COALESCE(email,''),name,email_verified,is_platform_admin,platform_admin_version,created_at,coalesce(password_hash,'') FROM platform_accounts WHERE mcp_workspace_id IS NULL AND email=$1`, email).
-		Scan(&a.ID, &a.Email, &a.Name, &a.EmailVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.PasswordHash)
+	e := q.QueryRowContext(ctx, `SELECT id,COALESCE(email,''),COALESCE(phone,''),name,email_verified,phone_verified,is_platform_admin,platform_admin_version,created_at,coalesce(password_hash,'') FROM platform_accounts WHERE mcp_workspace_id IS NULL AND email=$1`, email).
+		Scan(&a.ID, &a.Email, &a.Phone, &a.Name, &a.EmailVerified, &a.PhoneVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.PasswordHash)
 	if errors.Is(e, sql.ErrNoRows) {
 		return a, service.Fail("invalid_credentials", 401, "账号不存在或凭证无效")
 	}
@@ -143,10 +143,10 @@ func findAccount(ctx context.Context, q querier, email string) (service.Account,
 func readAccountByID(ctx context.Context, q querier, id string) (service.Account, error) {
 	var a service.Account
 	var boundAt sql.NullTime
-	e := q.QueryRowContext(ctx, `SELECT a.id,COALESCE(a.email,''),a.name,a.email_verified,a.is_platform_admin,a.platform_admin_version,a.created_at,COALESCE(a.password_hash,''),
+	e := q.QueryRowContext(ctx, `SELECT a.id,COALESCE(a.email,''),COALESCE(a.phone,''),a.name,a.email_verified,a.phone_verified,a.is_platform_admin,a.platform_admin_version,a.created_at,COALESCE(a.password_hash,''),
  w.account_id IS NOT NULL,COALESCE(w.nickname,''),COALESCE(w.avatar_url,''),w.bound_at
  FROM platform_accounts a LEFT JOIN platform_account_wechat_identities w ON w.account_id=a.id WHERE a.id=$1`, id).
-		Scan(&a.ID, &a.Email, &a.Name, &a.EmailVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.PasswordHash, &a.WechatBound, &a.WechatNickname, &a.WechatAvatarURL, &boundAt)
+		Scan(&a.ID, &a.Email, &a.Phone, &a.Name, &a.EmailVerified, &a.PhoneVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.PasswordHash, &a.WechatBound, &a.WechatNickname, &a.WechatAvatarURL, &boundAt)
 	a.HasPassword = a.PasswordHash != ""
 	if boundAt.Valid {
 		t := boundAt.Time
@@ -164,8 +164,8 @@ func (s *AuthStore) FindAccount(ctx context.Context, email string) (service.Acco
 }
 func (t *authTx) FindAccount(ctx context.Context, email string) (service.Account, error) {
 	var a service.Account
-	e := t.tx.QueryRowContext(ctx, `SELECT id,COALESCE(email,''),name,email_verified,is_platform_admin,platform_admin_version,created_at,coalesce(password_hash,'') FROM platform_accounts WHERE mcp_workspace_id IS NULL AND email=$1 FOR UPDATE`, email).
-		Scan(&a.ID, &a.Email, &a.Name, &a.EmailVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.PasswordHash)
+	e := t.tx.QueryRowContext(ctx, `SELECT id,COALESCE(email,''),COALESCE(phone,''),name,email_verified,phone_verified,is_platform_admin,platform_admin_version,created_at,coalesce(password_hash,'') FROM platform_accounts WHERE mcp_workspace_id IS NULL AND email=$1 FOR UPDATE`, email).
+		Scan(&a.ID, &a.Email, &a.Phone, &a.Name, &a.EmailVerified, &a.PhoneVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.PasswordHash)
 	if errors.Is(e, sql.ErrNoRows) {
 		return a, service.Fail("invalid_credentials", 401, "账号不存在或凭证无效")
 	}
@@ -178,9 +178,12 @@ func (t *authTx) CreateAccount(ctx context.Context, a service.Account) error {
 		}
 	}
 
-	_, e := t.tx.ExecContext(ctx, `INSERT INTO platform_accounts(id,email,name,password_hash,email_verified) VALUES($1,NULLIF($2,''),$3,NULLIF($4,''),$5)`, a.ID, a.Email, a.Name, a.PasswordHash, a.EmailVerified)
+	_, e := t.tx.ExecContext(ctx, `INSERT INTO platform_accounts(id,email,phone,name,password_hash,email_verified,phone_verified) VALUES($1,NULLIF($2,''),NULLIF($3,''),$4,NULLIF($5,''),$6,$7)`, a.ID, a.Email, a.Phone, a.Name, a.PasswordHash, a.EmailVerified, a.PhoneVerified)
 	var pe *pgconn.PgError
 	if errors.As(e, &pe) && pe.Code == "23505" {
+		if pe.ConstraintName == "platform_accounts_phone_key" {
+			return service.Fail("account_exists", 409, "该手机号已注册，请直接登录")
+		}
 		return service.Fail("account_exists", 409, "该邮箱已注册，请登录")
 	}
 	if e != nil {
@@ -234,11 +237,11 @@ func (t *authTx) CreateSession(ctx context.Context, hash, id string, expiry time
 func (s *AuthStore) SessionAccount(ctx context.Context, hash string) (service.Account, error) {
 	var a service.Account
 	var boundAt sql.NullTime
-	e := s.DB.QueryRowContext(ctx, `SELECT a.id,COALESCE(a.email,''),a.name,a.email_verified,a.is_platform_admin,a.platform_admin_version,a.created_at,COALESCE(a.password_hash,'')<>'',
+	e := s.DB.QueryRowContext(ctx, `SELECT a.id,COALESCE(a.email,''),COALESCE(a.phone,''),a.name,a.email_verified,a.phone_verified,a.is_platform_admin,a.platform_admin_version,a.created_at,COALESCE(a.password_hash,'')<>'',
  w.account_id IS NOT NULL,COALESCE(w.nickname,''),COALESCE(w.avatar_url,''),w.bound_at
  FROM platform_accounts a JOIN platform_sessions s ON s.account_id=a.id LEFT JOIN platform_account_wechat_identities w ON w.account_id=a.id
  WHERE s.token_hash=$1 AND s.expires_at>now()`, hash).
-		Scan(&a.ID, &a.Email, &a.Name, &a.EmailVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.HasPassword, &a.WechatBound, &a.WechatNickname, &a.WechatAvatarURL, &boundAt)
+		Scan(&a.ID, &a.Email, &a.Phone, &a.Name, &a.EmailVerified, &a.PhoneVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.HasPassword, &a.WechatBound, &a.WechatNickname, &a.WechatAvatarURL, &boundAt)
 	if errors.Is(e, sql.ErrNoRows) {
 		return a, service.Fail("unauthenticated", 401, "请先登录")
 	}

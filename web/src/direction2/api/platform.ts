@@ -1,5 +1,5 @@
 import { t } from '../i18n';
-import type { AuthSessionResponse, UserProfile, WorkspaceInfo, SendEmailCodeResponse } from '../types';
+import type { AuthSessionResponse, UserProfile, WorkspaceInfo, SendEmailCodeResponse, SendSmsCodeResponse } from '../types';
 import { D2ApiError } from './client';
 export function takeLocalFirstRunToken(): string {
   if (typeof location === 'undefined' || !location.hash.startsWith('#local-first-run=')) return '';
@@ -61,6 +61,8 @@ export interface WechatBindingStatus {
   has_email: boolean;
   email_verified: boolean;
   has_password: boolean;
+  has_phone: boolean;
+  phone_verified: boolean;
 }
 export type WechatCompleteResponse =
   | { status: 'pending'; expires_at?: string }
@@ -98,8 +100,10 @@ type SessionWire = {
   user: {
     id: string;
     email: string;
+    phone?: string;
     name: string;
     email_verified?: boolean;
+    phone_verified?: boolean;
     has_password?: boolean;
     wechat_bound?: boolean;
     wechat_nickname?: string;
@@ -112,7 +116,7 @@ type SessionWire = {
 export type WorkspaceWire = { id: string; name: string; description?: string; role: string; version: number };
 export function workspaceFromWire(w: WorkspaceWire): WorkspaceInfo { return { ...w, desc: w.description || '' }; }
 function userFromWire(user: SessionWire['user']): UserProfile {
-  const authProvider = user.email ? 'email' : user.wechat_bound ? 'wechat' : 'email';
+  const authProvider = user.email ? 'email' : user.phone ? 'phone' : user.wechat_bound ? 'wechat' : 'email';
   return {
     ...user,
     isPlatformAdmin: user.is_platform_admin === true,
@@ -120,6 +124,7 @@ function userFromWire(user: SessionWire['user']): UserProfile {
     avatarText: user.name.slice(0, 2),
     authProvider,
     emailVerified: user.email_verified === true,
+    phoneVerified: user.phone_verified === true,
     hasPassword: user.has_password === true,
     wechatBound: user.wechat_bound === true,
     wechatNickname: user.wechat_nickname || undefined,
@@ -129,11 +134,17 @@ function userFromWire(user: SessionWire['user']): UserProfile {
 }
 function sessionFromWire(s: SessionWire): AuthSessionResponse { return { user: userFromWire(s.user), workspaces: (s.workspaces || []).map(workspaceFromWire) }; }
 const challenges = new Map<string, string>();
+const smsChallenges = new Map<string, string>();
 const key = (email: string, purpose: string) => `${purpose}:${email.trim().toLowerCase()}`;
+const smsKey = (phone: string) => {
+  const cleaned = phone.trim().replace(/[\s-]+/g, '').replace(/^\+86/, '');
+  return cleaned.length === 13 && cleaned.startsWith('86') ? cleaned.slice(2) : cleaned;
+};
 export const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSON.stringify(body) });
 export type AuthConfig = {
   password_registration_enabled: boolean;
   email_code_enabled: boolean;
+  sms_code_enabled?: boolean;
   wechat_login_enabled?: boolean;
   registration_verification_required: boolean;
   initial_admin_setup?: boolean;
@@ -161,6 +172,21 @@ export const platformAuth = {
     const result = await platformRequest<{ challenge_id: string; expires_at: string; resend_after: number }>('/auth/email-codes', post(p));
     challenges.set(key(p.email, p.purpose), result.challenge_id);
     return { sent: true, ...p, expiresInSeconds: Math.max(0, Math.floor((Date.parse(result.expires_at) - Date.now()) / 1000)), resendAfterSeconds: result.resend_after };
+  },
+  sendSmsCode: async (p: { phone: string }): Promise<SendSmsCodeResponse> => {
+    const result = await platformRequest<{ challenge_id: string; expires_at: string; resend_after: number }>('/auth/sms-codes', post({ phone: p.phone, purpose: 'auth' }));
+    smsChallenges.set(smsKey(p.phone), result.challenge_id);
+    return { sent: true, phone: p.phone, expiresInSeconds: Math.max(0, Math.floor((Date.parse(result.expires_at) - Date.now()) / 1000)), resendAfterSeconds: result.resend_after };
+  },
+  authenticateWithSms: async (p: { phone: string; code: string; referral_code?: string; agreements_accepted?: boolean }) => {
+    const result = await platformRequest<SessionWire & { created: boolean }>('/auth/sms-sessions', post({
+      phone: p.phone,
+      code: p.code,
+      challenge_id: smsChallenges.get(smsKey(p.phone)),
+      ...(p.referral_code ? { referral_code: p.referral_code } : {}),
+      ...(p.agreements_accepted === true ? { agreements_accepted: true } : {}),
+    }));
+    return { session: sessionFromWire(result), created: result.created === true };
   },
   startWechatAuth: (p: { purpose: WechatAuthPurpose; referral_code?: string }, signal?: AbortSignal) =>
     platformRequest<WechatAuthStartResponse>('/auth/wechat/start', {
