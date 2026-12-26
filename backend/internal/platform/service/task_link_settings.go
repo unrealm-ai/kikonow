@@ -28,7 +28,10 @@ type TaskLinkSettingsRepository interface {
 	SaveAdmin(context.Context, string, int64, string, bool) (TaskLinkSettings, error)
 }
 
-const PluginOAuthCallbackPath = "/api/v1/auth/callbacks/plugin-oauth"
+const (
+	PluginOAuthCallbackPath = "/api/v1/auth/callbacks/plugin-oauth"
+	WechatAuthCallbackPath  = "/api/v1/auth/callbacks/wechat"
+)
 
 type TaskLinkSettingsService struct {
 	Store             TaskLinkSettingsRepository
@@ -38,6 +41,25 @@ type TaskLinkSettingsService struct {
 // PluginOAuthRedirectURI uses the shared public address independently of the
 // task delivery switch. Only a never-configured instance uses the legacy origin.
 func PluginOAuthRedirectURI(origin string, configured bool, legacy string) string {
+	return publicCallbackURI(origin, configured, legacy, PluginOAuthCallbackPath)
+}
+
+// WechatAuthRedirectURI resolves the callback URL registered for WeChat Open Platform website login.
+func WechatAuthRedirectURI(origin string, configured bool, legacy string) string {
+	return publicCallbackURI(origin, configured, legacy, WechatAuthCallbackPath)
+}
+
+// CallbackDomainFromURI returns the host (with non-default port if present) expected
+// by WeChat Open Platform website app callback domain settings.
+func CallbackDomainFromURI(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	return u.Host
+}
+
+func publicCallbackURI(origin string, configured bool, legacy, path string) string {
 	if !configured {
 		origin = legacy
 	}
@@ -45,7 +67,7 @@ func PluginOAuthRedirectURI(origin string, configured bool, legacy string) strin
 	if err != nil || canonical == "" {
 		return ""
 	}
-	return canonical + PluginOAuthCallbackPath
+	return canonical + path
 }
 
 func (s *TaskLinkSettingsService) withCallback(out TaskLinkSettings) TaskLinkSettings {

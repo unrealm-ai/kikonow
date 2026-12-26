@@ -25,6 +25,7 @@ const emit = defineEmits<{
   navigate: [view: string, param?: string, targetId?: string];
   openAssistant: [];
   switchWorkspace: [id: string];
+  openAccountSecurity: [];
   logout: [];
 }>();
 
@@ -143,6 +144,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick));
                 <button type="button" @click="go('templates')">{{ t('home.nav.templateAdmin') }}</button>
                 <hr />
               </div>
+              <button type="button" data-testid="home-account-security-trigger" @click="menu = ''; emit('openAccountSecurity')">{{ t('home.nav.accountSecurity') }}</button>
               <button type="button" @click="go('settings')">{{ t('home.nav.settings') }}</button>
               <button v-if="platformAdmin" type="button" @click="go('platform-admin')">{{ t('home.nav.platformAdmin') }}</button>
               <button type="button" @click="menu = ''; emit('logout')">{{ t('home.nav.logout') }}</button>

@@ -133,7 +133,7 @@ type querier interface {
 
 func findAccount(ctx context.Context, q querier, email string) (service.Account, error) {
 	var a service.Account
-	e := q.QueryRowContext(ctx, `SELECT id,email,name,email_verified,is_platform_admin,platform_admin_version,created_at,coalesce(password_hash,'') FROM platform_accounts WHERE mcp_workspace_id IS NULL AND email=$1`, email).
+	e := q.QueryRowContext(ctx, `SELECT id,COALESCE(email,''),name,email_verified,is_platform_admin,platform_admin_version,created_at,coalesce(password_hash,'') FROM platform_accounts WHERE mcp_workspace_id IS NULL AND email=$1`, email).
 		Scan(&a.ID, &a.Email, &a.Name, &a.EmailVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.PasswordHash)
 	if errors.Is(e, sql.ErrNoRows) {
 		return a, service.Fail("invalid_credentials", 401, "账号不存在或凭证无效")
@@ -142,8 +142,16 @@ func findAccount(ctx context.Context, q querier, email string) (service.Account,
 }
 func readAccountByID(ctx context.Context, q querier, id string) (service.Account, error) {
 	var a service.Account
-	e := q.QueryRowContext(ctx, `SELECT id,email,name,email_verified,is_platform_admin,platform_admin_version,created_at,coalesce(password_hash,'') FROM platform_accounts WHERE id=$1`, id).
-		Scan(&a.ID, &a.Email, &a.Name, &a.EmailVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.PasswordHash)
+	var boundAt sql.NullTime
+	e := q.QueryRowContext(ctx, `SELECT a.id,COALESCE(a.email,''),a.name,a.email_verified,a.is_platform_admin,a.platform_admin_version,a.created_at,COALESCE(a.password_hash,''),
+ w.account_id IS NOT NULL,COALESCE(w.nickname,''),COALESCE(w.avatar_url,''),w.bound_at
+ FROM platform_accounts a LEFT JOIN platform_account_wechat_identities w ON w.account_id=a.id WHERE a.id=$1`, id).
+		Scan(&a.ID, &a.Email, &a.Name, &a.EmailVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.PasswordHash, &a.WechatBound, &a.WechatNickname, &a.WechatAvatarURL, &boundAt)
+	a.HasPassword = a.PasswordHash != ""
+	if boundAt.Valid {
+		t := boundAt.Time
+		a.WechatBoundAt = &t
+	}
 	return a, e
 }
 func (s *AuthStore) InitialAdminSetup(ctx context.Context) (bool, error) {
@@ -156,7 +164,7 @@ func (s *AuthStore) FindAccount(ctx context.Context, email string) (service.Acco
 }
 func (t *authTx) FindAccount(ctx context.Context, email string) (service.Account, error) {
 	var a service.Account
-	e := t.tx.QueryRowContext(ctx, `SELECT id,email,name,email_verified,is_platform_admin,platform_admin_version,created_at,coalesce(password_hash,'') FROM platform_accounts WHERE mcp_workspace_id IS NULL AND email=$1 FOR UPDATE`, email).
+	e := t.tx.QueryRowContext(ctx, `SELECT id,COALESCE(email,''),name,email_verified,is_platform_admin,platform_admin_version,created_at,coalesce(password_hash,'') FROM platform_accounts WHERE mcp_workspace_id IS NULL AND email=$1 FOR UPDATE`, email).
 		Scan(&a.ID, &a.Email, &a.Name, &a.EmailVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.PasswordHash)
 	if errors.Is(e, sql.ErrNoRows) {
 		return a, service.Fail("invalid_credentials", 401, "账号不存在或凭证无效")
@@ -170,7 +178,7 @@ func (t *authTx) CreateAccount(ctx context.Context, a service.Account) error {
 		}
 	}
 
-	_, e := t.tx.ExecContext(ctx, `INSERT INTO platform_accounts(id,email,name,password_hash,email_verified) VALUES($1,$2,$3,NULLIF($4,''),$5)`, a.ID, a.Email, a.Name, a.PasswordHash, a.EmailVerified)
+	_, e := t.tx.ExecContext(ctx, `INSERT INTO platform_accounts(id,email,name,password_hash,email_verified) VALUES($1,NULLIF($2,''),$3,NULLIF($4,''),$5)`, a.ID, a.Email, a.Name, a.PasswordHash, a.EmailVerified)
 	var pe *pgconn.PgError
 	if errors.As(e, &pe) && pe.Code == "23505" {
 		return service.Fail("account_exists", 409, "该邮箱已注册，请登录")
@@ -225,9 +233,18 @@ func (t *authTx) CreateSession(ctx context.Context, hash, id string, expiry time
 }
 func (s *AuthStore) SessionAccount(ctx context.Context, hash string) (service.Account, error) {
 	var a service.Account
-	e := s.DB.QueryRowContext(ctx, `SELECT a.id,a.email,a.name,a.email_verified,a.is_platform_admin,a.platform_admin_version,a.created_at FROM platform_accounts a JOIN platform_sessions s ON s.account_id=a.id WHERE s.token_hash=$1 AND s.expires_at>now()`, hash).Scan(&a.ID, &a.Email, &a.Name, &a.EmailVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt)
+	var boundAt sql.NullTime
+	e := s.DB.QueryRowContext(ctx, `SELECT a.id,COALESCE(a.email,''),a.name,a.email_verified,a.is_platform_admin,a.platform_admin_version,a.created_at,COALESCE(a.password_hash,'')<>'',
+ w.account_id IS NOT NULL,COALESCE(w.nickname,''),COALESCE(w.avatar_url,''),w.bound_at
+ FROM platform_accounts a JOIN platform_sessions s ON s.account_id=a.id LEFT JOIN platform_account_wechat_identities w ON w.account_id=a.id
+ WHERE s.token_hash=$1 AND s.expires_at>now()`, hash).
+		Scan(&a.ID, &a.Email, &a.Name, &a.EmailVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.HasPassword, &a.WechatBound, &a.WechatNickname, &a.WechatAvatarURL, &boundAt)
 	if errors.Is(e, sql.ErrNoRows) {
 		return a, service.Fail("unauthenticated", 401, "请先登录")
+	}
+	if boundAt.Valid {
+		t := boundAt.Time
+		a.WechatBoundAt = &t
 	}
 	return a, e
 }
@@ -353,4 +370,66 @@ func (t *authTx) CreatePersonalWorkspace(ctx context.Context, accountID string, 
 	}
 	_, err := t.tx.ExecContext(ctx, `INSERT INTO platform_members(workspace_id,user_id,role,status) VALUES($1,$2,'owner','active')`, w.ID, accountID)
 	return err
+}
+
+func (s *AuthStore) AccountByID(ctx context.Context, id string) (service.Account, error) {
+	a, err := readAccountByID(ctx, s.DB, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return service.Account{}, service.Fail("unauthenticated", 401, "请先登录")
+	}
+	return a, err
+}
+
+func (s *AuthStore) BindEmail(ctx context.Context, accountID, email, passwordHash string, verified bool) (service.Account, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return service.Account{}, err
+	}
+	defer tx.Rollback() //nolint:errcheck // Commit owns success.
+	if !verified {
+		policy, pErr := readMailPolicy(ctx, tx)
+		if pErr != nil {
+			return service.Account{}, pErr
+		}
+		if policy.VerificationRequired {
+			return service.Account{}, service.Fail("email_verification_required", 403, "当前部署要求验证邮箱验证码")
+		}
+	}
+	auth := &authTx{tx: tx, initCredits: s.InitCredits, rewardReferral: s.RewardReferral, hostInstall: s.HostInstall}
+	updated, err := auth.BindAccountEmail(ctx, accountID, email, passwordHash, verified)
+	if err != nil {
+		return service.Account{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return service.Account{}, err
+	}
+	return updated, nil
+}
+
+func (t *authTx) BindAccountEmail(ctx context.Context, accountID, email, passwordHash string, verified bool) (service.Account, error) {
+	var currentEmail string
+	err := t.tx.QueryRowContext(ctx, `SELECT COALESCE(email,'') FROM platform_accounts WHERE id=$1 AND mcp_workspace_id IS NULL FOR UPDATE`, accountID).Scan(&currentEmail)
+	if errors.Is(err, sql.ErrNoRows) {
+		return service.Account{}, service.Fail("unauthenticated", 401, "请先登录")
+	}
+	if err != nil {
+		return service.Account{}, err
+	}
+	if currentEmail != "" {
+		return service.Account{}, service.Fail("email_already_bound", 409, "当前账号已绑定邮箱")
+	}
+	_, err = t.tx.ExecContext(ctx, `UPDATE platform_accounts SET email=$2,password_hash=$3,email_verified=$4 WHERE id=$1`, accountID, email, passwordHash, verified)
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23505" {
+		return service.Account{}, service.Fail("account_exists", 409, "该邮箱已被其他账号使用")
+	}
+	if err != nil {
+		return service.Account{}, err
+	}
+	if verified {
+		if err = t.settleReferral(ctx, accountID); err != nil {
+			return service.Account{}, err
+		}
+	}
+	return readAccountByID(ctx, t.tx, accountID)
 }

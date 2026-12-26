@@ -1,0 +1,591 @@
+<script setup lang="ts">
+import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+import {
+  NAlert, NButton, NForm, NFormItem, NInput, NModal, NPopconfirm, NSpin, NTag,
+  useMessage, type FormInst, type FormRules,
+} from 'naive-ui';
+import WechatQrPanel from './WechatQrPanel.vue';
+import {
+  platformAuth,
+  validPlatformPassword,
+  type AuthConfig,
+  type WechatBindingStatus,
+} from '../api/platform';
+import { D2ApiError } from '../api/client';
+import type { UserProfile } from '../types';
+import { formatDateTime, t } from '../i18n';
+
+const props = defineProps<{
+  show: boolean;
+  user: UserProfile | null;
+}>();
+
+const emit = defineEmits<{
+  (e: 'update:show', value: boolean): void;
+  (e: 'user-updated', user: UserProfile): void;
+}>();
+
+const message = useMessage();
+
+const loading = ref(false);
+const loadError = ref('');
+const actionError = ref('');
+const actionSuccess = ref('');
+const binding = ref<WechatBindingStatus | null>(null);
+const authConfig = ref<AuthConfig | null>(null);
+const showBindQr = ref(false);
+const unbinding = ref(false);
+
+// Email + password fallback binding form (shown when user has no email bound)
+const emailFormRef = ref<FormInst | null>(null);
+const emailForm = reactive({
+  email: '',
+  code: '',
+  password: '',
+  confirmPassword: '',
+});
+const sendingCode = ref(false);
+const codeCountdown = ref(0);
+const hasSentCode = ref(false);
+const bindingEmail = ref(false);
+
+let loadController: AbortController | undefined;
+let countdownTimer: ReturnType<typeof setInterval> | undefined;
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function isValidEmail(val: string): boolean {
+  return val.trim().length <= 254 && EMAIL_REGEX.test(val.trim());
+}
+
+const showEmailCodeField = computed(() => authConfig.value?.email_code_enabled === true);
+const emailCodeRequired = computed(() => authConfig.value?.registration_verification_required === true);
+
+const emailRules = computed<FormRules>(() => ({
+  email: [
+    { required: true, message: t('shell.auth.validation.emailRequired'), trigger: ['blur', 'input'] },
+    { validator: (_rule, val: string) => isValidEmail(val || ''), message: t('shell.auth.validation.emailInvalid'), trigger: 'blur' },
+  ],
+  ...(showEmailCodeField.value ? {
+    code: [
+      ...(emailCodeRequired.value ? [{ required: true, message: t('shell.auth.validation.codeRequired'), trigger: ['blur', 'input'] }] : []),
+      { validator: (_rule, val: string) => !val?.trim() || /^\d{6}$/.test(val.trim()), message: t('shell.auth.validation.codeSixDigits'), trigger: 'blur' },
+    ],
+  } : {}),
+  password: [
+    { required: true, message: t('shell.auth.validation.setPasswordRequired'), trigger: ['blur', 'input'] },
+    { validator: (_rule, val: string) => validPlatformPassword(val || ''), message: t('shell.auth.validation.passwordBytes'), trigger: ['blur', 'input'] },
+  ],
+  confirmPassword: [
+    { required: true, message: t('shell.auth.validation.confirmPasswordRequired'), trigger: ['blur', 'input'] },
+    { validator: (_rule, val: string) => val === emailForm.password, message: t('shell.auth.validation.passwordMismatch'), trigger: ['blur', 'input'] },
+  ],
+}));
+
+function startCountdown(seconds = 60, markSent = true) {
+  codeCountdown.value = seconds;
+  if (markSent) hasSentCode.value = true;
+  if (countdownTimer) clearInterval(countdownTimer);
+  countdownTimer = setInterval(() => {
+    if (codeCountdown.value > 0) codeCountdown.value -= 1;
+    if (codeCountdown.value <= 0 && countdownTimer) {
+      clearInterval(countdownTimer);
+      countdownTimer = undefined;
+    }
+  }, 1000);
+}
+
+function resetEmailForm() {
+  emailForm.email = '';
+  emailForm.code = '';
+  emailForm.password = '';
+  emailForm.confirmPassword = '';
+  hasSentCode.value = false;
+  codeCountdown.value = 0;
+  if (countdownTimer) {
+    clearInterval(countdownTimer);
+    countdownTimer = undefined;
+  }
+}
+
+async function loadState() {
+  loadController?.abort();
+  const controller = new AbortController();
+  loadController = controller;
+  loading.value = true;
+  loadError.value = '';
+  try {
+    const [status, config] = await Promise.all([
+      platformAuth.getMyWechatBinding(controller.signal),
+      platformAuth.getConfig().catch(() => null),
+    ]);
+    if (controller.signal.aborted) return;
+    binding.value = status;
+    authConfig.value = config;
+  } catch (err) {
+    if (controller.signal.aborted) return;
+    loadError.value = err instanceof Error ? err.message : t('shell.accountSecurity.wechatLoadFailed');
+  } finally {
+    if (!controller.signal.aborted) loading.value = false;
+  }
+}
+
+watch(() => props.show, open => {
+  actionError.value = '';
+  actionSuccess.value = '';
+  showBindQr.value = false;
+  if (open) {
+    void loadState();
+  } else {
+    loadController?.abort();
+    resetEmailForm();
+  }
+}, { immediate: true });
+
+onUnmounted(() => {
+  loadController?.abort();
+  if (countdownTimer) clearInterval(countdownTimer);
+});
+
+async function refreshUserProfile() {
+  try {
+    const fresh = await platformAuth.getMe();
+    emit('user-updated', fresh);
+  } catch {
+    // Non-fatal: binding state is already updated.
+  }
+}
+
+async function handleWechatBound(status: WechatBindingStatus) {
+  binding.value = status;
+  showBindQr.value = false;
+  actionError.value = '';
+  actionSuccess.value = t('shell.accountSecurity.wechatBoundSuccess');
+  message.success(t('shell.accountSecurity.wechatBoundSuccess'));
+  await refreshUserProfile();
+}
+
+async function handleUnbindWechat() {
+  if (unbinding.value) return;
+  unbinding.value = true;
+  actionError.value = '';
+  actionSuccess.value = '';
+  try {
+    await platformAuth.unbindMyWechat();
+    actionSuccess.value = t('shell.accountSecurity.wechatUnboundSuccess');
+    message.success(t('shell.accountSecurity.wechatUnboundSuccess'));
+    await Promise.all([loadState(), refreshUserProfile()]);
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : t('shell.accountSecurity.wechatUnbindFailed');
+  } finally {
+    unbinding.value = false;
+  }
+}
+
+async function handleSendBindEmailCode() {
+  const email = emailForm.email.trim();
+  if (!isValidEmail(email)) {
+    actionError.value = t('shell.auth.error.emailBeforeCode');
+    return;
+  }
+  if (sendingCode.value || codeCountdown.value > 0) return;
+  sendingCode.value = true;
+  actionError.value = '';
+  try {
+    const res = await platformAuth.requestBindEmailCode(email);
+    startCountdown(res.resendAfterSeconds ?? 60);
+    message.success(t('shell.auth.success.codeSent', { email: res.email, minutes: Math.max(1, Math.floor((res.expiresInSeconds || 300) / 60)) }));
+  } catch (err) {
+    if (err instanceof D2ApiError && err.retryAfterSeconds) {
+      startCountdown(err.retryAfterSeconds, false);
+    }
+    actionError.value = err instanceof Error ? err.message : t('shell.auth.error.sendCodeFailed');
+  } finally {
+    sendingCode.value = false;
+  }
+}
+
+async function handleBindEmail() {
+  if (bindingEmail.value) return;
+  actionError.value = '';
+  actionSuccess.value = '';
+  try {
+    await emailFormRef.value?.validate();
+  } catch {
+    return;
+  }
+  bindingEmail.value = true;
+  try {
+    const updatedUser = await platformAuth.bindMyEmail({
+      email: emailForm.email.trim(),
+      password: emailForm.password,
+      ...(showEmailCodeField.value && emailForm.code.trim() ? { code: emailForm.code.trim() } : {}),
+    });
+    emit('user-updated', updatedUser);
+    resetEmailForm();
+    actionSuccess.value = t('shell.accountSecurity.bindEmailSuccess');
+    message.success(t('shell.accountSecurity.bindEmailSuccess'));
+    await loadState();
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : t('shell.accountSecurity.bindEmailFailed');
+  } finally {
+    bindingEmail.value = false;
+  }
+}
+</script>
+
+<template>
+  <NModal
+    :show="show"
+    preset="card"
+    :title="t('shell.accountSecurity.title')"
+    style="width: min(540px, 94vw);"
+    data-testid="account-security-modal"
+    @update:show="v => emit('update:show', v)"
+  >
+    <div class="security-modal-body">
+      <NAlert v-if="actionError" type="error" closable @close="actionError = ''">{{ actionError }}</NAlert>
+      <NAlert v-else-if="actionSuccess" type="success" closable @close="actionSuccess = ''">{{ actionSuccess }}</NAlert>
+
+      <section class="security-section">
+        <h3 class="security-section-title">{{ t('shell.accountSecurity.overviewHeading') }}</h3>
+        <div class="overview-grid">
+          <div class="overview-row">
+            <span class="overview-label">{{ t('shell.accountSecurity.displayNameLabel') }}</span>
+            <span class="overview-value">{{ user?.name || '-' }}</span>
+          </div>
+          <div class="overview-row">
+            <span class="overview-label">{{ t('shell.accountSecurity.emailLabel') }}</span>
+            <span class="overview-value">
+              <template v-if="user?.email">
+                <code class="mono-text">{{ user.email }}</code>
+                <NTag size="small" :type="user.emailVerified ? 'success' : 'warning'" round>
+                  {{ user.emailVerified ? t('shell.accountSecurity.emailVerifiedBadge') : t('shell.accountSecurity.emailUnverifiedBadge') }}
+                </NTag>
+              </template>
+              <NTag v-else size="small" round>{{ t('shell.accountSecurity.emailUnbound') }}</NTag>
+            </span>
+          </div>
+          <div class="overview-row">
+            <span class="overview-label">{{ t('shell.accountSecurity.passwordLabel') }}</span>
+            <span class="overview-value">
+              <NTag size="small" :type="(binding?.has_password ?? user?.hasPassword) ? 'success' : 'default'" round>
+                {{ (binding?.has_password ?? user?.hasPassword) ? t('shell.accountSecurity.passwordSet') : t('shell.accountSecurity.passwordUnset') }}
+              </NTag>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <section class="security-section" data-testid="account-security-wechat-section">
+        <div class="security-section-head">
+          <div>
+            <h3 class="security-section-title">{{ t('shell.accountSecurity.wechatHeading') }}</h3>
+            <p class="security-section-desc">{{ t('shell.accountSecurity.wechatDesc') }}</p>
+          </div>
+          <NTag v-if="binding" size="small" :type="binding.bound ? 'success' : 'default'" round>
+            {{ binding.bound ? t('shell.accountSecurity.wechatBoundBadge') : t('shell.accountSecurity.wechatUnboundBadge') }}
+          </NTag>
+        </div>
+
+        <div v-if="loading && !binding" class="security-loading">
+          <NSpin size="small" />
+          <span>{{ t('shell.accountSecurity.wechatLoading') }}</span>
+        </div>
+
+        <NAlert v-else-if="loadError && !binding" type="error">
+          {{ loadError }}
+          <NButton text size="small" @click="loadState">{{ t('common.action.retry') }}</NButton>
+        </NAlert>
+
+        <template v-else-if="binding">
+          <template v-if="binding.bound">
+            <div class="wechat-bound-card">
+              <div class="wechat-bound-identity">
+                <img
+                  v-if="binding.avatar_url"
+                  :src="binding.avatar_url"
+                  alt=""
+                  class="wechat-bound-avatar"
+                  referrerpolicy="no-referrer"
+                />
+                <span v-else class="wechat-bound-avatar-fallback" aria-hidden="true">
+                  {{ (binding.nickname || 'W').slice(0, 1) }}
+                </span>
+                <div class="wechat-bound-meta">
+                  <strong>{{ binding.nickname || t('shell.accountSecurity.wechatBoundFallback') }}</strong>
+                  <span v-if="binding.bound_at" class="wechat-bound-time">
+                    {{ t('shell.accountSecurity.wechatBoundAt', { time: formatDateTime(binding.bound_at) }) }}
+                  </span>
+                </div>
+              </div>
+              <NPopconfirm v-if="binding.can_unbind" @positive-click="handleUnbindWechat">
+                <template #trigger>
+                  <NButton size="small" type="error" secondary :loading="unbinding" data-testid="account-wechat-unbind-btn">
+                    {{ t('shell.accountSecurity.wechatUnbindAction') }}
+                  </NButton>
+                </template>
+                {{ t('shell.accountSecurity.wechatUnbindConfirm') }}
+              </NPopconfirm>
+              <NButton v-else size="small" secondary disabled data-testid="account-wechat-unbind-btn">
+                {{ t('shell.accountSecurity.wechatUnbindAction') }}
+              </NButton>
+            </div>
+            <NAlert v-if="!binding.can_unbind" type="warning" :show-icon="true" data-testid="account-wechat-unbind-guard">
+              {{ t('shell.accountSecurity.wechatUnbindGuard') }}
+            </NAlert>
+          </template>
+
+          <template v-else>
+            <template v-if="binding.enabled">
+              <div v-if="!showBindQr" class="wechat-unbound-row">
+                <p class="security-hint">{{ t('shell.accountSecurity.wechatBindHint') }}</p>
+                <NButton type="primary" size="small" data-testid="account-wechat-bind-btn" @click="showBindQr = true; actionError = ''; actionSuccess = ''">
+                  {{ t('shell.accountSecurity.wechatBindAction') }}
+                </NButton>
+              </div>
+              <div v-else class="wechat-bind-qr-box">
+                <WechatQrPanel
+                  purpose="bind"
+                  @bound="handleWechatBound"
+                  @error="msg => { actionError = msg; }"
+                />
+                <NButton size="small" quaternary @click="showBindQr = false">
+                  {{ t('shell.accountSecurity.wechatCancelBind') }}
+                </NButton>
+              </div>
+            </template>
+            <p v-else class="security-hint">{{ t('shell.accountSecurity.wechatDisabledHint') }}</p>
+          </template>
+        </template>
+      </section>
+
+      <section v-if="binding && !binding.has_email" class="security-section" data-testid="account-security-bind-email-section">
+        <div class="security-section-head">
+          <div>
+            <h3 class="security-section-title">{{ t('shell.accountSecurity.bindEmailHeading') }}</h3>
+            <p class="security-section-desc">{{ t('shell.accountSecurity.bindEmailDesc') }}</p>
+          </div>
+        </div>
+        <NForm
+          ref="emailFormRef"
+          :model="emailForm"
+          :rules="emailRules"
+          label-placement="top"
+          :show-require-mark="false"
+          :disabled="bindingEmail"
+          @submit.prevent="handleBindEmail"
+        >
+          <NFormItem :label="t('shell.auth.field.email')" path="email">
+            <NInput
+              v-model:value="emailForm.email"
+              placeholder="name@company.com"
+              :input-props="{ type: 'email', autocomplete: 'email' }"
+            />
+          </NFormItem>
+          <NFormItem
+            v-if="showEmailCodeField"
+            :label="emailCodeRequired ? t('shell.auth.field.code') : t('shell.accountSecurity.bindEmailCodeOptional')"
+            path="code"
+          >
+            <div class="bind-code-row">
+              <NInput
+                v-model:value="emailForm.code"
+                maxlength="6"
+                :placeholder="t('shell.auth.placeholder.codeShort')"
+                :input-props="{ inputmode: 'numeric', autocomplete: 'one-time-code' }"
+              />
+              <NButton
+                attr-type="button"
+                secondary
+                :loading="sendingCode"
+                :disabled="!isValidEmail(emailForm.email) || codeCountdown > 0 || bindingEmail"
+                @click="handleSendBindEmailCode"
+              >
+                {{ codeCountdown > 0 ? t('shell.auth.code.resendIn', { seconds: codeCountdown }) : hasSentCode ? t('shell.auth.code.resend') : t('shell.auth.code.send') }}
+              </NButton>
+            </div>
+          </NFormItem>
+          <NFormItem :label="t('shell.auth.field.setPassword')" path="password">
+            <NInput
+              v-model:value="emailForm.password"
+              type="password"
+              show-password-on="click"
+              :placeholder="t('shell.auth.placeholder.passwordBytes')"
+              :input-props="{ autocomplete: 'new-password' }"
+            />
+          </NFormItem>
+          <NFormItem :label="t('shell.auth.field.confirmPassword')" path="confirmPassword">
+            <NInput
+              v-model:value="emailForm.confirmPassword"
+              type="password"
+              show-password-on="click"
+              :placeholder="t('shell.auth.placeholder.confirmPassword')"
+              :input-props="{ autocomplete: 'new-password' }"
+            />
+          </NFormItem>
+          <NButton type="primary" attr-type="submit" :loading="bindingEmail" data-testid="account-bind-email-submit">
+            {{ t('shell.accountSecurity.bindEmailSubmit') }}
+          </NButton>
+        </NForm>
+      </section>
+    </div>
+
+    <template #footer>
+      <div class="security-modal-footer">
+        <NButton @click="emit('update:show', false)">{{ t('shell.accountSecurity.close') }}</NButton>
+      </div>
+    </template>
+  </NModal>
+</template>
+
+<style scoped>
+.security-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.security-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--id-radius-md);
+  border: 1px solid var(--id-border-subtle);
+  background: var(--id-bg-canvas);
+}
+.security-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.security-section-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--id-text-primary);
+}
+.security-section-desc {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--id-text-secondary);
+}
+.overview-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.overview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.overview-label {
+  color: var(--id-text-muted);
+  flex-shrink: 0;
+}
+.overview-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--id-text-primary);
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.mono-text {
+  font-family: var(--id-font-mono);
+  font-size: 12.5px;
+}
+.security-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--id-text-secondary);
+}
+.security-hint {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--id-text-secondary);
+}
+.wechat-bound-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--id-radius-md);
+  background: var(--id-bg-surface);
+  border: 1px solid var(--id-border-subtle);
+}
+.wechat-bound-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.wechat-bound-avatar,
+.wechat-bound-avatar-fallback {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  object-fit: cover;
+}
+.wechat-bound-avatar-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #07c160;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 14px;
+}
+.wechat-bound-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.wechat-bound-meta strong {
+  font-size: 13.5px;
+  color: var(--id-text-primary);
+}
+.wechat-bound-time {
+  font-size: 12px;
+  color: var(--id-text-muted);
+}
+.wechat-unbound-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.wechat-bind-qr-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.bind-code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.bind-code-row :deep(.n-input) {
+  flex: 1;
+  min-width: 0;
+}
+.security-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+</style>

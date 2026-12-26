@@ -331,7 +331,7 @@ test('Platform administration is a standalone page with top-level user managemen
      // Verify avatar popover also exposes synced entry for platform admin.
      host.querySelector('.unified-account-card').click();await pause();
      const menu=document.querySelector('.account-popover-menu');
-     assert.deepEqual([...menu.querySelectorAll('.popover-nav-list button')].map(b=>b.textContent.trim()),['工作区设置','平台管理','我的积分','退出登录']);
+     assert.deepEqual([...menu.querySelectorAll('.popover-nav-list button')].map(b=>b.textContent.trim()),['账号与安全','工作区设置','平台管理','我的积分','退出登录']);
      host.querySelector('.unified-account-card').click();await pause();
 
      // Dirty edits survive section switching and hashchange within platform-admin, and trigger shell guard on view leave.
@@ -527,7 +527,7 @@ test('avatar menu separates workspace selection and creation from account action
   const add=work.querySelector('.popover-workspaces-header [aria-label="创建工作区"]');
   assert.ok(add?.querySelector('svg'));
   assert.equal(work.querySelector('[aria-current="true"]').textContent.trim(),'Workspace✓');
-  assert.deepEqual([...menu.querySelectorAll('.popover-nav-list button')].map(b=>b.textContent.trim()),['工作区设置','我的积分','退出登录']);
+  assert.deepEqual([...menu.querySelectorAll('.popover-nav-list button')].map(b=>b.textContent.trim()),['账号与安全','工作区设置','我的积分','退出登录']);
   assert.doesNotMatch(menu.textContent,/邮箱账号登录|Google OAuth|owner@example.test/);
   add.click();await pause();
   assert.ok(document.querySelector('.n-modal input[placeholder="工作区名称"]'));
@@ -537,10 +537,10 @@ test('avatar menu separates workspace selection and creation from account action
   assert.ok(other);other.click();await pause();
   assert.equal(activeWorkspaceId.value,'other');
   const settingsMenu=await open();
-  settingsMenu.querySelector('.popover-nav-list button').click();await pause();
+  settingsMenu.querySelectorAll('.popover-nav-list button')[1].click();await pause();
   assert.equal(window.location.hash,'#/?ws=other&view=settings');
   const creditsMenu=await open();
-  creditsMenu.querySelectorAll('.popover-nav-list button')[1].click();await pause();
+  creditsMenu.querySelectorAll('.popover-nav-list button')[2].click();await pause();
   assert.equal(window.location.hash,'#/?ws=other&view=credits');
   const createMenu=await open();
   createMenu.querySelector('[aria-label="创建工作区"]').click();await pause();

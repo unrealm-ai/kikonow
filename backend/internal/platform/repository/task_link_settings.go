@@ -70,3 +70,13 @@ func (s *TaskLinkSettingsStore) OAuthRedirectURI(ctx context.Context, legacy str
 	}
 	return service.PluginOAuthRedirectURI(origin, err == nil, legacy), nil
 }
+
+// WechatAuthRedirectURI resolves the public callback URL for WeChat Open Platform website login.
+func (s *TaskLinkSettingsStore) WechatAuthRedirectURI(ctx context.Context, legacy string) (string, error) {
+	var origin string
+	err := s.DB.QueryRowContext(ctx, `SELECT origin FROM platform_task_link_settings WHERE singleton`).Scan(&origin)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	return service.WechatAuthRedirectURI(origin, err == nil, legacy), nil
+}

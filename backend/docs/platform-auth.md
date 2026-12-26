@@ -94,7 +94,7 @@
 
 ## 本地入门与邮箱验证策略
 
-- 管理员可在「平台管理 → 注册与邀请」启用邮箱验证；新实例默认关闭。未保存时保持关闭，不读取旧配置文件或环境变量。`GET /api/v1/auth/options` 返回 `password_registration_enabled`、`email_code_enabled`、`registration_verification_required` 与 `initial_admin_setup` 四个布尔值，不暴露邮件服务配置、账号信息或秘密。其中 `initial_admin_setup` 仅在全新部署（无人工账号且 `platform_admin_state` 尚未初始化）时为 `true`，首个账号注册提交后立即变为 `false`。
+- 管理员可在「平台管理 / 注册与邀请」启用邮箱验证与微信扫码登录；新实例默认关闭。未保存时保持关闭，不读取旧配置文件或环境变量。`GET /api/v1/auth/options` 返回 `password_registration_enabled`、`email_code_enabled`、`wechat_login_enabled`、`registration_verification_required` 与 `initial_admin_setup` 等布尔能力标记，不暴露邮件/微信应用配置、账号信息或秘密。其中 `initial_admin_setup` 仅在全新部署（无人工账号且 `platform_admin_state` 尚未初始化）时为 `true`，首个账号注册提交后立即变为 `false`。
 - `POST /auth/registrations` 使用 `method: password` 时必须提供密码，不携带 code/challenge_id；新账号 `email_verified=false`。可密码登录、建立自己的工作区，不证明邮箱归属，**不能接受邮箱定向邀请**。本期没有自动关联外部企业身份或按邮箱合并已有账号。
 - 启用邮件和强制邮箱验证后，服务端拒绝密码注册，只接受验证码注册；不能靠修改前端开关绕过。保存时拒绝「邮件关闭但强制邮箱验证」组合，旧配置加载仍按原规则校验。
 - `method: code` 保留原流程，省略 method 的旧客户端仍按验证码注册处理。已有邮箱唯一约束，无论是否验证都不会被重复注册覆盖。
@@ -170,4 +170,12 @@ Backend 投递循环在处理邮件时读取运行配置，关闭邮件时不领
 
 ## 账号拉新邀请
 
-拉新与工作区入组独立。登录用户通过 `GET /api/v1/referrals/me` 查询活动状态，`POST /api/v1/referrals/me` 幂等生成当前账号的推荐码。平台管理员用 `GET/PATCH /api/v1/platform/referral-settings` 读写活动开关。注册链接 `/r/<code>` 复用注册页面；只有 `POST /api/v1/auth/registrations` 接受可选的 `referral_code`，登录不接受该字段。奖励记入邀请人钱包，不改变双方任何工作区权限。具体开关边界和邮箱验证规则见[行为规范](../../docs/spec/account-referrals.md)。
+拉新与工作区入组独立。登录用户通过 `GET /api/v1/referrals/me` 查询活动状态，`POST /api/v1/referrals/me` 幂等生成当前账号的推荐码。平台管理员用 `GET/PATCH /api/v1/platform/referral-settings` 读写活动开关。注册链接 `/r/<code>` 复用注册页面；`POST /api/v1/auth/registrations` 与新建账号时的微信扫码登录（`POST /api/v1/auth/wechat/start`）接受可选的 `referral_code`（已绑定微信重复登录忽略该字段），普通邮箱登录不接受该字段。奖励记入邀请人钱包，不改变双方任何工作区权限。具体开关边界和邮箱验证规则见[行为规范](../../docs/spec/account-referrals.md)。
+
+## 微信扫码登录、自动注册与账号绑定
+
+- 基于微信开放平台「网站应用」OAuth 2.0 扫码登录（`https://open.weixin.qq.com/connect/qrconnect`，`scope=snsapi_login`）。平台管理员可在「平台管理 / 注册与邀请」配置 `AppID`、加密存储的 `AppSecret` 与启停开关；配置与 AES-256-GCM 密文（独立 AAD `kiko:oauth-app:auth/wechat:v1`）仅保存在 PostgreSQL `platform_oauth_app_configs`（`provider='wechat', purpose='auth'`），不读取环境变量。回调地址与授权回调域由平台对外访问地址派生（`/api/v1/auth/callbacks/wechat`），未配置对外访问地址时拒绝启用（`400 wechat_redirect_uri_required`）。停用时保留已保存凭据，且若会导致没有任何可通过邮箱登录的平台管理员，则拒绝停用（`409 platform_admin_login_required`）。
+- 为兼容 `SameSite=Strict` 会话 Cookie 与登录面板内嵌二维码体验，采用两阶段换票机制：`POST /api/v1/auth/wechat/start` 创建 5 分钟有效期的登录或绑定尝试（`platform_wechat_auth_attempts`，绑定 `app_id` 与凭据指纹 `app_pin`，返回 `attempt_id`、`attempt_secret`、`qr_url` 与 `authorize_url`）；微信授权后在 `iframe` 内回调 `GET /api/v1/auth/callbacks/wechat`，服务端以一次性 `code` 换取 `openid` / `unionid` 并尽力读取微信昵称与合法微信 CDN 头像，标记为 `verified` 后返回带 `CSP nonce` 与 `frame-ancestors 'self'` 的同源桥接页，通过 `window.parent.postMessage` 通知父窗口；父窗口随后携带 `X-CSRF-Protection: 1`、`attempt_id`、`attempt_secret`（以及绑定场景下的当前会话）调用第一方 `POST /api/v1/auth/wechat/complete` 原子完成登录/注册/绑定并签发 `kiko_session`。另支持每 2 秒轮询与顶层跳转 `/login?wechat_attempt=` 兜底。
+- 首次扫码登录的微信身份在单事务内原子创建账号（使用微信昵称或默认「微信用户」，无需邮箱和密码）、绑定 `platform_account_wechat_identities`、创建个人工作区、发放注册赠送积分、结算可选 `referral_code` 拉新奖励、参与首位平台管理员初始化并签发 30 天会话。若平台启用注册协议强制勾选，仅新建账号校验 `agreements_accepted: true`，未勾选返回 `400 agreements_acceptance_required` 且保留已验证的扫码尝试以便勾选后直接完成，无需重新扫码。已绑定微信重复扫码直接登录原账号，不创建重复账号。
+- 已登录用户可在「账号与安全」通过 `GET/DELETE /api/v1/me/wechat` 查看或解绑微信，或通过 `purpose=bind` 扫码绑定微信；同一微信身份（`app_id+openid` 或非空 `unionid`）仅可绑定一个账号（冲突返回 `409 wechat_identity_in_use`）。解绑严格执行防失联校验：账号必须保留邮箱+密码或已验证邮箱（且邮件开启）之一，否则返回 `409 wechat_unbind_requires_fallback`；纯微信账号可通过 `POST /api/v1/me/email-codes` 与 `POST /api/v1/me/email` 补充绑定邮箱与密码（8–72 UTF-8 字节）以解锁解绑与多端登录。
+- 接口契约见 [wechat-login-app.yaml](../contracts/modules/platform/wechat-login-app.yaml) 与 [wechat-auth.yaml](../contracts/modules/platform/wechat-auth.yaml)；迁移见 `000177_wechat_login.sql`。

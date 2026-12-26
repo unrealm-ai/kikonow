@@ -37,7 +37,7 @@ type modelTx struct {
 
 func (t *modelTx) Member(ctx context.Context, user string) (service.Member, error) {
 	var m service.Member
-	err := t.tx.QueryRowContext(ctx, `SELECT m.user_id,a.name,a.email,m.role,m.status,m.version FROM platform_members m JOIN platform_accounts a ON a.id=m.user_id WHERE m.workspace_id=$1 AND m.user_id=$2`, t.workspace, user).Scan(&m.ID, &m.Name, &m.Email, &m.Role, &m.Status, &m.Version)
+	err := t.tx.QueryRowContext(ctx, `SELECT m.user_id,a.name,COALESCE(a.email,''),m.role,m.status,m.version FROM platform_members m JOIN platform_accounts a ON a.id=m.user_id WHERE m.workspace_id=$1 AND m.user_id=$2`, t.workspace, user).Scan(&m.ID, &m.Name, &m.Email, &m.Role, &m.Status, &m.Version)
 	return m, workspaceDBError(err)
 }
 

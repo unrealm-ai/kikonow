@@ -960,7 +960,7 @@ export interface EmployeeSaveConfigInput {
 
 // ================= 新增前后端 API 契约模型 =================
 
-export type AuthProviderType = 'email' | 'google';
+export type AuthProviderType = 'email' | 'wechat' | 'google';
 
 export interface UserProfile {
 	 isPlatformAdmin?: boolean;
@@ -971,6 +971,11 @@ export interface UserProfile {
   avatarText: string;
   authProvider?: AuthProviderType | undefined;
   emailVerified?: boolean | undefined;
+  hasPassword?: boolean | undefined;
+  wechatBound?: boolean | undefined;
+  wechatNickname?: string | undefined;
+  wechatAvatarUrl?: string | undefined;
+  wechatBoundAt?: string | undefined;
 }
 
 export interface WorkspaceInfo {

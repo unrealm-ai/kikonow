@@ -327,8 +327,20 @@ paths:
     $ref: ./modules/platform/auth-password-reset.yaml
   /api/v1/auth/session:
     $ref: ./modules/platform/auth-session.yaml
+  /api/v1/auth/wechat/start:
+    $ref: ./modules/platform/wechat-auth.yaml#/start
+  /api/v1/auth/wechat/complete:
+    $ref: ./modules/platform/wechat-auth.yaml#/complete
+  /api/v1/auth/callbacks/wechat:
+    $ref: ./modules/platform/wechat-auth.yaml#/callback
   /api/v1/me:
     $ref: ./modules/platform/me.yaml
+  /api/v1/me/wechat:
+    $ref: ./modules/platform/wechat-auth.yaml#/meWechat
+  /api/v1/me/email-codes:
+    $ref: ./modules/platform/wechat-auth.yaml#/meEmailCodes
+  /api/v1/me/email:
+    $ref: ./modules/platform/wechat-auth.yaml#/meEmail
   /api/v1/workspaces:
     $ref: ./modules/platform/workspaces.yaml
   /api/v1/workspaces/{workspace_id}:
@@ -389,6 +401,8 @@ paths:
     $ref: ./modules/platform/channel-download-settings.yaml#/settings
   /api/v1/platform/oauth-apps/github:
     $ref: ./modules/platform/github-oauth-app.yaml#/settings
+  /api/v1/platform/oauth-apps/wechat:
+    $ref: ./modules/platform/wechat-login-app.yaml#/settings
   /api/v1/workspaces/{workspace_id}/model-profiles:
     $ref: ./modules/platform/model-profiles.yaml
   /api/v1/workspaces/{workspace_id}/model-profiles/local-codex/discover:
@@ -559,6 +573,17 @@ components:
           format: date-time
         email_verified:
           type: boolean
+        has_password:
+          type: boolean
+        wechat_bound:
+          type: boolean
+        wechat_nickname:
+          type: string
+        wechat_avatar_url:
+          type: string
+        wechat_bound_at:
+          type: string
+          format: date-time
       required:
       - id
       - email

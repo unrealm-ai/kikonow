@@ -41,10 +41,92 @@ export async function platformRequest<T>(path: string, init: RequestInit = {}): 
   return payload as T;
 }
 export type PasswordVerificationReceipt = { challenge_id: string; expires_at: string; resend_after: number };
-type SessionWire = { user: { id: string; email: string; name: string; email_verified?: boolean;is_platform_admin?:boolean }; workspaces?: WorkspaceWire[] };
+export type WechatAuthPurpose = 'login' | 'bind';
+export interface WechatAuthStartResponse {
+  attempt_id: string;
+  attempt_secret: string;
+  purpose: WechatAuthPurpose;
+  qr_url: string;
+  authorize_url: string;
+  expires_at: string;
+  expires_in: number;
+}
+export interface WechatBindingStatus {
+  enabled: boolean;
+  bound: boolean;
+  nickname?: string;
+  avatar_url?: string;
+  bound_at?: string;
+  can_unbind: boolean;
+  has_email: boolean;
+  email_verified: boolean;
+  has_password: boolean;
+}
+export type WechatCompleteResponse =
+  | { status: 'pending'; expires_at?: string }
+  | { status: 'completed'; purpose: 'login'; is_new_user: boolean; session: AuthSessionResponse }
+  | { status: 'completed'; purpose: 'bind'; binding: WechatBindingStatus };
+
+const WECHAT_PENDING_KEY = 'kiko:wechat-pending-attempt';
+export function savePendingWechatAttempt(attemptId: string, attemptSecret: string) {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.setItem(WECHAT_PENDING_KEY, JSON.stringify({ attemptId, attemptSecret, savedAt: Date.now() }));
+  } catch { /* ignore storage restrictions */ }
+}
+export function readPendingWechatAttempt(attemptId: string): string {
+  if (typeof sessionStorage === 'undefined' || !attemptId) return '';
+  try {
+    const raw = sessionStorage.getItem(WECHAT_PENDING_KEY);
+    if (!raw) return '';
+    const parsed = JSON.parse(raw) as { attemptId?: string; attemptSecret?: string; savedAt?: number };
+    if (parsed.attemptId !== attemptId || !parsed.attemptSecret) return '';
+    if (parsed.savedAt && Date.now() - parsed.savedAt > 15 * 60 * 1000) return '';
+    return parsed.attemptSecret;
+  } catch {
+    return '';
+  }
+}
+export function clearPendingWechatAttempt() {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.removeItem(WECHAT_PENDING_KEY);
+  } catch { /* ignore */ }
+}
+
+type SessionWire = {
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    email_verified?: boolean;
+    has_password?: boolean;
+    wechat_bound?: boolean;
+    wechat_nickname?: string;
+    wechat_avatar_url?: string;
+    wechat_bound_at?: string;
+    is_platform_admin?: boolean;
+  };
+  workspaces?: WorkspaceWire[];
+};
 export type WorkspaceWire = { id: string; name: string; description?: string; role: string; version: number };
 export function workspaceFromWire(w: WorkspaceWire): WorkspaceInfo { return { ...w, desc: w.description || '' }; }
-function userFromWire(user: SessionWire['user']): UserProfile { return { ...user, isPlatformAdmin:user.is_platform_admin===true, role: '', avatarText: user.name.slice(0, 2), authProvider: 'email', emailVerified: user.email_verified === true }; }
+function userFromWire(user: SessionWire['user']): UserProfile {
+  const authProvider = user.email ? 'email' : user.wechat_bound ? 'wechat' : 'email';
+  return {
+    ...user,
+    isPlatformAdmin: user.is_platform_admin === true,
+    role: '',
+    avatarText: user.name.slice(0, 2),
+    authProvider,
+    emailVerified: user.email_verified === true,
+    hasPassword: user.has_password === true,
+    wechatBound: user.wechat_bound === true,
+    wechatNickname: user.wechat_nickname || undefined,
+    wechatAvatarUrl: user.wechat_avatar_url || undefined,
+    wechatBoundAt: user.wechat_bound_at || undefined,
+  };
+}
 function sessionFromWire(s: SessionWire): AuthSessionResponse { return { user: userFromWire(s.user), workspaces: (s.workspaces || []).map(workspaceFromWire) }; }
 const challenges = new Map<string, string>();
 const key = (email: string, purpose: string) => `${purpose}:${email.trim().toLowerCase()}`;
@@ -52,6 +134,7 @@ export const post = (body: unknown): RequestInit => ({ method: 'POST', body: JSO
 export type AuthConfig = {
   password_registration_enabled: boolean;
   email_code_enabled: boolean;
+  wechat_login_enabled?: boolean;
   registration_verification_required: boolean;
   initial_admin_setup?: boolean;
 };
@@ -78,6 +161,66 @@ export const platformAuth = {
     const result = await platformRequest<{ challenge_id: string; expires_at: string; resend_after: number }>('/auth/email-codes', post(p));
     challenges.set(key(p.email, p.purpose), result.challenge_id);
     return { sent: true, ...p, expiresInSeconds: Math.max(0, Math.floor((Date.parse(result.expires_at) - Date.now()) / 1000)), resendAfterSeconds: result.resend_after };
+  },
+  startWechatAuth: (p: { purpose: WechatAuthPurpose; referral_code?: string }, signal?: AbortSignal) =>
+    platformRequest<WechatAuthStartResponse>('/auth/wechat/start', {
+      ...post({
+        purpose: p.purpose,
+        ...(p.referral_code ? { referral_code: p.referral_code } : {}),
+      }),
+      signal: signal ?? null,
+    }),
+  completeWechatAuth: async (
+    p: { attempt_id: string; attempt_secret: string; agreements_accepted?: boolean },
+    signal?: AbortSignal,
+  ): Promise<WechatCompleteResponse> => {
+    const raw = await platformRequest<
+      | { status: 'pending'; expires_at?: string }
+      | ({ status: 'completed'; purpose: 'login'; is_new_user?: boolean } & SessionWire)
+      | { status: 'completed'; purpose: 'bind'; binding: WechatBindingStatus }
+    >('/auth/wechat/complete', {
+      ...post({
+        attempt_id: p.attempt_id,
+        attempt_secret: p.attempt_secret,
+        ...(p.agreements_accepted === true ? { agreements_accepted: true } : {}),
+      }),
+      signal: signal ?? null,
+    });
+    if (raw.status === 'pending') {
+      return raw.expires_at ? { status: 'pending', expires_at: raw.expires_at } : { status: 'pending' };
+    }
+    if (raw.purpose === 'bind') {
+      return { status: 'completed', purpose: 'bind', binding: raw.binding };
+    }
+    return {
+      status: 'completed',
+      purpose: 'login',
+      is_new_user: raw.is_new_user === true,
+      session: sessionFromWire(raw),
+    };
+  },
+  getMyWechatBinding: (signal?: AbortSignal) =>
+    platformRequest<WechatBindingStatus>('/me/wechat', { signal: signal ?? null }),
+  unbindMyWechat: () =>
+    platformRequest<void>('/me/wechat', { method: 'DELETE' }),
+  requestBindEmailCode: async (email: string) => {
+    const result = await platformRequest<{ challenge_id: string; expires_at: string; resend_after: number }>('/me/email-codes', post({ email }));
+    challenges.set(key(email, 'bind_email'), result.challenge_id);
+    return {
+      sent: true,
+      email,
+      expiresInSeconds: Math.max(0, Math.floor((Date.parse(result.expires_at) - Date.now()) / 1000)),
+      resendAfterSeconds: result.resend_after,
+    };
+  },
+  bindMyEmail: async (p: { email: string; password: string; code?: string }) => {
+    const cid = p.code ? challenges.get(key(p.email, 'bind_email')) : undefined;
+    const result = await platformRequest<SessionWire>('/me/email', post({
+      email: p.email,
+      password: p.password,
+      ...(p.code ? { code: p.code, ...(cid ? { challenge_id: cid } : {}) } : {}),
+    }));
+    return userFromWire(result.user);
   },
   registerWithEmail: async (p: { email: string; name: string; code: string; password: string; method?: 'password' | 'code'; referral_code?: string; agreements_accepted?: boolean }) => {
     const { agreements_accepted, ...rest } = p;

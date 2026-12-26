@@ -38,7 +38,7 @@ func (s *MailSettingsStore) AdminEmail(ctx context.Context, actor string) (strin
 
 func mailAdminEmail(ctx context.Context, db querier, actor string, lock bool) (string, error) {
 	var email string
-	query := `SELECT email FROM platform_accounts WHERE id=$1 AND is_platform_admin`
+	query := `SELECT COALESCE(email,'') FROM platform_accounts WHERE id=$1 AND is_platform_admin`
 	if lock {
 		query += ` FOR UPDATE`
 	}
@@ -86,9 +86,18 @@ func (s *MailSettingsStore) Save(ctx context.Context, actor string, version int6
 }
 
 func requirePasswordAdmin(ctx context.Context, db querier, excluding *string) error {
+	wechatEnabled, err := readWechatLoginEnabled(ctx, db)
+	if err != nil {
+		return err
+	}
 	var available bool
-	err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM platform_accounts
-		WHERE is_platform_admin AND COALESCE(password_hash,'') <> '' AND ($1::uuid IS NULL OR id <> $1))`, excluding).Scan(&available)
+	err = db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM platform_accounts
+		WHERE is_platform_admin
+		AND (
+			(COALESCE(email,'') <> '' AND COALESCE(password_hash,'') <> '')
+			OR ($2 AND EXISTS (SELECT 1 FROM platform_account_wechat_identities w WHERE w.account_id = platform_accounts.id))
+		)
+		AND ($1::uuid IS NULL OR id <> $1))`, excluding, wechatEnabled).Scan(&available)
 	if err != nil {
 		return err
 	}
@@ -99,12 +108,25 @@ func requirePasswordAdmin(ctx context.Context, db querier, excluding *string) er
 }
 
 func preservePasswordAdminWhenMailDisabled(ctx context.Context, db querier, excluding string) error {
-	var disabled bool
-	if err := db.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM platform_mail_settings WHERE singleton AND enabled)`).Scan(&disabled); err != nil {
+	mailPolicy, err := readMailPolicy(ctx, db)
+	if err != nil {
 		return err
 	}
-	if !disabled {
-		return nil
+	wechatEnabled, err := readWechatLoginEnabled(ctx, db)
+	if err != nil {
+		return err
 	}
-	return requirePasswordAdmin(ctx, db, &excluding)
+	var available bool
+	err = db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM platform_accounts
+		WHERE is_platform_admin AND id <> $1 AND (
+			(COALESCE(email,'') <> '' AND (COALESCE(password_hash,'') <> '' OR $2))
+			OR ($3 AND EXISTS (SELECT 1 FROM platform_account_wechat_identities w WHERE w.account_id = platform_accounts.id))
+		))`, excluding, mailPolicy.Enabled, wechatEnabled).Scan(&available)
+	if err != nil {
+		return err
+	}
+	if !available {
+		return service.Fail("platform_admin_password_required", 409, "关闭邮件后须保留至少一位可用密码登录的平台管理员；请先设置密码或授权已有密码账号")
+	}
+	return nil
 }

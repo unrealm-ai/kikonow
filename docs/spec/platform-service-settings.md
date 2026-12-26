@@ -28,13 +28,13 @@
 
 本轮未连接真实 163 账号或自建 SMTP 服务，未验证外部邮箱送达。
 
-## GitHub 插件 OAuth
+## GitHub 插件 OAuth 与微信扫码登录
 
-- `platform_oauth_app_configs` 按用途和供应商区分，当前实际支持 GitHub 插件 OAuth，**不用于网站登录**。Runtime 不把插件的 OAuth App 当作站点登录供应商。GitHub PAT 连接不依赖它。
-- 平台管理员保存 Client ID 和加密 Client Secret、启停状态。API 仅返回 Secret 是否配置；不填写 Secret 时仅同一 Client ID 沿用旧值；更换 Client ID 后启用须输入新 Secret，也可在停用时明确清除。不能启用没有凭据的配置。回调地址由部署的公开 Origin 生成。
-- 授权尝试绑定配置版本与应用凭据标识；应用切换不会用另一套凭据继续原回调。环境值原样迁入后仍可移除旧 env。同应用兼容的既有授权可续期；轮换后需要新应用凭据的旧授权须重新连接。停用或轮换阻止新授权和不相容的续期，并不立即撤销已签发、仍在有效期内的访问令牌；要立即停止旧连接，请单独撤销连接，并按需在供应商端撤销授权。
+- `platform_oauth_app_configs` 按用途和供应商区分：`(provider='github', purpose='plugin')` 仅用于 AI 员工的 GitHub 插件授权，**不用于网站登录**；`(provider='wechat', purpose='auth')` 专用于网站微信开放平台扫码登录、首次扫码自动注册与已登录账号绑定。两者使用独立的 AES-256-GCM 密钥派生 AAD，互不混用。GitHub PAT 连接不依赖 GitHub OAuth 配置。
+- 平台管理员保存 Client ID / AppID、加密存储的 Client Secret / AppSecret 与启停状态。API 仅返回 Secret 是否配置；不填写 Secret 时仅同一 ID 沿用旧值；更换 ID 后启用须输入新 Secret，也可在停用时明确清除。不能启用没有凭据或未配置对外访问地址的微信登录配置。回调地址由部署的公开 Origin 生成（微信回调路径为 `/api/v1/auth/callbacks/wechat`，界面同时展示可直接复制到微信开放平台的「授权回调域」）。
+- 授权尝试绑定应用 ID 与凭据指纹；应用切换或轮换 Secret 后不会用新凭据继续旧的在途回调。停用微信登录时保留已保存凭据，并受管理员防失联规则约束（至少保留一位可通过邮箱或短信登录的平台管理员）。
 
-接口：[GitHub 插件 OAuth 应用](../../backend/contracts/modules/platform/github-oauth-app.yaml)；验证：[服务/API 与隔离 PostgreSQL](../../backend/internal/platform/repository/oauth_app_config_test.go)。
+接口：[GitHub 插件 OAuth 应用](../../backend/contracts/modules/platform/github-oauth-app.yaml)、[微信扫码登录应用](../../backend/contracts/modules/platform/wechat-login-app.yaml)、[微信扫码登录与绑定](../../backend/contracts/modules/platform/wechat-auth.yaml)；验证：[GitHub OAuth 隔离 PostgreSQL](../../backend/internal/platform/repository/oauth_app_config_test.go)、[微信登录与绑定隔离 PostgreSQL](../../backend/internal/platform/repository/wechat_auth_test.go)。
 
 ## 附件下载
 

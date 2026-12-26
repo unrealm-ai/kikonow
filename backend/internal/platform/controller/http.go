@@ -65,6 +65,7 @@ type Server struct {
 	Agents                    *service.AgentService
 	WorkspaceMCP              *service.WorkspaceMCP
 	Auth                      *service.AuthService
+	WechatAuth                *service.WechatAuthService
 	Workspaces                *service.WorkspaceService
 	Origin                    string
 	SecureCookies             bool
@@ -73,6 +74,7 @@ type Server struct {
 	Logger                    *slog.Logger
 	TrustedProxies            []netip.Prefix
 	CodeLoginEnabled          bool
+	WechatLoginEnabled        bool
 }
 type operation func(http.ResponseWriter, *http.Request) (any, int, error)
 
@@ -89,6 +91,7 @@ func (s *Server) Handler() http.Handler {
 	s.adminRoutes(m)
 	s.mailSettingsRoutes(m)
 	s.oauthAppRoutes(m)
+	s.wechatAuthRoutes(m)
 	s.channelDownloadSettingsRoutes(m)
 	s.timezoneSettingsRoutes(m)
 	s.developerModeRoutes(m)
@@ -665,11 +668,26 @@ func (s *Server) authConfig(_ http.ResponseWriter, r *http.Request) (any, int, e
 			return nil, 0, err
 		}
 	}
+	wechatEnabled := s.WechatLoginEnabled
+	if s.WechatAuth != nil {
+		var err error
+		wechatEnabled, err = s.WechatAuth.Enabled(r.Context())
+		if err != nil {
+			return nil, 0, err
+		}
+	} else if s.OAuthApps != nil {
+		var err error
+		wechatEnabled, err = s.OAuthApps.WechatEnabled(r.Context())
+		if err != nil {
+			return nil, 0, err
+		}
+	}
 	return map[string]bool{
 		"password_registration_enabled":      !policy.VerificationRequired,
 		"email_code_enabled":                 policy.Enabled,
 		"registration_verification_required": policy.VerificationRequired,
 		"initial_admin_setup":                initialAdminSetup,
+		"wechat_login_enabled":               wechatEnabled,
 	}, 200, nil
 }
 

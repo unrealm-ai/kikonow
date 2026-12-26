@@ -1,0 +1,237 @@
+start:
+  post:
+    operationId: startWechatAuth
+    summary: Start a WeChat Open Platform website QR login/registration or account binding attempt
+    description: Creates a short-lived server-tracked QR authorization attempt and returns the WeChat qrconnect URLs plus a single-tab attempt_secret used to finalize completion via POST /api/v1/auth/wechat/complete.
+    security: []
+    parameters:
+    - name: X-CSRF-Protection
+      in: header
+      required: true
+      schema: { type: string, const: '1' }
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              purpose:
+                type: string
+                enum: [login, bind]
+                default: login
+              referral_code:
+                type: string
+                maxLength: 128
+    responses:
+      '201':
+        description: QR attempt created
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [attempt_id, attempt_secret, qr_url, authorize_url, expires_at]
+              properties:
+                attempt_id: { type: string, format: uuid }
+                attempt_secret: { type: string, minLength: 32, maxLength: 128 }
+                qr_url: { type: string, format: uri }
+                authorize_url: { type: string, format: uri }
+                expires_at: { type: string, format: date-time }
+      default:
+        $ref: '#/error'
+
+callback:
+  get:
+    operationId: wechatAuthCallback
+    summary: Receive WeChat Open Platform website QR authorization callback
+    description: Exchanges the one-time WeChat authorization code with WeChat servers, records the verified WeChat identity on the attempt, and returns a minimal first-party HTML page that notifies the parent window (when embedded) or returns to the login route.
+    security: []
+    parameters:
+    - name: code
+      in: query
+      required: false
+      schema: { type: string }
+    - name: state
+      in: query
+      required: false
+      schema: { type: string }
+    responses:
+      '200':
+        description: First-party HTML completion bridge page
+        content:
+          text/html:
+            schema: { type: string }
+
+complete:
+  post:
+    operationId: completeWechatAuth
+    summary: Poll or finalize a WeChat QR login/registration or binding attempt
+    description: Returns 202 while waiting for the user to scan and confirm in WeChat. Once verified, atomically logs in or auto-registers the user (setting the HttpOnly SameSite=Strict session cookie) or binds WeChat to the authenticated account.
+    security: []
+    parameters:
+    - name: X-CSRF-Protection
+      in: header
+      required: true
+      schema: { type: string, const: '1' }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [attempt_id, attempt_secret]
+            properties:
+              attempt_id: { type: string, format: uuid }
+              attempt_secret: { type: string, minLength: 32, maxLength: 128 }
+              agreements_accepted: { type: boolean }
+    responses:
+      '200':
+        description: WeChat login/registration or binding completed
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, const: completed }
+                is_new_user: { type: boolean }
+                user:
+                  $ref: ../../openapi.yaml#/components/schemas/User
+                wechat:
+                  $ref: '#/WechatBindingStatus'
+      '202':
+        description: Waiting for user to scan and authorize in WeChat
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, const: pending }
+      default:
+        $ref: '#/error'
+
+meWechat:
+  get:
+    operationId: getMyWechatBinding
+    summary: Read current user's WeChat binding and login security status
+    security:
+    - sessionCookie: []
+    responses:
+      '200':
+        description: Current user's WeChat binding status
+        content:
+          application/json:
+            schema:
+              $ref: '#/WechatBindingStatus'
+      default:
+        $ref: '#/error'
+  delete:
+    operationId: unbindMyWechat
+    summary: Unbind WeChat from the current authenticated account
+    description: Requires at least one remaining active login method (email+password or verified email when mail is enabled) to prevent account lockout.
+    security:
+    - sessionCookie: []
+    parameters:
+    - name: X-CSRF-Protection
+      in: header
+      required: true
+      schema: { type: string, const: '1' }
+    responses:
+      '204':
+        description: WeChat unbound
+      default:
+        $ref: '#/error'
+
+meEmailCodes:
+  post:
+    operationId: requestBindEmailCode
+    summary: Send a verification code to bind an email address to an email-less account
+    security:
+    - sessionCookie: []
+    parameters:
+    - name: X-CSRF-Protection
+      in: header
+      required: true
+      schema: { type: string, const: '1' }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [email]
+            properties:
+              email: { type: string, format: email, maxLength: 254 }
+    responses:
+      '200':
+        description: Verification code issued
+        content:
+          application/json:
+            schema:
+              $ref: ../../openapi.yaml#/components/schemas/CodeReceipt
+      default:
+        $ref: '#/error'
+
+meEmail:
+  post:
+    operationId: bindMyEmail
+    summary: Bind an email address and password to an email-less account (such as a WeChat-registered account)
+    security:
+    - sessionCookie: []
+    parameters:
+    - name: X-CSRF-Protection
+      in: header
+      required: true
+      schema: { type: string, const: '1' }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [email, password]
+            properties:
+              email: { type: string, format: email, maxLength: 254 }
+              password: { type: string, minLength: 8, maxLength: 72 }
+              code: { type: string, pattern: '^[0-9]{6}$' }
+              challenge_id: { type: string, format: uuid }
+    responses:
+      '200':
+        description: Email and password bound to current account
+        content:
+          application/json:
+            schema:
+              $ref: ../../openapi.yaml#/components/schemas/AuthResult
+      default:
+        $ref: '#/error'
+
+WechatBindingStatus:
+  type: object
+  additionalProperties: false
+  required: [enabled, bound, can_unbind, has_email, email_verified, has_password]
+  properties:
+    enabled: { type: boolean }
+    bound: { type: boolean }
+    can_unbind: { type: boolean }
+    has_email: { type: boolean }
+    email: { type: string, maxLength: 254 }
+    email_verified: { type: boolean }
+    has_password: { type: boolean }
+    nickname: { type: string }
+    avatar_url: { type: string }
+    bound_at: { type: string, format: date-time }
+
+error:
+  description: Structured error
+  content:
+    application/json:
+      schema:
+        $ref: ../../openapi.yaml#/components/schemas/Error
