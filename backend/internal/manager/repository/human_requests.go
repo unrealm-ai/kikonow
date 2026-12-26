@@ -287,24 +287,10 @@ func scanHumanRequest(row scanner) (service.HumanRequest, error) {
 }
 
 func createHumanRequest(ctx context.Context, tx *sql.Tx, scope service.HumanRuntimeScope, question *service.HumanQuestion) (service.HumanRequest, error) {
-	var workPending bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM manager_work_boundaries WHERE turn_id=$1)`, scope.Turn).Scan(&workPending); err != nil {
-		return service.HumanRequest{}, err
-	}
-	if workPending {
-		return service.HumanRequest{}, service.Fail("work_boundary_conflict", 409, "本轮已提交事项结束动作")
-	}
-	if scope.CardBoundaryProfile != "" {
-		// CX must not prepare a confirmation and a handoff in the same
-		// turn. The shared session row is already locked by lockRuntimeActor.
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM manager_task_card_handoffs WHERE source_turn_id=$1)`, scope.Turn).Scan(&workPending); err != nil {
-			return service.HumanRequest{}, err
-		}
-		if workPending {
-			return service.HumanRequest{}, service.Fail("work_boundary_conflict", 409, "本轮已受理任务卡交接")
-		}
-	}
 	var out service.HumanRequest
+	if err := ensureHumanRequestBoundariesOpen(ctx, tx, scope); err != nil {
+		return out, err
+	}
 	if question == nil {
 		return out, service.Fail("invalid_human_question", 400, "确认问题不能为空")
 	}
@@ -322,63 +308,15 @@ func createHumanRequest(ctx context.Context, tx *sql.Tx, scope service.HumanRunt
 	if scope.CorrectionRequestID != "" && (question.AnswerType != "decision" || len(question.Questions) != 0) {
 		return out, service.Fail("human_reapproval_required", 409, "请为修改后的方案发起审批，不要提交表单或题目")
 	}
-
-	existing, err := scanHumanRequest(tx.QueryRowContext(ctx, `SELECT id,version,state,question,fenced_at IS NOT NULL FROM manager_human_requests WHERE turn_id=$1 AND replaces_request_id IS NULL`, scope.Turn))
-	if err == nil {
-		comparison := *question
-		// The new tool omits scope. For an exact preparing replay, reuse the
-		// scope already captured by that candidate/version, not today's rules.
-		if comparison.QuestionScope == "" && comparison.CandidateID != "" &&
-			comparison.CandidateID == existing.Question.CandidateID && comparison.RulesVersion == existing.Question.RulesVersion {
-			comparison.QuestionScope = existing.Question.QuestionScope
-		}
-		if reflect.DeepEqual(existing.Question, comparison) && existing.State == "preparing" {
-			return existing, nil
-		}
-		return out, service.Fail("human_request_conflict", 409, "本轮已有确认请求")
+	if existing, replayed, err := existingPreparingHumanRequest(ctx, tx, scope.Turn, question); err != nil || replayed {
+		return existing, err
 	}
-	if !isMissing(err) {
+	if err := ensureTurnToolCallsOpen(ctx, tx, scope.Turn); err != nil {
 		return out, err
 	}
-	if err = ensureTurnToolCallsOpen(ctx, tx, scope.Turn); err != nil {
+	card, err := prepareHumanRequestCard(ctx, tx, scope, question.TaskID)
+	if err != nil {
 		return out, err
-	}
-	var card cardBinding
-	if scope.CorrectionRequestID != "" && question.TaskID != "" {
-		var previous string
-		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(card_task_id::text,'') FROM manager_human_requests WHERE id=$1`, scope.CorrectionRequestID).Scan(&previous); err != nil {
-			return out, err
-		}
-		if previous != question.TaskID {
-			return out, cardConflict()
-		}
-	}
-
-	if question.TaskID != "" {
-		card, err = boundCard(ctx, tx, workSource{input: scope.InputID, session: scope.Identity.SessionID, role: scope.Mode}, question.TaskID)
-		if err != nil {
-			return out, err
-		}
-		if card.ID == "" {
-			return out, cardConflict()
-		}
-		if scope.CorrectionRequestID != "" {
-			result, releaseErr := tx.ExecContext(ctx, `UPDATE manager_human_requests SET card_gate_released_at=now()
- WHERE id=$1 AND card_task_id=$2 AND card_edition=$3 AND state='revised' AND card_gate_released_at IS NULL`, scope.CorrectionRequestID, card.ID, card.Edition)
-			if releaseErr != nil {
-				return out, releaseErr
-			}
-			n, releaseErr := result.RowsAffected()
-			if releaseErr != nil {
-				return out, releaseErr
-			}
-			if n != 1 {
-				return out, cardConflict()
-			}
-		}
-		if err = ensureCardNotWaiting(ctx, tx, card.ID); err != nil {
-			return out, err
-		}
 	}
 	if err = question.ValidateNewMode(); err != nil {
 		return out, err
@@ -412,6 +350,90 @@ func createHumanRequest(ctx context.Context, tx *sql.Tx, scope service.HumanRunt
 		return out, err
 	}
 	return out, cardVersion(ctx, tx, card)
+}
+
+func ensureHumanRequestBoundariesOpen(ctx context.Context, tx *sql.Tx, scope service.HumanRuntimeScope) error {
+	var workPending bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM manager_work_boundaries WHERE turn_id=$1)`, scope.Turn).Scan(&workPending); err != nil {
+		return err
+	}
+	if workPending {
+		return service.Fail("work_boundary_conflict", 409, "本轮已提交事项结束动作")
+	}
+	if scope.CardBoundaryProfile != "" {
+		// CX must not prepare a confirmation and a handoff in the same
+		// turn. The shared session row is already locked by lockRuntimeActor.
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM manager_task_card_handoffs WHERE source_turn_id=$1)`, scope.Turn).Scan(&workPending); err != nil {
+			return err
+		}
+		if workPending {
+			return service.Fail("work_boundary_conflict", 409, "本轮已受理任务卡交接")
+		}
+	}
+	return nil
+}
+
+func existingPreparingHumanRequest(ctx context.Context, tx *sql.Tx, turn string, question *service.HumanQuestion) (service.HumanRequest, bool, error) {
+	existing, err := scanHumanRequest(tx.QueryRowContext(ctx, `SELECT id,version,state,question,fenced_at IS NOT NULL FROM manager_human_requests WHERE turn_id=$1 AND replaces_request_id IS NULL`, turn))
+	if err == nil {
+		comparison := *question
+		// The new tool omits scope. For an exact preparing replay, reuse the
+		// scope already captured by that candidate/version, not today's rules.
+		if comparison.QuestionScope == "" && comparison.CandidateID != "" &&
+			comparison.CandidateID == existing.Question.CandidateID && comparison.RulesVersion == existing.Question.RulesVersion {
+			comparison.QuestionScope = existing.Question.QuestionScope
+		}
+		if reflect.DeepEqual(existing.Question, comparison) && existing.State == "preparing" {
+			return existing, true, nil
+		}
+		return service.HumanRequest{}, false, service.Fail("human_request_conflict", 409, "本轮已有确认请求")
+	}
+	if !isMissing(err) {
+		return service.HumanRequest{}, false, err
+	}
+	return service.HumanRequest{}, false, nil
+}
+
+func prepareHumanRequestCard(ctx context.Context, tx *sql.Tx, scope service.HumanRuntimeScope, taskID string) (cardBinding, error) {
+	var card cardBinding
+	if taskID == "" {
+		return card, nil
+	}
+	if scope.CorrectionRequestID != "" {
+		var previous string
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(card_task_id::text,'') FROM manager_human_requests WHERE id=$1`, scope.CorrectionRequestID).Scan(&previous); err != nil {
+			return card, err
+		}
+		if previous != taskID {
+			return card, cardConflict()
+		}
+	}
+	var err error
+	card, err = boundCard(ctx, tx, workSource{input: scope.InputID, session: scope.Identity.SessionID, role: scope.Mode}, taskID)
+	if err != nil {
+		return card, err
+	}
+	if card.ID == "" {
+		return card, cardConflict()
+	}
+	if scope.CorrectionRequestID != "" {
+		result, releaseErr := tx.ExecContext(ctx, `UPDATE manager_human_requests SET card_gate_released_at=now()
+ WHERE id=$1 AND card_task_id=$2 AND card_edition=$3 AND state='revised' AND card_gate_released_at IS NULL`, scope.CorrectionRequestID, card.ID, card.Edition)
+		if releaseErr != nil {
+			return card, releaseErr
+		}
+		n, releaseErr := result.RowsAffected()
+		if releaseErr != nil {
+			return card, releaseErr
+		}
+		if n != 1 {
+			return card, cardConflict()
+		}
+	}
+	if err = ensureCardNotWaiting(ctx, tx, card.ID); err != nil {
+		return card, err
+	}
+	return card, nil
 }
 
 func selectHumanRecipient(rules service.HumanRecipients, q service.HumanQuestion) (service.HumanRecipient, error) {

@@ -126,7 +126,7 @@ func TestDeveloperModeLocalCodexConfigurationAndExecution(t *testing.T) {
 		t.Helper()
 		var platformErr *service.Error
 		var managerErr *manager.Error
-		if !(errors.As(err, &platformErr) && platformErr.Code == blocked || errors.As(err, &managerErr) && managerErr.Code == blocked) {
+		if (!errors.As(err, &platformErr) || platformErr.Code != blocked) && (!errors.As(err, &managerErr) || managerErr.Code != blocked) {
 			t.Fatalf("want %s, got %v", blocked, err)
 		}
 	}

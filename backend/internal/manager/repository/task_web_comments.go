@@ -28,7 +28,7 @@ func (s *Store) stopWebTaskCard(ctx context.Context, w, actor, id string, expect
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit or the operational error owns the result.
 	var edition int
 	var allowed bool
 	err = tx.QueryRowContext(ctx, `SELECT k.card_edition,manager_web_task_card_can_comment(k.id,$2) FROM manager_tasks k
@@ -61,7 +61,7 @@ func (s *Store) WebCardComments(ctx context.Context, w, actor, id string) (servi
 	if err != nil {
 		return out, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Read-only transaction.
 	var allowed bool
 	var state string
 	var edition int
@@ -91,7 +91,7 @@ func (s *Store) WebCardComments(ctx context.Context, w, actor, id string) (servi
 	if err != nil {
 		return out, err
 	}
-	defer rows.Close() //nolint:errcheck
+	defer rows.Close() //nolint:errcheck // Explicit close is checked below.
 	for rows.Next() {
 		var v service.WebCardComment
 		if err = rows.Scan(&v.ID, &v.Author, &v.Text, &v.CreatedAt, &v.Status); err != nil {
@@ -114,7 +114,7 @@ func (s *Store) AddWebCardComment(ctx context.Context, w, actor, id, key, body s
 	if err != nil {
 		return v, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit or the operational error owns the result.
 	var edition int
 	var state, origin string
 	var everBackground bool
@@ -218,7 +218,11 @@ func (s *Store) queueInlineWebCardComment(ctx context.Context, tx *sql.Tx, w, id
 	if err != nil {
 		return "", err
 	}
-	if n, _ := result.RowsAffected(); n != 1 {
+	n, err := result.RowsAffected()
+	if err != nil {
+		return "", err
+	}
+	if n != 1 {
 		return "", cardConflict()
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO manager_task_card_inputs(input_id,task_id,edition) SELECT $1,id,card_edition FROM manager_tasks WHERE id=$2`, input, id); err != nil {

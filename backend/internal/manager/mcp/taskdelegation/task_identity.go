@@ -44,35 +44,12 @@ func translateLegacyToolCall(r *http.Request, d *manager.Delegation, a toolAcces
 	if json.Unmarshal(params["name"], &name) != nil {
 		return nil
 	}
-	replacement := ""
-	switch name {
-	case oldReplyWithFilesTool:
-		replacement = replyWithFilesTool
-	case oldArtifactSelectTool, previousArtifactSelectTool:
-		var args map[string]json.RawMessage
-		var ids []string
-		if json.Unmarshal(params["arguments"], &args) != nil || len(args) != 1 || json.Unmarshal(args["artifact_ids"], &ids) != nil {
-			return nil // Let the transport reject the unsupported old wire shape.
-		}
-		files := make([]manager.FileRef, 0, len(ids))
-		for _, id := range ids {
-			files = append(files, manager.FileRef{Kind: manager.FileArtifact, ID: id})
-		}
-		params["arguments"], err = json.Marshal(manager.DelegationArgs{Files: files})
+	if rewritten, handled, err := rewriteLegacyToolName(name, req, params); handled || err != nil {
 		if err != nil {
 			return err
 		}
-		replacement = replyWithFilesTool
-	}
-	if replacement != "" {
-		// Keep old clients working without listing the old name. SDK dispatch
-		// still runs the new name through the same audience, report and grant gates.
-		params["name"], err = json.Marshal(replacement)
-		if err != nil {
-			return err
-		}
-		body, err = replaceToolCallParams(req, params)
-		return err
+		body = rewritten
+		return nil
 	}
 	var args map[string]json.RawMessage
 	if json.Unmarshal(params["arguments"], &args) != nil {
@@ -83,19 +60,58 @@ func translateLegacyToolCall(r *http.Request, d *manager.Delegation, a toolAcces
 	if usesUserRequirements(name) && args["instruction"] != nil && args["user_requirements"] == nil {
 		args["user_requirements"] = args["instruction"]
 		delete(args, "instruction")
-		params["arguments"], err = json.Marshal(args)
-		if err != nil {
-			return err
-		}
-		body, err = replaceToolCallParams(req, params)
-		if err != nil {
+		if body, err = marshalUpdatedToolArgs(req, params, args); err != nil {
 			return err
 		}
 	}
+	if rewritten, ok, err := rewriteLegacySessionSelector(r, d, a, name, req, params, args); err != nil {
+		return err
+	} else if ok {
+		body = rewritten
+	}
+	return nil
+}
+
+func rewriteLegacyToolName(name string, req, params map[string]json.RawMessage) ([]byte, bool, error) {
+	replacement := ""
+	switch name {
+	case oldReplyWithFilesTool:
+		replacement = replyWithFilesTool
+	case oldArtifactSelectTool, previousArtifactSelectTool:
+		var args map[string]json.RawMessage
+		var ids []string
+		if json.Unmarshal(params["arguments"], &args) != nil || len(args) != 1 || json.Unmarshal(args["artifact_ids"], &ids) != nil {
+			return nil, true, nil // Let the transport reject the unsupported old wire shape.
+		}
+		files := make([]manager.FileRef, 0, len(ids))
+		for _, id := range ids {
+			files = append(files, manager.FileRef{Kind: manager.FileArtifact, ID: id})
+		}
+		var err error
+		params["arguments"], err = json.Marshal(manager.DelegationArgs{Files: files})
+		if err != nil {
+			return nil, true, err
+		}
+		replacement = replyWithFilesTool
+	default:
+		return nil, false, nil
+	}
+	// Keep old clients working without listing the old name. SDK dispatch
+	// still runs the new name through the same audience, report and grant gates.
+	var err error
+	params["name"], err = json.Marshal(replacement)
+	if err != nil {
+		return nil, true, err
+	}
+	body, err := replaceToolCallParams(req, params)
+	return body, true, err
+}
+
+func rewriteLegacySessionSelector(r *http.Request, d *manager.Delegation, a toolAccess, name string, req, params, args map[string]json.RawMessage) ([]byte, bool, error) {
 	var session string
 	if a.report || a.schemaOnly || !legacyTaskSelector(name) || args["task_id"] != nil ||
 		json.Unmarshal(args["session_id"], &session) != nil || !manager.ValidID(session) {
-		return nil
+		return nil, false, nil
 	}
 	ctx := r.Context()
 	if a.scope.WebGroup != nil {
@@ -108,19 +124,24 @@ func translateLegacyToolCall(r *http.Request, d *manager.Delegation, a toolAcces
 	if err != nil || v.TaskID == nil || !manager.ValidID(*v.TaskID) {
 		// The regular strict schema still rejects the unresolvable alias. Don't
 		// reflect a guessed or unauthorized identifier in a recovery hint.
-		return nil
+		return nil, false, nil
 	}
 	args["task_id"], err = json.Marshal(*v.TaskID)
 	if err != nil {
-		return err
+		return nil, false, err
 	}
 	delete(args, "session_id")
+	body, err := marshalUpdatedToolArgs(req, params, args)
+	return body, err == nil, err
+}
+
+func marshalUpdatedToolArgs(req, params, args map[string]json.RawMessage) ([]byte, error) {
+	var err error
 	params["arguments"], err = json.Marshal(args)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	body, err = replaceToolCallParams(req, params)
-	return err
+	return replaceToolCallParams(req, params)
 }
 
 func replaceToolCallParams(req, params map[string]json.RawMessage) ([]byte, error) {

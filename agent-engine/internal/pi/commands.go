@@ -182,7 +182,7 @@ func (c *Client) cancelPrompt(ctx context.Context, onUpdate func(Update)) (strin
 	if err != nil {
 		// Try clearing without waiting for its reply; this has no consumption
 		// evidence but preserves the abort ordering of the old RPC path.
-		_ = c.sendCommand(abortCtx, map[string]any{"type": "clear_queue"})
+		_ = c.sendCommand(abortCtx, map[string]any{"type": "clear_queue"}) //nolint:errcheck // Best-effort queue clear before abort; abort outcome governs failure.
 	}
 	if err := c.sendCommand(abortCtx, map[string]any{"type": "abort"}); err != nil {
 		return "cancelled", errors.Join(ctx.Err(), err)

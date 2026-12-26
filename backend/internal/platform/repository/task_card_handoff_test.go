@@ -139,7 +139,7 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 		raw := json.RawMessage(`[{"conversation_id":"` + noticeConversation + `"}]`)
 		tx, err := db.BeginTx(ctx, nil)
 		check(err)
-		defer func() { _ = tx.Rollback() }()
+		defer func() { _ = tx.Rollback() }() //nolint:errcheck // Explicit commit below.
 		check(managerrepo.ValidateTriggerTargetsTx(ctx, tx, workspace, owner, first, raw))
 		check(managerrepo.SnapshotTriggerNotificationsTx(ctx, tx, binding.ID, card.ID, binding.Version, raw))
 		check(tx.Commit())

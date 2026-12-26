@@ -77,6 +77,17 @@ func (s *Server) capabilityCall(r *http.Request) (any, int, error) {
 	call := service.CapabilityCall{ID: service.NewID(), InputID: input, NativeID: req.NativeID, PluginID: req.PluginID, Tool: req.Tool, Status: "denied"}
 	reason := "capability_forbidden"
 	call.ErrorCode = &reason
+	authorizeCapabilityCall(resources, req, actor, &call)
+	if call.Status == "authorized" && req.Phase == "check" {
+		return map[string]bool{"allowed": true}, 200, nil
+	}
+	if err = store.RecordCapabilityCall(ctx, v, call); err != nil {
+		return nil, 0, err
+	}
+	return map[string]any{"allowed": call.Status == "authorized", "call_id": call.ID}, 200, nil
+}
+
+func authorizeCapabilityCall(resources platform.RuntimeResources, req capabilityRequest, actor string, call *service.CapabilityCall) {
 	for _, p := range resources.Plugins {
 		if p.Source == platform.ChannelPluginSource && req.Phase != "check" || req.Phase == "check" && len(p.Headers) == 0 {
 			continue
@@ -99,13 +110,6 @@ func (s *Server) capabilityCall(r *http.Request) (any, int, error) {
 			call.Actor = actor
 		}
 	}
-	if call.Status == "authorized" && req.Phase == "check" {
-		return map[string]bool{"allowed": true}, 200, nil
-	}
-	if err = store.RecordCapabilityCall(ctx, v, call); err != nil {
-		return nil, 0, err
-	}
-	return map[string]any{"allowed": call.Status == "authorized", "call_id": call.ID}, 200, nil
 }
 
 func matchesNativeSchema(actual, expected json.RawMessage) bool {

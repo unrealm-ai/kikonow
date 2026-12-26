@@ -242,24 +242,10 @@ func (s *PackageService) Update(ctx context.Context, w, actor, employee, id stri
 		if e != nil {
 			return e
 		}
-		if v.ChannelRetired && r.Enabled != nil && *r.Enabled {
-			return Fail("channel_package_retired", 409, "旧机器人能力包不能重新启用")
-		}
-		if v.ChannelProvider != "" && (r.Skills != nil || r.Plugins != nil || r.WechatBindingIDs != nil || r.XiaohongshuAccounts != nil) {
-			return Fail("channel_package_managed", 409, "渠道业务插件由系统维护，可调整能力包启停和使用范围")
-		}
-		if v.AssistantToolSet != "" && (r.Name != nil || r.Description != nil || r.Skills != nil || r.Plugins != nil || r.WechatBindingIDs != nil) {
-			return Fail("builtin_package_read_only", 409, "内置包只能修改启停和使用范围")
-		}
-		if v.Version != r.Version {
-			return Fail("package_version_conflict", 409, "能力包已更新，请刷新后重试")
-		}
-		if r.Scope != nil && (r.ConversationScope != nil || v.ConversationScope != nil) {
-			return Fail("invalid_package_scope", 400, "不能同时修改新旧范围或回退旧范围")
+		if e = validatePackagePatchGuard(v, r); e != nil {
+			return e
 		}
 		previous := v
-		oldConversationScope := v.ConversationScope
-		oldScope := v.Scope
 		applyPackagePatch(&v, r)
 		if r.WechatBindingIDs != nil {
 			v.WechatBindingIDs = *r.WechatBindingIDs
@@ -270,36 +256,8 @@ func (s *PackageService) Update(ctx context.Context, w, actor, employee, id stri
 		if e = validatePackage(&v); e != nil {
 			return e
 		}
-		if r.WorkScope != nil {
-			for _, id := range r.WorkScope.EmployeeIDs {
-				if e = t.Employee(ctx, id); e != nil {
-					return e
-				}
-			}
-		}
-		if r.ConversationScope != nil {
-			if e = validateConversationReferences(ctx, t, v, oldConversationScope); e != nil {
-				return e
-			}
-		}
-		if r.Scope != nil {
-			if e = validatePackageSelectorChanges(ctx, t, v, oldScope); e != nil {
-				return e
-			}
-			if e = validatePackageMembers(ctx, t, v.Scope); e != nil {
-				return e
-			}
-		}
-		if r.TriggerScope != nil {
-			if e = validatePackageTriggers(ctx, t, v); e != nil {
-				return e
-			}
-		}
-		// Metadata/disable edits must still work when a bound resource was disabled.
-		if r.Skills != nil || r.Plugins != nil || r.Enabled != nil && *r.Enabled {
-			if e = validatePackageReferences(ctx, t, v, previous); e != nil {
-				return e
-			}
+		if e = validatePackagePatchScopes(ctx, t, v, previous, r); e != nil {
+			return e
 		}
 		v.Version++
 		if e = t.Save(ctx, v, false); e != nil {
@@ -309,6 +267,60 @@ func (s *PackageService) Update(ctx context.Context, w, actor, employee, id stri
 		return e
 	})
 	return v, e
+}
+
+func validatePackagePatchGuard(v CapabilityPackage, r PackagePatch) error {
+	if v.ChannelRetired && r.Enabled != nil && *r.Enabled {
+		return Fail("channel_package_retired", 409, "旧机器人能力包不能重新启用")
+	}
+	if v.ChannelProvider != "" && (r.Skills != nil || r.Plugins != nil || r.WechatBindingIDs != nil || r.XiaohongshuAccounts != nil) {
+		return Fail("channel_package_managed", 409, "渠道业务插件由系统维护，可调整能力包启停和使用范围")
+	}
+	if v.AssistantToolSet != "" && (r.Name != nil || r.Description != nil || r.Skills != nil || r.Plugins != nil || r.WechatBindingIDs != nil) {
+		return Fail("builtin_package_read_only", 409, "内置包只能修改启停和使用范围")
+	}
+	if v.Version != r.Version {
+		return Fail("package_version_conflict", 409, "能力包已更新，请刷新后重试")
+	}
+	if r.Scope != nil && (r.ConversationScope != nil || v.ConversationScope != nil) {
+		return Fail("invalid_package_scope", 400, "不能同时修改新旧范围或回退旧范围")
+	}
+	return nil
+}
+
+func validatePackagePatchScopes(ctx context.Context, t PackageTx, v, previous CapabilityPackage, r PackagePatch) error {
+	if r.WorkScope != nil {
+		for _, id := range r.WorkScope.EmployeeIDs {
+			if e := t.Employee(ctx, id); e != nil {
+				return e
+			}
+		}
+	}
+	if r.ConversationScope != nil {
+		if e := validateConversationReferences(ctx, t, v, previous.ConversationScope); e != nil {
+			return e
+		}
+	}
+	if r.Scope != nil {
+		if e := validatePackageSelectorChanges(ctx, t, v, previous.Scope); e != nil {
+			return e
+		}
+		if e := validatePackageMembers(ctx, t, v.Scope); e != nil {
+			return e
+		}
+	}
+	if r.TriggerScope != nil {
+		if e := validatePackageTriggers(ctx, t, v); e != nil {
+			return e
+		}
+	}
+	// Metadata/disable edits must still work when a bound resource was disabled.
+	if r.Skills != nil || r.Plugins != nil || r.Enabled != nil && *r.Enabled {
+		if e := validatePackageReferences(ctx, t, v, previous); e != nil {
+			return e
+		}
+	}
+	return nil
 }
 func (s *PackageService) CopyTemplate(ctx context.Context, w, actor, employee, template string, r PackageCopy) (CapabilityPackage, error) {
 	var out CapabilityPackage

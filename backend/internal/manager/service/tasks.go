@@ -211,7 +211,7 @@ func (s *Service) GetTask(ctx context.Context, w, actor, id string) (TaskDetail,
 	}
 	v, err := s.Store.Task(ctx, w, actor, id)
 	if err == nil {
-		v.Task.projectCardSteps()
+		v.projectCardSteps()
 	}
 	return v, err
 }

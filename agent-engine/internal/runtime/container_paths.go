@@ -82,7 +82,7 @@ func (s *Sandboxes) containerArgs(v environment.Descriptor) ([]string, error) {
 		if !uuidPattern.MatchString(v.ConversationID) || v.TaskID != "" || v.TaskSpaceID != "" || v.SessionID != "" || v.LegacyTaskDirectory {
 			return nil, errors.New("invalid conversation owner")
 		}
-	} else if !uuidPattern.MatchString(v.TaskID) || !uuidPattern.MatchString(v.TaskSpaceID) || (!uuidPattern.MatchString(v.SessionID) && !(v.LegacyTaskDirectory && v.Lifecycle == "archived" && v.SessionID == "")) {
+	} else if !uuidPattern.MatchString(v.TaskID) || !uuidPattern.MatchString(v.TaskSpaceID) || (!uuidPattern.MatchString(v.SessionID) && (!v.LegacyTaskDirectory || v.Lifecycle != "archived" || v.SessionID != "")) {
 		return nil, errors.New("invalid task owner")
 	}
 	contextRoot, err := nodeDirectory("context")

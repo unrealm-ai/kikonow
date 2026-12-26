@@ -345,8 +345,7 @@ func TestHumanRecipientsAcrossChannels(t *testing.T) {
 			if err := legacyQuestion.Validate(); err != nil {
 				t.Fatal(err)
 			}
-			rawLegacy, err := json.Marshal(legacyQuestion)
-			if err != nil {
+			if _, err := json.Marshal(legacyQuestion); err != nil {
 				t.Fatal(err)
 			}
 			scope := start(t, task.ID, input)
@@ -358,7 +357,7 @@ func TestHumanRecipientsAcrossChannels(t *testing.T) {
 			}
 			request := created.(manager.HumanRequest)
 			legacyQuestion.TaskID = request.Question.TaskID
-			rawLegacy, err = json.Marshal(legacyQuestion)
+			rawLegacy, err := json.Marshal(legacyQuestion)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -562,7 +561,9 @@ func TestHumanRecipientsAcrossChannels(t *testing.T) {
 				var sid, iid string
 				if err := db.QueryRow(`SELECT i.session_id,i.id FROM manager_inputs i JOIN manager_channel_inbox n ON n.input_id=i.id WHERE n.id=$1`, inbox.ID).Scan(&sid, &iid); err != nil {
 					var status, code string
-					_ = db.QueryRow(`SELECT status,COALESCE(error_code,'') FROM manager_channel_inbox WHERE id=$1`, inbox.ID).Scan(&status, &code)
+					if diagErr := db.QueryRow(`SELECT status,COALESCE(error_code,'') FROM manager_channel_inbox WHERE id=$1`, inbox.ID).Scan(&status, &code); diagErr != nil {
+						t.Fatalf("group message lacks admitted input (diag err=%v): %v", diagErr, err)
+					}
 					t.Fatalf("group message lacks admitted input (%s %s): %v", status, code, err)
 				}
 				scope := start(t, sid, iid)

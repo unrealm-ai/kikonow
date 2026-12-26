@@ -51,7 +51,11 @@ func callCodexResourcesWithRealAppServer(t *testing.T, prompt string, servers ma
 			return
 		}
 		input := fmt.Sprint(req["input"])
-		skillArgs, _ := json.Marshal(map[string]string{"path": skillFile})
+		skillArgs, err := json.Marshal(map[string]string{"path": skillFile})
+		if err != nil {
+			t.Error(err)
+			return
+		}
 		step, tool, args := "skill", codexSkillTool, string(skillArgs)
 		if strings.Contains(input, "Pinned private fixture body") {
 			step, tool, args = "relay", "example", "{}"
@@ -67,7 +71,9 @@ func callCodexResourcesWithRealAppServer(t *testing.T, prompt string, servers ma
 				t.Error("cannot encode synthetic model output")
 				return
 			}
-			_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, raw)
+			if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, raw); err != nil {
+				t.Error(err)
+			}
 		}
 		id, itemID := "resp_"+step, "item_"+step
 		var start, finish map[string]any
@@ -123,7 +129,7 @@ func callCodexResourcesWithRealAppServer(t *testing.T, prompt string, servers ma
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	var final string
 	_, err = c.RunTurn(ctx, "Exercise two explicitly granted fixture tools.", nil, func(event harness.Event) {
 		if event.Kind == harness.AssistantMessage && !event.Commentary {
@@ -149,7 +155,7 @@ func callCodexResourcesWithMacLogin(t *testing.T, prompt string, servers map[str
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	var final string
 	_, err = c.RunTurn(ctx, "This is a fixture integration check. First actually call the Runner read tool to read `"+skillFile+"`. Then actually call the available third-party tool named example. Do not substitute filesystem or network calls for these tools. If both calls succeed, output only CX_SKILL_AND_PLUGIN_OK.", nil, func(event harness.Event) {
 		if event.Kind == harness.AssistantMessage && !event.Commentary {

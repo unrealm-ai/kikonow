@@ -90,7 +90,7 @@ func TestRemoteToolOutcomeMigrationUnblocksLegacySession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Explicit commit below.
 	if _, err = tx.Exec(`INSERT INTO platform_plugins(id,name,version,current_version_id,builtin_key) VALUES($1,'GitHub',1,$2,'github')`, plugin, version); err != nil {
 		t.Fatal(err)
 	}

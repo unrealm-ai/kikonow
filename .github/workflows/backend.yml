@@ -61,15 +61,16 @@ jobs:
           cache-dependency-path: |
             agent-engine/package-lock.json
             sandbox-runner/builtin-mcp/package-lock.json
-      - name: Install contract validator
-        run: python -m pip install -r event-hub/requirements-dev.txt
+      - name: Install contract validator and media runtime packages
+        run: |
+          python -m pip install -r event-hub/requirements-dev.txt
+          bash .github/scripts/install-runtime-packages.sh ffmpeg
       - name: Lint, contracts and PostgreSQL tests
         run: make check COMPONENT=backend OPENAPI_VALIDATOR=openapi-spec-validator
       - name: Build backend
         run: make -C backend build VERSION="$GITHUB_SHA"
       - name: Install upstream execution runtime
         run: |
-          bash .github/scripts/install-runtime-packages.sh ffmpeg
           npm ci --no-audit --no-fund --prefix agent-engine
           npm ci --no-audit --no-fund --prefix sandbox-runner/builtin-mcp
           npm rebuild node-pty --prefix sandbox-runner/builtin-mcp

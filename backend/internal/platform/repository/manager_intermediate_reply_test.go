@@ -23,7 +23,7 @@ func TestPiIntermediateChatReplyBeforeFinalDelivery(t *testing.T) {
 			var w, actor, agent, session, input, group, binding, inbox string
 			switch surface {
 			case "feishu_private", "dingtalk_private":
-				db, m, store, w, _, agent, binding = channelManagerFixture(t)
+				db, m, store, w, _, _, binding = channelManagerFixture(t)
 				evt := inboundFixture(binding, "immediate-source", "sender")
 				if surface == "dingtalk_private" {
 					reviewExec(t, db, `UPDATE platform_channel_bindings SET provider='dingtalk' WHERE id=$1`, binding)

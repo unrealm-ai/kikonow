@@ -16,7 +16,9 @@ func TestReplyClaimFailureCarriesSafeStopDetails(t *testing.T) {
 		case "/api/internal/v1/channel-deliveries/claim":
 			http.Error(w, "redact-response-body", http.StatusUnauthorized)
 		default:
-			_, _ = w.Write([]byte(`{"items":[]}`))
+			if _, err := w.Write([]byte(`{"items":[]}`)); err != nil {
+				t.Error(err)
+			}
 		}
 	}))
 	defer server.Close()

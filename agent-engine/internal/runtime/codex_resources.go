@@ -228,7 +228,7 @@ func nativeSkillReadGuard(readTool, contextRoot, skillDir string, grants map[str
 		if err != nil {
 			return false
 		}
-		defer root.Close()
+		defer func() { _ = root.Close() }() //nolint:errcheck // Read-only directory handle.
 		current := ""
 		for part := range strings.SplitSeq(file, "/") {
 			current = path.Join(current, part)

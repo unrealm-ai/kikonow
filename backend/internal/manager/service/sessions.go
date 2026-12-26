@@ -79,15 +79,7 @@ func (s *Service) createSessionResult(ctx context.Context, w, actor, key string,
 		return Session{}, false, legacyErr
 	}
 	r.DeliveryMode = mode
-	target := Target{WorkspaceMCPAgent: r.WorkspaceMCPAgent, Workspace: w, Actor: actor, Conversation: r.ConversationID, TaskSpaceID: r.TaskSpaceID, AgentID: r.AgentID, ChatSchedule: scheduled}
-	if source != nil {
-		target.Source = &source.Identity
-		target.SourceInputID = source.InputID
-		target.AdoptTaskID = source.CardTaskID
-		if scheduled == nil {
-			target.DelegatedFiles = &DelegatedFiles{IDs: r.AttachmentIDs, Paths: r.AttachmentPaths, SourceFilesUnused: source.SourceFilesUnused}
-		}
-	}
+	target := buildSessionCreateTarget(w, actor, r, source, scheduled)
 	if !validSessionOwner(r, target.Source) || (r.Mode != "chat" && r.Mode != "task") || !validAttachmentSelection(r.AttachmentPaths, r.AttachmentIDs, source != nil) || !validTitle(r.Title) || r.Input != nil && !validMessageText(r.Input.Text, r.AttachmentPaths, r.AttachmentIDs) {
 		return Session{}, false, Fail("invalid_argument", 400, "会话参数无效")
 	}
@@ -105,16 +97,12 @@ func (s *Service) createSessionResult(ctx context.Context, w, actor, key string,
 	err = s.Store.WithSession(ctx, target, func(tx SessionTx) error {
 		id, d, replayed, receipt = initialID, initialDedup, false, Session{}
 		if r.Input != nil {
-			found, err := tx.FindDedup(d)
+			foundID, hit, err := lookupSessionCreateDedup(tx, d, requestedMode, legacyFingerprint)
 			if err != nil {
 				return err
 			}
-			if found != nil {
-				if found.Fingerprint != d.Fingerprint && (requestedMode != "" || found.Fingerprint != legacyFingerprint) {
-					return Fail("idempotency_conflict", 409, "去重键已用于其他内容")
-				}
-				id = found.SessionID
-				replayed = true
+			if hit {
+				id, replayed = foundID, true
 				return nil
 			}
 		}
@@ -130,19 +118,8 @@ func (s *Service) createSessionResult(ctx context.Context, w, actor, key string,
 			return err
 		}
 		v := Session{ID: id, WorkspaceID: w, AgentID: st.AgentID, ConversationID: r.ConversationID, TaskSpaceID: st.TaskSpaceID, CreatedBy: actor, Mode: r.Mode, Title: r.Title, Lifecycle: "active", Revision: 1, Configuration: cfg, CreatedAt: time.Now().UTC()}
-		if r.Mode == "task" {
-			task := target.AdoptTaskID
-			if task == "" {
-				task = NewID()
-			}
-			v.TaskID = &task
-			var chat *string
-			if target.Source != nil {
-				chat = &target.Source.SessionID
-			}
-			if err := tx.InsertTask(task, chat); err != nil {
-				return err
-			}
+		if err := insertTaskForSession(tx, target, &v); err != nil {
+			return err
 		}
 		if err := tx.InsertSession(v); err != nil {
 			return err
@@ -176,6 +153,46 @@ func (s *Service) createSessionResult(ctx context.Context, w, actor, key string,
 	}
 	v, err := s.Store.Session(ctx, w, actor, id)
 	return PublicSession(v), replayed, err
+}
+
+func buildSessionCreateTarget(w, actor string, r CreateSession, source *DelegationScope, scheduled *ChatScheduleRun) Target {
+	target := Target{WorkspaceMCPAgent: r.WorkspaceMCPAgent, Workspace: w, Actor: actor, Conversation: r.ConversationID, TaskSpaceID: r.TaskSpaceID, AgentID: r.AgentID, ChatSchedule: scheduled}
+	if source != nil {
+		target.Source = &source.Identity
+		target.SourceInputID = source.InputID
+		target.AdoptTaskID = source.CardTaskID
+		if scheduled == nil {
+			target.DelegatedFiles = &DelegatedFiles{IDs: r.AttachmentIDs, Paths: r.AttachmentPaths, SourceFilesUnused: source.SourceFilesUnused}
+		}
+	}
+	return target
+}
+
+func lookupSessionCreateDedup(tx SessionTx, d Dedup, requestedMode, legacyFingerprint string) (string, bool, error) {
+	found, err := tx.FindDedup(d)
+	if err != nil || found == nil {
+		return "", false, err
+	}
+	if found.Fingerprint != d.Fingerprint && (requestedMode != "" || found.Fingerprint != legacyFingerprint) {
+		return "", false, Fail("idempotency_conflict", 409, "去重键已用于其他内容")
+	}
+	return found.SessionID, true, nil
+}
+
+func insertTaskForSession(tx SessionTx, target Target, v *Session) error {
+	if v.Mode != "task" {
+		return nil
+	}
+	task := target.AdoptTaskID
+	if task == "" {
+		task = NewID()
+	}
+	v.TaskID = &task
+	var chat *string
+	if target.Source != nil {
+		chat = &target.Source.SessionID
+	}
+	return tx.InsertTask(task, chat)
 }
 
 func finishScheduledSession(tx SessionTx, scheduled *ChatScheduleRun, taskID *string) error {
@@ -508,37 +525,9 @@ func (s *Service) controlSessionMode(ctx context.Context, w, actor, id string, a
 func (s *Service) controlTarget(ctx context.Context, target Target, archive, web bool) (Session, error) {
 	w, actor, id, source := target.Workspace, target.Actor, target.Session, target.Source
 	err := s.Store.WithSession(ctx, target, func(tx SessionTx) error {
-		st := tx.State()
-		if source != nil && !archive && st.Session.PlanningState == "canceled" {
-			return CanceledTodoError{}
-		}
-		if !archive && (st.Session.PlanningState == "planned" || st.Session.PlanningState == "canceled") {
-			return Fail("task_not_started", 409, "未启动待办请使用取消待办，而不是停止执行")
-		}
-		if archive && st.Session.Lifecycle == "archived" {
-			return nil
-		}
-		if err := guardTaskDetailControl(st, web); err != nil {
+		noop, err := validateControlTargetState(tx, tx.State(), archive, web, source)
+		if err != nil || noop {
 			return err
-		}
-		if web {
-			if err := checkWebCardSessionControl(tx, archive); err != nil {
-				return err
-			}
-		}
-		if archive && ownerLifecycle(st) != "archived" && (st.Session.Execution.ActiveTurnID != nil || st.Session.Execution.QueuedInputCount > 0 || ((st.Session.Execution.BackgroundProcessCount == nil || *st.Session.Execution.BackgroundProcessCount != 0) && (st.Session.Execution.BlockReason == nil || *st.Session.Execution.BlockReason != "native_identity_uncommitted")) || (st.Session.Execution.BlockReason != nil && *st.Session.Execution.BlockReason != "remote_tool_outcome_unknown" && *st.Session.Execution.BlockReason != "native_identity_uncommitted") || st.StopRevision > st.AppliedStopRevision) {
-			return Fail("session_busy", 409, "执行会话仍在运行、排队或等待停止确认，请先停止并等待收尾；存在未知活动时须先核对处理后再归档")
-		}
-		if !archive {
-			if st.Session.Lifecycle == "archived" {
-				return Fail("session_archived", 409, "执行会话已归档")
-			}
-			if st.StopRevision > st.AppliedStopRevision && st.StopInputSeq == st.LastInputSeq {
-				return nil
-			}
-			if len(st.Session.Execution.RequiredActions) == 0 && st.Session.Execution.ActiveTurnID == nil && st.Session.Execution.QueuedInputCount == 0 && st.Session.Execution.BackgroundProcessCount != nil && *st.Session.Execution.BackgroundProcessCount == 0 && st.Session.Execution.BlockReason == nil {
-				return nil
-			}
 		}
 		reason := "session_stopped"
 		if archive {
@@ -563,6 +552,62 @@ func (s *Service) controlTarget(ctx context.Context, target Target, archive, web
 	}
 	v, err := s.Store.Session(ctx, w, actor, id)
 	return PublicSession(v), err
+}
+
+func validateControlTargetState(tx SessionTx, st SessionState, archive, web bool, source *DelegationIdentity) (bool, error) {
+	if source != nil && !archive && st.Session.PlanningState == "canceled" {
+		return false, CanceledTodoError{}
+	}
+	if !archive && (st.Session.PlanningState == "planned" || st.Session.PlanningState == "canceled") {
+		return false, Fail("task_not_started", 409, "未启动待办请使用取消待办，而不是停止执行")
+	}
+	if archive && st.Session.Lifecycle == "archived" {
+		return true, nil
+	}
+	if err := guardTaskDetailControl(st, web); err != nil {
+		return false, err
+	}
+	if web {
+		if err := checkWebCardSessionControl(tx, archive); err != nil {
+			return false, err
+		}
+	}
+	if archive && isArchiveBlockedByActivity(st) {
+		return false, Fail("session_busy", 409, "执行会话仍在运行、排队或等待停止确认，请先停止并等待收尾；存在未知活动时须先核对处理后再归档")
+	}
+	if !archive {
+		return validateStopTargetState(st)
+	}
+	return false, nil
+}
+
+func isArchiveBlockedByActivity(st SessionState) bool {
+	if ownerLifecycle(st) == "archived" {
+		return false
+	}
+	exec := st.Session.Execution
+	if exec.ActiveTurnID != nil || exec.QueuedInputCount > 0 || st.StopRevision > st.AppliedStopRevision {
+		return true
+	}
+	if (exec.BackgroundProcessCount == nil || *exec.BackgroundProcessCount != 0) &&
+		(exec.BlockReason == nil || *exec.BlockReason != "native_identity_uncommitted") {
+		return true
+	}
+	return exec.BlockReason != nil && *exec.BlockReason != "remote_tool_outcome_unknown" && *exec.BlockReason != "native_identity_uncommitted"
+}
+
+func validateStopTargetState(st SessionState) (bool, error) {
+	if st.Session.Lifecycle == "archived" {
+		return false, Fail("session_archived", 409, "执行会话已归档")
+	}
+	if st.StopRevision > st.AppliedStopRevision && st.StopInputSeq == st.LastInputSeq {
+		return true, nil
+	}
+	exec := st.Session.Execution
+	if len(exec.RequiredActions) == 0 && exec.ActiveTurnID == nil && exec.QueuedInputCount == 0 && exec.BackgroundProcessCount != nil && *exec.BackgroundProcessCount == 0 && exec.BlockReason == nil {
+		return true, nil
+	}
+	return false, nil
 }
 
 func (s *Service) RenameSession(ctx context.Context, w, actor, id string, title *string, revision int64) (Session, error) {

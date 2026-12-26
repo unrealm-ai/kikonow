@@ -77,17 +77,7 @@ func Handler(d *manager.Delegation, log *slog.Logger) (http.Handler, error) {
 	if err := json.Unmarshal(contract.Tools, &specs); err != nil {
 		return nil, err
 	}
-	catalogs := make(map[chatAudience]*sdk.Server)
-	for _, audience := range []chatAudience{{}, {channel: true}, {group: true}, {channel: true, group: true}, {channel: true, taskDetail: true}, {channel: true, group: true, taskDetail: true}} {
-		for _, current := range []bool{false, true} {
-			audience.current, audience.taskCards = current, false
-			catalogs[audience] = sdk.NewServer(&sdk.Implementation{Name: "task_delegation", Version: "1.0.0"}, nil)
-			if audience.channel || !audience.group {
-				audience.taskCards = true
-				catalogs[audience] = sdk.NewServer(&sdk.Implementation{Name: "task_delegation", Version: "1.0.0"}, nil)
-			}
-		}
-	}
+	catalogs := buildDelegationCatalogs()
 	report := sdk.NewServer(&sdk.Implementation{Name: "task_report", Version: "1.0.0"}, nil)
 	empty := sdk.NewServer(&sdk.Implementation{Name: "task_report", Version: "1.0.0"}, nil)
 	for _, spec := range specs {
@@ -95,52 +85,7 @@ func Handler(d *manager.Delegation, log *slog.Logger) (http.Handler, error) {
 		if op, ok := taskCardOperations[spec.Name]; ok {
 			name = op
 		}
-		call := func(ctx context.Context, _ *sdk.CallToolRequest, wire delegationToolArgs) (*sdk.CallToolResult, any, error) {
-			args := wire.DelegationArgs
-			if name == "start_sub_session" {
-				args.Instruction = wire.Instructions
-			}
-			if name == "send_to_sub_session" {
-				args.Instruction = wire.Message
-			}
-			if usesUserRequirements(spec.Name) {
-				args.Instruction = wire.UserRequirements
-			}
-			access, ok := ctx.Value(scopeKey{}).(toolAccess)
-			if !ok {
-				return nil, nil, errors.New("unauthenticated")
-			}
-			scope := access.scope
-			if access.denial != nil {
-				return &sdk.CallToolResult{IsError: true}, failedToolResult(name, access.denial.Code, access.denial.Message, args, nil, access.recoveryCatalog()), nil
-			}
-			if !access.canCall(name) {
-				return &sdk.CallToolResult{IsError: true}, failedToolResult(name, "user_authorization_required", "当前输入没有调用此工具的授权", args, nil, access.recoveryCatalog()), nil
-			}
-			out, err := d.CallAuthorizedModel(ctx, scope, name, args)
-			if err == nil && (name == "start_sub_session" || name == "inspect_sub_session" || name == replyWithFilesTool) {
-				return nil, out, nil
-			}
-			if err == nil && name == "create_session" {
-				out, err = acceptedCreation(out)
-			}
-			if err == nil {
-				out, err = modelTaskResult(out, args.TaskID)
-			}
-			if err == nil {
-				return nil, out, nil
-			}
-			code, message := "dependency_unavailable", "委派服务暂时不可用"
-			var e *manager.Error
-			if errors.As(err, &e) {
-				code = e.Code
-				message = e.Message
-			}
-			if log != nil {
-				log.Warn("Delegation operation failed", "event", "delegation.failed", "source_session_id", scope.Identity.SessionID, "operation", name, "error_code", code)
-			}
-			return &sdk.CallToolResult{IsError: true}, failedToolResult(name, code, message, args, err, access.recoveryCatalog()), nil
-		}
+		call := makeDelegationToolHandler(d, log, spec.Name, name)
 		if name == replyWithFilesTool {
 			sdk.AddTool[delegationToolArgs, any](report, &spec, call)
 		}
@@ -199,6 +144,70 @@ func Handler(d *manager.Delegation, log *slog.Logger) (http.Handler, error) {
 		}
 		transport.ServeHTTP(w, r)
 	}), nil
+}
+
+func buildDelegationCatalogs() map[chatAudience]*sdk.Server {
+	catalogs := make(map[chatAudience]*sdk.Server)
+	for _, audience := range []chatAudience{{}, {channel: true}, {group: true}, {channel: true, group: true}, {channel: true, taskDetail: true}, {channel: true, group: true, taskDetail: true}} {
+		for _, current := range []bool{false, true} {
+			audience.current, audience.taskCards = current, false
+			catalogs[audience] = sdk.NewServer(&sdk.Implementation{Name: "task_delegation", Version: "1.0.0"}, nil)
+			if audience.channel || !audience.group {
+				audience.taskCards = true
+				catalogs[audience] = sdk.NewServer(&sdk.Implementation{Name: "task_delegation", Version: "1.0.0"}, nil)
+			}
+		}
+	}
+	return catalogs
+}
+
+func makeDelegationToolHandler(d *manager.Delegation, log *slog.Logger, specName, name string) func(context.Context, *sdk.CallToolRequest, delegationToolArgs) (*sdk.CallToolResult, any, error) {
+	return func(ctx context.Context, _ *sdk.CallToolRequest, wire delegationToolArgs) (*sdk.CallToolResult, any, error) {
+		args := wire.DelegationArgs
+		if name == "start_sub_session" {
+			args.Instruction = wire.Instructions
+		}
+		if name == "send_to_sub_session" {
+			args.Instruction = wire.Message
+		}
+		if usesUserRequirements(specName) {
+			args.Instruction = wire.UserRequirements
+		}
+		access, ok := ctx.Value(scopeKey{}).(toolAccess)
+		if !ok {
+			return nil, nil, errors.New("unauthenticated")
+		}
+		scope := access.scope
+		if access.denial != nil {
+			return &sdk.CallToolResult{IsError: true}, failedToolResult(name, access.denial.Code, access.denial.Message, args, nil, access.recoveryCatalog()), nil
+		}
+		if !access.canCall(name) {
+			return &sdk.CallToolResult{IsError: true}, failedToolResult(name, "user_authorization_required", "当前输入没有调用此工具的授权", args, nil, access.recoveryCatalog()), nil
+		}
+		out, err := d.CallAuthorizedModel(ctx, scope, name, args)
+		if err == nil && (name == "start_sub_session" || name == "inspect_sub_session" || name == replyWithFilesTool) {
+			return nil, out, nil
+		}
+		if err == nil && name == "create_session" {
+			out, err = acceptedCreation(out)
+		}
+		if err == nil {
+			out, err = modelTaskResult(out, args.TaskID)
+		}
+		if err == nil {
+			return nil, out, nil
+		}
+		code, message := "dependency_unavailable", "委派服务暂时不可用"
+		var e *manager.Error
+		if errors.As(err, &e) {
+			code = e.Code
+			message = e.Message
+		}
+		if log != nil {
+			log.Warn("Delegation operation failed", "event", "delegation.failed", "source_session_id", scope.Identity.SessionID, "operation", name, "error_code", code)
+		}
+		return &sdk.CallToolResult{IsError: true}, failedToolResult(name, code, message, args, err, access.recoveryCatalog()), nil
+	}
 }
 
 func authorizeToolAccess(ctx context.Context, r *http.Request, d *manager.Delegation) (toolAccess, error) {

@@ -44,7 +44,7 @@ func (s *Store) RecordCapabilityCall(ctx context.Context, v service.DelegationId
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit or the operational error owns the result.
 	var turn string
 	err = tx.QueryRowContext(ctx, `SELECT s.active_turn_id FROM manager_sessions s
  WHERE s.id=$1 AND s.engine_id=$2 AND s.assignment_id=$3 AND s.generation=$4 AND s.active_turn_id IS NOT NULL

@@ -270,9 +270,9 @@ func runWorker(ctx context.Context, cfg Config, files fs.FS, work Work, session 
 // unexpectedTermError filters only expected cancellation and errors belonging
 // to the exact session loss. A joined independent cleanup error is never hidden.
 func unexpectedTermError(err, cause error) error {
-	if err == nil || err == context.Canceled || err == election.ErrStopping {
+	if err == nil || err == context.Canceled || err == election.ErrStopping { //nolint:errorlint // Filter leaves, not joins.
 		return nil
-	} //nolint:errorlint // Filter leaves, not joins.
+	}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
 		var result error
 		for _, child := range joined.Unwrap() {

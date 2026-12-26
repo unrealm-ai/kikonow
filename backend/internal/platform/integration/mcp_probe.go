@@ -262,20 +262,8 @@ func mcpProtocolError() error {
 }
 func (p *MCPProber) Probe(ctx context.Context, plugin service.Plugin, secret string) ([]service.MCPTool, error) {
 	adapter, known := service.BusinessAdapter(plugin.ID)
-	if known && !adapter.MatchesPlugin(plugin) {
-		return nil, mcpProtocolError()
-	}
-	if known && adapter.Builtin {
-		if len(plugin.ChannelBusinessTools) == 0 {
-			return nil, mcpProtocolError()
-		}
-		return p.probeBusinessTools(ctx, adapter, plugin, secret)
-	}
-	if service.IsWechatDraftPlugin(plugin.ID) {
-		if plugin.Endpoint != service.WechatDraftEndpoint || plugin.HeaderName != service.WechatDraftHeader || plugin.AuthType != "api_key" {
-			return nil, mcpProtocolError()
-		}
-		return service.WechatDraftTools()
+	if tools, handled, err := p.probeBuiltinPlugin(ctx, adapter, known, plugin, secret); handled || err != nil {
+		return tools, err
 	}
 	if e := service.ValidatePlugin(&plugin); e != nil {
 		return nil, e
@@ -302,6 +290,31 @@ func (p *MCPProber) Probe(ctx context.Context, plugin service.Plugin, secret str
 	if !hasTools {
 		return append([]service.MCPTool{}, plugin.ChannelBusinessTools...), nil
 	}
+	return collectProbedTools(ctx, c, plugin, adapter, known)
+}
+
+func (p *MCPProber) probeBuiltinPlugin(ctx context.Context, adapter service.ChannelBusinessAdapter, known bool, plugin service.Plugin, secret string) ([]service.MCPTool, bool, error) {
+	if known && !adapter.MatchesPlugin(plugin) {
+		return nil, true, mcpProtocolError()
+	}
+	if known && adapter.Builtin {
+		if len(plugin.ChannelBusinessTools) == 0 {
+			return nil, true, mcpProtocolError()
+		}
+		tools, err := p.probeBusinessTools(ctx, adapter, plugin, secret)
+		return tools, true, err
+	}
+	if service.IsWechatDraftPlugin(plugin.ID) {
+		if plugin.Endpoint != service.WechatDraftEndpoint || plugin.HeaderName != service.WechatDraftHeader || plugin.AuthType != "api_key" {
+			return nil, true, mcpProtocolError()
+		}
+		tools, err := service.WechatDraftTools()
+		return tools, true, err
+	}
+	return nil, false, nil
+}
+
+func collectProbedTools(ctx context.Context, c *mcpConversation, plugin service.Plugin, adapter service.ChannelBusinessAdapter, known bool) ([]service.MCPTool, error) {
 	tools := []service.MCPTool{}
 	names := map[string]bool{}
 	cursors := map[string]bool{}
@@ -315,51 +328,60 @@ func (p *MCPProber) Probe(ctx context.Context, plugin service.Plugin, secret str
 		if e != nil {
 			return nil, e
 		}
-		var list struct {
-			Tools []mcpWireTool `json:"tools"`
-			Next  string        `json:"nextCursor"`
+		var next string
+		tools, next, e = appendProbedToolsPage(plugin, adapter, known, raw, names, tools)
+		if e != nil {
+			return nil, e
 		}
-		if json.Unmarshal(raw, &list) != nil {
-			return nil, mcpProtocolError()
-		}
-		for _, t := range list.Tools {
-			if known && (!adapter.AllowsTool(t.Name) || adapter.AuthoredTool(t.Name)) {
-				continue
-			}
-			if plugin.IsOfficialGitHub() && service.IsGitHubWriteTool(t.Name) {
-				continue // The provider cannot replace a KIKO-owned contract.
-			}
-			if t.Name == "" || len(t.Name) > 256 || len(t.Description) > 16000 || names[t.Name] || len(tools) >= 500 {
-				return nil, mcpProtocolError()
-			}
-			if plugin.ID == service.CatalogID("plugin", "fxiaoke") && (plugin.OAuth == nil || !slices.Contains(plugin.OAuth.ReadTools, t.Name) || t.Annotations.Destructive) {
-				continue
-			}
-			var schema map[string]any
-			if json.Unmarshal(t.InputSchema, &schema) != nil || schema["type"] != "object" {
-				return nil, mcpProtocolError()
-			}
-			canonical, e := json.Marshal(schema)
-			if e != nil {
-				return nil, mcpProtocolError()
-			}
-			sum := sha256.Sum256(canonical)
-			tools = append(tools, service.MCPTool{Name: t.Name, Description: t.Description, InputSchema: canonical, SchemaDigest: hex.EncodeToString(sum[:]), ReadOnly: t.Annotations.ReadOnly && !t.Annotations.Destructive})
-			names[t.Name] = true
-		}
-		if list.Next == "" {
+		if next == "" {
 			if plugin.IsOfficialGitHub() {
 				tools = append(tools, plugin.GitHubWriteTools...)
 			}
 			return append(tools, plugin.ChannelBusinessTools...), nil
 		}
-		if cursors[list.Next] || len(list.Next) > 4096 {
+		if cursors[next] || len(next) > 4096 {
 			return nil, mcpProtocolError()
 		}
-		cursors[list.Next] = true
-		cursor = list.Next
+		cursors[next] = true
+		cursor = next
 	}
 	return nil, mcpProtocolError()
+}
+
+func appendProbedToolsPage(plugin service.Plugin, adapter service.ChannelBusinessAdapter, known bool, raw []byte, names map[string]bool, tools []service.MCPTool) ([]service.MCPTool, string, error) {
+	var list struct {
+		Tools []mcpWireTool `json:"tools"`
+		Next  string        `json:"nextCursor"`
+	}
+	if json.Unmarshal(raw, &list) != nil {
+		return nil, "", mcpProtocolError()
+	}
+	for _, t := range list.Tools {
+		if known && (!adapter.AllowsTool(t.Name) || adapter.AuthoredTool(t.Name)) {
+			continue
+		}
+		if plugin.IsOfficialGitHub() && service.IsGitHubWriteTool(t.Name) {
+			continue // The provider cannot replace a KIKO-owned contract.
+		}
+		if t.Name == "" || len(t.Name) > 256 || len(t.Description) > 16000 || names[t.Name] || len(tools) >= 500 {
+			return nil, "", mcpProtocolError()
+		}
+		if plugin.ID == service.CatalogID("plugin", "fxiaoke") && (plugin.OAuth == nil || !slices.Contains(plugin.OAuth.ReadTools, t.Name) || t.Annotations.Destructive) {
+			continue
+		}
+		var schema map[string]any
+		if json.Unmarshal(t.InputSchema, &schema) != nil || schema["type"] != "object" {
+			return nil, "", mcpProtocolError()
+		}
+		canonical, e := json.Marshal(schema)
+		if e != nil {
+			return nil, "", mcpProtocolError()
+		}
+		sum := sha256.Sum256(canonical)
+		tools = append(tools, service.MCPTool{Name: t.Name, Description: t.Description, InputSchema: canonical, SchemaDigest: hex.EncodeToString(sum[:]), ReadOnly: t.Annotations.ReadOnly && !t.Annotations.Destructive})
+		names[t.Name] = true
+	}
+	return tools, list.Next, nil
 }
 func (c *mcpConversation) initialize(ctx context.Context) (bool, error) {
 	raw, e := c.call(ctx, "initialize", map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{}, "clientInfo": map[string]string{"name": "kiko", "version": "1"}}, false)

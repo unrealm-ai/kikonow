@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 
 	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
@@ -81,7 +82,7 @@ func (s *Store) recordCardMaterial(ctx context.Context, tx *sql.Tx, src workSour
 		out.File.ID, out.Digest, out.Session = previous, "", ""
 		return out, nil
 	}
-	if err != sql.ErrNoRows {
+	if !errors.Is(err, sql.ErrNoRows) {
 		return cardMaterial{}, err
 	}
 	if err := cardSupportField(ctx, tx, card, "supporting_files", out); err != nil {

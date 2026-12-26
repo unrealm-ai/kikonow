@@ -135,44 +135,14 @@ func (s *Server) serveRelayRPC(w http.ResponseWriter, r *http.Request, store rel
 		fail(-32601, "Unsupported MCP method")
 		return
 	}
-	if rpc.Method == "tools/call" {
-		if checker, ok := store.(relayToolWindowChecker); ok {
-			open, err := checker.TurnAcceptsToolCalls(ctx, v, input)
-			if err != nil || !open {
-				fail(-32001, "Execution window closed")
-				return
-			}
-		} else {
-			_, _, active, err := store.CapabilityContext(ctx, v)
-			if err != nil || active != input {
-				fail(-32001, "Execution window closed")
-				return
-			}
-		}
+	if rpc.Method == "tools/call" && !verifyRelayToolWindow(ctx, store, v, input) {
+		fail(-32001, "Execution window closed")
+		return
 	}
-	if rpc.Method == "tools/list" && cfg.Mode == "chat" && cfg.ChatCatalogGroup {
-		ctx = platform.WithGroupToolCatalog(ctx)
-	}
-	// Use persisted validated tool catalog instead of executing a live external
-	// MCP tools/list probe before every single tools/call; unvalidated connectors
-	// still probe live inside ResolveInvocation, which retrieves real credentials.
-	var resources platform.RuntimeResources
-	var e error
-	if rpc.Method == "tools/call" {
-		resources, e = s.Runtime.ResolveInvocation(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID)
-	} else {
-		resources, e = s.Runtime.Resolve(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID, false)
-	}
+	resources, current, e := s.resolveRelayPlugin(ctx, cfg, actor, conn, plugin, rpc.Method)
 	if e != nil {
 		fail(-32001, "Connection unavailable")
 		return
-	}
-	var current platform.RuntimePlugin
-	for _, p := range resources.Plugins {
-		if p.AccountID == conn {
-			current = p
-			break
-		}
 	}
 	if rpc.Method == "tools/list" {
 		list := []map[string]any{}
@@ -208,57 +178,12 @@ func (s *Server) serveRelayRPC(w http.ResponseWriter, r *http.Request, store rel
 		fail(-32001, "Tool not authorized")
 		return
 	}
-	args := rpc.Params.Arguments
-	if len(args) == 0 {
-		args = json.RawMessage("{}")
-	}
-	var result json.RawMessage
-	if current.PluginID == platform.CatalogID("plugin", "github") && call.Tool == platform.GitHubPushCommit {
-		result, e = s.callGitHubPush(ctx, cfg, current, args)
-	} else if platform.IsWechatDraftPlugin(current.PluginID) {
-		result, e = s.callWechatDraft(ctx, cfg, current, call.Tool, args)
-	} else {
-		result, e = caller.CallTool(ctx, current, call.Tool, args)
-	}
-	var outcome struct {
-		Error bool `json:"isError"`
-	}
-	if e == nil && (len(result) == 0 || string(result) == "null" || json.Unmarshal(result, &outcome) != nil) {
-		e = platform.Fail("mcp_protocol_error", 502, "Invalid MCP tool result")
-	}
-	status, errorCode, message := "succeeded", "", ""
-	if e != nil {
-		status, errorCode, message = relayFailure(current, call.Tool, e)
-		if status == "unknown" {
-			message += "; verify the original outcome before any retry"
-		}
-	} else if outcome.Error {
-		status, errorCode = "failed", "mcp_upstream_tool_error"
-	}
+	result, status, errorCode, message, e := s.invokeRelayTool(ctx, cfg, caller, current, call.Tool, rpc.Params.Arguments)
 	// The remote call is over even if the model disconnected. Record its
 	// result independently, without retrying any external operation.
 	finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	var finishErr error
-	for attempt, delay := range []time.Duration{0, 50 * time.Millisecond, 150 * time.Millisecond} {
-		if attempt > 0 {
-			timer := time.NewTimer(delay)
-			select {
-			case <-finishCtx.Done():
-				timer.Stop()
-			case <-timer.C:
-			}
-		}
-		finishErr = store.FinishRelayCall(finishCtx, v, call.ID, status, errorCode)
-		if finishErr == nil {
-			break
-		}
-		var conflict *service.Error
-		if errors.As(finishErr, &conflict) && conflict.Status == 409 {
-			break
-		}
-	}
-	if finishErr != nil {
+	if finishErr := finishRelayCallWithRetry(finishCtx, store, v, call.ID, status, errorCode); finishErr != nil {
 		if s.Logger != nil {
 			s.Logger.ErrorContext(finishCtx, "Remote MCP tool outcome could not be recorded", "event", "mcp.call_receipt_failed", "call_id", call.ID, "session_id", v.SessionID, "plugin_id", plugin, "tool", call.Tool, "outcome", status, "error_code", errorCode)
 		}
@@ -270,6 +195,7 @@ func (s *Server) serveRelayRPC(w http.ResponseWriter, r *http.Request, store rel
 	}
 	if e != nil {
 		// JSON-RPC failure is still a real tool error, not a successful tool result.
+		//nolint:errcheck // The caller may disconnect after the upstream outcome was recorded.
 		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": rpc.ID, "error": map[string]any{
 			"code": -32000, "message": errorCode + ": " + message + " (outcome: " + status + ")",
 			"data": map[string]string{"error_code": errorCode, "outcome": status},
@@ -277,6 +203,95 @@ func (s *Server) serveRelayRPC(w http.ResponseWriter, r *http.Request, store rel
 		return
 	}
 	send(result)
+}
+
+func verifyRelayToolWindow(ctx context.Context, store relayStore, v service.DelegationIdentity, input string) bool {
+	if checker, ok := store.(relayToolWindowChecker); ok {
+		open, err := checker.TurnAcceptsToolCalls(ctx, v, input)
+		return err == nil && open
+	}
+	_, _, active, err := store.CapabilityContext(ctx, v)
+	return err == nil && active == input
+}
+
+func (s *Server) resolveRelayPlugin(ctx context.Context, cfg service.HarnessConfig, actor, conn, plugin, method string) (platform.RuntimeResources, platform.RuntimePlugin, error) {
+	if method == "tools/list" && cfg.Mode == "chat" && cfg.ChatCatalogGroup {
+		ctx = platform.WithGroupToolCatalog(ctx)
+	}
+	// Use persisted validated tool catalog instead of executing a live external
+	// MCP tools/list probe before every single tools/call; unvalidated connectors
+	// still probe live inside ResolveInvocation, which retrieves real credentials.
+	var resources platform.RuntimeResources
+	var err error
+	if method == "tools/call" {
+		resources, err = s.Runtime.ResolveInvocation(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID)
+	} else {
+		resources, err = s.Runtime.Resolve(ctx, cfg.WorkspaceID, actor, cfg.AgentID, cfg.Configuration.Capabilities.ForPlugin(plugin), cfg.SessionID, false)
+	}
+	if err != nil {
+		return resources, platform.RuntimePlugin{}, err
+	}
+	for _, p := range resources.Plugins {
+		if p.AccountID == conn {
+			return resources, p, nil
+		}
+	}
+	return resources, platform.RuntimePlugin{}, nil
+}
+
+func (s *Server) invokeRelayTool(ctx context.Context, cfg service.HarnessConfig, caller remoteToolCaller, current platform.RuntimePlugin, tool string, rawArgs json.RawMessage) (json.RawMessage, string, string, string, error) {
+	args := rawArgs
+	if len(args) == 0 {
+		args = json.RawMessage("{}")
+	}
+	var result json.RawMessage
+	var err error
+	if current.PluginID == platform.CatalogID("plugin", "github") && tool == platform.GitHubPushCommit {
+		result, err = s.callGitHubPush(ctx, cfg, current, args)
+	} else if platform.IsWechatDraftPlugin(current.PluginID) {
+		result, err = s.callWechatDraft(ctx, cfg, current, tool, args)
+	} else {
+		result, err = caller.CallTool(ctx, current, tool, args)
+	}
+	var outcome struct {
+		Error bool `json:"isError"`
+	}
+	if err == nil && (len(result) == 0 || string(result) == "null" || json.Unmarshal(result, &outcome) != nil) {
+		err = platform.Fail("mcp_protocol_error", 502, "Invalid MCP tool result")
+	}
+	status, errorCode, message := "succeeded", "", ""
+	if err != nil {
+		status, errorCode, message = relayFailure(current, tool, err)
+		if status == "unknown" {
+			message += "; verify the original outcome before any retry"
+		}
+	} else if outcome.Error {
+		status, errorCode = "failed", "mcp_upstream_tool_error"
+	}
+	return result, status, errorCode, message, err
+}
+
+func finishRelayCallWithRetry(ctx context.Context, store relayStore, v service.DelegationIdentity, callID, status, errorCode string) error {
+	var finishErr error
+	for attempt, delay := range []time.Duration{0, 50 * time.Millisecond, 150 * time.Millisecond} {
+		if attempt > 0 {
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+			case <-timer.C:
+			}
+		}
+		finishErr = store.FinishRelayCall(ctx, v, callID, status, errorCode)
+		if finishErr == nil {
+			return nil
+		}
+		var conflict *service.Error
+		if errors.As(finishErr, &conflict) && conflict.Status == 409 {
+			return finishErr
+		}
+	}
+	return finishErr
 }
 
 // Categorize only locally generated, sanitized errors. Never forward arbitrary

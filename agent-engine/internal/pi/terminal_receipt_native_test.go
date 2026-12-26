@@ -39,7 +39,9 @@ func testNativeTerminalSteer(t *testing.T, drain bool) {
 			close(entered)
 			select {
 			case <-release:
-				_, _ = fmt.Fprint(w, `{"id":"fixture-human-receipt","state":"preparing","question":{"task_id":"55d4f7d3-dc0a-4c66-9682-30d2445caef0"}}`)
+				if _, err := fmt.Fprint(w, `{"id":"fixture-human-receipt","state":"preparing","question":{"task_id":"55d4f7d3-dc0a-4c66-9682-30d2445caef0"}}`); err != nil {
+					t.Error(err)
+				}
 			case <-r.Context().Done():
 			}
 			return
@@ -50,17 +52,24 @@ func testNativeTerminalSteer(t *testing.T, drain bool) {
 			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 				t.Error(err)
 			}
-			encoded, _ := json.Marshal(body)
+			encoded, err := json.Marshal(body)
+			if err != nil {
+				t.Error(err)
+			}
 			sawContinuation := strings.Contains(string(encoded), "next user message")
 			if sawContinuation == drain {
 				t.Errorf("steering reached provider=%t after drain=%t", sawContinuation, drain)
 			}
 			w.Header().Set("Content-Type", "text/event-stream")
-			_, _ = fmt.Fprintln(w, `data: {"id":"fixture","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"已发起确认"},"finish_reason":null}]}`)
-			_, _ = fmt.Fprintln(w)
-			_, _ = fmt.Fprintln(w, `data: {"id":"fixture","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`)
-			_, _ = fmt.Fprintln(w)
-			_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+			for _, chunk := range []string{
+				`data: {"id":"fixture","object":"chat.completion.chunk","choices":[{"index":0,"delta":{"content":"已发起确认"},"finish_reason":null}]}` + "\n\n",
+				`data: {"id":"fixture","object":"chat.completion.chunk","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}` + "\n\n",
+				"data: [DONE]\n\n",
+			} {
+				if _, err := fmt.Fprint(w, chunk); err != nil {
+					t.Error(err)
+				}
+			}
 			return
 		}
 		if request != 1 {
@@ -85,9 +94,13 @@ func testNativeTerminalSteer(t *testing.T, drain bool) {
 			data := fixtureJSON(t, map[string]any{"id": "fixture", "object": "chat.completion.chunk", "choices": []any{
 				map[string]any{"index": 0, "delta": d, "finish_reason": finish},
 			}})
-			_, _ = fmt.Fprintf(w, "data: %s\n\n", data)
+			if _, err := fmt.Fprintf(w, "data: %s\n\n", data); err != nil {
+				t.Error(err)
+			}
 		}
-		_, _ = fmt.Fprint(w, "data: [DONE]\n\n")
+		if _, err := fmt.Fprint(w, "data: [DONE]\n\n"); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer server.Close()
 	defer releaseOnce.Do(func() { close(release) })

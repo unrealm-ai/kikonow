@@ -345,85 +345,22 @@ func (t *packageTx) Upgrade(ctx context.Context, agent string, r service.Resourc
 	if !state.Enabled || state.CurrentVersionID != r.ToVersionID || (selected != r.FromVersionID && selected != r.ToVersionID) {
 		return service.Fail("capability_version_conflict", 409, "资源版本已变更，请刷新后再升级")
 	}
-	links := "platform_capability_package_" + kind + "s"
-	scope := ""
-	if kind == "plugin" {
-		scope = standalonePluginPackage("p")
-	}
-	rows, err := t.model.tx.QueryContext(ctx, `UPDATE `+links+` b SET version_id=$4 FROM platform_capability_packages p
-WHERE b.package_id=p.id AND p.workspace_id=$1 AND p.agent_id=$2 AND b.`+kind+`_id=$3`+scope+` RETURNING p.id`, t.model.workspace, agent, r.ResourceID, r.ToVersionID)
+	ids, err := t.updateUpgradedPackageLinks(ctx, agent, kind, r.ResourceID, r.ToVersionID)
 	if err != nil {
-		return err
-	}
-	defer rows.Close() //nolint:errcheck // Iteration errors are checked below.
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err = rows.Scan(&id); err != nil {
-			return err
-		}
-		ids = append(ids, id)
-	}
-	if err = rows.Err(); err != nil {
 		return err
 	}
 	if len(ids) == 0 {
 		return service.Fail("resource_unbound", 409, "该员工尚未使用此资源")
 	}
 	if selected == r.ToVersionID {
-		if r.AuthorizationID != "" {
-			connection, err := (&pluginTx{model: t.model}).Source(ctx, agent, r.ResourceID)
-			if err != nil {
-				return err
-			}
-			if connection.AuthorizationID != r.AuthorizationID {
-				return service.Fail("capability_version_conflict", 409, "版本已升级，请重新选择员工账号")
-			}
-		}
-		return nil
+		return t.verifyAlreadyUpgradedAuthorization(ctx, agent, r)
 	}
 	if err = t.model.validateCLISkills(ctx, agent, ids, service.PackagePlugin{}); err != nil {
 		return err
 	}
 	if kind == "plugin" {
-		if !service.IsCLIPlugin(r.ResourceID) {
-			if err = t.preservePluginToolScope(ctx, agent, r); err != nil {
-				return err
-			}
-		}
-		plugins := &pluginTx{model: t.model}
-		p, e := plugins.GetVersion(ctx, r.ResourceID, r.ToVersionID)
-		if e != nil {
-			return e
-		}
-		if r.Reuse != nil {
-			if e = plugins.reuseUpgradeAccount(ctx, agent, r, p); e != nil {
-				return e
-			}
-		}
-		if r.AuthorizationID != "" {
-			if r.VerifiedCatalog != nil {
-				if err := plugins.SaveVerifiedCatalog(ctx, *r.VerifiedCatalog); err != nil {
-					return err
-				}
-			}
-			account, err := plugins.Account(ctx, "", r.ResourceID, r.ToVersionID, r.AuthorizationID)
-			if err != nil && !errors.Is(err, service.ErrWorkspaceMissing) {
-				return err
-			}
-			if !account.Enabled || !account.Validated {
-				return service.Fail("plugin_account_required", 409, "请先验证指定的共享授权")
-			}
-			if _, err = plugins.SetSource(ctx, agent, r.ResourceID, r.Actor, "workspace", nil, account.AuthorizationID); err != nil {
-				return err
-			}
-		}
-		ready, e := plugins.executionAccountReady(ctx, agent, p)
-		if e != nil {
-			return e
-		}
-		if !ready {
-			return service.Fail("plugin_account_required", 409, "请先为新版本连接可用账号，再升级")
+		if err = t.finalizePluginUpgrade(ctx, agent, r); err != nil {
+			return err
 		}
 	}
 	for _, id := range ids {
@@ -433,6 +370,86 @@ WHERE b.package_id=p.id AND p.workspace_id=$1 AND p.agent_id=$2 AND b.`+kind+`_i
 		if err = t.recordVersion(ctx, agent, id, nil); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (t *packageTx) updateUpgradedPackageLinks(ctx context.Context, agent, kind, resourceID, toVersionID string) ([]string, error) {
+	links := "platform_capability_package_" + kind + "s"
+	scope := ""
+	if kind == "plugin" {
+		scope = standalonePluginPackage("p")
+	}
+	rows, err := t.model.tx.QueryContext(ctx, `UPDATE `+links+` b SET version_id=$4 FROM platform_capability_packages p
+WHERE b.package_id=p.id AND p.workspace_id=$1 AND p.agent_id=$2 AND b.`+kind+`_id=$3`+scope+` RETURNING p.id`, t.model.workspace, agent, resourceID, toVersionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close() //nolint:errcheck // Iteration errors are checked below.
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (t *packageTx) verifyAlreadyUpgradedAuthorization(ctx context.Context, agent string, r service.ResourceUpgrade) error {
+	if r.AuthorizationID == "" {
+		return nil
+	}
+	connection, err := (&pluginTx{model: t.model}).Source(ctx, agent, r.ResourceID)
+	if err != nil {
+		return err
+	}
+	if connection.AuthorizationID != r.AuthorizationID {
+		return service.Fail("capability_version_conflict", 409, "版本已升级，请重新选择员工账号")
+	}
+	return nil
+}
+
+func (t *packageTx) finalizePluginUpgrade(ctx context.Context, agent string, r service.ResourceUpgrade) error {
+	if !service.IsCLIPlugin(r.ResourceID) {
+		if err := t.preservePluginToolScope(ctx, agent, r); err != nil {
+			return err
+		}
+	}
+	plugins := &pluginTx{model: t.model}
+	p, err := plugins.GetVersion(ctx, r.ResourceID, r.ToVersionID)
+	if err != nil {
+		return err
+	}
+	if r.Reuse != nil {
+		if err = plugins.reuseUpgradeAccount(ctx, agent, r, p); err != nil {
+			return err
+		}
+	}
+	if r.AuthorizationID != "" {
+		if r.VerifiedCatalog != nil {
+			if err = plugins.SaveVerifiedCatalog(ctx, *r.VerifiedCatalog); err != nil {
+				return err
+			}
+		}
+		account, err := plugins.Account(ctx, "", r.ResourceID, r.ToVersionID, r.AuthorizationID)
+		if err != nil && !errors.Is(err, service.ErrWorkspaceMissing) {
+			return err
+		}
+		if !account.Enabled || !account.Validated {
+			return service.Fail("plugin_account_required", 409, "请先验证指定的共享授权")
+		}
+		if _, err = plugins.SetSource(ctx, agent, r.ResourceID, r.Actor, "workspace", nil, account.AuthorizationID); err != nil {
+			return err
+		}
+	}
+	ready, err := plugins.executionAccountReady(ctx, agent, p)
+	if err != nil {
+		return err
+	}
+	if !ready {
+		return service.Fail("plugin_account_required", 409, "请先为新版本连接可用账号，再升级")
 	}
 	return nil
 }

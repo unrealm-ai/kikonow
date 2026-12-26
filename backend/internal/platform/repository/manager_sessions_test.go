@@ -27,9 +27,11 @@ func managerFixtureThrough(t *testing.T, through string) (*sql.DB, *manager.Serv
 	db, models, w, actor := modelFixtureThrough(t, through)
 	ctx := context.Background()
 	if through == "000137_task_card_control_input.sql" {
-		// The current Go setup needs Bash receipts, model reasoning and
-		// employee/developer-mode settings. Leave the handoff at 137.
+		// The current Go setup needs Bash receipts, model reasoning,
+		// employee/developer-mode settings, and independent plugin authorizations.
+		// Leave the handoff at 137.
 		applyTestMigrations(t, ctx, db, "000146_web_reply_artifacts.sql", "000154_chat_admission.sql")
+		applyTestMigrations(t, ctx, db, "000173_cli_definition.sql", "000175_plugin_authorizations.sql")
 	}
 	m := saveTestModel(t, models, w, actor)
 	if _, err := models.Change(ctx, w, actor, m.ID, "set-default", m.Version, true); err != nil {

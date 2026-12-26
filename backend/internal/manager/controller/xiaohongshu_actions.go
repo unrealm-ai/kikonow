@@ -260,7 +260,7 @@ func (op xiaohongshuOperation) prepareLocalXiaohongshu(ctx context.Context) bool
 		return true
 	}
 	if len(op.accounts) != 0 {
-		_ = wake.Request()
+		_ = wake.Request() //nolint:errcheck // Best-effort warmup; dispatch rechecks readiness.
 	}
 	return false
 }

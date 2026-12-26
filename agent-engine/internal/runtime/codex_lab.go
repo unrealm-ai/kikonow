@@ -58,7 +58,10 @@ func addLabServer(out map[string]codexlab.MCPServer, base *url.URL, allowStart b
 // privileged endpoints. Only a grant for the current input can open a route.
 func labServers(c harness.SessionConfig, endpoint integration.Endpoint, backend string, allowStart bool) map[string]codexlab.MCPServer {
 	out := map[string]codexlab.MCPServer{}
-	base, _ := url.Parse(backend)
+	base, err := url.Parse(backend)
+	if err != nil {
+		base = nil
+	}
 	if endpoint.URL != "" && endpoint.Token != "" {
 		out[runnerMCPServer] = codexlab.MCPServer{URL: endpoint.URL, Headers: map[string]string{"Authorization": "Bearer " + endpoint.Token, runnerProfileHeader: "codex"}, Tools: codexBuiltinNames, RequiredTool: "read"}
 	}
@@ -137,7 +140,10 @@ func configureCodexBoundaries(servers map[string]codexlab.MCPServer, cfg integra
 }
 
 func labSignature(model, instruction string, servers map[string]codexlab.MCPServer) string {
-	data, _ := json.Marshal(servers)
+	data, err := json.Marshal(servers)
+	if err != nil {
+		data = nil
+	}
 	return digest([]byte("codex-local-lab\x00" + model + "\x00" + instruction + "\x00" + string(data)))
 }
 
@@ -170,7 +176,7 @@ func (c *bridgedCodex) settleTools(ctx context.Context) (toolSettlement, error) 
 func (w *Worker) planCodex(current repository.Work, turn repository.Turn, cfg integration.HarnessConfig,
 	endpoint *integration.Endpoint, config harness.SessionConfig, turnContext harness.TurnContext, runtimeDir string, lane groupNativeLane) (turnLaunch, error) {
 	if cfg.WorkRole == "assignee" || cfg.WorkRole == "review" || turn.Input.CorrectionOnly && cfg.CardBoundaryMCPToken == "" {
-		return turnLaunch{}, errors.New("Codex does not support this execution scope")
+		return turnLaunch{}, errors.New("codex does not support this execution scope")
 	}
 	if !cfg.EmployeeResourcesAllowed() {
 		*endpoint = integration.Endpoint{}
@@ -223,7 +229,7 @@ func (w *Worker) startCodex(ctx context.Context, current repository.Work, input 
 	}
 	onHost := target.OnHost()
 	if w.CodexMCP == nil {
-		return nil, errors.New("Codex requires a per-turn MCP bridge")
+		return nil, errors.New("codex requires a per-turn MCP bridge")
 	}
 	dirs, err := prepareCodexSessionDirectories(w.Root, current.WorkspaceID, current.SessionID, protocol == "codex_local", onHost)
 	if err != nil {
@@ -285,7 +291,7 @@ func writeCodexSessionRecord(dir, nativeID, protocol string) error {
 	if err != nil {
 		return err
 	}
-	defer os.Remove(tmp.Name())
+	defer func() { _ = os.Remove(tmp.Name()) }() //nolint:errcheck // Rename consumes the temporary file on success.
 	_, writeErr := tmp.Write(payload)
 	if writeErr == nil {
 		writeErr = tmp.Sync()

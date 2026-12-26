@@ -38,7 +38,7 @@ func NewMCPBridge(inner, host, backend string) (*MCPBridge, error) {
 		}
 	}
 	if inner == "" {
-		return nil, errors.New("Codex MCP bridge requires an internal origin")
+		return nil, errors.New("codex MCP bridge requires an internal origin")
 	}
 	peer, err := url.Parse(backend)
 	if err != nil {
@@ -231,6 +231,7 @@ func limitMCPTools(next http.Handler, allowed []string, gate *TurnGate, server s
 				defer release()
 				if filter != nil && !filter(r.Context(), call.Params.Name, call.Params.Arguments) {
 					w.Header().Set("Content-Type", "application/json")
+					//nolint:errcheck // Caller may disconnect before receiving the JSON-RPC rejection.
 					_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": call.ID, "result": map[string]any{
 						"isError": true, "content": []map[string]string{{"type": "text", "text": "当前轮未获准读取该技能或文件。"}},
 					}})

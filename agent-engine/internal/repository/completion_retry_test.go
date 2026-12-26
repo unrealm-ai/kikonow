@@ -75,7 +75,7 @@ func TestCompleteTakesParentLockBeforeSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = parent.Rollback() }()
+	defer func() { _ = parent.Rollback() }() //nolint:errcheck // Test cleanup after lock release.
 	var parentPID int
 	if err := parent.QueryRowContext(ctx, `SELECT pg_backend_pid() FROM manager_conversations WHERE id=$1 FOR UPDATE`, work.ConversationID).Scan(&parentPID); err != nil {
 		t.Fatal(err)

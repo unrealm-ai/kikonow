@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
@@ -45,13 +46,13 @@ func (s *Server) sandboxConfig(r *http.Request) (any, int, error) {
 	scopeMS := time.Since(start).Milliseconds()
 	outcome := "not_found"
 	sessionCount := 0
-	defer func() {
+	defer func(ctx context.Context) {
 		if s.Logger != nil {
-			s.Logger.InfoContext(r.Context(), "Runner scope timing", "event", "engine.sandbox_config_stages",
+			s.Logger.InfoContext(ctx, "Runner scope timing", "event", "engine.sandbox_config_stages",
 				"sandbox_id", id, "engine_id", engine, "outcome", outcome, "sandbox_count", len(items),
 				"session_count", sessionCount, "scope_ms", scopeMS, "elapsed_ms", time.Since(start).Milliseconds())
 		}
-	}()
+	}(r.Context())
 	if err != nil {
 		outcome = "failed"
 		return nil, 0, err

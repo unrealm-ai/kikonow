@@ -97,22 +97,25 @@ func TestCodexResourcesThroughPerTurnBridge(t *testing.T) {
 			capabilityChecks.Add(1)
 			if r.Method != http.MethodPost || r.Header.Get("Authorization") != "Bearer scoped-capability" {
 				t.Error("Skill authorization did not bind the current phase")
-				http.Error(w, "wrong authorization", 401)
+				http.Error(w, "wrong authorization", http.StatusUnauthorized)
 				return
 			}
 			var data map[string]string
-			if json.NewDecoder(r.Body).Decode(&data) != nil || data["phase"] != "skill_check" ||
-				!(data["skill_id"] == public.SkillID && data["version_id"] == public.VersionID ||
-					data["skill_id"] == explicit.SkillID && data["version_id"] == explicit.VersionID) {
+			err := json.NewDecoder(r.Body).Decode(&data)
+			matchedRelease := (data["skill_id"] == public.SkillID && data["version_id"] == public.VersionID) ||
+				(data["skill_id"] == explicit.SkillID && data["version_id"] == explicit.VersionID)
+			if err != nil || data["phase"] != "skill_check" || !matchedRelease {
 				t.Error("Skill authorization did not bind selected release")
-				http.Error(w, "wrong scope", 403)
+				http.Error(w, "wrong scope", http.StatusForbidden)
 				return
 			}
 			if !active.Load() {
-				http.Error(w, "grant revoked", 403)
+				http.Error(w, "grant revoked", http.StatusForbidden)
 				return
 			}
-			_, _ = io.WriteString(w, `{"allowed":true}`)
+			if _, err := io.WriteString(w, `{"allowed":true}`); err != nil {
+				t.Error(err)
+			}
 		case "/fixture-runner":
 			var rpc struct {
 				ID     json.RawMessage
@@ -157,7 +160,7 @@ func TestCodexResourcesThroughPerTurnBridge(t *testing.T) {
 		case plugin.Endpoint:
 			if r.Header.Get("Authorization") != "Bearer deployment-relay-token" || r.Header.Get("X-Api-Key") != "" || r.Header.Get("Cookie") != "" {
 				t.Error("Unsigned caller credentials escaped the bridge")
-				http.Error(w, "wrong relay", 401)
+				http.Error(w, "wrong relay", http.StatusUnauthorized)
 				return
 			}
 			var rpc struct {
@@ -191,7 +194,9 @@ func TestCodexResourcesThroughPerTurnBridge(t *testing.T) {
 				http.Error(w, "unknown MCP method", 400)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": rpc.ID, "result": result})
+			if err := json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": rpc.ID, "result": result}); err != nil {
+				t.Error(err)
+			}
 		default:
 			http.NotFound(w, r)
 		}
@@ -250,7 +255,7 @@ func TestCodexResourcesThroughPerTurnBridge(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer res.Body.Close()
+		defer func() { _ = res.Body.Close() }()
 		body, err := io.ReadAll(res.Body)
 		if err != nil {
 			t.Fatal(err)
@@ -258,7 +263,10 @@ func TestCodexResourcesThroughPerTurnBridge(t *testing.T) {
 		return res.StatusCode, string(body)
 	}
 	readArgs := func(path string) string {
-		data, _ := json.Marshal(map[string]string{"path": path})
+		data, err := json.Marshal(map[string]string{"path": path})
+		if err != nil {
+			t.Fatal(err)
+		}
 		return string(data)
 	}
 	skill := func(path, want string) {

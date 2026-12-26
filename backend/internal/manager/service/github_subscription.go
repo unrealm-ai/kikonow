@@ -71,7 +71,7 @@ func (g GithubHookClient) request(ctx context.Context, token, method, endpoint s
 	if err != nil {
 		return Fail("github_hook_unavailable", 502, "GitHub 请求结果未知，请检查订阅后重试")
 	}
-	defer func() { _ = res.Body.Close() }()
+	defer func() { _ = res.Body.Close() }() //nolint:errcheck // Response read failures are handled below.
 	if res.StatusCode == 401 || res.StatusCode == 403 || res.StatusCode == 404 {
 		return Fail("github_hook_denied", 403, "GitHub 仓库或 Webhook 权限不足")
 	}

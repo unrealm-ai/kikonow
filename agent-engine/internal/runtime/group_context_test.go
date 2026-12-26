@@ -357,7 +357,7 @@ func TestCodexGroupWireIsolation(t *testing.T) {
 					t.Error(e)
 					return
 				}
-				defer s.Close()
+				defer func() { _ = s.Close() }()
 				for {
 					var req struct {
 						ID     int

@@ -69,7 +69,7 @@ func (s *Store) cardHandoffTool(ctx context.Context, hs service.HumanRuntimeScop
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit or the operational error owns the result.
 	src, err := lockWorkSource(ctx, tx, service.WorkScope{Identity: hs.Identity, InputID: hs.InputID})
 	if err != nil {
 		return nil, err
@@ -77,21 +77,8 @@ func (s *Store) cardHandoffTool(ctx context.Context, hs service.HumanRuntimeScop
 	if src.role != "chat" && src.role != "ordinary" {
 		return nil, cardHandoffConflict()
 	}
-	if hs.CardBoundaryProfile != "" {
-		profile := "task"
-		if src.role == "chat" {
-			profile = "chat"
-		}
-		var correcting, confirming bool
-		if err = tx.QueryRowContext(ctx, `SELECT
- EXISTS(SELECT FROM manager_human_requests r WHERE r.resume_input_id=$1 AND r.session_id=$2 AND r.state='revised'),
- EXISTS(SELECT FROM manager_human_requests r WHERE r.turn_id=$3 AND r.replaces_request_id IS NULL)`,
-			src.input, src.session, src.turn).Scan(&correcting, &confirming); err != nil {
-			return nil, err
-		}
-		if hs.CardBoundaryProfile != profile || correcting || op == "card_handoff_prepare" && confirming {
-			return nil, cardHandoffConflict()
-		}
+	if err = checkCardBoundaryHandoff(ctx, tx, hs, src, op); err != nil {
+		return nil, err
 	}
 	if op == "card_handoff_fenced" {
 		var fenced bool
@@ -114,25 +101,9 @@ func (s *Store) cardHandoffTool(ctx context.Context, hs service.HumanRuntimeScop
 	if !service.ValidID(args.TaskID) {
 		return nil, service.Fail("invalid_card", 400, "请提供任务卡 ID")
 	}
-	var id string
 	if op == "card_handoff_prepare" {
-		var existingTask, target, key, facts, state string
-		err = tx.QueryRowContext(ctx, `SELECT id,task_id,target_agent_id,operation_id,facts,state FROM manager_task_card_handoffs WHERE source_turn_id=$1`, src.turn).Scan(&id, &existingTask, &target, &key, &facts, &state)
-		if err == nil {
-			if existingTask != args.TaskID || target != args.TargetEmployeeID || key != args.OperationID || facts != args.Summary || state != "preparing" {
-				return nil, cardHandoffConflict()
-			}
-			paths, e := cardHandoffFilePaths(ctx, tx, id)
-			if e != nil {
-				return nil, e
-			}
-			if !slices.Equal(paths, args.FilePaths) {
-				return nil, cardHandoffConflict()
-			}
-			return map[string]string{"id": id, "task_id": existingTask, "state": state}, nil
-		}
-		if !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
+		if replayed, ok, err := replayPreparingCardHandoff(ctx, tx, src, args); err != nil || ok {
+			return replayed, err
 		}
 	}
 	if err = ensureTurnToolCallsOpen(ctx, tx, src.turn); err != nil {
@@ -146,31 +117,82 @@ func (s *Store) cardHandoffTool(ctx context.Context, hs service.HumanRuntimeScop
 		return nil, err
 	}
 	if op == "card_handoff_candidates" {
-		if utf8.RuneCountInString(args.Query) > 100 {
-			return nil, service.Fail("invalid_argument", 400, "员工查询过长")
-		}
-		rows, e := tx.QueryContext(ctx, `SELECT a.id,a.name,a.role FROM platform_agents a
- WHERE a.workspace_id=$1 AND a.id<>$2 AND manager_work_receiver_allows(a.id,$2) AND `+cardHandoffReceiverReady("$4", "$5", "$6")+`
- AND ($3='' OR strpos(lower(a.name||' '||a.role),lower($3))>0) ORDER BY a.name,a.id LIMIT 50`, src.workspace, src.agent, strings.TrimSpace(args.Query), platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex"), platform.HarnessProtocols("claude_code"))
-		if e != nil {
-			return nil, e
-		}
-		defer func() { _ = rows.Close() }()
-		items := []map[string]string{}
-		for rows.Next() {
-			var id, name, role string
-			if e = rows.Scan(&id, &name, &role); e != nil {
-				return nil, e
-			}
-			items = append(items, map[string]string{"id": id, "name": name, "description": role})
-		}
-		return map[string]any{"items": items}, rows.Err()
+		return listCardHandoffCandidates(ctx, tx, src, args.Query)
 	}
+	return s.prepareCardHandoff(ctx, tx, src, card, args, files, preflight)
+}
+
+func checkCardBoundaryHandoff(ctx context.Context, tx *sql.Tx, hs service.HumanRuntimeScope, src workSource, op string) error {
+	if hs.CardBoundaryProfile == "" {
+		return nil
+	}
+	profile := "task"
+	if src.role == "chat" {
+		profile = "chat"
+	}
+	var correcting, confirming bool
+	if err := tx.QueryRowContext(ctx, `SELECT
+ EXISTS(SELECT FROM manager_human_requests r WHERE r.resume_input_id=$1 AND r.session_id=$2 AND r.state='revised'),
+ EXISTS(SELECT FROM manager_human_requests r WHERE r.turn_id=$3 AND r.replaces_request_id IS NULL)`,
+		src.input, src.session, src.turn).Scan(&correcting, &confirming); err != nil {
+		return err
+	}
+	if hs.CardBoundaryProfile != profile || correcting || op == "card_handoff_prepare" && confirming {
+		return cardHandoffConflict()
+	}
+	return nil
+}
+
+func replayPreparingCardHandoff(ctx context.Context, tx *sql.Tx, src workSource, args service.WorkArguments) (map[string]string, bool, error) {
+	var id, existingTask, target, key, facts, state string
+	err := tx.QueryRowContext(ctx, `SELECT id,task_id,target_agent_id,operation_id,facts,state FROM manager_task_card_handoffs WHERE source_turn_id=$1`, src.turn).Scan(&id, &existingTask, &target, &key, &facts, &state)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if existingTask != args.TaskID || target != args.TargetEmployeeID || key != args.OperationID || facts != args.Summary || state != "preparing" {
+		return nil, false, cardHandoffConflict()
+	}
+	paths, err := cardHandoffFilePaths(ctx, tx, id)
+	if err != nil {
+		return nil, false, err
+	}
+	if !slices.Equal(paths, args.FilePaths) {
+		return nil, false, cardHandoffConflict()
+	}
+	return map[string]string{"id": id, "task_id": existingTask, "state": state}, true, nil
+}
+
+func listCardHandoffCandidates(ctx context.Context, tx *sql.Tx, src workSource, query string) (map[string]any, error) {
+	if utf8.RuneCountInString(query) > 100 {
+		return nil, service.Fail("invalid_argument", 400, "员工查询过长")
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT a.id,a.name,a.role FROM platform_agents a
+ WHERE a.workspace_id=$1 AND a.id<>$2 AND manager_work_receiver_allows(a.id,$2) AND `+cardHandoffReceiverReady("$4", "$5", "$6")+`
+ AND ($3='' OR strpos(lower(a.name||' '||a.role),lower($3))>0) ORDER BY a.name,a.id LIMIT 50`, src.workspace, src.agent, strings.TrimSpace(query), platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex"), platform.HarnessProtocols("claude_code"))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }() //nolint:errcheck // Iteration errors are returned via rows.Err().
+	items := []map[string]string{}
+	for rows.Next() {
+		var id, name, role string
+		if err = rows.Scan(&id, &name, &role); err != nil {
+			return nil, err
+		}
+		items = append(items, map[string]string{"id": id, "name": name, "description": role})
+	}
+	return map[string]any{"items": items}, rows.Err()
+}
+
+func (s *Store) prepareCardHandoff(ctx context.Context, tx *sql.Tx, src workSource, card cardBinding, args service.WorkArguments, files []cardHandoffFile, preflight bool) (any, error) {
 	if !service.ValidID(args.TargetEmployeeID) || !cardHandoffText(args.Summary, 4000) || !cardHandoffText(args.OperationID, 160) {
 		return nil, service.Fail("invalid_argument", 400, "请选择接手员工并填写已发生的事实")
 	}
 	var epoch, sourceLifecycle, targetLifecycle int64
-	err = tx.QueryRowContext(ctx, `SELECT a.admission_epoch,sender.chat_lifecycle_epoch,a.chat_lifecycle_epoch
+	err := tx.QueryRowContext(ctx, `SELECT a.admission_epoch,sender.chat_lifecycle_epoch,a.chat_lifecycle_epoch
  FROM platform_agents a JOIN platform_agents sender ON sender.id=$3 AND sender.workspace_id=$2
  WHERE a.id=$1 AND a.workspace_id=$2 AND sender.enabled AND a.id<>sender.id
  AND manager_work_receiver_allows(a.id,sender.id) AND `+cardHandoffReceiverReady("$4", "$5", "$6")+` FOR SHARE OF a,sender`,
@@ -185,7 +207,7 @@ func (s *Store) cardHandoffTool(ctx context.Context, hs service.HumanRuntimeScop
 		scope, e := loadWorkProjectScope(ctx, tx, src.session)
 		return cardHandoffFileSource{source: src, project: scope}, e
 	}
-	id = service.NewID()
+	id := service.NewID()
 	caps, err := s.snapshotCardHandoffCapabilities(ctx, tx, id, src, args.TargetEmployeeID)
 	if err != nil {
 		return nil, err

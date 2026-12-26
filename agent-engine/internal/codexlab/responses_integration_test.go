@@ -148,7 +148,9 @@ func TestAppServerResponsesProvider(t *testing.T) {
 			`{"type":"response.completed","response":{"id":"resp_kiko","status":"completed","output":[],"usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}}}`,
 		}
 		for _, m := range messages {
-			_, _ = fmt.Fprintf(w, "data: %s\n\n", m)
+			if _, err := fmt.Fprintf(w, "data: %s\n\n", m); err != nil {
+				t.Error(err)
+			}
 		}
 	}))
 	defer upstream.Close()
@@ -162,7 +164,7 @@ func TestAppServerResponsesProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer c.Close()
+	defer func() { _ = c.Close() }()
 	if nativeID != "" && c.SessionID() != nativeID {
 		t.Fatal("resumed a different native thread")
 	}
