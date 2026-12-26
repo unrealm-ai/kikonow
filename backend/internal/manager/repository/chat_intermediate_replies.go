@@ -65,7 +65,7 @@ func (s *Store) materializeChatIntermediate(ctx context.Context, id string) (boo
 	if err != nil {
 		return false, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit or the operational error owns the result.
 	var claimed string
 	err = tx.QueryRowContext(ctx, `SELECT p.message_id FROM manager_chat_intermediate_replies p WHERE p.message_id=$1
 	AND NOT EXISTS (SELECT FROM manager_chat_intermediate_replies prior

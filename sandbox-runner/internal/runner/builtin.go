@@ -145,7 +145,7 @@ func (s *server) startBuiltin(ctx context.Context, id string, timing *builtinTim
 		timing *builtinNodeTiming
 	}
 	ready := make(chan readiness, 1)
-	go func() {
+	go func(logCtx context.Context) {
 		scan := bufio.NewScanner(stderr)
 		for scan.Scan() {
 			var v struct {
@@ -171,13 +171,13 @@ func (s *server) startBuiltin(ctx context.Context, id string, timing *builtinTim
 				if v.Level == "INFO" {
 					level = slog.LevelInfo
 				}
-				s.log.Log(context.Background(), level, "Builtin diagnostic", "event", v.Event, "reason", v.Reason, "stage", v.Stage, "error_code", v.ErrorCode, "process_id", v.ProcessID, "turn_id", v.TurnID, "operation_id", v.OperationID, "session_id", id)
+				s.log.Log(logCtx, level, "Builtin diagnostic", "event", v.Event, "reason", v.Reason, "stage", v.Stage, "error_code", v.ErrorCode, "process_id", v.ProcessID, "turn_id", v.TurnID, "operation_id", v.OperationID, "session_id", id)
 			}
 		}
 		if scan.Err() != nil {
 			s.log.Warn("Builtin log stream closed", "event", "builtin.log_closed", "session_id", id)
 		}
-	}()
+	}(context.WithoutCancel(ctx))
 	go func() {
 		if e := cmd.Wait(); e != nil {
 			s.log.Warn("Builtin exited", "event", "builtin.exited", "session_id", id)

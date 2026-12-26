@@ -81,21 +81,3 @@ func attachmentErrorResult(err error) map[string]any {
 	}
 	return out
 }
-
-func validateAttachmentResult(manager *service.Service, conv service.Conversation, result *service.InputAttachmentStatus) {
-	if result.Status == "ready" {
-		file, _, err := manager.OpenProjectFile(conv, result.Path)
-		if err == nil {
-			_ = file.Close() //nolint:errcheck // This only validates the relative path.
-			return
-		}
-		result.Status = "failed"
-	}
-	result.Path = ""
-	switch result.Status {
-	case "downloading":
-		result.Advice = "附件仍在准备；不要立即反复查询。需要时稍后用同一 ID 查询。"
-	case "failed":
-		result.Advice = "此附件未能准备好，无可用路径。不要自行替换；如仍需此文件，请用户重新发送。"
-	}
-}

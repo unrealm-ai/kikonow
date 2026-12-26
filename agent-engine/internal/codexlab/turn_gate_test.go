@@ -38,9 +38,13 @@ func TestBoundaryGateRejectsConcurrentToolEffects(t *testing.T) {
 				}
 				w.Header().Set("Content-Type", "application/json")
 				if boundary {
-					_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,"result":{"_meta":{"kiko_boundary":{"kind":"human","id":%q}},"content":[{"type":"text","text":"accepted"}]}}`, testBoundaryID)
+					if _, err := fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,"result":{"_meta":{"kiko_boundary":{"kind":"human","id":%q}},"content":[{"type":"text","text":"accepted"}]}}`, testBoundaryID); err != nil {
+						t.Error(err)
+					}
 				} else {
-					_, _ = fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"content":[]}}`)
+					if _, err := fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"content":[]}}`); err != nil {
+						t.Error(err)
+					}
 				}
 			}))
 			defer srv.Close()
@@ -57,7 +61,10 @@ func TestBoundaryGateRejectsConcurrentToolEffects(t *testing.T) {
 			}
 			defer release()
 			call := func(server, tool string) *httptest.ResponseRecorder {
-				u, _ := url.Parse(servers[server].URL)
+				u, err := url.Parse(servers[server].URL)
+				if err != nil {
+					t.Fatal(err)
+				}
 				r := httptest.NewRequest(http.MethodPost, u.Path, strings.NewReader(fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q}}`, tool)))
 				r.Header.Set("X-Kiko-Human-Input", "spoofed")
 				w := httptest.NewRecorder()
@@ -193,7 +200,9 @@ func TestBoundaryBridgePassesOtherCardToManagerWithoutLeakingReceipt(t *testing.
 	manager := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == route {
-			_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,"result":{"_meta":{"kiko_boundary":{"kind":"handoff","id":%q,"task_id":%q}},"content":[]}}`, testBoundaryID, firstCardID)
+			if _, err := fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,"result":{"_meta":{"kiko_boundary":{"kind":"handoff","id":%q,"task_id":%q}},"content":[]}}`, testBoundaryID, firstCardID); err != nil {
+				t.Error(err)
+			}
 			return
 		}
 		mutations.Add(1)
@@ -207,7 +216,9 @@ func TestBoundaryBridgePassesOtherCardToManagerWithoutLeakingReceipt(t *testing.
 		if json.NewDecoder(r.Body).Decode(&rpc) != nil || rpc.Params.Arguments.Task != otherCardID || r.Header.Get("Authorization") != "Bearer current-card-grant" {
 			t.Error("the original card mutation or an unscoped grant reached Manager")
 		}
-		_, _ = fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"Manager denied the other card"}]}}`)
+		if _, err := fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"Manager denied the other card"}]}}`); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer manager.Close()
 	b, err := NewMCPBridge("http://127.0.0.1:4188", "", manager.URL)
@@ -223,7 +234,10 @@ func TestBoundaryBridgePassesOtherCardToManagerWithoutLeakingReceipt(t *testing.
 	}
 	defer release()
 	call := func(server, tool, target string) *httptest.ResponseRecorder {
-		loc, _ := url.Parse(targets[server].URL)
+		loc, err := url.Parse(targets[server].URL)
+		if err != nil {
+			t.Fatal(err)
+		}
 		payload := fmt.Sprintf(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":%q,"arguments":{"task_id":%q}}}`, tool, target)
 		w := httptest.NewRecorder()
 		b.ServeHTTP(w, httptest.NewRequest(http.MethodPost, loc.Path, strings.NewReader(payload)))

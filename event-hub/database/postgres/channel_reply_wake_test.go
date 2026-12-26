@@ -38,7 +38,7 @@ INSERT INTO manager_turns VALUES (1,1,'running'),(2,2,'running'),(3,3,'running')
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = listener.Close(context.Background()) }() //nolint:errcheck // Test cleanup only.
+	defer func() { _ = listener.Close(context.Background()) }()
 	for _, name := range []string{"kiko_channel_materialize_v1", "kiko_channel_delivery_v1"} {
 		if _, err = listener.Exec(ctx, "LISTEN "+name); err != nil {
 			t.Fatal(err)

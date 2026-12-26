@@ -124,7 +124,7 @@ func runLegacyCleanupMigration(ctx context.Context, db *sql.DB, text string) err
 	if err != nil {
 		return err
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit or the exec error owns the result.
 	if _, err = tx.ExecContext(ctx, text); err != nil {
 		return err
 	}

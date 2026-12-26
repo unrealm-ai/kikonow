@@ -135,23 +135,9 @@ func (s *Server) harnessConfig(r *http.Request) (_ any, _ int, returned error) {
 	started := time.Now()
 	var scopeMS, modelMS, resourceMS int64
 	stage := "scope"
-	defer func() {
-		if s.Logger == nil || returned == nil && time.Since(started) < 250*time.Millisecond {
-			return
-		}
-		outcome := "ok"
-		if returned != nil {
-			outcome = "failed"
-			if errors.Is(returned, context.DeadlineExceeded) {
-				outcome = "timeout"
-			} else if errors.Is(returned, context.Canceled) {
-				outcome = "cancelled"
-			}
-		}
-		s.Logger.InfoContext(r.Context(), "Harness configuration timings", "event", "engine.harness_config_stages",
-			"input_id", q.Get("input_id"), "session_id", r.PathValue("session_id"), "stage", stage, "outcome", outcome,
-			"scope_ms", scopeMS, "model_ms", modelMS, "resources_ms", resourceMS, "elapsed_ms", time.Since(started).Milliseconds())
-	}()
+	defer func(ctx context.Context) {
+		s.logHarnessConfigTimings(ctx, q.Get("input_id"), r.PathValue("session_id"), stage, started, scopeMS, modelMS, resourceMS, returned)
+	}(r.Context())
 	v, actor, err := s.Engines.HarnessConfig(r.Context(), q.Get("engine_id"), r.PathValue("session_id"), q.Get("assignment_id"), generation, q.Get("input_id"))
 	scopeMS = time.Since(started).Milliseconds()
 	if err != nil {
@@ -159,55 +145,102 @@ func (s *Server) harnessConfig(r *http.Request) (_ any, _ int, returned error) {
 	}
 	stage = "model"
 	modelStart := time.Now()
-	if s.ResolveModelKey == nil {
-		return nil, 503, service.Fail("configuration_unusable", 503, "模型配置未接入")
-	}
 	ctx := v.ExecutionContext(r.Context())
 	id := service.DelegationIdentity{SessionID: v.SessionID, EngineID: q.Get("engine_id"), AssignmentID: q.Get("assignment_id"), Generation: generation}
+	status, err := s.resolveHarnessModel(ctx, actor, &v)
+	modelMS = time.Since(modelStart).Milliseconds()
+	if err != nil {
+		if status != 0 {
+			return nil, status, err
+		}
+		return v, 200, err
+	}
+	stage = "resources"
+	v.FixedChatCatalog = v.Mode == "chat" && q.Get("fixed_chat_catalog") == "1"
+	v.ConfigureClientFeatures(q.Get("task_cards") == "1", q.Get("chat_prompt_sections") == "1", q.Get("sub_sessions") == "1")
+	var signingErr bool
+	resourceMS, signingErr, err = s.resolveHarnessResources(ctx, actor, id, &v)
+	if err != nil {
+		if signingErr {
+			return nil, 0, err
+		}
+		return v, 200, err
+	}
+	stage = "tool_credentials"
+	if err = s.signHarnessToolCredentials(ctx, actor, q.Get("input_id"), q.Get("feishu_cli") == "1", q.Get("wecom_cli") == "1", id, &v); err != nil {
+		return v, 200, err
+	}
+	service.ApplyHarnessPrompt(&v)
+	stage = "ready"
+	return v, 200, nil
+}
+
+func (s *Server) logHarnessConfigTimings(ctx context.Context, inputID, sessionID, stage string, started time.Time, scopeMS, modelMS, resourceMS int64, returned error) {
+	if s.Logger == nil || returned == nil && time.Since(started) < 250*time.Millisecond {
+		return
+	}
+	outcome := "ok"
+	if returned != nil {
+		outcome = "failed"
+		if errors.Is(returned, context.DeadlineExceeded) {
+			outcome = "timeout"
+		} else if errors.Is(returned, context.Canceled) {
+			outcome = "cancelled"
+		}
+	}
+	s.Logger.InfoContext(ctx, "Harness configuration timings", "event", "engine.harness_config_stages",
+		"input_id", inputID, "session_id", sessionID, "stage", stage, "outcome", outcome,
+		"scope_ms", scopeMS, "model_ms", modelMS, "resources_ms", resourceMS, "elapsed_ms", time.Since(started).Milliseconds())
+}
+
+func (s *Server) resolveHarnessModel(ctx context.Context, actor string, v *service.HarnessConfig) (int, error) {
+	if s.ResolveModelKey == nil {
+		return 503, service.Fail("configuration_unusable", 503, "模型配置未接入")
+	}
+	var err error
 	if v.Configuration.PlatformModelID != "" {
 		if s.ResolveOfficialModel == nil {
-			return nil, 503, service.Fail("configuration_unusable", 503, "官方模型未接入")
+			return 503, service.Fail("configuration_unusable", 503, "官方模型未接入")
 		}
 		v.APIKey, err = s.ResolveOfficialModel(ctx, v.WorkspaceID, actor, v.AgentID, &v.Configuration)
 	} else {
 		v.APIKey, err = s.ResolveModelKey(ctx, v.WorkspaceID, actor, v.Configuration)
 	}
-	modelMS = time.Since(modelStart).Milliseconds()
-	if err != nil {
-		return v, 200, err
-	}
-	stage = "resources"
+	return 0, err
+}
+
+func (s *Server) resolveHarnessResources(ctx context.Context, actor string, id service.DelegationIdentity, v *service.HarnessConfig) (int64, bool, error) {
 	resourceStart := time.Now()
-	v.FixedChatCatalog = v.Mode == "chat" && q.Get("fixed_chat_catalog") == "1"
-	v.ConfigureClientFeatures(q.Get("task_cards") == "1", q.Get("chat_prompt_sections") == "1", q.Get("sub_sessions") == "1")
-	if err == nil && v.EmployeeResourcesAllowed() && s.Runtime != nil {
-		catalogScope := ctx
-		if v.Mode == "chat" && v.ChatCatalogGroup {
-			catalogScope = platform.WithGroupToolCatalog(ctx)
-		}
-		v.Resources, err = s.Runtime.ResolveCatalog(catalogScope, v.WorkspaceID, actor, v.AgentID, v.Configuration.Capabilities, v.SessionID)
-		if err == nil {
-			err = s.signResourceCredentials(&v, id)
-			if err != nil {
-				resourceMS = time.Since(resourceStart).Milliseconds()
-				return nil, 0, err
-			}
-		}
+	if !v.EmployeeResourcesAllowed() || s.Runtime == nil {
+		return time.Since(resourceStart).Milliseconds(), false, nil
 	}
-	resourceMS = time.Since(resourceStart).Milliseconds()
+	catalogScope := ctx
+	if v.Mode == "chat" && v.ChatCatalogGroup {
+		catalogScope = platform.WithGroupToolCatalog(ctx)
+	}
+	var err error
+	v.Resources, err = s.Runtime.ResolveCatalog(catalogScope, v.WorkspaceID, actor, v.AgentID, v.Configuration.Capabilities, v.SessionID)
 	if err != nil {
-		return v, 200, err
+		return time.Since(resourceStart).Milliseconds(), false, err
 	}
-	stage = "tool_credentials"
-	s.prepareFeishuCLI(ctx, &v, id, q.Get("feishu_cli") == "1")
-	s.prepareWecomCLI(&v, id, q.Get("wecom_cli") == "1")
-	if err == nil {
-		err = s.prepareKikoCLI(ctx, &v, actor, id)
+	if err = s.signResourceCredentials(v, id); err != nil {
+		return time.Since(resourceStart).Milliseconds(), true, err
 	}
-	if err == nil && v.EmployeeResourcesAllowed() {
-		err = s.signBusinessCredentials(&v, id)
+	return time.Since(resourceStart).Milliseconds(), false, nil
+}
+
+func (s *Server) signHarnessToolCredentials(ctx context.Context, actor, inputID string, feishuCLI, wecomCLI bool, id service.DelegationIdentity, v *service.HarnessConfig) error {
+	s.prepareFeishuCLI(ctx, v, id, feishuCLI)
+	s.prepareWecomCLI(v, id, wecomCLI)
+	if err := s.prepareKikoCLI(ctx, v, actor, id); err != nil {
+		return err
 	}
-	if err == nil && v.Mode == "chat" {
+	if v.EmployeeResourcesAllowed() {
+		if err := s.signBusinessCredentials(v, id); err != nil {
+			return err
+		}
+	}
+	if v.Mode == "chat" {
 		if v.ChatCatalogChannel && (!v.ConfirmationOnly || v.FixedChatCatalog) {
 			if settings, ok := s.Service.Store.(interface {
 				TaskDetailLinksEnabled(context.Context) (bool, error)
@@ -216,38 +249,47 @@ func (s *Server) harnessConfig(r *http.Request) (_ any, _ int, returned error) {
 				v.TaskDetailCardEnabled = settingsErr == nil && enabled
 			}
 		}
-		err = s.signChatCredentials(&v, q.Get("input_id"), id)
+		if err := s.signChatCredentials(v, inputID, id); err != nil {
+			return err
+		}
 	}
-	if err == nil && v.HumanTools {
-		err = s.signHumanToolCredentials(&v, id)
+	if v.HumanTools {
+		if err := s.signHumanToolCredentials(v, id); err != nil {
+			return err
+		}
 	}
-	if err == nil && v.CardToken != "" && v.HumanToolsToken == "" {
-		v.HumanToolsToken, err = service.SignHumanRuntime(s.EngineToken, v.InputID, id)
+	if v.CardToken != "" && v.HumanToolsToken == "" {
+		var err error
+		if v.HumanToolsToken, err = service.SignHumanRuntime(s.EngineToken, v.InputID, id); err != nil {
+			return err
+		}
 	}
-	if err == nil && nativeTurnScopedHarness(v.Configuration.Harness) && !v.ReportOnly && !v.ConfirmationOnly &&
+	if nativeTurnScopedHarness(v.Configuration.Harness) && !v.ReportOnly && !v.ConfirmationOnly &&
 		(v.CardToken != "" || v.CardBoundaryCorrection) {
 		profile := v.Mode
 		if v.CardBoundaryCorrection {
 			profile = "correction-" + profile
 		}
 		if v.HumanToolsToken == "" {
-			v.HumanToolsToken, err = service.SignHumanRuntime(s.EngineToken, v.InputID, id)
+			var err error
+			if v.HumanToolsToken, err = service.SignHumanRuntime(s.EngineToken, v.InputID, id); err != nil {
+				return err
+			}
 		}
-		if err == nil {
-			v.CardBoundaryMCPToken, err = service.SignCardBoundaryMCP(s.EngineToken, profile, v.InputID, id)
+		var err error
+		if v.CardBoundaryMCPToken, err = service.SignCardBoundaryMCP(s.EngineToken, profile, v.InputID, id); err != nil {
+			return err
 		}
 	}
-	if err == nil && v.WorkRole == "ordinary" {
-		err = s.signWorkCredentials(&v, id)
+	if v.WorkRole == "ordinary" {
+		if err := s.signWorkCredentials(v, id); err != nil {
+			return err
+		}
 	}
-	if err == nil && !v.ReportOnly && !v.ConfirmationOnly && s.AssistantToolAllowed != nil {
-		err = s.assistantCredential(ctx, &v, actor, id)
+	if !v.ReportOnly && !v.ConfirmationOnly && s.AssistantToolAllowed != nil {
+		return s.assistantCredential(ctx, v, actor, id)
 	}
-	if err == nil {
-		service.ApplyHarnessPrompt(&v)
-		stage = "ready"
-	}
-	return v, 200, err
+	return nil
 }
 
 func nativeTurnScopedHarness(harness string) bool {

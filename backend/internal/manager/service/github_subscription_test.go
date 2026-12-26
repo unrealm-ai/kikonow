@@ -17,14 +17,19 @@ func TestGithubSubscriptionCreateAndRetry(t *testing.T) {
 			t.Error("missing authorization")
 		}
 		w.Header().Set("Content-Type", "application/json")
+		writeJSON := func(body string) {
+			if _, err := w.Write([]byte(body)); err != nil {
+				t.Error(err)
+			}
+		}
 		switch r.Method + " " + r.URL.Path {
 		case "GET /repos/acme/project":
-			_, _ = w.Write([]byte(`{"id":123,"full_name":"acme/project"}`))
+			writeJSON(`{"id":123,"full_name":"acme/project"}`)
 		case "GET /repos/acme/project/hooks":
 			if created == 0 {
-				_, _ = w.Write([]byte(`[{"id":90,"config":{"url":"https://unrelated.example/hook"}}]`))
+				writeJSON(`[{"id":90,"config":{"url":"https://unrelated.example/hook"}}]`)
 			} else {
-				_, _ = w.Write([]byte(`[{"id":90,"config":{"url":"https://unrelated.example/hook"}},{"id":91,"config":{"url":"` + endpoint + `"}}]`))
+				writeJSON(`[{"id":90,"config":{"url":"https://unrelated.example/hook"}},{"id":91,"config":{"url":"` + endpoint + `"}}]`)
 			}
 		case "POST /repos/acme/project/hooks", "PATCH /repos/acme/project/hooks/91":
 			var b struct {

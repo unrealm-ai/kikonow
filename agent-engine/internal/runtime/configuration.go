@@ -57,27 +57,8 @@ func (w *Worker) prepareConfiguration(ctx context.Context, current repository.Wo
 	if restrictedChatConfirmation(cfg) {
 		return w.prepareRestrictedConfirmation(out, turn.Input.ID, cfg)
 	}
-	if lane := groupLane(current, cfg, turn.Input); lane.isolated && !harnessOptions(cfg.Configuration.Harness).persistGroupNative {
-		if lane.persistent {
-			if err := os.MkdirAll(filepath.Dir(native), 0700); err != nil {
-				return out, "", err
-			}
-			if err := ensurePrivateDir(native); err != nil {
-				return out, "", err
-			}
-			out.Directory, err = lane.directory(native)
-			if err == nil {
-				out.RuntimeDirectory, err = lane.directory(temp)
-			}
-		} else {
-			var isolated string
-			isolated, err = groupTurnDirectory(temp, turn.ID)
-			out.Directory = filepath.Join(isolated, "history")
-			out.RuntimeDirectory = filepath.Join(isolated, "runtime")
-		}
-		if err != nil {
-			return out, "", err
-		}
+	if err := applyIsolatedGroupLane(&out, current, cfg, turn, native, temp); err != nil {
+		return out, "", err
 	}
 	if turn.Input.CorrectionOnly {
 		out.PlanOnly = true
@@ -97,37 +78,7 @@ func (w *Worker) prepareConfiguration(ctx context.Context, current repository.Wo
 		cfg.HumanMCPToken = ""
 		cfg.HumanToolsToken = ""
 	}
-	if cfg.HumanToolsToken != "" && current.Mode == "task" && cfg.CardToken != "" {
-		w.configureHumanTools(&out, turn, cfg, cfg.HumanMCPToken != "")
-	}
-	if current.Mode == "task" {
-		if cfg.CardToken != "" && cfg.HumanToolsToken != "" {
-			out.HumanTools.CardConfirmationToken = cfg.HumanToolsToken
-			out.HumanTools.CardConfirmationURL = w.Backend.URL + "/api/internal/v1/sessions/" + cfg.SessionID + "/human-tools"
-		}
-		if cfg.HumanMCPToken != "" {
-			out.HumanTools.RecipientsMCPURL = w.Backend.URL + "/mcp/human-confirmations/task"
-			out.HumanTools.RecipientsMCPToken = cfg.HumanMCPToken
-		}
-	}
-	if cfg.EmployeeResourcesAllowed() {
-		w.configureAssistantTurnMCP(&out, turn.Input.ID, cfg)
-	}
-	if current.Mode == "chat" {
-		w.configureChatTurnMCP(&out, turn.Input.ID, cfg)
-		if cfg.FixedChatCatalog {
-			w.configureFixedChatWorkCatalogue(&out, cfg)
-			w.configureFixedChatPolicy(&out, current.SessionID)
-		}
-		if cfg.CardToken != "" && cfg.HumanToolsToken != "" && !cfg.ConfirmationOnly && !cfg.ReportOnly {
-			out.HumanTools.CardConfirmationToken = cfg.HumanToolsToken
-			out.HumanTools.CardConfirmationURL = w.Backend.URL + "/api/internal/v1/sessions/" + cfg.SessionID + "/human-tools"
-		}
-	}
-	out.HumanTools.PreserveAssistantCatalogue = cfg.PreserveAssistantCatalogue || turn.Input.HumanRequestID != nil || turn.Input.ConfirmationRequestID != nil
-	if current.Mode == "task" && out.HumanTools.StableMCP {
-		out.HumanTools.CataloguePath = filepath.Join(out.Directory, "mcp-schemas.json")
-	}
+	w.configureTurnHumanAndChatTools(&out, current, turn, cfg)
 	if cfg.EmployeeResourcesAllowed() {
 		out.Skills = cfg.Resources.Skills
 		w.configureConversationFiles(&out, current, cfg)
@@ -142,6 +93,68 @@ func (w *Worker) prepareConfiguration(ctx context.Context, current repository.Wo
 	w.configureEmployeeContext(&out, cfg)
 	configureBuiltin(&out, cfg, endpoint)
 	return configurationSignature(out, cfg.APIKey, cfg.Resources.Skills...)
+}
+
+func applyIsolatedGroupLane(out *preparedSession, current repository.Work, cfg integration.HarnessConfig, turn repository.Turn, native, temp string) error {
+	lane := groupLane(current, cfg, turn.Input)
+	if !lane.isolated || harnessOptions(cfg.Configuration.Harness).persistGroupNative {
+		return nil
+	}
+	if lane.persistent {
+		if err := os.MkdirAll(filepath.Dir(native), 0700); err != nil {
+			return err
+		}
+		if err := ensurePrivateDir(native); err != nil {
+			return err
+		}
+		var err error
+		if out.Directory, err = lane.directory(native); err != nil {
+			return err
+		}
+		out.RuntimeDirectory, err = lane.directory(temp)
+		return err
+	}
+	isolated, err := groupTurnDirectory(temp, turn.ID)
+	if err != nil {
+		return err
+	}
+	out.Directory = filepath.Join(isolated, "history")
+	out.RuntimeDirectory = filepath.Join(isolated, "runtime")
+	return nil
+}
+
+func (w *Worker) configureTurnHumanAndChatTools(out *preparedSession, current repository.Work, turn repository.Turn, cfg integration.HarnessConfig) {
+	if cfg.HumanToolsToken != "" && current.Mode == "task" && cfg.CardToken != "" {
+		w.configureHumanTools(out, turn, cfg, cfg.HumanMCPToken != "")
+	}
+	if current.Mode == "task" {
+		if cfg.CardToken != "" && cfg.HumanToolsToken != "" {
+			out.HumanTools.CardConfirmationToken = cfg.HumanToolsToken
+			out.HumanTools.CardConfirmationURL = w.Backend.URL + "/api/internal/v1/sessions/" + cfg.SessionID + "/human-tools"
+		}
+		if cfg.HumanMCPToken != "" {
+			out.HumanTools.RecipientsMCPURL = w.Backend.URL + "/mcp/human-confirmations/task"
+			out.HumanTools.RecipientsMCPToken = cfg.HumanMCPToken
+		}
+	}
+	if cfg.EmployeeResourcesAllowed() {
+		w.configureAssistantTurnMCP(out, turn.Input.ID, cfg)
+	}
+	if current.Mode == "chat" {
+		w.configureChatTurnMCP(out, turn.Input.ID, cfg)
+		if cfg.FixedChatCatalog {
+			w.configureFixedChatWorkCatalogue(out, cfg)
+			w.configureFixedChatPolicy(out, current.SessionID)
+		}
+		if cfg.CardToken != "" && cfg.HumanToolsToken != "" && !cfg.ConfirmationOnly && !cfg.ReportOnly {
+			out.HumanTools.CardConfirmationToken = cfg.HumanToolsToken
+			out.HumanTools.CardConfirmationURL = w.Backend.URL + "/api/internal/v1/sessions/" + cfg.SessionID + "/human-tools"
+		}
+	}
+	out.HumanTools.PreserveAssistantCatalogue = cfg.PreserveAssistantCatalogue || turn.Input.HumanRequestID != nil || turn.Input.ConfirmationRequestID != nil
+	if current.Mode == "task" && out.HumanTools.StableMCP {
+		out.HumanTools.CataloguePath = filepath.Join(out.Directory, "mcp-schemas.json")
+	}
 }
 
 func restrictedChatConfirmation(cfg integration.HarnessConfig) bool {
@@ -407,7 +420,8 @@ func (w *Worker) configureConversationFiles(out *preparedSession, current reposi
 	}
 	// When the card lane is present its materializer also resolves input
 	// attachments. Otherwise Web groups and legacy chat use this narrower lane.
-	if !(cfg.FixedChatCatalog && cfg.ChatCatalogTaskCards || !cfg.FixedChatCatalog && cfg.CardToken != "") {
+	hasCardLane := (cfg.FixedChatCatalog && cfg.ChatCatalogTaskCards) || (!cfg.FixedChatCatalog && cfg.CardToken != "")
+	if !hasCardLane {
 		name, url := attachmentMCPServer, w.Backend.URL+"/mcp/input-attachments"
 		if cfg.Mode == "task" {
 			url += "?profile=task"

@@ -197,8 +197,8 @@ type chatToolBridge struct {
 	active *chatToolPhase
 }
 
-func newChatToolBridge() (*chatToolBridge, error) {
-	l, err := net.Listen("tcp4", "127.0.0.1:0")
+func newChatToolBridge(ctx context.Context) (*chatToolBridge, error) {
+	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
 	}
@@ -295,7 +295,7 @@ const codexRunnerWireVersion = "2025-11-25"
 
 func forwardChatTool(w http.ResponseWriter, r *http.Request, p *chatToolPhase, body []byte) error {
 	wait, stop := context.WithTimeout(r.Context(), 20*time.Second)
-	stopOnTurnEnd := context.AfterFunc(p.ctx, stop)
+	stopOnTurnEnd := context.AfterFunc(p.ctx, stop) //nolint:contextcheck // Also cancel when the owning turn phase ends.
 	ep, err := p.endpoint(wait)
 	stopOnTurnEnd()
 	stop()
@@ -306,7 +306,7 @@ func forwardChatTool(w http.ResponseWriter, r *http.Request, p *chatToolPhase, b
 	// stopping and settlement; no request is automatically replayed here.
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	stopOnTurnEnd = context.AfterFunc(p.ctx, cancel)
+	stopOnTurnEnd = context.AfterFunc(p.ctx, cancel) //nolint:contextcheck // Also cancel when the owning turn phase ends.
 	defer stopOnTurnEnd()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, ep.URL, bytes.NewReader(body))
 	if err != nil {

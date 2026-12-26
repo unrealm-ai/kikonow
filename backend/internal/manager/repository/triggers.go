@@ -35,27 +35,34 @@ func validateTriggerWrite(q service.TriggerWrite) error {
 	if q.Kind != "schedule" && q.Kind != "webhook" || len(q.AllowedActions) == 0 || len(q.AllowedActions) > 3 || len(q.Config) > 16384 {
 		return service.Fail("invalid_trigger_configuration", 400, "触发器配置无效")
 	}
-
 	if q.Kind == "schedule" {
-		c, e := service.ParseTriggerSchedule(q.Config)
-		if e != nil {
-			return e
-		}
-		action := c.Action
-		if action == "" {
-			action = "create_task"
-		}
-		if len(q.AllowedActions) != 1 || q.AllowedActions[0] != action {
-			return service.Fail("invalid_trigger_configuration", 400, "定时动作不匹配")
-		}
-		if action == "send_message" {
-			var targets []json.RawMessage
-			if e = json.Unmarshal(q.NotificationTargets, &targets); e != nil || len(targets) == 0 {
-				return service.Fail("invalid_notification_targets", 400, "固定提醒必须指定通知目标")
-			}
-		}
-		return nil
+		return validateScheduleTriggerWrite(q)
 	}
+	return validateWebhookTriggerWrite(q)
+}
+
+func validateScheduleTriggerWrite(q service.TriggerWrite) error {
+	c, e := service.ParseTriggerSchedule(q.Config)
+	if e != nil {
+		return e
+	}
+	action := c.Action
+	if action == "" {
+		action = "create_task"
+	}
+	if len(q.AllowedActions) != 1 || q.AllowedActions[0] != action {
+		return service.Fail("invalid_trigger_configuration", 400, "定时动作不匹配")
+	}
+	if action == "send_message" {
+		var targets []json.RawMessage
+		if e = json.Unmarshal(q.NotificationTargets, &targets); e != nil || len(targets) == 0 {
+			return service.Fail("invalid_notification_targets", 400, "固定提醒必须指定通知目标")
+		}
+	}
+	return nil
+}
+
+func validateWebhookTriggerWrite(q service.TriggerWrite) error {
 	seen := map[string]bool{}
 	for _, a := range q.AllowedActions {
 		if seen[a] || !slices.Contains([]string{"create_task", "supplement_task", "cancel_task"}, a) {
@@ -90,7 +97,6 @@ func validateTriggerWrite(q service.TriggerWrite) error {
 	default:
 		return service.Fail("invalid_trigger_configuration", 400, "Hook协议无效")
 	}
-
 	return nil
 }
 func (s *Store) SaveTrigger(ctx context.Context, w, actor, agent, id string, q service.TriggerWrite) (service.Trigger, error) {

@@ -88,7 +88,7 @@ func cardHandoffFilePaths(ctx context.Context, tx *sql.Tx, handoff string) ([]st
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = rows.Close() }() //nolint:errcheck // Iteration errors are returned via rows.Err().
 	var out []string
 	for rows.Next() {
 		var p string
@@ -105,7 +105,7 @@ func cardHandoffFileRefs(ctx context.Context, tx *sql.Tx, handoff string) ([]car
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = rows.Close() }()
+	defer func() { _ = rows.Close() }() //nolint:errcheck // Iteration errors are returned via rows.Err().
 	var out []cardHandoffRef
 	for rows.Next() {
 		var ref cardHandoffRef

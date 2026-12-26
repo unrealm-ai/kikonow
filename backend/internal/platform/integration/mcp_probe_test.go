@@ -139,12 +139,16 @@ func TestMCPCallErrorClasses(t *testing.T) {
 				}
 				switch q.Method {
 				case "initialize":
-					fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{}}}}`, q.ID)
+					if _, err := fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%d,"result":{"protocolVersion":"2025-03-26","capabilities":{"tools":{}}}}`, q.ID); err != nil {
+						t.Error(err)
+					}
 				case "notifications/initialized":
 					w.WriteHeader(202)
 				case "tools/call":
 					w.WriteHeader(tc.status)
-					fmt.Fprint(w, tc.body)
+					if _, err := fmt.Fprint(w, tc.body); err != nil {
+						t.Error(err)
+					}
 				}
 			}))
 			defer ts.Close()

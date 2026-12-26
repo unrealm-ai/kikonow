@@ -371,7 +371,11 @@ func queueCardSupplement(t *sessionTx, id string, edition int, message, event st
 	if err != nil {
 		return "", err
 	}
-	if n, _ := result.RowsAffected(); n != 1 {
+	n, err := result.RowsAffected()
+	if err != nil {
+		return "", err
+	}
+	if n != 1 {
 		return "", cardConflict()
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO manager_task_card_inputs(input_id,task_id,edition) VALUES($1,$2,$3)`, input, id, edition); err != nil {

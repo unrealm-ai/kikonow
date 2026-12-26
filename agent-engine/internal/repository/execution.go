@@ -366,7 +366,7 @@ func (s *Store) completeTurn(ctx context.Context, w Work, t Turn, status, code, 
 		if active == nil || *active != t.ID {
 			return ErrStale
 		}
-		if stop > applied && t.Input.Seq <= stopSeq && (status == "completed" || code == "configuration_unusable" || code == "task_card_mcp_unavailable" || code == "awaiting_confirmation" || code == "human_confirmation_unresolved" || code == "awaiting_work_commit" || code == "work_boundary_unresolved") {
+		if shouldCancelStoppedTurn(status, code, stop, applied, t.Input.Seq, stopSeq) {
 			status = "canceled"
 			code = ""
 		}
@@ -384,7 +384,6 @@ func (s *Store) completeTurn(ctx context.Context, w Work, t Turn, status, code, 
 				return err
 			}
 		}
-		var failure any
 		if code == "engine_restarted" {
 			// A submitted native tool may have taken effect before the crash.
 			if _, err := tx.ExecContext(ctx, `UPDATE manager_turns SET has_unknown_tool_results=true WHERE id=$1 AND EXISTS (
@@ -395,31 +394,9 @@ func (s *Store) completeTurn(ctx context.Context, w Work, t Turn, status, code, 
 				return err
 			}
 		}
-		if code != "" {
-			message := "执行未正常完成，请查看会话状态并按需提交新输入"
-			if code == "task_card_mcp_unavailable" {
-				message = "接手员工暂时无法使用任务卡工具，本轮未开始"
-			}
-			if code == "human_confirmation_unresolved" {
-				message = "人工确认停稳需要核对"
-			}
-			if code == "awaiting_confirmation" {
-				message = "本轮已结束，等待用户确认后继续"
-			}
-			if code == "human_reapproval_required" {
-				message = "修改后尚未发起重新确认，原任务仍等待批准"
-			}
-			if code == "work_boundary_unresolved" {
-				message = "事项交接停稳需要核对"
-			}
-			if code == "awaiting_work_commit" {
-				message = "本轮已结束，等待提交事项动作"
-			}
-			data, err := json.Marshal(map[string]string{"code": code, "message": message})
-			if err != nil {
-				return err
-			}
-			failure = data
+		failure, err := turnFailurePayload(code)
+		if err != nil {
+			return err
 		}
 		// A Turn ending without a receipt never proves the external side effect
 		// stopped. Keep an explicit unknown audit result, not a Session block.
@@ -448,6 +425,43 @@ func (s *Store) completeTurn(ctx context.Context, w Work, t Turn, status, code, 
 		}
 		return snapshot(ctx, tx, w)
 	})
+}
+
+func shouldCancelStoppedTurn(status, code string, stop, applied, turnSeq, stopSeq int64) bool {
+	if stop <= applied || turnSeq > stopSeq {
+		return false
+	}
+	if status == "completed" {
+		return true
+	}
+	switch code {
+	case "configuration_unusable", "task_card_mcp_unavailable", "awaiting_confirmation", "human_confirmation_unresolved", "awaiting_work_commit", "work_boundary_unresolved":
+		return true
+	default:
+		return false
+	}
+}
+
+func turnFailurePayload(code string) (any, error) {
+	if code == "" {
+		return nil, nil
+	}
+	message := "执行未正常完成，请查看会话状态并按需提交新输入"
+	switch code {
+	case "task_card_mcp_unavailable":
+		message = "接手员工暂时无法使用任务卡工具，本轮未开始"
+	case "human_confirmation_unresolved":
+		message = "人工确认停稳需要核对"
+	case "awaiting_confirmation":
+		message = "本轮已结束，等待用户确认后继续"
+	case "human_reapproval_required":
+		message = "修改后尚未发起重新确认，原任务仍等待批准"
+	case "work_boundary_unresolved":
+		message = "事项交接停稳需要核对"
+	case "awaiting_work_commit":
+		message = "本轮已结束，等待提交事项动作"
+	}
+	return json.Marshal(map[string]string{"code": code, "message": message})
 }
 
 func inputEvent(ctx context.Context, tx *sql.Tx, w Work, input, turn string) error {

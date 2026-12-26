@@ -26,21 +26,27 @@ func TestChatSandboxCatalogDoesNotWaitForRunner(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/prepare"):
-			_, _ = fmt.Fprintf(w, `{"url":%q,"token":"builtin-token"}`, server.URL+"/mcp")
+			if _, err := fmt.Fprintf(w, `{"url":%q,"token":"builtin-token"}`, server.URL+"/mcp"); err != nil {
+				t.Error(err)
+			}
 		case strings.HasSuffix(r.URL.Path, "/execution-window"):
-			_, _ = io.WriteString(w, `{}`)
+			if _, err := io.WriteString(w, `{}`); err != nil {
+				t.Error(err)
+			}
 		case r.URL.Path == "/mcp":
 			if r.Header.Get("Authorization") != "Bearer builtin-token" {
 				t.Error("unexpected tool credential")
 			}
-			_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"fixture-read"}]}}`)
+			if _, err := io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{"content":[{"type":"text","text":"fixture-read"}]}}`); err != nil {
+				t.Error(err)
+			}
 		default:
 			t.Errorf("unexpected downstream path %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
 	defer server.Close()
-	bridge, err := newChatToolBridge()
+	bridge, err := newChatToolBridge(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +77,7 @@ func TestChatSandboxCatalogDoesNotWaitForRunner(t *testing.T) {
 		if err != nil {
 			return 0, "", err
 		}
-		defer func() { _ = resp.Body.Close() }() //nolint:errcheck // Read-only fixture response.
+		defer func() { _ = resp.Body.Close() }()
 		raw, err := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(raw), err
 	}
@@ -154,7 +160,9 @@ func TestCodexChatRunnerNegotiatesAndForwardsStatelessWire(t *testing.T) {
 			r.Header.Get("Authorization") != "Bearer runner-bound" {
 			t.Error("Runner did not receive the agreed wire or bound credentials")
 		}
-		_, _ = io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{"content":[]}}`)
+		if _, err := io.WriteString(w, `{"jsonrpc":"2.0","id":1,"result":{"content":[]}}`); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer target.Close()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -194,22 +202,32 @@ func TestChatSandboxRecoversFromFailedSpeculativePrepare(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/prepare"):
 			if prepares.Add(1) == 1 {
 				w.WriteHeader(http.StatusConflict)
-				_, _ = io.WriteString(w, `{"error":{"code":"execution_unresolved"}}`)
+				if _, err := io.WriteString(w, `{"error":{"code":"execution_unresolved"}}`); err != nil {
+					t.Error(err)
+				}
 				return
 			}
-			_, _ = fmt.Fprintf(w, `{"url":%q,"token":"builtin-token"}`, target.URL+"/mcp")
+			if _, err := fmt.Fprintf(w, `{"url":%q,"token":"builtin-token"}`, target.URL+"/mcp"); err != nil {
+				t.Error(err)
+			}
 		case strings.HasSuffix(r.URL.Path, "/state"):
-			_, _ = io.WriteString(w, `{"verified":true,"active":0,"unknown":0,"pending_writes":0}`)
+			if _, err := io.WriteString(w, `{"verified":true,"active":0,"unknown":0,"pending_writes":0}`); err != nil {
+				t.Error(err)
+			}
 		case strings.HasSuffix(r.URL.Path, "/execution-window"):
 			opens.Add(1)
-			_, _ = io.WriteString(w, `{}`)
+			if _, err := io.WriteString(w, `{}`); err != nil {
+				t.Error(err)
+			}
 		case r.URL.Path == "/mcp":
 			calls.Add(1)
 			var rpc chatToolRPC
 			if err := json.NewDecoder(r.Body).Decode(&rpc); err != nil {
 				t.Error(err)
 			}
-			_, _ = fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":%q}]}}`, rpc.ID, rpc.Params.Name+"-ok")
+			if _, err := fmt.Fprintf(w, `{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":%q}]}}`, rpc.ID, rpc.Params.Name+"-ok"); err != nil {
+				t.Error(err)
+			}
 		default:
 			t.Errorf("unexpected Runner path %s", r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)

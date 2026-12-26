@@ -25,7 +25,7 @@ func (s *Store) ReplaceCardConfirmation(ctx context.Context, scope service.Human
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit or the operational error owns the result.
 	scope, err = lockRuntimeActor(ctx, tx, scope, runtimeActorQuery+` AND ((s.mode='chat' AND manager_ordinary_chat_input(i.id)) OR
  (s.mode='task' AND s.task_id IS NOT NULL AND s.card_released_at IS NULL))`)
 	if err != nil {

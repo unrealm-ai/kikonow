@@ -56,7 +56,7 @@ func TestConfiguredEffortSentOnEveryTurn(t *testing.T) {
 			t.Error(e)
 			return
 		}
-		defer socket.Close()
+		defer func() { _ = socket.Close() }()
 		for {
 			var req struct {
 				ID     int

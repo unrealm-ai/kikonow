@@ -204,13 +204,13 @@ func prepareLocalCodexCWD(engineRoot, hostRoot, mount, workspaceID, sessionID st
 
 func validateSeparateCodexRoots(engineRoot, hostRoot string) error {
 	if !filepath.IsAbs(engineRoot) || !filepath.IsAbs(hostRoot) {
-		return errors.New("Codex requires absolute Engine and host Codex data roots")
+		return errors.New("codex requires absolute Engine and host Codex data roots")
 	}
 	if rel, err := filepath.Rel(engineRoot, hostRoot); err != nil || filepath.IsLocal(rel) {
-		return errors.New("Host Codex data root must be outside the Engine data root")
+		return errors.New("host Codex data root must be outside the Engine data root")
 	}
 	if rel, err := filepath.Rel(hostRoot, engineRoot); err != nil || filepath.IsLocal(rel) {
-		return errors.New("Engine data root must be outside the Host Codex data root")
+		return errors.New("engine data root must be outside the host Codex data root")
 	}
 	return nil
 }

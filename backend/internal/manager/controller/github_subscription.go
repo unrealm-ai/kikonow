@@ -71,7 +71,10 @@ func (s *Server) saveGithubSubscription(r *http.Request, actor string, st servic
 	cfg.Repository = repo
 	cfg.HookConfigured = false
 	cfg.InstallationID = nil // Repository hook, not GitHub App delivery.
-	q.Config, _ = json.Marshal(cfg)
+	var marshalErr error
+	if q.Config, marshalErr = json.Marshal(cfg); marshalErr != nil {
+		return zero, marshalErr
+	}
 	wantEnabled := q.Enabled
 	q.Enabled = false
 	saved, err := st.SaveTrigger(ctx, w, actor, agent, id, q)
@@ -96,7 +99,9 @@ func (s *Server) saveGithubSubscription(r *http.Request, actor string, st servic
 		return fail(err)
 	}
 	cfg.HookConfigured = true
-	q.Config, _ = json.Marshal(cfg)
+	if q.Config, err = json.Marshal(cfg); err != nil {
+		return fail(err)
+	}
 	q.Enabled = wantEnabled
 	q.Version = saved.Version
 	updated, err := st.SaveTrigger(ctx, w, actor, agent, saved.ID, q)

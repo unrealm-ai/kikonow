@@ -16,7 +16,9 @@ func TestMCPBridgeIsScopedAndClosed(t *testing.T) {
 		if r.URL.Path != "/mcp" || r.Header.Get("Authorization") != "Bearer bound" {
 			t.Error("wrong destination or forwarded credential")
 		}
-		_, _ = io.WriteString(w, "ok")
+		if _, err := io.WriteString(w, "ok"); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer upstream.Close()
 	bridge, err := NewMCPBridge("http://127.0.0.1:4188", "http://127.0.0.1:8418", upstream.URL)
@@ -27,7 +29,10 @@ func TestMCPBridgeIsScopedAndClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route, _ := url.Parse(a["runner"].URL)
+	route, err := url.Parse(a["runner"].URL)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if route.Port() != "8418" || a["runner"].Headers != nil {
 		t.Fatal("wrong host route or leaked headers")
 	}
@@ -146,7 +151,9 @@ func TestCodexRoutesDoNotFallback(t *testing.T) {
 
 func TestSharedHostMCPRoutesKeepSeparateToolScopes(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.WriteString(w, r.URL.Path+" "+r.Header.Get("Authorization"))
+		if _, err := io.WriteString(w, r.URL.Path+" "+r.Header.Get("Authorization")); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer upstream.Close()
 	bridge, err := NewMCPBridge("http://127.0.0.1:4188", "http://127.0.0.1:8418", upstream.URL)

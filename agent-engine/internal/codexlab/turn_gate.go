@@ -211,10 +211,21 @@ func consumeBoundary(res *http.Response) error {
 			if len(meta) == 0 {
 				delete(result, "_meta")
 			} else {
-				result["_meta"], _ = json.Marshal(meta) // Values have already been validated as JSON.
+				encodedMeta, err := json.Marshal(meta)
+				if err != nil {
+					return err
+				}
+				result["_meta"] = encodedMeta
 			}
-			envelope["result"], _ = json.Marshal(result)
-			raw, _ = json.Marshal(envelope)
+			encodedResult, err := json.Marshal(result)
+			if err != nil {
+				return err
+			}
+			envelope["result"] = encodedResult
+			raw, err = json.Marshal(envelope)
+			if err != nil {
+				return err
+			}
 		}
 	}
 	res.Body = io.NopCloser(bytes.NewReader(raw))

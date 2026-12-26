@@ -35,7 +35,7 @@ func (w *LocalRuntimeWake) Ready(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	_ = resp.Body.Close()
+	_ = resp.Body.Close() //nolint:errcheck // Only the HTTP health status code is read.
 	return resp.StatusCode == http.StatusOK
 }
 
@@ -44,7 +44,7 @@ func (w *LocalRuntimeWake) Request() error {
 	if err != nil {
 		return ErrUpstream
 	}
-	defer func() { _ = root.Close() }()
+	defer func() { _ = root.Close() }() //nolint:errcheck // Read-only directory handle.
 	info, err := root.Stat(".")
 	if err != nil || info.Mode().Perm() != 0700 {
 		return ErrUpstream

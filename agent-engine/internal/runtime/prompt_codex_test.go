@@ -138,9 +138,11 @@ func TestCodexWarmResumeKeepsProvenanceAndUserInputSeparate(t *testing.T) {
 							return
 						}
 						if req.Method == "turn/start" {
-							_ = socket.WriteJSON(map[string]any{"method": "turn/completed", "params": map[string]any{
+							if err := socket.WriteJSON(map[string]any{"method": "turn/completed", "params": map[string]any{
 								"threadId": native, "turn": map[string]string{"id": "fixture-turn", "status": "completed"},
-							}})
+							}}); err != nil {
+								t.Error(err)
+							}
 						}
 					}
 				}))

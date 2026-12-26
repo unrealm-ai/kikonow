@@ -30,7 +30,10 @@ func cardTimeoutReply(readOnly, notCommitted bool) (*sdk.CallToolResult, map[str
 		code, message = "task_card_timeout", "任务卡操作超时，未完成写入。"
 	}
 	payload := map[string]any{"error": map[string]string{"code": code, "message": message}}
-	raw, _ := json.Marshal(payload)
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		raw = []byte(`{"error":{"code":"` + code + `"}}`)
+	}
 	return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: string(raw)}}, StructuredContent: payload}, payload
 }
 
@@ -121,7 +124,7 @@ func cardHandler(server *sdk.Server, secret string, log *slog.Logger, budget tim
 		input := r.Header.Get(service.WorkInputHeader)
 		caller, err := service.VerifyWorkTool(secret, "mcp-task-cards", input, token)
 		if !bearer || err != nil || r.Header.Get("Origin") != "" || r.Header.Get("Cookie") != "" {
-			http.Error(w, "unauthenticated", 401)
+			http.Error(w, "unauthenticated", http.StatusUnauthorized)
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), budget)
@@ -137,9 +140,9 @@ func cardHandler(server *sdk.Server, secret string, log *slog.Logger, budget tim
 		if err != nil {
 			var tooBig *http.MaxBytesError
 			if errors.As(err, &tooBig) {
-				http.Error(w, "request too large", 413)
+				http.Error(w, "request too large", http.StatusRequestEntityTooLarge)
 			} else {
-				http.Error(w, "invalid request", 400)
+				http.Error(w, "invalid request", http.StatusBadRequest)
 			}
 			return
 		}

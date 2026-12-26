@@ -1,6 +1,7 @@
 package repository
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,12 +13,11 @@ import (
 // recordChatAdmission runs in the trusted input transaction, after the input,
 // group epoch, attachment origin and any limited confirmation are recorded.
 // Focused card operations and non-user continuations keep their own authority.
-func (t *sessionTx) recordChatAdmission(v service.Input) error {
+func (t *sessionTx) recordChatAdmission(ctx context.Context, v service.Input) error {
 	if t.state.Session.Mode != "chat" || v.SourceKind != "user" || !*v.TriggerAgentLoop ||
 		t.target.Focus != nil || v.ConfirmationRequestID != nil || t.target.Source != nil || t.target.Actor == "" || t.store.SnapshotCapabilities == nil {
 		return nil
 	}
-	ctx := t.ctx
 	var channelGeneration int64
 	if a, ok := service.ChannelActorFrom(ctx); ok {
 		if a.ConfirmationOnly {

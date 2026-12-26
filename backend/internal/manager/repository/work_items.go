@@ -117,67 +117,15 @@ func (s *Store) WorkTool(ctx context.Context, scope service.WorkScope, op string
 		arg.FileID = arg.File.ID
 		op = "read_task_artifact"
 	}
-	if op == "supplement_card" && arg.Changes != "" {
-		if arg.Goal != "" {
-			return nil, service.Fail("invalid_card", 400, "本次变化只填 changes")
-		}
-		arg.Goal, arg.Changes = arg.Changes, ""
-	}
-	if op == "supplement_card" && arg.Deliverables != nil {
-		if arg.RestartEdition > 0 && strings.TrimSpace(arg.Goal) == "" {
-			return nil, service.Fail("invalid_card", 400, "重开任务需要填写本次变化")
-		}
-		if err := arg.PrepareDeliverables(); err != nil {
-			return nil, err
-		}
-		for _, selector := range arg.RequiredFiles {
-			if !cardHandoffText(selector, 240) {
-				return nil, service.Fail("invalid_deliverable", 400, "交付文件名称或媒体类型无效")
-			}
-		}
-	}
-	if op == "supplement_card" && arg.Files != nil {
-		if len(arg.AttachmentIDs)+len(arg.AttachmentPaths) != 0 {
-			return nil, service.Fail("invalid_file_ref", 400, "不要同时使用新旧文件字段")
-		}
-		ids, paths, err := service.SplitInputFiles(arg.Files)
-		if err != nil {
-			return nil, err
-		}
-		arg.AttachmentIDs, arg.AttachmentPaths, arg.Files = ids, paths, nil
+	if err := normalizeSupplementCardArgs(op, &arg); err != nil {
+		return nil, err
 	}
 	timing := service.TaskCardTimingFrom(ctx)
-	var tx *sql.Tx
-	var err error
-	if timing == nil {
-		tx, err = s.DB.BeginTx(ctx, nil)
-	} else {
-		timing.TransactionObserved = true
-		start := time.Now()
-		conn, connErr := s.DB.Conn(ctx)
-		timing.Connection = time.Since(start)
-		if connErr != nil {
-			return nil, connErr
-		}
-		defer func() { _ = conn.Close() }()
-		start = time.Now()
-		tx, err = conn.BeginTx(ctx, nil)
-		timing.Begin = time.Since(start)
-	}
+	tx, cleanup, commit, err := s.beginWorkToolTx(ctx, timing)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = tx.Rollback() }()
-	commit := func() error {
-		if timing == nil {
-			return tx.Commit()
-		}
-		timing.CommitStarted = true
-		started := time.Now()
-		out := tx.Commit()
-		timing.Commit = time.Since(started)
-		return out
-	}
+	defer cleanup()
 	scopeStart := time.Now()
 	src, err := lockWorkSource(ctx, tx, scope)
 	if timing != nil {
@@ -186,34 +134,8 @@ func (s *Store) WorkTool(ctx context.Context, scope service.WorkScope, op string
 	if err != nil {
 		return nil, err
 	}
-	if op == "read_task_artifact" && arg.File != nil {
-		if err = bindMaterializeTask(ctx, tx, src, &arg); err != nil {
-			return nil, err
-		}
-	}
-
-	if src.role != "chat" && arg.TaskID == "" && currentCardOperation(op) {
-		arg.TaskID, err = currentCardTaskID(ctx, tx, src.session)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	check := ensureTurnToolCallsOpen
-	if cardScopedWorkOperation(op, arg.TaskID) {
-		check = ensureExplicitCardTool
-	}
-	if err = check(ctx, tx, src.turn); err != nil {
+	if err = prepareWorkToolScope(ctx, tx, src, op, &arg); err != nil {
 		return nil, err
-	}
-
-	if op == "create_task" || op == "revise_task" {
-		if op == "create_task" && arg.TaskID != "" || op == "revise_task" && !service.ValidID(arg.TaskID) {
-			return nil, service.Fail("invalid_card", 400, "创建新任务时省略 task_id，修订时须指定原任务")
-		}
-		if err := arg.PrepareDeliverables(); err != nil {
-			return nil, err
-		}
 	}
 	if src.focusedCard != "" {
 		if arg.TaskID != src.focusedCard {
@@ -235,21 +157,7 @@ func (s *Store) WorkTool(ctx context.Context, scope service.WorkScope, op string
 		}
 		return out, commit()
 	case "get_card":
-		if !service.ValidID(arg.TaskID) {
-			return nil, service.Fail("invalid_card", 400, "请指定任务卡")
-		}
-		if src.role != "chat" {
-			var allowed bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM manager_sessions WHERE id=$1 AND task_id=$2 AND card_released_at IS NULL)`, src.session, arg.TaskID).Scan(&allowed); err != nil {
-				return nil, err
-			}
-			if !allowed {
-				return nil, cardConflict()
-			}
-		} else {
-			return s.cardOperation(ctx, tx, src, "list_task_cards", arg)
-		}
-		return readCardExecutionReceipt(ctx, tx, src, arg.TaskID)
+		return s.getCardWorkTool(ctx, tx, src, arg)
 	case "create_task", "revise_task", "read_task_artifact", "begin_task", "finish_task", "list_task_cards":
 		started := time.Now()
 		out, cardErr := s.cardOperation(ctx, tx, src, op, arg)
@@ -265,50 +173,182 @@ func (s *Store) WorkTool(ctx context.Context, scope service.WorkScope, op string
 		return nil, service.Fail("work_tool_forbidden", 403, "此操作需要任务角色")
 	}
 	if op == "artifact_publish" {
-		card, err := boundCard(ctx, tx, src, arg.TaskID)
-		if err != nil {
-			return nil, err
-		}
-		if src.role == "chat" && card.ID == "" {
-			return nil, service.Fail("card_required", 409, "保存产物需要任务卡；仅把文件发回当前对话时用 reply_with_files")
-		}
-		if arg.Purpose == "supporting_material" {
-			if !service.ValidID(arg.TaskID) || card.ID == "" {
-				return nil, service.Fail("card_required", 409, "补充材料需要指定任务卡")
-			}
-			note, err := s.recordCardMaterial(ctx, tx, src, card, arg.Path)
-			if err != nil {
-				return nil, err
-			}
-			return note, commit()
-		}
-		if arg.Purpose != "" && arg.Purpose != "deliverable" {
-			return nil, service.Fail("invalid_file_purpose", 400, "附件用途无效")
-		}
-		if card.ID != "" {
-			if err = ensureCardNotWaiting(ctx, tx, card.ID); err != nil {
-				return nil, err
-			}
-		}
-		a, err := s.publishArtifact(ctx, tx, src, arg.Path, card)
-		if err != nil {
-			return nil, err
-		}
-		if err = attachCardArtifact(ctx, tx, card, a.ID); err != nil {
-			return nil, err
-		}
-		if card.ID != "" {
-			var ready bool
-			if err = tx.QueryRowContext(ctx, `SELECT state='working' AND cardinality(required_files)>0 AND `+filesReady+` FROM manager_task_card_editions e WHERE task_id=$1 AND edition=$2`, card.ID, card.Edition).Scan(&ready); err != nil {
-				return nil, err
-			}
-			if ready {
-				a.NextAction = "本版登记的文件已齐。完成内容核验后调用当前任务的交付工具提交本版，再告知用户可验收。"
-			}
-		}
-		return a, commit()
+		return s.publishArtifactWorkTool(ctx, tx, src, arg, commit)
 	}
 	return nil, service.Fail("invalid_work_operation", 400, "任务卡工具操作无效")
+}
+
+func normalizeSupplementCardArgs(op string, arg *service.WorkArguments) error {
+	if op != "supplement_card" {
+		return nil
+	}
+	if arg.Changes != "" {
+		if arg.Goal != "" {
+			return service.Fail("invalid_card", 400, "本次变化只填 changes")
+		}
+		arg.Goal, arg.Changes = arg.Changes, ""
+	}
+	if arg.Deliverables != nil {
+		if arg.RestartEdition > 0 && strings.TrimSpace(arg.Goal) == "" {
+			return service.Fail("invalid_card", 400, "重开任务需要填写本次变化")
+		}
+		if err := arg.PrepareDeliverables(); err != nil {
+			return err
+		}
+		for _, selector := range arg.RequiredFiles {
+			if !cardHandoffText(selector, 240) {
+				return service.Fail("invalid_deliverable", 400, "交付文件名称或媒体类型无效")
+			}
+		}
+	}
+	if arg.Files != nil {
+		if len(arg.AttachmentIDs)+len(arg.AttachmentPaths) != 0 {
+			return service.Fail("invalid_file_ref", 400, "不要同时使用新旧文件字段")
+		}
+		ids, paths, err := service.SplitInputFiles(arg.Files)
+		if err != nil {
+			return err
+		}
+		arg.AttachmentIDs, arg.AttachmentPaths, arg.Files = ids, paths, nil
+	}
+	return nil
+}
+
+func (s *Store) beginWorkToolTx(ctx context.Context, timing *service.TaskCardTiming) (*sql.Tx, func(), func() error, error) {
+	var conn *sql.Conn
+	var tx *sql.Tx
+	var err error
+	if timing == nil {
+		tx, err = s.DB.BeginTx(ctx, nil)
+	} else {
+		timing.TransactionObserved = true
+		start := time.Now()
+		conn, err = s.DB.Conn(ctx)
+		timing.Connection = time.Since(start)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		start = time.Now()
+		tx, err = conn.BeginTx(ctx, nil)
+		timing.Begin = time.Since(start)
+		if err != nil {
+			_ = conn.Close() //nolint:errcheck // Returning the transaction begin error.
+			return nil, nil, nil, err
+		}
+	}
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	cleanup := func() {
+		_ = tx.Rollback() //nolint:errcheck // Commit or the operational error owns the result.
+		if conn != nil {
+			_ = conn.Close() //nolint:errcheck // Returning connection to the pool after rollback/commit.
+		}
+	}
+	commit := func() error {
+		if timing == nil {
+			return tx.Commit()
+		}
+		timing.CommitStarted = true
+		started := time.Now()
+		out := tx.Commit()
+		timing.Commit = time.Since(started)
+		return out
+	}
+	return tx, cleanup, commit, nil
+}
+
+func prepareWorkToolScope(ctx context.Context, tx *sql.Tx, src workSource, op string, arg *service.WorkArguments) error {
+	if op == "read_task_artifact" && arg.File != nil {
+		if err := bindMaterializeTask(ctx, tx, src, arg); err != nil {
+			return err
+		}
+	}
+	if src.role != "chat" && arg.TaskID == "" && currentCardOperation(op) {
+		taskID, err := currentCardTaskID(ctx, tx, src.session)
+		if err != nil {
+			return err
+		}
+		arg.TaskID = taskID
+	}
+	check := ensureTurnToolCallsOpen
+	if cardScopedWorkOperation(op, arg.TaskID) {
+		check = ensureExplicitCardTool
+	}
+	if err := check(ctx, tx, src.turn); err != nil {
+		return err
+	}
+	if op == "create_task" || op == "revise_task" {
+		if op == "create_task" && arg.TaskID != "" || op == "revise_task" && !service.ValidID(arg.TaskID) {
+			return service.Fail("invalid_card", 400, "创建新任务时省略 task_id，修订时须指定原任务")
+		}
+		if err := arg.PrepareDeliverables(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) getCardWorkTool(ctx context.Context, tx *sql.Tx, src workSource, arg service.WorkArguments) (any, error) {
+	if !service.ValidID(arg.TaskID) {
+		return nil, service.Fail("invalid_card", 400, "请指定任务卡")
+	}
+	if src.role == "chat" {
+		return s.cardOperation(ctx, tx, src, "list_task_cards", arg)
+	}
+	var allowed bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM manager_sessions WHERE id=$1 AND task_id=$2 AND card_released_at IS NULL)`, src.session, arg.TaskID).Scan(&allowed); err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, cardConflict()
+	}
+	return readCardExecutionReceipt(ctx, tx, src, arg.TaskID)
+}
+
+func (s *Store) publishArtifactWorkTool(ctx context.Context, tx *sql.Tx, src workSource, arg service.WorkArguments, commit func() error) (any, error) {
+	card, err := boundCard(ctx, tx, src, arg.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	if src.role == "chat" && card.ID == "" {
+		return nil, service.Fail("card_required", 409, "保存产物需要任务卡；仅把文件发回当前对话时用 reply_with_files")
+	}
+	if arg.Purpose == "supporting_material" {
+		if !service.ValidID(arg.TaskID) || card.ID == "" {
+			return nil, service.Fail("card_required", 409, "补充材料需要指定任务卡")
+		}
+		note, err := s.recordCardMaterial(ctx, tx, src, card, arg.Path)
+		if err != nil {
+			return nil, err
+		}
+		return note, commit()
+	}
+	if arg.Purpose != "" && arg.Purpose != "deliverable" {
+		return nil, service.Fail("invalid_file_purpose", 400, "附件用途无效")
+	}
+	if card.ID != "" {
+		if err = ensureCardNotWaiting(ctx, tx, card.ID); err != nil {
+			return nil, err
+		}
+	}
+	a, err := s.publishArtifact(ctx, tx, src, arg.Path, card)
+	if err != nil {
+		return nil, err
+	}
+	if err = attachCardArtifact(ctx, tx, card, a.ID); err != nil {
+		return nil, err
+	}
+	if card.ID != "" {
+		var ready bool
+		if err = tx.QueryRowContext(ctx, `SELECT state='working' AND cardinality(required_files)>0 AND `+filesReady+` FROM manager_task_card_editions e WHERE task_id=$1 AND edition=$2`, card.ID, card.Edition).Scan(&ready); err != nil {
+			return nil, err
+		}
+		if ready {
+			a.NextAction = "本版登记的文件已齐。完成内容核验后调用当前任务的交付工具提交本版，再告知用户可验收。"
+		}
+	}
+	return a, commit()
 }
 
 func workReceiverReady(protocolParam string) string {

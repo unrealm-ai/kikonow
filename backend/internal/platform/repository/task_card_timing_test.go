@@ -54,7 +54,7 @@ func TestTaskCardTimingDistinguishesPoolAndSessionLock(t *testing.T) {
 
 	tx, err := db.BeginTx(ctx, nil)
 	check(err)
-	defer func() { _ = tx.Rollback() }()
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Explicit rollback runs in goroutine below.
 	_, err = tx.ExecContext(ctx, `SELECT id FROM manager_sessions WHERE id=$1 FOR UPDATE`, chat.ID)
 	check(err)
 	unlocked := make(chan error, 1)

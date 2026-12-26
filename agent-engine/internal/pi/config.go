@@ -94,9 +94,16 @@ func (c Config) prepare() ([]string, error) {
 		}
 	}
 	agent := filepath.Join(c.RuntimeDirectory, "agent")
+	if err := c.writeAgentFiles(agent, api, chatCompaction); err != nil {
+		return nil, err
+	}
+	return c.buildEnvironment(agent, engineRoot, compactionExtension, chatCompaction)
+}
+
+func (c Config) writeAgentFiles(agent, api string, chatCompaction bool) error {
 	for _, dir := range []string{agent, filepath.Join(c.RuntimeDirectory, "home"), filepath.Join(c.RuntimeDirectory, "work")} {
 		if err := os.MkdirAll(dir, 0700); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	settings := map[string]any{"defaultProvider": "platform", "defaultModel": c.Model.ID, "defaultTools": []string{}, "quietStartup": true, "defaultProjectTrust": "never", "enableSkillCommands": len(c.Skills) > 0, "packages": []string{}, "cacheWarming": "off"}
@@ -112,33 +119,34 @@ func (c Config) prepare() ([]string, error) {
 	for name, value := range map[string]any{"settings.json": settings, "models.json": map[string]any{"providers": map[string]any{"platform": provider}}, "mcp.json": map[string]any{"mcpServers": c.MCP, "autoEnableCodemode": false}} {
 		data, err := json.MarshalIndent(value, "", "  ")
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if err = os.WriteFile(filepath.Join(agent, name), data, 0600); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	if err := os.WriteFile(c.systemPromptPath(), []byte(c.systemPrompt()), 0600); err != nil {
-		return nil, err
+		return err
 	}
 	for _, path := range c.Skills {
 		if !filepath.IsAbs(path) || strings.ContainsAny(path, "\r\n\x00") {
-			return nil, errors.New("invalid explicit Skill path")
+			return errors.New("invalid explicit Skill path")
 		}
 	}
 	if err := os.WriteFile(filepath.Join(agent, "skills.list"), []byte(strings.Join(c.Skills, "\n")+"\n"), 0600); err != nil {
-		return nil, err
+		return err
 	}
 	if err := os.WriteFile(filepath.Join(agent, "skill-catalogue.txt"), []byte(c.SkillCatalogue), 0600); err != nil {
-		return nil, err
+		return err
 	}
 	policy, err := json.Marshal(c.Policy)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err = os.WriteFile(filepath.Join(agent, "capability-policy.json"), policy, 0600); err != nil {
-		return nil, err
-	}
+	return os.WriteFile(filepath.Join(agent, "capability-policy.json"), policy, 0600)
+}
+
+func (c Config) buildEnvironment(agent, engineRoot, compactionExtension string, chatCompaction bool) ([]string, error) {
 	env := []string{"TMPDIR=" + c.RuntimeDirectory, "HOME=" + filepath.Join(c.RuntimeDirectory, "home"), "PI_CODING_AGENT_DIR=" + agent, "PI_CODING_AGENT_SESSION_DIR=" + filepath.Join(c.Directory, "sessions"), "PI_OFFLINE=1", "PI_SKIP_VERSION_CHECK=1", "KIKO_PI_BINARY=" + c.PiCommand, "KIKO_MODEL_KEY=" + c.Model.Key}
 	env = append(env, "KIKO_SKILL_PATHS_FILE="+filepath.Join(agent, "skills.list"), "KIKO_SKILL_CATALOGUE_FILE="+filepath.Join(agent, "skill-catalogue.txt"), "KIKO_CAPABILITY_POLICY="+filepath.Join(agent, "capability-policy.json"), "KIKO_POLICY_EXTENSION="+c.PolicyExtension)
 	if c.Chat || c.SkillCatalogue != "" {

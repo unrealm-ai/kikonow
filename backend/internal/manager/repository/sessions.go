@@ -613,7 +613,7 @@ func (t *sessionTx) InsertInput(v service.Input) (service.Input, error) {
 		}
 	}
 	if err == nil {
-		err = t.recordChatAdmission(v)
+		err = t.recordChatAdmission(t.ctx, v)
 	}
 	if err == nil {
 		err = t.queueIncompatibleSteer(&v)

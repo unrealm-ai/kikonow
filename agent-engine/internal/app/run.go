@@ -361,7 +361,7 @@ func optionalCodexBridge(ctx context.Context, backend string, log *slog.Logger) 
 			log.Error("Codex MCP bridge stopped", "event", "codex.mcp_bridge_failed")
 		}
 	}()
-	return bridge, func() { _ = server.Close() }
+	return bridge, func() { _ = server.Close() } //nolint:errcheck // Shutdown cleanup closes the private bridge server.
 }
 
 // Probe Podman off the heartbeat loop so slow host container commands cannot

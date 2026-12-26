@@ -175,7 +175,7 @@ func TestStartClaudeCodePreFlightMCPReadinessAndLazyRunner(t *testing.T) {
 	}
 
 	// 4. Builtin via chatToolBridge discovers Read without starting Runner, and broken optional plugin does not block.
-	chatBridge, err := newChatToolBridge()
+	chatBridge, err := newChatToolBridge(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

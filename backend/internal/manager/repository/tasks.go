@@ -88,6 +88,17 @@ func scanTask(row scanner) (service.Task, error) {
 			return out, err
 		}
 	}
+	out.Actions = taskActionsForSession(st)
+	if len(card) > 0 {
+		if err = applyScannedTaskCard(&out, v, card, businessSpace, fromTrigger); err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+func taskActionsForSession(st service.SessionState) map[string]service.TaskAction {
+	v := st.Session
 	mutable := v.Lifecycle == "active"
 	archive := mutable && v.Execution.ActiveTurnID == nil && v.Execution.QueuedInputCount == 0 && v.Execution.BackgroundProcessCount != nil && *v.Execution.BackgroundProcessCount == 0 && (v.Execution.BlockReason == nil || *v.Execution.BlockReason == "remote_tool_outcome_unknown") && st.StopRevision == st.AppliedStopRevision
 	archiveReason := "session_busy"
@@ -109,41 +120,43 @@ func scanTask(row scanner) (service.Task, error) {
 		canStop, archive = false, false
 		stopReason, archiveReason = "task_waiting_for_action", "task_waiting_for_action"
 	}
-	out.Actions = map[string]service.TaskAction{"rename": taskAction(rename, renameReason), "stop": taskAction(canStop, stopReason), "archive": taskAction(archive, archiveReason)}
-	if len(card) > 0 {
-		if err = json.Unmarshal(card, &out.Card); err != nil {
-			return out, err
-		}
-		out.Title = &out.Card.Title
-		out.TaskSpaceID = businessSpace
-		if fromTrigger {
-			out.Source.Kind = "trigger"
-		}
-		out.ReportedProgress = out.Card.Progress
-		out.Inline = v.Mode == "chat"
-		if out.Inline {
-			out.Source.Kind = "chat"
-			out.SessionID = ""
-			out.PlanningState = "started"
-			out.PlanningVersion = 1
-			out.Execution = service.Execution{State: "idle", RequiredActions: []service.RequiredAction{}}
-			for _, action := range v.Execution.RequiredActions {
-				if out.LatestTurn != nil && action.TurnID == out.LatestTurn.ID {
-					out.Execution.RequiredActions = append(out.Execution.RequiredActions, action)
-				}
-			}
-			if out.LatestTurn != nil && out.LatestTurn.Status == "running" {
-				out.Execution.State = "running"
-				out.Execution.ActiveTurnID = &out.LatestTurn.ID
-			} else if out.LatestInput != nil && out.LatestInput.Status == "queued" {
-				out.Execution.State = "queued"
-			}
-			for _, op := range []string{"rename", "stop", "archive"} {
-				out.Actions[op] = taskAction(false, "inline_task")
-			}
+	return map[string]service.TaskAction{"rename": taskAction(rename, renameReason), "stop": taskAction(canStop, stopReason), "archive": taskAction(archive, archiveReason)}
+}
+
+func applyScannedTaskCard(out *service.Task, v service.Session, card []byte, businessSpace *string, fromTrigger bool) error {
+	if err := json.Unmarshal(card, &out.Card); err != nil {
+		return err
+	}
+	out.Title = &out.Card.Title
+	out.TaskSpaceID = businessSpace
+	if fromTrigger {
+		out.Source.Kind = "trigger"
+	}
+	out.ReportedProgress = out.Card.Progress
+	out.Inline = v.Mode == "chat"
+	if !out.Inline {
+		return nil
+	}
+	out.Source.Kind = "chat"
+	out.SessionID = ""
+	out.PlanningState = "started"
+	out.PlanningVersion = 1
+	out.Execution = service.Execution{State: "idle", RequiredActions: []service.RequiredAction{}}
+	for _, action := range v.Execution.RequiredActions {
+		if out.LatestTurn != nil && action.TurnID == out.LatestTurn.ID {
+			out.Execution.RequiredActions = append(out.Execution.RequiredActions, action)
 		}
 	}
-	return out, nil
+	if out.LatestTurn != nil && out.LatestTurn.Status == "running" {
+		out.Execution.State = "running"
+		out.Execution.ActiveTurnID = &out.LatestTurn.ID
+	} else if out.LatestInput != nil && out.LatestInput.Status == "queued" {
+		out.Execution.State = "queued"
+	}
+	for _, op := range []string{"rename", "stop", "archive"} {
+		out.Actions[op] = taskAction(false, "inline_task")
+	}
+	return nil
 }
 func taskAction(allowed bool, reason string) service.TaskAction {
 	v := service.TaskAction{Allowed: allowed}
@@ -181,7 +194,7 @@ func readStatusCounts(rows *sql.Rows, err error) (map[string]int, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close() //nolint:errcheck // Iteration reports errors.
+	defer rows.Close() //nolint:errcheck // Iteration errors are returned via rows.Err(). // Iteration reports errors.
 	counts := map[string]int{}
 	for rows.Next() {
 		var state string
@@ -209,7 +222,7 @@ func (s *Store) Tasks(ctx context.Context, w, actor string, f service.TaskFilter
 	if !withCardView {
 		return scanTasks(rows)
 	}
-	defer rows.Close() //nolint:errcheck
+	defer rows.Close() //nolint:errcheck // Iteration errors are returned via rows.Err().
 	out := []service.Task{}
 	for rows.Next() {
 		var private, admin bool
