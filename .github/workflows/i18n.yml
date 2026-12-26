@@ -1,0 +1,92 @@
+name: Multi-language (i18n) checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: i18n-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  readme-docs-landing-catalog:
+    name: README, docs, landing & catalog i18n
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.18.1'
+      - name: Run multi-language gate self-tests
+        run: node --test .github/scripts/check-i18n.test.mjs
+      - name: Check multi-language README, docs, landing pages, and catalog parity
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          ALLOW_SINGLE_LOCALE: ${{ contains(github.event.pull_request.labels.*.name, 'i18n-single-locale') }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$EVENT_NAME" == "pull_request" && -n "$BASE_SHA" && -n "$HEAD_SHA" ]]; then
+            args+=(--base "$BASE_SHA" --head "$HEAD_SHA")
+          fi
+          if [[ "$ALLOW_SINGLE_LOCALE" == "true" ]]; then
+            args+=(--allow-single-locale)
+          fi
+          node .github/scripts/check-i18n.mjs "${args[@]}"
+
+  web-i18n-and-ssg:
+    name: Web product i18n, docs SSG & landing pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.18.1'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix web
+      - name: Typecheck web i18n dictionaries and components
+        run: npm run typecheck --prefix web
+      - name: Run web i18n, docs SSG, homepage, and landing entry tests
+        working-directory: web
+        run: >-
+          node --test
+          test/i18n.test.mjs
+          test/content-ssg.test.mjs
+          test/home-page.test.mjs
+          test/landing-root-entry.test.mjs
+
+  backend-i18n-catalog-and-landing:
+    name: Backend official catalog i18n & landing routes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.2'
+          cache-dependency-path: backend/go.sum
+      - name: Verify official catalog English copy and landing page reserved routes
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          go test -race -count=1 ./internal/platform/service -run 'TestBuiltinTemplateCards|TestMatchingTemplateKeys|TestResourceCards|TestNormalizeLandingPage|TestLandingPageCandidate'
+          go test -race -count=1 ./internal/app -run 'TestWebFiles'
