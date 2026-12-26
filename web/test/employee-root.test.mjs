@@ -784,3 +784,48 @@ test('workbench fullscreen pop-out avoids duplicate buttons in chat, renders int
   await pause();
  }
 });
+
+test('workspace MCP entry sits in the left rail utility footer instead of the brand topbar', async () => {
+ const workspace = { id: 'w', name: '111', role: 'owner', version: 1 };
+ const requests = [];
+ globalThis.fetch = async (url, init = {}) => {
+  requests.push({ url, init });
+  if (url === '/api/v1/me') return Response.json({ user: { id: 'u', name: 'Owner', email: 'owner@example.test', auth_provider: 'email' } });
+  if (url.includes('/api/v1/workspaces?')) return Response.json({ items: [workspace], total: 1 });
+  if (url === '/api/v1/workspaces/w/mcp-link') return Response.json({ enabled: true, version: 1, hint: 'abcd' });
+  if (url.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
+  if (url.includes('/tasks?') || url.includes('/human-confirmations?') || url.includes('/agent-templates')) return Response.json({ items: [], total: 0, next_cursor: null });
+  if (url.endsWith('/assistant')) return Response.json({ cards: [] });
+  if (url.endsWith('/referrals/me')) return Response.json({ enabled: false });
+  return Response.json({ error: { code: 'not_found', message: 'not found' } }, { status: 404 });
+ };
+ window.history.replaceState(null, '', '/#/?ws=w&view=chat');
+ const host = document.createElement('div');
+ document.body.appendChild(host);
+ const app = createApp(RootApp);
+ app.mount(host);
+ try {
+  await pause();
+  await pause();
+  assert.equal(host.querySelector('.topbar-left .workspace-mcp-entry'), null, 'topbar brand zone must not render workspace MCP button');
+  assert.equal(host.querySelector('.d2-topbar .workspace-mcp-entry'), null, 'topbar must not render workspace MCP button');
+  const trigger = host.querySelector('.rail-footer [data-testid="rail-workspace-mcp-trigger"]');
+  assert.ok(trigger, 'workspace MCP trigger should sit in the left rail utility footer');
+  assert.equal(trigger.getAttribute('aria-label'), '111 · 接入 MCP');
+  assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+  assert.equal(trigger.querySelector('.rail-label')?.textContent.trim(), '接入 MCP');
+  assert.ok(trigger.querySelector('svg.rail-nav-icon.is-mcp'), 'rail MCP trigger renders dedicated sculpted icon');
+
+  trigger.click();
+  await pause();
+  await pause();
+  assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+  assert.equal(trigger.classList.contains('active'), true);
+  assert.ok(requests.some(r => r.url === '/api/v1/workspaces/w/mcp-link'), 'clicking rail MCP trigger loads workspace MCP drawer');
+  assert.match(document.body.textContent || '', /此链接拥有工作区全部权限/);
+ } finally {
+  app.unmount();
+  host.remove();
+  await pause();
+ }
+});

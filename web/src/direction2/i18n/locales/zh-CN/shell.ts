@@ -21,6 +21,7 @@ const shell = {
 
   // Top bar
   'topbar.mcpTitle': '{workspace} · 工作区 MCP 接入',
+  'topbar.mcpAria': '{workspace} · 接入 MCP',
   'topbar.mcpAction': '接入 MCP',
   'topbar.assistant': 'KIKO 助手',
   'topbar.assistantSub': '· 随时提问',

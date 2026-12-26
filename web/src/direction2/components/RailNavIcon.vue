@@ -11,6 +11,7 @@ export type RailNavIconKind =
   | 'resources'
   | 'settings'
   | 'platform-admin'
+  | 'mcp'
   | 'community';
 
 const props = withDefaults(defineProps<{
@@ -206,7 +207,30 @@ const resolvedKind = computed(() => (props.kind === 'home' ? 'market' : props.ki
         <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06" />
       </linearGradient>
 
-      <!-- 9. Community (KIKO Brand Twin Connection) -->
+      <!-- 9. Workspace MCP (Cobalt-Azure Modular Connector) -->
+      <linearGradient :id="id('mcp-v1')" x1="6" y1="6" x2="18" y2="20" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#4DA3FF" />
+        <stop offset="54%" stop-color="#2563EB" />
+        <stop offset="100%" stop-color="#1A49B8" />
+      </linearGradient>
+      <linearGradient :id="id('mcp-prong-r')" x1="8" y1="2.5" x2="16" y2="8" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#9BD3F4" />
+        <stop offset="100%" stop-color="#5FA9DF" />
+      </linearGradient>
+      <linearGradient :id="id('mcp-prong-v')" x1="8" y1="2.5" x2="16" y2="8" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#7DD3FC" />
+        <stop offset="100%" stop-color="#2563EB" />
+      </linearGradient>
+      <linearGradient :id="id('mcp-core-r')" x1="10.5" y1="12" x2="13.5" y2="15" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#89D3F6" />
+        <stop offset="100%" stop-color="#4594CE" />
+      </linearGradient>
+      <linearGradient :id="id('mcp-core-v')" x1="10.5" y1="12" x2="13.5" y2="15" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#FFFFFF" />
+        <stop offset="100%" stop-color="#DBEAFE" />
+      </linearGradient>
+
+      <!-- 10. Community (KIKO Brand Twin Connection) -->
       <linearGradient :id="id('com-v1')" x1="3" y1="4" x2="16" y2="20" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stop-color="#3FDCA9" />
         <stop offset="55%" stop-color="#15B483" />
@@ -527,7 +551,35 @@ const resolvedKind = computed(() => (props.kind === 'home' ? 'market' : props.ki
       </g>
     </template>
 
-    <!-- 9. 联系我们 (KIKO Community Connection) -->
+    <!-- 9. 工作区 MCP 接入 (Modular Protocol Plug) -->
+    <template v-else-if="resolvedKind === 'mcp'">
+      <g class="ri-rest" transform="rotate(45 12 12)">
+        <rect x="8.05" y="2.6" width="2.35" height="5.1" rx="1.15" :fill="`url(#${id('mcp-prong-r')})`" />
+        <rect x="13.6" y="2.6" width="2.35" height="5.1" rx="1.15" :fill="`url(#${id('mcp-prong-r')})`" />
+        <rect x="10.8" y="17.2" width="2.4" height="4.4" rx="1.2" :fill="`url(#${id('stone-soft')})`" />
+        <rect x="5.4" y="7.1" width="13.2" height="3.3" rx="1.65" :fill="`url(#${id('stone')})`" />
+        <path
+          d="M6.65 10.1H17.35V13.15C17.35 15.95 15.05 18.1 12 18.1C8.95 18.1 6.65 15.95 6.65 13.15V10.1Z"
+          :fill="`url(#${id('stone')})`"
+        />
+        <rect x="5.4" y="7.1" width="13.2" height="2.7" rx="1.35" :fill="`url(#${id('spec-soft')})`" />
+        <circle cx="12" cy="13.65" r="1.8" :fill="`url(#${id('mcp-core-r')})`" />
+      </g>
+      <g class="ri-vivid" transform="rotate(45 12 12)">
+        <rect x="8.05" y="2.6" width="2.35" height="5.1" rx="1.15" :fill="`url(#${id('mcp-prong-v')})`" />
+        <rect x="13.6" y="2.6" width="2.35" height="5.1" rx="1.15" :fill="`url(#${id('mcp-prong-v')})`" />
+        <rect x="10.8" y="17.2" width="2.4" height="4.4" rx="1.2" :fill="`url(#${id('mcp-prong-v')})`" />
+        <rect x="5.4" y="7.1" width="13.2" height="3.3" rx="1.65" :fill="`url(#${id('mcp-v1')})`" />
+        <path
+          d="M6.65 10.1H17.35V13.15C17.35 15.95 15.05 18.1 12 18.1C8.95 18.1 6.65 15.95 6.65 13.15V10.1Z"
+          :fill="`url(#${id('mcp-v1')})`"
+        />
+        <rect x="5.4" y="7.1" width="13.2" height="2.7" rx="1.35" :fill="`url(#${id('spec')})`" />
+        <circle cx="12" cy="13.65" r="1.85" :fill="`url(#${id('mcp-core-v')})`" />
+      </g>
+    </template>
+
+    <!-- 10. 联系我们 (KIKO Community Connection) -->
     <template v-else>
       <g class="ri-rest">
         <circle cx="16.1" cy="8.4" r="2.75" :fill="`url(#${id('com-back-r')})`" />

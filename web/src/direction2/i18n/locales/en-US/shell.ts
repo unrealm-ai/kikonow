@@ -23,6 +23,7 @@ const shell: Record<keyof typeof zh, string> = {
 
   // Top bar
   'topbar.mcpTitle': '{workspace} · Workspace MCP',
+  'topbar.mcpAria': '{workspace} · Connect MCP',
   'topbar.mcpAction': 'Connect MCP',
   'topbar.assistant': 'KIKO Assistant',
   'topbar.assistantSub': '· Ask anytime',
