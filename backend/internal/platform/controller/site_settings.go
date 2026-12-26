@@ -20,9 +20,25 @@ func (s *Server) siteSettingsRoutes(m *http.ServeMux) {
 	m.HandleFunc("PATCH "+siteAdminSettingsPath, s.wrap("PATCH "+siteAdminSettingsPath, s.patchSiteSettings))
 }
 
+type publicSiteResponse struct {
+	service.SiteConfig
+	Legal *service.PublicLegalSummary `json:"legal,omitempty"`
+}
+
 func (s *Server) getPublicSite(_ http.ResponseWriter, r *http.Request) (any, int, error) {
 	out, err := s.Site.GetPublic(r.Context())
-	return out, http.StatusOK, err
+	if err != nil {
+		return nil, 0, err
+	}
+	resp := publicSiteResponse{SiteConfig: out}
+	if s.Legal != nil {
+		legal, legalErr := s.Legal.GetPublicSummary(r.Context())
+		if legalErr != nil {
+			return nil, 0, legalErr
+		}
+		resp.Legal = &legal
+	}
+	return resp, http.StatusOK, nil
 }
 
 func (s *Server) getSiteSettings(_ http.ResponseWriter, r *http.Request) (any, int, error) {

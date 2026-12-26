@@ -1,5 +1,13 @@
 import { computed, shallowRef } from 'vue';
 import { realPlatform } from './platform';
+import {
+  buildPublicLegalSummaryFromSettings,
+  emptyPublicLegalSummary,
+  sanitizePublicLegalSummary,
+  type LegalSettings,
+  type PublicLegalDocumentSummary,
+  type PublicLegalSummary,
+} from './legal';
 import { t } from '../i18n';
 
 export interface SitePublicInfo {
@@ -10,15 +18,30 @@ export interface SitePublicInfo {
   public_security_filing: string;
   company_name: string;
   company_website: string;
+  legal?: PublicLegalSummary | undefined;
 }
 
-export interface SiteSettings extends SitePublicInfo {
+export interface SiteSettings {
   version: number;
   source: 'default' | 'database';
+  wechat_group_qr: string;
+  contact_emails: string[];
+  contact_phone: string;
+  icp_filing: string;
+  public_security_filing: string;
+  company_name: string;
+  company_website: string;
 }
 
-export interface SiteSettingsWrite extends SitePublicInfo {
+export interface SiteSettingsWrite {
   expected_version: number;
+  wechat_group_qr: string;
+  contact_emails: string[];
+  contact_phone: string;
+  icp_filing: string;
+  public_security_filing: string;
+  company_name: string;
+  company_website: string;
 }
 
 export const DEFAULT_SITE_WECHAT_GROUP_QR = '/brand/community-group-qr.jpg';
@@ -156,6 +179,8 @@ export function sanitizePublicSiteInfo(raw: unknown): SitePublicInfo | null {
   const websiteRaw = typeof obj.company_website === 'string' ? obj.company_website.trim() : '';
   const company_website = isSafeSiteLink(websiteRaw) ? websiteRaw : '';
 
+  const legal = sanitizePublicLegalSummary(obj.legal);
+
   return {
     wechat_group_qr,
     contact_emails,
@@ -164,6 +189,7 @@ export function sanitizePublicSiteInfo(raw: unknown): SitePublicInfo | null {
     public_security_filing,
     company_name,
     company_website,
+    legal,
   };
 }
 
@@ -175,6 +201,7 @@ const emptyInfo = (): SitePublicInfo => ({
   public_security_filing: '',
   company_name: '',
   company_website: '',
+  legal: emptyPublicLegalSummary(),
 });
 
 const siteInfoState = shallowRef<SitePublicInfo>(emptyInfo());
@@ -194,11 +221,38 @@ export const hasSiteFilingInfo = computed(() => {
   const s = siteInfoState.value;
   return Boolean(s.icp_filing || s.public_security_filing);
 });
+export const siteLegalSummary = computed<PublicLegalSummary>(
+  () => siteInfoState.value.legal ?? emptyPublicLegalSummary(),
+);
+export const allPublicLegalDocuments = computed<PublicLegalDocumentSummary[]>(() =>
+  siteLegalSummary.value.enabled ? siteLegalSummary.value.documents : [],
+);
+export const footerLegalDocuments = computed<PublicLegalDocumentSummary[]>(() =>
+  allPublicLegalDocuments.value.filter(doc => doc.show_in_footer),
+);
+export const registerConsentDocuments = computed<PublicLegalDocumentSummary[]>(() =>
+  siteLegalSummary.value.enabled && siteLegalSummary.value.require_consent_on_register
+    ? siteLegalSummary.value.documents.filter(doc => doc.require_consent)
+    : [],
+);
 
 export function applySiteSettingsToPublic(settings: SitePublicInfo): void {
+  const prevLegal = siteInfoState.value.legal ?? emptyPublicLegalSummary();
   const next = sanitizePublicSiteInfo(settings) ?? emptyInfo();
-  siteInfoState.value = next;
+  siteInfoState.value = {
+    ...next,
+    legal: settings.legal ? (next.legal ?? prevLegal) : prevLegal,
+  };
   loadedOnce = true;
+}
+
+export function applyLegalSettingsToPublic(
+  settings: Pick<LegalSettings, 'enabled' | 'require_consent_on_register' | 'documents'>,
+): void {
+  siteInfoState.value = {
+    ...siteInfoState.value,
+    legal: buildPublicLegalSummaryFromSettings(settings),
+  };
 }
 
 export async function loadSiteInfo(force = false): Promise<SitePublicInfo> {

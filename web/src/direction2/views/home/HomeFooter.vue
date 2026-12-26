@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import SiteContactModal from '../../components/SiteContactModal.vue';
 import {
   ICP_FILING_URL,
+  footerLegalDocuments,
   hasSiteContactInfo,
   hasSiteFilingInfo,
   isSafeSiteLink,
@@ -10,12 +11,13 @@ import {
   publicSecurityFilingUrl,
   siteInfo,
 } from '../../api/site';
+import { legalDocumentPath, localizedLegalTitle } from '../../api/legal';
 import { blogUrl, docsUrl, landingUrl, useI18n } from '../../i18n';
 import type { HomeTheme } from '../../api/home';
 
 defineProps<{ theme: HomeTheme }>();
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const contactOpen = ref(false);
 const showFooterMeta = computed(() =>
   Boolean(siteInfo.value.contact_emails.length > 0 || siteInfo.value.contact_phone || hasSiteFilingInfo.value),
@@ -50,6 +52,12 @@ onMounted(() => {
         <a :href="blogUrl()">{{ t('home.footer.blog') }}</a>
         <a href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener noreferrer">{{ t('home.footer.github') }}</a>
         <a :href="landingUrl()">{{ t('home.footer.about') }}</a>
+        <a
+          v-for="doc in footerLegalDocuments"
+          :key="doc.slug"
+          :href="legalDocumentPath(doc.slug, locale)"
+          :data-testid="`home-legal-${doc.slug}`"
+        >{{ localizedLegalTitle(doc, locale) }}</a>
         <button
           v-if="hasSiteContactInfo"
           type="button"

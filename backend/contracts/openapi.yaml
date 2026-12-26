@@ -373,6 +373,10 @@ paths:
     $ref: ./modules/platform/site-settings.yaml#/public
   /api/v1/platform/site-settings:
     $ref: ./modules/platform/site-settings.yaml#/settings
+  /api/v1/legal/documents/{slug}:
+    $ref: ./modules/platform/legal-settings.yaml#/publicDocument
+  /api/v1/platform/legal-settings:
+    $ref: ./modules/platform/legal-settings.yaml#/settings
   /api/v1/platform/mail-settings:
     $ref: ./modules/platform/mail-settings.yaml#/settings
   /api/v1/platform/mail-settings/test:

@@ -197,7 +197,7 @@ const mockAuthApi = {
       method: 'POST',
       body: JSON.stringify(payload)
     }),
-  registerWithEmail: (payload: { name: string; email: string; code: string; password: string }) =>
+  registerWithEmail: (payload: { name: string; email: string; code: string; password: string; agreements_accepted?: boolean }) =>
     apiRequest<AuthSessionResponse>('/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload)

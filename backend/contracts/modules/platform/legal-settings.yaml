@@ -1,0 +1,230 @@
+publicDocument:
+  get:
+    operationId: getPublicLegalDocument
+    summary: Read a single active public legal document
+    description: Anonymous-allowed read endpoint returning the active legal document (such as Terms of Service, Privacy Policy, or custom policy documents) when legal agreements are enabled and the target document is enabled. Operator placeholders ({{company_name}}, {{contact_email}}, {{company_website}}) are interpolated from active platform site settings. Returns 404 when legal agreements or the requested document are disabled or missing.
+    security: []
+    parameters:
+    - name: slug
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[a-z0-9][a-z0-9-]{0,63}$'
+        maxLength: 64
+    responses:
+      '200':
+        description: Active public legal document and sibling navigation list
+        content:
+          application/json:
+            schema:
+              $ref: '#/publicLegalDocument'
+      default:
+        $ref: '#/error'
+settings:
+  get:
+    operationId: getPlatformLegalSettings
+    summary: Read platform legal agreement settings as a platform administrator
+    security:
+    - sessionCookie: []
+    responses:
+      '200':
+        $ref: '#/settingsResponse'
+      default:
+        $ref: '#/error'
+  patch:
+    operationId: updatePlatformLegalSettings
+    summary: Save platform legal agreement settings as a platform administrator
+    description: A stale expected_version returns 409. Legal agreements are disabled by default. Built-in slugs terms and privacy must remain present; up to 10 additional custom legal documents (12 total) may be managed. Enabling the module requires at least one enabled document, and every enabled document requires non-empty content in at least one language.
+    security:
+    - sessionCookie: []
+    parameters:
+    - name: X-CSRF-Protection
+      in: header
+      required: true
+      schema: { type: string, const: '1' }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+            - expected_version
+            - enabled
+            - require_consent_on_register
+            - documents
+            properties:
+              expected_version: { type: integer, minimum: 0 }
+              enabled: { type: boolean }
+              require_consent_on_register: { type: boolean }
+              documents:
+                type: array
+                minItems: 2
+                maxItems: 12
+                items:
+                  $ref: '#/legalDocumentWrite'
+    responses:
+      '200':
+        $ref: '#/settingsResponse'
+      default:
+        $ref: '#/error'
+settingsResponse:
+  description: Effective stored or built-in default legal settings, accompanied by the read-only built-in default templates for Terms of Service and Privacy Policy.
+  content:
+    application/json:
+      schema:
+        type: object
+        additionalProperties: false
+        required:
+        - version
+        - source
+        - enabled
+        - require_consent_on_register
+        - documents
+        - default_documents
+        properties:
+          version: { type: integer, minimum: 0 }
+          source: { type: string, enum: [default, database] }
+          enabled: { type: boolean }
+          require_consent_on_register: { type: boolean }
+          updated_at: { type: string, format: date-time }
+          documents:
+            type: array
+            maxItems: 12
+            items:
+              $ref: '#/legalDocument'
+          default_documents:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items:
+              $ref: '#/legalDocument'
+legalDocumentWrite:
+  type: object
+  additionalProperties: false
+  required:
+  - slug
+  - enabled
+  - require_consent
+  - show_in_footer
+  - title_zh
+  - title_en
+  - content_zh
+  - content_en
+  properties:
+    slug:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9-]{0,63}$'
+      maxLength: 64
+    builtin:
+      type: boolean
+      description: Server-authoritative flag ignored on write; true only for terms and privacy.
+    enabled: { type: boolean }
+    require_consent: { type: boolean }
+    show_in_footer: { type: boolean }
+    title_zh: { type: string, maxLength: 120 }
+    title_en: { type: string, maxLength: 120 }
+    content_zh: { type: string, maxLength: 204800 }
+    content_en: { type: string, maxLength: 204800 }
+legalDocument:
+  type: object
+  additionalProperties: false
+  required:
+  - slug
+  - builtin
+  - enabled
+  - require_consent
+  - show_in_footer
+  - title_zh
+  - title_en
+  - content_zh
+  - content_en
+  properties:
+    slug:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9-]{0,63}$'
+      maxLength: 64
+    builtin: { type: boolean }
+    enabled: { type: boolean }
+    require_consent: { type: boolean }
+    show_in_footer: { type: boolean }
+    title_zh: { type: string, maxLength: 120 }
+    title_en: { type: string, maxLength: 120 }
+    content_zh: { type: string, maxLength: 204800 }
+    content_en: { type: string, maxLength: 204800 }
+publicLegalDocumentSummary:
+  type: object
+  additionalProperties: false
+  required:
+  - slug
+  - builtin
+  - require_consent
+  - show_in_footer
+  - title_zh
+  - title_en
+  properties:
+    slug:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9-]{0,63}$'
+      maxLength: 64
+    builtin: { type: boolean }
+    require_consent: { type: boolean }
+    show_in_footer: { type: boolean }
+    title_zh: { type: string, maxLength: 120 }
+    title_en: { type: string, maxLength: 120 }
+publicLegalSummary:
+  type: object
+  additionalProperties: false
+  required:
+  - enabled
+  - require_consent_on_register
+  - documents
+  properties:
+    enabled: { type: boolean }
+    require_consent_on_register: { type: boolean }
+    documents:
+      type: array
+      maxItems: 12
+      items:
+        $ref: '#/publicLegalDocumentSummary'
+publicLegalDocument:
+  type: object
+  additionalProperties: false
+  required:
+  - slug
+  - builtin
+  - require_consent
+  - show_in_footer
+  - title_zh
+  - title_en
+  - content_zh
+  - content_en
+  - version
+  - documents
+  properties:
+    slug:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9-]{0,63}$'
+      maxLength: 64
+    builtin: { type: boolean }
+    require_consent: { type: boolean }
+    show_in_footer: { type: boolean }
+    title_zh: { type: string, maxLength: 120 }
+    title_en: { type: string, maxLength: 120 }
+    content_zh: { type: string }
+    content_en: { type: string }
+    version: { type: integer, minimum: 0 }
+    updated_at: { type: string, format: date-time }
+    documents:
+      type: array
+      maxItems: 12
+      items:
+        $ref: '#/publicLegalDocumentSummary'
+error:
+  description: Structured error
+  content:
+    application/json:
+      schema:
+        $ref: ../../openapi.yaml#/components/schemas/Error

@@ -10,6 +10,7 @@ post:
     acceptance is a separate operation; failure does not undo registration.
     An optional referral code records a reward attribution only for new accounts, never grants workspace membership,
     and is ignored if invalid, revoked, or the activity is disabled.
+    When platform legal agreements are enabled with registration consent required, agreements_accepted must be true; otherwise the server returns 400 agreements_acceptance_required.
   security: []
   responses:
     '201':
@@ -68,6 +69,9 @@ post:
             referral_code:
               type: string
               description: Optional UUID from /r/<code>. Codes not eligible for a reward are ignored.
+            agreements_accepted:
+              type: boolean
+              description: Explicit user confirmation of active legal agreements when platform legal consent is required on sign-up.
             challenge_id:
               type: string
               format: uuid

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, computed, nextTick, onMounted, onUnmounted } from 'vue';
 import {
-  NTabs, NTabPane, NForm, NFormItem, NInput, NButton, NAlert, NModal, NDivider,
+  NTabs, NTabPane, NForm, NFormItem, NInput, NButton, NAlert, NModal, NDivider, NCheckbox,
   useMessage, type FormInst, type FormItemInst, type FormRules
 } from 'naive-ui';
 import { authApi } from '../api';
@@ -10,20 +10,24 @@ import { D2ApiError, setAuthToken } from '../api/client';
 import type { AuthSessionResponse } from '../types';
 import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import SiteContactModal from '../components/SiteContactModal.vue';
+import LegalDocumentModal from '../components/LegalDocumentModal.vue';
 import {
   ICP_FILING_URL,
+  footerLegalDocuments,
   hasSiteCompanyInfo,
   hasSiteContactInfo,
   hasSiteFilingInfo,
   isSafeSiteLink,
   loadSiteInfo,
   publicSecurityFilingUrl,
+  registerConsentDocuments,
   siteInfo,
 } from '../api/site';
+import { legalDocumentPath, localizedLegalTitle } from '../api/legal';
 import { storePasswordCredential } from '../utils/password-credential';
 import { useI18n } from '../i18n';
 
-const { t, isZh, docsUrl, blogUrl } = useI18n();
+const { t, locale, isZh, listSeparator, docsUrl, blogUrl } = useI18n();
 
 const props = defineProps<{
   initialTab?: 'login' | 'register' | undefined;
@@ -116,7 +120,8 @@ const registerModel = reactive({
   name: '',
   email: '',
   code: '',
-  password: ''
+  password: '',
+  agreementsAccepted: false,
 });
 
 // Verification code countdown, resend tracking & local debug hint
@@ -136,6 +141,12 @@ let countdownTimer: ReturnType<typeof setInterval> | null = null;
 const showMockGoogleModal = ref(false);
 const isConfirmingMockGoogle = ref(false);
 const showSiteContactModal = ref(false);
+const legalModalOpen = ref(false);
+const legalModalSlug = ref('');
+function openLegalModal(slug: string) {
+  legalModalSlug.value = slug;
+  legalModalOpen.value = true;
+}
 const pendingGoogleState = ref('');
 const pendingGoogleRedirectUri = ref('');
 const mockGoogleFormRef = ref<FormInst | null>(null);
@@ -519,6 +530,11 @@ async function handleRegister() {
   } catch {
     return;
   }
+  const needsAgreementConsent = realPlatform && registerConsentDocuments.value.length > 0;
+  if (needsAgreementConsent && !registerModel.agreementsAccepted) {
+    authError.value = t('shell.auth.validation.agreementsRequired');
+    return;
+  }
   isSubmitting.value = true;
   try {
     const submittedName = registerModel.name.trim();
@@ -528,7 +544,7 @@ async function handleRegister() {
       name: submittedName,
       email: submittedEmail,
       code: registerModel.code.trim(),
-      ...(realPlatform ? { method: registrationNeedsCode.value ? 'code' as const : 'password' as const, ...(props.referralCode ? { referral_code: props.referralCode } : {}) } : {}),
+      ...(realPlatform ? { method: registrationNeedsCode.value ? 'code' as const : 'password' as const, ...(props.referralCode ? { referral_code: props.referralCode } : {}), ...(needsAgreementConsent ? { agreements_accepted: true } : {}) } : {}),
       password: submittedPassword
     });
     if (submittedPassword) {
@@ -537,7 +553,12 @@ async function handleRegister() {
     message.success(realPlatform && session.user.isPlatformAdmin ? t('shell.auth.success.registeredAdmin') : t('shell.auth.success.registered'));
     completeSession(session, 'registration');
   } catch (err) {
-    authError.value = err instanceof Error ? err.message : t('shell.auth.error.registerFailed');
+    if (err instanceof D2ApiError && err.code === 'agreements_acceptance_required') {
+      void loadSiteInfo(true);
+      authError.value = t('shell.auth.validation.agreementsRequired');
+    } else {
+      authError.value = err instanceof Error ? err.message : t('shell.auth.error.registerFailed');
+    }
   } finally {
     isSubmitting.value = false;
   }
@@ -657,8 +678,8 @@ async function checkAndConsumeOAuthCallbackOnMount() {
 
 onMounted(() => {
   void loadAuthConfig();
+  void loadSiteInfo();
   if (!props.modal) {
-    void loadSiteInfo();
     checkAndConsumeOAuthCallbackOnMount();
   }
 });
@@ -1079,6 +1100,21 @@ onUnmounted(() => {
               />
             </NFormItem>
 
+            <div v-if="realPlatform && registerConsentDocuments.length > 0" class="auth-legal-consent" data-testid="auth-legal-consent">
+              <NCheckbox
+                v-model:checked="registerModel.agreementsAccepted"
+                :disabled="isBusy"
+                data-testid="auth-legal-consent-checkbox"
+              >
+                <span class="auth-legal-consent-text">{{ t('shell.auth.legal.agreePrefix') }}<template v-for="(doc, idx) in registerConsentDocuments" :key="doc.slug"><span v-if="idx > 0" class="auth-legal-sep">{{ idx === registerConsentDocuments.length - 1 ? t('shell.auth.legal.conjunction') : listSeparator() }}</span><button
+                    type="button"
+                    class="auth-legal-doc-btn"
+                    :data-testid="`auth-legal-doc-${doc.slug}`"
+                    @click.stop.prevent="openLegalModal(doc.slug)"
+                  >{{ t('shell.auth.legal.docQuote', { title: localizedLegalTitle(doc, locale) }) }}</button></template></span>
+              </NCheckbox>
+            </div>
+
             <NButton
               type="primary"
               attr-type="submit"
@@ -1128,6 +1164,15 @@ onUnmounted(() => {
           <a :href="isZh ? docsUrl('', 'en-US') : docsUrl('', 'zh-CN')">{{ isZh ? t('common.lang.en') : t('common.lang.zh') }}</a>
           <span aria-hidden="true">·</span>
           <a href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener noreferrer">{{ t('common.links.github') }}</a>
+          <template v-for="doc in footerLegalDocuments" :key="doc.slug">
+            <span aria-hidden="true">·</span>
+            <a
+              :href="legalDocumentPath(doc.slug, locale)"
+              target="_blank"
+              rel="noopener noreferrer"
+              :data-testid="`auth-legal-${doc.slug}`"
+            >{{ localizedLegalTitle(doc, locale) }}</a>
+          </template>
           <template v-if="hasSiteContactInfo">
             <span aria-hidden="true">·</span>
             <button
@@ -1162,6 +1207,23 @@ onUnmounted(() => {
           >{{ siteInfo.public_security_filing }}</a>
         </div>
       </div>
+
+      <nav
+        v-else-if="footerLegalDocuments.length > 0"
+        class="auth-modal-legal-links"
+        :aria-label="t('shell.legal.navAria')"
+        data-testid="auth-modal-legal-links"
+      >
+        <template v-for="(doc, idx) in footerLegalDocuments" :key="doc.slug">
+          <span v-if="idx > 0" aria-hidden="true">·</span>
+          <button
+            type="button"
+            class="auth-public-link-btn"
+            :data-testid="`auth-modal-legal-${doc.slug}`"
+            @click="openLegalModal(doc.slug)"
+          >{{ localizedLegalTitle(doc, locale) }}</button>
+        </template>
+      </nav>
     </div>
 
     <!-- Google OAuth 本地授权选择弹窗 (仅当后端返回 isMock 时触发) -->
@@ -1203,6 +1265,7 @@ onUnmounted(() => {
       </template>
     </NModal>
     <SiteContactModal v-if="!modal" v-model:show="showSiteContactModal" />
+    <LegalDocumentModal v-model:show="legalModalOpen" :slug="legalModalSlug" :theme="theme" />
   </div>
 </template>
 
@@ -1536,6 +1599,48 @@ onUnmounted(() => {
   font: inherit;
   color: var(--id-text-secondary);
   cursor: pointer;
+}
+
+.auth-legal-consent {
+  margin: 2px 0 12px;
+}
+
+.auth-legal-consent :deep(.n-checkbox) {
+  align-items: flex-start;
+}
+
+.auth-legal-consent :deep(.n-checkbox__label) {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--id-text-secondary);
+}
+
+.auth-legal-doc-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-weight: 500;
+  color: var(--id-accent-primary);
+  cursor: pointer;
+}
+
+.auth-legal-doc-btn:hover {
+  color: var(--id-accent-primary-hover);
+  text-decoration: underline;
+}
+
+.auth-modal-legal-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--id-border-hairline);
+  font-size: 12px;
+  color: var(--id-text-muted);
 }
 
 .auth-site-meta {

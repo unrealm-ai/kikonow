@@ -5087,6 +5087,24 @@ CREATE TABLE public.platform_landing_page_settings (
 
 
 --
+-- Name: platform_legal_settings; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_legal_settings (
+    singleton boolean DEFAULT true NOT NULL,
+    version bigint DEFAULT 0 NOT NULL,
+    enabled boolean DEFAULT false NOT NULL,
+    require_consent_on_register boolean DEFAULT true NOT NULL,
+    documents jsonb DEFAULT '[]'::jsonb NOT NULL,
+    updated_by uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT platform_legal_settings_documents_check CHECK (((jsonb_typeof(documents) = 'array'::text) AND (jsonb_array_length(documents) <= 12))),
+    CONSTRAINT platform_legal_settings_singleton_check CHECK (singleton),
+    CONSTRAINT platform_legal_settings_version_check CHECK ((version >= 0))
+);
+
+
+--
 -- Name: platform_local_first_run; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -7990,6 +8008,14 @@ ALTER TABLE ONLY public.platform_invitations
 
 ALTER TABLE ONLY public.platform_landing_page_settings
     ADD CONSTRAINT platform_landing_page_settings_pkey PRIMARY KEY (singleton);
+
+
+--
+-- Name: platform_legal_settings platform_legal_settings_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_legal_settings
+    ADD CONSTRAINT platform_legal_settings_pkey PRIMARY KEY (singleton);
 
 
 --
@@ -12734,6 +12760,14 @@ ALTER TABLE ONLY public.platform_invitations
 
 ALTER TABLE ONLY public.platform_landing_page_settings
     ADD CONSTRAINT platform_landing_page_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.platform_accounts(id) ON DELETE SET NULL;
+
+
+--
+-- Name: platform_legal_settings platform_legal_settings_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_legal_settings
+    ADD CONSTRAINT platform_legal_settings_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.platform_accounts(id) ON DELETE SET NULL;
 
 
 --

@@ -302,6 +302,24 @@ const shell = {
   'siteContact.companyHeading': '所属公司',
   'siteContact.empty': '当前未配置微信群或联系方式。',
   'siteContact.close': '关闭',
+
+  // Legal agreements & public policy pages
+  'auth.validation.agreementsRequired': '请先阅读并勾选同意相关协议后再注册。',
+  'auth.legal.agreePrefix': '我已阅读并同意',
+  'auth.legal.docQuote': '《{title}》',
+  'auth.legal.conjunction': '和',
+  'legal.navAria': '平台协议与政策',
+  'legal.modalFallbackTitle': '平台协议',
+  'legal.pageFallbackTitle': '协议与政策',
+  'legal.updatedAt': '最近更新：{date}',
+  'legal.openFullPage': '独立页面查看',
+  'legal.loading': '正在加载协议内容…',
+  'legal.notFoundTitle': '该协议暂未开启或不存在',
+  'legal.notFoundDesc': '平台管理员尚未开启此协议文档，或该链接已失效。',
+  'legal.loadFailed': '加载协议内容失败，请稍后重试。',
+  'legal.emptyContent': '当前协议暂无正文内容。',
+  'legal.backHome': '返回首页',
+  'legal.signInAction': '登录 / 注册',
 } as const;
 
 export default shell;

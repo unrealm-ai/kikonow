@@ -3,6 +3,7 @@
 
   var BRAND_QR_RE = /^\/brand\/[a-zA-Z0-9._/-]+\.(?:png|jpe?g|webp)$/;
   var DATA_QR_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=\s]+$/;
+  var LEGAL_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
   var ICP_FILING_URL = 'https://beian.miit.gov.cn/';
   var MPS_FILING_BASE_URL = 'https://beian.mps.gov.cn/';
 
@@ -101,8 +102,30 @@
       icp_filing: '浙ICP备2023040519号-3',
       public_security_filing: '',
       company_name: '杭州未知领域有限公司',
-      company_website: 'https://weizhilingyu.com'
+      company_website: 'https://weizhilingyu.com',
+      legal: { enabled: false, documents: [] }
     };
+  }
+
+  function normalizeLegal(raw) {
+    if (!raw || typeof raw !== 'object' || raw.enabled !== true || !Array.isArray(raw.documents)) {
+      return { enabled: false, documents: [] };
+    }
+    var seen = {};
+    var docs = [];
+    for (var i = 0; i < raw.documents.length && docs.length < 12; i++) {
+      var item = raw.documents[i];
+      if (!item || typeof item !== 'object') continue;
+      if (item.show_in_footer === false) continue;
+      var slug = typeof item.slug === 'string' ? item.slug.trim().toLowerCase() : '';
+      if (!LEGAL_SLUG_RE.test(slug) || seen[slug]) continue;
+      var titleZh = typeof item.title_zh === 'string' ? item.title_zh.trim() : '';
+      var titleEn = typeof item.title_en === 'string' ? item.title_en.trim() : '';
+      if (!titleZh && !titleEn) continue;
+      seen[slug] = true;
+      docs.push({ slug: slug, title_zh: titleZh, title_en: titleEn });
+    }
+    return { enabled: docs.length > 0, documents: docs };
   }
 
   function normalizeInfo(raw) {
@@ -127,7 +150,8 @@
       icp_filing: typeof raw.icp_filing === 'string' ? raw.icp_filing.trim() : '',
       public_security_filing: typeof raw.public_security_filing === 'string' ? raw.public_security_filing.trim() : '',
       company_name: typeof raw.company_name === 'string' ? raw.company_name.trim() : '',
-      company_website: safeLink(raw.company_website)
+      company_website: safeLink(raw.company_website),
+      legal: normalizeLegal(raw.legal)
     };
   }
 
@@ -431,14 +455,24 @@
   function hydrateMeta(info) {
     var containers = document.querySelectorAll('[data-kiko-site-meta]');
     if (!containers.length) return;
+    var legalDocs = info && info.legal && info.legal.enabled ? info.legal.documents : [];
     var hasMeta = Boolean(
-      info && (info.contact_emails.length > 0 || info.contact_phone || info.icp_filing || info.public_security_filing)
+      info && (info.contact_emails.length > 0 || info.contact_phone || info.icp_filing || info.public_security_filing || legalDocs.length > 0)
     );
+    var zh = isZh();
     for (var i = 0; i < containers.length; i++) {
       var el = containers[i];
       el.hidden = !hasMeta;
       while (el.firstChild) el.removeChild(el.firstChild);
       if (!hasMeta) continue;
+
+      legalDocs.forEach(function (doc) {
+        var legalA = document.createElement('a');
+        legalA.href = '/legal/' + encodeURIComponent(doc.slug) + (zh ? '' : '?lang=en');
+        legalA.textContent = zh ? (doc.title_zh || doc.title_en) : (doc.title_en || doc.title_zh);
+        legalA.setAttribute('data-kiko-site-legal', doc.slug);
+        el.appendChild(legalA);
+      });
 
       info.contact_emails.forEach(function (email) {
         var a = document.createElement('a');
