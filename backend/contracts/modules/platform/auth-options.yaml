@@ -16,6 +16,7 @@ get:
             - email_code_enabled
             - registration_verification_required
             - initial_admin_setup
+            - wechat_login_enabled
             properties:
               password_registration_enabled:
                 type: boolean
@@ -26,6 +27,9 @@ get:
               initial_admin_setup:
                 type: boolean
                 description: True only on a fresh deployment where no human account exists and platform_admin_state has not been initialized yet. The first successfully registered account automatically becomes platform administrator.
+              wechat_login_enabled:
+                type: boolean
+                description: True when WeChat Open Platform website QR login is enabled and configured with credentials and a public callback origin.
     default:
       description: Structured error
       content:

@@ -237,6 +237,9 @@ func (s *MailSettingsService) Test(ctx context.Context, actor string, in MailSet
 	if err != nil {
 		return "", err
 	}
+	if strings.TrimSpace(recipient) == "" {
+		return "", Fail("admin_email_required", 400, "当前管理员账号未绑定邮箱，无法发送测试邮件")
+	}
 	candidate, _, err := s.prepare(ctx, in, true)
 	if err != nil {
 		return "", err

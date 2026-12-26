@@ -8,6 +8,7 @@ import { creditsApi, type Settings } from '../api/credits';
 import OfficialModelsView from './OfficialModelsView.vue';
 import MyCreditsView from './MyCreditsView.vue';
 import PlatformMailSettings from './PlatformMailSettings.vue';
+import PlatformWechatLoginSettings from './PlatformWechatLoginSettings.vue';
 import PlatformGithubOAuthSettings from './PlatformGithubOAuthSettings.vue';
 import PlatformReferralSettings from './PlatformReferralSettings.vue';
 import PlatformMCPNetworkSettings from './PlatformMCPNetworkSettings.vue';
@@ -23,7 +24,7 @@ import PlatformOnboardingSettings from './PlatformOnboardingSettings.vue';
 import { t } from '../i18n';
 
 
-interface Account { id:string; name:string; email:string; is_platform_admin:boolean; platform_admin_version:number; credit_balance:string }
+interface Account { id:string; name:string; email:string; wechat_bound?:boolean; wechat_nickname?:string; is_platform_admin:boolean; platform_admin_version:number; credit_balance:string }
 import PlatformGenerationSettings from './PlatformGenerationSettings.vue';
 const imageEditor = ref<InstanceType<typeof PlatformGenerationSettings>>();
 const videoEditor = ref<InstanceType<typeof PlatformGenerationSettings>>();
@@ -45,6 +46,7 @@ const tab = ref<AdminSection>(normalizeSection(props.initialSection));
 const registrationOpened = ref(false), integrationsOpened = ref(false), sharingOpened = ref(false);
 let usersLoaded = false;
 const mailEditor = ref<InstanceType<typeof PlatformMailSettings>>();
+const wechatLoginEditor = ref<InstanceType<typeof PlatformWechatLoginSettings>>();
 const githubEditor = ref<InstanceType<typeof PlatformGithubOAuthSettings>>();
 const downloadsEditor = ref<InstanceType<typeof PlatformChannelDownloadSettings>>();
 const schedulingOpened = ref(false), timezoneEditor = ref<InstanceType<typeof PlatformTimezoneSettings>>();
@@ -87,10 +89,11 @@ watch(() => props.initialSection, section => {
   openSection(next);
   tab.value = next;
 });
-const hasUnsaved = () => mailEditor.value?.dirty === true || githubEditor.value?.dirty === true || downloadsEditor.value?.dirty === true || mcpNetworkEditor.value?.dirty === true || wechatDraftEditor.value?.dirty === true || taskLinksEditor.value?.dirty === true || videoEditor.value?.dirty === true || imageEditor.value?.dirty === true || timezoneEditor.value?.dirty === true || landingEditor.value?.dirty === true || siteEditor.value?.dirty === true || legalEditor.value?.dirty === true || developerEditor.value?.dirty === true;
+const hasUnsaved = () => mailEditor.value?.dirty === true || wechatLoginEditor.value?.dirty === true || githubEditor.value?.dirty === true || downloadsEditor.value?.dirty === true || mcpNetworkEditor.value?.dirty === true || wechatDraftEditor.value?.dirty === true || taskLinksEditor.value?.dirty === true || videoEditor.value?.dirty === true || imageEditor.value?.dirty === true || timezoneEditor.value?.dirty === true || landingEditor.value?.dirty === true || siteEditor.value?.dirty === true || legalEditor.value?.dirty === true || developerEditor.value?.dirty === true;
 async function save() {
   const entries: Array<{ editor: { dirty?: boolean; save: () => Promise<boolean> } | undefined; section: AdminSection; generation?: 'image' | 'video' }> = [
     { editor: mailEditor.value, section: 'registration' },
+    { editor: wechatLoginEditor.value, section: 'registration' },
     { editor: githubEditor.value, section: 'integrations' },
     { editor: downloadsEditor.value, section: 'sharing' },
     { editor: taskLinksEditor.value, section: 'sharing' },
@@ -115,6 +118,7 @@ async function save() {
 }
 function discard() {
   mailEditor.value?.discard();
+  wechatLoginEditor.value?.discard();
   githubEditor.value?.discard();
   downloadsEditor.value?.discard();
   taskLinksEditor.value?.discard();
@@ -214,7 +218,7 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
       </D2PageHeader>
       <nav class="admin-subnav" :aria-label="t('settings.admin.navAria')">
         <NButton size="small" :aria-pressed="tab==='users'" :quaternary="tab !== 'users'" :type="tab==='users'?'primary':'default'" @click="selectSection('users')">{{ t('settings.admin.navUsers') }}</NButton>
-        <NButton size="small" :aria-pressed="tab==='registration'" :quaternary="tab !== 'registration'" :type="tab==='registration'?'primary':'default'" :class="{ 'has-unsaved-dot': mailEditor?.dirty }" @click="selectSection('registration')">{{ t('settings.admin.navRegistration') }}</NButton>
+        <NButton size="small" :aria-pressed="tab==='registration'" :quaternary="tab !== 'registration'" :type="tab==='registration'?'primary':'default'" :class="{ 'has-unsaved-dot': mailEditor?.dirty || wechatLoginEditor?.dirty }" @click="selectSection('registration')">{{ t('settings.admin.navRegistration') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='models'" :quaternary="tab !== 'models'" :type="tab==='models'?'primary':'default'" @click="selectSection('models')">{{ t('settings.models.title') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='sharing'" :quaternary="tab !== 'sharing'" :type="tab==='sharing'?'primary':'default'" :class="{ 'has-unsaved-dot': downloadsEditor?.dirty || taskLinksEditor?.dirty || wechatDraftEditor?.dirty }" @click="selectSection('sharing')">{{ t('settings.admin.navSharing') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='integrations'" :quaternary="tab !== 'integrations'" :type="tab==='integrations'?'primary':'default'" :class="{ 'has-unsaved-dot': githubEditor?.dirty || mcpNetworkEditor?.dirty }" @click="selectSection('integrations')">{{ t('settings.admin.navIntegrations') }}</NButton>
@@ -268,6 +272,7 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
 
       <PlatformReferralSettings />
       <PlatformMailSettings ref="mailEditor" />
+      <PlatformWechatLoginSettings ref="wechatLoginEditor" />
     </section>
 
     <section v-if="tab==='users'" class="accounts-panel-stack">
@@ -300,7 +305,14 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
               <span class="account-avatar" aria-hidden="true">{{ (a.name || a.email || '?').slice(0, 1) }}</span>
               <div class="account-meta-text">
                 <strong>{{a.name}}</strong>
-                <p class="mono-text">{{a.email}}</p>
+                <p class="mono-text">
+                  {{
+                    [
+                      a.email,
+                      a.wechat_bound ? `${t('settings.admin.wechatBadge')}${a.wechat_nickname ? ` · ${a.wechat_nickname}` : ''}` : '',
+                    ].filter(Boolean).join(' · ') || '-'
+                  }}
+                </p>
               </div>
             </div>
             <div class="account-role-col">
@@ -341,7 +353,7 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
       <div v-if="grant" class="modal-body-stack">
         <div class="scope-notice-strip scope-notice-strip--subtle">
           <div class="grant-user-summary">
-            <span class="mono-text">{{ grant.email }}</span>
+            <span class="mono-text">{{ grant.email || (grant.wechat_bound ? (grant.wechat_nickname || t('settings.admin.wechatUserLabel')) : '-') }}</span>
             <span class="credit-pill tabular-num">{{ t('settings.admin.grantCurrentBalance', { balance: grant.credit_balance }) }}</span>
           </div>
         </div>

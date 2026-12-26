@@ -579,6 +579,9 @@ func invitationForActor(ctx context.Context, tx WorkspaceTx, actor string, link 
 	if err != nil {
 		return Invitation{}, err
 	}
+	if email == "" {
+		return Invitation{}, workspaceFailure("invitation_email_mismatch", 403, "请使用受邀邮箱登录")
+	}
 	if !verified {
 		return Invitation{}, workspaceFailure("email_verification_required", 403, "请先完成邮箱验证，再接受邮箱邀请")
 	}

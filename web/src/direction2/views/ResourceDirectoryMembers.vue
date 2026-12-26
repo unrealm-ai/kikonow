@@ -37,7 +37,7 @@ async function webPage(signal: AbortSignal) {
     const members = await allPages(read);
     signal.throwIfAborted();
     webMatches = {workspace, term, items: members.filter(m =>
-      [m.name, m.email].some(value => value.toLocaleLowerCase().includes(term)))};
+      [m.name, m.email || ''].some(value => value.toLocaleLowerCase().includes(term)))};
   }
   return {items:webMatches.items.slice(page.value * 20, (page.value + 1) * 20), total:webMatches.items.length};
 }
@@ -53,7 +53,7 @@ async function load() {
     if (props.provider === 'web') {
       const result = await webPage(signal);
       if (signal.aborted) return;
-      rows.value = result.items.map(m => ({id:m.id, name:m.name, detail:m.email}));
+      rows.value = result.items.map(m => ({id:m.id, name:m.name, detail:m.email || ''}));
       if ((page.value + 1) * 20 < result.total) next.value = String(page.value + 1);
     } else {
       const version = props.snapshot!.snapshot_version;

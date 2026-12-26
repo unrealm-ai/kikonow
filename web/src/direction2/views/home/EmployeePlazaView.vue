@@ -47,6 +47,7 @@ const emit = defineEmits<{
   openTemplate: [launch: HomeTemplateLaunch];
   openAssistant: [draft?: string];
   switchWorkspace: [id: string];
+  openAccountSecurity: [];
   logout: [];
 }>();
 
@@ -485,6 +486,7 @@ onUnmounted(() => {
       @navigate="(view, param, targetId) => emit('navigate', view, param, targetId)"
       @open-assistant="emit('openAssistant')"
       @switch-workspace="emit('switchWorkspace', $event)"
+      @open-account-security="emit('openAccountSecurity')"
       @logout="emit('logout')"
     />
 

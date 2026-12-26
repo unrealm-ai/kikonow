@@ -11,6 +11,7 @@ const home = {
   'nav.tasks': '任务中心',
   'nav.resources': '资源库',
   'nav.templateAdmin': '模板管理',
+  'nav.accountSecurity': '账号与安全',
   'nav.settings': '设置',
   'nav.platformAdmin': '平台管理',
   'nav.logout': '退出登录',

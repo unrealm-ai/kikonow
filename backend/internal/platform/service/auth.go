@@ -26,15 +26,20 @@ func (e *Error) Error() string                           { return e.Message }
 func Fail(code string, status int, message string) error { return &Error{code, status, message} }
 
 type Account struct {
-	CreditBalance        string    `json:"credit_balance,omitempty"`
-	IsPlatformAdmin      bool      `json:"is_platform_admin"`
-	PlatformAdminVersion int64     `json:"platform_admin_version"`
-	CreatedAt            time.Time `json:"created_at"`
-	ID                   string    `json:"id"`
-	Email                string    `json:"email"`
-	Name                 string    `json:"name"`
-	EmailVerified        bool      `json:"email_verified"`
-	PasswordHash         string    `json:"-"`
+	CreditBalance        string     `json:"credit_balance,omitempty"`
+	IsPlatformAdmin      bool       `json:"is_platform_admin"`
+	PlatformAdminVersion int64      `json:"platform_admin_version"`
+	CreatedAt            time.Time  `json:"created_at"`
+	ID                   string     `json:"id"`
+	Email                string     `json:"email"`
+	Name                 string     `json:"name"`
+	EmailVerified        bool       `json:"email_verified"`
+	HasPassword          bool       `json:"has_password"`
+	WechatBound          bool       `json:"wechat_bound"`
+	WechatNickname       string     `json:"wechat_nickname,omitempty"`
+	WechatAvatarURL      string     `json:"wechat_avatar_url,omitempty"`
+	WechatBoundAt        *time.Time `json:"wechat_bound_at,omitempty"`
+	PasswordHash         string     `json:"-"`
 }
 type Challenge struct {
 	ID, Email, Purpose, Hash string
@@ -487,4 +492,88 @@ func personalWorkspace(name string) Workspace {
 		chars = chars[:len(chars)-1]
 	}
 	return Workspace{ID: NewID(), Name: string(chars) + "的工作区", Role: "owner", Version: 1}
+}
+
+const bindEmailPurpose = "bind_email"
+
+type EmailBindStore interface {
+	AccountByID(context.Context, string) (Account, error)
+	BindEmail(context.Context, string, string, string, bool) (Account, error)
+}
+
+func (s *AuthService) RequestBindEmailCode(ctx context.Context, actorID, rawEmail, source string) (ChallengeReceipt, error) {
+	policy, err := s.MailPolicy(ctx)
+	if err != nil {
+		return ChallengeReceipt{}, err
+	}
+	if !policy.Enabled {
+		return ChallengeReceipt{}, Fail("email_code_disabled", 403, "当前部署未启用邮箱验证码")
+	}
+	store, ok := s.Store.(EmailBindStore)
+	if !ok {
+		return ChallengeReceipt{}, Fail("email_bind_unavailable", 503, "暂不支持绑定邮箱")
+	}
+	current, err := store.AccountByID(ctx, actorID)
+	if err != nil {
+		return ChallengeReceipt{}, err
+	}
+	if current.Email != "" {
+		return ChallengeReceipt{}, Fail("email_already_bound", 409, "当前账号已绑定邮箱")
+	}
+	email, err := NormalizeEmail(rawEmail)
+	if err != nil {
+		return ChallengeReceipt{}, err
+	}
+	return s.issueCode(ctx, email, bindEmailPurpose, source, "")
+}
+
+// BindEmail attaches an email address and login password to an email-less account
+// (for example, an account created via WeChat QR scan or SMS).
+func (s *AuthService) BindEmail(ctx context.Context, actorID, rawEmail, password, code, challengeID, source string) (Account, error) {
+	store, ok := s.Store.(EmailBindStore)
+	if !ok {
+		return Account{}, Fail("email_bind_unavailable", 503, "暂不支持绑定邮箱")
+	}
+	policy, err := s.MailPolicy(ctx)
+	if err != nil {
+		return Account{}, err
+	}
+	email, err := NormalizeEmail(rawEmail)
+	if err != nil {
+		return Account{}, err
+	}
+	code = strings.TrimSpace(code)
+	challengeID = strings.TrimSpace(challengeID)
+	needCode := policy.VerificationRequired || code != "" || challengeID != ""
+	if needCode {
+		if !policy.Enabled {
+			return Account{}, Fail("email_code_disabled", 403, "当前部署未启用邮箱验证码")
+		}
+		if code == "" || challengeID == "" {
+			return Account{}, Fail("invalid_code", 400, "请输入有效的邮箱验证码")
+		}
+		if err = s.precheck(ctx, email, bindEmailPurpose, code, challengeID, []string{source}); err != nil {
+			return Account{}, err
+		}
+	}
+	hash, err := passwordHash(password)
+	if err != nil {
+		return Account{}, err
+	}
+	if !needCode {
+		return store.BindEmail(ctx, actorID, email, hash, false)
+	}
+	var updated Account
+	err = s.Store.Consume(ctx, Challenge{ID: challengeID, Email: email, Purpose: bindEmailPurpose, Hash: s.codeHash(challengeID, code)}, func(tx AuthTx) error {
+		binder, ok := tx.(interface {
+			BindAccountEmail(context.Context, string, string, string, bool) (Account, error)
+		})
+		if !ok {
+			return Fail("email_bind_unavailable", 503, "暂不支持绑定邮箱")
+		}
+		var bindErr error
+		updated, bindErr = binder.BindAccountEmail(ctx, actorID, email, hash, true)
+		return bindErr
+	})
+	return updated, err
 }

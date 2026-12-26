@@ -32,7 +32,7 @@ function remove(key:'private'|'group',index:number){
  scene(key,{[side]:s[side].filter((_,i)=>i!==index)});
 }
 function templateOptions(){
- const result=props.members.map(m=>({label:`${m.name} (${m.email})`,value:m.id,disabled:m.status!=='active'}));
+ const result=props.members.map(m=>({label:m.email?`${m.name} (${m.email})`:m.name,value:m.id,disabled:m.status!=='active'}));
  for(const s of activeList('private'))if(!result.some(m=>m.value===s.id))result.push({label:t('resources.packages.unavailableId',{id:s.id}),value:s.id,disabled:true});
  return result;
 }

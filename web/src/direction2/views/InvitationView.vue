@@ -62,7 +62,7 @@ watch(() => props.user?.id, () => { if (!props.user) authenticatedUser.value = n
           <p v-if="invitation.kind === 'link'">{{ t('shell.invite.linkDesc') }}</p>
           <p v-if="invitation.email_masked">{{ t('shell.invite.emailMaskedDesc', { email: invitation.email_masked }) }}</p>
           <p v-else-if="invitation.kind === 'email'">{{ t('shell.invite.emailKindDesc') }}</p>
-          <p v-if="activeUser">{{ t('shell.invite.currentAccount', { email: activeUser.email }) }} <NButton text @click="emit('signout')">{{ t('shell.invite.switchAccount') }}</NButton></p>
+          <p v-if="activeUser">{{ t('shell.invite.currentAccount', { email: activeUser.email || activeUser.name }) }} <NButton text @click="emit('signout')">{{ t('shell.invite.switchAccount') }}</NButton></p>
           <NButton v-if="!activeUser" type="primary" @click="showLogin = true">{{ t('shell.invite.signInToJoin') }}</NButton>
           <NButton v-else-if="verificationRequired" type="primary" @click="beginVerification">{{ t('shell.invite.verifyEmail') }}</NButton>
           <NButton v-else type="primary" :loading="accepting" @click="accept">{{ accepting ? t('shell.invite.joining') : t('shell.invite.retryJoin') }}</NButton>

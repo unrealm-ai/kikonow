@@ -41,6 +41,7 @@ const emit = defineEmits<{
   openAssistant: [draft?: string];
   assistantDemo: [scenario: ScenarioKey];
   switchWorkspace: [id: string];
+  openAccountSecurity: [];
   logout: [];
 }>();
 
@@ -412,6 +413,7 @@ const channels = computed(() => [
       @navigate="(view, param, targetId) => go(view, param, targetId)"
       @open-assistant="emit('openAssistant')"
       @switch-workspace="emit('switchWorkspace', $event)"
+      @open-account-security="emit('openAccountSecurity')"
       @logout="emit('logout')"
     />
 

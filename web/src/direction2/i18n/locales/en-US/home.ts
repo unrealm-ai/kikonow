@@ -13,6 +13,7 @@ const home: Record<keyof typeof zhHome, string> = {
   'nav.tasks': 'Tasks',
   'nav.resources': 'Resources',
   'nav.templateAdmin': 'Template admin',
+  'nav.accountSecurity': 'Account & Security',
   'nav.settings': 'Settings',
   'nav.platformAdmin': 'Platform Admin',
   'nav.logout': 'Sign out',

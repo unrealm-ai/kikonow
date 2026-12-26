@@ -36,6 +36,25 @@ export interface GithubOAuthWrite {
   clear_client_secret?: boolean;
 }
 
+export interface WechatOAuthApp {
+  provider: 'wechat';
+  purpose: 'auth';
+  version: number;
+  enabled: boolean;
+  client_id: string;
+  has_client_secret: boolean;
+  source: 'unset' | 'database';
+  redirect_uri: string;
+  callback_domain: string;
+}
+export interface WechatOAuthWrite {
+  expected_version: number;
+  enabled: boolean;
+  client_id?: string;
+  client_secret?: string;
+  clear_client_secret?: boolean;
+}
+
 export interface ChannelDownloadSettings {
   version: number;
   validate_public_ip: boolean;
@@ -82,6 +101,7 @@ const sitePath = '/platform/site-settings';
 const legalPath = '/platform/legal-settings';
 const mailPath = '/platform/mail-settings';
 const githubPath = '/platform/oauth-apps/github';
+const wechatPath = '/platform/oauth-apps/wechat';
 const channelDownloadPath = '/platform/channel-download-settings';
 const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
 const update = <T>(path: string, data: unknown, signal: AbortSignal) =>
@@ -104,6 +124,8 @@ export const platformSettings = {
     platformRequest<{ok: true; test_receipt: string}>(mailPath + '/test', { ...post(data), signal: bounded(signal) }),
   github: (signal: AbortSignal) => platformRequest<GithubOAuthApp>(githubPath, { signal: bounded(signal) }),
   saveGithub: (data: GithubOAuthWrite, signal: AbortSignal) => update<GithubOAuthApp>(githubPath, data, signal),
+  wechat: (signal: AbortSignal) => platformRequest<WechatOAuthApp>(wechatPath, { signal: bounded(signal) }),
+  saveWechat: (data: WechatOAuthWrite, signal: AbortSignal) => update<WechatOAuthApp>(wechatPath, data, signal),
   wechatDrafts: (signal: AbortSignal) => platformRequest<WechatDraftSettings>(wechatDraftPath, { signal: bounded(signal) }),
   mcpNetwork: (signal: AbortSignal) => platformRequest<MCPNetworkSettings>(mcpNetworkPath, { signal: bounded(signal) }),
   saveWechatDrafts: (data: { expected_version: number; egress_ip: string }, signal: AbortSignal) => update<WechatDraftSettings>(wechatDraftPath, data, signal),

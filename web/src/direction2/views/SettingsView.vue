@@ -459,7 +459,7 @@ async function confirmMemberAction() {
                       <span v-if="m.id === props.user?.id" class="self-tag">{{ t('settings.workspace.selfTag') }}</span>
                     </div>
                   </td>
-                  <td><code class="mono-text" :title="m.email">{{ m.email }}</code></td>
+                  <td><code class="mono-text" :title="m.email || ''">{{ m.email || '-' }}</code></td>
                   <td>
                     <span v-if="m.role === 'owner'" class="role-badge role-badge--owner">
                       {{ t('common.role.owner') }}
@@ -553,7 +553,7 @@ async function confirmMemberAction() {
             <span class="member-avatar" aria-hidden="true">{{ (pendingMemberAction.member.name || pendingMemberAction.member.email || '?').slice(0, 1) }}</span>
             <div class="member-confirm-meta">
               <strong>{{ pendingMemberAction.member.name }}</strong>
-              <span class="mono-text">{{ pendingMemberAction.member.email }}</span>
+              <span class="mono-text">{{ pendingMemberAction.member.email || '-' }}</span>
             </div>
             <span class="role-badge" :class="pendingMemberAction.member.role === 'admin' ? 'role-badge--admin' : 'role-badge--member'">
               {{ pendingMemberAction.member.role === 'admin' ? t('common.role.admin') : t('settings.shared.roleMember') }}

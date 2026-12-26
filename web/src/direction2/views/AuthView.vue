@@ -5,12 +5,21 @@ import {
   useMessage, type FormInst, type FormItemInst, type FormRules
 } from 'naive-ui';
 import { authApi } from '../api';
-import { realPlatform, validPlatformPassword, platformAuth, type AuthConfig, type PasswordVerificationReceipt } from '../api/platform';
+import {
+  realPlatform,
+  validPlatformPassword,
+  platformAuth,
+  readPendingWechatAttempt,
+  clearPendingWechatAttempt,
+  type AuthConfig,
+  type PasswordVerificationReceipt,
+} from '../api/platform';
 import { D2ApiError, setAuthToken } from '../api/client';
 import type { AuthSessionResponse } from '../types';
 import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import SiteContactModal from '../components/SiteContactModal.vue';
 import LegalDocumentModal from '../components/LegalDocumentModal.vue';
+import WechatQrPanel from '../components/WechatQrPanel.vue';
 import {
   ICP_FILING_URL,
   footerLegalDocuments,
@@ -50,23 +59,28 @@ const emit = defineEmits<{
 const message = useMessage();
 const isDevMode = import.meta.env.DEV && !realPlatform;
 
-const activeTab = ref<'login' | 'register'>(props.initialTab === 'register' ? 'register' : 'login');
+const activeTab = ref<'login' | 'register' | 'wechat'>(props.initialTab === 'register' ? 'register' : 'login');
 let userChangedTab = false;
 const loginMethod = ref<'password' | 'code' | 'forgot'>(props.initialMethod || 'password');
 
 const authConfig = ref<AuthConfig | null>(null);
 const configLoading = ref(realPlatform);
+const wechatEnabled = computed(() => realPlatform && authConfig.value?.wechat_login_enabled === true);
 const registrationNeedsCode = computed(() => !realPlatform || (authConfig.value?.registration_verification_required === true || (props.preferCodeRegistration === true && authConfig.value?.email_code_enabled === true)));
-const registrationAvailable = computed(() => !realPlatform || (registrationNeedsCode.value ? authConfig.value?.email_code_enabled === true : authConfig.value?.password_registration_enabled === true));
+const emailRegistrationAvailable = computed(() => !realPlatform || (registrationNeedsCode.value ? authConfig.value?.email_code_enabled === true : authConfig.value?.password_registration_enabled === true));
+const registrationAvailable = computed(() => emailRegistrationAvailable.value || wechatEnabled.value);
 const initialAdminSetup = computed(() => realPlatform && authConfig.value?.initial_admin_setup === true);
 const codeEnabled = computed(() => !realPlatform || authConfig.value?.email_code_enabled === true);
+const wechatAgreementsAccepted = ref(false);
+const isProcessingWechatCallback = ref(false);
+const pendingWechatFallbackAttempt = ref<{ attemptId: string; attemptSecret: string } | null>(null);
 async function loadAuthConfig() {
   if (!realPlatform) return;
   configLoading.value = true;
   try {
     authConfig.value = await platformAuth.getConfig();
     if (authConfig.value.initial_admin_setup === true && !props.initialTab && !props.initialMethod && !userChangedTab && registrationAvailable.value) {
-      activeTab.value = 'register';
+      activeTab.value = emailRegistrationAvailable.value ? 'register' : 'wechat';
     }
     if (loginMethod.value === 'forgot' && !authConfig.value.email_code_enabled) {
       loginMethod.value = 'password'; authError.value = t('shell.auth.error.emailCodeDisabled');
@@ -329,9 +343,108 @@ function handleTabChange(val: string | number) {
   if (isBusy.value) return;
   userChangedTab = true;
   clearPasswordVerification();
-  activeTab.value = val === 'register' ? 'register' : 'login';
+  if (val === 'wechat' && wechatEnabled.value) {
+    activeTab.value = 'wechat';
+  } else {
+    activeTab.value = val === 'register' ? 'register' : 'login';
+  }
   authError.value = '';
   authSuccess.value = '';
+}
+
+function switchToWechat() {
+  if (isBusy.value || !wechatEnabled.value) return;
+  userChangedTab = true;
+  clearPasswordVerification();
+  activeTab.value = 'wechat';
+  authError.value = '';
+  authSuccess.value = '';
+}
+
+function handleWechatAuthenticated(session: AuthSessionResponse, isNewUser: boolean) {
+  clearPendingWechatAttempt();
+  pendingWechatFallbackAttempt.value = null;
+  if (isNewUser) {
+    message.success(session.user.isPlatformAdmin ? t('shell.auth.success.wechatRegisteredAdmin') : t('shell.auth.success.wechatRegistered'));
+    completeSession(session, 'registration');
+  } else {
+    message.success(t('shell.auth.success.wechatSignedIn', { name: session.user.name }));
+    completeSession(session);
+  }
+}
+
+function handleWechatAgreementsRequired() {
+  void loadSiteInfo(true);
+  authError.value = t('shell.auth.validation.agreementsRequired');
+}
+
+function cleanWechatParamsFromUrl() {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  let changed = false;
+  for (const paramKey of ['wechat_attempt', 'wechat_ok', 'wechat_error']) {
+    if (url.searchParams.has(paramKey)) {
+      url.searchParams.delete(paramKey);
+      changed = true;
+    }
+  }
+  if (changed) {
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }
+}
+
+async function completePendingWechatFallback(agreementsAccepted = false) {
+  const pending = pendingWechatFallbackAttempt.value;
+  if (!pending) return;
+  isProcessingWechatCallback.value = true;
+  authError.value = '';
+  try {
+    const res = await platformAuth.completeWechatAuth({
+      attempt_id: pending.attemptId,
+      attempt_secret: pending.attemptSecret,
+      ...(agreementsAccepted ? { agreements_accepted: true } : {}),
+    });
+    if (res.status === 'completed' && res.purpose === 'login') {
+      handleWechatAuthenticated(res.session, res.is_new_user);
+    } else {
+      pendingWechatFallbackAttempt.value = null;
+      clearPendingWechatAttempt();
+      authError.value = t('shell.auth.wechat.errorSessionMissing');
+    }
+  } catch (err) {
+    if (err instanceof D2ApiError && err.code === 'agreements_acceptance_required') {
+      void loadSiteInfo(true);
+      authError.value = t('shell.auth.validation.agreementsRequired');
+      activeTab.value = 'wechat';
+      return;
+    }
+    pendingWechatFallbackAttempt.value = null;
+    clearPendingWechatAttempt();
+    authError.value = err instanceof Error ? err.message : t('shell.auth.wechat.errorCompleteFailed');
+  } finally {
+    isProcessingWechatCallback.value = false;
+  }
+}
+
+async function checkAndConsumeWechatCallbackOnMount() {
+  if (!realPlatform || typeof window === 'undefined') return;
+  const params = new URLSearchParams(window.location.search);
+  const attemptId = params.get('wechat_attempt') || '';
+  const wechatError = params.get('wechat_error') || '';
+  if (!attemptId && !wechatError) return;
+  cleanWechatParamsFromUrl();
+  if (wechatError) {
+    clearPendingWechatAttempt();
+    authError.value = t('shell.auth.wechat.errorCancelled');
+    return;
+  }
+  const secret = readPendingWechatAttempt(attemptId);
+  if (!secret) {
+    authError.value = t('shell.auth.wechat.errorSessionMissing');
+    return;
+  }
+  pendingWechatFallbackAttempt.value = { attemptId, attemptSecret: secret };
+  await completePendingWechatFallback(false);
 }
 
 function switchLoginMethod(method: 'password' | 'code' | 'forgot') {
@@ -681,6 +794,7 @@ onMounted(() => {
   void loadSiteInfo();
   if (!props.modal) {
     checkAndConsumeOAuthCallbackOnMount();
+    void checkAndConsumeWechatCallbackOnMount();
   }
 });
 
@@ -719,15 +833,27 @@ onUnmounted(() => {
           </button>
         </div>
         <h1 class="auth-title">
-          {{ activeTab === 'register' ? (initialAdminSetup ? t('shell.auth.title.adminSetup') : t('shell.auth.title.register')) : (loginMethod === 'forgot' ? t('shell.auth.title.forgot') : t('shell.auth.title.login')) }}
+          {{
+            activeTab === 'wechat'
+              ? t('shell.auth.title.wechat')
+              : activeTab === 'register'
+                ? (initialAdminSetup ? t('shell.auth.title.adminSetup') : t('shell.auth.title.register'))
+                : (loginMethod === 'forgot' ? t('shell.auth.title.forgot') : t('shell.auth.title.login'))
+          }}
         </h1>
         <p class="auth-subtitle">
           {{
-            activeTab === 'register'
-              ? (initialAdminSetup ? t('shell.auth.subtitle.adminSetup') : t('shell.auth.subtitle.register'))
-              : loginMethod === 'forgot'
-                ? t('shell.auth.subtitle.forgot')
-                : (realPlatform ? (codeEnabled ? t('shell.auth.subtitle.loginCodeOrPassword') : t('shell.auth.subtitle.loginPasswordOnly')) : t('shell.auth.subtitle.loginDemo'))
+            activeTab === 'wechat'
+              ? t('shell.auth.subtitle.wechat')
+              : activeTab === 'register'
+                ? (initialAdminSetup ? t('shell.auth.subtitle.adminSetup') : t('shell.auth.subtitle.register'))
+                : loginMethod === 'forgot'
+                  ? t('shell.auth.subtitle.forgot')
+                  : (realPlatform
+                    ? (wechatEnabled
+                      ? t('shell.auth.subtitle.loginWithWechat')
+                      : (codeEnabled ? t('shell.auth.subtitle.loginCodeOrPassword') : t('shell.auth.subtitle.loginPasswordOnly')))
+                    : t('shell.auth.subtitle.loginDemo'))
           }}
         </p>
         <p v-if="modal && contextHint" class="auth-context-hint" data-testid="home-auth-context-hint">
@@ -736,8 +862,8 @@ onUnmounted(() => {
         </p>
       </div>
 
-      <NAlert v-if="isProcessingOAuthCallback" type="info" :show-icon="true" class="auth-alert">
-        {{ t('shell.auth.alert.oauthChecking') }}
+      <NAlert v-if="isProcessingOAuthCallback || isProcessingWechatCallback" type="info" :show-icon="true" class="auth-alert">
+        {{ isProcessingWechatCallback ? t('shell.auth.wechat.checkingCallback') : t('shell.auth.alert.oauthChecking') }}
       </NAlert>
 
       <NAlert v-else-if="authError" type="error" :show-icon="true" closable class="auth-alert" @close="authError = ''">
@@ -1127,13 +1253,81 @@ onUnmounted(() => {
             </NButton>
           </NForm>
         </NTabPane>
+
+        <NTabPane v-if="wechatEnabled" name="wechat" :tab="t('shell.auth.tab.wechat')">
+          <div class="auth-wechat-pane" data-testid="auth-wechat-pane">
+            <div v-if="pendingWechatFallbackAttempt" class="auth-wechat-fallback-consent">
+              <NAlert type="success" :show-icon="true">
+                {{ t('shell.auth.wechat.consentPending') }}
+              </NAlert>
+              <NButton
+                type="primary"
+                size="large"
+                block
+                :loading="isProcessingWechatCallback || isBusy"
+                :disabled="realPlatform && registerConsentDocuments.length > 0 && !wechatAgreementsAccepted"
+                @click="completePendingWechatFallback(wechatAgreementsAccepted)"
+              >
+                {{ t('shell.auth.wechat.consentConfirm') }}
+              </NButton>
+            </div>
+            <WechatQrPanel
+              v-else-if="activeTab === 'wechat'"
+              purpose="login"
+              :referral-code="props.referralCode"
+              :agreements-accepted="wechatAgreementsAccepted"
+              :require-agreements="realPlatform && registerConsentDocuments.length > 0"
+              :disabled="isBusy"
+              :theme="theme"
+              @authenticated="handleWechatAuthenticated"
+              @agreements-required="handleWechatAgreementsRequired"
+              @error="msg => { authError = msg; }"
+            />
+
+            <p class="auth-wechat-hint">{{ t('shell.auth.wechat.autoRegisterHint') }}</p>
+
+            <div v-if="realPlatform && registerConsentDocuments.length > 0" class="auth-legal-consent" data-testid="auth-wechat-legal-consent">
+              <NCheckbox
+                v-model:checked="wechatAgreementsAccepted"
+                :disabled="isBusy"
+                data-testid="auth-wechat-legal-consent-checkbox"
+              >
+                <span class="auth-legal-consent-text">{{ t('shell.auth.legal.agreePrefix') }}<template v-for="(doc, idx) in registerConsentDocuments" :key="doc.slug"><span v-if="idx > 0" class="auth-legal-sep">{{ idx === registerConsentDocuments.length - 1 ? t('shell.auth.legal.conjunction') : listSeparator() }}</span><button
+                    type="button"
+                    class="auth-legal-doc-btn"
+                    :data-testid="`auth-wechat-legal-doc-${doc.slug}`"
+                    @click.stop.prevent="openLegalModal(doc.slug)"
+                  >{{ t('shell.auth.legal.docQuote', { title: localizedLegalTitle(doc, locale) }) }}</button></template></span>
+              </NCheckbox>
+            </div>
+          </div>
+        </NTabPane>
       </NTabs>
 
-      <template v-if="!modal || !realPlatform">
+      <template v-if="(wechatEnabled && activeTab !== 'wechat') || !modal || !realPlatform">
         <NDivider class="auth-divider">{{ t('shell.auth.oauth.divider') }}</NDivider>
 
         <div class="oauth-section">
           <NButton
+            v-if="wechatEnabled && activeTab !== 'wechat'"
+            block
+            size="large"
+            class="wechat-oauth-btn"
+            :disabled="isBusy"
+            data-testid="auth-wechat-switch-btn"
+            @click="switchToWechat"
+          >
+            <template #icon>
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#07C160" d="M8.69 3C4.44 3 1 5.93 1 9.55c0 2.04 1.12 3.86 2.86 5.06l-.72 2.2 2.52-1.26c.94.28 1.96.44 3.03.44.33 0 .66-.02.98-.05a5.8 5.8 0 0 1-.27-1.76c0-3.38 3.1-6.12 6.93-6.12.23 0 .45.01.67.03C16.22 5.13 12.8 3 8.69 3Zm-2.5 4.02a1.02 1.02 0 1 1 0 2.04 1.02 1.02 0 0 1 0-2.04Zm5.06 0a1.02 1.02 0 1 1 0 2.04 1.02 1.02 0 0 1 0-2.04Z" />
+                <path fill="#07C160" d="M16.33 9.2c-3.48 0-6.3 2.38-6.3 5.31 0 2.93 2.82 5.31 6.3 5.31.83 0 1.62-.13 2.35-.38l2.06 1.03-.58-1.78c1.49-.97 2.47-2.48 2.47-4.18 0-2.93-2.82-5.31-6.3-5.31Zm-2.1 3.35a.86.86 0 1 1 0 1.72.86.86 0 0 1 0-1.72Zm4.2 0a.86.86 0 1 1 0 1.72.86.86 0 0 1 0-1.72Z" />
+              </svg>
+            </template>
+            {{ t('shell.auth.oauth.wechatContinue') }}
+          </NButton>
+
+          <NButton
+            v-if="!modal || !realPlatform"
             block
             size="large"
             class="google-oauth-btn"
@@ -1459,8 +1653,29 @@ onUnmounted(() => {
   gap: 8px;
 }
 
-.google-oauth-btn {
+.google-oauth-btn,
+.wechat-oauth-btn {
   font-weight: 500;
+}
+
+.auth-wechat-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.auth-wechat-fallback-consent {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth-wechat-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--id-text-muted);
+  text-align: center;
 }
 
 .auth-divider {

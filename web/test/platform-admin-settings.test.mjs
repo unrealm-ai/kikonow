@@ -31,9 +31,14 @@ const {PlatformAdminView,createApp,h,nextTick,NMessageProvider} =
 const wait = async () => { await nextTick(); await new Promise(r => setTimeout(r, 35)); await nextTick(); };
 const root = '/api/v1/platform';
 const mail = root+'/mail-settings';
+const wechat = root+'/oauth-apps/wechat';
 const github = root+'/oauth-apps/github';
 const channelDownloads = root+'/channel-download-settings';
 const referralSettings = root+'/referral-settings';
+const baseWechatUnset = {
+  provider:'wechat',purpose:'auth',version:0,enabled:false,client_id:'',has_client_secret:false,
+  source:'unset',redirect_uri:'https://public.example.test/api/v1/auth/callbacks/wechat',callback_domain:'public.example.test',
+};
 const baseMail = {
   version:4,source:'database',enabled:true,registration_verification_required:false,address:'smtp.example.test:587',
   host:'smtp.example.test',username:'notify@example.test',from:'notify@example.test',implicit_tls:false,password_configured:true,
@@ -52,6 +57,9 @@ async function mount(handle) {
     if (url.endsWith('/task-link-settings') && request.method === 'GET') return Response.json({version:1,origin:'https://public.example.test',enabled:false,oauth_redirect_uri:'https://public.example.test/api/v1/auth/callbacks/plugin-oauth'});
     if (url.endsWith('/credit-settings')) return Response.json({signup_bonus:'0',version:1});
     if (url === referralSettings && request.method === 'GET') return Response.json({enabled:false,version:0});
+    if (url === wechat && request.method === 'GET') {
+      try { return await handle(request); } catch { return Response.json(baseWechatUnset); }
+    }
     return handle(request);
   };
   const host = document.createElement('div'); document.body.appendChild(host);
