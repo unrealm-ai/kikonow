@@ -613,7 +613,7 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
               </div>
               <footer class="new-chat-footer">
                 <div class="composer-card">
-                  <NInput v-model:value="firstText" type="textarea" :autosize="{ minRows: 1, maxRows: 6 }" :disabled="sending || !employee?.enabled" :placeholder="t('chat.platform.firstPlaceholder')" @keydown.enter.exact="onFirstEnter" />
+                  <NInput v-model:value="firstText" type="textarea" :bordered="false" :autosize="{ minRows: 1, maxRows: 6 }" :disabled="sending || !employee?.enabled" :placeholder="t('chat.platform.firstPlaceholder')" @keydown.enter.exact="onFirstEnter" />
                   <div class="composer-actions">
                     <div v-if="filesAvailable" class="composer-attachments">
                       <ProjectDraftFiles :draft="draft" :disabled="locked" />
@@ -1215,9 +1215,11 @@ h3 { font-size: 14px; margin: 0; }
   --n-border: none !important;
   --n-border-hover: none !important;
   --n-border-focus: none !important;
+  --n-border-disabled: none !important;
   --n-box-shadow-focus: none !important;
   --n-color: transparent !important;
   --n-color-focus: transparent !important;
+  --n-color-disabled: transparent !important;
   --n-text-color: var(--gb-text-primary) !important;
   --n-placeholder-color: var(--gb-text-quaternary) !important;
   --n-caret-color: var(--gb-text-primary) !important;

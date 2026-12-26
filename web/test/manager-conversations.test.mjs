@@ -1219,3 +1219,57 @@ test('main chat composer omits keyboard-shortcut hint and renders minimalist att
   await m.cleanup();
  }
 });
+
+test('chat composers omit Naive UI border overlays while disabled during Enter submission', async () => {
+ let finishSend;
+ const m = await mount({
+  override: (url, init) => (url.endsWith('/inputs') && init.method === 'POST'
+   ? new Promise(resolve => { finishSend = () => resolve(Response.json({ id: 'in-borderless' })); })
+   : null),
+ });
+ try {
+  const input = m.host.querySelector('.composer-card textarea');
+  assert.ok(input);
+  assert.equal(m.host.querySelector('.composer-card .n-input__border'), null);
+  assert.equal(m.host.querySelector('.composer-card .n-input__state-border'), null);
+  input.value = '发送测试';
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await nextTick();
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  await nextTick();
+  assert.equal(input.disabled, true);
+  assert.equal(m.host.querySelector('.composer-card .n-input__border'), null);
+  assert.equal(m.host.querySelector('.composer-card .n-input__state-border'), null);
+  finishSend();
+  await pause();
+  assert.equal(input.disabled, false);
+ } finally {
+  await m.cleanup();
+ }
+
+ let finishFirst;
+ const first = await mount({
+  chat: null,
+  override: (url, init) => (url.endsWith('/sessions') && init.method === 'POST'
+   ? new Promise(resolve => { finishFirst = () => resolve(Response.json(resource('chat'))); })
+   : null),
+ });
+ try {
+  const input = first.host.querySelector('.composer-card textarea');
+  assert.ok(input);
+  assert.equal(first.host.querySelector('.composer-card .n-input__border'), null);
+  assert.equal(first.host.querySelector('.composer-card .n-input__state-border'), null);
+  input.value = '首条发送测试';
+  input.dispatchEvent(new window.Event('input', { bubbles: true }));
+  await nextTick();
+  input.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  await nextTick();
+  assert.equal(input.disabled, true);
+  assert.equal(first.host.querySelector('.composer-card .n-input__border'), null);
+  assert.equal(first.host.querySelector('.composer-card .n-input__state-border'), null);
+  finishFirst();
+  await pause();
+ } finally {
+  await first.cleanup();
+ }
+});
