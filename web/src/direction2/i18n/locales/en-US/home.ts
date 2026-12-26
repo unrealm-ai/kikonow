@@ -43,7 +43,6 @@ const home: Record<keyof typeof zhHome, string> = {
   'composer.placeholder': 'Describe the work you want to hand off, e.g. reconcile 3 sales sheets into a standup summary, or post a watchlist brief to the Feishu group at 8:30 every morning',
   'composer.submit': 'Match and assign',
   'composer.empty': 'Describe a piece of work first, or pick a quick task below',
-  'composer.hint': 'Enter to send, Shift + Enter for a new line',
   'quick.aria': 'Quick tasks',
   'quick.reconcileLabel': 'Reconcile sales sheets',
   'quick.reconcileText': 'Consolidate these two quarterly sales Excel files, flag formula errors, and write up a morning standup summary',

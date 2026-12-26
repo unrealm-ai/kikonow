@@ -41,7 +41,6 @@ const home = {
   'composer.placeholder': '描述你想交出去的工作，例如：把 3 份销售表对账并出晨会结论，或每天 8:30 把自选股早报发到飞书群',
   'composer.submit': '匹配员工并派活',
   'composer.empty': '先描述一件想交出去的工作，或点下方的快捷任务',
-  'composer.hint': 'Enter 发送，Shift + Enter 换行',
   'quick.aria': '快捷任务',
   'quick.reconcileLabel': '销售表对账出结论',
   'quick.reconcileText': '帮我把这两份季度销售 Excel 汇总对账，标出公式异常，并整理一份晨会结论',

@@ -445,7 +445,6 @@ const channels = computed(() => [
               :placeholder="t('home.composer.placeholder')" @keydown="onComposerKey"
             />
             <div class="composer-foot">
-              <span class="composer-hint">{{ t('home.composer.hint') }}</span>
               <button type="button" class="btn-mint" @click="runMatch">{{ t('home.composer.submit') }}</button>
             </div>
           </div>
@@ -773,8 +772,7 @@ const channels = computed(() => [
 .composer:focus-within { border-color: var(--home-mint-line); box-shadow: 0 0 0 4px var(--home-mint-soft), 0 30px 80px -30px var(--home-shadow); }
 .composer textarea { width: 100%; resize: none; border: 0; background: transparent; color: var(--home-text); font: inherit; font-size: 16px; line-height: 1.55; outline: none !important; padding: 4px 6px; }
 .composer textarea::placeholder { color: var(--home-faint); }
-.composer-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
-.composer-hint { font-size: 13px; color: var(--home-faint); padding-left: 6px; }
+.composer-foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; }
 .quick { margin-top: 14px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .chip-glass { padding: 6px 14px !important; border-radius: 999px; font-size: 13px; color: var(--home-text-1); background: var(--home-glass-soft) !important; border: 1px solid var(--home-glass-soft-line) !important; transition: background-color 160ms var(--home-ease), border-color 160ms var(--home-ease); }
 .chip-glass:hover { background: var(--home-mint-soft) !important; border-color: var(--home-mint-line) !important; }
@@ -869,8 +867,6 @@ const channels = computed(() => [
       radial-gradient(88% 58% at 50% 46%, rgb(var(--home-bg-rgb) / 0.72) 0%, rgb(var(--home-bg-rgb) / 0.25) 62%, rgb(var(--home-bg-rgb) / 0) 100%),
       linear-gradient(180deg, rgb(var(--home-bg-rgb) / 0.35) 0%, rgb(var(--home-bg-rgb) / 0) 20%, rgb(var(--home-bg-rgb) / 0.82) 82%, var(--home-bg) 100%);
   }
-  .composer-hint { display: none; }
-  .composer-foot { justify-content: flex-end; }
   .promo, .custom { flex-direction: column; align-items: flex-start; }
   /* The header CTA already invites sign-up; a floating card would cover the first screen on phones. */
   .perk { display: none; }
