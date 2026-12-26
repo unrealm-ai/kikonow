@@ -307,6 +307,80 @@ func TestUpstreamEmptySessionRestore(t *testing.T) {
 	}
 }
 
+func TestUpstreamRestoreAfterLegacyRootRename(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	origCurrentStorage, origLegacyStorage := currentStorageRoot, legacyStorageRoot
+	origCurrentTemp, origLegacyTemp := currentRuntimeTempRoot, legacyRuntimeTempRoot
+	t.Cleanup(func() {
+		currentStorageRoot, legacyStorageRoot = origCurrentStorage, origLegacyStorage
+		currentRuntimeTempRoot, legacyRuntimeTempRoot = origCurrentTemp, origLegacyTemp
+	})
+	currentStorageRoot = filepath.Join(base, "mnt-kikonow")
+	legacyStorageRoot = filepath.Join(base, "mnt-kikoteam")
+	currentRuntimeTempRoot = filepath.Join(base, "tmp-kikonow")
+	legacyRuntimeTempRoot = filepath.Join(base, "tmp-kikoteam")
+
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	relSession := filepath.Join("workspaces", "ws-1", "sessions", "sid-1", "pi")
+	legacyDir := filepath.Join(legacyStorageRoot, relSession)
+	legacyRuntime := filepath.Join(legacyRuntimeTempRoot, "sid-1")
+	cfg := Config{
+		Directory:        legacyDir,
+		RuntimeDirectory: legacyRuntime,
+		PiCommand:        filepath.Join(root, "node_modules/.bin/pi"),
+		Launcher:         filepath.Join(root, "scripts/pi.sh"),
+		Chat:             true,
+		Model:            Model{Protocol: "chat_completions", BaseURL: "http://127.0.0.1:1/v1", ID: "fixture", Key: "fixture"},
+		Instruction:      "Be concise.",
+	}
+	c, err := Start(ctx, cfg, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := c.SessionID()
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate container upgrade: legacy runtime temp dir is gone and storage is mounted at currentStorageRoot.
+	if err := os.RemoveAll(legacyRuntimeTempRoot); err != nil {
+		t.Fatal(err)
+	}
+	currentDir := filepath.Join(currentStorageRoot, relSession)
+	if err := os.MkdirAll(filepath.Dir(currentDir), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(legacyDir, currentDir); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg.Directory = currentDir
+	cfg.RuntimeDirectory = filepath.Join(currentRuntimeTempRoot, "sid-1")
+	c, err = Start(ctx, cfg, id)
+	if err != nil {
+		t.Fatalf("failed to restore legacy Pi session after root rename: %v", err)
+	}
+	defer func() { _ = c.Close() }()
+	if c.SessionID() != id {
+		t.Fatalf("session id = %q, want %q", c.SessionID(), id)
+	}
+	restored, err := loadSession(currentDir, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(restored.File, currentDir+string(os.PathSeparator)) {
+		t.Fatalf("restored sessionFile not updated to current root: %q", restored.File)
+	}
+}
+
 func TestUpstreamAbortClearsQueuedInput(t *testing.T) {
 	entered := make(chan struct{})
 	var mu sync.Mutex

@@ -20,6 +20,11 @@ const replayPageScanLimit = 2 << 20
 
 var replayFileName = regexp.MustCompile(`^[0-9a-f]{32}\.jsonl$`)
 
+var (
+	currentStorageRoot = "/mnt/kikonow"
+	legacyStorageRoot  = "/mnt/kikoteam"
+)
+
 type ReplayEntry struct {
 	ID       string       `json:"id"`
 	ParentID *string      `json:"parent_id,omitempty"`
@@ -74,11 +79,20 @@ func replayFile(root, workspace string, s ReplaySession) (*os.File, os.FileInfo,
 		name = filepath.Base(m.File)
 	}
 	if m.ID != s.NativeID || m.NativeID == "" || !replayFileName.MatchString(name) ||
-		filepath.Clean(m.File) != filepath.Join(root, filepath.FromSlash(base), "sessions", name) {
+		!replayFilePathMatches(root, base, name, m.File) {
 		return nil, nil, "", Fail("history_unavailable", 409, "会话历史校验失败")
 	}
 	history, info, err := openProjectFile(root, base, path.Join("sessions", name))
 	return history, info, m.NativeID, err
+}
+
+func replayFilePathMatches(root, base, name, stored string) bool {
+	clean := filepath.Clean(stored)
+	rel := filepath.Join(filepath.FromSlash(base), "sessions", name)
+	if clean == filepath.Join(root, rel) {
+		return true
+	}
+	return filepath.Clean(root) == currentStorageRoot && clean == filepath.Join(legacyStorageRoot, rel)
 }
 
 func readReplay(ctx context.Context, root, workspace string, s ReplaySession, offset int64) (ReplayHistory, error) {

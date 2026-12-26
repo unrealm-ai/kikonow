@@ -105,7 +105,7 @@ ENV PATH=/opt/office/bin:$PATH \
     KIKO_CONTEXT_ROOT=/mnt/context \
     KIKO_RUNTIME_TEMP_ROOT=/var/tmp/kikonow/temp
 RUN install -d -o node -g node /mnt/kikonow \
-    && install -d -m 1777 /mnt/context /var/tmp/kikonow/temp
+    && install -d -m 1777 /mnt/context /var/tmp/kikonow/temp /var/tmp/kikoteam/temp
 WORKDIR /opt/kikonow
 COPY --from=cli-build /out/ /usr/local/bin/
 # Native Git and gh share the authorized GH_TOKEN; no token is written to configuration.
