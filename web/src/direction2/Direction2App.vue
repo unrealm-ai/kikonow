@@ -125,6 +125,11 @@ function openSiteContactModal() {
   isMobileSidebarOpen.value = false;
   showSiteContactModal.value = true;
 }
+function openWorkspaceMcpDrawer() {
+  showAccountPopover.value = false;
+  isMobileSidebarOpen.value = false;
+  showWorkspaceMcp.value = true;
+}
 const isMobileViewport = ref(
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia('(max-width: 960px)').matches
@@ -1104,7 +1109,6 @@ function openApproval(id: string) {
                 <span class="platform-tag">{{ t('common.brand.descriptor') }}</span>
               </span>
             </div>
-            <button v-if="realPlatform && currentWorkspace" class="workspace-mcp-entry" type="button" @click="showWorkspaceMcp = true" :title="t('shell.topbar.mcpTitle', { workspace: currentWorkspace.name })"><span>{{ currentWorkspace.name }}</span>{{ t('shell.topbar.mcpAction') }}</button>
           </div>
 
           <div class="topbar-center">
@@ -1299,8 +1303,29 @@ function openApproval(id: string) {
               </nav>
             </div>
 
-            <!-- 下部：联系入口与账号工作区切换 -->
+            <!-- 下部：工作区 MCP 接入、联系入口与账号工作区切换 -->
             <div class="rail-footer">
+                <NTooltip v-if="realPlatform && currentWorkspace" placement="right" :disabled="!isRailCollapsed" :delay="60" :duration="80">
+                  <template #trigger>
+                    <button
+                      type="button"
+                      class="rail-item rail-mcp-btn"
+                      :class="{ active: showWorkspaceMcp }"
+                      data-nav="mcp"
+                      aria-haspopup="dialog"
+                      :aria-expanded="showWorkspaceMcp"
+                      :aria-label="t('shell.topbar.mcpAria', { workspace: currentWorkspace.name })"
+                      data-testid="rail-workspace-mcp-trigger"
+                      @click="openWorkspaceMcpDrawer"
+                    >
+                      <span class="rail-icon" aria-hidden="true">
+                        <RailNavIcon kind="mcp" :active="showWorkspaceMcp" />
+                      </span>
+                      <span class="rail-label">{{ t('shell.topbar.mcpAction') }}</span>
+                    </button>
+                  </template>
+                  {{ t('shell.topbar.mcpTitle', { workspace: currentWorkspace.name }) }}
+                </NTooltip>
                 <NTooltip v-if="hasSiteContactInfo" placement="right" :disabled="!isRailCollapsed" :delay="60" :duration="80">
                   <template #trigger>
                     <button
@@ -1765,9 +1790,6 @@ function openApproval(id: string) {
   color: var(--id-text-secondary);
 }
 
-.workspace-mcp-entry { display:inline-flex; align-items:center; gap:7px; border:1px solid #c1d8ef; border-radius:7px; padding:5px 9px; background:#eef6ff; color:#225889; font:inherit; font-size:12px; font-weight:600; white-space:nowrap; cursor:pointer }
-.workspace-mcp-entry span { max-width:100px; text-overflow:ellipsis; overflow:hidden; font-weight:500 }
-@media(max-width:900px){.workspace-mcp-entry span{display:none}}
 .topbar-center {
   flex: 1;
   min-width: 0;
@@ -2190,6 +2212,12 @@ function openApproval(id: string) {
   --rail-accent-shadow: rgba(79, 70, 229, 0.24);
   --rail-accent-surface: #F3F3FF;
 }
+.rail-item[data-nav='mcp'] {
+  --rail-accent-pill: linear-gradient(180deg, #38BDF8 0%, #2563EB 100%);
+  --rail-accent-ring: rgba(37, 99, 235, 0.32);
+  --rail-accent-shadow: rgba(37, 99, 235, 0.22);
+  --rail-accent-surface: #F0F6FF;
+}
 .rail-item[data-nav='community'] {
   --rail-accent-pill: linear-gradient(180deg, #34D399 0%, #059669 100%);
   --rail-accent-ring: rgba(16, 185, 129, 0.32);
@@ -2283,13 +2311,21 @@ function openApproval(id: string) {
   transform: scale(1.03);
   filter: drop-shadow(0 2px 4px var(--rail-accent-shadow));
 }
+.rail-mcp-btn::before,
 .rail-community-btn::before {
   display: none;
 }
+.d2-rail-nav.collapsed .rail-mcp-btn,
 .d2-rail-nav.collapsed .rail-community-btn {
   background: rgba(255, 255, 255, 0.56);
   border-color: rgba(28, 25, 23, 0.07);
   box-shadow: 0 2px 6px -2px rgba(28, 25, 23, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.d2-rail-nav.collapsed .rail-mcp-btn:hover,
+.d2-rail-nav.collapsed .rail-mcp-btn.active {
+  background: linear-gradient(180deg, #FFFFFF 0%, var(--rail-accent-surface) 100%);
+  border-color: var(--rail-accent-ring);
+  box-shadow: 0 4px 12px -3px var(--rail-accent-shadow), inset 0 1px 0 #FFFFFF;
 }
 .d2-rail-nav.collapsed .rail-community-btn:hover {
   background: linear-gradient(180deg, #FFFFFF 0%, var(--rail-accent-surface) 100%);
@@ -2795,6 +2831,7 @@ function openApproval(id: string) {
     left: 3px;
     height: 16px;
   }
+  .d2-rail-nav.collapsed .rail-mcp-btn:not(.active),
   .d2-rail-nav.collapsed .rail-community-btn {
     background: transparent;
     border-color: transparent;
