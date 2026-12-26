@@ -423,9 +423,9 @@ func TestTriggerNotificationReceiptUnknownNeverResends(t *testing.T) {
 		t.Fatal(ds, e)
 	}
 	d := ds[0]
-	const want = "[系统消息]本次执行已结束（不代表整项任务完成）\n**代码变更**\n\n- 提交 `40d77a3`\n  - [已隐藏]"
+	const want = "[系统消息] Webhook · event · action create_task\n本次执行已结束（不代表整项任务完成）\n**代码变更**\n\n- 提交 `40d77a3`\n  - [已隐藏]"
 	if d.Format != "markdown" || d.Text != want || d.ArtifactID != "" || d.Provider != "feishu" || d.ChatID != "real-group" {
-		t.Fatalf("unexpected claimed notification: format=%q provider=%q chat=%q", d.Format, d.Provider, d.ChatID)
+		t.Fatalf("unexpected claimed notification: format=%q provider=%q chat=%q text=%q", d.Format, d.Provider, d.ChatID, d.Text)
 	}
 	// A fixture represents a send already authorized before a later revocation.
 	digest := strings.Repeat("a", 64)
