@@ -2,20 +2,16 @@
 
 # KIKONOW 3D Virtual AI Employee Avatar Library (v3)
 
-This directory stores KIKONOW's dedicated 3D virtual AI employee avatar assets in numbered character subdirectories (`001/`–`072/`, 72 complete sets in total; see `manifest.json` for the full index).
+This directory stores KIKONOW's dedicated 3D virtual AI employee avatar assets in numbered character subdirectories (`001/`–`072/`, 72 animated portraits in total).
 
 - 简体中文：[README.md](README.md) · English: `README_EN.md`
 
 ## Per-Character Directory Layout
 
-Each numbered subdirectory (e.g. `001/`) contains a consistent multi-angle 3D portrait set, bilingual appearance specification, and ultra-HD looping GIF:
+Each numbered subdirectory (e.g. `001/`) ships only the animated portrait asset rendered by the frontend at runtime:
 
 | File | Specification |
 | --- | --- |
-| `profile.json` / `profile.md` | Bilingual (zh-CN / en-US) appearance description (demographics, hair, facial features, eyewear/accessories, wardrobe, background palette) |
-| `front.webp` | 3D front bust portrait (`1024 × 1024`, WebP q92) |
-| `left.webp` | 3D left three-quarter view (`1024 × 1024`, WebP q92) |
-| `right.webp` | 3D right three-quarter view (`1024 × 1024`, WebP q92) |
 | `front.gif` | Ultra-HD seamless looping animated GIF (`512 × 512`, 20fps / uniform 50ms frame delay, blinking, warm smile, gentle hair sway; encoded with `ffmpeg` 2-pass palette for direct frontend `<img>` use) |
 
 ## Preset IDs & Color Cadence

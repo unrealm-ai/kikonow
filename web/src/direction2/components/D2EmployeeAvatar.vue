@@ -12,15 +12,11 @@ const props = withDefaults(
     identityKey?: string | undefined;
     size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | undefined;
     rounded?: 'circle' | 'square' | undefined;
-    animated?: boolean | undefined;
-    angle?: 'front' | 'left' | 'right' | undefined;
   }>(),
   {
     assistantBusy: undefined,
     size: 'md',
-    rounded: 'circle',
-    animated: true,
-    angle: 'front'
+    rounded: 'circle'
   }
 );
 
@@ -35,7 +31,7 @@ watch(() => props.assistantBusy, (busy, previous) => {
 
 const selected = computed(() => resolveD2AvatarPreset(props.preset, props.identityKey ?? props.name));
 const src = computed(() => {
-  if (!props.assistant) return resolveD2AvatarUrl(selected.value, { animated: props.animated, angle: props.angle });
+  if (!props.assistant) return resolveD2AvatarUrl(selected.value);
   const face = props.assistantBusy === undefined ? 'nav' : props.assistantBusy ? 'work' : 'idle';
   return `/brand/kiko-assistant-${face}.svg`;
 });

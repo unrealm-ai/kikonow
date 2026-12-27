@@ -83,18 +83,10 @@ export function resolveDistinctTemplateAvatars<T>(
   });
 }
 
-export function resolveD2AvatarUrl(
-  preset: string,
-  options?: { animated?: boolean | undefined; angle?: 'front' | 'left' | 'right' | undefined }
-): string {
+export function resolveD2AvatarUrl(preset: string): string {
   const match = /^v3-(\d{3})$/.exec(preset);
   if (match) {
-    const id = match[1];
-    const angle = options?.angle ?? 'front';
-    if (angle === 'front' && options?.animated !== false) {
-      return `/employee-avatars/v3/${id}/front.gif`;
-    }
-    return `/employee-avatars/v3/${id}/${angle}.webp`;
+    return `/employee-avatars/v3/${match[1]}/front.gif`;
   }
   return `/employee-avatars/${preset}.webp`;
 }
