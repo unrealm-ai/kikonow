@@ -655,8 +655,14 @@ func (s *Store) cardContext(ctx context.Context, c *service.HarnessConfig) error
 }
 
 func listChatCards(ctx context.Context, tx *sql.Tx, src workSource, arg service.WorkArguments) (any, error) {
-	if arg.PlanningState != "" && arg.PlanningState != "planned" && arg.PlanningState != "started" && arg.PlanningState != "canceled" {
-		return nil, service.Fail("invalid_card", 400, "待办状态无效")
+	state := arg.BusinessState
+	if state == "" {
+		state = "unfinished"
+	}
+	switch state {
+	case "all", "unfinished", "planned", "working", "confirmation", "review", "blocked", "stopping", "completed", "canceled":
+	default:
+		return nil, service.Fail("invalid_card", 400, "任务卡业务状态无效")
 	}
 	limit := arg.Limit
 	if limit < 0 || limit > 50 || arg.BeforeTaskID != "" && !service.ValidID(arg.BeforeTaskID) {
@@ -678,12 +684,14 @@ func listChatCards(ctx context.Context, tx *sql.Tx, src workSource, arg service.
 	rows, err := tx.QueryContext(ctx, `SELECT k.id,`+chatTitle+`,ed.edition,CASE WHEN k.planning_state='planned' THEN 'planned' ELSE ed.state END,`+chatSharedResult+`,
  s.mode='task' AND k.planning_state='started',
  EXISTS(SELECT FROM manager_human_requests r WHERE r.card_task_id=k.id AND r.card_edition=ed.edition AND r.card_gate_released_at IS NULL AND r.state IN ('preparing','pending','blocked','revised')),
- `+cardBusinessState+`,a.name,COALESCE(`+chatCreator+`,false),sent.confirmed_at,sent.result_status,k.planning_state,k.planning_version::text
+ business.state,a.name,COALESCE(`+chatCreator+`,false),sent.confirmed_at,sent.result_status,k.planning_state,k.planning_version::text
  `+cardFactsFrom+cardReader+chatDelivery+` LEFT JOIN manager_tasks anchor ON anchor.id=NULLIF($4,'')::uuid
+ CROSS JOIN LATERAL (SELECT `+cardBusinessState+` AS state) business
  WHERE i.session_id=$1 AND `+chatCanRead+` AND position(lower($2) in lower(`+chatTitle+`))>0
- AND ($6='' OR k.planning_state=$6 AND ($6<>'planned' OR s.lifecycle='active'))
+ AND ($6='all' OR ($6='unfinished' AND business.state IN ('planned','working','confirmation','review','blocked','stopping')) OR business.state=$6)
+ AND ($6 NOT IN ('planned','unfinished') OR k.planning_state<>'planned' OR s.lifecycle='active')
  AND (anchor.id IS NULL OR (k.created_at,k.id)<(anchor.created_at,anchor.id))
- ORDER BY k.created_at DESC,k.id DESC LIMIT $5`, src.session, arg.Query, src.input, arg.BeforeTaskID, limit+1, arg.PlanningState)
+ ORDER BY k.created_at DESC,k.id DESC LIMIT $5`, src.session, arg.Query, src.input, arg.BeforeTaskID, limit+1, state)
 	if err != nil {
 		return nil, err
 	}

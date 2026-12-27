@@ -83,7 +83,7 @@ Manager 在内容进入模型前按受众裁剪。列表、搜索、按 ID 读�
 ### 复用现有入口
 
 - **待办。** 用户只要求记下时，`task_card_create` 传 `defer_start=true`。卡保留原要求和预留 Session，不执行。创建人在原主对话明确要求开始时，用 `task_card_start_sub_session` 传 `task_id` 和最新 `planning_version` 作为 `expected_version`。[待办与版本规则](../../backend/docs/chat-planned-tasks.md)沿用普通任务回告。
-- **查卡。** `planning_state=planned` 只查可见、未归档的待办。对话卡、定时和 Webhook 执行统一用 `task_card_list` 和 `task_card_get`。群里可查本群关注卡的当前状态。追问历史回告时看本群实际送达的正文和确认时间，不能把本轮执行结束当成任务已交付。
+- **查卡。** 默认列未完成卡，历史用 `business_state=all` 或具体终态。`business_state=planned` 只查可见、未归档的待办。对话卡、定时和 Webhook 执行统一用 `task_card_list` 和 `task_card_get`。群里可查本群关注卡的当前状态。追问历史回告时看本群实际送达的正文和确认时间，不能把本轮执行结束当成任务已交付。
 - **补充。** `task_card_supplement` 只记录明确变化和获准材料。未启动待办只追加变化或原对话授权的附件，返回最新待办版本。已启动卡按当前经办路由，主聊直办复用[评论入队](../../backend/internal/manager/repository/task_web_comments.go)的做法，后台执行沿用[任务卡控制](../../backend/internal/manager/repository/task_card_control.go)。跨会话只传本次获准的变化，不复制来源对话、凭据或工作目录。
 - **取消。** `task_card_stop` 对未启动待办直接取消，带上待办版本可防止误停已经启动的任务。对已启动卡 作废未决确认和未提交交接，只停止该卡当前工作。不能用 `task_card_stop_sub_session` 代替整卡取消。停稳后重开需明确的新要求及所见版本，普通补充不重开。取消本次执行不取消未来计划。
 - **确认。** 沿用[任务卡确认](../../backend/docs/human-requests.md#任务卡确认)的请求、换单和本人答复。待确认时可记录无关补充，但不推进执行。变更决策范围要换单或使旧单失效。确认专用轮、回报轮和系统通知不获得普通主对话操作权。

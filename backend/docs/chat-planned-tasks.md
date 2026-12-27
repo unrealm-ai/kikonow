@@ -7,7 +7,7 @@
 | 用户意图 | 任务卡 MCP | 处理方式 |
 | --- | --- | --- |
 | 先记下 | `task_card_create` | 传 `title`、`goal`、`request_key` 和 `defer_start=true`，可附获准的 `files`。返回 `task_id` 和 `planning_version`。省略延迟标记时沿用普通建卡流程。 |
-| 还有哪些待办 | `task_card_list` | 用 `planning_state=planned` 只列可见、未启动且未归档的待办。先过滤再分页，默认 20 项，最多 50 项，续页用 `next_before_task_id`。省略筛选时列出全部可见卡。 |
+| 还有哪些待办 | `task_card_list` | 用 `business_state=planned` 只列可见、未启动且未归档的待办。先过滤再分页，默认 20 项，最多 50 项，续页用 `next_before_task_id`。省略筛选时只列未完成卡（排除已归档待办）；历史用 `business_state=all` 或 `completed`、`canceled`。 |
 | 查这一项 | `task_card_get` | 传 `task_id`。创建人私聊可看保存的 `instruction`、附件引用和版本。群及个人关注者仅看共享摘要。 |
 | 改一下，先别做 | `task_card_supplement` | `changes` 只写变化。可以单独补充 `files`，已存附件去重保留。仍为 `planned`，返回新版本。 |
 | 现在开始 | `task_card_start_sub_session` | 仅传 `task_id` 和 `expected_version`。沿用保存的要求、附件和预留 Session。普通任务转后台仍传 `instructions`。 |

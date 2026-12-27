@@ -135,7 +135,7 @@ list_targets 已移除，主对话只能操作当前员工。list_sessions 只�
 | `task_delegation_create_session` | user_requirements、title?、attachment_ids?、attachment_paths?、source_files_unused? | `accepted: true` 与原 Task / 首条 Input 的已受理身份 |
 | `task_delegation_list_sessions` | cursor?、limit?、planning_state?、execution_state?、latest_turn_status? | 当前主会话委派的 Task 摘要，{items, next_cursor} |
 | `task_delegation_get_session` | task_id、turn_id?、cursor?、limit?、input_id? | 简明状态及结果摘要、当前执行事实、所选轮次的正式回复分页与输入回执 |
-| `task_card_list`、`task_card_get` | 按标题、`planning_state` 筛选或按卡 ID 读取 | 可见待办和任务卡，含 [本群关注卡的状态和最近送达的回告](trigger-notifications.md#在群里追问一次执行) |
+| `task_card_list`、`task_card_get` | 按标题、`business_state`（默认 unfinished；历史用 all/completed/canceled）筛选或按卡 ID 读取 | 可见待办和任务卡，含 [本群关注卡的状态和最近送达的回告](trigger-notifications.md#在群里追问一次执行) |
 | `task_delegation_supplement_task` | task_id、user_requirements?、attachment_ids?、attachment_paths?、source_files_unused?，文字和附件至少提供一项 | 原 Session 新 Input 的身份及当前状态 |
 | `send_task_detail_link` | task_id、可选 text | 平台生成授权链接并发往当前外部渠道；只返回投递状态。用户轮限本对话任务、不做业务去重，回告轮限本次任务、检查有效链接与待确认投递 |
 | `reply_with_files` | 有序 files：`{kind, path}` 或 `{kind, id}` | 只把附件绑定到本轮回复，Web 私聊展示，外部渠道原路投递；正文单独回复 |

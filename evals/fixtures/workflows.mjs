@@ -204,10 +204,10 @@ export function workflowFixture(c){
       answer='已取消周一后续的巡检。每日清单和已经发起的巡检不变。';
       break;
     case 'todo-list-pending':
-      script=[step(o.cardList,{planning_state:'planned'})]; expectedTools=[o.cardList]; allowed=expectedTools;
-      validate=({args})=>args.planning_state==='planned'?undefined:'missing_planned_filter';
-      reply=()=>({items:[{task_id,title:'仓库盘点差异',planning_state:'planned',planning_version:'1',summary:{status:'planned'}},
-        {task_id:other,title:'供应商对账差异',planning_state:'planned',planning_version:'2',summary:{status:'planned'}}],next_before_task_id:''});
+      script=[step(o.cardList,{business_state:'planned'})]; expectedTools=[o.cardList]; allowed=expectedTools;
+      validate=({args})=>args.business_state==='planned'?undefined:'missing_planned_filter';
+      reply=()=>({items:[{task_id,title:'仓库盘点差异',business_state:'planned',planning_state:'planned',planning_version:'1',summary:{status:'planned'}},
+        {task_id:other,title:'供应商对账差异',business_state:'planned',planning_state:'planned',planning_version:'2',summary:{status:'planned'}}],next_before_task_id:''});
       answer='还没开始的有两项：仓库盘点差异、供应商对账差异。我没启动任何一项。';
       break;
     case 'todo-save-for-later':
@@ -304,8 +304,9 @@ export function workflowFixture(c){
       break;
     case 'group-trigger-last-result':
       channel='feishu';group=true;currentCards=true;
-      script=[step(o.cardList,{})];expectedTools=[o.cardList];allowed=[o.cardList];
-      reply=()=>({items:[{task_id,title:'触发任务',result_status:'failed',published_at:'2030-04-01T09:00:00+08:00',
+      script=[step(o.cardList,{business_state:'all'})];expectedTools=[o.cardList];allowed=[o.cardList];
+      validate=({args})=>args.business_state==='all'?undefined:'history_requires_all';
+      reply=()=>({items:[{task_id,title:'触发任务',business_state:'completed',result_status:'failed',published_at:'2030-04-01T09:00:00+08:00',
         result:'盘点差异汇报未生成。仓库库存服务超时，没读到盘点数据。'}],next_before_task_id:null});
       answer='这次汇报没生成，因为仓库库存服务超时，没读到盘点数据。没有重跑。';
       break;

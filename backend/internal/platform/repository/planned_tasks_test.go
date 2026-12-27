@@ -443,7 +443,7 @@ func TestPlannedTaskMCPProtocolAndRemovedTargetTool(t *testing.T) {
 	if err = db.QueryRow(`SELECT id FROM manager_tasks WHERE source_chat_session_id=$1`, scope.Identity.SessionID).Scan(&task); err != nil {
 		t.Fatal(err)
 	}
-	result = card("task_card_list", `{"planning_state":"planned"}`)
+	result = card("task_card_list", `{"business_state":"planned"}`)
 	if !strings.Contains(result, task) || !strings.Contains(result, `"planning_version":"1"`) {
 		t.Fatal(result)
 	}

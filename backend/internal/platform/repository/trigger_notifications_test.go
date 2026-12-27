@@ -485,7 +485,7 @@ func TestChatTriggerTaskResultScope(t *testing.T) {
 		if result["result"] != expected || result["published_at"] == nil || result["result_status"] != "failed" || result["can_manage"] != false || result["requirements"] != nil || result["business_state"] == nil || strings.Contains(string(raw.(json.RawMessage)), "private") {
 			t.Fatal(result)
 		}
-		list, e := store.WorkTool(ctx, work(id), "list_task_cards", manager.WorkArguments{})
+		list, e := store.WorkTool(ctx, work(id), "list_task_cards", manager.WorkArguments{BusinessState: "all"})
 		channelTestRequire(t, e)
 		data, e := json.Marshal(list)
 		channelTestRequire(t, e)

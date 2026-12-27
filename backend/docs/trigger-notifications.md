@@ -58,7 +58,7 @@
 
 ## 在群里追问一次执行
 
-统一使用 `task_card_list` 和 `task_card_get`。群内可以查看共享业务状态，`result`、`result_status` 和 `published_at` 仅取本群最近一条确认送达的回告正文、对应执行状态和送达确认时间。没有可信回执时不回传执行摘要。固定提醒不进入卡片列表，撤销关注后不再返回该卡。
+统一使用 `task_card_list`（查历史时传 `business_state=all` 或具体终态）和 `task_card_get`。群内可以查看共享业务状态，`result`、`result_status` 和 `published_at` 仅取本群最近一条确认送达的回告正文、对应执行状态和送达确认时间。没有可信回执时不回传执行摘要。固定提醒不进入卡片列表，撤销关注后不再返回该卡。
 
 ## 发布和验证
 

@@ -1,5 +1,5 @@
 {
-  "description": "群内追问定时或 Webhook 执行时，result 是本群最近确认送达的正文，published_at 是送达确认时间，result_status 是该次执行结果。空值不代表已送达。列出当前真人创建或关注的任务卡，群内只列本群关注的卡。可查不代表可操作，业务状态看 business_state。可按标题筛选；用回执的 next_before_task_id 读取下一页；多项匹配时先确认对象。",
+  "description": "群内追问定时或 Webhook 执行时，result 是本群最近确认送达的正文，published_at 是送达确认时间，result_status 是该次执行结果。空值不代表已送达。列出当前真人创建或关注的任务卡，群内只列本群关注的卡。可查不代表可操作，业务状态看 business_state。不指定业务状态时只查未完成卡；查历史结果请用 business_state=all、completed 或 canceled。可按标题筛选；用回执的 next_before_task_id 读取下一页；多项匹配时先确认对象。",
   "source": {
     "registration": "backend/internal/manager/mcp/workitems/http.go",
     "implementation": "backend/internal/manager/repository/work_items.go"
@@ -22,16 +22,25 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 50,
-        "description": "每页返回的任务卡数量上限（1–50）。"
+        "description": "每页返回的任务卡数量上限（1–50，默认 20）。",
+        "default": 20
       },
-      "planning_state": {
+      "business_state": {
         "type": "string",
         "enum": [
+          "all",
+          "unfinished",
           "planned",
-          "started",
+          "working",
+          "confirmation",
+          "review",
+          "blocked",
+          "stopping",
+          "completed",
           "canceled"
         ],
-        "description": "只查未启动待办传 planned，查启动前已取消的待办传 canceled。省略时查询全部可见任务卡。"
+        "default": "unfinished",
+        "description": "默认 unfinished（planned、working、confirmation、review、blocked、stopping，不含已归档待办）。all 查询全部可见卡（含历史），planned 只查未启动且未归档待办；其他值精确筛选业务状态。返回的 planning_state、planning_version 用于判断待办启动。"
       }
     }
   }

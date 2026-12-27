@@ -23,7 +23,7 @@ type WorkAssets interface {
 }
 type WorkArguments struct {
 	DeferStart           bool          `json:"defer_start,omitempty"`
-	PlanningState        string        `json:"planning_state,omitempty"`
+	BusinessState        string        `json:"business_state,omitempty"`
 	File                 *FileRef      `json:"file,omitempty"`
 	Files                []FileRef     `json:"files,omitempty"`
 	AttachmentIDs        []string      `json:"attachment_ids,omitempty"`

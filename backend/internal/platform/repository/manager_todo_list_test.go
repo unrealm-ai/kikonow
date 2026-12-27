@@ -48,7 +48,7 @@ func TestUnifiedPlannedCardListOnlyActiveTodos(t *testing.T) {
 	work := manager.WorkScope{Identity: scope.Identity, InputID: scope.InputID}
 	page := func(before string) ([]map[string]any, string) {
 		t.Helper()
-		result, err := store.WorkTool(ctx, work, "list_task_cards", manager.WorkArguments{PlanningState: "planned", BeforeTaskID: before, Limit: 1})
+		result, err := store.WorkTool(ctx, work, "list_task_cards", manager.WorkArguments{BusinessState: "planned", BeforeTaskID: before, Limit: 1})
 		if err != nil {
 			t.Fatal(err)
 		}
