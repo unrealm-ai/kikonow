@@ -37,6 +37,7 @@ import {
   getExecutionEngineMeta,
   isModelCompatibleWithEngine,
   normalizeExecutionEngine,
+  parsePercentValue,
   resolveCompatibleModelId
 } from '../utils/presentation';
 import {
@@ -414,6 +415,12 @@ const personaExecutionEngine = computed<ExecutionEngine>(() =>
 const personaEngineMeta = computed(() =>
   getExecutionEngineMeta(personaExecutionEngine.value)
 );
+
+const successRateMeta = computed(() => {
+  const pct = parsePercentValue(currentEditingEmp.value?.stats.successRate ?? undefined, -1);
+  if (pct < 0) return null;
+  return pct >= 90 ? { tone: 'success' as const, label: t('shell.home.gateway.healthy') } : { tone: 'warning' as const, label: t('tasks.presentation.employeeStatus.warning') };
+});
 
 const personaCompatibleModels = computed(() =>
   realPlatform
@@ -1292,7 +1299,10 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
               </div>
               <div class="stat-box">
                 <span class="s-label">{{ t('workforce.view.statSuccessRate') }}</span>
-                <strong class="s-val" :class="{ 'text-success': currentEditingEmp.stats.successRate != null }">{{ currentEditingEmp.stats.successRate ?? t('common.state.empty') }}</strong>
+                <div class="s-val-row">
+                  <strong class="s-val">{{ currentEditingEmp.stats.successRate ?? t('common.state.empty') }}</strong>
+                  <span v-if="successRateMeta" class="s-meta-inline" :class="`is-${successRateMeta.tone}`"><span class="s-status-dot" :class="`is-${successRateMeta.tone}`" aria-hidden="true" /><span>{{ successRateMeta.label }}</span></span>
+                </div>
               </div>
             </div>
 

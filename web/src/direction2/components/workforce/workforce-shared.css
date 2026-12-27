@@ -483,8 +483,7 @@
   border: 1px solid var(--id-border-subtle); border-radius: var(--id-radius-pill); padding: 0 6px;
 }
 .hero-channel-logos {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding-left: 8px; margin-left: 4px; border-left: 1px solid var(--id-border-subtle);
+  display: inline-flex; align-items: center; gap: 6px; margin-left: 4px;
 }
 .profile-titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pt-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
@@ -539,7 +538,13 @@
   border-radius: var(--id-radius-md); padding: 14px; display: flex; flex-direction: column; gap: 6px;
 }
 .s-label { font-size: 12px; color: var(--id-text-secondary); }
-.s-val { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; font-family: var(--id-font-mono); color: var(--id-text-primary); }
+.s-val-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.s-val { font-size: 22px; line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; font-family: var(--id-font-mono); color: var(--id-text-primary); }
+.s-meta-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; font-weight: 500; color: var(--id-text-muted); white-space: nowrap; }
+.s-meta-inline.is-warning { color: var(--id-status-warning); }
+.s-status-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: var(--id-text-muted); }
+.s-status-dot.is-success { background: var(--id-status-success-dot); }
+.s-status-dot.is-warning { background: var(--id-status-warning-dot); }
 .text-success { color: var(--id-status-success); }
 .overview-quick-links { display: flex; gap: 12px; flex-wrap: wrap; padding-top: 8px; }
 .form-block {
@@ -601,5 +606,5 @@
   .overview-stats-grid, .fb-grid, .fb-grid-3 { grid-template-columns: minmax(0, 1fr); }
   .persona-name-item .emp-name-input { max-width: 100%; }
   .avatar-presets-grid { grid-template-columns: repeat(4, 1fr); }
-  .hero-channel-logos { border-left: none; padding-left: 0; margin-left: 0; }
+  .hero-channel-logos { margin-left: 0; }
 }
