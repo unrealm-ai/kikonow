@@ -52,4 +52,12 @@ h3 { margin:2px 0 0; color:var(--id-text-primary); font-size:18px; line-height:1
 .catalog-connection::before { content:''; display:inline-block; width:7px; height:7px; margin-right:6px; border-radius:50%; background:var(--id-status-warning); }
 .catalog-connection.ready::before { background:var(--id-status-success); }
 footer { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; padding:10px 16px; border-top:1px solid var(--id-border-subtle); color:var(--id-text-muted); font-size:12px; }
+:root[data-theme='dark'] .catalog-card { --tint:#232329; --ink:#C5C4BE; }
+:root[data-theme='dark'] .catalog-card[data-category="market"] { --tint:rgba(43, 207, 153, 0.14); --ink:#5EEAD4; }
+:root[data-theme='dark'] .catalog-card[data-category="office"] { --tint:rgba(96, 165, 250, 0.14); --ink:#93C5FD; }
+:root[data-theme='dark'] .catalog-card[data-category="dev"] { --tint:rgba(167, 139, 250, 0.14); --ink:#C4B5FD; }
+:root[data-theme='dark'] .catalog-card[data-category="sales"],
+:root[data-theme='dark'] .catalog-card[data-category="research"] { --tint:rgba(251, 191, 36, 0.13); --ink:#FCD34D; }
+:root[data-theme='dark'] .catalog-card[data-category="editor"] { --tint:rgba(244, 114, 182, 0.13); --ink:#F9A8D4; }
+:root[data-theme='dark'] .catalog-mark { background:var(--id-bg-muted); border:1px solid var(--id-border-subtle); box-shadow:0 2px 6px rgba(0, 0, 0, 0.36); }
 </style>

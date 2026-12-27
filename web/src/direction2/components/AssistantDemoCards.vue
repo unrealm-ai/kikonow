@@ -330,4 +330,23 @@ function meta(key: string): CardMeta {
   font-size: 12px;
   line-height: 1.4;
 }
+:root[data-theme='dark'] .demo-card[data-tone='emerald'] {
+  --card-accent: #34D399;
+  --card-soft: rgba(52, 211, 153, 0.14);
+  --card-ink: #34D399;
+}
+:root[data-theme='dark'] .demo-card[data-tone='amber'] {
+  --card-accent: #FBBF24;
+  --card-soft: rgba(251, 191, 36, 0.14);
+  --card-ink: #FBBF24;
+}
+:root[data-theme='dark'] .demo-card-badge.drill {
+  background: var(--id-status-warning-soft);
+  color: var(--id-status-warning);
+  border-color: var(--id-status-warning-border);
+}
+:root[data-theme='dark'] .demo-card-art {
+  background: var(--id-bg-subtle);
+  border-radius: 10px;
+}
 </style>

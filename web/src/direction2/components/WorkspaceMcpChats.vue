@@ -43,7 +43,7 @@ details {
   font-size: 12px;
 }
 details[open] {
-  background: rgba(28, 28, 28, 0.03);
+  background: var(--gb-bg-quaternary, rgba(28, 28, 28, 0.03));
 }
 summary {
   cursor: pointer;

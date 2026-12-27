@@ -221,7 +221,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
       </div>
       <div v-if="canManage" class="btn-group">
         <NButton size="small" @click="emit('navigate', 'market')">{{ t('workforce.directory.fromTemplate') }}</NButton>
-        <NButton size="small" color="#18181B" :disabled="loading || !!modelError" @click="open()">{{ t('workforce.create.modalTitle') }}</NButton>
+        <NButton size="small" color="#18181B" class="pe-primary-btn" :disabled="loading || !!modelError" @click="open()">{{ t('workforce.create.modalTitle') }}</NButton>
       </div>
     </header>
 
@@ -276,7 +276,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
               <p class="field-note">{{ t('workforce.employees.emptyHint') }}</p>
               <div v-if="canManage" class="btn-group">
                 <NButton size="small" @click="emit('navigate', 'market')">{{ t('workforce.directory.fromTemplate') }}</NButton>
-                <NButton size="small" color="#18181B" :disabled="loading || !!modelError" @click="open()">{{ t('workforce.create.modalTitle') }}</NButton>
+                <NButton size="small" color="#18181B" class="pe-primary-btn" :disabled="loading || !!modelError" @click="open()">{{ t('workforce.create.modalTitle') }}</NButton>
               </div>
             </div>
           </template>
@@ -360,7 +360,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
               Pi · {{ agent.model_name }}
             </p>
             <div class="ec-footer-actions">
-              <NButton size="small" color="#18181B" @click="emit('navigate', 'chat', undefined, agent.id)">{{ t('workforce.directory.startChat') }}</NButton>
+              <NButton size="small" color="#18181B" class="pe-primary-btn" @click="emit('navigate', 'chat', undefined, agent.id)">{{ t('workforce.directory.startChat') }}</NButton>
               <NButton size="small" @click="open(agent.id)">{{ canManage ? t('workforce.employees.configureEmployee') : t('common.action.viewDetails') }}</NButton>
               <NPopconfirm v-if="canManage" @positive-click="toggle(agent)">
                 <template #trigger>
@@ -621,7 +621,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
 }
 
 .pill-btn:hover {
-  background: rgba(28, 25, 23, 0.045);
+  background: var(--id-bg-hover);
   color: var(--id-text-primary);
 }
 
@@ -651,10 +651,10 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
 
 .emp-card {
   min-width: 0;
-  border: 1px solid rgba(28, 25, 23, 0.09);
+  border: 1px solid var(--id-border-subtle);
   border-radius: 14px;
   background: var(--id-bg-surface);
-  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.025);
+  box-shadow: var(--id-shadow-xs);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -662,8 +662,8 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
 }
 
 .emp-card:hover {
-  border-color: rgba(28, 25, 23, 0.18);
-  box-shadow: 0 8px 24px -6px rgba(28, 25, 23, 0.08);
+  border-color: var(--id-border-strong);
+  box-shadow: var(--id-shadow-md);
   transform: translateY(-1px);
 }
 
@@ -729,7 +729,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
   font-family: var(--id-font-mono);
   border-radius: 5px;
   background: transparent;
-  border: 1px solid rgba(28, 25, 23, 0.11);
+  border: 1px solid var(--id-border-subtle);
   color: var(--id-text-muted);
   padding: 0 5px;
 }
@@ -738,7 +738,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
   display: inline-block;
   margin-top: 2px;
   font-size: 11.5px;
-  color: #A8A29E;
+  color: var(--id-text-muted);
   background: transparent;
   border: 0;
   padding: 0;
@@ -801,8 +801,26 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller?.abort(); guard
   gap: 8px;
   padding: 12px 18px 16px;
   background: var(--id-bg-surface);
-  border-top: 1px solid #F2F0EB;
+  border-top: 1px solid var(--id-border-hairline);
   flex-wrap: wrap;
+}
+:root[data-theme='dark'] .pe-primary-btn {
+  --n-color: #F3F2EE !important;
+  --n-color-hover: #FFFFFF !important;
+  --n-color-pressed: #E5E3DC !important;
+  --n-color-focus: #F3F2EE !important;
+  --n-color-disabled: rgba(243, 242, 238, 0.36) !important;
+  --n-text-color: #111113 !important;
+  --n-text-color-hover: #111113 !important;
+  --n-text-color-pressed: #111113 !important;
+  --n-text-color-focus: #111113 !important;
+  --n-text-color-disabled: rgba(17, 17, 19, 0.56) !important;
+  --n-border: 1px solid #F3F2EE !important;
+  --n-border-hover: 1px solid #FFFFFF !important;
+  --n-border-pressed: 1px solid #E5E3DC !important;
+  --n-border-focus: 1px solid #3FD9A6 !important;
+  --n-border-disabled: 1px solid transparent !important;
+  --n-ripple-color: rgba(243, 242, 238, 0.32) !important;
 }
 
 .ec-context {

@@ -8,7 +8,7 @@ import { platformRequest, post } from '../api/platform';
 import { D2ApiError } from '../api/client';
 import type { UserProfile, AuthSessionResponse } from '../types';
 const { t } = useI18n();
-const props = defineProps<{ token: string; user: UserProfile | null }>();
+const props = defineProps<{ token: string; user: UserProfile | null; theme?: 'light' | 'dark' | undefined }>();
 const emit = defineEmits<{ (event: 'authenticated', value: AuthSessionResponse): void; (event: 'completed', workspaceId?: string): void; (event: 'signout'): void; (event: 'session-invalidated'): void }>();
 interface Invitation { kind?: 'link' | 'email'; status: string; workspace_name?: string; email_masked?: string; contact_email?: string }
 const invitation = ref<Invitation | null>(null);
@@ -49,7 +49,7 @@ watch(() => props.token, () => { autoAttempt = ''; void load(); });
 watch(() => props.user?.id, () => { if (!props.user) authenticatedUser.value = null; maybeAccept(); });
 </script>
 <template>
-  <AuthView v-if="verifying || (showLogin && !activeUser)" :initial-method="verifying ? 'forgot' : 'password'" :initial-email="verificationEmail" :prefer-code-registration="invitation?.kind === 'email'" @session-invalidated="sessionInvalidated" @authenticated="authenticated" />
+  <AuthView v-if="verifying || (showLogin && !activeUser)" :theme="theme ?? 'light'" :initial-method="verifying ? 'forgot' : 'password'" :initial-email="verificationEmail" :prefer-code-registration="invitation?.kind === 'email'" @session-invalidated="sessionInvalidated" @authenticated="authenticated" />
   <main v-else class="invitation-page">
     <NCard style="max-width: 500px; width: 100%" :title="t('shell.invite.cardTitle')">
       <template #header-extra>

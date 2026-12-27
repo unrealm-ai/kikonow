@@ -42,7 +42,7 @@ const industryKey = computed(() => normalizeIndustryKey(display.value.industry, 
   align-items: center;
   gap: 16px;
   padding: 20px;
-  background: linear-gradient(115deg, var(--tint), #fff 120%);
+  background: linear-gradient(115deg, var(--tint), var(--id-bg-surface, #fff) 120%);
 }
 .identity[data-category="analytics"] { --tint: #e3f3ef; --ink: #286454; }
 .identity[data-category="office"] { --tint: #eaeefb; --ink: #455e99; }
@@ -58,7 +58,7 @@ const industryKey = computed(() => normalizeIndustryKey(display.value.industry, 
 .identity[data-industry="manufacturing"] { --tint: #ecf0f4; --ink: #3f556b; }
 .identity[data-industry="healthcare"] { --tint: #e6f5f0; --ink: #246858; }
 .identity[data-industry="education"] { --tint: #f7f1e1; --ink: #7d5b1f; }
-.identity :deep(.d2-emp-avatar) { border: 3px solid white; box-shadow: 0 2px 7px #20364014; }
+.identity :deep(.d2-emp-avatar) { border: 3px solid var(--id-bg-surface, #fff); box-shadow: var(--id-shadow-sm, 0 2px 7px #20364014); }
 .identity-text { min-width: 0; }
 .identity-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .industry { color: var(--ink); font-size: 12px; font-weight: 600; }
@@ -73,5 +73,24 @@ const industryKey = computed(() => normalizeIndustryKey(display.value.industry, 
   background: rgba(255, 255, 255, 0.78);
   border: 1px solid rgba(15, 23, 42, 0.08);
 }
-h2 { color: #1d2939; font-size: 20px; line-height: 1.35; margin: 4px 0 0; overflow-wrap: anywhere; }
+h2 { color: var(--id-text-primary, #1d2939); font-size: 20px; line-height: 1.35; margin: 4px 0 0; overflow-wrap: anywhere; }
+:root[data-theme='dark'] .identity { --tint: #23252C; --ink: #C5C4BE; }
+:root[data-theme='dark'] .identity[data-category="analytics"],
+:root[data-theme='dark'] .identity[data-industry="finance"],
+:root[data-theme='dark'] .identity[data-industry="healthcare"] { --tint: rgba(43, 207, 153, 0.14); --ink: #5EEAD4; }
+:root[data-theme='dark'] .identity[data-category="office"],
+:root[data-theme='dark'] .identity[data-industry="general"],
+:root[data-theme='dark'] .identity[data-industry="enterprise_service"],
+:root[data-theme='dark'] .identity[data-industry="manufacturing"] { --tint: rgba(96, 165, 250, 0.14); --ink: #93C5FD; }
+:root[data-theme='dark'] .identity[data-category="engineering"],
+:root[data-theme='dark'] .identity[data-industry="software"] { --tint: rgba(167, 139, 250, 0.14); --ink: #C4B5FD; }
+:root[data-theme='dark'] .identity[data-category="sales"],
+:root[data-theme='dark'] .identity[data-industry="ecommerce"],
+:root[data-theme='dark'] .identity[data-industry="education"] { --tint: rgba(251, 191, 36, 0.13); --ink: #FCD34D; }
+:root[data-theme='dark'] .identity[data-category="marketing"],
+:root[data-theme='dark'] .identity[data-industry="content_marketing"] { --tint: rgba(244, 114, 182, 0.13); --ink: #F9A8D4; }
+:root[data-theme='dark'] .category {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+}
 </style>

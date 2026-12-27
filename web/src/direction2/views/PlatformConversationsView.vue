@@ -777,8 +777,8 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
   height: 36px;
   padding: 0 12px;
   border-radius: 10px;
-  border: 1px solid rgba(28, 28, 28, 0.10);
-  background: #FFFFFF;
+  border: 1px solid var(--gb-border-secondary);
+  background: var(--gb-bg-elevated);
   color: var(--gb-text-primary);
   font-family: inherit;
   font-size: 13.5px;
@@ -788,7 +788,7 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
   align-items: center;
   justify-content: center;
   gap: 6px;
-  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.04);
+  box-shadow: var(--gb-shadow-active-item);
   cursor: pointer;
   transition: background-color 150ms var(--gb-ease-out), border-color 150ms var(--gb-ease-out), box-shadow 150ms var(--gb-ease-out), transform 140ms var(--gb-ease-out);
 }
@@ -798,16 +798,16 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
   transition: color 150ms var(--gb-ease-out);
 }
 .gb-new-chat-btn:hover {
-  background: #FFFFFF;
-  border-color: rgba(28, 28, 28, 0.22);
-  box-shadow: 0 2px 6px rgba(28, 28, 28, 0.07);
+  background: var(--gb-bg-elevated-hover);
+  border-color: var(--gb-border-primary);
+  box-shadow: var(--gb-shadow-card);
 }
 .gb-new-chat-btn:hover svg {
   color: var(--gb-text-primary);
 }
 .gb-new-chat-btn:active {
   transform: scale(0.99);
-  background: #FAFAFA;
+  background: var(--gb-bg-elevated-hover);
 }
 .sidebar-search-icon {
   color: var(--gb-text-quaternary);
@@ -816,12 +816,12 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
 .gb-sidebar-search :deep(.n-input) {
   border-radius: 10px !important;
   --n-border-radius: 10px !important;
-  --n-color: rgba(255, 255, 255, 0.58) !important;
-  --n-color-focus: #FFFFFF !important;
-  --n-border: 1px solid rgba(28, 28, 28, 0.08) !important;
-  --n-border-hover: 1px solid rgba(28, 28, 28, 0.14) !important;
-  --n-border-focus: 1px solid rgba(28, 28, 28, 0.22) !important;
-  --n-box-shadow-focus: 0 1px 4px rgba(28, 28, 28, 0.06) !important;
+  --n-color: var(--gb-bg-sidebar-input) !important;
+  --n-color-focus: var(--gb-bg-sidebar-input-focus) !important;
+  --n-border: 1px solid var(--gb-border-tertiary) !important;
+  --n-border-hover: 1px solid var(--gb-border-secondary) !important;
+  --n-border-focus: 1px solid var(--gb-border-primary) !important;
+  --n-box-shadow-focus: var(--gb-shadow-active-item) !important;
   --n-text-color: var(--gb-text-primary) !important;
   --n-placeholder-color: var(--gb-text-quaternary) !important;
 }
@@ -850,19 +850,19 @@ h3 { font-size: 14px; margin: 0; }
   height: 30px;
   padding: 0 12px;
   border-radius: 8px;
-  border: 1px solid rgba(28, 28, 28, 0.10);
-  background: #FFFFFF;
+  border: 1px solid var(--gb-border-secondary);
+  background: var(--gb-bg-elevated);
   color: var(--gb-text-primary);
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(28, 28, 28, 0.04);
+  box-shadow: var(--gb-shadow-active-item);
   transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 .sidebar-empty-btn:hover {
-  border-color: rgba(28, 28, 28, 0.22);
-  box-shadow: 0 2px 6px rgba(28, 28, 28, 0.07);
+  border-color: var(--gb-border-primary);
+  box-shadow: var(--gb-shadow-card);
 }
 
 /* Compact Single-Line Roster Row */
@@ -1026,7 +1026,7 @@ h3 { font-size: 14px; margin: 0; }
   padding: 0 12px;
   border-radius: 9999px;
   border: 0;
-  background: rgba(255, 255, 255, 0.90);
+  background: var(--gb-bg-glass-btn);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   box-shadow: var(--gb-shadow-pill-resting);
@@ -1060,23 +1060,23 @@ h3 { font-size: 14px; margin: 0; }
   font-weight: 600;
 }
 .drawer-toggle-btn.active .drawer-toggle-count {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(128, 128, 128, 0.24);
   color: var(--gb-text-on-primary);
 }
 .workbench-fullscreen-btn {
   padding: 0 12px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--gb-bg-glass-btn-strong);
   color: var(--gb-text-primary);
-  box-shadow: inset 0 0 0 0.5px rgba(28, 28, 28, 0.13), 0 1px 3px rgba(28, 28, 28, 0.05);
+  box-shadow: var(--gb-shadow-pill-resting);
 }
 .workbench-fullscreen-btn svg {
   color: var(--gb-text-tertiary);
   transition: color 140ms ease;
 }
 .workbench-fullscreen-btn:hover {
-  background: #F4F3F0;
-  box-shadow: inset 0 0 0 0.5px rgba(28, 28, 28, 0.22), 0 2px 6px rgba(28, 28, 28, 0.07);
+  background: var(--gb-bg-glass-btn-hover);
+  box-shadow: var(--gb-shadow-pill);
 }
 .workbench-fullscreen-btn:hover svg {
   color: var(--gb-text-primary);
@@ -1108,7 +1108,7 @@ h3 { font-size: 14px; margin: 0; }
   gap: 6px;
   border: 1.5px dashed var(--gb-accent);
   border-radius: 16px;
-  background-color: rgba(255, 255, 255, 0.88);
+  background-color: var(--gb-bg-drop-overlay);
   background-image: linear-gradient(var(--gb-accent-soft), var(--gb-accent-soft));
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -1257,14 +1257,14 @@ h3 { font-size: 14px; margin: 0; }
   height: 32px !important;
   --n-color: var(--gb-bg-primary) !important;
   --n-color-hover: var(--gb-bg-primary-hover) !important;
-  --n-color-pressed: #000000 !important;
+  --n-color-pressed: var(--gb-bg-primary-pressed) !important;
   --n-color-disabled: var(--gb-bg-primary-disabled) !important;
   --n-border: none !important;
   --n-border-hover: none !important;
   --n-border-pressed: none !important;
   --n-border-disabled: none !important;
   --n-text-color: var(--gb-text-on-primary) !important;
-  --n-text-color-disabled: rgba(28, 28, 28, 0.30) !important;
+  --n-text-color-disabled: var(--gb-text-on-primary-disabled) !important;
 }
 
 /* 4. Grok Bot Right Info Pane / Task Thread Drawer */
@@ -1477,8 +1477,8 @@ h3 { font-size: 14px; margin: 0; }
   width: 100%;
   padding: 9px 12px;
   border-radius: 10px;
-  border: 1px solid rgba(28, 28, 28, 0.08);
-  background: #FFFFFF;
+  border: 1px solid var(--id-border-subtle);
+  background: var(--id-bg-surface);
   text-align: left;
   cursor: pointer;
   color: inherit;
@@ -1489,8 +1489,8 @@ h3 { font-size: 14px; margin: 0; }
   height: 32px;
 }
 .modal-agent-item:hover {
-  background: #FAFAFA;
-  border-color: rgba(28, 28, 28, 0.20);
+  background: var(--id-bg-subtle);
+  border-color: var(--id-border-strong);
 }
 .modal-agent-info {
   flex: 1;

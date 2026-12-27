@@ -884,6 +884,13 @@ article { border: 1px solid var(--id-border-subtle); border-radius: 14px; backgr
 pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--id-bg-subtle); border: 1px solid var(--id-border-hairline); padding: 15px; border-radius: 9px; color: var(--id-text-primary); }
 .example-output { background: var(--id-accent-primary-soft); border-color: var(--id-accent-primary-border); }
 footer { flex-wrap: wrap; position: sticky; bottom: 0; background: var(--id-bg-surface); border-top: 1px solid var(--id-border-hairline); padding: 16px 0; }
+:root[data-theme='dark'] .tag-pill[data-dim="collaboration"]:hover:not(:disabled) { border-color: rgba(45, 212, 191, 0.42); color: #5EEAD4; background: rgba(45, 212, 191, 0.14); }
+:root[data-theme='dark'] .tag-pill[data-dim="ecosystem"]:hover:not(:disabled) { border-color: rgba(167, 139, 250, 0.42); color: #C4B5FD; background: rgba(167, 139, 250, 0.14); }
+:root[data-theme='dark'] .tag-pill.active,
+:root[data-theme='dark'] .tag-pill[data-dim="capability"].active,
+:root[data-theme='dark'] .template-tag.active { color: var(--id-brand-on-mint); }
+:root[data-theme='dark'] .template-tag[data-dim="collaboration"] { background: rgba(45, 212, 191, 0.12); border-color: rgba(45, 212, 191, 0.30); color: #5EEAD4; }
+:root[data-theme='dark'] .template-tag[data-dim="ecosystem"] { background: rgba(167, 139, 250, 0.12); border-color: rgba(167, 139, 250, 0.30); color: #C4B5FD; }
 .n-drawer-content article .n-input, .n-drawer-content article .n-select { margin-bottom: 10px; }
 @media (max-width: 700px) {
   .market { padding: 16px; }

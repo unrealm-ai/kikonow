@@ -759,7 +759,7 @@
   font-weight: 700;
   font-family: var(--id-font-mono);
   letter-spacing: 4px;
-  color: var(--id-text-inverse);
+  color: var(--id-text-terminal);
 }
 .v-timer {
   font-size: 12px;
