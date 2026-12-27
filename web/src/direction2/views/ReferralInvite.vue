@@ -84,7 +84,25 @@ onUnmounted(() => {
     :title="t('shell.referral.title')"
     @click="showInvite"
   >
-    <span class="referral-trigger-icon" aria-hidden="true">🎁</span>
+    <span class="referral-trigger-icon" aria-hidden="true">
+      <svg
+        class="referral-trigger-svg"
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.7"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <rect x="3" y="8" width="18" height="4" rx="1" />
+        <path d="M12 8v13" />
+        <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+        <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
+      </svg>
+    </span>
     <span class="referral-trigger-label">{{ t('shell.referral.title') }}</span>
     <span class="referral-trigger-reward" aria-hidden="true">+100</span>
   </button>
@@ -132,32 +150,41 @@ onUnmounted(() => {
   outline-offset: 2px;
 }
 .referral-trigger-icon {
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 22px;
   height: 22px;
   flex-shrink: 0;
   border-radius: 50%;
   background: #FFFFFF;
-  font-size: 14px;
-  line-height: 1;
+  color: inherit;
   box-shadow: 0 1px 2px rgba(28, 25, 23, 0.06);
 }
+.referral-trigger-svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
 .referral-trigger-reward {
+  display: inline-flex;
+  align-items: center;
   padding: 3px 6px;
   border-radius: var(--id-radius-pill);
   background: rgba(245, 158, 11, 0.18);
   color: #92400E;
   font-size: 11px;
   font-weight: 700;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .referral-trigger.is-muted {
-  background: #FFFFFF;
-  border-color: #DFDDD6;
-  color: #57534E;
+  background: var(--id-bg-surface);
+  border-color: var(--id-border-subtle);
+  color: var(--id-text-secondary);
   font-weight: 500;
-  box-shadow: 0 1px 2px rgba(28, 25, 23, 0.03);
+  box-shadow: var(--id-shadow-xs);
 }
 .referral-trigger.is-muted:hover {
   background: var(--id-bg-subtle);
@@ -166,12 +193,39 @@ onUnmounted(() => {
 }
 .referral-trigger.is-muted .referral-trigger-icon {
   background: var(--id-bg-muted);
+  box-shadow: none;
 }
 .referral-trigger.is-muted .referral-trigger-reward {
   background: var(--id-bg-muted);
   color: var(--id-text-secondary);
 }
+:root[data-theme='dark'] .referral-trigger:not(.is-muted) {
+  border-color: rgba(245, 158, 11, 0.36);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.16) 0%, rgba(217, 119, 6, 0.12) 100%);
+  color: #FCD34D;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+}
+:root[data-theme='dark'] .referral-trigger:not(.is-muted):hover {
+  border-color: rgba(251, 191, 36, 0.54);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.24) 0%, rgba(217, 119, 6, 0.18) 100%);
+}
+:root[data-theme='dark'] .referral-trigger:not(.is-muted):focus-visible {
+  outline-color: #FBBF24;
+}
+:root[data-theme='dark'] .referral-trigger:not(.is-muted) .referral-trigger-icon {
+  background: rgba(245, 158, 11, 0.2);
+  box-shadow: none;
+}
+:root[data-theme='dark'] .referral-trigger:not(.is-muted) .referral-trigger-reward {
+  background: rgba(245, 158, 11, 0.22);
+  color: #FDE68A;
+}
 @media (max-width: 760px) {
+  .referral-trigger {
+    height: 30px;
+    gap: 5px;
+    padding: 0 5px 0 4px;
+  }
   .referral-trigger-label { display: none; }
 }
 
