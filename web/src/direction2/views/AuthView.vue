@@ -69,6 +69,13 @@ const authConfig = ref<AuthConfig | null>(null);
 const configLoading = ref(realPlatform);
 const smsEnabled = computed(() => realPlatform && authConfig.value?.sms_code_enabled === true);
 const wechatEnabled = computed(() => realPlatform && authConfig.value?.wechat_login_enabled === true);
+const googleOAuthEnabled = computed(() => {
+  if (!realPlatform) return true;
+  const cfg = authConfig.value as (AuthConfig & { google_oauth_enabled?: boolean; google_login_enabled?: boolean }) | null;
+  return cfg?.google_oauth_enabled === true || cfg?.google_login_enabled === true;
+});
+const showWechatOAuth = computed(() => wechatEnabled.value && activeTab.value !== 'wechat');
+const hasVisibleOAuthOption = computed(() => showWechatOAuth.value || googleOAuthEnabled.value);
 const registrationNeedsCode = computed(() => !realPlatform || (authConfig.value?.registration_verification_required === true || (props.preferCodeRegistration === true && authConfig.value?.email_code_enabled === true)));
 const emailRegistrationAvailable = computed(() => !realPlatform || (registrationNeedsCode.value ? authConfig.value?.email_code_enabled === true : authConfig.value?.password_registration_enabled === true));
 const registrationAvailable = computed(() => emailRegistrationAvailable.value || smsEnabled.value || wechatEnabled.value);
@@ -815,7 +822,7 @@ function getOAuthRedirectUri(): string {
 }
 
 async function handleGoogleOAuthLogin() {
-  if (realPlatform || isStartingGoogleOAuth.value || isSubmitting.value) return;
+  if (!googleOAuthEnabled.value || isStartingGoogleOAuth.value || isSubmitting.value) return;
   authError.value = '';
   authSuccess.value = '';
   isStartingGoogleOAuth.value = true;
@@ -1612,12 +1619,12 @@ onUnmounted(() => {
         </NTabPane>
       </NTabs>
 
-      <template v-if="(wechatEnabled && activeTab !== 'wechat') || !modal || !realPlatform">
-        <NDivider class="auth-divider">{{ t('shell.auth.oauth.divider') }}</NDivider>
+      <template v-if="hasVisibleOAuthOption">
+        <NDivider class="auth-divider" data-testid="auth-oauth-divider">{{ t('shell.auth.oauth.divider') }}</NDivider>
 
-        <div class="oauth-section">
+        <div class="oauth-section" data-testid="auth-oauth-section">
           <NButton
-            v-if="wechatEnabled && activeTab !== 'wechat'"
+            v-if="showWechatOAuth"
             block
             size="large"
             class="wechat-oauth-btn"
@@ -1635,12 +1642,13 @@ onUnmounted(() => {
           </NButton>
 
           <NButton
-            v-if="!modal || !realPlatform"
+            v-if="googleOAuthEnabled"
             block
             size="large"
             class="google-oauth-btn"
             :loading="isStartingGoogleOAuth || isProcessingOAuthCallback"
-            :disabled="realPlatform || isBusy"
+            :disabled="isBusy"
+            data-testid="auth-google-oauth-btn"
             @click="handleGoogleOAuthLogin"
           >
             <template #icon>
@@ -1651,7 +1659,7 @@ onUnmounted(() => {
                 <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.6l4 3.11C6.23 6.86 8.88 4.75 12 4.75Z" />
               </svg>
             </template>
-            {{ realPlatform ? t('shell.auth.oauth.googleUnavailable') : t('shell.auth.oauth.googleContinue') }}
+            {{ t('shell.auth.oauth.googleContinue') }}
           </NButton>
         </div>
       </template>

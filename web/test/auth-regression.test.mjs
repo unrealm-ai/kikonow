@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Window } from 'happy-dom';
+import { parse, compileScript } from '@vue/compiler-sfc';
 import esbuild from 'esbuild';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -375,4 +377,277 @@ test('Auth 4: AuthView and Direction2App wire email login, registration verifica
   assert.match(appShell, /requestLogout/);
   assert.match(appShell, /t\('shell\.account\.logout'\)/);
   assert.match(shellZh, /'account\.logout':\s*'退出登录'/);
+});
+
+let domWindow = null;
+
+function ensureDom() {
+  if (domWindow) return domWindow;
+  domWindow = new Window({ url: 'http://127.0.0.1:5173/login' });
+  for (const name of [
+    'window', 'document', 'navigator', 'location', 'history', 'localStorage', 'sessionStorage',
+    'HTMLElement', 'Element', 'SVGElement', 'ShadowRoot', 'Node', 'Text', 'Comment',
+    'Image', 'Event', 'InputEvent', 'MouseEvent', 'KeyboardEvent', 'MessageEvent',
+    'HTMLInputElement', 'Document', 'MutationObserver', 'ResizeObserver',
+    'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame',
+  ]) {
+    if (name === 'window') {
+      globalThis.window = domWindow;
+    } else if (domWindow[name] !== undefined) {
+      Object.defineProperty(globalThis, name, {
+        configurable: true,
+        writable: true,
+        value: typeof domWindow[name] === 'function' && ['getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame'].includes(name)
+          ? domWindow[name].bind(domWindow)
+          : domWindow[name],
+      });
+    }
+  }
+  return domWindow;
+}
+
+async function loadAuthViewBundle(realPlatformFlag) {
+  ensureDom();
+  const built = await esbuild.build({
+    stdin: {
+      contents: `
+        export { default as AuthView } from './src/direction2/views/AuthView.vue';
+        export { createApp, h, nextTick } from 'vue';
+        export { NMessageProvider } from 'naive-ui';
+      `,
+      resolveDir: ROOT,
+      loader: 'ts',
+    },
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    define: {
+      'import.meta.env.VITE_PLATFORM_REAL': realPlatformFlag ? 'true' : 'false',
+      'import.meta.env.DEV': 'false',
+    },
+    plugins: [
+      {
+        name: 'vue-sfc-auth-regression',
+        setup(build) {
+          build.onLoad({ filter: /\.vue$/ }, async ({ path: filePath }) => {
+            const source = await fs.promises.readFile(filePath, 'utf-8');
+            const { descriptor } = parse(source);
+            return {
+              contents: compileScript(descriptor, { id: filePath, inlineTemplate: true }).content,
+              loader: 'ts',
+            };
+          });
+        },
+      },
+    ],
+  });
+  return import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text, 'utf-8').toString('base64')}`);
+}
+
+const defaultSiteResponse = {
+  wechat_group_qr: '',
+  contact_emails: [],
+  contact_phone: '',
+  icp_filing: '',
+  public_security_filing: '',
+  company_name: '',
+  company_website: '',
+  legal: {
+    enabled: false,
+    require_consent_on_register: false,
+    documents: [],
+  },
+};
+
+test('Auth 5: realPlatform standalone AuthView hides unavailable Google OAuth button and divider unless an OAuth provider is enabled', async () => {
+  const { AuthView, createApp, h, nextTick, NMessageProvider } = await loadAuthViewBundle(true);
+  const originalFetch = globalThis.fetch;
+  const wait = async (ms = 45) => {
+    await nextTick();
+    await new Promise(resolve => setTimeout(resolve, ms));
+    await nextTick();
+  };
+
+  async function mountStandalone(optionsPayload, initialTab = 'login') {
+    globalThis.fetch = async (url) => {
+      const target = String(url);
+      if (target === '/api/v1/auth/options') return Response.json(optionsPayload);
+      if (target === '/api/v1/site') return Response.json(defaultSiteResponse);
+      if (target === '/api/v1/auth/wechat/start') {
+        return Response.json({
+          attempt_id: 'att-oauth-reg',
+          attempt_secret: 'sec-oauth-reg',
+          purpose: 'login',
+          qr_url: 'https://open.weixin.qq.com/connect/qrconnect?appid=wxtest&self_redirect=true',
+          authorize_url: 'https://open.weixin.qq.com/connect/qrconnect?appid=wxtest',
+          expires_at: new Date(Date.now() + 300_000).toISOString(),
+          expires_in: 300,
+        }, { status: 201 });
+      }
+      return Response.json({});
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({
+      render: () => h(NMessageProvider, null, {
+        default: () => h(AuthView, { initialTab }),
+      }),
+    });
+    app.mount(host);
+    await wait();
+    return {
+      host,
+      cleanup() {
+        app.unmount();
+        host.remove();
+      },
+    };
+  }
+
+  try {
+    // 1. Neither Google OAuth nor WeChat enabled -> hide both Google button and divider on /login and /register.
+    for (const tab of ['login', 'register']) {
+      const { host, cleanup } = await mountStandalone({
+        password_registration_enabled: true,
+        email_code_enabled: false,
+        sms_code_enabled: false,
+        wechat_login_enabled: false,
+        registration_verification_required: false,
+        initial_admin_setup: false,
+      }, tab);
+      try {
+        assert.equal(host.querySelector('[data-testid="auth-google-oauth-btn"]'), null, `Google button must stay hidden on ${tab}`);
+        assert.equal(host.querySelector('.google-oauth-btn'), null, `Google button class must stay hidden on ${tab}`);
+        assert.equal(host.querySelector('[data-testid="auth-oauth-divider"]'), null, `OAuth divider must stay hidden on ${tab}`);
+        assert.equal(host.querySelector('.auth-divider'), null, `Divider class must stay hidden on ${tab}`);
+        assert.equal(host.querySelector('[data-testid="auth-oauth-section"]'), null, `OAuth section must stay hidden on ${tab}`);
+        assert.doesNotMatch(
+          host.textContent,
+          /Google 登录暂未开放|Google sign-in unavailable|或通过第三方账号继续|Or continue with/,
+          `Unavailable Google placeholder or dangling divider copy must not appear on ${tab}`,
+        );
+      } finally {
+        cleanup();
+      }
+    }
+
+    // 2. WeChat enabled while Google OAuth is disabled -> show divider + WeChat button, hide unavailable Google button;
+    //    switching to WeChat tab hides the divider because no other third-party option remains visible.
+    {
+      const { host, cleanup } = await mountStandalone({
+        password_registration_enabled: true,
+        email_code_enabled: false,
+        sms_code_enabled: false,
+        wechat_login_enabled: true,
+        registration_verification_required: false,
+        initial_admin_setup: false,
+      }, 'login');
+      try {
+        assert.ok(host.querySelector('[data-testid="auth-oauth-divider"]'), 'OAuth divider should render when WeChat is enabled');
+        assert.ok(host.querySelector('[data-testid="auth-oauth-section"]'), 'OAuth section should render when WeChat is enabled');
+        const wechatBtn = host.querySelector('[data-testid="auth-wechat-switch-btn"]');
+        assert.ok(wechatBtn, 'WeChat OAuth button should render on login tab');
+        assert.equal(host.querySelector('[data-testid="auth-google-oauth-btn"]'), null, 'Unavailable Google button must stay hidden even when WeChat is enabled');
+        assert.doesNotMatch(host.textContent, /Google 登录暂未开放|Google sign-in unavailable/);
+
+        wechatBtn.click();
+        await wait();
+        assert.equal(host.querySelector('[data-testid="auth-oauth-divider"]'), null, 'OAuth divider must hide on WeChat tab when no other OAuth button is visible');
+        assert.equal(host.querySelector('[data-testid="auth-oauth-section"]'), null, 'OAuth section must hide on WeChat tab when no other OAuth button is visible');
+      } finally {
+        cleanup();
+      }
+    }
+
+    // 3. Google OAuth enabled in realPlatform options -> render divider and enabled Google OAuth button.
+    {
+      const { host, cleanup } = await mountStandalone({
+        password_registration_enabled: true,
+        email_code_enabled: false,
+        sms_code_enabled: false,
+        wechat_login_enabled: false,
+        google_oauth_enabled: true,
+        registration_verification_required: false,
+        initial_admin_setup: false,
+      }, 'login');
+      try {
+        assert.ok(host.querySelector('[data-testid="auth-oauth-divider"]'), 'OAuth divider should render when Google OAuth is enabled');
+        assert.ok(host.querySelector('[data-testid="auth-oauth-section"]'), 'OAuth section should render when Google OAuth is enabled');
+        const googleBtn = host.querySelector('[data-testid="auth-google-oauth-btn"]');
+        assert.ok(googleBtn, 'Google OAuth button should render when enabled');
+        assert.equal(googleBtn.disabled, false, 'Enabled Google OAuth button must be interactive');
+        assert.match(googleBtn.textContent, /使用 Google 账号继续/);
+        assert.doesNotMatch(googleBtn.textContent, /Google 登录暂未开放/);
+      } finally {
+        cleanup();
+      }
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('Auth 6: mock-mode (!realPlatform) AuthView renders Google OAuth button and divider and starts mock OAuth flow', async () => {
+  const { AuthView, createApp, h, nextTick, NMessageProvider } = await loadAuthViewBundle(false);
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  const wait = async (ms = 45) => {
+    await nextTick();
+    await new Promise(resolve => setTimeout(resolve, ms));
+    await nextTick();
+  };
+
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    requests.push(target);
+    if (target.startsWith('/api/auth/oauth/google/url')) {
+      return Response.json({
+        provider: 'google',
+        state: 'mock-state-123',
+        isMock: true,
+        authorizeUrl: 'http://127.0.0.1:5173/login?mock_google_oauth=1&state=mock-state-123',
+      });
+    }
+    if (target === '/api/v1/site') return Response.json(defaultSiteResponse);
+    return Response.json({});
+  };
+
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const app = createApp({
+    render: () => h(NMessageProvider, null, {
+      default: () => h(AuthView, { initialTab: 'login' }),
+    }),
+  });
+  app.mount(host);
+
+  try {
+    await wait();
+    assert.ok(host.querySelector('[data-testid="auth-oauth-divider"]'), 'Mock mode should render OAuth divider');
+    assert.ok(host.querySelector('[data-testid="auth-oauth-section"]'), 'Mock mode should render OAuth section');
+    const googleBtn = host.querySelector('[data-testid="auth-google-oauth-btn"]');
+    assert.ok(googleBtn, 'Mock mode should render Google OAuth button');
+    assert.equal(googleBtn.disabled, false, 'Mock mode Google OAuth button must be enabled');
+    assert.match(googleBtn.textContent, /使用 Google 账号继续/);
+
+    googleBtn.click();
+    await wait();
+    assert.ok(
+      requests.some(u => u.startsWith('/api/auth/oauth/google/url')),
+      'Clicking Google OAuth button in mock mode should request /api/auth/oauth/google/url',
+    );
+    assert.match(document.body.textContent, /使用 Google 账号登录 KIKO/);
+  } finally {
+    app.unmount();
+    host.remove();
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test.after(() => {
+  if (domWindow) {
+    domWindow.happyDOM.close();
+    domWindow = null;
+  }
 });
