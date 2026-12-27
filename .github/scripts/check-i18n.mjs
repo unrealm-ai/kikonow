@@ -33,6 +33,14 @@ export const README_LOCALES = [
     requireRtl: false,
   },
   {
+    code: 'ko-KR',
+    label: '한국어',
+    path: 'docs/ko-KR/README.md',
+    previewPattern: /(?:^|\/)docs\/assets\/readme\/preview-carousel-(?:en|ko)\.webp$/,
+    architecturePattern: /(?:^|\/)docs\/architecture\/assets\/architecture-(?:en|ko)\.png$/,
+    requireRtl: false,
+  },
+  {
     code: 'ar-SA',
     label: 'العربية',
     path: 'docs/ar-SA/README.md',
@@ -59,6 +67,7 @@ const REQUIRED_REPO_LINK_TARGETS = [
 
 const HAN_RE = /[\u4e00-\u9fff]/;
 const KANA_RE = /[\u3040-\u30ff]/;
+const HANGUL_RE = /[\uac00-\ud7af]/;
 const ARABIC_RE = /[\u0600-\u06ff]/;
 const NORTHEAST_ARROW_RE = /\u2197|&nearr;|&#8599;|&#x2197;/i;
 
@@ -426,6 +435,10 @@ function parseReadmeStructure(repoRoot, localeSpec, rawText, headingCache) {
   } else if (localeSpec.code === 'ja-JP') {
     if (!KANA_RE.test(stripped)) {
       errors.push(`${localeSpec.path}: expected Japanese kana content`);
+    }
+  } else if (localeSpec.code === 'ko-KR') {
+    if (!HANGUL_RE.test(stripped)) {
+      errors.push(`${localeSpec.path}: expected Korean Hangul content`);
     }
   } else if (localeSpec.code === 'ar-SA') {
     if (!ARABIC_RE.test(stripped)) {

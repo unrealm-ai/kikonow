@@ -27,6 +27,7 @@ async function createMinimalReadmeFixture() {
     'README.md',
     'docs/zh-CN/README.md',
     'docs/ja-JP/README.md',
+    'docs/ko-KR/README.md',
     'docs/ar-SA/README.md',
     'LICENSE',
     'NOTICE',
@@ -60,6 +61,7 @@ test('slugifyHeading matches GitHub anchors for English, Chinese, Japanese, and 
   assert.equal(slugifyHeading('Quick Start'), 'quick-start');
   assert.equal(slugifyHeading('快速开始'), '快速开始');
   assert.equal(slugifyHeading('クイックスタート'), 'クイックスタート');
+  assert.equal(slugifyHeading('빠른 시작'), '빠른-시작');
   assert.equal(slugifyHeading('البدء السريع'), 'البدء-السريع');
   assert.equal(slugifyHeading('功能状态'), '功能状态');
 });
@@ -68,7 +70,7 @@ test('repository passes all multi-language i18n checks (README, docs, landing, c
   const result = runAllI18nChecks(repoRoot);
   assert.deepEqual(result.errors, [], `Unexpected i18n errors:\n${result.errors.join('\n')}`);
   assert.equal(result.ok, true);
-  assert.equal(result.sections.readme.stats.localesChecked, 4);
+  assert.equal(result.sections.readme.stats.localesChecked, 5);
   assert.ok(result.sections.docs.stats.zh_docs >= 12);
   assert.equal(result.sections.docs.stats.zh_docs, result.sections.docs.stats.en_docs);
   assert.ok(result.sections.docs.stats.zh_blog >= 8);
@@ -139,9 +141,9 @@ test('checkReadmeI18n enforces PR diff sync for canonical README edits and bilin
     let res = checkReadmeI18n(dir, { changedFiles: ['README.md'] });
     assert.ok(res.errors.some((e) => e.includes('without updating all README language versions')), res.errors.join('\n'));
 
-    // Editing all 4 READMEs passes.
+    // Editing all 5 READMEs passes.
     res = checkReadmeI18n(dir, {
-      changedFiles: ['README.md', 'docs/zh-CN/README.md', 'docs/ja-JP/README.md', 'docs/ar-SA/README.md'],
+      changedFiles: ['README.md', 'docs/zh-CN/README.md', 'docs/ja-JP/README.md', 'docs/ko-KR/README.md', 'docs/ar-SA/README.md'],
     });
     assert.deepEqual(res.errors, []);
 

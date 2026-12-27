@@ -219,6 +219,10 @@ function estimateReadingMinutes(markdown, locale) {
     const latinWords = (plain.replace(/[\u4e00-\u9fff]/g, ' ').match(/[A-Za-z0-9_]+/g) || []).length;
     return { wordCount: cjk + latinWords, minutes: Math.max(1, Math.ceil((cjk + latinWords * 1.5) / 380)) };
   }
+  if (locale === 'ko') {
+    const koWords = (plain.match(/[\uac00-\ud7afA-Za-z0-9_'-]+/g) || []).length;
+    return { wordCount: koWords, minutes: Math.max(1, Math.ceil(koWords / 180)) };
+  }
   const words = (plain.match(/[A-Za-z0-9_'-]+/g) || []).length;
   return { wordCount: words, minutes: Math.max(1, Math.ceil(words / 220)) };
 }
@@ -727,7 +731,8 @@ function buildHreflangTags(config, alternates) {
   const tags = [];
   if (alternates.zh) tags.push(`<link rel="alternate" hreflang="zh-CN" href="${escapeHtml(config.origin + alternates.zh)}" />`);
   if (alternates.en) tags.push(`<link rel="alternate" hreflang="en" href="${escapeHtml(config.origin + alternates.en)}" />`);
-  const xDefault = alternates.zh || alternates.en;
+  if (alternates.ko) tags.push(`<link rel="alternate" hreflang="ko" href="${escapeHtml(config.origin + alternates.ko)}" />`);
+  const xDefault = alternates.zh || alternates.en || alternates.ko;
   if (xDefault) tags.push(`<link rel="alternate" hreflang="x-default" href="${escapeHtml(config.origin + xDefault)}" />`);
   return tags.join('\n    ');
 }
@@ -759,8 +764,10 @@ function renderHeader(config, locale, activeSection, switchHref, showDocsMenu, s
 
   const localeSeg =
     locale === 'zh'
-      ? `<div class="k-locale-seg" aria-label="Language"><span class="is-current">中</span><span class="k-slash" aria-hidden="true">/</span><a class="k-lang-switch" href="${escapeHtml(switchHref)}" hreflang="en">${escapeHtml(l.switchLabel)}</a></div>`
-      : `<div class="k-locale-seg" aria-label="Language"><a class="k-lang-switch" href="${escapeHtml(switchHref)}" hreflang="zh-CN">${escapeHtml(l.switchLabel)}</a><span class="k-slash" aria-hidden="true">/</span><span class="is-current">EN</span></div>`;
+      ? `<div class="k-locale-seg" aria-label="Language"><span class="is-current">中</span><span class="k-slash" aria-hidden="true">/</span><a class="k-lang-switch" href="${escapeHtml(switchHref)}" hreflang="en">${escapeHtml(l.switchLabel)}</a><span class="k-slash" aria-hidden="true">/</span><a class="k-lang-switch" href="${escapeHtml(switchHref.replace(/^\/en\b/, '/ko'))}" hreflang="ko">KO</a></div>`
+      : locale === 'ko'
+        ? `<div class="k-locale-seg" aria-label="Language"><a class="k-lang-switch" href="${escapeHtml(switchHref.replace(/^\/en\b/, ''))}" hreflang="zh-CN">中</a><span class="k-slash" aria-hidden="true">/</span><a class="k-lang-switch" href="${escapeHtml(switchHref)}" hreflang="en">${escapeHtml(l.switchLabel)}</a><span class="k-slash" aria-hidden="true">/</span><span class="is-current">KO</span></div>`
+        : `<div class="k-locale-seg" aria-label="Language"><a class="k-lang-switch" href="${escapeHtml(switchHref)}" hreflang="zh-CN">${escapeHtml(l.switchLabel)}</a><span class="k-slash" aria-hidden="true">/</span><span class="is-current">EN</span><span class="k-slash" aria-hidden="true">/</span><a class="k-lang-switch" href="/ko${escapeHtml(switchHref === '/' ? '/' : switchHref)}" hreflang="ko">KO</a></div>`;
 
   const templatesLink = l.templatesPath && ui.navTemplates
     ? `\n        <a href="${escapeHtml(l.templatesPath)}"${templatesActive}>${escapeHtml(ui.navTemplates)}</a>`
@@ -1214,7 +1221,7 @@ function renderTemplateIndexMarkdownMirror(config, locale, catalog) {
     '',
   ];
   for (const tpl of catalog.templates) {
-    const copy = tpl[locale];
+    const copy = tpl[locale] || tpl.en || tpl.zh;
     const url = `${config.origin}${l.templatesPath}${tpl.key}/`;
     const mdUrl = `${config.origin}${l.templatesPath}${tpl.key}.md`;
     const cat = catLabel.get(tpl.category) || tpl.category;
@@ -1228,7 +1235,7 @@ function renderTemplateIndexMarkdownMirror(config, locale, catalog) {
 function renderTemplateMarkdownMirror(config, locale, tpl, catalog) {
   const l = config.locales[locale];
   const ti = l.templatesIndex;
-  const copy = tpl[locale];
+  const copy = tpl[locale] || tpl.en || tpl.zh;
   const catLabel = new Map((l.templateCategories || []).map((c) => [c.id, c.label]));
   const industryLabel = l.templateIndustries?.[tpl.industry] || tpl.industry;
   const canonical = `${config.origin}${l.templatesPath}${tpl.key}/`;
@@ -1284,32 +1291,47 @@ function renderTemplateMarkdownMirror(config, locale, tpl, catalog) {
   return lines.join('\n');
 }
 
-function generateSitemapXml(config, pages, translationMap, templateCatalog, hasEnLanding, hasZhAngel, hasEnAngel) {
+function generateSitemapXml(config, pages, translationMap, templateCatalog, hasEnLanding, hasKoLanding, hasZhAngel, hasEnAngel, hasKoAngel) {
   const latest = pages.reduce((max, p) => (p.updatedAt > max ? p.updatedAt : max), '2026-12-06');
-  const rootAlternates = hasEnLanding ? { zh: '/', en: '/en/' } : null;
-  const aboutAlternates = hasEnLanding ? { zh: '/about/', en: '/en/' } : null;
-  const angelAlternates = hasZhAngel && hasEnAngel ? { zh: '/angel/', en: '/en/angel/' } : null;
+  const rootAlternates = hasEnLanding ? { zh: '/', en: '/en/', ...(hasKoLanding ? { ko: '/ko/' } : {}) } : null;
+  const aboutAlternates = hasEnLanding ? { zh: '/about/', en: '/en/', ...(hasKoLanding ? { ko: '/ko/' } : {}) } : null;
+  const angelAlternates = hasZhAngel && hasEnAngel ? { zh: '/angel/', en: '/en/angel/', ...(hasKoAngel ? { ko: '/ko/angel/' } : {}) } : null;
+  const hasKoDocs = pages.some((p) => p.locale === 'ko' && p.section === 'docs');
+  const hasKoBlog = pages.some((p) => p.locale === 'ko' && p.section === 'blog');
+  const docsAlternates = { zh: '/docs/', en: '/en/docs/', ...(hasKoDocs ? { ko: '/ko/docs/' } : {}) };
+  const blogAlternates = { zh: '/blog/', en: '/en/blog/', ...(hasKoBlog ? { ko: '/ko/blog/' } : {}) };
   const entries = [
     { loc: `${config.origin}/`, lastmod: latest, changefreq: 'weekly', priority: '1.0', alternates: rootAlternates },
     { loc: `${config.origin}/about/`, lastmod: latest, changefreq: 'weekly', priority: '0.95', alternates: aboutAlternates },
     ...(hasEnLanding ? [{ loc: `${config.origin}/en/`, lastmod: latest, changefreq: 'weekly', priority: '0.95', alternates: aboutAlternates }] : []),
+    ...(hasKoLanding ? [{ loc: `${config.origin}/ko/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: aboutAlternates }] : []),
     ...(hasZhAngel ? [{ loc: `${config.origin}/angel/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: angelAlternates }] : []),
     ...(hasEnAngel ? [{ loc: `${config.origin}/en/angel/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: angelAlternates }] : []),
-    { loc: `${config.origin}/docs/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: { zh: '/docs/', en: '/en/docs/' } },
-    { loc: `${config.origin}/blog/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: { zh: '/blog/', en: '/en/blog/' } },
-    { loc: `${config.origin}/en/docs/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: { zh: '/docs/', en: '/en/docs/' } },
-    { loc: `${config.origin}/en/blog/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: { zh: '/blog/', en: '/en/blog/' } },
+    ...(hasKoAngel ? [{ loc: `${config.origin}/ko/angel/`, lastmod: latest, changefreq: 'weekly', priority: '0.8', alternates: angelAlternates }] : []),
+    { loc: `${config.origin}/docs/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: docsAlternates },
+    { loc: `${config.origin}/blog/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: blogAlternates },
+    { loc: `${config.origin}/en/docs/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: docsAlternates },
+    { loc: `${config.origin}/en/blog/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: blogAlternates },
+    ...(hasKoDocs ? [{ loc: `${config.origin}/ko/docs/`, lastmod: latest, changefreq: 'weekly', priority: '0.8', alternates: docsAlternates }] : []),
+    ...(hasKoBlog ? [{ loc: `${config.origin}/ko/blog/`, lastmod: latest, changefreq: 'weekly', priority: '0.8', alternates: blogAlternates }] : []),
   ];
   if (templateCatalog.templates.length > 0) {
+    const tplIndexAlt = { zh: '/templates/', en: '/en/templates/', ...(config.locales.ko ? { ko: '/ko/templates/' } : {}) };
     entries.push(
-      { loc: `${config.origin}/templates/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: { zh: '/templates/', en: '/en/templates/' } },
-      { loc: `${config.origin}/en/templates/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: { zh: '/templates/', en: '/en/templates/' } },
+      { loc: `${config.origin}/templates/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: tplIndexAlt },
+      { loc: `${config.origin}/en/templates/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: tplIndexAlt },
+      ...(config.locales.ko ? [{ loc: `${config.origin}/ko/templates/`, lastmod: latest, changefreq: 'weekly', priority: '0.8', alternates: tplIndexAlt }] : []),
     );
     for (const tpl of templateCatalog.templates) {
-      const alt = { zh: `/templates/${tpl.key}/`, en: `/en/templates/${tpl.key}/` };
+      const alt = {
+        zh: `/templates/${tpl.key}/`,
+        en: `/en/templates/${tpl.key}/`,
+        ...(config.locales.ko ? { ko: `/ko/templates/${tpl.key}/` } : {}),
+      };
       entries.push(
         { loc: `${config.origin}${alt.zh}`, lastmod: latest, changefreq: 'weekly', priority: '0.8', alternates: alt },
         { loc: `${config.origin}${alt.en}`, lastmod: latest, changefreq: 'weekly', priority: '0.75', alternates: alt },
+        ...(alt.ko ? [{ loc: `${config.origin}${alt.ko}`, lastmod: latest, changefreq: 'weekly', priority: '0.7', alternates: alt }] : []),
       );
     }
   }
@@ -1317,7 +1339,9 @@ function generateSitemapXml(config, pages, translationMap, templateCatalog, hasE
     let alternates = null;
     if (p.translationKey) {
       const pair = translationMap.get(`${p.section}:${p.translationKey}`);
-      if (pair && pair.zh && pair.en) alternates = { zh: pair.zh.urlPath, en: pair.en.urlPath };
+      if (pair && pair.zh && pair.en) {
+        alternates = { zh: pair.zh.urlPath, en: pair.en.urlPath, ...(pair.ko ? { ko: pair.ko.urlPath } : {}) };
+      }
     }
     entries.push({
       loc: p.canonicalUrl,
@@ -1332,6 +1356,7 @@ function generateSitemapXml(config, pages, translationMap, templateCatalog, hasE
       const altLines = e.alternates
         ? `\n    <xhtml:link rel="alternate" hreflang="zh-CN" href="${escapeXml(config.origin + e.alternates.zh)}" />` +
           `\n    <xhtml:link rel="alternate" hreflang="en" href="${escapeXml(config.origin + e.alternates.en)}" />` +
+          (e.alternates.ko ? `\n    <xhtml:link rel="alternate" hreflang="ko" href="${escapeXml(config.origin + e.alternates.ko)}" />` : '') +
           `\n    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(config.origin + (e.alternates.zh || e.alternates.en))}" />`
         : '';
       return `  <url>
@@ -1543,10 +1568,14 @@ export async function buildContent({
   const hasZhLanding = Boolean(zhLandingHtml && zhLandingHtml.trim());
   const enLandingHtml = await loadOptionalFile(path.join(webRoot, 'content', 'en', 'landing.html'));
   const hasEnLanding = Boolean(enLandingHtml && enLandingHtml.trim());
+  const koLandingHtml = await loadOptionalFile(path.join(webRoot, 'content', 'ko', 'landing.html'));
+  const hasKoLanding = Boolean(koLandingHtml && koLandingHtml.trim());
   const zhAngelHtml = await loadOptionalFile(path.join(webRoot, 'content', 'zh', 'angel.html'));
   const hasZhAngel = Boolean(zhAngelHtml && zhAngelHtml.trim());
   const enAngelHtml = await loadOptionalFile(path.join(webRoot, 'content', 'en', 'angel.html'));
   const hasEnAngel = Boolean(enAngelHtml && enAngelHtml.trim());
+  const koAngelHtml = await loadOptionalFile(path.join(webRoot, 'content', 'ko', 'angel.html'));
+  const hasKoAngel = Boolean(koAngelHtml && koAngelHtml.trim());
   const pages = await loadAllContent(webRoot, config, templateCatalog);
   const translationMap = buildTranslationMap(pages);
   const allByUrl = new Map(pages.map((p) => [p.urlPath, p]));
@@ -1568,7 +1597,7 @@ export async function buildContent({
     js: createHash('sha256').update(jsRaw).digest('hex').slice(0, 10),
   };
 
-  const sitemapXml = generateSitemapXml(config, pages, translationMap, templateCatalog, hasEnLanding, hasZhAngel, hasEnAngel);
+  const sitemapXml = generateSitemapXml(config, pages, translationMap, templateCatalog, hasEnLanding, hasKoLanding, hasZhAngel, hasEnAngel, hasKoAngel);
   const llmsTxt = generateLlmsTxt(config, byLocale.zh.docs, byLocale.zh.posts, byLocale.en.docs, byLocale.en.posts, templateCatalog, hasEnLanding, hasZhAngel, hasEnAngel);
   const llmsFullTxt = generateLlmsFullTxt(config, byLocale.zh.docs, byLocale.zh.posts, byLocale.en.docs, byLocale.en.posts, templateCatalog, hasZhAngel, hasEnAngel);
 
@@ -1590,6 +1619,11 @@ export async function buildContent({
       written.push('en/index.html');
     }
 
+    if (hasKoLanding) {
+      await writeFileEnsured(path.join(outDir, 'ko', 'index.html'), koLandingHtml);
+      written.push('ko/index.html');
+    }
+
     if (hasZhAngel) {
       await writeFileEnsured(path.join(outDir, 'angel', 'index.html'), zhAngelHtml);
       written.push('angel/index.html');
@@ -1598,6 +1632,11 @@ export async function buildContent({
     if (hasEnAngel) {
       await writeFileEnsured(path.join(outDir, 'en', 'angel', 'index.html'), enAngelHtml);
       written.push('en/angel/index.html');
+    }
+
+    if (hasKoAngel) {
+      await writeFileEnsured(path.join(outDir, 'ko', 'angel', 'index.html'), koAngelHtml);
+      written.push('ko/angel/index.html');
     }
 
     for (const locale of Object.keys(config.locales)) {
@@ -2228,7 +2267,7 @@ export async function buildContent({
 
         const cardsHtml = templateCatalog.templates
           .map((tpl) => {
-            const copy = tpl[locale];
+            const copy = tpl[locale] || tpl.en || tpl.zh;
             const href = `${l.templatesPath}${tpl.key}/`;
             const cat = tplCatLabel.get(tpl.category) || tpl.category;
             const ind = l.templateIndustries?.[tpl.industry] || tpl.industry;
@@ -2298,13 +2337,16 @@ export async function buildContent({
               isPartOf: { '@id': config.brand.websiteId },
               mainEntity: {
                 '@type': 'ItemList',
-                itemListElement: templateCatalog.templates.map((tpl, idx) => ({
-                  '@type': 'ListItem',
-                  position: idx + 1,
-                  name: tpl[locale].name,
-                  description: tpl[locale].role,
-                  url: `${config.origin}${l.templatesPath}${tpl.key}/`,
-                })),
+                itemListElement: templateCatalog.templates.map((tpl, idx) => {
+                  const itemCopy = tpl[locale] || tpl.en || tpl.zh;
+                  return {
+                    '@type': 'ListItem',
+                    position: idx + 1,
+                    name: itemCopy.name,
+                    description: itemCopy.role,
+                    url: `${config.origin}${l.templatesPath}${tpl.key}/`,
+                  };
+                }),
               },
             },
             breadcrumbNode([
@@ -2351,7 +2393,7 @@ export async function buildContent({
         written.push(tplIndexRel);
 
         for (const tpl of templateCatalog.templates) {
-          const copy = tpl[locale];
+          const copy = tpl[locale] || tpl.en || tpl.zh;
           const urlPath = `${l.templatesPath}${tpl.key}/`;
           const mdPath = `${l.templatesPath}${tpl.key}.md`;
           const canonicalUrl = `${config.origin}${urlPath}`;
@@ -2413,13 +2455,14 @@ export async function buildContent({
           const othersHtml = templateCatalog.templates
             .filter((o) => o.key !== tpl.key)
             .slice(0, 3)
-            .map(
-              (o) => `<a class="k-related-item" href="${escapeHtml(`${l.templatesPath}${o.key}/`)}">
+            .map((o) => {
+              const otherCopy = o[locale] || o.en || o.zh;
+              return `<a class="k-related-item" href="${escapeHtml(`${l.templatesPath}${o.key}/`)}">
           <span class="k-related-kind">${escapeHtml(l.templateIndustries?.[o.industry] || o.industry)} - ${escapeHtml(tplCatLabel.get(o.category) || o.category)}</span>
-          <span class="k-related-title">${escapeHtml(o[locale].name)}</span>
-          <p class="k-related-desc">${escapeHtml(o[locale].role)}</p>
-        </a>`
-            )
+          <span class="k-related-title">${escapeHtml(otherCopy.name)}</span>
+          <p class="k-related-desc">${escapeHtml(otherCopy.role)}</p>
+        </a>`;
+            })
             .join('\n        ');
 
           const detailMain = `<main id="main-content">
@@ -2559,11 +2602,15 @@ export async function buildContent({
       zhPosts: byLocale.zh.posts.length,
       enDocs: byLocale.en.docs.length,
       enPosts: byLocale.en.posts.length,
+      koDocs: byLocale.ko?.docs.length ?? 0,
+      koPosts: byLocale.ko?.posts.length ?? 0,
       templates: templateCatalog.templates.length,
       hasZhLanding,
       hasEnLanding,
+      hasKoLanding,
       hasZhAngel,
       hasEnAngel,
+      hasKoAngel,
     },
     writtenCount: written.length,
   };

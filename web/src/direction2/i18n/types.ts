@@ -1,4 +1,4 @@
-export type BuiltinLocale = 'zh-CN' | 'en-US';
+export type BuiltinLocale = 'zh-CN' | 'en-US' | 'ko-KR';
 export type LocaleCode = BuiltinLocale | (string & {});
 
 export interface LocaleOption {

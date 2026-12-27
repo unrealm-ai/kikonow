@@ -135,11 +135,14 @@ function resetLocaleState(url = 'http://127.0.0.1:5173/') {
 test('i18n dictionaries maintain 100% key, placeholder, and non-CJK parity across all 11 namespaces', () => {
   const zh = getMessagesForLocale('zh-CN');
   const en = getMessagesForLocale('en-US');
+  const ko = getMessagesForLocale('ko-KR');
   const zhKeys = Object.keys(zh).sort();
   const enKeys = Object.keys(en).sort();
+  const koKeys = Object.keys(ko).sort();
 
   assert.ok(zhKeys.length >= 4000, `expected >= 4000 total i18n keys, got ${zhKeys.length}`);
   assert.deepEqual(enKeys, zhKeys, 'en-US and zh-CN key sets must match identically');
+  assert.deepEqual(koKeys, zhKeys, 'ko-KR and zh-CN key sets must match identically');
 
   const placeholderRe = /\{([a-zA-Z0-9_]+)\}/g;
   const hanRe = /[\u4e00-\u9fff]/;
@@ -148,15 +151,20 @@ test('i18n dictionaries maintain 100% key, placeholder, and non-CJK parity acros
   for (const key of zhKeys) {
     assert.equal(typeof zh[key], 'string', `zh-CN[${key}] must be string`);
     assert.equal(typeof en[key], 'string', `en-US[${key}] must be string`);
+    assert.equal(typeof ko[key], 'string', `ko-KR[${key}] must be string`);
     assert.ok(zh[key].length > 0, `zh-CN[${key}] must be non-empty`);
     assert.ok(en[key].length > 0, `en-US[${key}] must be non-empty`);
+    assert.ok(ko[key].length > 0, `ko-KR[${key}] must be non-empty`);
 
     const zhParams = [...zh[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
     const enParams = [...en[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
+    const koParams = [...ko[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
     assert.deepEqual(enParams, zhParams, `placeholder mismatch on key "${key}": zh=${zhParams} en=${enParams}`);
+    assert.deepEqual(koParams, zhParams, `placeholder mismatch on key "${key}": zh=${zhParams} ko=${koParams}`);
 
     if (!allowedEnHanKeys.has(key)) {
       assert.equal(hanRe.test(en[key]), false, `unexpected Han character in en-US[${key}]: ${en[key]}`);
+      assert.equal(hanRe.test(ko[key]), false, `unexpected Han character in ko-KR[${key}]: ${ko[key]}`);
     }
   }
 });
@@ -171,6 +179,7 @@ test('production web/src files contain no unintended hardcoded Chinese UI text',
     ['direction2/Direction2App.vue', ['所有者', '管理员', '成员']],
     ['direction2/i18n/index.ts', ["shortLabel: '中'", "label: '简体中文'"]],
     ['direction2/i18n/locales/en-US/common.ts', ["'lang.zh': '简体中文'"]],
+    ['direction2/i18n/locales/ko-KR/common.ts', ["'lang.zh': '简体中文'"]],
     ['direction2/product-brand.ts', ["export const productDescriptor = '企业级AI员工云平台'"]],
     // Canonical MIIT ICP filing number and registered legal entity defaults (restored verbatim in admin settings).
     ['direction2/api/site.ts', [
@@ -404,7 +413,9 @@ test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation,
   assert.equal(formatNumber(12345), '12,345');
   assert.equal(compareLocaleText('alpha', 'beta') < 0, true);
 
-  // toggleLocale flips back to zh-CN.
+  // toggleLocale cycles en-US -> ko-KR -> zh-CN.
+  assert.equal(toggleLocale(), 'ko-KR');
+  assert.equal(currentLocale.value, 'ko-KR');
   assert.equal(toggleLocale(), 'zh-CN');
   assert.equal(currentLocale.value, 'zh-CN');
 });
@@ -521,9 +532,15 @@ test('LanguageSwitcher, AuthView, and InvitationView update reactively between z
   await nextTick();
 
   assert.ok(host.textContent.includes('企业级AI员工云平台'));
+  const langSelect = host.querySelector('select.kiko-lang-select');
   const enBtn = host.querySelector('button[data-locale="en-US"]');
-  assert.ok(enBtn, 'AuthView must render LanguageSwitcher with en-US toggle');
-  enBtn.click();
+  assert.ok(langSelect || enBtn, 'AuthView must render LanguageSwitcher with en-US option');
+  if (langSelect) {
+    langSelect.value = 'en-US';
+    langSelect.dispatchEvent(new Event('change'));
+  } else {
+    enBtn.click();
+  }
   await nextTick();
 
   assert.equal(currentLocale.value, 'en-US');
@@ -561,7 +578,7 @@ test('LanguageSwitcher, AuthView, and InvitationView update reactively between z
   invApp.mount(invHost);
   await nextTick();
   assert.ok(invHost.querySelector('[data-testid="language-switcher"]'));
-  assert.equal(/[\u4e00-\u9fff]/.test(invHost.textContent.replace('中', '')), false, `unexpected Chinese in EN InvitationView: ${invHost.textContent}`);
+  assert.equal(/[\u4e00-\u9fff]/.test(invHost.textContent.replace('简体中文', '').replace('中', '')), false, `unexpected Chinese in EN InvitationView: ${invHost.textContent}`);
   invApp.unmount();
   invHost.remove();
 });

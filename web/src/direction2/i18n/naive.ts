@@ -1,10 +1,11 @@
 import { computed, type ComputedRef } from 'vue';
-import { dateEnUS, dateZhCN, enUS, zhCN, type NDateLocale, type NLocale } from 'naive-ui';
+import { dateEnUS, dateKoKR, dateZhCN, enUS, koKR, zhCN, type NDateLocale, type NLocale } from 'naive-ui';
 import { currentLocale, type LocaleCode } from './index';
 
 const naiveLocaleMap: Record<string, { locale: NLocale; dateLocale: NDateLocale }> = {
   'zh-CN': { locale: zhCN, dateLocale: dateZhCN },
   'en-US': { locale: enUS, dateLocale: dateEnUS },
+  'ko-KR': { locale: koKR, dateLocale: dateKoKR },
 };
 
 export function registerNaiveLocale(
