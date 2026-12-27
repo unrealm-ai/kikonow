@@ -16,12 +16,26 @@
   --gb-bg-drawer: #F9F8F5;
   --gb-bg-elevated: #FFFFFF;
   --gb-bg-elevated-hover: #F2F1EC;
+  --gb-bg-header-fade: linear-gradient(to bottom, #FFFFFF 52%, rgba(255, 255, 255, 0.86) 76%, rgba(255, 255, 255, 0));
+  --gb-bg-header-fade-manager: linear-gradient(to bottom, #FFFFFF 58%, rgba(255, 255, 255, 0.88) 78%, rgba(255, 255, 255, 0));
+  --gb-bg-dock-fade: linear-gradient(to top, #FFFFFF 64%, rgba(255, 255, 255, 0.90) 84%, rgba(255, 255, 255, 0));
+  --gb-bg-glass-pill: rgba(255, 255, 255, 0.92);
+  --gb-bg-glass-pill-elevated: rgba(255, 255, 255, 0.97);
+  --gb-bg-glass-btn: rgba(255, 255, 255, 0.90);
+  --gb-bg-glass-btn-strong: rgba(255, 255, 255, 0.94);
+  --gb-bg-glass-btn-hover: #F4F3F0;
+  --gb-bg-sidebar-input: rgba(255, 255, 255, 0.58);
+  --gb-bg-sidebar-input-focus: #FFFFFF;
+  --gb-bg-drop-overlay: rgba(255, 255, 255, 0.88);
+  --gb-bg-code-inline: rgba(28, 28, 28, 0.07);
+  --gb-bg-table-head: rgba(28, 28, 28, 0.03);
 
   /* 2. Interactive Neutral Fills */
   --gb-bg-hover: rgba(28, 28, 28, 0.06);
   --gb-bg-active: rgba(28, 28, 28, 0.08);
   --gb-bg-primary: #1C1C1C;
   --gb-bg-primary-hover: #363636;
+  --gb-bg-primary-pressed: #000000;
   --gb-bg-primary-disabled: rgba(28, 28, 28, 0.15);
   --gb-bg-secondary: rgba(28, 28, 28, 0.06);
   --gb-bg-secondary-hover: rgba(28, 28, 28, 0.10);
@@ -47,20 +61,21 @@
   --gb-text-tertiary: rgba(28, 28, 28, 0.54);
   --gb-text-quaternary: rgba(28, 28, 28, 0.38);
   --gb-text-on-primary: #FFFFFF;
+  --gb-text-on-primary-disabled: rgba(28, 28, 28, 0.30);
 
   /* 5. Hairline Translucent Borders */
   --gb-border-primary: rgba(28, 28, 28, 0.22);
   --gb-border-secondary: rgba(28, 28, 28, 0.12);
   --gb-border-tertiary: rgba(28, 28, 28, 0.08);
   --gb-border-quaternary: rgba(28, 28, 28, 0.06);
-  --gb-focus-ring: #1E86FC;
+  --gb-focus-ring: #0A835C;
 
-  /* 6. Semantic Accents */
-  --gb-accent: #1680F3;
-  --gb-accent-hover: #126FD4;
-  --gb-accent-text: #0B6DD3;
-  --gb-accent-soft: rgba(30, 134, 252, 0.09);
-  --gb-accent-border: rgba(30, 134, 252, 0.22);
+  /* 6. Semantic Accents (Aligned with KIKO Brand Emerald) */
+  --gb-accent: #0A835C;
+  --gb-accent-hover: #086E4D;
+  --gb-accent-text: #087250;
+  --gb-accent-soft: rgba(10, 131, 92, 0.09);
+  --gb-accent-border: rgba(10, 131, 92, 0.24);
 
   --gb-success: #10AB61;
   --gb-success-text: #00854A;
@@ -118,6 +133,127 @@
   font-family: var(--gb-font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* Dark Mode — Apple/macOS Obsidian & Specular Warm Graphite Chat Surface */
+:root[data-theme='dark'] .conversation-workspace,
+:root[data-theme='dark'] .session-panel,
+:root[data-theme='dark'] .d2-conversations-page,
+:root[data-theme='dark'] .single-chat-shell,
+.d2-app[data-theme='dark'] .conversation-workspace,
+.d2-app[data-theme='dark'] .session-panel,
+.d2-app[data-theme='dark'] .d2-conversations-page,
+.d2-app[data-theme='dark'] .single-chat-shell {
+  /* 1. Neutral Surfaces */
+  --gb-bg-pane: #18181C;
+  --gb-bg-chrome: #151518;
+  --gb-bg-sidebar: #141417;
+  --gb-bg-drawer: #151519;
+  --gb-bg-elevated: #222228;
+  --gb-bg-elevated-hover: #2A2A31;
+  --gb-bg-header-fade: linear-gradient(to bottom, #18181C 52%, rgba(24, 24, 28, 0.86) 76%, rgba(24, 24, 28, 0));
+  --gb-bg-header-fade-manager: linear-gradient(to bottom, #18181C 58%, rgba(24, 24, 28, 0.88) 78%, rgba(24, 24, 28, 0));
+  --gb-bg-dock-fade: linear-gradient(to top, #18181C 64%, rgba(24, 24, 28, 0.90) 84%, rgba(24, 24, 28, 0));
+  --gb-bg-glass-pill: rgba(34, 34, 40, 0.86);
+  --gb-bg-glass-pill-elevated: rgba(38, 38, 45, 0.94);
+  --gb-bg-glass-btn: rgba(34, 34, 40, 0.86);
+  --gb-bg-glass-btn-strong: rgba(34, 34, 40, 0.92);
+  --gb-bg-glass-btn-hover: #2C2C34;
+  --gb-bg-sidebar-input: rgba(255, 255, 255, 0.055);
+  --gb-bg-sidebar-input-focus: #1F1F25;
+  --gb-bg-drop-overlay: rgba(24, 24, 28, 0.88);
+  --gb-bg-code-inline: rgba(255, 255, 255, 0.09);
+  --gb-bg-table-head: rgba(255, 255, 255, 0.045);
+
+  /* 2. Interactive Neutral Fills */
+  --gb-bg-hover: rgba(255, 255, 255, 0.07);
+  --gb-bg-active: rgba(255, 255, 255, 0.11);
+  --gb-bg-primary: #F3F2EE;
+  --gb-bg-primary-hover: #FFFFFF;
+  --gb-bg-primary-pressed: #D9D8D2;
+  --gb-bg-primary-disabled: rgba(255, 255, 255, 0.14);
+  --gb-bg-secondary: rgba(255, 255, 255, 0.08);
+  --gb-bg-secondary-hover: rgba(255, 255, 255, 0.13);
+  --gb-bg-secondary-active: rgba(255, 255, 255, 0.18);
+  --gb-bg-quaternary: rgba(255, 255, 255, 0.045);
+
+  /* 3. Transcript Message Bubbles */
+  --gb-bubble-user-fill: #2B2B33;
+  --gb-bubble-user-sheen: linear-gradient(to bottom, rgba(255, 255, 255, 0.09), transparent);
+  --gb-bubble-user-text: #F5F4F0;
+  --gb-bubble-agent-fill: rgba(255, 255, 255, 0.055);
+  --gb-bubble-agent-sheen: linear-gradient(to bottom, rgba(255, 255, 255, 0.05), transparent);
+  --gb-bubble-agent-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.10),
+    inset 0 -0.5px 0 rgba(255, 255, 255, 0.04),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+
+  /* 4. Text Hierarchy */
+  --gb-text-primary: #F3F2EE;
+  --gb-text-secondary: rgba(243, 242, 238, 0.74);
+  --gb-text-tertiary: rgba(243, 242, 238, 0.58);
+  --gb-text-quaternary: rgba(243, 242, 238, 0.42);
+  --gb-text-on-primary: #111113;
+  --gb-text-on-primary-disabled: rgba(243, 242, 238, 0.34);
+
+  /* 5. Hairline Translucent Borders */
+  --gb-border-primary: rgba(255, 255, 255, 0.24);
+  --gb-border-secondary: rgba(255, 255, 255, 0.14);
+  --gb-border-tertiary: rgba(255, 255, 255, 0.09);
+  --gb-border-quaternary: rgba(255, 255, 255, 0.06);
+  --gb-focus-ring: #3FD9A6;
+
+  /* 6. Semantic Accents */
+  --gb-accent: #3FD9A6;
+  --gb-accent-hover: #5BE4B7;
+  --gb-accent-text: #3FD9A6;
+  --gb-accent-soft: rgba(63, 217, 166, 0.15);
+  --gb-accent-border: rgba(63, 217, 166, 0.34);
+
+  --gb-success: #34D399;
+  --gb-success-text: #4ADE80;
+  --gb-success-soft: rgba(52, 211, 153, 0.15);
+  --gb-success-border: rgba(52, 211, 153, 0.32);
+
+  --gb-warn: #FBBF24;
+  --gb-warn-text: #FCD34D;
+  --gb-warn-soft: rgba(251, 191, 36, 0.15);
+  --gb-warn-border: rgba(251, 191, 36, 0.32);
+
+  --gb-danger: #F87171;
+  --gb-danger-text: #FCA5A5;
+  --gb-danger-soft: rgba(248, 113, 113, 0.15);
+  --gb-danger-border: rgba(248, 113, 113, 0.32);
+
+  /* 8. Multi-Layered Specular & Ambient Shadows */
+  --gb-shadow-pill-resting:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.12),
+    0 1px 3px rgba(0, 0, 0, 0.36);
+  --gb-shadow-pill:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.15),
+    0 3px 10px rgba(0, 0, 0, 0.45),
+    0 8px 22px rgba(0, 0, 0, 0.36);
+  --gb-shadow-island:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.10),
+    0 0 0 0.5px rgba(255, 255, 255, 0.11),
+    0 2px 8px rgba(0, 0, 0, 0.36),
+    0 8px 24px rgba(0, 0, 0, 0.28);
+  --gb-shadow-island-focus:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.14),
+    0 0 0 0.5px rgba(63, 217, 166, 0.38),
+    0 4px 12px rgba(0, 0, 0, 0.44),
+    0 14px 32px rgba(0, 0, 0, 0.36);
+  --gb-shadow-card:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 0.5px rgba(255, 255, 255, 0.09),
+    0 2px 6px rgba(0, 0, 0, 0.34);
+  --gb-shadow-control:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.14),
+    0 2px 8px rgba(0, 0, 0, 0.44);
+  --gb-shadow-active-item:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.08),
+    0 0 0 0.5px rgba(255, 255, 255, 0.11),
+    0 2px 6px rgba(0, 0, 0, 0.32);
 }
 
 @keyframes gb-msg-enter {

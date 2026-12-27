@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted, watch, provide, nextTick } from 
 import {
   NConfigProvider, NMessageProvider, NDialogProvider, NButton,
   NInput, NPopover, NAlert, NModal, NSkeleton, NTooltip,
+  darkTheme,
   type InputInst
 } from 'naive-ui';
 import HomeDashboard from './views/HomeDashboard.vue';
@@ -14,7 +15,7 @@ import AgentMarketView from './views/AgentMarketView.vue';
 import MarketHomeView from './views/home/MarketHomeView.vue';
 import EmployeePlazaView from './views/home/EmployeePlazaView.vue';
 import HomeAuthModal from './views/home/HomeAuthModal.vue';
-import { clearHomeIntent, readHomeTheme, saveHomeIntent, stageChatDraft, type HomeIntent, type HomeTemplateLaunch, type HomeTheme, type ScenarioKey } from './api/home';
+import { clearHomeIntent, readHomeTheme, saveHomeIntent, saveHomeTheme, stageChatDraft, type HomeIntent, type HomeTemplateLaunch, type HomeTheme, type ScenarioKey } from './api/home';
 import MyCreditsView from './views/MyCreditsView.vue';
 
 import { humanRequestsApi } from './api/human-requests';
@@ -41,7 +42,7 @@ import { legalDocumentPath, localizedLegalTitle } from './api/legal';
 import { provideWorkbenchFullscreen } from './composables/useWorkbenchFullscreen';
 import { useI18n } from './i18n';
 import { naiveLocale, naiveDateLocale } from './i18n/naive';
-import { d2ThemeOverrides } from './styles/theme-overrides';
+import { d2ThemeOverrides, d2DarkThemeOverrides } from './styles/theme-overrides';
 
 const { t, locale, listSeparator, docsUrl, blogUrl } = useI18n();
 
@@ -561,6 +562,7 @@ onMounted(() => {
   window.addEventListener('keydown', handleGlobalKeydown);
   window.addEventListener('hashchange', handleHashChange);
   window.addEventListener('popstate', syncAuthEntryFromPath);
+  window.addEventListener('storage', handleStorageTheme);
   if (realPlatform) {
     pollTimer = setInterval(() => {
       if (!document.hidden) void refreshHumanCount();
@@ -574,6 +576,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', handleGlobalKeydown);
   window.removeEventListener('hashchange', handleHashChange);
   window.removeEventListener('popstate', syncAuthEntryFromPath);
+  window.removeEventListener('storage', handleStorageTheme);
   if (pollTimer) clearInterval(pollTimer);
   if (searchDebounce) clearTimeout(searchDebounce);
 });
@@ -926,6 +929,28 @@ function openSignedInHome(section?: string) {
 }
 const templateLaunch = ref<HomeTemplateLaunch & { key: string }>();
 const homeTheme = ref<HomeTheme>(readHomeTheme());
+const isDark = computed(() => homeTheme.value === 'dark');
+const themeToggleLabel = computed(() => isDark.value ? t('home.theme.toLight') : t('home.theme.toDark'));
+const brandMarkSrc = computed(() => isDark.value ? '/brand/mark-dark.svg' : '/brand/mark.svg');
+function applyDocumentTheme(theme: HomeTheme) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+}
+function setWorkbenchTheme(theme: HomeTheme) {
+  homeTheme.value = theme;
+  saveHomeTheme(theme);
+  applyDocumentTheme(theme);
+}
+function toggleWorkbenchTheme() {
+  setWorkbenchTheme(isDark.value ? 'light' : 'dark');
+}
+function handleStorageTheme(e: StorageEvent) {
+  if (e.key === 'kiko:home-theme') {
+    homeTheme.value = readHomeTheme();
+  }
+}
+watch(homeTheme, applyDocumentTheme, { immediate: true });
 const homeAuthModalOpen = ref(false);
 const homeAuthModalTab = ref<'login' | 'register'>('login');
 const homeAuthCompleting = ref(false);
@@ -999,7 +1024,11 @@ function syncAuthEntryFromPath() {
     pendingHomeAuthIntent.value = null;
   }
 }
-watch(currentView, view => { if (view !== 'templates') templateLaunch.value = undefined; });
+watch(currentView, view => {
+  if (view !== 'templates') templateLaunch.value = undefined;
+  const stored = readHomeTheme();
+  if (stored !== homeTheme.value) homeTheme.value = stored;
+});
 function openTemplateFromHome(launch: HomeTemplateLaunch) {
   templateLaunch.value = { ...launch, key: crypto.randomUUID() };
   navigate('templates');
@@ -1031,17 +1060,17 @@ function openApproval(id: string) {
 </script>
 
 <template>
-  <NConfigProvider :locale="naiveLocale" :date-locale="naiveDateLocale" :theme-overrides="d2ThemeOverrides">
+  <NConfigProvider :locale="naiveLocale" :date-locale="naiveDateLocale" :theme="isDark ? darkTheme : null" :theme-overrides="isDark ? d2DarkThemeOverrides : d2ThemeOverrides">
     <NDialogProvider>
     <NMessageProvider placement="top" :container-style="{ top: isWorkbenchFullscreen ? '14px' : '62px' }">
-      <InvitationView v-if="realPlatform && invitationToken" :token="invitationToken" :user="currentUser" @authenticated="handleAuthenticated" @session-invalidated="invalidateLocalSession" @completed="invitationCompleted" @signout="performLogout" />
+      <InvitationView v-if="realPlatform && invitationToken" :token="invitationToken" :user="currentUser" :theme="homeTheme" @authenticated="handleAuthenticated" @session-invalidated="invalidateLocalSession" @completed="invitationCompleted" @signout="performLogout" />
       <template v-else-if="shellStatus === 'unauthenticated' && (showGuestHome || showGuestPlaza)">
         <EmployeePlazaView
           v-if="showGuestPlaza"
           guest
           @go-home="openGuestHome"
           @request-auth="requestAuthFromHome"
-          @theme-change="homeTheme = $event"
+          @theme-change="setWorkbenchTheme($event)"
         />
         <MarketHomeView
           v-else
@@ -1050,7 +1079,7 @@ function openApproval(id: string) {
           :initial-section="pendingHomeSection"
           @open-plaza="openGuestPlaza"
           @request-auth="requestAuthFromHome"
-          @theme-change="homeTheme = $event"
+          @theme-change="setWorkbenchTheme($event)"
         />
         <HomeAuthModal
           :show="homeAuthModalOpen"
@@ -1064,11 +1093,12 @@ function openApproval(id: string) {
       <AuthView
         v-else-if="shellStatus === 'unauthenticated'"
         :key="authViewKey"
+        :theme="homeTheme"
         :initial-tab="referralEntry || registerEntry ? 'register' : (loginEntry ? 'login' : undefined)"
         :referral-code="referralCode"
         @authenticated="handleAuthenticated"
       />
-      <div v-else class="d2-shell" :class="{ 'is-workbench-fullscreen': isWorkbenchFullscreen }">
+      <div v-else class="d2-shell d2-app" :class="{ 'is-workbench-fullscreen': isWorkbenchFullscreen }" :data-theme="homeTheme">
         <!-- 1. 顶部栏 (Top Bar - 轻量全局导航：Logo、全域搜索、待人工确认) -->
         <header class="d2-topbar">
           <div class="topbar-left">
@@ -1084,7 +1114,7 @@ function openApproval(id: string) {
               </svg>
             </button>
             <div class="brand-logo" :title="t('common.brand.name')" @click="navigate(defaultView)">
-              <img src="/brand/mark.svg" class="brand-logo-mark" alt="" aria-hidden="true" />
+              <img :src="brandMarkSrc" class="brand-logo-mark" alt="" aria-hidden="true" />
               <span class="brand-wordmark">
                 <span class="brand-kiko-text">{{ t('common.brand.short') }}</span>
                 <span class="platform-tag">{{ t('common.brand.descriptor') }}</span>
@@ -1190,6 +1220,27 @@ function openApproval(id: string) {
               <span v-if="pendingApprovalsCount > 0" class="badge-count tabular-num">{{ pendingApprovalsCount }}</span>
             </button>
             <LanguageSwitcher variant="pill" compact />
+            <NTooltip placement="bottom" :delay="120" :duration="80">
+              <template #trigger>
+                <button
+                  type="button"
+                  class="workbench-theme-btn"
+                  :aria-label="themeToggleLabel"
+                  :aria-pressed="isDark"
+                  data-testid="workbench-theme-toggle"
+                  @click="toggleWorkbenchTheme"
+                >
+                  <svg v-if="isDark" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="4.2" />
+                    <path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6" />
+                  </svg>
+                  <svg v-else width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20.2 14.6A8.4 8.4 0 0 1 9.4 3.8a8.4 8.4 0 1 0 10.8 10.8Z" />
+                  </svg>
+                </button>
+              </template>
+              {{ themeToggleLabel }}
+            </NTooltip>
             <NTooltip v-if="canPopoutWorkbench" placement="bottom-end" :delay="120" :duration="80">
               <template #trigger>
                 <button
@@ -1234,7 +1285,7 @@ function openApproval(id: string) {
             <div class="rail-nav-scroll">
               <template v-if="realPlatform && assistantEntry?.agent_id">
                 <div class="rail-kiko-wrap">
-                  <NTooltip placement="right" :disabled="!isRailCollapsed || showAccountPopover" :delay="80" :duration="80">
+                  <NTooltip placement="right" :disabled="!isRailCollapsed" :delay="80" :duration="80">
                     <template #trigger>
                       <button
                         type="button"
@@ -1339,7 +1390,7 @@ function openApproval(id: string) {
                       class="unified-account-card"
                       :aria-label="`${currentWorkspace.name} · ${currentUser.name}`"
                     >
-                      <NTooltip placement="right" :disabled="!isRailCollapsed" :delay="80" :duration="80">
+                      <NTooltip placement="right" :disabled="!isRailCollapsed || showAccountPopover" :delay="80" :duration="80">
                         <template #trigger>
                           <span class="account-avatar-slot">
                             <span class="user-avatar-circle">{{ currentUser.name.slice(0, 1) }}</span>
@@ -1475,7 +1526,7 @@ function openApproval(id: string) {
               :aria-label="t('shell.workbench.fullscreenBarAria')"
             >
               <div class="workbench-fullscreen-meta">
-                <img src="/brand/mark.svg" class="workbench-fullscreen-mark" alt="" aria-hidden="true" />
+                <img :src="brandMarkSrc" class="workbench-fullscreen-mark" alt="" aria-hidden="true" />
                 <strong>{{ d2ViewTitleMap[currentView] || t('shell.title.console') }}</strong>
                 <span v-if="currentWorkspace" class="workbench-fullscreen-ws">{{ currentWorkspace.name }}</span>
               </div>
@@ -1555,6 +1606,7 @@ function openApproval(id: string) {
                 @switch-workspace="requestSwitchWorkspace"
                 @open-account-security="openAccountSecurityModal"
                 @logout="requestLogout"
+                @theme-change="setWorkbenchTheme($event)"
               />
               <EmployeePlazaView
                 v-else-if="realPlatform && currentView === 'plaza'"
@@ -1573,6 +1625,7 @@ function openApproval(id: string) {
                 @switch-workspace="requestSwitchWorkspace"
                 @open-account-security="openAccountSecurityModal"
                 @logout="requestLogout"
+                @theme-change="setWorkbenchTheme($event)"
               />
               <AgentMarketView v-else-if="realPlatform && currentView === 'templates'" :key="'templates-' + (currentUser?.id || '') + '-' + activeWorkspaceId" :initial-tab="subParam" :launch="templateLaunch" :platform-admin="currentUser?.isPlatformAdmin===true" :assistant-agent-id="assistantEntry?.agent_id" :assistant-cards="assistantEntry?.cards" :onboarding-collapsed="assistantEntry?.onboarding_collapsed" :onboarding-reset-version="assistantEntry?.onboarding_reset_version" @onboarding-collapsed="handleOnboardingCollapsed" @assistant-demo="openAssistant" @open-assistant="openAssistant()" @navigate="navigate"/>
               <MyCreditsView v-else-if="realPlatform && currentView === 'credits' && currentUser" :key="currentUser.id" :account-id="currentUser.id" />
@@ -1642,7 +1695,7 @@ function openApproval(id: string) {
             </div>
           </template>
         </NModal>
-        <SiteContactModal v-model:show="showSiteContactModal" />
+        <SiteContactModal v-model:show="showSiteContactModal" :theme="homeTheme" />
         <AccountSecurityModal
           v-if="realPlatform"
           v-model:show="showAccountSecurityModal"
@@ -1976,6 +2029,33 @@ function openApproval(id: string) {
 }
 .tabular-num {
   font-variant-numeric: tabular-nums;
+}
+.workbench-theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--id-border-subtle);
+  background: var(--id-bg-surface);
+  color: var(--id-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 120ms ease;
+}
+.workbench-theme-btn:hover {
+  background: var(--id-bg-muted);
+  border-color: var(--id-border-strong);
+  color: var(--id-text-primary);
+}
+.workbench-theme-btn:active {
+  transform: scale(0.95);
+}
+.workbench-theme-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--id-focus-ring);
 }
 .workbench-popout-btn {
   display: inline-flex;
@@ -2930,6 +3010,153 @@ function openApproval(id: string) {
     width: 30px;
     height: 30px;
   }
+}
+
+/* 暗色工作台壳层细节：深曜石底壳、暖石墨细边与高对比度交互态 */
+.d2-shell[data-theme='dark'] .brand-kiko-text {
+  color: var(--id-text-primary);
+}
+.d2-shell[data-theme='dark'] .omnibar-shell {
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32), inset 0 0.5px 0 rgba(255, 255, 255, 0.06);
+}
+.d2-shell[data-theme='dark'] .omnibar-shell:focus-within {
+  border-color: var(--id-accent-primary-border);
+  box-shadow: 0 0 0 3px var(--id-accent-primary-soft), 0 4px 14px rgba(0, 0, 0, 0.44);
+}
+.d2-shell[data-theme='dark'] .search-kbd {
+  background: var(--id-bg-muted);
+  border-color: var(--id-border-subtle);
+  color: var(--id-text-muted);
+}
+.d2-shell[data-theme='dark'] .assistant-pill-btn {
+  background: linear-gradient(135deg, #109E6E 0%, #097A54 100%);
+  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.24);
+}
+.d2-shell[data-theme='dark'] .assistant-pill-btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--id-bg-canvas), 0 0 0 4px var(--id-accent-primary);
+}
+.d2-shell[data-theme='dark'] .reminder-pill-btn {
+  border-color: var(--id-border-subtle);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+.d2-shell[data-theme='dark'] .reminder-pill-btn:hover {
+  background: var(--id-bg-muted);
+  border-color: var(--id-border-strong);
+}
+.d2-shell[data-theme='dark'] .reminder-pill-btn.has-pending {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.15) 0%, rgba(245, 158, 11, 0.22) 100%);
+  border-color: rgba(251, 191, 36, 0.46);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.36);
+}
+.d2-shell[data-theme='dark'] .reminder-pill-btn.has-pending:hover {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22) 0%, rgba(245, 158, 11, 0.30) 100%);
+}
+.d2-shell[data-theme='dark'] .reminder-pill-btn.has-pending .reminder-text {
+  color: #FCD34D;
+}
+.d2-shell[data-theme='dark'] .badge-count {
+  background: #F59E0B;
+  color: #111113;
+}
+.d2-shell[data-theme='dark'] .workbench-popout-btn:hover {
+  border-color: var(--id-border-subtle);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.34);
+}
+.d2-shell[data-theme='dark'] .rail-kiko-anchor {
+  background: linear-gradient(145deg, rgba(43, 207, 153, 0.16) 0%, rgba(16, 185, 129, 0.24) 100%);
+  border-color: rgba(63, 217, 166, 0.44);
+  color: #3FD9A6;
+  box-shadow:
+    0 4px 14px -2px rgba(0, 0, 0, 0.48),
+    0 1px 3px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.d2-shell[data-theme='dark'] .rail-kiko-anchor:hover {
+  border-color: rgba(63, 217, 166, 0.65);
+  box-shadow:
+    0 6px 18px -3px rgba(0, 0, 0, 0.56),
+    0 2px 6px rgba(43, 207, 153, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.d2-shell[data-theme='dark'] .rail-kiko-anchor.active {
+  border-color: #3FD9A6;
+  box-shadow:
+    0 0 0 2.5px rgba(63, 217, 166, 0.26),
+    0 6px 16px -2px rgba(0, 0, 0, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.d2-shell[data-theme='dark'] .rail-top-divider {
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.16) 50%, transparent 100%);
+}
+.d2-shell[data-theme='dark'] .d2-rail-nav.collapsed .nav-items-group {
+  background: linear-gradient(180deg, rgba(30, 30, 36, 0.88) 0%, rgba(22, 22, 27, 0.78) 100%);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow:
+    0 8px 24px -8px rgba(0, 0, 0, 0.56),
+    0 1px 2px rgba(0, 0, 0, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.d2-shell[data-theme='dark'] .rail-item:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.10);
+  box-shadow:
+    0 3px 10px -2px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.d2-shell[data-theme='dark'] .rail-item.active {
+  background: #25252C;
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow:
+    0 4px 12px -2px rgba(0, 0, 0, 0.50),
+    0 1px 2px rgba(0, 0, 0, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+}
+.d2-shell[data-theme='dark'] .d2-rail-nav.collapsed .rail-mcp-btn,
+.d2-shell[data-theme='dark'] .d2-rail-nav.collapsed .rail-community-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.d2-shell[data-theme='dark'] .d2-rail-nav.collapsed .rail-mcp-btn:hover,
+.d2-shell[data-theme='dark'] .d2-rail-nav.collapsed .rail-mcp-btn.active,
+.d2-shell[data-theme='dark'] .d2-rail-nav.collapsed .rail-community-btn:hover {
+  background: #25252C;
+  border-color: var(--rail-accent-ring);
+  box-shadow: 0 4px 14px -3px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.d2-shell[data-theme='dark'] .d2-rail-nav.collapsed .unified-account-card:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.d2-shell[data-theme='dark'] .user-avatar-circle {
+  background: linear-gradient(145deg, #32323B 0%, #202027 100%);
+  color: #F3F2EE;
+  box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.16), 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+.d2-shell[data-theme='dark'] .unified-account-card:hover .user-avatar-circle {
+  box-shadow: 0 0 0 1.5px rgba(63, 217, 166, 0.55), 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+.d2-shell[data-theme='dark'] .d2-main-content,
+.d2-shell[data-theme='dark'] .d2-main-content.is-chat-sheet {
+  border-color: rgba(255, 255, 255, 0.085);
+  box-shadow:
+    0 16px 40px -16px rgba(0, 0, 0, 0.65),
+    0 2px 8px -2px rgba(0, 0, 0, 0.42),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.05);
+}
+.d2-shell[data-theme='dark'] .mobile-nav-backdrop {
+  background: rgba(0, 0, 0, 0.62);
+}
+.d2-shell[data-theme='dark'] .workbench-fullscreen-bar {
+  background: rgba(26, 26, 30, 0.88);
+}
+.d2-shell[data-theme='dark'] .workbench-exit-btn {
+  border-color: var(--id-border-subtle);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.34);
+}
+.d2-shell[data-theme='dark'] .workbench-exit-btn:hover {
+  border-color: var(--id-border-strong);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.44);
 }
 
 /* 统一首页：沉浸式全屏，页面自带顶栏，隐藏工作台外壳 */

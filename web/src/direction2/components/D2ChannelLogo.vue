@@ -72,10 +72,10 @@ const logoSrc = computed(() => {
   display: inline-grid;
   place-items: center;
   border-radius: 4px;
-  background: #ECEFF1;
-  color: #182024;
+  background: var(--id-bg-muted, #ECEFF1);
+  color: var(--id-text-primary, #182024);
   font-weight: 700;
-  border: 1px solid #DFE4E7;
+  border: 1px solid var(--id-border-subtle, #DFE4E7);
   flex-shrink: 0;
 }
 .d2-channel-label {

@@ -798,7 +798,7 @@ watch(scrollSignature, async () => {
   gap: 10px;
   min-height: 60px;
   padding: 10px 16px;
-  background: linear-gradient(to bottom, #FFFFFF 58%, rgba(255, 255, 255, 0.88) 78%, rgba(255, 255, 255, 0));
+  background: var(--gb-bg-header-fade-manager);
   pointer-events: none;
 }
 .header-leading,
@@ -821,7 +821,7 @@ watch(scrollSignature, async () => {
   max-width: min(360px, 50vw);
   padding: 4px 14px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--gb-bg-glass-pill);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   box-shadow: var(--gb-shadow-pill-resting);
@@ -831,7 +831,7 @@ watch(scrollSignature, async () => {
   padding-left: 6px;
 }
 .header-center-pill.is-elevated {
-  background: rgba(255, 255, 255, 0.97);
+  background: var(--gb-bg-glass-pill-elevated);
   box-shadow: var(--gb-shadow-pill);
 }
 .header-pill-title {
@@ -1448,7 +1448,7 @@ watch(scrollSignature, async () => {
   inset-inline: 0;
   border-top: 0;
   padding: 20px clamp(16px, 4vw, 36px) 16px;
-  background: linear-gradient(to top, #FFFFFF 64%, rgba(255, 255, 255, 0.90) 84%, rgba(255, 255, 255, 0));
+  background: var(--gb-bg-dock-fade);
   pointer-events: none;
 }
 .gb-composer-stack {
@@ -1472,7 +1472,7 @@ watch(scrollSignature, async () => {
   border: 0;
   background: var(--gb-bg-elevated);
   color: var(--gb-text-primary);
-  box-shadow: 0 2px 10px rgba(28, 28, 28, 0.14), inset 0 0 0 0.5px rgba(28, 28, 28, 0.10);
+  box-shadow: var(--gb-shadow-control);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1597,14 +1597,14 @@ watch(scrollSignature, async () => {
   height: 32px !important;
   --n-color: var(--gb-bg-primary) !important;
   --n-color-hover: var(--gb-bg-primary-hover) !important;
-  --n-color-pressed: #000000 !important;
+  --n-color-pressed: var(--gb-bg-primary-pressed) !important;
   --n-color-disabled: var(--gb-bg-primary-disabled) !important;
   --n-border: none !important;
   --n-border-hover: none !important;
   --n-border-pressed: none !important;
   --n-border-disabled: none !important;
   --n-text-color: var(--gb-text-on-primary) !important;
-  --n-text-color-disabled: rgba(28, 28, 28, 0.30) !important;
+  --n-text-color-disabled: var(--gb-text-on-primary-disabled) !important;
   transition: background-color 140ms ease, transform 140ms var(--gb-ease-out);
 }
 .send-exec-btn:not(:disabled):hover {

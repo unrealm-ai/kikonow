@@ -113,14 +113,14 @@ const picker = ref<HTMLInputElement>();
   transition: opacity 140ms ease;
 }
 .pick:hover:not(:disabled) {
-  background: rgba(28, 25, 23, 0.045);
+  background: var(--gb-bg-hover, rgba(28, 25, 23, 0.045));
   color: var(--gb-text-primary, #1C1C1C);
 }
 .pick:hover:not(:disabled) .pick-icon {
   opacity: 1;
 }
 .pick:active:not(:disabled) {
-  background: rgba(28, 25, 23, 0.08);
+  background: var(--gb-bg-active, rgba(28, 25, 23, 0.08));
 }
 .pick:focus-visible {
   outline: 2px solid var(--gb-focus-ring, #1E86FC);

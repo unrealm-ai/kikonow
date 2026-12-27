@@ -1,5 +1,5 @@
 /*
- * KIKO Design Tokens — Light Mode Baseline
+ * KIKO Design Tokens — Light Mode Baseline & Dark Mode System
  * Single source of truth for neutral surfaces, hairline borders, typography, and semantic accents.
  */
 :root {
@@ -87,3 +87,180 @@
   --id-sidebar-width: 228px;
 }
 
+/*
+ * KIKO Design Tokens — Dark Mode (Apple-grade Obsidian & Warm Graphite)
+ * Harmonized with homepage/plaza dark palette (home-theme.css) and WCAG AA/AAA text contrast.
+ */
+:root[data-theme='dark'],
+.d2-app[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* 1. Surfaces & Canvas */
+  --id-bg-canvas: #111113;
+  --id-bg-surface: #1A1A1E;
+  --id-bg-subtle: #151518;
+  --id-bg-muted: #222227;
+  --id-bg-hover: #2A2A30;
+  --id-bg-terminal: #0C0D0E;
+  --id-bg-terminal-header: #151719;
+
+  /* 2. Hairline Borders & Dividers */
+  --id-border-hairline: rgba(255, 255, 255, 0.065);
+  --id-border-subtle: rgba(255, 255, 255, 0.10);
+  --id-border-strong: rgba(255, 255, 255, 0.17);
+  --id-border-terminal: rgba(255, 255, 255, 0.09);
+
+  /* 3. Text Hierarchy (Warm Alabaster Ink) */
+  --id-text-primary: #F3F2EE;
+  --id-text-secondary: #A7A6A0;
+  --id-text-muted: #8E8D86;
+  --id-text-placeholder: #73726C;
+  --id-text-terminal: #E6EAE8;
+  --id-text-inverse: #111113;
+
+  /* 4. Brand & Interactive Primary Accent (Luminous Emerald — 9.66:1 on #1A1A1E) */
+  --id-accent-primary: #3FD9A6;
+  --id-accent-primary-hover: #5BE4B7;
+  --id-accent-primary-pressed: #2BCF99;
+  --id-accent-primary-soft: rgba(63, 217, 166, 0.14);
+  --id-accent-primary-border: rgba(63, 217, 166, 0.34);
+  --id-brand-mint: #2BCF99;
+  --id-brand-mint-hover: #4FE0B0;
+  --id-brand-on-mint: #06120E;
+
+  /* 5. Semantic Status Tokens (WCAG AA on dark graphite surfaces) */
+  --id-status-success: #34D399;
+  --id-status-success-dot: #34D399;
+  --id-status-success-soft: rgba(52, 211, 153, 0.14);
+  --id-status-success-border: rgba(52, 211, 153, 0.32);
+
+  --id-status-warning: #FBBF24;
+  --id-status-warning-dot: #FBBF24;
+  --id-status-warning-soft: rgba(251, 191, 36, 0.14);
+  --id-status-warning-border: rgba(251, 191, 36, 0.32);
+
+  --id-status-danger: #F87171;
+  --id-status-danger-dot: #F87171;
+  --id-status-danger-soft: rgba(248, 113, 113, 0.14);
+  --id-status-danger-border: rgba(248, 113, 113, 0.32);
+
+  --id-status-info: #60A5FA;
+  --id-status-info-dot: #60A5FA;
+  --id-status-info-soft: rgba(96, 165, 250, 0.14);
+  --id-status-info-border: rgba(96, 165, 250, 0.32);
+
+  /* 8. Focus Ring & Elevation */
+  --id-focus-ring: 0 0 0 2.5px rgba(63, 217, 166, 0.32);
+  --id-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.32);
+  --id-shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.40), 0 1px 2px rgba(0, 0, 0, 0.28);
+  --id-shadow-md: 0 8px 24px -4px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.32);
+  --id-shadow-lg: 0 18px 42px -8px rgba(0, 0, 0, 0.68), 0 4px 12px rgba(0, 0, 0, 0.42);
+  --id-shadow-drawer: 8px 0 36px rgba(0, 0, 0, 0.62);
+}
+
+/* Dark-mode surface adapters for workbench shell triggers & pinned directory controls */
+:root[data-theme='dark'] .d2-topbar .referral-trigger {
+  border-color: rgba(251, 191, 36, 0.36);
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.15) 0%, rgba(245, 158, 11, 0.22) 100%);
+  color: #FCD34D;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+}
+:root[data-theme='dark'] .d2-topbar .referral-trigger:hover {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22) 0%, rgba(245, 158, 11, 0.30) 100%);
+  border-color: rgba(251, 191, 36, 0.52);
+}
+:root[data-theme='dark'] .d2-topbar .referral-trigger .referral-trigger-icon {
+  background: rgba(251, 191, 36, 0.16);
+  color: #FCD34D;
+  box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.22);
+}
+:root[data-theme='dark'] .d2-topbar .referral-trigger .referral-trigger-reward {
+  background: rgba(251, 191, 36, 0.20);
+  color: #FDE68A;
+}
+:root[data-theme='dark'] .d2-topbar .referral-trigger.is-muted {
+  background: var(--id-bg-surface);
+  border-color: var(--id-border-subtle);
+  color: var(--id-text-secondary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+:root[data-theme='dark'] .d2-topbar .referral-trigger.is-muted:hover {
+  background: var(--id-bg-muted);
+  border-color: var(--id-border-strong);
+  color: var(--id-text-primary);
+}
+:root[data-theme='dark'] .d2-topbar .referral-trigger.is-muted .referral-trigger-icon {
+  background: var(--id-bg-muted);
+  color: var(--id-text-secondary);
+  box-shadow: none;
+}
+:root[data-theme='dark'] .d2-topbar .referral-trigger.is-muted .referral-trigger-reward {
+  background: var(--id-bg-muted);
+  color: var(--id-text-secondary);
+}
+
+:root[data-theme='dark'] .workforce-list-container .wf-header-primary-btn,
+:root[data-theme='dark'] .workforce-list-container .wf-card-primary-btn {
+  --n-color: #F3F2EE !important;
+  --n-color-hover: #FFFFFF !important;
+  --n-color-pressed: #E5E3DC !important;
+  --n-color-focus: #F3F2EE !important;
+  --n-color-disabled: rgba(243, 242, 238, 0.36) !important;
+  --n-text-color: #111113 !important;
+  --n-text-color-hover: #111113 !important;
+  --n-text-color-pressed: #111113 !important;
+  --n-text-color-focus: #111113 !important;
+  --n-text-color-disabled: rgba(17, 17, 19, 0.56) !important;
+  --n-border: 1px solid #F3F2EE !important;
+  --n-border-hover: 1px solid #FFFFFF !important;
+  --n-border-pressed: 1px solid #E5E3DC !important;
+  --n-border-focus: 1px solid #3FD9A6 !important;
+  --n-border-disabled: 1px solid transparent !important;
+  --n-ripple-color: rgba(243, 242, 238, 0.32) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.36);
+}
+:root[data-theme='dark'] .workforce-list-container .wf-header-secondary-btn,
+:root[data-theme='dark'] .workforce-list-container .wf-card-secondary-btn {
+  --n-color: #212126 !important;
+  --n-color-hover: #2A2A30 !important;
+  --n-color-pressed: #19191D !important;
+  --n-color-focus: #212126 !important;
+  --n-border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  --n-border-hover: 1px solid rgba(255, 255, 255, 0.22) !important;
+  --n-border-pressed: 1px solid rgba(255, 255, 255, 0.28) !important;
+  --n-border-focus: 1px solid rgba(63, 217, 166, 0.55) !important;
+  --n-text-color: #F3F2EE !important;
+  --n-text-color-hover: #FFFFFF !important;
+  --n-text-color-pressed: #F3F2EE !important;
+  --n-text-color-focus: #F3F2EE !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
+}
+:root[data-theme='dark'] .workforce-list-container .list-search-input .n-input {
+  --n-color: #151518 !important;
+  --n-color-focus: #19191D !important;
+  --n-border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  --n-border-hover: 1px solid rgba(255, 255, 255, 0.22) !important;
+  --n-border-focus: 1px solid #3FD9A6 !important;
+  --n-box-shadow-focus: 0 0 0 2.5px rgba(63, 217, 166, 0.22) !important;
+}
+:root[data-theme='dark'] .workforce-list-container .pill-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+:root[data-theme='dark'] .workforce-list-container .empty-filter-card,
+:root[data-theme='dark'] .workforce-list-container .emp-card {
+  border-color: var(--id-border-subtle);
+  box-shadow: var(--id-shadow-xs);
+}
+:root[data-theme='dark'] .workforce-list-container .emp-card:hover {
+  border-color: var(--id-border-strong);
+  box-shadow: var(--id-shadow-md);
+}
+:root[data-theme='dark'] .workforce-list-container .engine-label {
+  border-color: var(--id-border-subtle);
+}
+:root[data-theme='dark'] .workforce-list-container .ec-code {
+  color: var(--id-text-muted);
+}
+:root[data-theme='dark'] .workforce-list-container .ec-card-footer {
+  border-top-color: var(--id-border-hairline);
+}

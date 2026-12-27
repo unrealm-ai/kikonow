@@ -53,7 +53,7 @@ const html = computed(() => renderSessionMarkdown(props.text));
   font-size: 12.5px;
   padding: 1.5px 5.5px;
   border-radius: 5px;
-  background: rgba(28, 28, 28, 0.07);
+  background: var(--gb-bg-code-inline, rgba(28, 28, 28, 0.07));
   color: var(--gb-text-primary, var(--id-text-primary));
 }
 .session-markdown :deep(pre) {
@@ -100,7 +100,7 @@ const html = computed(() => renderSessionMarkdown(props.text));
 }
 .session-markdown :deep(th) {
   font-weight: 600;
-  background: rgba(28, 28, 28, 0.03);
+  background: var(--gb-bg-table-head, rgba(28, 28, 28, 0.03));
   color: var(--gb-text-secondary, var(--id-text-secondary));
 }
 .session-markdown :deep(tr:last-child td) { border-bottom: 0; }

@@ -463,6 +463,6 @@ onUnmounted(() => { reset(); clearInterval(timer); });
   font-size: 26px;
   font-weight: 700;
   letter-spacing: 4px;
-  color: var(--id-text-inverse);
+  color: var(--id-text-terminal);
 }
 </style>
