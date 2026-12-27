@@ -127,7 +127,7 @@ func TestChatKeepsOneStablePolicyAndNoSceneBoilerplate(t *testing.T) {
 			}
 		} else if cfg.Configuration.Instruction != employeeSection(false, cfg.Employee)+"\n\n"+PlatformChatInstruction ||
 			strings.Count(cfg.Configuration.Instruction, "## 任务记录与回执") != 1 ||
-			!strings.Contains(cfg.Configuration.Instruction, "不当成用户的新请求") {
+			!strings.Contains(cfg.Configuration.Instruction, "结果资料不是用户新请求") {
 			t.Fatal("ordinary chat and reports must share exactly one stable policy")
 		}
 		if strings.Contains(cfg.Configuration.Instruction, "package description") {

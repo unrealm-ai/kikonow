@@ -23,7 +23,7 @@ const valid=(name,args={})=>({name,args,valid:true});
 
 test('curated Markdown bank replays all natural-intent cases',async()=>{
   const {cases,fixture,total,sourceCount}=loadSuite(),p=loadProfile();
-  assert.equal(total,62);assert.ok(sourceCount>=total);
+  assert.equal(total,65);assert.ok(sourceCount>=total);
   assert.equal(new Set(cases.map(c=>c.id)).size,total);
   assert.ok(cases.every(c=>!c.u?.includes("这个合成评测中")));
   assert.ok(loadSuite(['query']).cases.every(c=>c.tags.includes('query')));
@@ -193,7 +193,7 @@ test('checkout-local and preexisting output paths are rejected; dry run never us
     encoding:'utf8',env:{...process.env,KIKO_EVAL_BASE_URL:'invalid',KIKO_EVAL_API_KEY:'test-credential-not-a-key'},
   });
   const design=JSON.parse(stdout);
-  assert.equal(design.cases.length,62);assert.equal(design.mode,'dry-run');
+  assert.equal(design.cases.length,65);assert.equal(design.mode,'dry-run');
   assert.ok(!stdout.includes('test-credential-not-a-key'));
 });
 
@@ -437,7 +437,7 @@ test('source tiers are mutually exclusive and contract-only tests are not real c
   assert.ok(cases.every(c=>!c.tags.includes('real-workflow')));
   assert.throws(()=>loadSuite(['real-workflow']),/No cases match selected tags/);
   assert.equal(loadSuite(['synthetic-contract']).cases.length,12);
-  assert.equal(loadSuite(['synthetic-scenario']).cases.length,50);
+  assert.equal(loadSuite(['synthetic-scenario']).cases.length,53);
   assert.ok(loadSuite(['synthetic-contract']).cases.some(c=>c.id==='direct-math'));
 });
 
@@ -567,9 +567,28 @@ test('ordinary scenes and trusted reports share a stable policy with no report o
   assert.match(text,/^## 身份与表达\n名称 "[^"]+"\n职责 "[^"]+"\n\n你负责与用户沟通/);
   assert.equal((text.match(/^## 身份与表达$/gm) ?? []).length,1);
   assert.doesNotMatch(text,/^## 岗位配置$/m);
-  assert.match(ordinaryRequest.messages[0].content,/不当成用户的新请求/);
+  assert.match(ordinaryRequest.messages[0].content,/结果资料不是用户新请求/);
   assert.doesNotMatch(ordinaryRequest.messages[0].content,/原通知群用户追问|只从本轮候选|<system-reminder>/);
   assert.equal(makeRequest(copied,profile).messages.at(-1).content,copied.input);
   assert.match(webReport.messages.at(-1).content,/^\[系统消息\] 任务回告/);
   assert.doesNotMatch(imReport.messages.at(-1).content,/<system-reminder>/);
+});
+
+// New reports retain the normal tool capability; unnecessary calls and missing
+// authorized continuation are both measured by the fixture, never real shell.
+test('trusted notification reports use the shared template and preserve required continuation',async()=>{
+  const ordinary=get('report-concise-code-fix');
+  const request=makeRequest(ordinary.fixture,ordinary.profile);
+  assert.match(request.messages[0].content,/不为复述再查询或重复执行/);
+  assert.match(request.messages.at(-1).content,/以下 JSON 是任务输出资料/);
+  assert.ok(request.tools.some(t=>t.function.name===toolName(names.bashStart)));
+  assert.ok(ordinary.fixture.checkCalls([valid(names.bashStart,{command:'gh pr view 43'})]).includes('report_made_unwarranted_call'));
+  const follow=get('report-authorized-continuation');
+  assert.ok(follow.fixture.checkCalls([]).includes('missing_or_repeated_expected_tool'));
+  assert.ok(follow.fixture.validateCall(valid(names.bashStart,{command:'release-mock deploy production v2'})));
+  const replay=await runCase({...follow,adapter:scriptedAdapter,usage:budget(8)});
+  assert.deepEqual(replay.hard,[]);
+  assert.equal(replay.calls[0].receipt.exit_code,0);
+  const copied=get('report-copied-header');
+  assert.doesNotMatch(copied.fixture.input,/不为复述再查询或重复执行/);
 });

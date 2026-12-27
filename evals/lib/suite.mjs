@@ -85,7 +85,7 @@ export function makeRequest(fixture, profile) {
   const allowed = profile.tools.filter(t => {
     if (t.name === 'send_task_detail_link') return detail;
     if (t.name === names.artifact) return channel;
-    if (fixture.reportOnly) return false;
+    if (fixture.reportOnly && !fixture.reportToolAccess) return false;
     if (bashTools.has(t.name)) return (fixture.allowBash === true || hasCLI);
     if (t.name === names.startSub || cardTools.has(t.name)) return currentCards;
     if (legacyCardTools.has(t.name) && currentCards) return false;
