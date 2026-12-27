@@ -897,3 +897,49 @@ test('task list colors current work before the latest finished turn and keeps bo
     });
   } finally {await m.cleanup();}
 });
+
+test('task card board view groups cards by business state and opens the shared detail', async () => {
+  const states = ['planned', 'working', 'confirmation', 'review', 'blocked', 'stopping', 'completed', 'canceled'];
+  const items = states.map(state => {
+    const base = task('board-' + state);
+    return {
+      ...base,
+      card: {
+        title: `看板任务 ${state}`, goal: '核对看板分组', edition: 1, version: '1',
+        requirements: '核对看板分组', required_files: [], needs_acceptance: false,
+        result: '', state: 'working', files: [], business_state: state,
+      },
+    };
+  });
+  const m = await mount(List, url => url.includes('/tasks?')
+    ? Response.json({
+      items, next_cursor: null,
+      status_counts: Object.fromEntries(states.map(state => [state, 1])),
+    })
+    : null);
+  try {
+    button('看板').click();
+    await wait();
+    const lanes = [...m.host.querySelectorAll('.task-kanban-lane')];
+    assert.deepEqual(lanes.map(lane => lane.querySelector('.lane-title').textContent), [
+      '待处理', '处理中', '待确认 / 待验收', '已阻塞', '已结束',
+    ]);
+    assert.deepEqual(lanes.map(lane => lane.querySelector('.lane-count').textContent), ['1', '2', '2', '1', '2']);
+    assert.deepEqual(
+      lanes.map(lane => [...lane.querySelectorAll('.board-card-title')].map(el => el.textContent.trim()).sort()),
+      [
+        ['看板任务 planned'],
+        ['看板任务 working', '看板任务 stopping'].sort(),
+        ['看板任务 confirmation', '看板任务 review'].sort(),
+        ['看板任务 blocked'],
+        ['看板任务 completed', '看板任务 canceled'].sort(),
+      ],
+    );
+    lanes[0].querySelector('.board-card-title').click();
+    await wait();
+    assert.ok(m.calls.some(call => call.url.endsWith('/tasks/board-planned')));
+    button('列表').click();
+    await wait();
+    assert.equal(m.host.querySelectorAll('tbody tr').length, states.length);
+  } finally { await m.cleanup(); }
+});

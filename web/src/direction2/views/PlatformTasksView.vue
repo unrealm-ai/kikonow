@@ -10,7 +10,7 @@ import {
 } from 'naive-ui';
 import { activeWorkspaceId, D2ApiError } from '../api/client';
 import { useTaskEmployees } from '../composables/useTaskEmployees';
-import { taskApi, type TaskRecord, type TaskFilters } from '../api/tasks';
+import { taskApi, type CardBusinessState, type TaskRecord, type TaskFilters } from '../api/tasks';
 import TaskDetailPanel from '../components/TaskDetailPanel.vue';
 import D2EmployeeAvatar from '../components/D2EmployeeAvatar.vue';
 import { copyText } from '../utils/clipboard';
@@ -37,6 +37,7 @@ const q = ref(''),
   relation = ref(''),
   result = ref(''),
   lifecycle = ref('');
+const view = ref<'list' | 'kanban'>('list');
 const tasks = ref<TaskRecord[]>([]),
   loading = ref(false),
   error = ref('');
@@ -75,6 +76,74 @@ const resultOptions = computed(() => [
     value: s,
   })),
 ]);
+const businessStates: CardBusinessState[] = [
+  'planned',
+  'working',
+  'confirmation',
+  'review',
+  'blocked',
+  'stopping',
+  'completed',
+  'canceled',
+];
+function taskBoardState(task: TaskRecord): CardBusinessState {
+  const business = task.card?.business_state;
+  if (business && businessStates.includes(business)) return business;
+  if (task.planning_state === 'planned') return 'planned';
+  if (task.planning_state === 'canceled') return 'canceled';
+  if (task.lifecycle === 'archived') return 'completed';
+  const current = taskCardState(task).state;
+  if (['blocked', 'waiting_confirmation', 'waiting_for_action', 'failed'].includes(current)) return 'blocked';
+  if (current === 'confirmation') return 'confirmation';
+  if (current === 'review') return 'review';
+  if (current === 'stopping') return 'stopping';
+  if (current === 'planned') return 'planned';
+  if (['completed', 'success', 'delivered'].includes(current)) return 'completed';
+  if (['canceled', 'cancelled', 'stopped'].includes(current)) return 'canceled';
+  return 'working';
+}
+const boardLanes = computed(() => {
+  const hasCounts = Object.keys(counts.value).length > 0;
+  const lanes: { key: string; title: string; empty: string; states: CardBusinessState[] }[] = [
+    {
+      key: 'pending',
+      title: t('tasks.list.lane.pending'),
+      empty: t('tasks.list.lane.pendingEmpty'),
+      states: ['planned'],
+    },
+    {
+      key: 'active',
+      title: t('tasks.list.lane.active'),
+      empty: t('tasks.list.lane.activeEmpty'),
+      states: ['working', 'stopping'],
+    },
+    {
+      key: 'waiting',
+      title: t('tasks.list.lane.waiting'),
+      empty: t('tasks.list.lane.waitingEmpty'),
+      states: ['confirmation', 'review'],
+    },
+    {
+      key: 'blocked',
+      title: t('tasks.list.lane.blocked'),
+      empty: t('tasks.list.lane.blockedEmpty'),
+      states: ['blocked'],
+    },
+    {
+      key: 'closed',
+      title: t('tasks.list.lane.closed'),
+      empty: t('tasks.list.lane.closedEmpty'),
+      states: ['completed', 'canceled'],
+    },
+  ];
+  return lanes.map((lane) => {
+    const items = tasks.value.filter((task) => lane.states.includes(taskBoardState(task)));
+    const count = hasCounts
+      ? lane.states.reduce((sum, item) => sum + (counts.value[item] ?? 0), 0)
+      : items.length;
+    return { ...lane, items, count };
+  });
+});
 async function load(silent = false) {
   if (busy || document.hidden) return;
   busy = true;
@@ -207,6 +276,19 @@ function elapsed(task: TaskRecord) {
     (Date.parse(turn.finished_at) - Date.parse(turn.started_at)) / 1000;
   return seconds >= 0 ? seconds.toFixed(1) + 's' : '—';
 }
+function boardStatusLine(task: TaskRecord) {
+  const status = task.latest_turn
+    ? sessionStatus(task.latest_turn.status)
+    : task.latest_input
+      ? sessionStatus(task.latest_input.status)
+      : t('tasks.list.notStarted');
+  const parts = [t('tasks.shared.latestStatus', { status })];
+  if (task.execution.queued_input_count) {
+    parts.push(t('tasks.list.queuedInputs', { count: task.execution.queued_input_count }));
+  }
+  if (task.execution.block_reason) parts.push(sessionStatus(task.execution.block_reason));
+  return parts.join(' · ');
+}
 async function copyTaskId(id: string) {
   try {
     await copyText(id);
@@ -243,6 +325,26 @@ async function copyTaskId(id: string) {
         </button>
       </div>
       <div class="filter-right">
+        <div class="view-switch" role="group" :aria-label="t('tasks.list.view.aria')">
+          <button
+            type="button"
+            class="view-option"
+            :class="{ active: view === 'list' }"
+            :aria-pressed="view === 'list'"
+            @click="view = 'list'"
+          >
+            {{ t('tasks.list.view.list') }}
+          </button>
+          <button
+            type="button"
+            class="view-option"
+            :class="{ active: view === 'kanban' }"
+            :aria-pressed="view === 'kanban'"
+            @click="view = 'kanban'"
+          >
+            {{ t('tasks.list.view.kanban') }}
+          </button>
+        </div>
         <NSelect
           v-model:value="relation"
           size="small"
@@ -297,6 +399,80 @@ async function copyTaskId(id: string) {
     </p>
     <p v-if="error" role="alert" class="error">{{ error }}</p>
     <NSkeleton v-if="loading && !tasks.length" text :repeat="6" />
+    <div
+      v-else-if="view === 'kanban'"
+      class="task-kanban-board"
+      :aria-label="t('tasks.list.aria.board')"
+    >
+      <section v-for="lane in boardLanes" :key="lane.key" class="task-kanban-lane" :data-state="lane.key">
+        <div class="lane-header">
+          <span class="lane-title">{{ lane.title }}</span>
+          <span class="lane-count">{{ loading ? '…' : lane.count }}</span>
+        </div>
+        <div class="lane-body">
+          <div v-if="!lane.items.length" class="empty-lane-placeholder">
+            {{ lane.count ? t('tasks.list.lane.pageEmpty') : lane.empty }}
+          </div>
+          <template v-else>
+            <article
+              v-for="task in lane.items"
+              :key="task.task_id"
+              class="task-board-card"
+              @click="open(task.task_id)"
+            >
+              <div class="board-card-top">
+                <button
+                  type="button"
+                  class="task-id-code"
+                  :title="t('tasks.list.copyIdTitle', { id: task.task_id })"
+                  @click.stop="copyTaskId(task.task_id)"
+                >
+                  {{
+                    copiedTaskId === task.task_id
+                      ? t('common.action.copied')
+                      : '#' + task.task_id.slice(0, 8)
+                  }}
+                </button>
+                <span class="status-pill" :class="taskStatusTone(task)"
+                  ><span class="status-dot" />{{ taskCardState(task).label }}</span
+                >
+              </div>
+              <button
+                type="button"
+                class="task-title board-card-title"
+                @click.stop="open(task.task_id)"
+              >
+                {{ taskDisplayTitle(task) }}
+              </button>
+              <p v-if="task.reported_progress?.summary" class="board-card-summary">
+                {{ task.reported_progress.summary }}
+              </p>
+              <div class="board-card-meta">
+                <span class="agent">
+                  <D2EmployeeAvatar
+                    :name="task.agent.name"
+                    :preset="task.agent.avatar"
+                    :identity-key="task.agent.id"
+                    size="sm"
+                  /><span class="emp-cell-name">{{ task.agent.name }}</span>
+                </span>
+                <span v-if="task.lifecycle === 'archived'" class="lifecycle-chip">
+                  {{ t('common.state.archived') }}
+                </span>
+                <span v-if="task.card?.shared_only" class="lifecycle-chip">
+                  {{ t('tasks.audience.readOnly') }}
+                </span>
+              </div>
+              <small class="board-card-status">{{ boardStatusLine(task) }}</small>
+              <div class="board-card-footer">
+                <span>{{ taskOriginLabel(task) }}</span>
+                <time class="time">{{ formatDateTime(task.created_at) }}</time>
+              </div>
+            </article>
+          </template>
+        </div>
+      </section>
+    </div>
     <div v-else class="tasks-table-card">
       <table class="custom-d2-table">
         <thead>
@@ -504,6 +680,170 @@ async function copyTaskId(id: string) {
   border-radius: var(--id-radius-lg);
   overflow-x: auto;
 }
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--id-border-subtle);
+  border-radius: var(--id-radius-md);
+  background: var(--id-bg-muted);
+}
+.view-option {
+  border: 0;
+  background: transparent;
+  padding: 3px 10px;
+  border-radius: var(--id-radius-sm);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--id-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--id-transition-fast),
+    color var(--id-transition-fast);
+}
+.view-option:hover {
+  color: var(--id-text-primary);
+}
+.view-option:focus-visible {
+  outline: none;
+  box-shadow: var(--id-focus-ring);
+}
+.view-option.active {
+  background: var(--id-bg-surface);
+  color: var(--id-text-primary);
+  box-shadow: var(--id-shadow-sm);
+}
+.task-kanban-board {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(220px, 1fr));
+  gap: 14px;
+  align-items: stretch;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.task-kanban-lane {
+  background: var(--id-bg-subtle);
+  border: 1px solid var(--id-border-subtle);
+  border-radius: var(--id-radius-lg);
+  display: flex;
+  flex-direction: column;
+  min-height: 420px;
+}
+.task-kanban-lane .lane-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--id-border-subtle);
+  background: var(--id-bg-surface);
+  border-radius: var(--id-radius-lg) var(--id-radius-lg) 0 0;
+}
+.task-kanban-lane .lane-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--id-text-primary);
+}
+.task-kanban-lane .lane-count {
+  background: var(--id-bg-muted);
+  border: 1px solid var(--id-border-subtle);
+  color: var(--id-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 8px;
+  border-radius: var(--id-radius-pill);
+  font-family: var(--id-font-mono);
+}
+.task-kanban-lane .lane-body {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+}
+.task-kanban-lane .empty-lane-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--id-text-muted);
+  font-size: 12px;
+  padding: 24px 8px;
+  min-height: 120px;
+}
+.task-board-card {
+  background: var(--id-bg-surface);
+  border: 1px solid var(--id-border-subtle);
+  border-radius: var(--id-radius-md);
+  padding: 12px 14px;
+  cursor: pointer;
+  transition:
+    border-color var(--id-transition-fast),
+    background-color var(--id-transition-fast);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.task-board-card:hover {
+  border-color: var(--id-border-strong);
+}
+.task-board-card:focus-within {
+  box-shadow: var(--id-focus-ring);
+  border-color: var(--id-accent-primary);
+}
+.board-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.task-title.board-card-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--id-text-primary);
+}
+.task-title.board-card-title:hover {
+  color: var(--id-accent-primary);
+}
+.board-card-summary {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--id-text-secondary);
+  overflow-wrap: anywhere;
+}
+.board-card-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.board-card-status {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--id-text-muted);
+}
+.board-card-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--id-text-muted);
+  border-top: 1px solid var(--id-border-hairline);
+  padding-top: 8px;
+  margin-top: auto;
+}
+.board-card-footer .time {
+  font-family: var(--id-font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 .custom-d2-table {
   width: 100%;
   border-collapse: collapse;
@@ -687,6 +1027,12 @@ footer {
   color: var(--id-text-secondary);
 }
 @media (max-width: 760px) {
+  .task-kanban-board {
+    grid-template-columns: 1fr;
+  }
+  .task-kanban-lane {
+    min-height: 180px;
+  }
   .custom-d2-table {
     min-width: 850px;
   }
