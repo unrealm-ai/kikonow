@@ -119,6 +119,7 @@ var reservedLandingPageSegments = map[string]struct{}{
 	"healthz":          {},
 	"home-media":       {},
 	"invite":           {},
+	"ko":               {},
 	"legal":            {},
 	"livez":            {},
 	"login":            {},

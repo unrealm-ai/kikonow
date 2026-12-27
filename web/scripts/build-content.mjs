@@ -219,6 +219,10 @@ function estimateReadingMinutes(markdown, locale) {
     const latinWords = (plain.replace(/[\u4e00-\u9fff]/g, ' ').match(/[A-Za-z0-9_]+/g) || []).length;
     return { wordCount: cjk + latinWords, minutes: Math.max(1, Math.ceil((cjk + latinWords * 1.5) / 380)) };
   }
+  if (locale === 'ko') {
+    const koWords = (plain.match(/[\uac00-\ud7afA-Za-z0-9_'-]+/g) || []).length;
+    return { wordCount: koWords, minutes: Math.max(1, Math.ceil(koWords / 180)) };
+  }
   const words = (plain.match(/[A-Za-z0-9_'-]+/g) || []).length;
   return { wordCount: words, minutes: Math.max(1, Math.ceil(words / 220)) };
 }
@@ -356,7 +360,7 @@ function renderQuickIcon(name) {
 
 function renderDocsTopologySvg(locale) {
   const zh = locale === 'zh';
-  return `<svg viewBox="0 0 880 184" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${zh ? 'KIKO 三容器协同拓扑示意图' : 'KIKO three-container architecture diagram'}">
+  return `<svg viewBox="0 0 880 184" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${locale === 'ko' ? 'KIKO 3개 컨테이너 아키텍처 다이어그램' : zh ? 'KIKO 三容器协同拓扑示意图' : 'KIKO three-container architecture diagram'}">
   <defs>
     <marker id="k-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
       <path d="M1 1.5L8.5 5L1 8.5" stroke="#047857" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
@@ -367,11 +371,11 @@ function renderDocsTopologySvg(locale) {
   </defs>
   <!-- Left: Channels -->
   <rect x="4" y="16" width="168" height="38" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
-  <text x="20" y="39" fill="#0A0D0C" font-size="13" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${zh ? '飞书 · WebSocket' : 'Feishu · WebSocket'}</text>
+  <text x="20" y="39" fill="#0A0D0C" font-size="13" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'Feishu · WebSocket' : zh ? '飞书 · WebSocket' : 'Feishu · WebSocket'}</text>
   <rect x="4" y="72" width="168" height="38" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
-  <text x="20" y="95" fill="#0A0D0C" font-size="13" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${zh ? '钉钉 · Stream' : 'DingTalk · Stream'}</text>
+  <text x="20" y="95" fill="#0A0D0C" font-size="13" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'DingTalk · Stream' : zh ? '钉钉 · Stream' : 'DingTalk · Stream'}</text>
   <rect x="4" y="128" width="168" height="38" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
-  <text x="20" y="151" fill="#0A0D0C" font-size="13" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${zh ? '企业微信 · 长连接' : 'WeCom · Bot link'}</text>
+  <text x="20" y="151" fill="#0A0D0C" font-size="13" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'WeCom · 지속 연결' : zh ? '企业微信 · 长连接' : 'WeCom · Bot link'}</text>
 
   <!-- Connectors to event-hub -->
   <path d="M172 35H204V91H230" stroke="#047857" stroke-width="1.5" marker-end="url(#k-arr)"/>
@@ -382,9 +386,9 @@ function renderDocsTopologySvg(locale) {
   <rect x="234" y="36" width="164" height="110" rx="5" fill="#FFFFFF" stroke="#0A0D0C" stroke-width="1.25"/>
   <rect x="234" y="36" width="164" height="4" rx="2" fill="#1EC28B"/>
   <text x="252" y="70" fill="#0A0D0C" font-size="14" font-weight="700" font-family="JetBrains Mono, ui-monospace, monospace">event-hub</text>
-  <text x="252" y="94" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '主动向外长连接' : 'Outbound IM links'}</text>
-  <text x="252" y="114" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? 'Cron 单活调度' : 'Single-active Cron'}</text>
-  <text x="252" y="134" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? 'SQL 自动迁移' : 'Auto SQL migrations'}</text>
+  <text x="252" y="94" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '아웃바운드 IM 연결' : zh ? '主动向外长连接' : 'Outbound IM links'}</text>
+  <text x="252" y="114" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'Cron 단일 실행' : zh ? 'Cron 单活调度' : 'Single-active Cron'}</text>
+  <text x="252" y="134" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'SQL 자동 마이그레이션' : zh ? 'SQL 自动迁移' : 'Auto SQL migrations'}</text>
 
   <!-- Connector hub -> backend -->
   <path d="M398 91H438" stroke="#047857" stroke-width="1.5" marker-end="url(#k-arr)"/>
@@ -392,10 +396,10 @@ function renderDocsTopologySvg(locale) {
   <!-- backend -->
   <rect x="442" y="24" width="196" height="134" rx="5" fill="#0B0F0E"/>
   <text x="460" y="58" fill="#FFFFFF" font-size="14" font-weight="700" font-family="JetBrains Mono, ui-monospace, monospace">backend</text>
-  <text x="460" y="80" fill="#1EC28B" font-size="12.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${zh ? '唯一公网入口 · SSE' : 'Single public entry'}</text>
+  <text x="460" y="80" fill="#1EC28B" font-size="12.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '단일 공개 진입점 · SSE' : zh ? '唯一公网入口 · SSE' : 'Single public entry'}</text>
   <line x1="460" y1="94" x2="620" y2="94" stroke="#252D2A"/>
-  <text x="460" y="116" fill="#D5DDD9" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? 'RBAC · 能力包鉴权' : 'RBAC &amp; package auth'}</text>
-  <text x="460" y="136" fill="#D5DDD9" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '待人工确认状态机' : 'HITL approval gate'}</text>
+  <text x="460" y="116" fill="#D5DDD9" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'RBAC · 역량 패키지 인증' : zh ? 'RBAC · 能力包鉴权' : 'RBAC &amp; package auth'}</text>
+  <text x="460" y="136" fill="#D5DDD9" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '사람 확인 상태 머신' : zh ? '待人工确认状态机' : 'HITL approval gate'}</text>
 
   <!-- Connector backend -> agent-engine -->
   <path d="M638 91H678" stroke="#525D58" stroke-width="1.5" marker-end="url(#k-arr-ink)"/>
@@ -403,10 +407,10 @@ function renderDocsTopologySvg(locale) {
   <!-- agent-engine -->
   <rect x="682" y="24" width="194" height="134" rx="5" fill="#FFFFFF" stroke="#0A0D0C" stroke-width="1.25"/>
   <text x="700" y="58" fill="#0A0D0C" font-size="14" font-weight="700" font-family="JetBrains Mono, ui-monospace, monospace">agent-engine</text>
-  <text x="700" y="80" fill="#047857" font-size="12.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${zh ? '可多实例水平扩展' : 'Horizontally scalable'}</text>
+  <text x="700" y="80" fill="#047857" font-size="12.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '수평 확장 지원' : zh ? '可多实例水平扩展' : 'Horizontally scalable'}</text>
   <line x1="700" y1="94" x2="858" y2="94" stroke="#E2E6E4"/>
-  <text x="700" y="116" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '前后台并行 Session' : 'Parallel task sessions'}</text>
-  <text x="700" y="136" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '固定版本 Skill + MCP' : 'Pinned Skills &amp; MCP'}</text>
+  <text x="700" y="116" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '전경·백그라운드 병렬 세션' : zh ? '前后台并行 Session' : 'Parallel task sessions'}</text>
+  <text x="700" y="136" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '버전 고정 Skill + MCP' : zh ? '固定版本 Skill + MCP' : 'Pinned Skills &amp; MCP'}</text>
 </svg>`;
 }
 
@@ -414,82 +418,82 @@ function renderBlogDiagram(kind, locale = 'zh') {
   const zh = locale === 'zh';
   switch (kind) {
     case 'compare-quadrant':
-      return `<div class="k-post-diagram"><svg viewBox="0 0 880 220" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${zh ? '四类产品抽象层级对照图' : 'Abstraction level comparison across four AI platform types'}">
+      return `<div class="k-post-diagram"><svg viewBox="0 0 880 220" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${locale === 'ko' ? '네 가지 AI 플랫폼 추상화 수준 비교' : zh ? '四类产品抽象层级对照图' : 'Abstraction level comparison across four AI platform types'}">
   <line x1="60" y1="184" x2="840" y2="184" stroke="#0A0D0C" stroke-width="1.2"/>
   <line x1="60" y1="24" x2="60" y2="184" stroke="#0A0D0C" stroke-width="1.2"/>
-  <text x="450" y="208" text-anchor="middle" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '组织协同与跨 IM 深度 →' : 'Cross-IM team collaboration depth →'}</text>
-  <text x="24" y="108" fill="#525D58" font-size="12.5" transform="rotate(-90 24 108)" text-anchor="middle" font-family="Inter, PingFang SC, sans-serif">${zh ? '任务自主闭环 →' : 'Autonomous task closure →'}</text>
+  <text x="450" y="208" text-anchor="middle" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'IM 간 팀 협업 깊이 →' : zh ? '组织协同与跨 IM 深度 →' : 'Cross-IM team collaboration depth →'}</text>
+  <text x="24" y="108" fill="#525D58" font-size="12.5" transform="rotate(-90 24 108)" text-anchor="middle" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '자율 작업 완료 →' : zh ? '任务自主闭环 →' : 'Autonomous task closure →'}</text>
   <line x1="450" y1="24" x2="450" y2="184" stroke="#D3DBD7" stroke-dasharray="4 4"/>
   <line x1="60" y1="104" x2="840" y2="104" stroke="#D3DBD7" stroke-dasharray="4 4"/>
   <rect x="120" y="122" width="160" height="44" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
-  <text x="200" y="149" text-anchor="middle" fill="#0A0D0C" font-size="13.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${zh ? 'Coze · 轻量 Bot' : 'Coze · Light bots'}</text>
+  <text x="200" y="149" text-anchor="middle" fill="#0A0D0C" font-size="13.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'Coze · 경량 봇' : zh ? 'Coze · 轻量 Bot' : 'Coze · Light bots'}</text>
   <rect x="190" y="48" width="176" height="44" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
-  <text x="278" y="75" text-anchor="middle" fill="#0A0D0C" font-size="13.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${zh ? 'Dify · 工作流 / RAG' : 'Dify · Workflows / RAG'}</text>
+  <text x="278" y="75" text-anchor="middle" fill="#0A0D0C" font-size="13.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'Dify · 워크플로/RAG' : zh ? 'Dify · 工作流 / RAG' : 'Dify · Workflows / RAG'}</text>
   <rect x="490" y="114" width="180" height="44" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
-  <text x="580" y="141" text-anchor="middle" fill="#0A0D0C" font-size="13.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${zh ? 'BetterYeah · 商业套件' : 'BetterYeah · Suite'}</text>
+  <text x="580" y="141" text-anchor="middle" fill="#0A0D0C" font-size="13.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'BetterYeah · 비즈니스 제품군' : zh ? 'BetterYeah · 商业套件' : 'BetterYeah · Suite'}</text>
   <rect x="610" y="40" width="218" height="50" rx="4" fill="#0B0F0E"/>
   <rect x="610" y="40" width="5" height="50" fill="#1EC28B"/>
-  <text x="722" y="69" text-anchor="middle" fill="#FFFFFF" font-size="13.5" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${zh ? 'KIKO · 岗位型 AI 员工' : 'KIKO · Role AI Employees'}</text>
+  <text x="722" y="69" text-anchor="middle" fill="#FFFFFF" font-size="13.5" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'KIKO · 직무별 AI 직원' : zh ? 'KIKO · 岗位型 AI 员工' : 'KIKO · Role AI Employees'}</text>
 </svg></div>`;
     case 'cross-im':
-      return `<div class="k-post-diagram"><svg viewBox="0 0 880 190" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${zh ? '企微、飞书、钉钉单向跨群协同示意图' : 'One-way cross-group collaboration across WeCom, Feishu, and DingTalk'}">
+      return `<div class="k-post-diagram"><svg viewBox="0 0 880 190" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${locale === 'ko' ? 'WeCom, Feishu, DingTalk 간 단방향 그룹 협업' : zh ? '企微、飞书、钉钉单向跨群协同示意图' : 'One-way cross-group collaboration across WeCom, Feishu, and DingTalk'}">
   <rect x="20" y="34" width="186" height="122" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
-  <text x="40" y="68" fill="#047857" font-size="12.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${zh ? '对外触客' : 'Customer-facing'}</text>
-  <text x="40" y="94" fill="#0A0D0C" font-size="15" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${zh ? '企业微信客户群' : 'WeCom client chat'}</text>
-  <text x="40" y="120" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '验证码核验联系人' : 'Verified contact mapping'}</text>
-  <text x="40" y="140" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '仅草稿，不越权外发' : 'Draft only · no auto-send'}</text>
+  <text x="40" y="68" fill="#047857" font-size="12.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '고객 접점' : zh ? '对外触客' : 'Customer-facing'}</text>
+  <text x="40" y="94" fill="#0A0D0C" font-size="15" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'WeCom 고객 그룹' : zh ? '企业微信客户群' : 'WeCom client chat'}</text>
+  <text x="40" y="120" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '인증된 연락처 매핑' : zh ? '验证码核验联系人' : 'Verified contact mapping'}</text>
+  <text x="40" y="140" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '초안만 작성 · 자동 전송 없음' : zh ? '仅草稿，不越权外发' : 'Draft only · no auto-send'}</text>
   <path d="M206 95H286" stroke="#047857" stroke-width="1.6"/>
-  <text x="246" y="84" text-anchor="middle" fill="#047857" font-size="12" font-family="Inter, PingFang SC, sans-serif">${zh ? '单向读取' : 'Read-only'}</text>
+  <text x="246" y="84" text-anchor="middle" fill="#047857" font-size="12" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '읽기 전용' : zh ? '单向读取' : 'Read-only'}</text>
   <rect x="286" y="24" width="308" height="142" rx="5" fill="#0B0F0E"/>
   <rect x="286" y="24" width="308" height="4" fill="#1EC28B"/>
-  <text x="312" y="62" fill="#FFFFFF" font-size="15" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${zh ? 'KIKO 跨平台 AI 员工' : 'KIKO Cross-IM AI Employee'}</text>
-  <text x="312" y="90" fill="#D5DDD9" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '1. 提炼现象与复现线索' : '1. Extract symptoms &amp; repro clues'}</text>
-  <text x="312" y="114" fill="#D5DDD9" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '2. 检索 GitHub PR / 飞书云文档 / CRM' : '2. Query GitHub PRs / Feishu Docs / CRM'}</text>
-  <text x="312" y="138" fill="#1EC28B" font-size="12.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${zh ? '3. 待人工确认后输出对外答复' : '3. Draft reply after human approval'}</text>
+  <text x="312" y="62" fill="#FFFFFF" font-size="15" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'KIKO 크로스 IM AI 직원' : zh ? 'KIKO 跨平台 AI 员工' : 'KIKO Cross-IM AI Employee'}</text>
+  <text x="312" y="90" fill="#D5DDD9" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '1. 현상과 재현 단서 정리' : zh ? '1. 提炼现象与复现线索' : '1. Extract symptoms &amp; repro clues'}</text>
+  <text x="312" y="114" fill="#D5DDD9" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '2. GitHub PR / Feishu 문서 / CRM 조회' : zh ? '2. 检索 GitHub PR / 飞书云文档 / CRM' : '2. Query GitHub PRs / Feishu Docs / CRM'}</text>
+  <text x="312" y="138" fill="#1EC28B" font-size="12.5" font-weight="600" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '3. 사람 확인 후 고객 답변 작성' : zh ? '3. 待人工确认后输出对外答复' : '3. Draft reply after human approval'}</text>
   <path d="M594 64H674" stroke="#525D58" stroke-width="1.5"/>
   <path d="M594 126H674" stroke="#525D58" stroke-width="1.5"/>
   <rect x="674" y="34" width="186" height="54" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
-  <text x="694" y="66" fill="#0A0D0C" font-size="14" font-weight="650" font-family="Inter, PingFang SC, sans-serif">${zh ? '飞书 · 产研与文档' : 'Feishu · R&amp;D &amp; Docs'}</text>
+  <text x="694" y="66" fill="#0A0D0C" font-size="14" font-weight="650" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'Feishu · 개발 및 문서' : zh ? '飞书 · 产研与文档' : 'Feishu · R&amp;D &amp; Docs'}</text>
   <rect x="674" y="102" width="186" height="54" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
-  <text x="694" y="134" fill="#0A0D0C" font-size="14" font-weight="650" font-family="Inter, PingFang SC, sans-serif">${zh ? '钉钉 · 审批与待办' : 'DingTalk · To-Dos'}</text>
+  <text x="694" y="134" fill="#0A0D0C" font-size="14" font-weight="650" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'DingTalk · 승인 및 할 일' : zh ? '钉钉 · 审批与待办' : 'DingTalk · To-Dos'}</text>
 </svg></div>`;
     case 'hitl-flow':
-      return `<div class="k-post-diagram"><svg viewBox="0 0 880 156" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${zh ? '待人工确认 requires_action 状态机流程' : 'Human-in-the-loop requires_action state machine flow'}">
+      return `<div class="k-post-diagram"><svg viewBox="0 0 880 156" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${locale === 'ko' ? '사람 확인 requires_action 상태 머신' : zh ? '待人工确认 requires_action 状态机流程' : 'Human-in-the-loop requires_action state machine flow'}">
   <rect x="16" y="42" width="172" height="72" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
-  <text x="36" y="72" fill="#0A0D0C" font-size="13.5" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${zh ? '后台任务运行' : 'Background task'}</text>
-  <text x="36" y="94" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '只读分析与起草' : 'Read-only check &amp; draft'}</text>
+  <text x="36" y="72" fill="#0A0D0C" font-size="13.5" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '백그라운드 작업 실행' : zh ? '后台任务运行' : 'Background task'}</text>
+  <text x="36" y="94" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '읽기 전용 분석 및 초안' : zh ? '只读分析与起草' : 'Read-only check &amp; draft'}</text>
   <path d="M188 78H236" stroke="#0A0D0C" stroke-width="1.4"/>
   <rect x="236" y="32" width="196" height="92" rx="5" fill="#0B0F0E"/>
   <rect x="236" y="32" width="196" height="4" fill="#1EC28B"/>
   <text x="256" y="66" fill="#1EC28B" font-size="12.5" font-weight="600" font-family="JetBrains Mono, ui-monospace, monospace">requires_action</text>
-  <text x="256" y="88" fill="#FFFFFF" font-size="13.5" font-weight="650" font-family="Inter, PingFang SC, sans-serif">${zh ? '命中高风险 · 停稳挂起' : 'High risk · cleanly paused'}</text>
-  <text x="256" y="108" fill="#A6B2AD" font-size="12" font-family="Inter, PingFang SC, sans-serif">${zh ? '持久化状态与 Diff' : 'State &amp; diff persisted'}</text>
+  <text x="256" y="88" fill="#FFFFFF" font-size="13.5" font-weight="650" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '고위험 감지 · 안전하게 일시 중지' : zh ? '命中高风险 · 停稳挂起' : 'High risk · cleanly paused'}</text>
+  <text x="256" y="108" fill="#A6B2AD" font-size="12" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '상태 및 Diff 저장' : zh ? '持久化状态与 Diff' : 'State &amp; diff persisted'}</text>
   <path d="M432 78H480" stroke="#047857" stroke-width="1.6"/>
   <rect x="480" y="42" width="176" height="72" rx="4" fill="#EEF8F4" stroke="#047857"/>
-  <text x="500" y="72" fill="#047857" font-size="13.5" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${zh ? '指定确认人审批' : 'Designated approver'}</text>
-  <text x="500" y="94" fill="#242B28" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '单次生效 · 不可撤回' : 'Single-use · auditable'}</text>
+  <text x="500" y="72" fill="#047857" font-size="13.5" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '지정된 담당자 승인' : zh ? '指定确认人审批' : 'Designated approver'}</text>
+  <text x="500" y="94" fill="#242B28" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '단일 사용 · 감사 가능' : zh ? '单次生效 · 不可撤回' : 'Single-use · auditable'}</text>
   <path d="M656 78H704" stroke="#047857" stroke-width="1.6"/>
   <rect x="704" y="42" width="160" height="72" rx="4" fill="#FFFFFF" stroke="#0A0D0C" stroke-width="1.2"/>
-  <text x="724" y="72" fill="#0A0D0C" font-size="13.5" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${zh ? '原位续跑' : 'Resume in place'}</text>
-  <text x="724" y="94" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '复用原 Task Session' : 'Same Task Session'}</text>
+  <text x="724" y="72" fill="#0A0D0C" font-size="13.5" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '중단 지점에서 재개' : zh ? '原位续跑' : 'Resume in place'}</text>
+  <text x="724" y="94" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '기존 Task Session 재사용' : zh ? '复用原 Task Session' : 'Same Task Session'}</text>
 </svg></div>`;
     case 'parallel-lanes':
-      return `<div class="k-post-diagram"><svg viewBox="0 0 880 184" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${zh ? '前台对话与三条后台任务并行泳道图' : 'Foreground chat with three parallel background task lanes'}">
+      return `<div class="k-post-diagram"><svg viewBox="0 0 880 184" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${locale === 'ko' ? '전경 대화와 병렬 백그라운드 작업 다이어그램' : zh ? '前台对话与三条后台任务并行泳道图' : 'Foreground chat with three parallel background task lanes'}">
   <rect x="16" y="20" width="848" height="36" rx="4" fill="#0B0F0E"/>
-  <text x="36" y="43" fill="#FFFFFF" font-size="13" font-weight="650" font-family="Inter, PingFang SC, sans-serif">${zh ? '主对话 (Conversation) · 前台持续沟通不阻塞' : 'Main Conversation · non-blocking foreground chat'}</text>
+  <text x="36" y="43" fill="#FFFFFF" font-size="13" font-weight="650" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '주 대화(Conversation) · 중단 없는 소통' : zh ? '主对话 (Conversation) · 前台持续沟通不阻塞' : 'Main Conversation · non-blocking foreground chat'}</text>
   <circle cx="838" cy="38" r="5" fill="#1EC28B"/>
   <rect x="16" y="70" width="272" height="92" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
   <text x="34" y="98" fill="#047857" font-size="12" font-weight="600" font-family="JetBrains Mono, ui-monospace, monospace">Task A</text>
-  <text x="34" y="122" fill="#0A0D0C" font-size="14" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${zh ? '客诉并行核查' : 'Parallel claim triage'}</text>
-  <text x="34" y="144" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '分诊表 · 回复草稿 · 待确认赔付' : 'Case log · drafts · approval gate'}</text>
+  <text x="34" y="122" fill="#0A0D0C" font-size="14" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '고객 문의 병렬 검토' : zh ? '客诉并行核查' : 'Parallel claim triage'}</text>
+  <text x="34" y="144" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '사례 기록 · 답변 초안 · 보상 확인' : zh ? '分诊表 · 回复草稿 · 待确认赔付' : 'Case log · drafts · approval gate'}</text>
   <rect x="304" y="70" width="272" height="92" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
   <text x="322" y="98" fill="#047857" font-size="12" font-weight="600" font-family="JetBrains Mono, ui-monospace, monospace">Task B</text>
-  <text x="322" y="122" fill="#0A0D0C" font-size="14" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${zh ? '会后待办主动跟进' : 'Post-meeting follow-up'}</text>
-  <text x="322" y="144" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '决议表 · 行动项 · 原文出处' : 'Decisions · owners · citations'}</text>
+  <text x="322" y="122" fill="#0A0D0C" font-size="14" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '회의 후 할 일 후속 처리' : zh ? '会后待办主动跟进' : 'Post-meeting follow-up'}</text>
+  <text x="322" y="144" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '결정 사항 · 담당자 · 출처' : zh ? '决议表 · 行动项 · 原文出处' : 'Decisions · owners · citations'}</text>
   <rect x="592" y="70" width="272" height="92" rx="4" fill="#FFFFFF" stroke="#D3DBD7"/>
   <text x="610" y="98" fill="#047857" font-size="12" font-weight="600" font-family="JetBrains Mono, ui-monospace, monospace">Task C</text>
-  <text x="610" y="122" fill="#0A0D0C" font-size="14" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${zh ? '电商 Excel 回款对账' : 'Excel settlement check'}</text>
-  <text x="610" y="144" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${zh ? '沙箱脚本校验 · 差异明细表' : 'Sandbox script · variance sheet'}</text>
+  <text x="610" y="122" fill="#0A0D0C" font-size="14" font-weight="700" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? 'Excel 정산 확인' : zh ? '电商 Excel 回款对账' : 'Excel settlement check'}</text>
+  <text x="610" y="144" fill="#525D58" font-size="12.5" font-family="Inter, PingFang SC, sans-serif">${locale === 'ko' ? '샌드박스 검증 · 차이 내역표' : zh ? '沙箱脚本校验 · 差异明细表' : 'Sandbox script · variance sheet'}</text>
 </svg></div>`;
     default:
       return '';
@@ -672,21 +676,21 @@ async function loadAllContent(webRoot, config, templateCatalog = { templates: []
     }
   }
 
-  const validTargets = new Set([
-    '/', '/about/', '/en/', '/login', '/register',
-    '/angel/', '/en/angel/',
-    '/docs/', '/blog/', '/templates/',
-    '/en/docs/', '/en/blog/', '/en/templates/',
-    '/docs/index.md', '/blog/index.md', '/templates/index.md',
-    '/en/docs/index.md', '/en/blog/index.md', '/en/templates/index.md',
-    '/blog/rss.xml', '/en/blog/rss.xml',
-    '/llms.txt', '/llms-full.txt', '/sitemap.xml', '/robots.txt',
-  ]);
-  for (const tpl of templateCatalog.templates || []) {
-    validTargets.add(`/templates/${tpl.key}/`);
-    validTargets.add(`/templates/${tpl.key}.md`);
-    validTargets.add(`/en/templates/${tpl.key}/`);
-    validTargets.add(`/en/templates/${tpl.key}.md`);
+  const validTargets = new Set(['/', '/about/', '/login', '/register', '/llms.txt', '/llms-full.txt', '/sitemap.xml', '/robots.txt']);
+  for (const locale of Object.keys(config.locales)) {
+    const l = config.locales[locale];
+    validTargets.add(localeHomePath(config, locale));
+    validTargets.add(`${l.prefix}/angel/`);
+    for (const section of ['docs', 'blog', 'templates']) {
+      const indexPath = l[`${section}Path`];
+      validTargets.add(indexPath);
+      validTargets.add(`${indexPath}index.md`);
+    }
+    validTargets.add(`${l.blogPath}rss.xml`);
+    for (const tpl of templateCatalog.templates || []) {
+      validTargets.add(`${l.templatesPath}${tpl.key}/`);
+      validTargets.add(`${l.templatesPath}${tpl.key}.md`);
+    }
   }
   for (const p of pages) {
     validTargets.add(p.urlPath);
@@ -696,7 +700,7 @@ async function loadAllContent(webRoot, config, templateCatalog = { templates: []
     for (const href of p.links) {
       if (!href.startsWith('/')) continue;
       const clean = href.split('#')[0].split('?')[0];
-      if (/^\/(?:en\/)?(?:docs|blog|templates)(?:\/|$)/.test(clean) && !validTargets.has(clean)) {
+      if (/^\/(?:en\/|ko\/)?(?:docs|blog|templates)(?:\/|$)/.test(clean) && !validTargets.has(clean)) {
         errors.push(`${p.relPath}: broken internal content link "${href}" (canonical trailing slash expected)`);
       }
     }
@@ -722,12 +726,22 @@ function buildTranslationMap(pages) {
   return byKey;
 }
 
+function translationPaths(pair) {
+  if (!pair || Object.keys(pair).length < 2) return null;
+  return Object.fromEntries(Object.entries(pair).map(([locale, page]) => [locale, page.urlPath]));
+}
+
+function sectionPaths(config, section, slug = '') {
+  return Object.fromEntries(Object.entries(config.locales).map(([locale, copy]) => [locale, `${copy[`${section}Path`]}${slug ? `${slug}/` : ''}`]));
+}
+
 function buildHreflangTags(config, alternates) {
   if (!alternates || Object.keys(alternates).length === 0) return '';
   const tags = [];
   if (alternates.zh) tags.push(`<link rel="alternate" hreflang="zh-CN" href="${escapeHtml(config.origin + alternates.zh)}" />`);
   if (alternates.en) tags.push(`<link rel="alternate" hreflang="en" href="${escapeHtml(config.origin + alternates.en)}" />`);
-  const xDefault = alternates.zh || alternates.en;
+  if (alternates.ko) tags.push(`<link rel="alternate" hreflang="ko" href="${escapeHtml(config.origin + alternates.ko)}" />`);
+  const xDefault = alternates.zh || alternates.en || alternates.ko;
   if (xDefault) tags.push(`<link rel="alternate" hreflang="x-default" href="${escapeHtml(config.origin + xDefault)}" />`);
   return tags.join('\n    ');
 }
@@ -741,7 +755,7 @@ function localeAuthHref(locale, mode) {
   return locale === 'zh' ? base : `${base}?lang=${encodeURIComponent(locale)}`;
 }
 
-function renderHeader(config, locale, activeSection, switchHref, showDocsMenu, showProgress) {
+function renderHeader(config, locale, activeSection, alternates, showDocsMenu, showProgress) {
   const l = config.locales[locale];
   const ui = l.ui;
   const homePath = localeHomePath(config, locale);
@@ -757,10 +771,15 @@ function renderHeader(config, locale, activeSection, switchHref, showDocsMenu, s
       </button>`
     : '';
 
-  const localeSeg =
-    locale === 'zh'
-      ? `<div class="k-locale-seg" aria-label="Language"><span class="is-current">中</span><span class="k-slash" aria-hidden="true">/</span><a class="k-lang-switch" href="${escapeHtml(switchHref)}" hreflang="en">${escapeHtml(l.switchLabel)}</a></div>`
-      : `<div class="k-locale-seg" aria-label="Language"><a class="k-lang-switch" href="${escapeHtml(switchHref)}" hreflang="zh-CN">${escapeHtml(l.switchLabel)}</a><span class="k-slash" aria-hidden="true">/</span><span class="is-current">EN</span></div>`;
+  // Language routes are authoritative translationKey pairs, not transformed slugs.
+  // When a page lacks a translation, switch to that locale's section index.
+  const localeLabels = { zh: '中文', en: 'EN', ko: 'KO' };
+  const localeSeg = `<div class="k-locale-seg" aria-label="Language">${Object.keys(config.locales).map((target) => {
+    const label = localeLabels[target] || target.toUpperCase();
+    if (target === locale) return `<span class="is-current">${escapeHtml(target === 'zh' ? '中' : label)}</span>`;
+    const href = alternates?.[target] || config.locales[target][`${activeSection}Path`] || localeHomePath(config, target);
+    return `<a class="k-lang-switch" href="${escapeHtml(href)}" hreflang="${escapeHtml(config.locales[target].hreflang)}">${escapeHtml(label)}</a>`;
+  }).join('<span class="k-slash" aria-hidden="true">/</span>')}</div>`;
 
   const templatesLink = l.templatesPath && ui.navTemplates
     ? `\n        <a href="${escapeHtml(l.templatesPath)}"${templatesActive}>${escapeHtml(ui.navTemplates)}</a>`
@@ -890,7 +909,7 @@ function renderFooter(config, locale, localeDocs, localePosts) {
           <li><a href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer">GitHub</a></li>
           <li data-kiko-site-contact-wrap><button type="button" class="k-footer-link-btn" data-kiko-site-contact-trigger>${escapeHtml(ui.footerContact)}</button></li>
           <li data-kiko-site-company-wrap><a href="https://weizhilingyu.com" target="_blank" rel="noopener noreferrer" data-kiko-site-company>${escapeHtml(locale === 'zh' ? '杭州未知领域有限公司' : config.org.nameEn)}</a></li>
-          <li><a href="${locale === 'zh' ? '/en/' : '/'}">${locale === 'zh' ? 'English site' : '中文站点'}</a></li>
+          ${Object.keys(config.locales).filter(target => target !== locale).map(target => `<li><a href="${escapeHtml(localeHomePath(config, target))}" hreflang="${escapeHtml(config.locales[target].hreflang)}">${escapeHtml({ zh: '中文站点', en: 'English site', ko: '한국어 사이트' }[target] || target)}</a></li>`).join('\n          ')}
         </ul>
       </div>
     </div>
@@ -921,7 +940,6 @@ function renderShell({
   publishedAt,
   updatedAt,
   alternates,
-  switchHref,
   jsonLd,
   assetHash,
   showDocsMenu,
@@ -963,9 +981,9 @@ function renderShell({
     <link rel="alternate" type="text/plain" title="LLMs.txt" href="${escapeHtml(config.origin)}/llms.txt" />
     <link rel="alternate" type="application/rss+xml" title="${escapeHtml(l.blogIndex.rssTitle)}" href="${escapeHtml(config.origin + rssPath)}" />${mdLink}
     <meta property="og:type" content="${escapeHtml(ogType)}" />
-    <meta property="og:site_name" content="${escapeHtml(locale === 'zh' ? 'KIKO 企业级AI员工云平台 (KIKONOW)' : 'KIKO (KIKONOW) Enterprise AI Employee Platform')}" />
+    <meta property="og:site_name" content="${escapeHtml(({ zh: 'KIKO 企业级AI员工云平台 (KIKONOW)', en: 'KIKO (KIKONOW) Enterprise AI Employee Platform', ko: 'KIKO(KIKONOW) 엔터프라이즈 AI 직원 플랫폼' }[locale]))}" />
     <meta property="og:locale" content="${escapeHtml(l.ogLocale)}" />
-    <meta property="og:locale:alternate" content="${escapeHtml(locale === 'zh' ? 'en_US' : 'zh_CN')}" />
+    ${Object.keys(config.locales).filter((target) => target !== locale).map(target => `<meta property="og:locale:alternate" content="${escapeHtml(config.locales[target].ogLocale)}" />`).join('\n    ')}
     <meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
     <meta property="og:title" content="${escapeHtml(pageTitle)}" />
     <meta property="og:description" content="${escapeHtml(description)}" />
@@ -981,7 +999,7 @@ ${safeJsonLd(jsonLd)}
   </head>
   <body${bodyClass ? ` class="${escapeHtml(bodyClass)}"` : ''}>
     <a class="k-skip" href="#main-content">${escapeHtml(ui.skipToContent)}</a>
-    ${renderHeader(config, locale, activeSection, switchHref, showDocsMenu, showProgress)}
+    ${renderHeader(config, locale, activeSection, alternates, showDocsMenu, showProgress)}
     ${mainHtml}
     ${includeCtaBand ? renderCtaBand(config, locale, ui) : ''}
     ${renderFooter(config, locale, localeDocs, localePosts)}
@@ -1214,7 +1232,7 @@ function renderTemplateIndexMarkdownMirror(config, locale, catalog) {
     '',
   ];
   for (const tpl of catalog.templates) {
-    const copy = tpl[locale];
+    const copy = tpl[locale] || tpl.en || tpl.zh;
     const url = `${config.origin}${l.templatesPath}${tpl.key}/`;
     const mdUrl = `${config.origin}${l.templatesPath}${tpl.key}.md`;
     const cat = catLabel.get(tpl.category) || tpl.category;
@@ -1228,7 +1246,7 @@ function renderTemplateIndexMarkdownMirror(config, locale, catalog) {
 function renderTemplateMarkdownMirror(config, locale, tpl, catalog) {
   const l = config.locales[locale];
   const ti = l.templatesIndex;
-  const copy = tpl[locale];
+  const copy = tpl[locale] || tpl.en || tpl.zh;
   const catLabel = new Map((l.templateCategories || []).map((c) => [c.id, c.label]));
   const industryLabel = l.templateIndustries?.[tpl.industry] || tpl.industry;
   const canonical = `${config.origin}${l.templatesPath}${tpl.key}/`;
@@ -1284,32 +1302,47 @@ function renderTemplateMarkdownMirror(config, locale, tpl, catalog) {
   return lines.join('\n');
 }
 
-function generateSitemapXml(config, pages, translationMap, templateCatalog, hasEnLanding, hasZhAngel, hasEnAngel) {
+function generateSitemapXml(config, pages, translationMap, templateCatalog, hasEnLanding, hasKoLanding, hasZhAngel, hasEnAngel, hasKoAngel) {
   const latest = pages.reduce((max, p) => (p.updatedAt > max ? p.updatedAt : max), '2026-12-06');
-  const rootAlternates = hasEnLanding ? { zh: '/', en: '/en/' } : null;
-  const aboutAlternates = hasEnLanding ? { zh: '/about/', en: '/en/' } : null;
-  const angelAlternates = hasZhAngel && hasEnAngel ? { zh: '/angel/', en: '/en/angel/' } : null;
+  const rootAlternates = hasEnLanding ? { zh: '/', en: '/en/', ...(hasKoLanding ? { ko: '/ko/' } : {}) } : null;
+  const aboutAlternates = hasEnLanding ? { zh: '/about/', en: '/en/', ...(hasKoLanding ? { ko: '/ko/' } : {}) } : null;
+  const angelAlternates = hasZhAngel && hasEnAngel ? { zh: '/angel/', en: '/en/angel/', ...(hasKoAngel ? { ko: '/ko/angel/' } : {}) } : null;
+  const hasKoDocs = pages.some((p) => p.locale === 'ko' && p.section === 'docs');
+  const hasKoBlog = pages.some((p) => p.locale === 'ko' && p.section === 'blog');
+  const docsAlternates = { zh: '/docs/', en: '/en/docs/', ...(hasKoDocs ? { ko: '/ko/docs/' } : {}) };
+  const blogAlternates = { zh: '/blog/', en: '/en/blog/', ...(hasKoBlog ? { ko: '/ko/blog/' } : {}) };
   const entries = [
     { loc: `${config.origin}/`, lastmod: latest, changefreq: 'weekly', priority: '1.0', alternates: rootAlternates },
     { loc: `${config.origin}/about/`, lastmod: latest, changefreq: 'weekly', priority: '0.95', alternates: aboutAlternates },
     ...(hasEnLanding ? [{ loc: `${config.origin}/en/`, lastmod: latest, changefreq: 'weekly', priority: '0.95', alternates: aboutAlternates }] : []),
+    ...(hasKoLanding ? [{ loc: `${config.origin}/ko/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: aboutAlternates }] : []),
     ...(hasZhAngel ? [{ loc: `${config.origin}/angel/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: angelAlternates }] : []),
     ...(hasEnAngel ? [{ loc: `${config.origin}/en/angel/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: angelAlternates }] : []),
-    { loc: `${config.origin}/docs/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: { zh: '/docs/', en: '/en/docs/' } },
-    { loc: `${config.origin}/blog/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: { zh: '/blog/', en: '/en/blog/' } },
-    { loc: `${config.origin}/en/docs/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: { zh: '/docs/', en: '/en/docs/' } },
-    { loc: `${config.origin}/en/blog/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: { zh: '/blog/', en: '/en/blog/' } },
+    ...(hasKoAngel ? [{ loc: `${config.origin}/ko/angel/`, lastmod: latest, changefreq: 'weekly', priority: '0.8', alternates: angelAlternates }] : []),
+    { loc: `${config.origin}/docs/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: docsAlternates },
+    { loc: `${config.origin}/blog/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: blogAlternates },
+    { loc: `${config.origin}/en/docs/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: docsAlternates },
+    { loc: `${config.origin}/en/blog/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: blogAlternates },
+    ...(hasKoDocs ? [{ loc: `${config.origin}/ko/docs/`, lastmod: latest, changefreq: 'weekly', priority: '0.8', alternates: docsAlternates }] : []),
+    ...(hasKoBlog ? [{ loc: `${config.origin}/ko/blog/`, lastmod: latest, changefreq: 'weekly', priority: '0.8', alternates: blogAlternates }] : []),
   ];
   if (templateCatalog.templates.length > 0) {
+    const tplIndexAlt = { zh: '/templates/', en: '/en/templates/', ...(config.locales.ko ? { ko: '/ko/templates/' } : {}) };
     entries.push(
-      { loc: `${config.origin}/templates/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: { zh: '/templates/', en: '/en/templates/' } },
-      { loc: `${config.origin}/en/templates/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: { zh: '/templates/', en: '/en/templates/' } },
+      { loc: `${config.origin}/templates/`, lastmod: latest, changefreq: 'weekly', priority: '0.9', alternates: tplIndexAlt },
+      { loc: `${config.origin}/en/templates/`, lastmod: latest, changefreq: 'weekly', priority: '0.85', alternates: tplIndexAlt },
+      ...(config.locales.ko ? [{ loc: `${config.origin}/ko/templates/`, lastmod: latest, changefreq: 'weekly', priority: '0.8', alternates: tplIndexAlt }] : []),
     );
     for (const tpl of templateCatalog.templates) {
-      const alt = { zh: `/templates/${tpl.key}/`, en: `/en/templates/${tpl.key}/` };
+      const alt = {
+        zh: `/templates/${tpl.key}/`,
+        en: `/en/templates/${tpl.key}/`,
+        ...(config.locales.ko ? { ko: `/ko/templates/${tpl.key}/` } : {}),
+      };
       entries.push(
         { loc: `${config.origin}${alt.zh}`, lastmod: latest, changefreq: 'weekly', priority: '0.8', alternates: alt },
         { loc: `${config.origin}${alt.en}`, lastmod: latest, changefreq: 'weekly', priority: '0.75', alternates: alt },
+        ...(alt.ko ? [{ loc: `${config.origin}${alt.ko}`, lastmod: latest, changefreq: 'weekly', priority: '0.7', alternates: alt }] : []),
       );
     }
   }
@@ -1317,7 +1350,7 @@ function generateSitemapXml(config, pages, translationMap, templateCatalog, hasE
     let alternates = null;
     if (p.translationKey) {
       const pair = translationMap.get(`${p.section}:${p.translationKey}`);
-      if (pair && pair.zh && pair.en) alternates = { zh: pair.zh.urlPath, en: pair.en.urlPath };
+      alternates = translationPaths(pair);
     }
     entries.push({
       loc: p.canonicalUrl,
@@ -1332,6 +1365,7 @@ function generateSitemapXml(config, pages, translationMap, templateCatalog, hasE
       const altLines = e.alternates
         ? `\n    <xhtml:link rel="alternate" hreflang="zh-CN" href="${escapeXml(config.origin + e.alternates.zh)}" />` +
           `\n    <xhtml:link rel="alternate" hreflang="en" href="${escapeXml(config.origin + e.alternates.en)}" />` +
+          (e.alternates.ko ? `\n    <xhtml:link rel="alternate" hreflang="ko" href="${escapeXml(config.origin + e.alternates.ko)}" />` : '') +
           `\n    <xhtml:link rel="alternate" hreflang="x-default" href="${escapeXml(config.origin + (e.alternates.zh || e.alternates.en))}" />`
         : '';
       return `  <url>
@@ -1543,10 +1577,14 @@ export async function buildContent({
   const hasZhLanding = Boolean(zhLandingHtml && zhLandingHtml.trim());
   const enLandingHtml = await loadOptionalFile(path.join(webRoot, 'content', 'en', 'landing.html'));
   const hasEnLanding = Boolean(enLandingHtml && enLandingHtml.trim());
+  const koLandingHtml = await loadOptionalFile(path.join(webRoot, 'content', 'ko', 'landing.html'));
+  const hasKoLanding = Boolean(koLandingHtml && koLandingHtml.trim());
   const zhAngelHtml = await loadOptionalFile(path.join(webRoot, 'content', 'zh', 'angel.html'));
   const hasZhAngel = Boolean(zhAngelHtml && zhAngelHtml.trim());
   const enAngelHtml = await loadOptionalFile(path.join(webRoot, 'content', 'en', 'angel.html'));
   const hasEnAngel = Boolean(enAngelHtml && enAngelHtml.trim());
+  const koAngelHtml = await loadOptionalFile(path.join(webRoot, 'content', 'ko', 'angel.html'));
+  const hasKoAngel = Boolean(koAngelHtml && koAngelHtml.trim());
   const pages = await loadAllContent(webRoot, config, templateCatalog);
   const translationMap = buildTranslationMap(pages);
   const allByUrl = new Map(pages.map((p) => [p.urlPath, p]));
@@ -1568,7 +1606,7 @@ export async function buildContent({
     js: createHash('sha256').update(jsRaw).digest('hex').slice(0, 10),
   };
 
-  const sitemapXml = generateSitemapXml(config, pages, translationMap, templateCatalog, hasEnLanding, hasZhAngel, hasEnAngel);
+  const sitemapXml = generateSitemapXml(config, pages, translationMap, templateCatalog, hasEnLanding, hasKoLanding, hasZhAngel, hasEnAngel, hasKoAngel);
   const llmsTxt = generateLlmsTxt(config, byLocale.zh.docs, byLocale.zh.posts, byLocale.en.docs, byLocale.en.posts, templateCatalog, hasEnLanding, hasZhAngel, hasEnAngel);
   const llmsFullTxt = generateLlmsFullTxt(config, byLocale.zh.docs, byLocale.zh.posts, byLocale.en.docs, byLocale.en.posts, templateCatalog, hasZhAngel, hasEnAngel);
 
@@ -1590,6 +1628,11 @@ export async function buildContent({
       written.push('en/index.html');
     }
 
+    if (hasKoLanding) {
+      await writeFileEnsured(path.join(outDir, 'ko', 'index.html'), koLandingHtml);
+      written.push('ko/index.html');
+    }
+
     if (hasZhAngel) {
       await writeFileEnsured(path.join(outDir, 'angel', 'index.html'), zhAngelHtml);
       written.push('angel/index.html');
@@ -1600,8 +1643,12 @@ export async function buildContent({
       written.push('en/angel/index.html');
     }
 
+    if (hasKoAngel) {
+      await writeFileEnsured(path.join(outDir, 'ko', 'angel', 'index.html'), koAngelHtml);
+      written.push('ko/angel/index.html');
+    }
+
     for (const locale of Object.keys(config.locales)) {
-      const otherLocale = locale === 'zh' ? 'en' : 'zh';
       const l = config.locales[locale];
       const ui = l.ui;
       const docs = byLocale[locale].docs;
@@ -1733,8 +1780,7 @@ export async function buildContent({
           mdAlternatePath: `${l.docsPath}index.md`,
           rssPath,
           ogType: 'website',
-          alternates: { zh: '/docs/', en: '/en/docs/' },
-          switchHref: config.locales[otherLocale].docsPath,
+          alternates: sectionPaths(config, 'docs'),
           jsonLd: docsIndexSchema,
           assetHash,
           showDocsMenu: true,
@@ -1757,8 +1803,7 @@ export async function buildContent({
         const prev = i > 0 ? docs[i - 1] : null;
         const next = i < docs.length - 1 ? docs[i + 1] : null;
         const pair = d.translationKey ? translationMap.get(`docs:${d.translationKey}`) : null;
-        const alternates = pair && pair.zh && pair.en ? { zh: pair.zh.urlPath, en: pair.en.urlPath } : null;
-        const switchHref = pair?.[otherLocale]?.urlPath || config.locales[otherLocale].docsPath;
+        const alternates = translationPaths(pair);
         const tocList = renderTocList(d.headings);
         const pagerHtml =
           prev || next
@@ -1852,7 +1897,7 @@ export async function buildContent({
           });
         }
 
-        const pageTitle = locale === 'zh' ? `${d.seoTitle} | KIKO 文档` : `${d.seoTitle} | KIKO Docs`;
+        const pageTitle = `${d.seoTitle} | KIKO ${ { zh: '文档', en: 'Docs', ko: '문서' }[locale] }`;
         const docRel = path.posix.join(l.prefix.replace(/^\//, ''), 'docs', d.slug, 'index.html');
         const mdRel = path.posix.join(l.prefix.replace(/^\//, ''), 'docs', `${d.slug}.md`);
 
@@ -1873,7 +1918,6 @@ export async function buildContent({
             publishedAt: d.publishedAt,
             updatedAt: d.updatedAt,
             alternates,
-            switchHref,
             jsonLd: { '@context': 'https://schema.org', '@graph': graph },
             assetHash,
             showDocsMenu: true,
@@ -2051,8 +2095,7 @@ export async function buildContent({
           mdAlternatePath: `${l.blogPath}index.md`,
           rssPath,
           ogType: 'website',
-          alternates: { zh: '/blog/', en: '/en/blog/' },
-          switchHref: config.locales[otherLocale].blogPath,
+          alternates: sectionPaths(config, 'blog'),
           jsonLd: blogIndexSchema,
           assetHash,
           showDocsMenu: false,
@@ -2076,8 +2119,7 @@ export async function buildContent({
       // 4. Individual Blog Post — Long-Form Publication Reading Experience
       for (const p of posts) {
         const pair = p.translationKey ? translationMap.get(`blog:${p.translationKey}`) : null;
-        const alternates = pair && pair.zh && pair.en ? { zh: pair.zh.urlPath, en: pair.en.urlPath } : null;
-        const switchHref = pair?.[otherLocale]?.urlPath || config.locales[otherLocale].blogPath;
+        const alternates = translationPaths(pair);
         const tocList = renderTocList(p.headings);
         const fallbackRelated = [...posts.filter((x) => x.slug !== p.slug).slice(0, 2), ...docs.slice(0, 2)];
         const catText = blogCatLabel.get(p.category) || p.category;
@@ -2167,7 +2209,7 @@ export async function buildContent({
           });
         }
 
-        const pageTitle = locale === 'zh' ? `${p.seoTitle} | KIKO 博客` : `${p.seoTitle} | KIKO Blog`;
+        const pageTitle = `${p.seoTitle} | KIKO ${ { zh: '博客', en: 'Blog', ko: '블로그' }[locale] }`;
         const postRel = path.posix.join(l.prefix.replace(/^\//, ''), 'blog', p.slug, 'index.html');
         const mdRel = path.posix.join(l.prefix.replace(/^\//, ''), 'blog', `${p.slug}.md`);
 
@@ -2189,7 +2231,6 @@ export async function buildContent({
             publishedAt: p.publishedAt,
             updatedAt: p.updatedAt,
             alternates,
-            switchHref,
             jsonLd: { '@context': 'https://schema.org', '@graph': graph },
             assetHash,
             showDocsMenu: false,
@@ -2228,7 +2269,7 @@ export async function buildContent({
 
         const cardsHtml = templateCatalog.templates
           .map((tpl) => {
-            const copy = tpl[locale];
+            const copy = tpl[locale] || tpl.en || tpl.zh;
             const href = `${l.templatesPath}${tpl.key}/`;
             const cat = tplCatLabel.get(tpl.category) || tpl.category;
             const ind = l.templateIndustries?.[tpl.industry] || tpl.industry;
@@ -2253,8 +2294,8 @@ export async function buildContent({
           ${copy.tags?.length ? `<div class="k-tpl-tags" style="margin-top:12px;">${copy.tags.map((tag) => `<span class="k-tpl-tag">${escapeHtml(tag)}</span>`).join('')}</div>` : ''}
         </div>
         <div class="k-tpl-card-foot">
-          <span>${locale === 'zh' ? `${pkgCount} 个能力包` : `${pkgCount} ${pkgCount === 1 ? 'package' : 'packages'}`}</span>
-          <span class="k-tpl-card-cta">${locale === 'zh' ? '查看详情' : 'View role'}</span>
+          <span>${locale === 'zh' ? `${pkgCount} 个能力包` : locale === 'ko' ? `역량 패키지 ${pkgCount}개` : `${pkgCount} ${pkgCount === 1 ? 'package' : 'packages'}`}</span>
+          <span class="k-tpl-card-cta">${({ zh: '查看详情', en: 'View role', ko: '직무 상세 보기' })[locale]}</span>
         </div>
       </a>`;
           })
@@ -2298,13 +2339,16 @@ export async function buildContent({
               isPartOf: { '@id': config.brand.websiteId },
               mainEntity: {
                 '@type': 'ItemList',
-                itemListElement: templateCatalog.templates.map((tpl, idx) => ({
-                  '@type': 'ListItem',
-                  position: idx + 1,
-                  name: tpl[locale].name,
-                  description: tpl[locale].role,
-                  url: `${config.origin}${l.templatesPath}${tpl.key}/`,
-                })),
+                itemListElement: templateCatalog.templates.map((tpl, idx) => {
+                  const itemCopy = tpl[locale] || tpl.en || tpl.zh;
+                  return {
+                    '@type': 'ListItem',
+                    position: idx + 1,
+                    name: itemCopy.name,
+                    description: itemCopy.role,
+                    url: `${config.origin}${l.templatesPath}${tpl.key}/`,
+                  };
+                }),
               },
             },
             breadcrumbNode([
@@ -2332,8 +2376,7 @@ export async function buildContent({
             mdAlternatePath: `${l.templatesPath}index.md`,
             rssPath,
             ogType: 'website',
-            alternates: { zh: '/templates/', en: '/en/templates/' },
-            switchHref: config.locales[otherLocale].templatesPath,
+            alternates: sectionPaths(config, 'templates'),
             jsonLd: tplIndexSchema,
             assetHash,
             showDocsMenu: false,
@@ -2351,7 +2394,7 @@ export async function buildContent({
         written.push(tplIndexRel);
 
         for (const tpl of templateCatalog.templates) {
-          const copy = tpl[locale];
+          const copy = tpl[locale] || tpl.en || tpl.zh;
           const urlPath = `${l.templatesPath}${tpl.key}/`;
           const mdPath = `${l.templatesPath}${tpl.key}.md`;
           const canonicalUrl = `${config.origin}${urlPath}`;
@@ -2413,13 +2456,14 @@ export async function buildContent({
           const othersHtml = templateCatalog.templates
             .filter((o) => o.key !== tpl.key)
             .slice(0, 3)
-            .map(
-              (o) => `<a class="k-related-item" href="${escapeHtml(`${l.templatesPath}${o.key}/`)}">
+            .map((o) => {
+              const otherCopy = o[locale] || o.en || o.zh;
+              return `<a class="k-related-item" href="${escapeHtml(`${l.templatesPath}${o.key}/`)}">
           <span class="k-related-kind">${escapeHtml(l.templateIndustries?.[o.industry] || o.industry)} - ${escapeHtml(tplCatLabel.get(o.category) || o.category)}</span>
-          <span class="k-related-title">${escapeHtml(o[locale].name)}</span>
-          <p class="k-related-desc">${escapeHtml(o[locale].role)}</p>
-        </a>`
-            )
+          <span class="k-related-title">${escapeHtml(otherCopy.name)}</span>
+          <p class="k-related-desc">${escapeHtml(otherCopy.role)}</p>
+        </a>`;
+            })
             .join('\n        ');
 
           const detailMain = `<main id="main-content">
@@ -2515,11 +2559,7 @@ export async function buildContent({
               mdAlternatePath: mdPath,
               rssPath,
               ogType: 'website',
-              alternates: {
-                zh: `/templates/${tpl.key}/`,
-                en: `/en/templates/${tpl.key}/`,
-              },
-              switchHref: `${config.locales[otherLocale].templatesPath}${tpl.key}/`,
+              alternates: sectionPaths(config, 'templates', tpl.key),
               jsonLd: detailSchema,
               assetHash,
               showDocsMenu: false,
@@ -2559,11 +2599,15 @@ export async function buildContent({
       zhPosts: byLocale.zh.posts.length,
       enDocs: byLocale.en.docs.length,
       enPosts: byLocale.en.posts.length,
+      koDocs: byLocale.ko?.docs.length ?? 0,
+      koPosts: byLocale.ko?.posts.length ?? 0,
       templates: templateCatalog.templates.length,
       hasZhLanding,
       hasEnLanding,
+      hasKoLanding,
       hasZhAngel,
       hasEnAngel,
+      hasKoAngel,
     },
     writtenCount: written.length,
   };

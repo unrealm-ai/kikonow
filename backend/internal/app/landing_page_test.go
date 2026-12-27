@@ -274,17 +274,22 @@ func TestLandingPageWorksWithoutStaticWebDir(t *testing.T) {
 func TestWebFilesServesStaticDocsAndBlogPages(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
-		"index.html":                 "<!doctype html><title>KIKO SPA</title>",
-		"sitemap.xml":                `<?xml version="1.0" encoding="UTF-8"?><urlset/>`,
-		"docs/index.html":            "<!doctype html><h1>KIKO Docs</h1>",
-		"docs/quickstart/index.html": "<!doctype html><h1>Quickstart</h1>",
-		"docs/quickstart.md":         "# Quickstart\n\nBody.\n",
-		"blog/index.html":            "<!doctype html><h1>KIKO Blog</h1>",
-		"blog/rss.xml":               `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"/>`,
-		"en/docs/index.html":         "<!doctype html><h1>KIKO Docs EN</h1>",
-		"en/blog/index.html":         "<!doctype html><h1>KIKO Blog EN</h1>",
-		"content-assets/site.css":    "body { margin: 0; }",
-		"brand/mark.svg":             "<svg/>",
+		"index.html":                    "<!doctype html><title>KIKO SPA</title>",
+		"sitemap.xml":                   `<?xml version="1.0" encoding="UTF-8"?><urlset/>`,
+		"docs/index.html":               "<!doctype html><h1>KIKO Docs</h1>",
+		"docs/quickstart/index.html":    "<!doctype html><h1>Quickstart</h1>",
+		"docs/quickstart.md":            "# Quickstart\n\nBody.\n",
+		"blog/index.html":               "<!doctype html><h1>KIKO Blog</h1>",
+		"blog/rss.xml":                  `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"/>`,
+		"en/docs/index.html":            "<!doctype html><h1>KIKO Docs EN</h1>",
+		"en/blog/index.html":            "<!doctype html><h1>KIKO Blog EN</h1>",
+		"ko/docs/index.html":            "<!doctype html><h1>KIKO 문서</h1>",
+		"ko/docs/quickstart/index.html": "<!doctype html><h1>빠른 시작</h1>",
+		"ko/docs/quickstart.md":         "# 빠른 시작\n",
+		"ko/blog/index.html":            "<!doctype html><h1>KIKO 블로그</h1>",
+		"ko/blog/rss.xml":               `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"/>`,
+		"content-assets/site.css":       "body { margin: 0; }",
+		"brand/mark.svg":                "<svg/>",
 	}
 	for rel, body := range files {
 		full := filepath.Join(dir, filepath.FromSlash(rel))
@@ -312,6 +317,9 @@ func TestWebFilesServesStaticDocsAndBlogPages(t *testing.T) {
 		{"/docs//quickstart", "/docs/quickstart/"},
 		{"/en/docs", "/en/docs/"},
 		{"/en/blog", "/en/blog/"},
+		{"/ko/docs", "/ko/docs/"},
+		{"/ko/docs/quickstart/index.html?ref=language", "/ko/docs/quickstart/?ref=language"},
+		{"/ko/blog", "/ko/blog/"},
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.req, nil))
@@ -330,6 +338,9 @@ func TestWebFilesServesStaticDocsAndBlogPages(t *testing.T) {
 		{"/blog/", "<!doctype html><h1>KIKO Blog</h1>"},
 		{"/en/docs/", "<!doctype html><h1>KIKO Docs EN</h1>"},
 		{"/en/blog/", "<!doctype html><h1>KIKO Blog EN</h1>"},
+		{"/ko/docs/", "<!doctype html><h1>KIKO 문서</h1>"},
+		{"/ko/docs/quickstart/", "<!doctype html><h1>빠른 시작</h1>"},
+		{"/ko/blog/", "<!doctype html><h1>KIKO 블로그</h1>"},
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
@@ -361,6 +372,8 @@ func TestWebFilesServesStaticDocsAndBlogPages(t *testing.T) {
 	}{
 		{"/docs/quickstart.md", "text/markdown; charset=utf-8"},
 		{"/blog/rss.xml", "application/rss+xml; charset=utf-8"},
+		{"/ko/docs/quickstart.md", "text/markdown; charset=utf-8"},
+		{"/ko/blog/rss.xml", "application/rss+xml; charset=utf-8"},
 		{"/sitemap.xml", "application/xml; charset=utf-8"},
 	} {
 		w = httptest.NewRecorder()
@@ -378,7 +391,7 @@ func TestWebFilesServesStaticDocsAndBlogPages(t *testing.T) {
 	}
 
 	// Missing docs/blog/en routes and directories without index.html return HTTP 404 without hitting DB.
-	for _, missing := range []string{"/docs/missing", "/blog/missing/", "/en/", "/en/docs/missing", "/brand/", "/brand"} {
+	for _, missing := range []string{"/docs/missing", "/blog/missing/", "/en/", "/en/docs/missing", "/ko/docs/missing", "/brand/", "/brand"} {
 		w = httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, missing, nil))
 		if w.Code != http.StatusNotFound {
@@ -407,6 +420,11 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		"en/templates/index.md":                    "# AI Employee Templates\n",
 		"en/templates/business-analyst/index.html": "<!doctype html><html lang=\"en\"><h1>Business Data Analyst</h1>",
 		"en/templates/business-analyst.md":         "# Business Data Analyst\n",
+		"ko/index.html":                            "<!doctype html><html lang=\"ko-KR\"><h1>KIKO 한국어</h1>",
+		"ko/angel/index.html":                      "<!doctype html><html lang=\"ko-KR\"><h1>KIKO 엔젤 프로그램</h1>",
+		"ko/templates/index.html":                  "<!doctype html><h1>AI 직원 템플릿</h1>",
+		"ko/templates/business-analyst/index.html": "<!doctype html><h1>비즈니스 데이터 분석가</h1>",
+		"ko/templates/business-analyst.md":         "# 비즈니스 데이터 분석가\n",
 	}
 	for rel, body := range files {
 		full := filepath.Join(dir, filepath.FromSlash(rel))
@@ -435,6 +453,9 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		{"/templates/business-analyst", "/templates/business-analyst/"},
 		{"/en/templates", "/en/templates/"},
 		{"/en/templates/business-analyst", "/en/templates/business-analyst/"},
+		{"/ko", "/ko/"},
+		{"/ko/angel/index.html", "/ko/angel/"},
+		{"/ko/templates/business-analyst", "/ko/templates/business-analyst/"},
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.req, nil))
@@ -459,6 +480,11 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		{"/en/templates/index.md", "text/markdown; charset=utf-8", "# AI Employee Templates"},
 		{"/en/templates/business-analyst/", "text/html; charset=utf-8", "Business Data Analyst"},
 		{"/en/templates/business-analyst.md", "text/markdown; charset=utf-8", "# Business Data Analyst"},
+		{"/ko/", "text/html; charset=utf-8", "KIKO 한국어"},
+		{"/ko/angel/", "text/html; charset=utf-8", "KIKO 엔젤 프로그램"},
+		{"/ko/templates/", "text/html; charset=utf-8", "AI 직원 템플릿"},
+		{"/ko/templates/business-analyst/", "text/html; charset=utf-8", "비즈니스 데이터 분석가"},
+		{"/ko/templates/business-analyst.md", "text/markdown; charset=utf-8", "# 비즈니스 데이터 분석가"},
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
@@ -467,7 +493,7 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		}
 	}
 
-	for _, missing := range []string{"/angel/missing/", "/en/angel/missing/", "/templates/missing/", "/en/templates/missing/"} {
+	for _, missing := range []string{"/angel/missing/", "/en/angel/missing/", "/templates/missing/", "/en/templates/missing/", "/ko/angel/missing/", "/ko/templates/missing/"} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, missing, nil))
 		if w.Code != http.StatusNotFound {

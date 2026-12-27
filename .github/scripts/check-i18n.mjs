@@ -33,6 +33,14 @@ export const README_LOCALES = [
     requireRtl: false,
   },
   {
+    code: 'ko-KR',
+    label: '한국어',
+    path: 'docs/ko-KR/README.md',
+    previewPattern: /(?:^|\/)docs\/assets\/readme\/preview-carousel-(?:en|ko)\.webp$/,
+    architecturePattern: /(?:^|\/)docs\/architecture\/assets\/architecture-(?:en|ko)\.png$/,
+    requireRtl: false,
+  },
+  {
     code: 'ar-SA',
     label: 'العربية',
     path: 'docs/ar-SA/README.md',
@@ -59,6 +67,7 @@ const REQUIRED_REPO_LINK_TARGETS = [
 
 const HAN_RE = /[\u4e00-\u9fff]/;
 const KANA_RE = /[\u3040-\u30ff]/;
+const HANGUL_RE = /[\uac00-\ud7af]/;
 const ARABIC_RE = /[\u0600-\u06ff]/;
 const NORTHEAST_ARROW_RE = /\u2197|&nearr;|&#8599;|&#x2197;/i;
 
@@ -427,6 +436,10 @@ function parseReadmeStructure(repoRoot, localeSpec, rawText, headingCache) {
     if (!KANA_RE.test(stripped)) {
       errors.push(`${localeSpec.path}: expected Japanese kana content`);
     }
+  } else if (localeSpec.code === 'ko-KR') {
+    if (!HANGUL_RE.test(stripped)) {
+      errors.push(`${localeSpec.path}: expected Korean Hangul content`);
+    }
   } else if (localeSpec.code === 'ar-SA') {
     if (!ARABIC_RE.test(stripped)) {
       errors.push(`${localeSpec.path}: expected Arabic script content`);
@@ -576,7 +589,7 @@ export function checkDocsAndBlogI18n(repoRoot) {
     errors.push('Missing web/content/site.config.json');
   } else {
     const config = JSON.parse(readFileSync(siteConfigPath, 'utf8'));
-    for (const loc of ['zh', 'en']) {
+    for (const loc of ['zh', 'en', 'ko']) {
       if (!config?.locales?.[loc]) {
         errors.push(`web/content/site.config.json: missing locales.${loc}`);
       }
@@ -585,7 +598,7 @@ export function checkDocsAndBlogI18n(repoRoot) {
 
   for (const section of ['docs', 'blog']) {
     const byLocale = new Map();
-    for (const locale of ['zh', 'en']) {
+    for (const locale of ['zh', 'en', 'ko']) {
       const dir = path.join(repoRoot, 'web', 'content', locale, section);
       if (!existsSync(dir)) {
         errors.push(`Missing content directory: web/content/${locale}/${section}`);
@@ -613,12 +626,12 @@ export function checkDocsAndBlogI18n(repoRoot) {
           errors.push(`${relPath}: contains forbidden northeast arrow (U+2197)`);
         }
 
-        if (locale === 'en') {
+        if (locale !== 'zh') {
           // Allow explicit parenthetical Chinese brand clarifications such as (纷享销客 CRM).
           const withoutParentheticalBrand = stripFencedCodeBlocks(content).replace(/\([^)\n]*[\u4e00-\u9fff][^)\n]*\)/g, '');
           const hanMatch = /.{0,20}[\u4e00-\u9fff]+.{0,20}/.exec(withoutParentheticalBrand);
           if (hanMatch) {
-            errors.push(`${relPath}: unexpected untranslated Chinese text in English ${section} page: "${hanMatch[0].trim()}"`);
+            errors.push(`${relPath}: unexpected untranslated Chinese text in ${locale === "en" ? "English" : "Korean"} ${section} page: "${hanMatch[0].trim()}"`);
           }
         }
       }
@@ -627,17 +640,14 @@ export function checkDocsAndBlogI18n(repoRoot) {
     }
 
     const zhKeys = byLocale.get('zh');
-    const enKeys = byLocale.get('en');
-    if (zhKeys && enKeys) {
+    for (const [locale, language] of [['en', 'English'], ['ko', 'Korean']]) {
+      const translatedKeys = byLocale.get(locale);
+      if (!zhKeys || !translatedKeys) continue;
       for (const [tk, relPath] of zhKeys.entries()) {
-        if (!enKeys.has(tk)) {
-          errors.push(`${relPath}: translationKey "${tk}" has no English counterpart in web/content/en/${section}/`);
-        }
+        if (!translatedKeys.has(tk)) errors.push(`${relPath}: translationKey "${tk}" has no ${language} counterpart in web/content/${locale}/${section}/`);
       }
-      for (const [tk, relPath] of enKeys.entries()) {
-        if (!zhKeys.has(tk)) {
-          errors.push(`${relPath}: translationKey "${tk}" has no Chinese counterpart in web/content/zh/${section}/`);
-        }
+      for (const [tk, relPath] of translatedKeys.entries()) {
+        if (!zhKeys.has(tk)) errors.push(`${relPath}: translationKey "${tk}" has no Chinese counterpart in web/content/zh/${section}/`);
       }
     }
   }
@@ -684,7 +694,7 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
     }
   }
 
-  // 2. Bilingual landing and angel pages must declare matching lang, hreflang, og:locale, and EN CTAs.
+  // 2. Localized landing and angel pages must declare matching lang, hreflang, og:locale, and localized CTAs.
   const pageSpecs = [
     {
       rel: 'web/content/zh/landing.html',
@@ -693,6 +703,7 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
       ogAlt: 'en_US',
       hreflangZh: 'https://www.kikoteam.com/about/',
       hreflangEn: 'https://www.kikoteam.com/en/',
+      hreflangKo: 'https://www.kikoteam.com/ko/',
       isEn: false,
     },
     {
@@ -702,6 +713,7 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
       ogAlt: 'zh_CN',
       hreflangZh: 'https://www.kikoteam.com/about/',
       hreflangEn: 'https://www.kikoteam.com/en/',
+      hreflangKo: 'https://www.kikoteam.com/ko/',
       isEn: true,
     },
     {
@@ -711,6 +723,7 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
       ogAlt: 'en_US',
       hreflangZh: 'https://www.kikoteam.com/angel/',
       hreflangEn: 'https://www.kikoteam.com/en/angel/',
+      hreflangKo: 'https://www.kikoteam.com/ko/angel/',
       isEn: false,
     },
     {
@@ -720,7 +733,20 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
       ogAlt: 'zh_CN',
       hreflangZh: 'https://www.kikoteam.com/angel/',
       hreflangEn: 'https://www.kikoteam.com/en/angel/',
+      hreflangKo: 'https://www.kikoteam.com/ko/angel/',
       isEn: true,
+    },
+    {
+      rel: 'web/content/ko/landing.html',
+      htmlLang: 'ko-KR', ogLocale: 'ko_KR', ogAlt: 'en_US',
+      hreflangZh: 'https://www.kikoteam.com/about/', hreflangEn: 'https://www.kikoteam.com/en/', hreflangKo: 'https://www.kikoteam.com/ko/',
+      isKo: true,
+    },
+    {
+      rel: 'web/content/ko/angel.html',
+      htmlLang: 'ko-KR', ogLocale: 'ko_KR', ogAlt: 'en_US',
+      hreflangZh: 'https://www.kikoteam.com/angel/', hreflangEn: 'https://www.kikoteam.com/en/angel/', hreflangKo: 'https://www.kikoteam.com/ko/angel/',
+      isKo: true,
     },
   ];
 
@@ -740,6 +766,9 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
     if (!new RegExp(`hreflang=["']en["']\\s+href=["']${escapeRegExp(spec.hreflangEn)}["']`, 'i').test(html)) {
       errors.push(`${spec.rel}: missing hreflang="en" link to ${spec.hreflangEn}`);
     }
+    if (!new RegExp(`hreflang=["']ko["']\\s+href=["']${escapeRegExp(spec.hreflangKo)}["']`, 'i').test(html)) {
+      errors.push(`${spec.rel}: missing hreflang="ko" link to ${spec.hreflangKo}`);
+    }
     if (!new RegExp(`<meta\\s+property=["']og:locale["']\\s+content=["']${escapeRegExp(spec.ogLocale)}["']`, 'i').test(html)) {
       errors.push(`${spec.rel}: missing og:locale "${spec.ogLocale}"`);
     }
@@ -749,9 +778,10 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
     if (NORTHEAST_ARROW_RE.test(html)) {
       errors.push(`${spec.rel}: contains forbidden northeast arrow (U+2197)`);
     }
-    if (spec.isEn) {
-      if (!/href=["']\/login\?lang=en["']/.test(html)) {
-        errors.push(`${spec.rel}: English landing page must link login CTA to /login?lang=en`);
+    if (spec.isEn || spec.isKo) {
+      const lang = spec.isKo ? 'ko' : 'en';
+      if (!new RegExp(`href=["']/login\\?lang=${lang}["']`).test(html)) {
+        errors.push(`${spec.rel}: localized landing page must link login CTA to /login?lang=${lang}`);
       }
       const sanitized = html
         .replace(/<!--[\s\S]*?-->/g, '')
@@ -761,7 +791,7 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
         .replace(/[\u4e00-\u9fff]ICP备\d+号(?:-\d+)?/g, '');
       const hanMatch = /.{0,20}[\u4e00-\u9fff]+.{0,20}/.exec(sanitized);
       if (hanMatch) {
-        errors.push(`${spec.rel}: unexpected untranslated Chinese characters in English landing page: "${hanMatch[0].trim()}"`);
+        errors.push(`${spec.rel}: unexpected untranslated Chinese characters in ${spec.isKo ? "Korean" : "English"} landing page: "${hanMatch[0].trim()}"`);
       }
     }
   }

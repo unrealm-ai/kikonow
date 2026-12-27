@@ -432,3 +432,26 @@ test('site-widget.js hydrates static page footer company, filings, emails, phone
   assert.ok(modal.textContent.includes('400-800-0000'));
   assert.equal(modal.querySelector('.kiko-sw-company a')?.textContent, '杭州未知领域有限公司');
 });
+
+test('Korean static contact widget localizes controls and preserves Korean legal navigation', async () => {
+  const widgetSrc = await fs.readFile('public/brand/site-widget.js', 'utf8');
+  const w = new Window({ url: 'https://www.kikoteam.com/ko/' });
+  w.document.documentElement.lang = 'ko-KR';
+  w.document.body.setAttribute('data-kiko-site-contact-fab', 'true');
+  w.document.body.innerHTML = '<footer><div data-kiko-site-meta></div></footer>';
+  const mockFetch = async () => Response.json({
+    wechat_group_qr: '/brand/community-group-qr.jpg', contact_emails: ['test@example.com'],
+    contact_phone: '', icp_filing: '', public_security_filing: '', company_name: '', company_website: '',
+    legal: { enabled: true, documents: [{ slug: 'terms', show_in_footer: true, title_zh: '用户协议', title_en: 'Terms of Service' }] },
+  });
+  new Function('window', 'document', 'navigator', 'fetch', 'URL', widgetSrc)(w, w.document, w.navigator, mockFetch, URL);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  const fab = w.document.querySelector('[data-testid="landing-site-contact-fab"]');
+  assert.ok(fab?.textContent.includes('문의하기'));
+  fab.click();
+  const modal = w.document.querySelector('[data-testid="site-contact-modal"]');
+  assert.ok(modal?.textContent.includes('연락처'));
+  assert.ok(modal?.textContent.includes('이메일 보내기'));
+  assert.equal(w.document.querySelector('[data-kiko-site-legal="terms"]')?.getAttribute('href'), '/legal/terms?lang=ko');
+  await w.happyDOM.abort();
+});
