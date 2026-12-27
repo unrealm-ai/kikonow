@@ -373,7 +373,9 @@ func runtimeDelegationReply(t *testing.T, ctx context.Context, w http.ResponseWr
 	args := map[string]any{"task_id": cardID}
 	switch {
 	case strings.Contains(text, "delegate-list"):
-		name, args = "task_card_list", map[string]any{"q": "处理启智"}
+		// This scenario queries the original card after its delegated turn
+		// and result report have completed. Include terminal cards explicitly.
+		name, args = "task_card_list", map[string]any{"q": "处理启智", "business_state": "all"}
 	case strings.Contains(text, "delegate-query"):
 		name = "task_card_get"
 	case strings.Contains(text, "delegate-send"):
