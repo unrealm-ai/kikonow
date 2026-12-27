@@ -103,3 +103,36 @@ func TestFeishuIdentityMissingOrDenied(t *testing.T) {
 		}
 	}
 }
+
+type failingCloseBody struct {
+	io.Reader
+	closed bool
+}
+
+func (b *failingCloseBody) Close() error {
+	b.closed = true
+	return errors.New("sensitive cleanup error")
+}
+
+func TestFeishuIdentityCloseFailureDoesNotChangeVerdict(t *testing.T) {
+	for _, status := range []int{200, 429} {
+		body := &failingCloseBody{Reader: strings.NewReader(`{"code":0}`)}
+		c := Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: status, Body: body, Header: http.Header{}}, nil
+		})}
+		raw, err := c.feishuIdentityQuery(context.Background(), "/bot/v3/info", "private-token", "permission denied")
+		if !body.closed {
+			t.Fatal("response was not closed")
+		}
+		if status == 200 {
+			if err != nil || string(raw) != `{"code":0}` {
+				t.Fatal(raw, err)
+			}
+		} else {
+			var failure *service.Error
+			if !errors.As(err, &failure) || failure.Code != "channel_validation_rate_limited" {
+				t.Fatal(err)
+			}
+		}
+	}
+}

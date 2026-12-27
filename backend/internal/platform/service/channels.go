@@ -223,17 +223,8 @@ func (s *ChannelService) putProvider(ctx context.Context, w, a, employee, provid
 			out.TenantID = ""
 			out.BotID = ""
 		}
-		// Only signed provider evidence can pin a manual Feishu binding. Compare
-		// under the same workspace transaction: an inbound event may have pinned
-		// the identity between credential test and save without changing revision.
-		if identity != nil {
-			if provider != "feishu" || !identity.validFeishu() {
-				return Fail("channel_test_required", 409, "请先验证当前渠道凭据后再保存")
-			}
-			if (out.TenantID != "" && out.TenantID != identity.TenantID) || (out.BotID != "" && out.BotID != identity.BotID) {
-				return Fail("channel_identity_conflict", 409, "飞书应用身份与原连接不一致，请核对凭据或重新换绑")
-			}
-			out.TenantID, out.BotID = identity.TenantID, identity.BotID
+		if e := applyVerifiedChannelIdentity(&out, provider, identity); e != nil {
+			return e
 		}
 		out.Revision = r.Version + 1
 		out.AppID = r.AppID
@@ -264,6 +255,23 @@ func (s *ChannelService) putProvider(ctx context.Context, w, a, employee, provid
 		return saveChannelConfig(ctx, t, &out, create)
 	})
 	return out, e
+}
+
+// Only signed provider evidence can pin a manual Feishu binding. Call inside
+// the workspace transaction: an inbound event may have pinned the identity
+// between credential test and save without changing revision.
+func applyVerifiedChannelIdentity(out *ChannelBinding, provider string, identity *ChannelCredentialIdentity) error {
+	if identity == nil {
+		return nil
+	}
+	if provider != "feishu" || !identity.validFeishu() {
+		return Fail("channel_test_required", 409, "请先验证当前渠道凭据后再保存")
+	}
+	if (out.TenantID != "" && out.TenantID != identity.TenantID) || (out.BotID != "" && out.BotID != identity.BotID) {
+		return Fail("channel_identity_conflict", 409, "飞书应用身份与原连接不一致，请核对凭据或重新换绑")
+	}
+	out.TenantID, out.BotID = identity.TenantID, identity.BotID
+	return nil
 }
 
 func saveChannelConfig(ctx context.Context, t ChannelTx, b *ChannelBinding, create bool) error {

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -66,7 +67,13 @@ func (c *Client) feishuIdentityQuery(ctx context.Context, path, token, permissio
 	if err != nil {
 		return nil, service.Fail("channel_validation_unavailable", 503, "飞书身份验证请求未完成，请稍后重试")
 	}
-	defer func() { _ = res.Body.Close() }()
+	defer func() {
+		if closeErr := res.Body.Close(); closeErr != nil {
+			// Closing a consumed response cannot change the credential verdict.
+			// Do not log upstream errors, which may include sensitive data.
+			slog.DebugContext(ctx, "Feishu identity response cleanup failed")
+		}
+	}()
 	raw, err := io.ReadAll(io.LimitReader(res.Body, (64<<10)+1))
 	if err != nil || len(raw) > 64<<10 {
 		return nil, service.Fail("channel_validation_unavailable", 503, "飞书身份验证响应无效")
