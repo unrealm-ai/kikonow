@@ -91,6 +91,22 @@ function handleSelectChange(event: Event) {
 
     <label v-else class="kiko-lang-select-wrap">
       <span class="kiko-lang-sr">{{ t('common.lang.label') }}</span>
+      <svg
+        class="kiko-lang-globe kiko-lang-select-globe"
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="M2.8 12h18.4" />
+        <path d="M12 2.5a14.5 14.5 0 0 1 3.8 9.5 14.5 14.5 0 0 1-3.8 9.5 14.5 14.5 0 0 1-3.8-9.5A14.5 14.5 0 0 1 12 2.5Z" />
+      </svg>
       <select
         class="kiko-lang-select"
         :value="locale"
@@ -101,6 +117,20 @@ function handleSelectChange(event: Event) {
           {{ opt.label }}
         </option>
       </select>
+      <svg
+        class="kiko-lang-chevron"
+        width="12"
+        height="12"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <path d="m6 9 6 6 6-6" />
+      </svg>
     </label>
   </div>
 </template>
@@ -198,14 +228,94 @@ function handleSelectChange(event: Event) {
   opacity: 0.85;
 }
 
+.kiko-lang-select-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  color: var(--kiko-lang-text, var(--id-text-secondary, #54514C));
+}
+
+.kiko-lang-switcher--menu .kiko-lang-select-wrap {
+  width: 100%;
+}
+
+.kiko-lang-select-globe {
+  position: absolute;
+  left: 11px;
+  pointer-events: none;
+  color: inherit;
+}
+
+.kiko-lang-chevron {
+  position: absolute;
+  right: 10px;
+  width: 12px;
+  height: 12px;
+  display: block;
+  pointer-events: none;
+  opacity: 0.72;
+  color: inherit;
+}
+
 .kiko-lang-select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: var(--kiko-lang-height, 30px);
   border: 1px solid var(--kiko-lang-border, var(--id-border-subtle, #E5E3DC));
+  background: var(--kiko-lang-bg, var(--id-bg-surface, #FFFFFF));
+  color: var(--kiko-lang-text, var(--id-text-secondary, #54514C));
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  border-radius: 999px;
+  padding: 0 28px 0 30px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kiko-lang-switcher--compact .kiko-lang-select {
+  font-size: 12px;
+  padding: 0 24px 0 28px;
+}
+
+.kiko-lang-switcher--compact .kiko-lang-select-globe {
+  left: 9px;
+}
+
+.kiko-lang-switcher--compact .kiko-lang-chevron {
+  right: 8px;
+}
+
+.kiko-lang-switcher--menu .kiko-lang-select {
+  width: 100%;
+  height: 32px;
+  border-radius: 8px;
+  font-size: 12.5px;
   background: var(--kiko-lang-active-bg, var(--id-bg-surface, #FFFFFF));
   color: var(--kiko-lang-text-hover, var(--id-text-primary, #181715));
-  font-size: 12px;
-  border-radius: 8px;
-  padding: 4px 8px;
-  cursor: pointer;
+}
+
+.kiko-lang-select-wrap:hover {
+  color: var(--kiko-lang-text-hover, var(--id-text-primary, #181715));
+}
+
+.kiko-lang-select:hover {
+  border-color: var(--kiko-lang-border-hover, var(--id-border-strong, #D3D0C8));
+  background: var(--kiko-lang-bg-hover, var(--id-bg-muted, #F2F1EC));
+  color: var(--kiko-lang-text-hover, var(--id-text-primary, #181715));
+}
+
+.kiko-lang-select:focus-visible {
+  outline: none;
+  border-color: var(--id-accent-primary-border, rgba(10, 131, 92, 0.34));
+  box-shadow: var(--id-focus-ring, 0 0 0 2.5px rgba(10, 131, 92, 0.24));
+}
+
+.kiko-lang-select option {
+  background: var(--kiko-lang-active-bg, var(--id-bg-surface, #FFFFFF));
+  color: var(--kiko-lang-text-hover, var(--id-text-primary, #181715));
 }
 
 .kiko-lang-sr {

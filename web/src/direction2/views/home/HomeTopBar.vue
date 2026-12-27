@@ -230,6 +230,9 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick));
   .theme-toggle svg { width: 16px; height: 16px; }
   .lang { --kiko-lang-height: 32px; }
   .lang :deep(.kiko-lang-btn--single) { padding: 0 9px !important; font-size: 12px; gap: 4px; }
+  .lang :deep(.kiko-lang-select) { padding: 0 22px 0 26px; font-size: 12px; }
+  .lang :deep(.kiko-lang-select-globe) { left: 8px; }
+  .lang :deep(.kiko-lang-chevron) { right: 6px; }
   .link-plain { padding: 0 6px; height: 32px; font-size: 13px; }
   .btn-mint { height: 32px; padding: 0 12px; font-size: 12.5px; }
 }

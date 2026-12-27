@@ -409,32 +409,20 @@ async function selectAvatar(av: string) {
   if (ok) showAvatarPickerModal.value = false;
 }
 
-const personaExecutionEngine = computed<ExecutionEngine>(() =>
-  normalizeExecutionEngine(currentEditingEmp.value?.executionEngine)
-);
-
-const personaEngineMeta = computed(() =>
-  getExecutionEngineMeta(personaExecutionEngine.value)
-);
-
+const personaExecutionEngine = computed<ExecutionEngine>(() => normalizeExecutionEngine(currentEditingEmp.value?.executionEngine));
+const personaEngineMeta = computed(() => getExecutionEngineMeta(personaExecutionEngine.value));
 const successRateMeta = computed(() => {
   const pct = parsePercentValue(currentEditingEmp.value?.stats.successRate ?? undefined, -1);
-  if (pct < 0) return null;
-  return pct >= 90 ? { tone: 'success' as const, label: t('shell.home.gateway.healthy') } : { tone: 'warning' as const, label: t('tasks.presentation.employeeStatus.warning') };
+  return pct < 0 ? null : pct >= 90
+    ? { tone: 'success' as const, label: t('shell.home.gateway.healthy') }
+    : { tone: 'warning' as const, label: t('tasks.presentation.employeeStatus.warning') };
 });
-
 const personaCompatibleModels = computed(() =>
   realPlatform
     ? modelsCatalog.value.filter(m => m.enabled && supportsEmployeeHarness(m.protocol,personaExecutionEngine.value) && m.protocol !== 'codex_local' && (personaExecutionEngine.value !== 'claude_code' || (m.id.startsWith('platform:') || !!m.apiKeyMasked)))
     : filterModelsByEngine(modelsCatalog.value, personaExecutionEngine.value)
 );
-
-const personaModelSelectOptions = computed(() =>
-  personaCompatibleModels.value.map(m => ({
-    label: m.isDefault ? t('workforce.create.modelDefaultLabel', { name: m.name }) : m.name,
-    value: m.id
-  }))
-);
+const personaModelSelectOptions = computed(() => personaCompatibleModels.value.map(m => ({ label: m.isDefault ? t('workforce.create.modelDefaultLabel', { name: m.name }) : m.name, value: m.id })));
 
 function handlePersonaEngineChange(nextEngineRaw: ExecutionEngine) {
   if (!currentEditingEmp.value) return;
