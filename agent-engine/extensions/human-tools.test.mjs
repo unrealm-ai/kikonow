@@ -359,7 +359,7 @@ test("late required chat MCP gets one bounded recheck without repeating registra
   assert.equal(names.size, 0);
 });
 
-test("task-card handoff fences one turn without parking the next input", async () => {
+test("task-card handoff excludes a second terminal intent without fencing other tools or the next input", async () => {
   const dir = mkdtempSync(join(tmpdir(), "kiko-card-handoff-"));
   const path = join(dir, "config.json");
   const prior = process.env.KIKO_HUMAN_TOOLS_CONFIG;
@@ -409,13 +409,20 @@ test("task-card handoff fences one turn without parking the next input", async (
     const receipt = await handoff.execute("tool-invocation",{task_id:"same-card",target_employee_id:"employee-b",summary:"已核对原值",files:[{kind:"project_file",path:"inputs/check.csv"}]});
     assert.equal(receipt.terminate,undefined);
     hooks.get("before_provider_request")({}, {abort(){assert.fail("successful handoff must allow a final answer");}});
-    assert.equal(hooks.get("tool_call")({toolName:"another_tool"},branch(["another_tool"])).block,true);
-    assert.equal(hooks.get("tool_call")({toolName:"mcp__task_cards__task_card_get"},branch(["mcp__task_cards__task_card_get"])),undefined);
+    for (const name of ["another_tool", "bash", "mcp__task_cards__task_card_get"]) {
+      assert.equal(hooks.get("tool_call")({toolName:name},branch([name])),undefined, name);
+    }
+    for (const name of ["task_card_handoff", "task_card_confirmation_request", "task_card_confirmation_replace"]) {
+      const blocked = hooks.get("tool_call")({toolName:name},branch([name]));
+      assert.equal(blocked.block,true, name);
+      assert.equal(blocked.terminate,undefined, name);
+    }
     assert.equal(receipt.details.work_boundary_id,"transfer");
     assert.deepEqual(operations,["card_handoff_candidates","card_handoff_prepare"]);
     write("second");
     await start();
     assert.equal(hooks.get("tool_call")({toolName:"another_tool"},branch(["another_tool"])),undefined);
+    assert.equal(hooks.get("tool_call")({toolName:"task_card_handoff"},branch(["task_card_handoff"])),undefined);
   } finally {
     globalThis.fetch = originalFetch;
     if (prior===undefined) delete process.env.KIKO_HUMAN_TOOLS_CONFIG;
@@ -486,10 +493,18 @@ test("card confirmation is turn-scoped, exclusive, and leaves the next chat turn
     assert.equal(handlers.get("tool_call")({toolName:"mcp__task_progress__task_card_update_progress"}, branch(["mcp__task_progress__task_card_update_progress"])), undefined);
     assert.deepEqual(JSON.parse(result.content[0].text), {status:"accepted",request_id:"request"});
     assert.deepEqual(operations, ["request"]);
-    assert.equal(handlers.get("tool_call")({toolName: "other_tool"}, branch(["other_tool"])).block, true);
+    for (const name of ["other_tool", "bash"]) {
+      assert.equal(handlers.get("tool_call")({toolName:name},branch([name])),undefined, name);
+    }
+    for (const name of ["task_card_confirmation_request", "task_card_confirmation_replace", "task_card_handoff"]) {
+      const blocked = handlers.get("tool_call")({toolName:name},branch([name]));
+      assert.equal(blocked.block,true, name);
+      assert.equal(blocked.terminate,undefined, name);
+    }
     await handlers.get("before_agent_start")({}, {abort: () => assert.fail("unexpected abort")});
     assert(active.includes("task_card_confirmation_replace"));
     assert.equal(handlers.get("tool_call")({toolName:"other_tool"}, branch(["other_tool","task_card_confirmation_replace"])).block,true);
+    assert.equal(handlers.get("tool_call")({toolName:"task_card_confirmation_replace"}, branch(["task_card_confirmation_replace"])),undefined);
     const replacement = await tools.get("task_card_confirmation_replace").execute("replacement", {
       request_id:"old-request",request_version:"7",task_id:"original-card",goal:"修改后重新确认",type:"form",
       questions:[{id:"detail",text:"原因",required:true,answer_type:"text"}],

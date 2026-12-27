@@ -114,11 +114,11 @@ DECLARE root uuid;
 BEGIN
  WITH RECURSIVE chain AS (
   SELECT i.id,i.session_id,i.workspace_id,i.seq,i.submitted_by,i.channel_principal_id,i.channel_generation,
-   i.chat_admission_snapshot IS NOT NULL AS admitted,i.human_request_id,i.process_completion_id,i.video_generation_id,0 AS depth
+   i.chat_admission_snapshot IS NOT NULL AS admitted,i.human_request_id,i.process_completion_id,i.video_generation_id,i.report_id,0 AS depth
   FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id WHERE i.id=$1 AND s.mode='chat'
   UNION ALL
   SELECT src.id,src.session_id,src.workspace_id,src.seq,src.submitted_by,src.channel_principal_id,src.channel_generation,
-   src.chat_admission_snapshot IS NOT NULL,src.human_request_id,src.process_completion_id,src.video_generation_id,chain.depth+1
+   src.chat_admission_snapshot IS NOT NULL,src.human_request_id,src.process_completion_id,src.video_generation_id,src.report_id,chain.depth+1
   FROM chain JOIN LATERAL (
    SELECT h.authority_input_id AS id FROM manager_human_requests h WHERE h.id=chain.human_request_id
     AND h.resume_input_id=chain.id AND h.session_id=chain.session_id AND h.workspace_id=chain.workspace_id AND h.state IN ('approved','revised')
@@ -128,6 +128,11 @@ BEGIN
    UNION ALL
    SELECT v.input_id FROM platform_video_generations v WHERE v.id=chain.video_generation_id
     AND v.session_id=chain.session_id AND v.workspace_id=chain.workspace_id AND v.status IN ('ready','failed')
+   UNION ALL
+   SELECT r.origin_chat_input_id FROM manager_task_reports r
+    WHERE r.id=chain.report_id AND r.target_input_id=chain.id AND r.target_session_id=chain.session_id
+    AND r.workspace_id=chain.workspace_id AND r.status='admitted'
+    AND manager_admitted_task_report_live(chain.id)
   ) origin ON NOT chain.admitted AND chain.depth<16
   JOIN manager_inputs src ON src.id=origin.id AND src.session_id=chain.session_id AND src.workspace_id=chain.workspace_id
    AND src.seq<chain.seq AND src.submitted_by IS NOT DISTINCT FROM chain.submitted_by
@@ -338,6 +343,36 @@ $$;
 
 
 --
+-- Name: manager_correction_request(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.manager_correction_request(input_id uuid) RETURNS uuid
+    LANGUAGE sql STABLE
+    AS $_$
+ WITH RECURSIVE chain AS (
+ SELECT i.id,i.session_id,i.workspace_id,i.seq,i.human_request_id,i.process_completion_id,
+      i.submitted_by,i.channel_principal_id,i.channel_generation,i.admission_epoch,0 AS depth
+ FROM manager_inputs i WHERE i.id=$1
+ UNION ALL
+ SELECT src.id,src.session_id,src.workspace_id,src.seq,src.human_request_id,src.process_completion_id,
+      src.submitted_by,src.channel_principal_id,src.channel_generation,src.admission_epoch,c.depth+1
+ FROM chain c JOIN manager_process_completions p ON p.process_id=c.process_completion_id AND p.session_id=c.session_id AND p.workspace_id=c.workspace_id
+ JOIN manager_turns t ON t.id=p.origin_turn_id AND t.session_id=c.session_id
+ JOIN manager_inputs src ON src.id=t.input_id AND src.session_id=c.session_id AND src.workspace_id=c.workspace_id AND src.seq<c.seq
+ WHERE c.depth<16 AND c.human_request_id IS NULL
+ AND src.submitted_by IS NOT DISTINCT FROM c.submitted_by AND src.channel_principal_id IS NOT DISTINCT FROM c.channel_principal_id
+ AND src.channel_generation IS NOT DISTINCT FROM c.channel_generation AND src.admission_epoch=c.admission_epoch
+ )
+ SELECT h.id FROM chain c JOIN manager_human_requests h ON h.id=c.human_request_id AND h.resume_input_id=c.id AND h.session_id=c.session_id AND h.workspace_id=c.workspace_id
+ JOIN manager_sessions s ON s.id=c.session_id
+ WHERE h.state='revised' AND h.answer->>'decision'='revise' AND h.card_task_id IS NOT NULL AND h.card_gate_released_at IS NULL
+ AND s.lifecycle='active' AND s.card_released_at IS NULL AND s.stop_revision=s.applied_stop_revision AND h.stop_revision=s.stop_revision
+ AND manager_task_card_confirmation_current(h,s)
+ ORDER BY c.depth LIMIT 1
+$_$;
+
+
+--
 -- Name: manager_execution_epoch_matches(uuid, bigint); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -372,6 +407,47 @@ BEGIN
  WHERE i.id=$1 AND a.enabled;
  RETURN matched;
 END;
+$_$;
+
+
+--
+-- Name: manager_followup_chat_source(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.manager_followup_chat_source(input_id uuid) RETURNS uuid
+    LANGUAGE sql STABLE
+    AS $_$
+ SELECT root.id FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id
+ LEFT JOIN manager_tasks k ON k.id=s.task_id
+ LEFT JOIN manager_inputs first ON first.id=s.initial_input_id
+ LEFT JOIN LATERAL (
+   SELECT k2.source_chat_input_id AS id FROM manager_task_reports r
+   JOIN manager_inputs src ON src.id=r.source_input_id AND src.workspace_id=s.workspace_id
+   JOIN manager_sessions ex ON ex.id=src.session_id AND ex.mode='task' AND ex.workspace_id=s.workspace_id AND ex.agent_id=s.agent_id
+   JOIN manager_tasks k2 ON k2.id=ex.task_id AND k2.workspace_id=s.workspace_id AND k2.conversation_id=s.conversation_id
+   WHERE r.id=i.report_id AND r.status='admitted' AND r.target_input_id=i.id AND r.target_session_id=s.id
+     AND r.workspace_id=s.workspace_id AND k2.source_chat_session_id=s.id AND i.source_kind='task_report'
+     AND manager_runtime_input_actor_allowed(i.id)
+   UNION ALL
+   SELECT h.authority_input_id FROM manager_human_requests h
+   WHERE h.id=i.human_request_id AND h.session_id=s.id AND h.workspace_id=s.workspace_id AND h.resume_input_id=i.id
+     AND h.state IN ('approved','revised') AND manager_runtime_input_actor_allowed(i.id)
+   UNION ALL
+   SELECT t.input_id FROM manager_process_completions pc JOIN manager_turns t ON t.id=pc.origin_turn_id AND t.session_id=s.id
+   WHERE pc.process_id=i.process_completion_id AND pc.session_id=s.id AND pc.workspace_id=s.workspace_id
+     AND manager_runtime_input_actor_allowed(i.id)
+ ) continuation ON s.mode='chat'
+ JOIN manager_inputs root ON root.id=CASE
+   WHEN s.mode='chat' THEN COALESCE(manager_admitted_chat_source(i.id),CASE WHEN manager_ordinary_chat_source(i.id) THEN i.id END,continuation.id)
+   ELSE COALESCE(manager_admitted_chat_source(i.delegated_from_input_id),manager_admitted_chat_source(first.delegated_from_input_id),k.source_chat_input_id,i.delegated_from_input_id,first.delegated_from_input_id) END
+ JOIN manager_sessions origin ON origin.id=root.session_id AND origin.mode='chat'
+ WHERE i.id=$1 AND s.workspace_id=origin.workspace_id AND s.conversation_id=origin.conversation_id
+ AND s.agent_id=origin.agent_id AND root.source_kind='user' AND root.trigger_agent_loop
+ AND root.submitted_by IS NOT DISTINCT FROM i.submitted_by
+ AND root.channel_principal_id IS NOT DISTINCT FROM i.channel_principal_id
+ AND root.channel_generation IS NOT DISTINCT FROM i.channel_generation
+ AND root.status NOT IN ('canceled','rejected')
+ AND COALESCE(manager_admitted_chat_input_live(root.id),manager_runtime_input_actor_allowed(root.id),false)
 $_$;
 
 
@@ -974,7 +1050,6 @@ CREATE FUNCTION public.manager_input_actor_before_trigger_reports(input_id uuid)
   AND src.web_group_member_epoch IS NOT DISTINCT FROM i.web_group_member_epoch
   AND src.delegated_from_input_id IS NOT DISTINCT FROM i.delegated_from_input_id
   AND src.card_handoff_id IS NOT DISTINCT FROM i.card_handoff_id
-  AND NOT EXISTS(SELECT FROM manager_human_requests h WHERE h.id=src.human_request_id AND h.state='revised')
   AND manager_runtime_input_actor_allowed(src.id)
   AND (i.focus_task_id IS NULL OR EXISTS(
    SELECT FROM manager_task_card_inputs b JOIN manager_tasks k ON k.id=b.task_id
@@ -1775,10 +1850,8 @@ $_$;
 CREATE FUNCTION public.manager_turn_accepts_tool_calls(p_turn uuid) RETURNS boolean
     LANGUAGE sql STABLE
     AS $$
- SELECT NOT EXISTS(SELECT FROM manager_human_requests r
-                   WHERE r.turn_id=p_turn)
-    AND NOT EXISTS(SELECT FROM manager_task_card_handoffs h WHERE h.source_turn_id=p_turn)
-    AND NOT EXISTS(SELECT FROM manager_work_boundaries b WHERE b.turn_id=p_turn)
+ SELECT NOT EXISTS(SELECT FROM manager_human_requests r WHERE r.turn_id=p_turn AND r.card_task_id IS NULL)
+ AND NOT EXISTS(SELECT FROM manager_work_boundaries b WHERE b.turn_id=p_turn)
 $$;
 
 
@@ -2808,8 +2881,10 @@ CREATE TABLE public.manager_chat_intermediate_replies (
 CREATE TABLE public.manager_chat_schedule_operations (
     schedule_id uuid NOT NULL,
     source_session_id uuid NOT NULL,
-    actor_id uuid NOT NULL,
-    request_hash text NOT NULL
+    actor_id uuid,
+    request_hash text NOT NULL,
+    trigger_id uuid,
+    CONSTRAINT manager_schedule_operation_owner CHECK (((actor_id IS NULL) <> (trigger_id IS NULL)))
 );
 
 
@@ -2836,7 +2911,7 @@ CREATE TABLE public.manager_chat_schedules (
     workspace_id uuid NOT NULL,
     source_session_id uuid NOT NULL,
     source_input_id uuid NOT NULL,
-    actor_id uuid NOT NULL,
+    actor_id uuid,
     title text,
     instruction text NOT NULL,
     rule jsonb NOT NULL,
@@ -2847,9 +2922,13 @@ CREATE TABLE public.manager_chat_schedules (
     next_due timestamp with time zone,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     authorization_input_id uuid,
+    task_space_id uuid,
+    owner_trigger_id uuid,
+    owner_trigger_version bigint,
     CONSTRAINT manager_chat_schedules_check CHECK (((status = 'active'::text) = (next_due IS NOT NULL))),
     CONSTRAINT manager_chat_schedules_status_check CHECK ((status = ANY (ARRAY['active'::text, 'paused'::text, 'canceled'::text, 'completed'::text]))),
-    CONSTRAINT manager_chat_schedules_version_check CHECK ((version > 0))
+    CONSTRAINT manager_chat_schedules_version_check CHECK ((version > 0)),
+    CONSTRAINT manager_schedule_owner CHECK ((((actor_id IS NOT NULL) AND (task_space_id IS NULL) AND (owner_trigger_id IS NULL) AND (owner_trigger_version IS NULL)) OR ((actor_id IS NULL) AND (task_space_id IS NOT NULL) AND (owner_trigger_id IS NOT NULL) AND (owner_trigger_version > 0))))
 );
 
 
@@ -3764,6 +3843,7 @@ CREATE TABLE public.manager_trigger_events (
     input_id uuid,
     receipt jsonb,
     status text DEFAULT 'pending'::text NOT NULL,
+    derived_from_input_id uuid,
     CONSTRAINT manager_trigger_events_action_check CHECK ((action = ANY (ARRAY['create_task'::text, 'supplement_task'::text, 'cancel_task'::text, 'send_message'::text]))),
     CONSTRAINT manager_trigger_events_binding_version_check CHECK ((binding_version > 0)),
     CONSTRAINT manager_trigger_events_body_hash_check CHECK ((body_hash ~ '^[a-f0-9]{64}$'::text)),
@@ -6616,14 +6696,6 @@ ALTER TABLE ONLY public.manager_chat_intermediate_replies
 
 
 --
--- Name: manager_chat_schedule_operations manager_chat_schedule_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.manager_chat_schedule_operations
-    ADD CONSTRAINT manager_chat_schedule_operations_pkey PRIMARY KEY (source_session_id, actor_id, request_hash);
-
-
---
 -- Name: manager_chat_schedule_runs manager_chat_schedule_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9231,6 +9303,27 @@ CREATE INDEX manager_report_candidates ON public.manager_inputs USING btree (fin
 
 
 --
+-- Name: manager_schedule_actor_operation; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX manager_schedule_actor_operation ON public.manager_chat_schedule_operations USING btree (source_session_id, actor_id, request_hash) WHERE (actor_id IS NOT NULL);
+
+
+--
+-- Name: manager_schedule_space_owner; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_schedule_space_owner ON public.manager_chat_schedules USING btree (workspace_id, task_space_id, owner_trigger_id, created_at DESC, id DESC) WHERE (task_space_id IS NOT NULL);
+
+
+--
+-- Name: manager_schedule_trigger_operation; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX manager_schedule_trigger_operation ON public.manager_chat_schedule_operations USING btree (source_session_id, trigger_id, request_hash) WHERE (trigger_id IS NOT NULL);
+
+
+--
 -- Name: manager_sessions_current_task; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -10465,6 +10558,14 @@ ALTER TABLE ONLY public.manager_chat_schedule_operations
 
 
 --
+-- Name: manager_chat_schedule_operations manager_chat_schedule_operations_trigger_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_chat_schedule_operations
+    ADD CONSTRAINT manager_chat_schedule_operations_trigger_id_fkey FOREIGN KEY (trigger_id) REFERENCES public.manager_triggers(id) ON DELETE CASCADE;
+
+
+--
 -- Name: manager_chat_schedule_runs manager_chat_schedule_runs_schedule_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10489,6 +10590,14 @@ ALTER TABLE ONLY public.manager_chat_schedules
 
 
 --
+-- Name: manager_chat_schedules manager_chat_schedules_owner_trigger_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_chat_schedules
+    ADD CONSTRAINT manager_chat_schedules_owner_trigger_id_fkey FOREIGN KEY (owner_trigger_id) REFERENCES public.manager_triggers(id) ON DELETE CASCADE;
+
+
+--
 -- Name: manager_chat_schedules manager_chat_schedules_source_input_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -10502,6 +10611,14 @@ ALTER TABLE ONLY public.manager_chat_schedules
 
 ALTER TABLE ONLY public.manager_chat_schedules
     ADD CONSTRAINT manager_chat_schedules_source_session_id_fkey FOREIGN KEY (source_session_id) REFERENCES public.manager_sessions(id) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_chat_schedules manager_chat_schedules_task_space_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_chat_schedules
+    ADD CONSTRAINT manager_chat_schedules_task_space_id_fkey FOREIGN KEY (task_space_id) REFERENCES public.manager_task_spaces(id) ON DELETE CASCADE;
 
 
 --
@@ -11718,6 +11835,14 @@ ALTER TABLE ONLY public.manager_tasks
 
 ALTER TABLE ONLY public.manager_trigger_credentials
     ADD CONSTRAINT manager_trigger_credentials_trigger_id_fkey FOREIGN KEY (trigger_id) REFERENCES public.manager_triggers(id);
+
+
+--
+-- Name: manager_trigger_events manager_trigger_events_derived_from_input_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_trigger_events
+    ADD CONSTRAINT manager_trigger_events_derived_from_input_id_fkey FOREIGN KEY (derived_from_input_id) REFERENCES public.manager_inputs(id);
 
 
 --
