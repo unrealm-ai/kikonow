@@ -9,13 +9,13 @@
 .session-panel,
 .d2-conversations-page,
 .single-chat-shell {
-  /* 1. Neutral Surfaces */
+  /* 1. Neutral Surfaces — harmonized with KIKO Warm Porcelain */
   --gb-bg-pane: #FFFFFF;
-  --gb-bg-chrome: #FCFCFC;
-  --gb-bg-sidebar: #F5F5F5;
-  --gb-bg-drawer: #F8F8F8;
+  --gb-bg-chrome: #FCFCFB;
+  --gb-bg-sidebar: #F7F6F3;
+  --gb-bg-drawer: #F9F8F5;
   --gb-bg-elevated: #FFFFFF;
-  --gb-bg-elevated-hover: #F1F1F1;
+  --gb-bg-elevated-hover: #F2F1EC;
 
   /* 2. Interactive Neutral Fills */
   --gb-bg-hover: rgba(28, 28, 28, 0.06);

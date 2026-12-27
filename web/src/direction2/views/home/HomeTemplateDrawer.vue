@@ -24,7 +24,11 @@ const industry = computed(() => {
       <aside class="drawer" role="dialog" aria-modal="true" :aria-label="t('home.drawer.aria')" :aria-hidden="template ? undefined : 'true'" @keydown.esc="emit('close')">
         <template v-if="template">
           <div class="cover">
-            <button type="button" class="close" :aria-label="t('home.drawer.close')" @click="emit('close')">✕</button>
+            <button type="button" class="close" :aria-label="t('home.drawer.close')" @click="emit('close')">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
           </div>
           <div class="identity">
             <D2EmployeeAvatar :name="template.name" :preset="template.avatar" :identity-key="template.id" size="xl" rounded="square" class="avatar" />
@@ -95,8 +99,22 @@ const industry = computed(() => {
     radial-gradient(var(--home-stage-dot) 1px, transparent 1px) 0 0 / 16px 16px,
     var(--home-stage-bg);
 }
-.close { position: absolute; right: 16px; top: 16px; width: 34px; height: 34px; border-radius: 999px; background: var(--home-surface); border: 1px solid var(--home-line-2); color: var(--home-text-2); font-size: 13px; }
-.close:hover { background: var(--home-surface-2); color: var(--home-text); }
+.close {
+  position: absolute;
+  right: 16px;
+  top: 16px;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--home-surface);
+  border: 1px solid var(--home-line-2);
+  color: var(--home-text-2);
+  transition: background-color 160ms var(--home-ease), color 160ms var(--home-ease), border-color 160ms var(--home-ease);
+}
+.close:hover { background: var(--home-surface-2); color: var(--home-text); border-color: var(--home-line-3); }
 .identity { display: flex; align-items: flex-end; gap: 16px; padding: 0 24px; margin-top: -40px; position: relative; flex: none; }
 .avatar { box-shadow: 0 0 0 4px var(--home-surface); border-radius: 16px; }
 .identity-text { min-width: 0; padding-bottom: 4px; }

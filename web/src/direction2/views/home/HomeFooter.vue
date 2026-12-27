@@ -32,7 +32,7 @@ onMounted(() => {
   <footer class="home-footer">
     <div class="footer-container footer-inner">
       <span class="footer-brand">
-        <img src="/brand/mark.svg" alt="" width="22" height="18" />
+        <img :src="theme === 'dark' ? '/brand/mark-dark.svg' : '/brand/mark.svg'" alt="" width="22" height="18" />
         <strong>KIKO</strong>
         <template v-if="siteInfo.company_name || isSafeSiteLink(siteInfo.company_website)">
           <span aria-hidden="true">·</span>
@@ -106,7 +106,10 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.footer-container { max-width: 1440px; margin: 0 auto; padding: 0 40px; }
+.footer-container { max-width: 1440px; margin: 0 auto; padding: 0 56px; }
+@media (max-width: 1279px) {
+  .footer-container { padding: 0 32px; }
+}
 .home-footer { border-top: 1px solid var(--home-divider); }
 .footer-inner { padding-top: 26px; padding-bottom: 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--home-faint); }
 .footer-brand { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }

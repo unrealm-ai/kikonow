@@ -63,10 +63,10 @@ const initial = computed(() => {
   justify-content: center;
   flex-shrink: 0;
   overflow: hidden;
-  background: #EFF6FF;
-  color: #2563EB;
+  background: var(--id-bg-muted, #F2F1EC);
+  color: var(--id-accent-primary, #0A835C);
   font-weight: 700;
-  border: 1px solid #E2E8F0;
+  border: 1px solid var(--id-border-subtle, #E5E3DC);
   user-select: none;
 }
 .d2-emp-avatar--circle {

@@ -946,9 +946,11 @@ onUnmounted(() => {
       <div class="auth-brand-header">
         <div class="auth-brand-row">
           <div class="auth-brand-identity">
-            <img src="/brand/mark.svg" class="auth-brand-mark" alt="" aria-hidden="true" />
-            <span class="auth-brand-name">{{ t('common.brand.short') }}</span>
-            <span v-if="!modal" class="auth-brand-badge">{{ t('common.brand.descriptor') }}</span>
+            <img :src="theme === 'dark' ? '/brand/mark-dark.svg' : '/brand/mark.svg'" class="auth-brand-mark" alt="" aria-hidden="true" />
+            <div class="auth-brand-wordmark">
+              <span class="auth-brand-name">{{ t('common.brand.short') }}</span>
+              <span v-if="!modal" class="auth-brand-badge">{{ t('common.brand.descriptor') }}</span>
+            </div>
           </div>
           <LanguageSwitcher v-if="!modal" variant="pill" compact />
           <button
@@ -1775,8 +1777,11 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px 16px;
-  background: var(--id-bg-canvas);
+  padding: 32px 16px;
+  background:
+    radial-gradient(62% 48% at 80% 0%, rgba(43, 207, 153, 0.12) 0%, transparent 64%),
+    radial-gradient(48% 40% at 15% 100%, rgba(10, 131, 92, 0.06) 0%, transparent 60%),
+    var(--id-bg-canvas);
   color: var(--id-text-primary);
   font-family: var(--id-font-sans);
 }
@@ -1785,29 +1790,32 @@ onUnmounted(() => {
   width: 100%;
   color: var(--id-text-primary);
   font-family: var(--id-font-sans);
-  --id-accent-primary: #0b8f66;
-  --id-accent-primary-hover: #087250;
+  --id-accent-primary: #0A835C;
+  --id-accent-primary-hover: #086E4D;
   --id-focus-ring: 0 0 0 3px rgba(43, 207, 153, 0.24);
 }
 
 .auth-modal-host.is-dark {
   --id-bg-surface: #151716;
-  --id-bg-muted: #1e2120;
+  --id-bg-muted: #1E2120;
   --id-border-subtle: rgba(255, 255, 255, 0.12);
-  --id-border-hairline: rgba(255, 255, 255, 0.08);
-  --id-text-primary: #f4f6f5;
-  --id-text-secondary: #b4beb9;
-  --id-text-muted: #8a9590;
-  --id-accent-primary: #2bcf99;
-  --id-accent-primary-hover: #4fe0b0;
+  --id-border-hairline: rgba(255, 255, 255, 0.09);
+  --id-text-primary: #F4F6F5;
+  --id-text-secondary: #C5CECA;
+  --id-text-muted: #8F9B95;
+  --id-accent-primary: #2BCF99;
+  --id-accent-primary-hover: #4FE0B0;
 }
 
 .auth-card {
-  width: min(440px, 100%);
-  background: var(--id-bg-surface);
+  width: min(444px, 100%);
+  background:
+    radial-gradient(95% 42% at 100% 0%, rgba(43, 207, 153, 0.10) 0%, transparent 62%),
+    var(--id-bg-surface);
   border: 1px solid var(--id-border-subtle);
-  border-radius: var(--id-radius-lg);
-  padding: 24px;
+  border-radius: 20px;
+  box-shadow: var(--id-shadow-lg);
+  padding: 28px 28px 24px;
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -1817,6 +1825,7 @@ onUnmounted(() => {
   width: 100%;
   border: 0;
   border-radius: 20px;
+  box-shadow: none;
   padding: 24px 24px 22px;
   background:
     radial-gradient(95% 45% at 100% 0%, rgba(43, 207, 153, 0.12) 0%, transparent 62%),
@@ -1875,40 +1884,53 @@ onUnmounted(() => {
 .auth-brand-identity {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
-  flex-wrap: wrap;
+}
+
+.auth-brand-wordmark {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
 }
 
 .auth-brand-mark {
-  width: 24px;
+  width: 28px;
   height: 24px;
   display: block;
   object-fit: contain;
+  flex-shrink: 0;
 }
 
 .auth-brand-name {
   font-size: 16px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.15;
   color: var(--id-text-primary);
 }
 
 .auth-brand-badge {
   font-size: 12px;
-  font-weight: 500;
-  color: var(--id-text-secondary);
-  background: var(--id-bg-muted);
-  border: 1px solid var(--id-border-subtle);
-  border-radius: var(--id-radius-sm);
-  padding: 2px 8px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--id-text-muted);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .auth-title {
-  margin: 4px 0 0;
-  font-size: 20px;
-  line-height: 28px;
-  font-weight: 600;
+  margin: 6px 0 0;
+  font-size: 22px;
+  line-height: 1.3;
+  font-weight: 700;
+  letter-spacing: -0.02em;
   color: var(--id-text-primary);
 }
 
@@ -2150,7 +2172,7 @@ onUnmounted(() => {
   justify-content: center;
   gap: 6px 12px;
   flex-wrap: wrap;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--id-text-muted);
 }
 

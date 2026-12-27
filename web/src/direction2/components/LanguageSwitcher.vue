@@ -49,7 +49,22 @@ function handleSelectChange(event: Event) {
       :title="t('common.lang.switchTo', { label: nextOption.label })"
       @click="select(nextOption.code)"
     >
-      <span class="kiko-lang-globe" aria-hidden="true">🌐</span>
+      <svg
+        class="kiko-lang-globe"
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.8"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+      >
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="M2.8 12h18.4" />
+        <path d="M12 2.5a14.5 14.5 0 0 1 3.8 9.5 14.5 14.5 0 0 1-3.8 9.5 14.5 14.5 0 0 1-3.8-9.5A14.5 14.5 0 0 1 12 2.5Z" />
+      </svg>
       <span>{{ props.compact ? nextOption.shortLabel : nextOption.label }}</span>
     </button>
 
@@ -103,49 +118,49 @@ function handleSelectChange(event: Event) {
   gap: 2px;
   padding: 2px;
   border-radius: 999px;
-  border: 1px solid var(--d2-border, #e6e4dd);
-  background: var(--d2-bg-subtle, #f4f3ef);
+  border: 1px solid var(--kiko-lang-border, var(--id-border-subtle, #E5E3DC));
+  background: var(--kiko-lang-bg, var(--id-bg-muted, #F2F1EC));
 }
 
 .kiko-lang-switcher--menu .kiko-lang-segmented {
   width: 100%;
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .kiko-lang-seg-btn {
   appearance: none;
   border: 0;
   background: transparent;
-  color: var(--d2-text-secondary, #57534e);
+  color: var(--kiko-lang-text, var(--id-text-secondary, #54514C));
   font-size: 12px;
   font-weight: 500;
   line-height: 1;
   padding: 5px 9px;
   border-radius: 999px;
   cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1);
   white-space: nowrap;
 }
 
 .kiko-lang-switcher--menu .kiko-lang-seg-btn {
   flex: 1;
-  border-radius: 4px;
+  border-radius: 6px;
   padding: 6px 8px;
 }
 
 .kiko-lang-switcher--compact .kiko-lang-seg-btn {
-  font-size: 11px;
-  padding: 4px 7px;
+  font-size: 12px;
+  padding: 5px 8px;
 }
 
 .kiko-lang-seg-btn:hover {
-  color: var(--d2-text-primary, #1c1917);
+  color: var(--kiko-lang-text-hover, var(--id-text-primary, #181715));
 }
 
 .kiko-lang-seg-btn.is-active {
-  background: var(--d2-surface, #ffffff);
-  color: var(--d2-text-primary, #1c1917);
-  box-shadow: 0 1px 2px rgba(16, 19, 18, 0.08);
+  background: var(--kiko-lang-active-bg, var(--id-bg-surface, #FFFFFF));
+  color: var(--kiko-lang-text-hover, var(--id-text-primary, #181715));
+  box-shadow: 0 1px 2px rgba(24, 23, 21, 0.08);
   font-weight: 600;
 }
 
@@ -153,34 +168,42 @@ function handleSelectChange(event: Event) {
   appearance: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 5px;
-  border: 1px solid var(--d2-border, #e6e4dd);
-  background: transparent;
-  color: var(--d2-text-secondary, #57534e);
-  font-size: 12px;
+  height: var(--kiko-lang-height, 32px);
+  border: 1px solid var(--kiko-lang-border, var(--id-border-subtle, #E5E3DC)) !important;
+  background: var(--kiko-lang-bg, transparent) !important;
+  color: var(--kiko-lang-text, var(--id-text-secondary, #54514C)) !important;
+  font-size: 13px;
   font-weight: 500;
-  padding: 4px 10px;
+  line-height: 1;
+  padding: 0 12px !important;
   border-radius: 999px;
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+  white-space: nowrap;
+  transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .kiko-lang-btn--single:hover {
-  color: var(--d2-text-primary, #1c1917);
-  background: var(--d2-bg-subtle, #f4f3ef);
+  color: var(--kiko-lang-text-hover, var(--id-text-primary, #181715)) !important;
+  border-color: var(--kiko-lang-border-hover, var(--id-border-strong, #D3D0C8)) !important;
+  background: var(--kiko-lang-bg-hover, var(--id-bg-muted, #F2F1EC)) !important;
 }
 
 .kiko-lang-globe {
-  font-size: 12px;
-  line-height: 1;
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex-shrink: 0;
+  opacity: 0.85;
 }
 
 .kiko-lang-select {
-  border: 1px solid var(--d2-border, #e6e4dd);
-  background: var(--d2-surface, #ffffff);
-  color: var(--d2-text-primary, #1c1917);
+  border: 1px solid var(--kiko-lang-border, var(--id-border-subtle, #E5E3DC));
+  background: var(--kiko-lang-active-bg, var(--id-bg-surface, #FFFFFF));
+  color: var(--kiko-lang-text-hover, var(--id-text-primary, #181715));
   font-size: 12px;
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 4px 8px;
   cursor: pointer;
 }

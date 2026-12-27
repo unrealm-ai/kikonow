@@ -489,10 +489,10 @@ onUnmounted(() => {
 
 .orbit-name {
   margin-top: 6px;
-  max-width: 108px;
-  font-size: 11.5px;
+  max-width: 112px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.3;
   color: var(--home-text-1);
   white-space: nowrap;
   overflow: hidden;
@@ -506,11 +506,11 @@ onUnmounted(() => {
 }
 
 .orbit-hire {
-  margin-top: 4px;
-  height: 25px;
+  margin-top: 5px;
+  height: 26px;
   padding: 0 13px !important;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1;
   white-space: nowrap;
@@ -587,8 +587,8 @@ onUnmounted(() => {
     border-radius: 15px;
   }
   .orbit-card:not(.is-inline) .orbit-name {
-    max-width: 98px;
-    font-size: 11px;
+    max-width: 100px;
+    font-size: 12px;
   }
 }
 

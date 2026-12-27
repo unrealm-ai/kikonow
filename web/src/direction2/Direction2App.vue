@@ -1033,7 +1033,7 @@ function openApproval(id: string) {
 <template>
   <NConfigProvider :locale="naiveLocale" :date-locale="naiveDateLocale" :theme-overrides="d2ThemeOverrides">
     <NDialogProvider>
-    <NMessageProvider placement="top-right" :container-style="{ top: isWorkbenchFullscreen ? '14px' : '56px' }">
+    <NMessageProvider placement="top" :container-style="{ top: isWorkbenchFullscreen ? '14px' : '62px' }">
       <InvitationView v-if="realPlatform && invitationToken" :token="invitationToken" :user="currentUser" @authenticated="handleAuthenticated" @session-invalidated="invalidateLocalSession" @completed="invitationCompleted" @signout="performLogout" />
       <template v-else-if="shellStatus === 'unauthenticated' && (showGuestHome || showGuestPlaza)">
         <EmployeePlazaView
@@ -1234,7 +1234,7 @@ function openApproval(id: string) {
             <div class="rail-nav-scroll">
               <template v-if="realPlatform && assistantEntry?.agent_id">
                 <div class="rail-kiko-wrap">
-                  <NTooltip placement="right" :disabled="!isRailCollapsed" :delay="80" :duration="80">
+                  <NTooltip placement="right" :disabled="!isRailCollapsed || showAccountPopover" :delay="80" :duration="80">
                     <template #trigger>
                       <button
                         type="button"
@@ -1630,7 +1630,7 @@ function openApproval(id: string) {
         <!-- 全局统一未保存草稿离开守卫弹窗 -->
         <NModal v-model:show="showShellUnsavedModal" preset="card" :title="t('shell.unsaved.title')" style="width: min(480px, 94vw);">
           <div>
-            <p style="margin-bottom: 12px; color: #334155; line-height: 1.6;">
+            <p style="margin-bottom: 12px; color: var(--id-text-secondary); line-height: 1.6;">
               {{ getUnsavedDraftBody() }}
             </p>
           </div>
@@ -1775,12 +1775,12 @@ function openApproval(id: string) {
 }
 .platform-tag {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.04em;
-  line-height: 1.1;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
   background: transparent;
-  color: #857F78;
+  color: var(--id-text-muted);
   padding: 0;
   margin: 0;
   white-space: nowrap;
@@ -1799,20 +1799,20 @@ function openApproval(id: string) {
 }
 .omnibar-shell {
   width: 100%;
-  height: 40px;
+  height: 38px;
   background: var(--id-bg-surface);
-  border: 1px solid #DFDDD6;
+  border: 1px solid rgba(24, 23, 21, 0.10);
   border-radius: var(--id-radius-pill);
-  box-shadow: 0 2px 10px rgba(28, 25, 23, 0.04);
+  box-shadow: 0 1px 3px rgba(24, 23, 21, 0.035);
   display: flex;
   align-items: center;
   padding: 3px 4px 3px 10px;
   gap: 6px;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .omnibar-shell:focus-within {
-  border-color: var(--id-border-strong);
-  box-shadow: 0 3px 14px rgba(28, 25, 23, 0.07);
+  border-color: var(--id-accent-primary-border);
+  box-shadow: 0 0 0 3px var(--id-accent-primary-soft), 0 2px 8px rgba(24, 23, 21, 0.05);
 }
 .global-search {
   flex: 1;
@@ -2286,13 +2286,13 @@ function openApproval(id: string) {
 }
 .rail-item.active {
   --rail-icon-vivid: 1;
-  background: linear-gradient(180deg, #FFFFFF 0%, var(--rail-accent-surface) 100%);
-  border-color: var(--rail-accent-ring);
+  background: var(--id-bg-surface);
+  border-color: rgba(24, 23, 21, 0.11);
   color: var(--id-text-primary);
   font-weight: 600;
   box-shadow:
-    0 6px 14px -4px rgba(28, 25, 23, 0.11),
-    0 2px 7px -1px var(--rail-accent-shadow),
+    0 2px 8px -2px rgba(24, 23, 21, 0.09),
+    0 1px 2px rgba(24, 23, 21, 0.05),
     inset 0 1px 0 #FFFFFF;
 }
 .rail-icon {
@@ -2630,18 +2630,18 @@ function openApproval(id: string) {
   color: var(--id-status-danger);
 }
 
-/* 右侧主视窗（原暖瓷白底壳上的极细 1px 利落描边 + 立体悬浮投影）与骨架屏 */
+/* 右侧主视窗（暖瓷白底壳上的 Apple 级极细描边与轻盈环境浮层）与骨架屏 */
 .d2-main-content {
   flex: 1;
   min-width: 0;
   background: var(--id-bg-surface);
   color: var(--id-text-primary);
-  border: 1px solid rgba(28, 25, 23, 0.13);
+  border: 1px solid rgba(24, 23, 21, 0.085);
   border-radius: 16px;
   box-shadow:
-    0 18px 40px -12px rgba(28, 25, 23, 0.14),
-    0 6px 16px -4px rgba(28, 25, 23, 0.08),
-    0 1px 3px rgba(28, 25, 23, 0.06);
+    0 10px 28px -14px rgba(24, 23, 21, 0.10),
+    0 2px 6px -2px rgba(24, 23, 21, 0.045),
+    0 1px 2px rgba(24, 23, 21, 0.03);
   padding: 22px 28px;
   overflow-x: hidden;
   transition: box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -2654,12 +2654,12 @@ function openApproval(id: string) {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  border: 1px solid rgba(28, 25, 23, 0.13);
+  border: 1px solid rgba(24, 23, 21, 0.085);
   border-radius: 16px;
   box-shadow:
-    0 18px 40px -12px rgba(28, 25, 23, 0.14),
-    0 6px 16px -4px rgba(28, 25, 23, 0.08),
-    0 1px 3px rgba(28, 25, 23, 0.06);
+    0 10px 28px -14px rgba(24, 23, 21, 0.10),
+    0 2px 6px -2px rgba(24, 23, 21, 0.045),
+    0 1px 2px rgba(24, 23, 21, 0.03);
 }
 .d2-main-content.is-popout-preview:not(.is-workbench-fullscreen) {
   border-color: rgba(16, 185, 129, 0.55);
@@ -2696,7 +2696,7 @@ function openApproval(id: string) {
 :deep(.n-tabs.n-tabs--segment-type .n-tabs-tab) {
   font-weight: 500 !important;
   color: var(--id-text-secondary) !important;
-  transition: all 0.15s ease !important;
+  transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 :deep(.n-tabs.n-tabs--segment-type .n-tabs-tab .n-tabs-tab__label) {
   color: var(--id-text-secondary) !important;
@@ -2949,8 +2949,9 @@ function openApproval(id: string) {
   overflow-y: auto;
   overflow-x: hidden;
 }
-/* 暗色首页时，滚动容器的回弹底色随主题切换（默认亮色） */
-.d2-main-content.is-immersive-home:has(.kiko-home[data-theme='dark']) {
+/* 暗色首页/广场时，滚动容器的回弹底色随主题切换（默认亮色） */
+.d2-main-content.is-immersive-home:has(.kiko-home[data-theme='dark']),
+.d2-main-content.is-immersive-home:has(.kiko-plaza[data-theme='dark']) {
   background: #0a0a0a;
 }
 

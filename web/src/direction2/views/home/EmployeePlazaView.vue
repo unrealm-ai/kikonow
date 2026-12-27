@@ -550,7 +550,11 @@ onUnmounted(() => {
                 class="search-clear"
                 :aria-label="t('home.plaza.searchClear')"
                 @click="clearSearch"
-              >✕</button>
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
             </form>
 
             <div class="controls-end">
@@ -776,7 +780,12 @@ onUnmounted(() => {
 
     <HomeFooter :theme="theme" />
 
-    <button v-if="scrolledDown" type="button" class="to-top" :aria-label="t('home.backToTop')" @click="scrollToTop">↑</button>
+    <button v-if="scrolledDown" type="button" class="to-top" :aria-label="t('home.backToTop')" @click="scrollToTop">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 19V5" />
+        <path d="m5 12 7-7 7 7" />
+      </svg>
+    </button>
 
     <HomeTemplateDrawer
       :template="drawerTemplate"
@@ -812,7 +821,7 @@ onUnmounted(() => {
   outline-offset: 2px;
 }
 .plaza-main { flex: 1; }
-.container { max-width: 1440px; margin: 0 auto; padding: 0 40px; }
+.container { max-width: 1440px; margin: 0 auto; padding: 0 56px; }
 .tabular { font-variant-numeric: tabular-nums; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
@@ -1463,18 +1472,28 @@ onUnmounted(() => {
 
 .to-top {
   position: fixed;
-  right: 20px;
+  right: 12px;
   bottom: 20px;
   z-index: 40;
-  width: 48px;
-  height: 48px;
+  width: 40px;
+  height: 40px;
   border-radius: 999px;
-  background: var(--home-surface-1) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--home-to-top-bg) !important;
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
   border: 1px solid var(--home-line-2) !important;
-  box-shadow: 0 10px 30px -12px var(--home-shadow);
-  font-size: 18px;
+  color: var(--home-text-2);
+  box-shadow: 0 8px 24px -12px var(--home-shadow);
+  transition: background-color 160ms var(--home-ease), color 160ms var(--home-ease), border-color 160ms var(--home-ease), transform 160ms var(--home-ease);
 }
-.to-top:hover { background: var(--home-surface-2) !important; }
+.to-top:hover { background: var(--home-surface) !important; color: var(--home-text); border-color: var(--home-line-3) !important; transform: translateY(-2px); }
+
+@media (max-width: 1279px) {
+  .container { padding: 0 32px; }
+}
 
 @media (max-width: 1120px) {
   .emp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -83,8 +83,10 @@
   --home-hero-backdrop: url('/home-media/hero-backdrop-dark.webp');
   --home-hero-grid: rgba(255, 255, 255, 0.045);
   --home-composer-rim: rgba(255, 255, 255, 0.14);
-  --home-promo: linear-gradient(100deg, #0e2a1f 0%, #1c1b3a 50%, #3a1630 100%);
-  --home-term-bg: rgba(0, 0, 0, 0.4);
+  --home-promo: linear-gradient(115deg, #121614 0%, #0E2119 58%, #122E22 100%);
+  --home-promo-line: rgba(43, 207, 153, 0.22);
+  --home-term-bg: rgba(0, 0, 0, 0.46);
+  --home-to-top-bg: rgba(24, 26, 25, 0.84);
   --home-glow: rgba(43, 207, 153, 0.18);
   --home-backdrop: rgba(0, 0, 0, 0.6);
   --home-plaza-wash: radial-gradient(64% 58% at 84% 0%, rgba(43, 207, 153, 0.14) 0%, rgba(43, 207, 153, 0.03) 48%, transparent 78%);
@@ -165,8 +167,10 @@
   --home-hero-backdrop: url('/home-media/hero-backdrop-light.webp');
   --home-hero-grid: rgba(10, 10, 10, 0.04);
   --home-composer-rim: rgba(255, 255, 255, 0.9);
-  --home-promo: linear-gradient(100deg, #dbf6ea 0%, #e8e7ff 52%, #fde5f0 100%);
+  --home-promo: linear-gradient(115deg, #FFFFFF 0%, #F1FBF6 58%, #E3F7EE 100%);
+  --home-promo-line: rgba(10, 131, 92, 0.16);
   --home-term-bg: #111815;
+  --home-to-top-bg: rgba(255, 255, 255, 0.86);
   --home-glow: rgba(43, 207, 153, 0.2);
   --home-backdrop: rgba(10, 10, 10, 0.32);
   --home-plaza-wash: radial-gradient(64% 58% at 84% 0%, rgba(43, 207, 153, 0.16) 0%, rgba(43, 207, 153, 0.03) 48%, transparent 78%);

@@ -148,9 +148,9 @@ function meta(key: string): CardMeta {
 }
 
 .demo-card {
-  --card-accent: var(--id-accent-primary, #2563eb);
-  --card-soft: rgba(37, 99, 235, 0.09);
-  --card-ink: #1d4ed8;
+  --card-accent: var(--id-accent-primary, #0A835C);
+  --card-soft: var(--id-accent-primary-soft, rgba(10, 131, 92, 0.085));
+  --card-ink: var(--id-accent-primary-hover, #086E4D);
   appearance: none;
   font-family: inherit;
   width: 100%;
@@ -160,18 +160,18 @@ function meta(key: string): CardMeta {
   justify-content: space-between;
   gap: 12px;
   padding: 16px;
-  border-radius: 12px;
-  border: 1px solid var(--id-border-subtle, #e2e8f0);
-  background: var(--id-bg-surface, #ffffff);
-  color: var(--id-text-primary, #0f172a);
+  border-radius: 14px;
+  border: 1px solid var(--id-border-subtle, #E5E3DC);
+  background: var(--id-bg-surface, #FFFFFF);
+  color: var(--id-text-primary, #181715);
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  box-shadow: var(--id-shadow-xs);
   transition:
-    border-color 0.16s ease,
-    box-shadow 0.16s ease,
-    transform 0.16s ease,
-    background-color 0.16s ease;
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .demo-card[data-tone='emerald'] {
@@ -187,8 +187,8 @@ function meta(key: string): CardMeta {
 }
 
 .demo-card:hover:not(:disabled) {
-  border-color: var(--id-accent-primary, #2563eb);
-  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.09);
+  border-color: var(--id-accent-primary-border, rgba(10, 131, 92, 0.34));
+  box-shadow: 0 8px 22px -8px rgba(10, 131, 92, 0.16);
   transform: translateY(-1px);
 }
 
@@ -198,7 +198,7 @@ function meta(key: string): CardMeta {
 
 .demo-card:focus-visible {
   outline: none;
-  box-shadow: var(--id-focus-ring, 0 0 0 2px rgba(37, 99, 235, 0.25));
+  box-shadow: var(--id-focus-ring);
 }
 
 .demo-card:disabled {
@@ -251,9 +251,9 @@ function meta(key: string): CardMeta {
 }
 
 .demo-card-badge.recommend {
-  background: rgba(37, 99, 235, 0.10);
-  color: #1d4ed8;
-  border: 1px solid rgba(37, 99, 235, 0.20);
+  background: var(--id-accent-primary-soft, rgba(10, 131, 92, 0.09));
+  color: var(--id-accent-primary, #0A835C);
+  border: 1px solid var(--id-accent-primary-border, rgba(10, 131, 92, 0.24));
 }
 
 .demo-card-badge.drill {
@@ -273,13 +273,13 @@ function meta(key: string): CardMeta {
   font-size: 15px;
   font-weight: 600;
   line-height: 1.4;
-  color: var(--id-text-primary, #09090b);
+  color: var(--id-text-primary, #181715);
 }
 
 .demo-card-desc {
   font-size: 13px;
   line-height: 1.55;
-  color: var(--id-text-secondary, #526071);
+  color: var(--id-text-secondary, #54514C);
 }
 
 .demo-card-footer {
@@ -287,7 +287,7 @@ function meta(key: string): CardMeta {
   align-items: center;
   justify-content: flex-start;
   padding-top: 10px;
-  border-top: 1px solid var(--id-border-hairline, #f1f5f9);
+  border-top: 1px solid var(--id-border-hairline, #EFECE6);
 }
 
 .demo-card-cta {
@@ -296,7 +296,7 @@ function meta(key: string): CardMeta {
   gap: 5px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--id-accent-primary, #2563eb);
+  color: var(--id-accent-primary, #0A835C);
 }
 
 .demo-card--illustrated {

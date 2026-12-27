@@ -1,59 +1,76 @@
-// 主题覆盖：严格对齐 docs/DESIGN_SYSTEM.md 规范与 Design Tokens
-export const d2ThemeOverrides = {
+import type { GlobalThemeOverrides } from 'naive-ui';
+
+// 主题覆盖：统一暖瓷白画布、暖石细边与 KIKO 品牌祖母绿交互主色
+export const d2ThemeOverrides: GlobalThemeOverrides = {
   common: {
-    primaryColor: '#2563EB',
-    primaryColorHover: '#1D4ED8',
-    primaryColorPressed: '#1E40AF',
-    primaryColorSuppl: '#3B82F6',
-    textColorBase: '#1C1917',
-    textColor1: '#1C1917',
-    textColor2: '#57534E',
-    textColor3: '#78716C',
-    placeholderColor: '#A8A29E',
-    bodyColor: '#F7F6F3',
+    primaryColor: '#0A835C',
+    primaryColorHover: '#086E4D',
+    primaryColorPressed: '#065A3F',
+    primaryColorSuppl: '#109A6D',
+    textColorBase: '#181715',
+    textColor1: '#181715',
+    textColor2: '#54514C',
+    textColor3: '#76716B',
+    placeholderColor: '#A49E98',
+    bodyColor: '#F6F6F3',
     cardColor: '#FFFFFF',
     modalColor: '#FFFFFF',
     popoverColor: '#FFFFFF',
-    borderColor: '#E6E4DD',
-    dividerColor: '#F0EEE9',
-    borderRadius: '8px',
-    fontFamily: 'Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif'
+    borderColor: '#E5E3DC',
+    dividerColor: '#EFECE6',
+    borderRadius: '10px',
+    fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif'
   },
   Button: {
-    borderRadiusTiny: '6px',
+    borderRadiusTiny: '7px',
     borderRadiusSmall: '8px',
-    borderRadiusMedium: '9px',
-    borderRadiusLarge: '10px',
+    borderRadiusMedium: '10px',
+    borderRadiusLarge: '11px',
     color: '#FFFFFF',
     colorHover: '#FAF9F7',
-    colorPressed: '#F3F2EE',
+    colorPressed: '#F2F1EC',
     colorFocus: '#FFFFFF',
-    textColor: '#1C1917',
-    textColorHover: '#1C1917',
-    textColorPressed: '#1C1917',
-    textColorFocus: '#1C1917',
-    border: '1px solid rgba(28, 25, 23, 0.13)',
-    borderHover: '1px solid rgba(28, 25, 23, 0.24)',
-    borderPressed: '1px solid rgba(28, 25, 23, 0.30)',
-    borderFocus: '1px solid rgba(28, 25, 23, 0.28)'
+    textColor: '#181715',
+    textColorHover: '#181715',
+    textColorPressed: '#181715',
+    textColorFocus: '#181715',
+    border: '1px solid rgba(24, 23, 21, 0.13)',
+    borderHover: '1px solid rgba(24, 23, 21, 0.24)',
+    borderPressed: '1px solid rgba(24, 23, 21, 0.30)',
+    borderFocus: '1px solid rgba(10, 131, 92, 0.42)'
+  },
+  Input: {
+    borderRadius: '9px',
+    border: '1px solid #E5E3DC',
+    borderHover: '1px solid #C8C4BA',
+    borderFocus: '1px solid #0A835C',
+    boxShadowFocus: '0 0 0 2.5px rgba(10, 131, 92, 0.18)',
+    caretColor: '#0A835C'
   },
   Card: {
-    borderRadius: '8px',
-    borderColor: '#E4E4E7'
+    borderRadius: '12px',
+    borderColor: '#E5E3DC'
   },
   Drawer: {
     bodyPadding: '20px 24px',
     headerPadding: '16px 24px',
-    borderColor: '#E4E4E7'
+    borderColor: '#E5E3DC'
+  },
+  Modal: {
+    borderRadius: '16px'
+  },
+  Popover: {
+    borderRadius: '12px'
   },
   Tabs: {
-    barColor: '#09090B',
-    tabTextColorLine: '#71717A',
-    tabTextColorHoverLine: '#09090B',
-    tabTextColorActiveLine: '#09090B',
+    barColor: '#181715',
+    tabTextColorLine: '#76716B',
+    tabTextColorHoverLine: '#181715',
+    tabTextColorActiveLine: '#181715',
     tabFontWeightActive: '600',
-    tabTextColorSegment: '#52525B',
-    tabTextColorActiveSegment: '#09090B',
-    colorSegment: '#F4F4F5'
+    tabTextColorSegment: '#54514C',
+    tabTextColorActiveSegment: '#181715',
+    colorSegment: '#F2F1EC'
   }
 };
+

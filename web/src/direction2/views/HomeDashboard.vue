@@ -430,15 +430,15 @@ const activityTabs = computed<Array<{ key: 'all' | 'tasks' | 'policy_changes' | 
                 <svg viewBox="0 0 500 130" class="svg-trend" preserveAspectRatio="none" aria-hidden="true">
                   <defs>
                     <linearGradient id="d2TrendFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stop-color="#2563EB" stop-opacity="0.14" />
-                      <stop offset="100%" stop-color="#2563EB" stop-opacity="0.0" />
+                      <stop offset="0%" stop-color="var(--id-accent-primary, #0A835C)" stop-opacity="0.16" />
+                      <stop offset="100%" stop-color="var(--id-accent-primary, #0A835C)" stop-opacity="0.0" />
                     </linearGradient>
                   </defs>
-                  <line x1="0" y1="28" x2="500" y2="28" stroke="#E4E4E7" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
-                  <line x1="0" y1="64" x2="500" y2="64" stroke="#E4E4E7" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
-                  <line x1="0" y1="100" x2="500" y2="100" stroke="#F4F4F5" stroke-width="1" vector-effect="non-scaling-stroke" />
+                  <line x1="0" y1="28" x2="500" y2="28" stroke="var(--id-border-subtle, #E5E3DC)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
+                  <line x1="0" y1="64" x2="500" y2="64" stroke="var(--id-border-subtle, #E5E3DC)" stroke-width="1" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
+                  <line x1="0" y1="100" x2="500" y2="100" stroke="var(--id-border-hairline, #EFECE6)" stroke-width="1" vector-effect="non-scaling-stroke" />
                   <path :d="`${overview.trendPath} L500,130 L0,130 Z`" fill="url(#d2TrendFill)" />
-                  <path :d="overview.trendPath" fill="none" stroke="#2563EB" stroke-width="2" vector-effect="non-scaling-stroke" />
+                  <path :d="overview.trendPath" fill="none" stroke="var(--id-accent-primary, #0A835C)" stroke-width="2" vector-effect="non-scaling-stroke" />
                 </svg>
                 <!-- HTML 叠加圆形数据节点：不受 preserveAspectRatio 拉伸变扁 -->
                 <span

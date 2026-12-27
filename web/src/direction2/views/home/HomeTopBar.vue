@@ -67,7 +67,7 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick));
     <div class="header-inner">
       <div class="header-left">
         <button type="button" class="brand" @click="openHome('home-top')">
-          <img src="/brand/mark.svg" alt="" width="30" height="25" />
+          <img :src="theme === 'dark' ? '/brand/mark-dark.svg' : '/brand/mark.svg'" alt="" width="30" height="25" />
           <span>KIKO</span>
         </button>
         <nav v-if="guest" class="header-nav" :aria-label="t('home.nav.aria')">
@@ -158,17 +158,27 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick));
 
 <style scoped>
 .home-header { position: sticky; top: 0; z-index: 50; height: 64px; background: var(--home-header-bg); backdrop-filter: blur(16px) saturate(140%); -webkit-backdrop-filter: blur(16px) saturate(140%); border-bottom: 1px solid var(--home-header-line); }
-.header-inner { max-width: 1440px; height: 100%; margin: 0 auto; padding: 0 40px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.header-inner { max-width: 1440px; height: 100%; margin: 0 auto; padding: 0 56px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
 .header-left { display: flex; align-items: center; gap: 24px; min-width: 0; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-size: 21px; font-weight: 800; letter-spacing: 0.06em; flex: none; }
-.brand img { width: 30px; height: auto; }
+.brand img { width: 30px; height: auto; display: block; }
 .header-nav { display: flex; align-items: center; gap: 20px; font-size: 14px; font-weight: 500; color: var(--home-text-3); white-space: nowrap; }
 .nav-item { position: relative; display: inline-flex; align-items: center; height: 64px; color: inherit; text-decoration: none; transition: color 160ms var(--home-ease); }
 .nav-item:hover { color: var(--home-text); }
 .nav-item.is-active { color: var(--home-text); font-weight: 600; }
 .nav-item.is-active::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--home-mint); }
 .header-right { display: flex; align-items: center; gap: 10px; flex: none; }
-.lang { color: var(--home-text-2); }
+.lang {
+  --kiko-lang-height: 36px;
+  --kiko-lang-border: var(--home-line-2);
+  --kiko-lang-border-hover: var(--home-line-3);
+  --kiko-lang-bg: transparent;
+  --kiko-lang-bg-hover: var(--home-hover);
+  --kiko-lang-text: var(--home-text-2);
+  --kiko-lang-text-hover: var(--home-text);
+  --kiko-lang-active-bg: var(--home-surface);
+  color: var(--home-text-2);
+}
 .tabular { font-variant-numeric: tabular-nums; }
 .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 999px; color: var(--home-text-2); border: 1px solid var(--home-line-2) !important; transition: color 160ms var(--home-ease), background-color 160ms var(--home-ease), border-color 160ms var(--home-ease); }
 .theme-toggle:hover { color: var(--home-text); background: var(--home-hover); border-color: var(--home-line-3) !important; }
@@ -194,6 +204,9 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick));
 .menu-label { margin: 0; padding: 8px 12px 4px; font-size: 12px; color: var(--home-muted); }
 .menu hr { width: 100%; margin: 6px 0; border: 0; border-top: 1px solid var(--home-divider); }
 
+@media (max-width: 1279px) {
+  .header-inner { padding: 0 32px; }
+}
 @media (max-width: 1180px) {
   .header-nav { gap: 16px; }
   .header-nav > button:nth-child(n + 5), .header-nav > a { display: none; }
@@ -204,10 +217,21 @@ onUnmounted(() => document.removeEventListener('click', onDocumentClick));
   .header-nav, .chip:not(.chip-amber) { display: none; }
   .menu-mobile { display: flex; }
   .header-right { gap: 8px; }
-  .btn-mint { padding: 0 12px; }
+  .theme-toggle { width: 34px; height: 34px; }
+  .lang { --kiko-lang-height: 34px; }
+  .btn-mint { height: 34px; padding: 0 13px; font-size: 13px; }
 }
-@media (max-width: 480px) {
+@media (max-width: 520px) {
+  .header-inner { padding: 0 14px; gap: 10px; }
   .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .brand img { width: 28px; }
+  .header-right { gap: 6px; }
+  .theme-toggle { width: 32px; height: 32px; }
+  .theme-toggle svg { width: 16px; height: 16px; }
+  .lang { --kiko-lang-height: 32px; }
+  .lang :deep(.kiko-lang-btn--single) { padding: 0 9px !important; font-size: 12px; gap: 4px; }
+  .link-plain { padding: 0 6px; height: 32px; font-size: 13px; }
+  .btn-mint { height: 32px; padding: 0 12px; font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pulse { animation: none; }

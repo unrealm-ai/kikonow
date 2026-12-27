@@ -82,5 +82,14 @@ watch(() => props.user?.id, () => { if (!props.user) authenticatedUser.value = n
   </main>
 </template>
 <style scoped>
-.invitation-page { min-height: 100vh; display:flex; align-items:center; justify-content:center; padding:24px; background:#f4f7fb; }
+.invitation-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background:
+    radial-gradient(65% 45% at 85% 0%, rgba(43, 207, 153, 0.11) 0%, transparent 64%),
+    var(--id-bg-canvas, #F6F6F3);
+}
 </style>

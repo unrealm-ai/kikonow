@@ -32,23 +32,48 @@ const modalThemeOverrides = computed<GlobalThemeOverrides>(() => {
   const isDark = props.theme === 'dark';
   return {
     common: {
-      primaryColor: isDark ? '#2bcf99' : '#0f9a6e',
-      primaryColorHover: isDark ? '#4fe0b0' : '#0b845e',
-      primaryColorPressed: isDark ? '#1fb482' : '#096e4e',
+      primaryColor: isDark ? '#2bcf99' : '#0A835C',
+      primaryColorHover: isDark ? '#4fe0b0' : '#086E4D',
+      primaryColorPressed: isDark ? '#1fb482' : '#065A3F',
       primaryColorSuppl: '#2bcf99',
       borderRadius: '10px',
-      fontFamily: 'Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif',
+      fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
       ...(isDark
         ? {
+            textColorBase: '#F4F6F5',
+            textColor1: '#F4F6F5',
+            textColor2: '#C5CECA',
+            textColor3: '#8F9B95',
+            placeholderColor: '#76827C',
+            iconColor: '#9AA6A0',
+            iconColorHover: '#DCE3E0',
             bodyColor: '#151716',
             cardColor: '#151716',
             modalColor: '#151716',
-            popoverColor: '#1b1e1d',
-            inputColor: '#1d201f',
+            popoverColor: '#1B1E1D',
+            inputColor: '#1D201F',
             borderColor: 'rgba(255, 255, 255, 0.13)',
-            dividerColor: 'rgba(255, 255, 255, 0.08)',
+            dividerColor: 'rgba(255, 255, 255, 0.09)',
           }
-        : {}),
+        : {
+            textColorBase: '#181715',
+            textColor1: '#181715',
+            textColor2: '#54514C',
+            textColor3: '#76716B',
+            placeholderColor: '#9E9992',
+          }),
+    },
+    Form: {
+      labelTextColor: isDark ? '#DCE3E0' : '#3B3A37',
+      labelFontWeight: '500',
+    },
+    Divider: {
+      color: isDark ? 'rgba(255, 255, 255, 0.10)' : '#EFECE6',
+      textColor: isDark ? '#8F9B95' : '#76716B',
+    },
+    Checkbox: {
+      textColor: isDark ? '#C5CECA' : '#54514C',
+      border: isDark ? '1px solid rgba(255, 255, 255, 0.24)' : '1px solid #D3D0C8',
     },
     Button: {
       colorPrimary: '#2bcf99',
@@ -86,13 +111,16 @@ const modalThemeOverrides = computed<GlobalThemeOverrides>(() => {
     },
     Input: {
       borderRadius: '10px',
-      borderHover: isDark ? '1px solid rgba(43, 207, 153, 0.55)' : '1px solid #12a576',
-      borderFocus: isDark ? '1px solid #2bcf99' : '1px solid #12a576',
+      borderHover: isDark ? '1px solid rgba(43, 207, 153, 0.55)' : '1px solid #0A835C',
+      borderFocus: isDark ? '1px solid #2bcf99' : '1px solid #0A835C',
       boxShadowFocus: isDark ? '0 0 0 3px rgba(43, 207, 153, 0.2)' : '0 0 0 3px rgba(43, 207, 153, 0.18)',
+      caretColor: isDark ? '#2bcf99' : '#0A835C',
       ...(isDark
         ? {
-            color: '#1d201f',
-            colorFocus: '#202423',
+            color: '#1D201F',
+            colorFocus: '#222625',
+            textColor: '#F4F6F5',
+            placeholderColor: '#7A8680',
             border: '1px solid rgba(255, 255, 255, 0.13)',
           }
         : {}),
@@ -254,7 +282,8 @@ onUnmounted(() => {
   border-color: rgba(255, 255, 255, 0.12);
   box-shadow:
     0 32px 84px -16px rgba(0, 0, 0, 0.78),
-    0 0 0 1px rgba(43, 207, 153, 0.08);
+    0 0 0 1px rgba(43, 207, 153, 0.10),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
 @keyframes home-auth-backdrop-in {

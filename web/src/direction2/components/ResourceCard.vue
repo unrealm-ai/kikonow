@@ -32,8 +32,9 @@ const mark = computed(() => props.item.name.match(/^[a-z]+/i)?.[0].slice(0, 2).t
 </template>
 
 <style scoped>
-.catalog-card { --tint:#edf1f6; --ink:#425773; display:flex; flex-direction:column; min-width:0; overflow:hidden; background:var(--id-bg-surface); border:1px solid var(--id-border-subtle); border-radius:14px; box-shadow:0 2px 6px #19304808; }
-.catalog-card.highlighted { outline:2px solid var(--id-color-primary, #2861df); outline-offset:1px; }
+.catalog-card { --tint:#f1efe9; --ink:#54514c; display:flex; flex-direction:column; min-width:0; overflow:hidden; background:var(--id-bg-surface); border:1px solid var(--id-border-subtle); border-radius:14px; box-shadow:var(--id-shadow-xs); transition:border-color var(--id-transition-fast), box-shadow var(--id-transition-fast); }
+.catalog-card:hover { border-color:var(--id-border-strong); box-shadow:var(--id-shadow-sm); }
+.catalog-card.highlighted { outline:2px solid var(--id-accent-primary); outline-offset:1px; }
 .catalog-card[data-category="market"] { --tint:#e3f3ef; --ink:#286454; }
 .catalog-card[data-category="office"] { --tint:#eaeefb; --ink:#455e99; }
 .catalog-card[data-category="dev"] { --tint:#eeebfa; --ink:#63518d; }
@@ -42,7 +43,7 @@ const mark = computed(() => props.item.name.match(/^[a-z]+/i)?.[0].slice(0, 2).t
 header { display:flex; align-items:center; gap:14px; min-height:84px; padding:16px 18px; background:linear-gradient(115deg,var(--tint),var(--id-bg-surface) 120%); }
 header div { min-width:0; } header small { font-size:12px; font-weight:600; color:var(--ink); }
 h3 { margin:2px 0 0; color:var(--id-text-primary); font-size:18px; line-height:1.4; overflow-wrap:anywhere; }
-.catalog-mark { flex:none; display:grid; place-items:center; width:40px; height:40px; font-weight:650; color:var(--ink); background:var(--id-bg-surface); border-radius:12px; box-shadow:0 2px 6px #20364015; }
+.catalog-mark { flex:none; display:grid; place-items:center; width:40px; height:40px; font-weight:650; color:var(--ink); background:var(--id-bg-surface); border-radius:12px; box-shadow:0 1px 4px rgba(24, 23, 21, 0.08); }
 .catalog-body { flex:1; display:flex; flex-direction:column; gap:14px; padding:16px 18px; }
 .catalog-summary { margin:0; color:var(--id-text-secondary); line-height:1.65; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .catalog-facts { margin-top:auto; display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:12px; color:var(--id-text-secondary); }
