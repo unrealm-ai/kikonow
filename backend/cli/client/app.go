@@ -124,6 +124,10 @@ func executeCommand(ctx context.Context, cmd commandSpec, payload map[string]any
 		return 2
 	}
 	raw, status, err := proxy.call(ctx, cmd.group, cmd.action, payload)
+	if errors.Is(err, errResponseTooLarge) {
+		writeCLIError(stderr, "cli_response_too_large", err.Error(), transportRecovery(cmd.group, cmd.action, payload))
+		return 1
+	}
 	if err != nil {
 		writeCLIError(stderr, "cli_transport_failed", err.Error(), transportRecovery(cmd.group, cmd.action, payload))
 		return 1

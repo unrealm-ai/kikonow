@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -383,5 +384,137 @@ func TestCLIRejectsTrailingAndOversizedJSONBeforeRequest(t *testing.T) {
 	var payload map[string]any
 	if err := decodeObject([]byte("{} \t\r\n"), &payload); err != nil || payload == nil {
 		t.Fatalf("valid trailing whitespace must be accepted: %#v, %v", payload, err)
+	}
+}
+
+// startFixedBodyProxy serves a fixed raw response body so tests can exercise the
+// exact 8 MiB response boundary, and counts how many proxy requests arrive.
+func startFixedBodyProxy(t *testing.T, wantGrant string, status int, body []byte) (string, *atomic.Int32, func()) {
+	t.Helper()
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Header.Get("Authorization") != "Bearer "+wantGrant {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		if _, err := w.Write(body); err != nil {
+			t.Errorf("write mock proxy response: %v", err)
+		}
+	}))
+	_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return port, &requests, srv.Close
+}
+
+func proxyEnvLookup(port, grant string) func(string) (string, bool) {
+	env := map[string]string{EnvPort: port, EnvGrant: grant}
+	return func(key string) (string, bool) {
+		value, ok := env[key]
+		return value, ok
+	}
+}
+
+func TestProxyResponseAtOrBelowLimitStillSucceeds(t *testing.T) {
+	const grant = "preview.signature"
+	// `{"result":"` + payload + `"}` adds 13 bytes around the payload string.
+	const jsonEnvelopeBytes = 13
+	for _, tc := range []struct {
+		name    string
+		wantLen int
+	}{
+		{"below limit", maxResponseBytes - 1},
+		{"exactly at limit", maxResponseBytes},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := []byte(`{"result":"` + strings.Repeat("x", tc.wantLen-jsonEnvelopeBytes) + `"}`)
+			if len(body) != tc.wantLen {
+				t.Fatalf("test fixture length = %d, want %d", len(body), tc.wantLen)
+			}
+			port, requests, closeSrv := startFixedBodyProxy(t, grant, http.StatusOK, body)
+			defer closeSrv()
+
+			var out, errBuf bytes.Buffer
+			code := Run([]string{"schedule", "list"}, nil, &out, &errBuf, proxyEnvLookup(port, grant), "dev")
+			if code != 0 || errBuf.Len() != 0 {
+				t.Fatalf("code=%d stderr=%q", code, errBuf.String())
+			}
+			if requests.Load() != 1 {
+				t.Fatalf("expected exactly one proxy request, got %d", requests.Load())
+			}
+			printed := bytes.TrimSpace(out.Bytes())
+			if !json.Valid(printed) {
+				t.Fatalf("stdout is not valid JSON: %d bytes", len(printed))
+			}
+			if !bytes.Equal(printed, body) {
+				t.Fatalf("stdout length = %d, want complete response of %d bytes", len(printed), len(body))
+			}
+		})
+	}
+}
+
+func TestOversizedProxyResponseFailsWithoutTruncatedSuccess(t *testing.T) {
+	const grant = "preview.signature"
+	// Same fixture as the issue reproduction: JSON encoding exceeds 8 MiB.
+	body := []byte(`{"result":"` + strings.Repeat("x", maxResponseBytes) + `"}`)
+	for _, tc := range []struct {
+		name        string
+		args        []string
+		wantRecover bool
+	}{
+		{
+			name: "read-only schedule list",
+			args: []string{"schedule", "list"},
+		},
+		{
+			name:        "mutating schedule create",
+			args:        []string{"schedule", "create", "--instruction", "每日巡检", "--schedule", `{"frequency":"daily","times":["09:00"]}`},
+			wantRecover: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			port, requests, closeSrv := startFixedBodyProxy(t, grant, http.StatusOK, body)
+			defer closeSrv()
+
+			var out, stderr bytes.Buffer
+			code := Run(tc.args, nil, &out, &stderr, proxyEnvLookup(port, grant), "dev")
+			if code != 1 {
+				t.Fatalf("expected exit 1 for oversized response, got %d (stderr=%q)", code, stderr.String())
+			}
+			if out.Len() != 0 {
+				t.Fatalf("stdout must not contain truncated JSON, got %d bytes", out.Len())
+			}
+			if requests.Load() != 1 {
+				t.Fatalf("expected exactly one proxy request, got %d", requests.Load())
+			}
+			var parsed struct {
+				Error    map[string]string `json:"error"`
+				Recovery *struct {
+					Action       string `json:"action"`
+					Outcome      string `json:"outcome"`
+					Tool         string `json:"tool"`
+					Instructions string `json:"instructions"`
+				} `json:"recovery"`
+			}
+			if err := json.Unmarshal(stderr.Bytes(), &parsed); err != nil {
+				t.Fatalf("stderr must be a structured error JSON: %v", err)
+			}
+			if parsed.Error["code"] != "cli_response_too_large" || !strings.Contains(parsed.Error["message"], "8 MiB") {
+				t.Fatalf("unexpected error payload: %#v", parsed.Error)
+			}
+			if !tc.wantRecover {
+				if parsed.Recovery != nil {
+					t.Fatalf("read-only command should not emit unknown-outcome recovery: %#v", parsed.Recovery)
+				}
+				return
+			}
+			if parsed.Recovery == nil || parsed.Recovery.Outcome != "unknown" || parsed.Recovery.Action != "query" || parsed.Recovery.Tool != "kiko schedule list" || parsed.Recovery.Instructions == "" {
+				t.Fatalf("unexpected recovery: %#v", parsed.Recovery)
+			}
+		})
 	}
 }

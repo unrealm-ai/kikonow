@@ -19,6 +19,14 @@ const (
 	EnvGrant = "KIKO_CLI_GRANT"
 )
 
+// maxResponseBytes is the fixed limit for a single local proxy response. Larger
+// responses are rejected by errResponseTooLarge instead of being truncated.
+const maxResponseBytes = 8 << 20
+
+// errResponseTooLarge reports that the local proxy response exceeded
+// maxResponseBytes. Callers must not print the incomplete body as success.
+var errResponseTooLarge = errors.New("本地代理响应超过 8 MiB 上限，已拒绝输出被截断的内容")
+
 type proxyClient struct {
 	baseURL string
 	grant   string
@@ -101,10 +109,12 @@ func (c *proxyClient) call(ctx context.Context, group, action string, payload ma
 		return nil, 0, fmt.Errorf("无法连接 kiko 本地代理: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // Response body is read below; close errors cannot alter returned payload.
-	const maxResponse = 8 << 20
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
 		return nil, resp.StatusCode, fmt.Errorf("读取响应失败: %w", err)
+	}
+	if len(raw) > maxResponseBytes {
+		return nil, resp.StatusCode, errResponseTooLarge
 	}
 	return raw, resp.StatusCode, nil
 }
