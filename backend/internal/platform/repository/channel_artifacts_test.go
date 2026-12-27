@@ -245,8 +245,30 @@ func TestChannelMediaOnlyAppendAndMergedReportTargets(t *testing.T) {
 	if len(inventory.Result.Tools) != 1 || inventory.Result.Tools[0].Name != "reply_with_files" {
 		t.Fatal("unexpected report tools", rec.Body.String())
 	}
-	if _, e = d.Call(ctx, scope, "create_session", manager.DelegationArgs{Instruction: "invalid report write"}); e == nil {
-		t.Fatal("pure report delegated another task")
+	// The legacy report-only MCP catalogue remains delivery-only. An admitted
+	// report can nevertheless continue the original chat's authorized work via
+	// the service's ordinary delegation path; ReportOnly is a routing property,
+	// not a blanket execution ban.
+	var authority string
+	must(db.QueryRowContext(ctx, `SELECT manager_followup_chat_source($1)`, *r.TargetInputID).Scan(&authority))
+	if authority != x.input || scope.ActorID != x.principal || scope.Channel == nil || scope.Channel.ID != x.principal || scope.ConversationID != x.conv {
+		t.Fatal("report did not retain its verified source and audience", authority, scope)
+	}
+	forged := scope
+	forged.ActorID = z.principal
+	_, e = d.Call(ctx, forged, "create_session", manager.DelegationArgs{Instruction: "unauthorized followup"})
+	assertChannelError(t, e, "access_revoked")
+	followup, e := d.Call(ctx, scope, "create_session", manager.DelegationArgs{Instruction: "authorized report followup"})
+	must(e)
+	followupSession := followup.(map[string]any)["session_id"].(string)
+	var followupConversation, followupChat, followupAuthority, followupPrincipal string
+	must(db.QueryRowContext(ctx, `SELECT k.conversation_id,k.source_chat_session_id,
+ manager_followup_chat_source(k.source_chat_input_id),i.channel_principal_id
+ FROM manager_sessions s JOIN manager_tasks k ON k.id=s.task_id
+ JOIN manager_inputs i ON i.id=s.initial_input_id WHERE s.id=$1`, followupSession).
+		Scan(&followupConversation, &followupChat, &followupAuthority, &followupPrincipal))
+	if followupConversation != x.conv || followupChat != x.chat || followupAuthority != x.input || followupPrincipal != x.principal {
+		t.Fatal("authorized followup escaped original conversation or actor", followupConversation, followupChat, followupAuthority, followupPrincipal)
 	}
 	assertCandidates := func(err error, code string, want ...manager.Artifact) {
 		t.Helper()
