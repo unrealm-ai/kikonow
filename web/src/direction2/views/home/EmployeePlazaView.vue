@@ -40,7 +40,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  requestAuth: [intent: HomeIntent | null, tab: 'login' | 'register', subjectName?: string];
+  requestAuth: [intent: HomeIntent | null, tab: 'login' | 'register'];
   themeChange: [theme: HomeTheme];
   goHome: [section?: string];
   navigate: [view: string, param?: string, targetId?: string];
@@ -374,7 +374,7 @@ function hire(item: HomeTemplate) {
           ...(item.key ? { templateKey: item.key } : {}),
         }
       : null;
-    emit('requestAuth', intent, 'register', item.name);
+    emit('requestAuth', intent, 'register');
     return;
   }
   if (!item.template) return;
@@ -389,7 +389,6 @@ function tryTemplate(item: HomeTemplate, text: string) {
       'requestAuth',
       item.key ? { kind: 'task', prompt: value, templateKey: item.key } : { kind: 'task', prompt: value },
       'register',
-      item.name,
     );
     return;
   }

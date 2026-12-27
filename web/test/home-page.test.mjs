@@ -299,7 +299,8 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
     const signupModal = document.querySelector('[data-testid="home-auth-modal"]');
     assert.ok(signupModal, 'floating auth modal opens on signup CTA');
     assert.match(signupModal.textContent, /创建企业协同账号/);
-    assert.match(signupModal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /留在当前页面立即开启团队/);
+    assert.equal(signupModal.querySelector('.auth-subtitle'), null, 'floating auth modal omits redundant subtitle');
+    assert.equal(signupModal.querySelector('[data-testid="home-auth-context-hint"]'), null, 'floating auth modal omits redundant context hint');
 
     // Pressing Escape dismisses the modal without leaving /.
     window.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -343,7 +344,8 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
     assert.equal(window.location.pathname, '/', 'clicking 招聘我 stays on /');
     const hireModal = document.querySelector('[data-testid="home-auth-modal"]');
     assert.ok(hireModal, 'clicking 招聘我 opens floating auth modal');
-    assert.match(hireModal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /经营数据分析师/);
+    assert.equal(hireModal.querySelector('[data-testid="home-auth-context-hint"]'), null);
+    assert.equal(JSON.parse(sessionStorage.getItem('kiko:home-intent') || '{}').templateKey, 'business-analyst', 'clicking 招聘我 queues the selected template intent');
     hireModal.querySelector('[data-testid="home-auth-modal-close"]').click();
     await wait();
     assert.equal(home.takeHomeIntent(), undefined, 'dismissing floating auth modal clears saved intent');
@@ -426,7 +428,8 @@ test('guest typing a task and signing in via the floating modal restores matched
     assert.equal(window.location.pathname, '/', 'submitting composer stays on /');
     const modal = document.querySelector('[data-testid="home-auth-modal"]');
     assert.ok(modal, 'floating auth modal opens with task context');
-    assert.match(modal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /保留当前任务/);
+    assert.equal(modal.querySelector('[data-testid="home-auth-context-hint"]'), null);
+    assert.equal(JSON.parse(sessionStorage.getItem('kiko:home-intent') || '{}').kind, 'task', 'submitting composer queues the task intent');
 
     // Switch to the Login tab inside the floating modal and sign in.
     const loginTab = [...modal.querySelectorAll('[role="tab"], .n-tabs-tab')].find(el => el.textContent.trim() === '登录');
@@ -550,7 +553,8 @@ test('homepage copy switches to English without reloading', async () => {
     const modal = document.querySelector('[data-testid="home-auth-modal"]');
     assert.ok(modal, 'English signup button opens floating auth modal');
     assert.match(modal.textContent, /Create workspace account/);
-    assert.match(modal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /start your team right on this page/);
+    assert.equal(modal.querySelector('.auth-subtitle'), null);
+    assert.equal(modal.querySelector('[data-testid="home-auth-context-hint"]'), null);
     assert.equal(/[\u4e00-\u9fff]/.test(modal.textContent), false, 'English floating auth modal contains no Chinese text');
     modal.querySelector('[data-testid="home-auth-modal-close"]').click();
     await wait();
@@ -728,7 +732,9 @@ test('floating auth modal supports email verification login, forgot password, an
     await wait();
     const modal = document.querySelector('[data-testid="home-auth-modal"]');
     assert.ok(modal);
-    assert.match(modal.textContent, /支持邮箱密码或邮箱验证码登录/);
+    assert.equal(modal.querySelector('.auth-subtitle'), null, 'floating auth modal omits redundant subtitle');
+    assert.equal(modal.querySelector('[data-testid="home-auth-context-hint"]'), null, 'floating auth modal omits redundant context hint');
+    assert.doesNotMatch(modal.textContent, /支持邮箱密码或邮箱验证码登录|完成登录或注册后/);
     assert.ok(button(modal, '使用邮箱验证码登录'), 'floating modal exposes email code login switch');
     assert.ok(button(modal, '忘记密码？'), 'floating modal exposes forgot password link');
 
@@ -1098,7 +1104,8 @@ test('guest plaza paginates 25+ live official templates and restores cloud-only 
     await wait();
     const modal = document.querySelector('[data-testid="home-auth-modal"]');
     assert.ok(modal, 'clicking hire on cloud-only template opens floating auth modal');
-    assert.match(modal.querySelector('[data-testid="home-auth-context-hint"]')?.textContent || '', /云端官方员工 25/);
+    assert.equal(modal.querySelector('[data-testid="home-auth-context-hint"]'), null);
+    assert.equal(JSON.parse(sessionStorage.getItem('kiko:home-intent') || '{}').templateId, 'tpl-live-25', 'clicking hire queues the cloud-only template ID intent');
 
     // Switch to login and sign in -> restores hire intent by templateId even though tpl-live-25 is on page 2.
     const loginTab = [...modal.querySelectorAll('[role="tab"], .n-tabs-tab')].find(el => el.textContent.trim() === '登录');

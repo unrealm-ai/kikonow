@@ -930,32 +930,10 @@ const homeAuthModalOpen = ref(false);
 const homeAuthModalTab = ref<'login' | 'register'>('login');
 const homeAuthCompleting = ref(false);
 const pendingHomeAuthIntent = ref<HomeIntent | null>(null);
-const pendingHomeAuthSubject = ref('');
-const homeAuthContextHint = computed(() => {
-  const intent = pendingHomeAuthIntent.value;
-  const subject = pendingHomeAuthSubject.value;
-  if (intent?.kind === 'hire') {
-    return subject
-      ? t('home.authModal.hintHire', { name: subject })
-      : t('home.authModal.hintHireGeneric');
-  }
-  if (intent?.kind === 'task') {
-    return subject
-      ? t('home.authModal.hintTaskNamed', { name: subject })
-      : t('home.authModal.hintTask');
-  }
-  if (intent?.kind === 'scenario') {
-    return t('home.authModal.hintScenario');
-  }
-  return homeAuthModalTab.value === 'register'
-    ? t('home.authModal.hintSignup')
-    : t('home.authModal.hintDefault');
-});
-function requestAuthFromHome(intent: HomeIntent | null, tab: 'login' | 'register', subjectName?: string) {
+function requestAuthFromHome(intent: HomeIntent | null, tab: 'login' | 'register') {
   if (intent) saveHomeIntent(intent);
   else clearHomeIntent();
   pendingHomeAuthIntent.value = intent;
-  pendingHomeAuthSubject.value = subjectName || '';
   homeAuthModalTab.value = tab;
   homeTheme.value = readHomeTheme();
   homeAuthModalOpen.value = true;
@@ -964,7 +942,6 @@ function closeHomeAuthModal() {
   if (homeAuthCompleting.value) return;
   homeAuthModalOpen.value = false;
   pendingHomeAuthIntent.value = null;
-  pendingHomeAuthSubject.value = '';
   clearHomeIntent();
 }
 async function handleHomeModalAuthenticated(session: AuthSessionResponse, entry?: 'registration') {
@@ -979,7 +956,6 @@ async function handleHomeModalAuthenticated(session: AuthSessionResponse, entry?
     const wsList = session.workspaces?.length ? session.workspaces : await authApi.getWorkspaces();
     homeAuthModalOpen.value = false;
     pendingHomeAuthIntent.value = null;
-    pendingHomeAuthSubject.value = '';
     await enterAuthenticatedShell(session.user, wsList, {
       registration: entry === 'registration',
       fromAuthSubmit: true,
@@ -994,7 +970,6 @@ async function handleHomeModalAuthenticated(session: AuthSessionResponse, entry?
   } catch (err) {
     homeAuthModalOpen.value = false;
     pendingHomeAuthIntent.value = null;
-    pendingHomeAuthSubject.value = '';
     currentUser.value = null;
     workspaces.value = [];
     activeWorkspaceId.value = '';
@@ -1022,7 +997,6 @@ function syncAuthEntryFromPath() {
   if (registerEntry.value || loginEntry.value) {
     homeAuthModalOpen.value = false;
     pendingHomeAuthIntent.value = null;
-    pendingHomeAuthSubject.value = '';
   }
 }
 watch(currentView, view => { if (view !== 'templates') templateLaunch.value = undefined; });
@@ -1082,7 +1056,6 @@ function openApproval(id: string) {
           :show="homeAuthModalOpen"
           :initial-tab="homeAuthModalTab"
           :theme="homeTheme"
-          :context-hint="homeAuthContextHint"
           :completing="homeAuthCompleting"
           @close="closeHomeAuthModal"
           @authenticated="handleHomeModalAuthenticated"

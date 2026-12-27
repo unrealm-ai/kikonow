@@ -46,7 +46,6 @@ const props = defineProps<{
   referralCode?: string;
   modal?: boolean;
   theme?: 'light' | 'dark';
-  contextHint?: string;
   busy?: boolean;
 }>();
 
@@ -975,29 +974,6 @@ onUnmounted(() => {
                 : (loginMethod === 'forgot' ? t('shell.auth.title.forgot') : t('shell.auth.title.login'))
           }}
         </h1>
-        <p class="auth-subtitle">
-          {{
-            activeTab === 'wechat'
-              ? t('shell.auth.subtitle.wechat')
-              : activeTab === 'register'
-                ? (initialAdminSetup ? t('shell.auth.subtitle.adminSetup') : (registerMethod === 'sms' && smsEnabled ? t('shell.auth.subtitle.registerSms') : t('shell.auth.subtitle.register')))
-                : loginMethod === 'forgot'
-                  ? t('shell.auth.subtitle.forgot')
-                  : (realPlatform
-                    ? (smsEnabled && wechatEnabled
-                      ? t('shell.auth.subtitle.loginWithSmsAndWechat')
-                      : smsEnabled
-                        ? t('shell.auth.subtitle.loginWithSms')
-                        : wechatEnabled
-                          ? t('shell.auth.subtitle.loginWithWechat')
-                          : (codeEnabled ? t('shell.auth.subtitle.loginCodeOrPassword') : t('shell.auth.subtitle.loginPasswordOnly')))
-                    : t('shell.auth.subtitle.loginDemo'))
-          }}
-        </p>
-        <p v-if="modal && contextHint" class="auth-context-hint" data-testid="home-auth-context-hint">
-          <span class="auth-context-dot" aria-hidden="true" />
-          <span>{{ contextHint }}</span>
-        </p>
       </div>
 
       <NAlert v-if="isProcessingOAuthCallback || isProcessingWechatCallback" type="info" :show-icon="true" class="auth-alert">
@@ -1883,36 +1859,6 @@ onUnmounted(() => {
   box-shadow: var(--id-focus-ring);
 }
 
-.auth-context-hint {
-  margin: 4px 0 0;
-  padding: 8px 12px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12.5px;
-  line-height: 1.45;
-  font-weight: 500;
-  background: rgba(43, 207, 153, 0.1);
-  border: 1px solid rgba(11, 143, 102, 0.22);
-  color: #0a684a;
-}
-
-.auth-modal-host.is-dark .auth-context-hint {
-  background: rgba(43, 207, 153, 0.12);
-  border-color: rgba(43, 207, 153, 0.3);
-  color: #8af0cb;
-}
-
-.auth-context-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: #2bcf99;
-  flex: none;
-  box-shadow: 0 0 0 3px rgba(43, 207, 153, 0.22);
-}
-
 .auth-brand-header {
   display: flex;
   flex-direction: column;
@@ -1964,13 +1910,6 @@ onUnmounted(() => {
   line-height: 28px;
   font-weight: 600;
   color: var(--id-text-primary);
-}
-
-.auth-subtitle {
-  margin: 0;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--id-text-secondary);
 }
 
 .auth-alert {

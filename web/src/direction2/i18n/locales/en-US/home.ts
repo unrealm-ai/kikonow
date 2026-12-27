@@ -260,13 +260,6 @@ const home: Record<keyof typeof zhHome, string> = {
 
   'authModal.aria': 'Sign in or sign up',
   'authModal.close': 'Close sign-in dialog',
-  'authModal.hintDefault': 'Sign in or sign up to continue right on this page',
-  'authModal.hintSignup': 'Sign up or sign in to start your team right on this page',
-  'authModal.hintHire': 'Sign in or sign up to continue creating "{name}"',
-  'authModal.hintHireGeneric': 'Sign in or sign up to continue creating your selected AI employee',
-  'authModal.hintTask': 'Sign in or sign up to keep this task ready to assign',
-  'authModal.hintTaskNamed': 'Sign in or sign up to continue your "{name}" request',
-  'authModal.hintScenario': 'Sign in or sign up to run this scenario for real with KIKO Assistant',
   'authModal.completing': 'Signed in — entering this page…',
 
   // Standalone AI Employee Plaza (/employees)

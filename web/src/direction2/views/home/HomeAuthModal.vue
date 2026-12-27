@@ -12,13 +12,11 @@ const props = withDefaults(
     show: boolean;
     initialTab?: 'login' | 'register';
     theme?: HomeTheme;
-    contextHint?: string;
     completing?: boolean;
   }>(),
   {
     initialTab: 'login',
     theme: 'light',
-    contextHint: '',
     completing: false,
   },
 );
@@ -199,7 +197,6 @@ onUnmounted(() => {
             :initial-tab="initialTab"
             modal
             :theme="theme"
-            :context-hint="contextHint"
             :busy="completing"
             @close="requestClose"
             @authenticated="(session, entry) => emit('authenticated', session, entry)"

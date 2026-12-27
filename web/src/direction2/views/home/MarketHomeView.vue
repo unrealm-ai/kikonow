@@ -33,7 +33,7 @@ const props = defineProps<{
   pendingApprovals?: number | undefined;
 }>();
 const emit = defineEmits<{
-  requestAuth: [intent: HomeIntent | null, tab: 'login' | 'register', subjectName?: string];
+  requestAuth: [intent: HomeIntent | null, tab: 'login' | 'register'];
   themeChange: [theme: HomeTheme];
   navigate: [view: string, param?: string, targetId?: string];
   openPlaza: [];
@@ -198,8 +198,8 @@ function dismissMatch() { matchOpen.value = false; matches.value = []; }
 function onComposerKey(event: KeyboardEvent) {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); runMatch(); }
 }
-function toAssistant(text = prompt.value.trim(), subjectName?: string) {
-  if (props.guest) { emit('requestAuth', { kind: 'task', prompt: text }, 'register', subjectName); return; }
+function toAssistant(text = prompt.value.trim()) {
+  if (props.guest) { emit('requestAuth', { kind: 'task', prompt: text }, 'register'); return; }
   if (!assistantReady.value) { message.warning(t('home.match.assistantUnavailable')); return; }
   emit('openAssistant', text || undefined);
 }
@@ -222,7 +222,7 @@ function hire(item: HomeTemplate) {
           ...(item.key ? { templateKey: item.key } : {}),
         }
       : null;
-    emit('requestAuth', intent, 'register', item.name);
+    emit('requestAuth', intent, 'register');
     return;
   }
   if (!item.template) return;
@@ -233,7 +233,7 @@ function tryTemplate(item: HomeTemplate, text: string) {
   const value = text.trim();
   if (!value) return;
   if (props.guest) {
-    emit('requestAuth', item.key ? { kind: 'task', prompt: value, templateKey: item.key } : { kind: 'task', prompt: value }, 'register', item.name);
+    emit('requestAuth', item.key ? { kind: 'task', prompt: value, templateKey: item.key } : { kind: 'task', prompt: value }, 'register');
     return;
   }
   if (!assistantReady.value) { message.warning(t('home.match.assistantUnavailable')); return; }
@@ -262,7 +262,7 @@ function onOrbitPreview(employee: HeroOrbitEmployee) {
 }
 function onOrbitHire(employee: HeroOrbitEmployee) {
   if (employee.template) { hire(employee.template); return; }
-  if (employee.hirePrompt) { toAssistant(employee.hirePrompt, employee.fullName); return; }
+  if (employee.hirePrompt) { toAssistant(employee.hirePrompt); return; }
   emit('openPlaza');
 }
 function runReal(key: ScenarioKey) {

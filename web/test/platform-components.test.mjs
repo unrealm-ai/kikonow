@@ -595,6 +595,7 @@ test('Fresh deployment initial_admin_setup defaults to register, respects explic
   try {
     await tick();
     assert.match(normalHost.textContent, /登录到工作区/);
+    assert.equal(normalHost.querySelector('.auth-subtitle'), null);
     assert.doesNotMatch(normalHost.textContent, /首次部署初始化/);
   } finally {
     normalApp.unmount();
