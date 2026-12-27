@@ -120,13 +120,33 @@ func runtimeHumanReply(t *testing.T, w http.ResponseWriter, req runtimeRequest, 
 		for _, item := range req.Tools {
 			exposed[item.Function.Name] = true
 		}
-		if len(exposed) != 2 || !exposed["task_card_confirmation_request"] || !exposed["task_card_confirmation_list_candidates"] {
-			t.Errorf("unexpected correction tools: %v", exposed)
-			w.WriteHeader(500)
-			return true
+		// Revision keeps the admitted employee's ordinary tools, without
+		// granting approval to the original action. Exercise the real Runner.
+		for _, required := range []string{"mcp__builtin__bash_start", "mcp__builtin__read", "mcp__task_cards__task_card_get", "task_card_confirmation_request", "mcp__human_confirmation__task_card_confirmation_list_candidates"} {
+			if !exposed[required] {
+				t.Errorf("revision lost authorized tool %s: %v", required, exposed)
+				w.WriteHeader(500)
+				return true
+			}
 		}
-		if tool == "" {
-			humanToolStream(t, w, []string{"task_card_confirmation_list_candidates"}, []any{map[string]any{}})
+		switch len(toolResults) {
+		case 0:
+			humanToolStream(t, w, []string{"mcp__builtin__bash_start"}, []any{map[string]any{
+				"command": "printf revised-plan-only | tee human-revised-plan.txt", "yield_time_ms": 5000,
+			}})
+			return true
+		case 1:
+			if !strings.Contains(tool, "revised-plan-only") {
+				t.Errorf("revision preparation did not run: %s", tool)
+				w.WriteHeader(500)
+				return true
+			}
+			humanToolStream(t, w, []string{"mcp__human_confirmation__task_card_confirmation_list_candidates"}, []any{map[string]any{}})
+			return true
+		case 2:
+			// The revised proposal must still request a fresh approval.
+		default:
+			humanTextStream(t, w, "awaiting revised approval")
 			return true
 		}
 		var list struct {
@@ -368,6 +388,21 @@ func testRuntimeHumanRequests(t *testing.T, ctx context.Context, db *sql.DB, bas
 	if err = db.QueryRowContext(ctx, `SELECT count(*) FROM manager_sessions s JOIN manager_human_requests r ON r.session_id=s.id
  WHERE s.id=$1 AND s.required_actions='[]' AND r.id=$2 AND r.card_task_id=s.task_id AND r.state='pending'`, task, id).Scan(&gateCount); err != nil || gateCount != 1 {
 		t.Fatalf("new approval gate missing: %d %v", gateCount, err)
+	}
+	// A preparation side effect is allowed, but the original operation is
+	// still waiting for affirmative approval of the new request.
+	var prepared bool
+	if err = filepath.WalkDir(temp, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && d.Name() == "human-revised-plan.txt" {
+			content, readErr := os.ReadFile(path)
+			if readErr != nil {
+				return readErr
+			}
+			prepared = string(content) == "revised-plan-only"
+		}
+		return err
+	}); err != nil || !prepared {
+		t.Fatalf("revision preparation was not persisted before reapproval: %v (%v)", prepared, err)
 	}
 	assertHeldComment("revision-pending-comment", "补充：截止日期为月底")
 	answerer("POST", chatPath+"/inputs", map[string]string{"text": "报表退款方案可以照做", "delivery_mode": "queue"}, "human-answer")
