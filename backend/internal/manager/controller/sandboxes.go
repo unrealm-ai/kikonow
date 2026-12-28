@@ -70,7 +70,7 @@ func (s *Server) sandboxState(r *http.Request) (any, int, error) {
 	if err := decode(r, &in); err != nil {
 		return nil, 400, err
 	}
-	if !service.ValidID(in.EngineID) || !service.ValidID(r.PathValue("environment_id")) || in.Generation < 0 || len(in.ProviderID) > 256 || (in.State != "preparing" && in.State != "ready" && in.State != "stopped" && in.State != "unknown" && in.State != "lost") {
+	if !service.ValidID(in.EngineID) || !service.ValidID(r.PathValue("environment_id")) || in.Generation < 0 || len(in.ProviderID) > 256 || (in.State != "preparing" && in.State != "ready" && in.State != "stopped" && in.State != "unknown" && in.State != "lost" && in.State != "start_failed") {
 		return nil, 400, service.Fail("invalid_argument", 400, "环境状态无效")
 	}
 	err := s.Engines.ReportEnvironment(r.Context(), r.PathValue("environment_id"), in)

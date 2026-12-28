@@ -85,6 +85,55 @@ func verifyModeSwitch(t *testing.T, ctx context.Context, db *sql.DB, root, works
 	}
 }
 
+func TestPodmanStartFailureRetainsAssignment(t *testing.T) {
+	db, m, _, workspace, actor, agent, _ := managerFixture(t)
+	ctx := t.Context()
+	store := m.Store.(*managerrepo.Store)
+	store.RuntimeRoot = t.TempDir()
+	engine := manager.Engine{ID: manager.NewID(), HostID: "original", SandboxMode: environment.Podman, Endpoint: "http://localhost:9000", Capacity: 4}
+	if err := store.RegisterEngine(ctx, engine); err != nil {
+		t.Fatal(err)
+	}
+	space, _, err := m.CreateTaskSpace(ctx, workspace, actor, "space", manager.TaskSpaceCreate{AgentID: agent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := taskSpaceSession(t, m, workspace, actor, agent, space.ID)
+	if err = store.Dispatch(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var envID, assignment string
+	if err = db.QueryRowContext(ctx, `SELECT b.id,s.assignment_id FROM manager_conversation_sandboxes b JOIN manager_sessions s ON s.id=b.session_id WHERE s.id=$1`, task.ID).Scan(&envID, &assignment); err != nil {
+		t.Fatal(err)
+	}
+	cid := strings.Repeat("a", 64)
+	report := func(state string, gen int64, id string) error {
+		return store.ReportEnvironment(ctx, envID, environment.Report{State: state, Generation: gen, EngineID: engine.ID, ProviderID: id})
+	}
+	if err = report("preparing", 1, cid); err != nil {
+		t.Fatal(err)
+	}
+	if report("start_failed", 1, strings.Repeat("b", 64)) == nil {
+		t.Fatal("foreign container")
+	}
+	if err = report("start_failed", 1, cid); err != nil {
+		t.Fatal(err)
+	}
+	if report("start_failed", 1, cid) == nil || report("lost", 1, cid) == nil {
+		t.Fatal("stale boot")
+	}
+	var ok bool
+	err = db.QueryRowContext(ctx, `SELECT b.instance_generation=2 AND b.provider_instance_id IS NULL AND b.state='preparing'
+        AND s.assignment_id=$2 AND s.engine_id=$3 AND s.generation=1 FROM manager_conversation_sandboxes b
+        JOIN manager_sessions s ON s.id=b.session_id WHERE s.id=$1`, task.ID, assignment, engine.ID).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatal("lost session", err)
+	}
+	if report("preparing", 2, cid) != nil || report("ready", 2, cid) != nil || report("start_failed", 2, cid) == nil {
+		t.Fatal("reset ready sandbox")
+	}
+}
+
 func TestPodmanLossReturnsSessionsToDispatch(t *testing.T) {
 	db, m, _, workspace, actor, agent, _ := managerFixture(t)
 	ctx := t.Context()

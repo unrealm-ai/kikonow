@@ -356,16 +356,21 @@ func (s *Store) InterruptPreviousTurn(ctx context.Context, w Work) (bool, error)
 // after an earlier failed Complete), preventing a permanent zombie deadlock.
 func (s *Store) InterruptAbandonedTurn(ctx context.Context, w Work) (bool, error) {
 	var t Turn
-	err := s.DB.QueryRowContext(ctx, `SELECT t.id,t.input_id,i.seq FROM manager_turns t
+	var sameAssignment bool
+	err := s.DB.QueryRowContext(ctx, `SELECT t.id,t.input_id,i.seq,t.assignment_id=$4 FROM manager_turns t
 		JOIN manager_inputs i ON i.id=t.input_id WHERE t.id=$1 AND t.session_id=$2
-		AND t.status='running' AND t.generation<=$3`, w.ActiveTurnID, w.SessionID, w.Generation).Scan(&t.ID, &t.Input.ID, &t.Input.Seq)
+		AND t.status='running' AND t.generation<=$3`, w.ActiveTurnID, w.SessionID, w.Generation, w.AssignmentID).Scan(&t.ID, &t.Input.ID, &t.Input.Seq, &sameAssignment)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	return true, s.Complete(ctx, w, t, "interrupted", "engine_restarted", "")
+	code := "engine_restarted"
+	if sameAssignment {
+		code = "execution_state_unavailable"
+	}
+	return true, s.Complete(ctx, w, t, "interrupted", code, "")
 }
 
 func (s *Store) Complete(ctx context.Context, w Work, t Turn, status, code, summary string) error {
@@ -405,7 +410,7 @@ func (s *Store) completeTurn(ctx context.Context, w Work, t Turn, status, code, 
 				return err
 			}
 		}
-		if code == "engine_restarted" {
+		if code == "engine_restarted" || code == "execution_state_unavailable" || code == "sandbox_start_failed" || code == "sandbox_resource_exhausted" {
 			// A submitted native tool may have taken effect before the crash.
 			if _, err := tx.ExecContext(ctx, `UPDATE manager_turns SET has_unknown_tool_results=true WHERE id=$1 AND EXISTS (
 				SELECT 1 FROM manager_session_events u WHERE u.session_id=$2 AND u.event->>'turn_id'=$1::text
@@ -469,6 +474,10 @@ func turnFailurePayload(code string) (any, error) {
 	}
 	message := "执行未正常完成，请查看会话状态并按需提交新输入"
 	switch code {
+	case "sandbox_start_failed":
+		message = "沙箱启动失败，本轮未能继续"
+	case "sandbox_resource_exhausted":
+		message = "沙箱资源不足，本轮未能继续"
 	case "task_card_mcp_unavailable":
 		message = "接手员工暂时无法使用任务卡工具，本轮未开始"
 	case "human_confirmation_unresolved":

@@ -81,6 +81,7 @@ func (p *chatRunnerWarmup) finishedWithError() bool {
 func (w *Worker) newChatToolPhase(ctx context.Context, work repository.Work, turn repository.Turn, runner *integration.Runner, warmup *chatRunnerWarmup) *chatToolPhase {
 	ctx, cancel := context.WithCancel(ctx)
 	return &chatToolPhase{ctx: ctx, cancel: cancel, work: work, turn: turn, bearer: NewID(),
+		failedStart: make(chan *launchError, 1),
 		waitRunner: func(ctx context.Context) (*integration.Runner, error) {
 			if runner != nil {
 				return runner, nil
@@ -121,6 +122,7 @@ type chatToolPhase struct {
 	runner      *integration.Runner
 	opened      integration.Endpoint
 	openErr     error
+	failedStart chan *launchError
 }
 
 func (p *chatToolPhase) endpoint(ctx context.Context) (integration.Endpoint, error) {
@@ -150,6 +152,15 @@ func (p *chatToolPhase) endpoint(ctx context.Context) (integration.Endpoint, err
 	}
 	runner, err := p.waitRunner(ctx)
 	if err != nil {
+		// Prewarming is speculative. Only a Turn that actually requested
+		// its Runner should fail when startup is unavailable.
+		if failure := launchFailure(err); failure != nil {
+			p.openErr = failure
+			select {
+			case p.failedStart <- failure:
+			default:
+			}
+		}
 		return integration.Endpoint{}, err
 	}
 	if runner == nil {

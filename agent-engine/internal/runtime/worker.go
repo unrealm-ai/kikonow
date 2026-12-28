@@ -199,6 +199,31 @@ func (w *Worker) prepareActiveRunner(ctx context.Context, a repository.Assignmen
 	if canReassignChat(current, err) {
 		return nil, true, false
 	}
+	if failure := launchFailure(err); failure != nil {
+		// Only a quiet Session may claim a fresh Input. No model/tool call
+		// is made. Normal Claim/Complete keeps admission and receipts atomic
+		// with their corresponding events and avoids a queued retry loop.
+		if sessionLocallyQuiet(current) && current.ActiveTurnID == nil {
+			if canAttemptClaim(current) && current.StopRevision == current.AppliedStopRevision {
+				turn, claimErr := w.Store.Claim(ctx, current, NewID())
+				if claimErr != nil {
+					w.Log.Warn("Claim after startup failure unavailable", "event", "input.claim_failed", "session_id", a.SessionID)
+					return nil, !wait(ctx, ticker), true
+				}
+				if turn != nil {
+					w.logInputClaim(current, *turn, turn.Input, "turn")
+					w.finalizeTurnExecution(ctx, current, *turn, nil, integration.Endpoint{}, nil, failure, "failed", failure.code, "")
+				}
+			}
+			return nil, true, false
+		}
+		select {
+		case <-ctx.Done():
+			return nil, true, false
+		case <-time.After(time.Second):
+			return nil, false, true
+		}
+	}
 	if err != nil {
 		w.Log.Warn("Sandbox preparation pending", "event", "sandbox.prepare_pending", "session_id", a.SessionID, "error", err)
 		if e := w.recordActivity(ctx, current, integration.Activity{}, err); e != nil {
@@ -494,6 +519,9 @@ func (w *Worker) execute(ctx context.Context, current repository.Work, turn repo
 	}
 	w.logTurnSetupTimings(ctx, current, turn, timings, starting, err)
 	if err != nil {
+		if failure := launchFailure(err); failure != nil {
+			code = failure.code
+		}
 		w.logPromptFailure(ctx, current, turn, promptFailure(timings.stage, err), nil)
 	} else {
 		status, code, summary = w.prompt(ctx, current, turn, client, runner, phase, plan.nativeRuntimeDirectory,
@@ -855,6 +883,10 @@ func (w *Worker) prompt(ctx context.Context, work repository.Work, turn reposito
 		return "canceled", "", ""
 	}
 	promptCtx, cancel := context.WithCancelCause(ctx)
+	var failedStart <-chan *launchError
+	if phase != nil {
+		failedStart = phase.failedStart
+	}
 	executionDeadline := time.Now().Add(executionBudget(work.Mode, confirmationOnly))
 	defer cancel(nil)
 	steeringState := &steering{}
@@ -877,6 +909,8 @@ func (w *Worker) prompt(ctx context.Context, work repository.Work, turn reposito
 	refreshFailures := 0
 	for {
 		select {
+		case failure := <-failedStart:
+			cancel(failure)
 		case update := <-requests:
 			request, e := openConfirmation(promptCtx, w.Store, work, turn.ID, update.Confirmation)
 			if e != nil {
@@ -913,6 +947,9 @@ func (w *Worker) settlePromptResult(ctx, promptCtx context.Context, work reposit
 		// A cached runner from an earlier turn does not prove this
 		// phase opened a window. seal returns its actual admission.
 		runner = phase.seal()
+		if failure := launchFailure(phase.openErr); failure != nil {
+			err = errors.Join(err, failure)
+		}
 	}
 	w.logChatMCPReadiness(ctx, work, turn, runtimeDirectory)
 	// After the runtime finishes naturally, settle durable card
@@ -1026,6 +1063,8 @@ func (w *Worker) finishPrompt(ctx context.Context, writer *eventWriter, client h
 	var setupFailure promptSetupError
 	if stopped {
 		status = "canceled"
+	} else if failure := launchFailure(err); failure != nil {
+		status, code = "failed", failure.code
 	} else if errors.As(err, &setupFailure) {
 		status, code = "failed", string(setupFailure)
 	} else if err != nil || writer.err != nil {

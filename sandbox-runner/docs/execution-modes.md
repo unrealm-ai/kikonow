@@ -36,7 +36,11 @@ Backend 负责分配 Environment 和 Session。接单的 Agent Engine 继续管�
 
 Engine 从受信任的归属 ID 推导路径，拒绝挂载源中的符号链接。Pi 的私有配置、模型密钥、数据库连接和 Podman 控制接口仅保留在 Engine 一侧。[挂载实现](../../agent-engine/internal/runtime/container_paths.go) · [Session 恢复入口](../../agent-engine/internal/runtime/worker.go)
 
-容器使用非 root 用户、独立文件系统视图和 PID、IPC、网络命名空间，根文件系统只读，禁用附加 capabilities 和提权，并施加单容器限额（`--memory=2g`、`--pids-limit=256`、`--ulimit=nproc=256:256`、`--tmpfs=/tmp:rw,nosuid,nodev,size=512m`）。容器内 Runner 固定监听 `18081/tcp`，只向 Engine 的 `127.0.0.1` 发布动态端口。任意 shell 与同一 Environment 中其他 Session 共享容器和该环境的账本，能够读取挂载的 Skill 树，且保留出站网络访问。隔离单位是 Environment。[MCP 转发](../internal/runner/container_mcp.go) · [安全模型](../../SECURITY.md)
+容器使用非 root 用户、独立文件系统视图和 PID、IPC、网络命名空间，根文件系统只读，禁用附加 capabilities 和提权。`--init` 转发信号并回收孤儿进程，`/tmp` 使用 512 MiB 的 tmpfs。keep-id 环境共用上级用户的进程计数，禁止用低值 nproc 实现单容器限额。原生 Podman 在可用的 cgroup 上使用 `--memory=2g` 和 `--pids-limit=256`。Docker 内嵌模式默认没有可写的 cgroup 子树，仅传参数无法提供独立限额。生产环境要配置[宿主限额服务](../../deploy/podman/operations.md)，由内核对每个实例分别执行限额，并保留 Engine 的总限额。
+
+容器内 Runner 固定监听 `18081/tcp`，只向 Engine 的 `127.0.0.1` 发布动态端口。任意 shell 与同一 Environment 中其他 Session 共享容器和该环境的账本，能够读取挂载的 Skill 树，且保留出站网络访问。隔离单位是 Environment。[MCP 转发](../internal/runner/container_mcp.go) · [安全模型](../../SECURITY.md)
+
+Podman 在就绪前退出会立即打断端口和身份探测。Engine 清理从未就绪的容器后上报 `start_failed`，Backend 核验 Engine、代次、容器 ID 和 preparing 状态，仅推进物理代次，保留执行分配。真正依赖该实例的轮次以 `sandbox_start_failed` 或 `sandbox_resource_exhausted` 收尾。未使用工具的推测预热失败不打断纯聊天。每个环境在当前 Engine 内按连续失败次数冷却 10 秒、20 秒、5 分钟，成功后清零。冷却到期仅允许后续需求再试，不重放已结束的输入。已就绪容器失联仍走原接管流程。
 
 ## 配置与部署
 

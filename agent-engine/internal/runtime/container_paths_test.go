@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/unrealm-ai/kikonow/contracts/environment"
@@ -21,9 +22,14 @@ func TestContainerMountsRemainOwnerScopedAndLimited(t *testing.T) {
 	if !slices.Contains(args, state+":"+state+":rw,nosuid,nodev") {
 		t.Fatal("Runner state mount did not use unified environment path", args)
 	}
-	for _, flag := range []string{"--memory=2g", "--pids-limit=256", "--tmpfs=/tmp:rw,nosuid,nodev,size=512m"} {
+	for _, flag := range []string{"--init", "--userns=keep-id:uid=1000,gid=1000", "--memory=2g", "--pids-limit=256", "--tmpfs=/tmp:rw,nosuid,nodev,size=512m"} {
 		if !slices.Contains(args, flag) {
 			t.Fatalf("missing resource limit %s", flag)
+		}
+	}
+	for _, arg := range args {
+		if strings.Contains(arg, "nproc") {
+			t.Fatalf("nproc is shared across rootless containers: %s", arg)
 		}
 	}
 	if err = os.Remove(state); err != nil {

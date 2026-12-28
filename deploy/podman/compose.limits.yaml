@@ -1,0 +1,7 @@
+services:
+  agent-engine:
+    environment:
+      KIKO_SANDBOX_CGROUP_SOCKET: /run/kiko-sandbox/placement.sock
+    volumes:
+      - /run/kiko-sandbox:/run/kiko-sandbox:ro
+    pids_limit: 2048

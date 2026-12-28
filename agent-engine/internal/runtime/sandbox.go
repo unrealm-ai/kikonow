@@ -57,9 +57,13 @@ func randomToken() (string, error) {
 // A cold start may block for seconds. Only participants in the same Sandbox
 // are serialized; reclaimed slots record their retired generation as tombstones.
 type sandboxSlot struct {
-	gate       chan struct{}
-	instance   *runnerInstance
-	retiredGen int64
+	gate           chan struct{}
+	instance       *runnerInstance
+	retiredGen     int64
+	pendingCleanup *environment.Descriptor
+	lastFailure    *launchError
+	failures       int
+	retryAt        time.Time
 }
 
 func (s *Sandboxes) slot(id string) *sandboxSlot {
@@ -138,6 +142,21 @@ func (s *Sandboxes) forSandbox(ctx context.Context, v environment.Descriptor, la
 	if err := ctx.Err(); err != nil {
 		return nil, "wait", err
 	}
+	if v.Mode == environment.Podman && slot.lastFailure != nil && time.Now().Before(slot.retryAt) {
+		return nil, "cooldown", slot.lastFailure
+	}
+	if pending := slot.pendingCleanup; pending != nil {
+		if pending.Generation == v.Generation {
+			if err := s.clearFailedStart(ctx, slot); err != nil {
+				slot.retryAt = time.Now().Add(time.Minute)
+				return nil, "cleanup", errors.Join(slot.lastFailure, err)
+			}
+			return nil, "retired", repository.ErrStale
+		}
+		if pending.Generation < v.Generation {
+			slot.pendingCleanup = nil
+		}
+	}
 	if v.Lifecycle != "active" || (v.State != "" && v.State != "preparing" && v.State != "ready") || (slot.retiredGen > 0 && v.Generation <= slot.retiredGen) {
 		return nil, "archived", errors.New("environment is not available for execution")
 	}
@@ -169,8 +188,18 @@ func (s *Sandboxes) forSandbox(ctx context.Context, v environment.Descriptor, la
 	}
 	p, err := launch(ctx, v, slot)
 	if err != nil {
+		if failure := launchFailure(err); failure != nil {
+			slot.lastFailure = failure
+			slot.failures++
+			delay := startupCooldown(slot.failures)
+			slot.retryAt = time.Now().Add(delay)
+			s.Log.Error("Sandbox startup failed", "event", "sandbox.start_failed", "environment_id", v.ID,
+				"instance_generation", v.Generation, "error_code", failure.code, "reason", failure.reason,
+				"exit_code", failure.exit, "retry_after_ms", delay.Milliseconds(), "cleanup_pending", slot.pendingCleanup != nil)
+		}
 		return nil, "cold", err
 	}
+	slot.lastFailure, slot.failures = nil, 0
 	slot.instance = p
 	runner, err := reportReady(ctx, p)
 	return runner, "cold", err

@@ -31,6 +31,7 @@ import (
 type Config struct {
 	DSN, BackendURL, Token, Address, HostID, Root, RepoRoot string
 	SandboxMode, SandboxImage, SandboxBackendURL            string
+	SandboxCgroupSocket                                     string
 	Capacity                                                int
 	Idle                                                    time.Duration
 }
@@ -89,6 +90,10 @@ func Load() (Config, error) {
 	case "", environment.Process:
 		c.SandboxMode = environment.Process
 	case environment.Podman:
+		c.SandboxCgroupSocket = os.Getenv("KIKO_SANDBOX_CGROUP_SOCKET")
+		if c.SandboxCgroupSocket != "" && !filepath.IsAbs(c.SandboxCgroupSocket) {
+			return c, errors.New("invalid KIKO_SANDBOX_CGROUP_SOCKET")
+		}
 		c.SandboxImage = os.Getenv("KIKO_SANDBOX_IMAGE")
 		if c.SandboxImage == "" {
 			c.SandboxImage = "localhost/kikonow/sandbox:local"
@@ -196,7 +201,7 @@ func Run(ctx context.Context, c Config, log *slog.Logger) error {
 	backend := &integration.Backend{URL: c.BackendURL, Token: c.Token, EngineID: id, HTTP: &http.Client{Timeout: 15 * time.Second}}
 	sandboxes := &runtime.Sandboxes{Backend: backend, Root: c.Root, Binary: filepath.Join(c.RepoRoot, "sandbox-runner/bin/sandbox-runner"), Builtin: filepath.Join(c.RepoRoot, "sandbox-runner/builtin-mcp/dist/http-main.js"), Log: log}
 	if c.SandboxMode == environment.Podman {
-		sandboxes.Podman = &runtime.Podman{Image: c.SandboxImage, BackendURL: c.SandboxBackendURL}
+		sandboxes.Podman = &runtime.Podman{Image: c.SandboxImage, BackendURL: c.SandboxBackendURL, CgroupSocket: c.SandboxCgroupSocket}
 		backend.FeishuCLI = sandboxes.Podman.FeishuCLIAvailable
 		backend.WecomCLI = sandboxes.Podman.WecomCLIAvailable
 	} else {

@@ -192,6 +192,8 @@ jobs:
           docker run --rm --entrypoint /bin/bash "$ENGINE_IMAGE_ID" -euo pipefail -c '
             test "$(id -u)" = 1000
             command -v podman crun slirp4netns fuse-overlayfs newuidmap >/dev/null
+            test -f /opt/kikonow/agent-engine/scripts/start-in-cgroup.py
+            test -x /usr/libexec/podman/catatonit || test -x /usr/bin/catatonit || test -x /usr/lib/podman/catatonit
             test -f /etc/containers/containers.conf.d/90-kiko.conf
             grep -q "^node:100000:65536$" /etc/subuid
             grep -q "^node:100000:65536$" /etc/subgid

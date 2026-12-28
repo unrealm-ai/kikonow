@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -27,6 +26,7 @@ import (
 // windows and durable files use the same Runner protocol in both modes.
 type Podman struct {
 	Image, BackendURL string
+	CgroupSocket      string
 	mu                sync.Mutex
 	imageID           string // Resolved once before the Engine registers.
 	feishuCLI         bool
@@ -99,6 +99,11 @@ func warmKeepIDLayer(ctx context.Context, imageID string) error {
 }
 
 func (p *Podman) Check(ctx context.Context) error {
+	if p.CgroupSocket != "" {
+		if err := checkCgroupBroker(ctx, p.CgroupSocket); err != nil {
+			return err
+		}
+	}
 	if err := checkRootlessPodman(ctx); err != nil {
 		return err
 	}
@@ -146,6 +151,7 @@ type containerInfo struct {
 	State     struct {
 		Status  string
 		Running bool
+		Pid     int
 	}
 }
 
@@ -192,7 +198,14 @@ func (s *Sandboxes) startContainer(ctx context.Context, v environment.Descriptor
 			return nil, err
 		}
 		if _, err = podman(ctx, args...); err != nil {
-			return nil, err
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			var exit *exec.ExitError
+			if errors.As(err, &exit) {
+				return nil, classifyLaunch(err, string(exit.Stderr))
+			}
+			return nil, classifyLaunch(err, "")
 		}
 		c, err = inspectContainer(ctx, v)
 		if err != nil || c == nil {
@@ -216,6 +229,9 @@ func (s *Sandboxes) startContainer(ctx context.Context, v environment.Descriptor
 		launch.BackendURL = s.Podman.BackendURL
 	}
 	var done chan struct{}
+	probe, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	var output launchOutput
 	if !c.State.Running {
 		if c.State.Status != "created" && c.State.Status != "configured" {
 			return nil, errors.Join(errors.New("container exited"), s.releaseLostContainer(ctx, slot, v))
@@ -224,25 +240,65 @@ func (s *Sandboxes) startContainer(ctx context.Context, v environment.Descriptor
 		if err != nil {
 			return nil, err
 		}
-		cmd := exec.CommandContext(context.WithoutCancel(ctx), "podman", "start", "--attach", "--interactive", c.ID)
+		cmd := s.Podman.startCommand(context.WithoutCancel(ctx), c.ID)
 		cmd.Stdin = bytes.NewReader(append(data, '\n'))
-		cmd.Stderr = os.Stderr
+		cmd.Stderr = &output
 		if err = cmd.Start(); err != nil {
-			return nil, err
+			return nil, s.rejectStartup(ctx, slot, v, classifyLaunch(err, ""))
 		}
 		done = make(chan struct{})
 		go func() {
 			defer close(done)
-			if e := cmd.Wait(); e != nil {
-				s.Log.Warn("Podman attach exited", "environment_id", v.ID, "instance_generation", v.Generation, "error", e)
-			}
+			e := cmd.Wait()
+			cancel(classifyLaunch(e, output.finish()))
 		}()
 	}
-	runner, err := containerRunner(ctx, v, token)
-	if err != nil {
-		return nil, errors.Join(err, s.releaseLostContainer(ctx, slot, v))
+	runner, err := containerRunner(probe, v, token)
+	if err == nil && s.Podman.CgroupSocket != "" {
+		if verifyErr := verifyPodmanLimits(probe, v); verifyErr != nil {
+			err = &launchError{startFailed, verifyErr.Error(), -1}
+		}
 	}
+	if cause := context.Cause(probe); cause != nil {
+		err = cause
+	}
+	if err != nil {
+		return nil, s.rejectStartup(ctx, slot, v, err)
+	}
+	output.finish()
 	return &runnerInstance{env: v, runner: runner, done: done, lastHealthy: time.Now()}, nil
+}
+
+// A failed cold start never opened a tool window. Fence just its physical
+// identity. Revoking the Session here would strand an in-flight chat Turn.
+func (s *Sandboxes) rejectStartup(ctx context.Context, slot *sandboxSlot, v environment.Descriptor, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if v.State != "preparing" {
+		return errors.Join(err, s.releaseLostContainer(ctx, slot, v))
+	}
+	failure := launchFailure(err)
+	if failure == nil {
+		failure = classifyLaunch(err, "")
+	}
+	slot.pendingCleanup = &v
+	return errors.Join(failure, s.clearFailedStart(ctx, slot))
+}
+
+func (s *Sandboxes) clearFailedStart(ctx context.Context, slot *sandboxSlot) error {
+	v := *slot.pendingCleanup
+	cleanup, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if _, err := podman(cleanup, "rm", "--force", "--ignore", "--time", "1", "--", v.ProviderID); err != nil {
+		return err
+	}
+	if err := s.Backend.SandboxState(cleanup, v, "start_failed"); err != nil {
+		return err
+	}
+	slot.retiredGen = v.Generation
+	slot.pendingCleanup = nil
+	return nil
 }
 
 func containerRunner(ctx context.Context, v environment.Descriptor, token string) (*integration.Runner, error) {

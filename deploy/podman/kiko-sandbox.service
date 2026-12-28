@@ -1,0 +1,14 @@
+[Unit]
+Description=Place Kiko Podman launches inside the Engine's own cgroup
+Requires=kiko-sandbox.socket
+After=docker.service
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/kiko-sandbox/cgroup_broker.py kikoteam-prod-agent-engine-1 1000
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/sys/fs/cgroup/system.slice
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=

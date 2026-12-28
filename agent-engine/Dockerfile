@@ -160,7 +160,7 @@ USER root
 ARG ENGINE_UID=1000
 ARG ENGINE_GID=1000
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    podman uidmap libcap2-bin slirp4netns passt fuse-overlayfs crun iptables \
+    podman catatonit uidmap libcap2-bin slirp4netns passt fuse-overlayfs crun iptables \
     && rm -rf /var/lib/apt/lists/* \
     && chmod u-s /usr/bin/newuidmap /usr/bin/newgidmap \
     && setcap cap_setuid=ep /usr/bin/newuidmap \
@@ -173,6 +173,7 @@ RUN if [ "$ENGINE_GID" != 1000 ]; then groupmod -o -g "$ENGINE_GID" node; fi \
     && install -d -o node -g node -m 0700 /mnt/kikonow \
     && install -d -o node -g node -m 0711 /var/lib/kiko-podman /var/lib/kiko-podman/containers /var/lib/kiko-podman/containers/storage
 COPY deploy/local/podman-containers.conf /etc/containers/containers.conf.d/90-kiko.conf
+COPY agent-engine/scripts/start-in-cgroup.py /opt/kikonow/agent-engine/scripts/start-in-cgroup.py
 ENV HOME=/home/node \
     XDG_RUNTIME_DIR=/tmp/kiko-podman \
     XDG_DATA_HOME=/var/lib/kiko-podman

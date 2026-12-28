@@ -54,6 +54,23 @@ func environmentConflict() error {
 }
 
 func (s *Store) ReportEnvironment(ctx context.Context, id string, in environment.Report) error {
+	if in.State == "start_failed" {
+		// A never-ready container has no tool windows. Fence its boot token
+		// without revoking workers that still need to commit a Turn result.
+		if in.Generation < 1 || !podmanResourceID.MatchString(in.ProviderID) {
+			return environmentConflict()
+		}
+		var next int64
+		err := s.DB.QueryRowContext(ctx, `UPDATE manager_conversation_sandboxes SET
+			instance_generation=instance_generation+1,provider_instance_id=NULL
+			WHERE id=$1 AND manager_engine_id=$2 AND instance_generation=$3 AND provider_instance_id=$4
+			AND sandbox_mode='podman' AND state='preparing' RETURNING instance_generation`,
+			id, in.EngineID, in.Generation, in.ProviderID).Scan(&next)
+		if errors.Is(err, sql.ErrNoRows) {
+			return environmentConflict()
+		}
+		return err
+	}
 	if in.State == "lost" {
 		n, err := s.releaseLostPodman(ctx, `b.id=$1 AND b.manager_engine_id=$2 AND b.instance_generation=$3`, id, in.EngineID, in.Generation)
 		if err == nil && n != 1 {

@@ -349,6 +349,10 @@ func publicReportDiagnostic(status, code string) (string, string) {
 	switch code {
 	case "engine_restarted":
 		return code, "执行服务重启，本轮中断。"
+	case "sandbox_start_failed":
+		return code, "沙箱启动失败，本轮未能继续。"
+	case "sandbox_resource_exhausted":
+		return code, "沙箱资源不足，本轮未能继续。"
 	case "engine_shutdown":
 		return code, "执行服务停机，本轮中断。"
 	case "access_revoked":

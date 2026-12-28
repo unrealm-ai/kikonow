@@ -372,6 +372,7 @@ func modelTaskErrorCode(body json.RawMessage) string {
 	}
 	switch failure.Code {
 	case "configuration_unusable", "execution_failed", "execution_state_unavailable", "event_persistence_failed", "engine_restarted", "engine_shutdown",
+		"sandbox_start_failed", "sandbox_resource_exhausted",
 		"awaiting_confirmation", "human_confirmation_unresolved", "human_reapproval_required", "awaiting_work_commit", "work_boundary_unresolved":
 		return failure.Code
 	default:

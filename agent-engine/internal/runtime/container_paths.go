@@ -98,7 +98,7 @@ func (s *Sandboxes) containerArgs(v environment.Descriptor) ([]string, error) {
 		"--userns=keep-id:uid=1000,gid=1000", "--user=1000:1000", "--cap-drop=ALL", "--security-opt=no-new-privileges",
 		"--read-only", "--tmpfs=/tmp:rw,nosuid,nodev,size=512m", "--http-proxy=false",
 		"--pid=private", "--ipc=private", "--network=private",
-		"--memory=2g", "--pids-limit=256", "--ulimit=nproc=256:256",
+		"--init", "--memory=2g", "--pids-limit=256",
 		"--env=HOME=/tmp", "--env=PATH=/opt/office/bin:/usr/local/bin:/usr/bin:/bin",
 		"--publish", "127.0.0.1::" + environment.ContainerPort, "--entrypoint", environment.RunnerBinary}
 	for _, m := range []struct {

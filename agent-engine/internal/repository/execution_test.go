@@ -14,6 +14,32 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 )
 
+func TestSandboxFailureAndSameWorkerRecovery(t *testing.T) {
+	db, store, work := triggerFixture(t)
+	ctx := t.Context()
+	for i, code := range []string{"sandbox_start_failed", "sandbox_resource_exhausted", "execution_state_unavailable"} {
+		triggerInsert(t, db, fixtureID(20+i), i+1, true, "user")
+		turn, err := store.Claim(ctx, work, fixtureID(30+i))
+		if err != nil || turn == nil {
+			t.Fatal(turn, err)
+		}
+		if i == 2 {
+			work.ActiveTurnID = &turn.ID
+			if ok, e := store.InterruptAbandonedTurn(ctx, work); e != nil || !ok {
+				t.Fatal(e)
+			}
+		} else if err = store.Complete(ctx, work, *turn, "failed", code, ""); err != nil {
+			t.Fatal(err)
+		}
+		var ok bool
+		err = db.QueryRowContext(ctx, `SELECT t.error->>'code'=$2 AND i.status='processed' AND s.active_turn_id IS NULL
+			FROM manager_turns t JOIN manager_inputs i ON i.id=t.input_id JOIN manager_sessions s ON s.id=t.session_id WHERE t.id=$1`, turn.ID, code).Scan(&ok)
+		if err != nil || !ok {
+			t.Fatal(code, err)
+		}
+	}
+}
+
 func TestRunnerActivityWithUnknownRemoteOutcome(t *testing.T) {
 	db, store, work := triggerFixture(t)
 	claimExec(t, db, `UPDATE manager_sessions SET block_reason='remote_tool_outcome_unknown',background_process_count=0 WHERE id=$1`, work.SessionID)

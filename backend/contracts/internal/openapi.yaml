@@ -316,7 +316,7 @@ paths:
                 engine_id: {type: string, format: uuid}
                 instance_generation: {type: string, pattern: '^[1-9][0-9]*$'}
                 provider_instance_id: {type: string, maxLength: 256, description: Podman supplies its full lowercase container ID.}
-                state: {enum: [preparing, ready, stopped, unknown, lost]}
+                state: {enum: [preparing, ready, stopped, unknown, lost, start_failed]}
       responses:
         '200': {description: State recorded., content: {application/json: {schema: {type: object, required: [accepted], properties: {accepted: {type: boolean}}}}}}
         default: {$ref: '#/components/responses/Error'}
