@@ -33,9 +33,13 @@ faq:
 | :--- | :--- | :--- | :--- |
 | **Cron 예약 작업** | 일일 마감 브리핑, 오전 운영 요약, 주간 감사 | 예약 표현식, 명시적 **IANA 시간대**(예: `Asia/Shanghai`), 비즈니스 키 모드(비어 있음 / 고정 / 달력 주기: 분, 시, 일, 월요일 시작 주, 월 또는 연), 프롬프트, 대상 결과 그룹 | 액티브-스탠바이 `event-hub` 잠금으로 주기당 1회 실행 보장; 다운타임 중 만료된 실행 건너뜀 |
 | **고정 리마인더** | 마일스톤 후속 조치, 반복 회의 알림, 마감일 리마인드 | 고정 트리거 타임스탬프, 시간대, 필수 대상 알림 그룹 | 전달 상태와 작업 실행 상태가 별도로 기록됨 |
-| **인바운드 외부 이벤트(Webhook)** | GitHub Issues/PR, GitLab 이벤트, 모니터링 알림, CRM 업데이트 | 콜백 URL `POST /api/triggers/events/{trigger_id}`, 서명 / 일회성 자격 증명, 처리 프롬프트, 선택적 결과 그룹 | 서명 검증 + 속도 제한 + **안정적인 이벤트 ID 기반 자동 멱등성 중복 제거** |
+| **인바운드 외부 이벤트(Webhook)** | GitLab 이벤트, 모니터링 알림, CRM 업데이트 등 외부 시스템 | 트리거 페이지에서 생성된 콜백 URL 복사: `POST /api/triggers/events/{trigger_id}`, 서명 / 일회성 자격 증명, 처리 프롬프트, 선택적 결과 그룹 | 서명 검증 + 속도 제한 + **안정적인 이벤트 ID 기반 자동 멱등성 중복 제거** |
+| **GitHub 새 Issue** | GitHub 저장소의 새 Issue | 저장소 및 Webhooks 쓰기 권한이 있는 액세스 토큰; KIKO가 저장소 Webhook을 자동 구성하며 콜백 URL `POST /api/triggers/github/{trigger_id}`도 제품이 생성 | `X-Hub-Signature-256` 검증 + 속도 제한 + **`issues.opened`만 처리하며 Pull Request 이벤트는 구독하지 않음** |
 
 **자동 GitHub Issue 구독**: GitHub Issue 트리거를 선택하고 저장소(`owner/repo` 또는 GitHub URL)와 해당 저장소의 Webhooks 쓰기 권한이 있는 액세스 토큰을 입력하세요. [Fine-grained PAT 생성](https://github.com/settings/personal-access-tokens/new) 페이지에서 저장소를 선택하고 Repository permissions 아래의 Webhooks를 Read and write로 설정합니다. KIKO는 공개 HTTPS URL을 사용해 Issues webhook을 구성하며 새로 열린 이슈만 처리합니다. 토큰은 설정에만 사용되고 저장되지 않으며, 코드 액세스에는 별도로 권한이 부여된 GitHub 역량 패키지가 필요합니다. 설정에 실패하면 트리거는 일시 중지 상태로 유지됩니다. 동일한 트리거를 편집하고 토큰을 다시 입력하여 재시도하세요.
+
+> [!TIP]
+> **콜백 URL은 트리거 페이지에서 생성된 주소를 사용하세요**: 일반 이벤트 Webhook은 `POST /api/triggers/events/{trigger_id}`, GitHub Issue 자동 구독은 `POST /api/triggers/github/{trigger_id}`를 사용합니다. 직접 조합하거나 다른 경로로 바꾸지 말고 트리거 페이지에 표시된 콜백 URL을 복사하세요. GitHub Issue 트리거는 새 Issue(`issues.opened`)만 구독하며 Pull Request, push, 댓글 이벤트는 수신하지 않습니다.
 
 > [!TIP]
 > **GitLab 서명 모드**: 새로 생성된 GitLab 서명 트리거는 기본적으로 **일시 중지** 상태로 시작되므로, 관리자가 콜백 URL을 복사해 GitLab Signing Token을 설정한 뒤 클릭 한 번으로 트리거를 활성화할 수 있습니다.
