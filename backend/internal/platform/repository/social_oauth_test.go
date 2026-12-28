@@ -72,9 +72,10 @@ func (f *fakeSocialProviderServer) start(t *testing.T) *httptest.Server {
 			code := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ghtok-")
 			p := f.github[code]
 			idNum := int64(90001)
-			if p.ProviderUserID == "90002" {
+			switch p.ProviderUserID {
+			case "90002":
 				idNum = 90002
-			} else if p.ProviderUserID == "90003" {
+			case "90003":
 				idNum = 90003
 			}
 			writeWechatTestJSON(t, w, map[string]any{
