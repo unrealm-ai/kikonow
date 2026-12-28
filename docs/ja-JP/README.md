@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://www.kikoteam.com/?lang=en"><img src="../../web/public/brand/mark.svg" alt="KIKO" height="40" valign="middle" /></a>&nbsp; KIKO · KIKONOW
+  <a href="https://www.kikoteam.com/?lang=ja"><img src="../../web/public/brand/mark.svg" alt="KIKO" height="40" valign="middle" /></a>&nbsp; KIKO · KIKONOW
 </h1>
 
 <p align="center">
@@ -24,10 +24,10 @@
 </p>
 
 <p align="center">
-  <a href="https://www.kikoteam.com/?lang=en">クラウド版を試す</a> ·
+  <a href="https://www.kikoteam.com/?lang=ja">クラウド版を試す</a> ·
   <a href="#クイックスタート">クイックスタート</a> ·
-  <a href="https://www.kikoteam.com/en/templates/">テンプレート</a> ·
-  <a href="https://www.kikoteam.com/en/docs/">ドキュメント</a> ·
+  <a href="https://www.kikoteam.com/ja/templates/">テンプレート</a> ·
+  <a href="https://www.kikoteam.com/ja/docs/">ドキュメント</a> ·
   <a href="../deployment.md">デプロイガイド</a> ·
   <a href="https://github.com/unrealm-ai/kikonow/issues">Issues</a>
 </p>
@@ -41,12 +41,12 @@
 
 | 機能 | 概要 | ドキュメント |
 | --- | --- | --- |
-| **クラウド Harness サンドボックス** | エンタープライズ水準の Harness 分離環境で安全・信頼性を確保し、個人の業務用 PC なしでクラウド上にて 24 時間 365 日稼働 | [コアコンセプト](https://www.kikoteam.com/en/docs/core-concepts/) · [実行モード](../../sandbox-runner/docs/execution-modes.md) |
-| **複数の組み込み Harness** | Pi、Codex、Claude Code、AGY、WorkBuddy など主要な Harness エンジンをネイティブサポート | [組み込み Harness](../../agent-engine/docs/builtin-claude-code.md) · [Skills &amp; MCP](https://www.kikoteam.com/en/docs/skills-and-mcp/) |
-| **長時間タスクの自律的な推進** | タスクカードの引き継ぎとフォローアップにより、複数日・複数人・複数システムにまたがる業務を完了まで推進 | [Human-in-the-Loop](https://www.kikoteam.com/en/docs/human-in-the-loop/) · [連携ガイド](../guides/channels-and-collaboration.md) |
-| **複数のビジネスチャット連携** | Feishu（Lark）、DingTalk、WeCom などのエンタープライズ IM と常時接続で連携し、DM・グループ・複数グループ横断の協業に対応 | [IM チャネル](https://www.kikoteam.com/en/docs/im-channels/) · [チャネルガイド](../guides/channels-and-collaboration.md) |
-| **すぐに使える業種別ソリューション** | 事業運営、コンテンツ運用、営業フォロー、開発デリバリー、EC などの現場向けロールテンプレートを標準搭載 | [テンプレート](https://www.kikoteam.com/en/templates/) · [機能設定ガイド](../guides/employees-and-capabilities.md) |
-| **利用シーン別の権限管理とツール境界** | DM・グループチャット・トリガーごとに社員の能力パッケージと権限範囲を分離し、全工程の Trace リプレイに対応 | [セキュリティとガバナンス](https://www.kikoteam.com/en/docs/security-governance/) · [SECURITY.md](../../SECURITY.md) |
+| **クラウド Harness サンドボックス** | エンタープライズ水準の Harness 分離環境で安全・信頼性を確保し、個人の業務用 PC なしでクラウド上にて 24 時間 365 日稼働 | [コアコンセプト](https://www.kikoteam.com/ja/docs/core-concepts/) · [実行モード](../../sandbox-runner/docs/execution-modes.md) |
+| **複数の組み込み Harness** | Pi、Codex、Claude Code、AGY、WorkBuddy など主要な Harness エンジンをネイティブサポート | [組み込み Harness](../../agent-engine/docs/builtin-claude-code.md) · [Skills &amp; MCP](https://www.kikoteam.com/ja/docs/skills-and-mcp/) |
+| **長時間タスクの自律的な推進** | タスクカードの引き継ぎとフォローアップにより、複数日・複数人・複数システムにまたがる業務を完了まで推進 | [Human-in-the-Loop](https://www.kikoteam.com/ja/docs/human-in-the-loop/) · [連携ガイド](../guides/channels-and-collaboration.md) |
+| **複数のビジネスチャット連携** | Feishu（Lark）、DingTalk、WeCom などのエンタープライズ IM と常時接続で連携し、DM・グループ・複数グループ横断の協業に対応 | [IM チャネル](https://www.kikoteam.com/ja/docs/im-channels/) · [チャネルガイド](../guides/channels-and-collaboration.md) |
+| **すぐに使える業種別ソリューション** | 事業運営、コンテンツ運用、営業フォロー、開発デリバリー、EC などの現場向けロールテンプレートを標準搭載 | [テンプレート](https://www.kikoteam.com/ja/templates/) · [機能設定ガイド](../guides/employees-and-capabilities.md) |
+| **利用シーン別の権限管理とツール境界** | DM・グループチャット・トリガーごとに社員の能力パッケージと権限範囲を分離し、全工程の Trace リプレイに対応 | [セキュリティとガバナンス](https://www.kikoteam.com/ja/docs/security-governance/) · [SECURITY.md](../../SECURITY.md) |
 
 
 
@@ -104,7 +104,7 @@ cd kikonow
 
 ## コミュニティとサポート
 
-- **リンク**：[kikoteam.com](https://www.kikoteam.com/?lang=en) · [オンラインドキュメント](https://www.kikoteam.com/en/docs/) · [ブログ](https://www.kikoteam.com/en/blog/) · [リポジトリドキュメント一覧](../README.md) · [Angel エンタープライズ共創プログラム](https://www.kikoteam.com/en/angel/)
+- **リンク**：[kikoteam.com](https://www.kikoteam.com/?lang=ja) · [オンラインドキュメント](https://www.kikoteam.com/ja/docs/) · [ブログ](https://www.kikoteam.com/ja/blog/) · [リポジトリドキュメント一覧](../README.md) · [Angel エンタープライズ共創プログラム](https://www.kikoteam.com/ja/angel/)
 - **フィードバック**：バグ報告や機能要望は **[GitHub Issues](https://github.com/unrealm-ai/kikonow/issues)** からお寄せください。
 - **ユーザーグループ**：WeChat または WeCom で以下の QR コードを読み取り、**KIKONOW 公式ユーザーグループ 1** に参加できます（セルフホスト環境では **プラットフォーム管理 → サイト設定** から QR コードと連絡先をカスタマイズ可能です）。
 

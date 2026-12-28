@@ -6,7 +6,7 @@ const segment = encodeURIComponent;
 export interface Page<T> { items: T[]; total: number; page: number; page_size: number }
 export interface AssetManifest { format_version: number; files: { path: string; size: number; sha256: string }[]; digest: string }
 export interface SkillVersion { id: string; sequence: number; version_label: string; technical_name: string; description: string; manifest: AssetManifest; source: Record<string, string>; created_at: string }
-export interface ResourceCardCopy { category: string; summary_zh: string; summary_en: string; highlights: string; highlights_en?: string }
+export interface ResourceCardCopy { category: string; summary_zh: string; summary_en: string; summary_ja?: string; highlights: string; highlights_en?: string; highlights_ja?: string }
 export interface CatalogEntry { card?: ResourceCardCopy; scope?: "workspace"|"official"; listed?: boolean; assigned_agent_count?: number }
 export interface Skill extends CatalogEntry { id: string; name: string; description: string; enabled: boolean; version: number; current_version_id: string; current_version: SkillVersion; created_at: string; updated_at: string }
 export interface SkillImport { id: string; technical_name: string; description: string; manifest: AssetManifest; source: Record<string,string>; expires_at: string }

@@ -2,7 +2,7 @@ import { isZh, t } from '../i18n';
 import type { Plugin } from './capabilities';
 import type { Item } from './resource-catalog';
 
-export type SummaryLanguage = 'zh' | 'en';
+export type SummaryLanguage = 'zh' | 'en' | 'ja';
 
 export const categories: Record<string, string> = {
   get office() { return t('resources.category.office'); },
@@ -14,10 +14,12 @@ export const categories: Record<string, string> = {
 };
 
 export function resourceSummary(item: Item, language: SummaryLanguage) {
+  if (language === 'ja') return item.card?.summary_ja || item.card?.summary_en || item.description;
   return (language === 'en' ? item.card?.summary_en : item.card?.summary_zh) || item.description;
 }
 
 export function resourceHighlights(item: Item, language: SummaryLanguage) {
+  if (language === 'ja') return item.card?.highlights_ja || item.card?.highlights_en || item.card?.highlights || '';
   return (language === 'en' ? item.card?.highlights_en : item.card?.highlights) || item.card?.highlights || '';
 }
 

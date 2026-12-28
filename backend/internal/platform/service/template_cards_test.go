@@ -41,81 +41,87 @@ func TestBuiltinTemplateCardsCompleteAndAligned(t *testing.T) {
 		if card == nil {
 			t.Fatalf("missing template card for %q", entry.Key)
 		}
-		en, ok := card.Locales["en"]
-		if !ok {
-			t.Fatalf("template %q missing en locale copy", entry.Key)
-		}
-		if strings.TrimSpace(en.Name) == "" ||
-			strings.TrimSpace(en.Role) == "" ||
-			strings.TrimSpace(en.Deliverables) == "" ||
-			strings.TrimSpace(en.Audience) == "" ||
-			strings.TrimSpace(en.ModelRequirements) == "" ||
-			strings.TrimSpace(en.Instruction) == "" ||
-			len(en.Tags) == 0 {
-			t.Fatalf("template %q has incomplete en copy: %+v", entry.Key, en)
-		}
-		if len(en.Tags) != len(entry.Content.Tags) {
-			t.Fatalf("template %q en tags count = %d, want %d", entry.Key, len(en.Tags), len(entry.Content.Tags))
-		}
-		for idx, tag := range en.Tags {
-			if strings.TrimSpace(tag) == "" {
-				t.Fatalf("template %q has empty en tag", entry.Key)
+		for _, locale := range []string{"en", "ja"} {
+			copyLocale, ok := card.Locales[locale]
+			if !ok {
+				t.Fatalf("template %q missing %s locale copy", entry.Key, locale)
 			}
-			def, ok := CanonicalTemplateTag(entry.Content.Tags[idx])
-			if !ok || tag != def.EN {
-				t.Fatalf("template %q en tag[%d] = %q, want %q for canonical tag %q", entry.Key, idx, tag, def.EN, entry.Content.Tags[idx])
+			if strings.TrimSpace(copyLocale.Name) == "" ||
+				strings.TrimSpace(copyLocale.Role) == "" ||
+				strings.TrimSpace(copyLocale.Deliverables) == "" ||
+				strings.TrimSpace(copyLocale.Audience) == "" ||
+				strings.TrimSpace(copyLocale.ModelRequirements) == "" ||
+				strings.TrimSpace(copyLocale.Instruction) == "" ||
+				len(copyLocale.Tags) == 0 {
+				t.Fatalf("template %q has incomplete %s copy: %+v", entry.Key, locale, copyLocale)
 			}
-		}
+			if len(copyLocale.Tags) != len(entry.Content.Tags) {
+				t.Fatalf("template %q %s tags count = %d, want %d", entry.Key, locale, len(copyLocale.Tags), len(entry.Content.Tags))
+			}
+			for idx, tag := range copyLocale.Tags {
+				if strings.TrimSpace(tag) == "" {
+					t.Fatalf("template %q has empty %s tag", entry.Key, locale)
+				}
+				def, ok := CanonicalTemplateTag(entry.Content.Tags[idx])
+				wantTag := def.EN
+				if locale == "ja" {
+					wantTag = def.JA
+				}
+				if !ok || tag != wantTag {
+					t.Fatalf("template %q %s tag[%d] = %q, want %q for canonical tag %q", entry.Key, locale, idx, tag, wantTag, entry.Content.Tags[idx])
+				}
+			}
 
-		// Verify {{placeholder}} tokens match canonical template instruction.
-		wantPlaceholders := extractPlaceholders(entry.Content.Instruction)
-		gotPlaceholders := extractPlaceholders(en.Instruction)
-		if !slices.Equal(gotPlaceholders, wantPlaceholders) {
-			t.Fatalf("template %q instruction placeholders = %v, want %v", entry.Key, gotPlaceholders, wantPlaceholders)
-		}
+			// Verify {{placeholder}} tokens match canonical template instruction.
+			wantPlaceholders := extractPlaceholders(entry.Content.Instruction)
+			gotPlaceholders := extractPlaceholders(copyLocale.Instruction)
+			if !slices.Equal(gotPlaceholders, wantPlaceholders) {
+				t.Fatalf("template %q %s instruction placeholders = %v, want %v", entry.Key, locale, gotPlaceholders, wantPlaceholders)
+			}
 
-		// Verify parameter keys match canonical template JSON.
-		if len(en.Parameters) != len(entry.Content.Parameters) {
-			t.Fatalf("template %q en parameters count = %d, want %d", entry.Key, len(en.Parameters), len(entry.Content.Parameters))
-		}
-		for _, p := range entry.Content.Parameters {
-			pc, exists := en.Parameters[p.Key]
-			if !exists {
-				t.Fatalf("template %q missing en parameter %q", entry.Key, p.Key)
+			// Verify parameter keys match canonical template JSON.
+			if len(copyLocale.Parameters) != len(entry.Content.Parameters) {
+				t.Fatalf("template %q %s parameters count = %d, want %d", entry.Key, locale, len(copyLocale.Parameters), len(entry.Content.Parameters))
 			}
-			if strings.TrimSpace(pc.Label) == "" {
-				t.Fatalf("template %q parameter %q missing en label", entry.Key, p.Key)
+			for _, p := range entry.Content.Parameters {
+				pc, exists := copyLocale.Parameters[p.Key]
+				if !exists {
+					t.Fatalf("template %q missing %s parameter %q", entry.Key, locale, p.Key)
+				}
+				if strings.TrimSpace(pc.Label) == "" {
+					t.Fatalf("template %q parameter %q missing %s label", entry.Key, p.Key, locale)
+				}
+				if len(p.Options) > 0 && len(pc.Options) != len(p.Options) {
+					t.Fatalf("template %q parameter %q %s options len = %d, want %d", entry.Key, p.Key, locale, len(pc.Options), len(p.Options))
+				}
 			}
-			if len(p.Options) > 0 && len(pc.Options) != len(p.Options) {
-				t.Fatalf("template %q parameter %q options len = %d, want %d", entry.Key, p.Key, len(pc.Options), len(p.Options))
-			}
-		}
 
-		// Verify package keys match canonical template JSON.
-		if len(en.Packages) != len(entry.Content.Packages) {
-			t.Fatalf("template %q en packages count = %d, want %d", entry.Key, len(en.Packages), len(entry.Content.Packages))
-		}
-		for _, pkg := range entry.Content.Packages {
-			pkc, exists := en.Packages[pkg.Key]
-			if !exists {
-				t.Fatalf("template %q missing en package %q", entry.Key, pkg.Key)
+			// Verify package keys match canonical template JSON.
+			if len(copyLocale.Packages) != len(entry.Content.Packages) {
+				t.Fatalf("template %q %s packages count = %d, want %d", entry.Key, locale, len(copyLocale.Packages), len(entry.Content.Packages))
 			}
-			if strings.TrimSpace(pkc.Name) == "" || strings.TrimSpace(pkc.Description) == "" {
-				t.Fatalf("template %q package %q has empty en copy", entry.Key, pkg.Key)
+			for _, pkg := range entry.Content.Packages {
+				pkc, exists := copyLocale.Packages[pkg.Key]
+				if !exists {
+					t.Fatalf("template %q missing %s package %q", entry.Key, locale, pkg.Key)
+				}
+				if strings.TrimSpace(pkc.Name) == "" || strings.TrimSpace(pkc.Description) == "" {
+					t.Fatalf("template %q package %q has empty %s copy", entry.Key, pkg.Key, locale)
+				}
 			}
-		}
 
-		// Verify example keys match canonical template JSON.
-		if len(en.Examples) != len(entry.Content.Examples) {
-			t.Fatalf("template %q en examples count = %d, want %d", entry.Key, len(en.Examples), len(entry.Content.Examples))
-		}
-		for _, ex := range entry.Content.Examples {
-			exc, exists := en.Examples[ex.Key]
-			if !exists {
-				t.Fatalf("template %q missing en example %q", entry.Key, ex.Key)
+			// Verify example keys match canonical template JSON.
+			if len(copyLocale.Examples) != len(entry.Content.Examples) {
+				t.Fatalf("template %q %s examples count = %d, want %d", entry.Key, locale, len(copyLocale.Examples), len(entry.Content.Examples))
 			}
-			if strings.TrimSpace(exc.Title) == "" || strings.TrimSpace(exc.Text) == "" || strings.TrimSpace(exc.Output) == "" {
-				t.Fatalf("template %q example %q has empty en copy", entry.Key, ex.Key)
+			for _, ex := range entry.Content.Examples {
+				exc, exists := copyLocale.Examples[ex.Key]
+				if !exists {
+					t.Fatalf("template %q missing %s example %q", entry.Key, locale, ex.Key)
+				}
+				if strings.TrimSpace(exc.Title) == "" || strings.TrimSpace(exc.Text) == "" || strings.TrimSpace(exc.Output) == "" {
+					t.Fatalf("template %q example %q has empty %s copy", entry.Key, ex.Key, locale)
+				}
 			}
 		}
 	}
@@ -146,6 +152,9 @@ func TestMatchingTemplateKeys(t *testing.T) {
 		{"customer success", []string{"customer-followup"}},
 		{"Web & Market Data", []string{"content-editor", "market-reporter"}},
 		{"Image & Video AI", []string{"content-editor"}},
+		{"経営データアナリスト", []string{"business-analyst"}},
+		{"ナレッジ蓄積", []string{"feedback-analyst", "meeting-coordinator"}},
+		{"リリースデリバリー", []string{"release-assistant"}},
 	}
 	for _, tc := range cases {
 		got := MatchingTemplateKeys(tc.query)
@@ -164,6 +173,9 @@ func TestResourceCardsHighlightsEN(t *testing.T) {
 			if card == nil || strings.TrimSpace(card.HighlightsEN) == "" {
 				t.Fatalf("resource card %s/%s missing highlights_en", kind, key)
 			}
+			if strings.TrimSpace(card.SummaryJA) == "" || strings.TrimSpace(card.HighlightsJA) == "" {
+				t.Fatalf("resource card %s/%s missing Japanese summary/highlights", kind, key)
+			}
 		}
 	}
 
@@ -173,10 +185,16 @@ func TestResourceCardsHighlightsEN(t *testing.T) {
 	if got := MatchingCardKeys("skill", "EXECUTIVE SLIDE DECKS"); !slices.Contains(got, "pptx-generator") {
 		t.Fatalf("MatchingCardKeys(skill, EXECUTIVE SLIDE DECKS) = %v, want pptx-generator", got)
 	}
+	if got := MatchingCardKeys("skill", "帳票を項目ごとに突合"); !slices.Contains(got, "reconciliation") {
+		t.Fatalf("MatchingCardKeys(skill, Japanese reconciliation) = %v, want reconciliation", got)
+	}
 	if got := MatchingCardKeys("plugin", "sitemaps & crawling"); !slices.Contains(got, "tavily") {
 		t.Fatalf("MatchingCardKeys(plugin, sitemaps & crawling) = %v, want tavily", got)
 	}
 	if got := MatchingCardKeys("plugin", "PRICE HISTORY"); !slices.Contains(got, "hithink") {
 		t.Fatalf("MatchingCardKeys(plugin, PRICE HISTORY) = %v, want hithink", got)
+	}
+	if got := MatchingCardKeys("plugin", "顧客訪問計画"); !slices.Contains(got, "amap") {
+		t.Fatalf("MatchingCardKeys(plugin, Japanese amap) = %v, want amap", got)
 	}
 }

@@ -7,7 +7,7 @@ import PublishedTaskVideos from './PublishedTaskVideos.vue';
 import PublishedArtifacts from './PublishedArtifacts.vue';
 import PublishedTaskImages from './PublishedTaskImages.vue';
 import SessionMarkdown from './SessionMarkdown.vue';
-const { isZh, t } = useI18n();
+const { locale, t } = useI18n();
 const props = defineProps<{ event: SessionEvent; workspace?: string | undefined; title?: string | undefined; canOpenTask?: boolean | undefined; reply?: SessionEvent[] | undefined }>();
 const emit = defineEmits<{ openTask: [target: TaskNavigationTarget] }>();
 const report = computed(() => taskReport(props.event));
@@ -19,7 +19,7 @@ const pendingWarning = computed(() => {
   if (current.background === null) parts.push(t('chat.report.backgroundUnknown'));
   else if (current.background > 0) parts.push(t('chat.report.backgroundRemaining', { count: current.background }));
   if (current.queued > 0) parts.push(t('chat.report.queuedRemaining', { count: current.queued }));
-  return parts.join(isZh.value ? '' : ' ');
+  return parts.join(locale.value === 'zh-CN' || locale.value === 'ja-JP' ? '' : ' ');
 });
 </script>
 <template>

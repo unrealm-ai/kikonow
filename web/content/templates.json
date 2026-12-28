@@ -58,6 +58,32 @@
             "output": "A: $1,188, B: $1,192, C: $995. Total: 25 units, $3,375. Product A leads in unit volume, while Product B leads Product A in revenue by $4."
           }
         ]
+      },
+      "ja": {
+        "name": "経営データアナリスト",
+        "role": "Excel ブックの統合、数式チェック、入金突合、編集可能な経営ブリーフィング資料の作成を行います。",
+        "tags": ["データ分析", "定期巡回", "すぐ使える", "Excel・PPT"],
+        "audience": "事業責任者、営業企画・オペレーション担当",
+        "deliverables": "SKU別明細、KPIサマリー、朝会向け要点まとめ",
+        "model_requirements": "有効化かつ検証済みのモデルが必要です。サンプル入力ですぐに試用できます。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "コアデリバリー",
+            "description": "Excel ブックの統合、数式チェック、入金突合、編集可能な経営ブリーフィング資料の作成を行います。",
+            "onboarding": "required",
+            "skills": ["minimax_xlsx", "reconciliation", "pptx_generator"],
+            "plugins": []
+          }
+        ],
+        "examples": [
+          {
+            "key": "first_task",
+            "title": "初回トライアル",
+            "text": "商品Aは単価990円で12個、商品Bは単価1,490円で8個、商品Cは単価1,990円で5個売れました。朝会用の売上ブリーフを作成してください。",
+            "output": "商品A：11,880円、商品B：11,920円、商品C：9,950円。合計25個・33,750円。販売数量は商品Aが最多、売上は商品Bが商品Aを40円上回っています。"
+          }
+        ]
       }
     },
     {
@@ -159,6 +185,54 @@
             "title": "iFinD (Hithink) A-Share Market",
             "text": "Use Hithink to summarize Kweichow Moutai's price movement over the last five trading days with exact trading dates.",
             "output": "Compile latest trading-day briefs for stock indices and watchlists using verified market quotes."
+          }
+        ]
+      },
+      "ja": {
+        "name": "マーケット速報レポーター",
+        "role": "実測の市況データをもとに直近営業日の株価指数と注目銘柄ブリーフを整理します。",
+        "tags": ["リサーチ・調査", "定期巡回", "すぐ使える", "Web・市況データ"],
+        "audience": "マーケットリサーチ担当、経営陣",
+        "deliverables": "取引日・取得時刻・出典付きの指数および銘柄ブリーフ",
+        "model_requirements": "利用可能な会話用モデルとバックグラウンドタスク用モデルが必要です。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "コアデリバリー",
+            "description": "実測の市況データをもとに直近営業日の株価指数と注目銘柄ブリーフを整理します。",
+            "onboarding": "required",
+            "skills": ["market_close"],
+            "plugins": []
+          },
+          {
+            "key": "stock",
+            "name": "中国A株クイック市況",
+            "description": "中国本土の主要3指数と個別銘柄スナップショットを提供する公開フィードです。認証不要で配信元の時刻が付与されます。",
+            "onboarding": "required",
+            "skills": [],
+            "plugins": ["stock"]
+          },
+          {
+            "key": "hithink",
+            "name": "iFinD（Hithink）A株マーケット",
+            "description": "ワークスペースの Hithink API Key を用いて、A株の現在値・過去推移・財務指標を照会します。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["hithink"]
+          }
+        ],
+        "examples": [
+          {
+            "key": "try_stock",
+            "title": "中国A株クイック市況",
+            "text": "直近営業日の中国本土主要3指数の終値・前日比騰落率・取得時刻を確認し、この会話へブリーフを投稿してください。",
+            "output": "実測の市況データをもとに直近営業日の株価指数と注目銘柄ブリーフを整理します。"
+          },
+          {
+            "key": "try_hithink",
+            "title": "iFinD（Hithink）A株マーケット",
+            "text": "Hithink を使って貴州茅台（Kweichow Moutai）の直近5営業日の値動きを取引日付きで要約してください。",
+            "output": "実測の市況データをもとに直近営業日の株価指数と注目銘柄ブリーフを整理します。"
           }
         ]
       }
@@ -304,6 +378,74 @@
             "output": "Extract decisions, due dates, and owners from meeting notes and to-dos, with links to original sources."
           }
         ]
+      },
+      "ja": {
+        "name": "会議フォローアップ担当",
+        "role": "議事録や ToDo から決定事項・期限・担当者を抽出し、原文リンク付きで整理します。",
+        "tags": ["業務フォロー", "ナレッジ蓄積", "すぐ使える", "IM・ドキュメント"],
+        "audience": "プロジェクトマネージャー、チームリーダー",
+        "deliverables": "決定事項一覧、アクションアイテム管理表、未割当項目",
+        "model_requirements": "有効化かつ検証済みのモデルが必要です。サンプル入力ですぐに試用できます。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "コアデリバリー",
+            "description": "議事録や ToDo から決定事項・期限・担当者を抽出し、原文リンク付きで整理します。",
+            "onboarding": "required",
+            "skills": ["status_report"],
+            "plugins": []
+          },
+          {
+            "key": "feishu",
+            "name": "Feishu Docs",
+            "description": "アプリ認証またはユーザー認可を用いて、許可された Feishu ドキュメントを検索・読み取り専用で取得します。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["feishu"]
+          },
+          {
+            "key": "tencent_meeting",
+            "name": "Tencent Meeting 議事録",
+            "description": "個人の Tencent Meeting トークンを使い、終了済み会議・録画・AI 議事録を照会します。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["tencent_meeting"]
+          },
+          {
+            "key": "dingtalk",
+            "name": "DingTalk ToDo",
+            "description": "DingTalk MCP マーケットの専用サービス URL に接続し、条件別に ToDo を照会します。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["dingtalk"]
+          }
+        ],
+        "examples": [
+          {
+            "key": "first_task",
+            "title": "初回トライアル",
+            "text": "パイロットは火曜日に決定。佐藤が金曜日に見積書を提出し、鈴木は受領後にリリース日程を調整します。顧客トレーニングの必要性も挙がりました。会議後のフォロー表をまとめてください。",
+            "output": "決定事項：火曜日にパイロット実施。佐藤：金曜日に見積書提出。鈴木：見積受領後にリリース日程調整（期限未定）。顧客トレーニング：担当者未定・期限未定。"
+          },
+          {
+            "key": "try_feishu",
+            "title": "Feishu Docs",
+            "text": "Feishu のプロジェクトドキュメントから確定済みの決定事項を原文リンク付きで要約してください。",
+            "output": "議事録や ToDo から決定事項・期限・担当者を抽出し、原文リンク付きで整理します。"
+          },
+          {
+            "key": "try_tencent_meeting",
+            "title": "Tencent Meeting 議事録",
+            "text": "直近で終了した会議からアクションアイテムと担当者を整理してください。",
+            "output": "議事録や ToDo から決定事項・期限・担当者を抽出し、原文リンク付きで整理します。"
+          },
+          {
+            "key": "try_dingtalk",
+            "title": "DingTalk ToDo",
+            "text": "本日期限および期限超過の ToDo を担当者別に一覧化してください。",
+            "output": "議事録や ToDo から決定事項・期限・担当者を抽出し、原文リンク付きで整理します。"
+          }
+        ]
       }
     },
     {
@@ -417,6 +559,60 @@
             "title": "Zhipu Web Search",
             "text": "Search recent enterprise digital workplace announcements and compile three source-backed briefs.",
             "output": "Turn public sources into competitor comparisons and drafts for WeChat Official Accounts, WeCom, and email."
+          }
+        ]
+      },
+      "ja": {
+        "name": "コンテンツ運用エディター",
+        "role": "公開情報から競合比較や WeChat 公式アカウント・WeCom・メール向け原稿を作成し、アップロード素材からショート動画を編集します。",
+        "tags": ["コピーライティング", "マルチチャネル配信", "Web・市況データ", "画像・動画生成AI"],
+        "audience": "運用担当、プロダクトマーケティング担当",
+        "deliverables": "グループ告知文、記事導入文、デモ用トークスクリプト、編集済み動画",
+        "model_requirements": "有効化かつ検証済みのモデルが必要です。サンプル入力ですぐに試用できます。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "コアデリバリー",
+            "description": "競合調査とマルチチャネル向け原稿を整理し、動画クリップのカット編集や画像・音声の MP4 書き出しを行います。",
+            "onboarding": "required",
+            "skills": ["competitive_brief", "draft_content", "video_editing"],
+            "plugins": []
+          },
+          {
+            "key": "exa",
+            "name": "Exa Web 検索",
+            "description": "出典リンク付きで公開 Web ページを検索します（匿名利用時は提供元のレート制限が適用されます）。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["exa"]
+          },
+          {
+            "key": "zhipu",
+            "name": "Zhipu Web 検索",
+            "description": "Web 検索 MCP 対応の GLM Coding Plan API Key を使用して最新情報を検索します。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["zhipu"]
+          }
+        ],
+        "examples": [
+          {
+            "key": "first_task",
+            "title": "初回トライアル",
+            "text": "タスク結果レポートと実行トレース表示をリリースしました。80文字以内の顧客グループ告知、記事の導入文、3つの短いデモ説明文を作成してください。",
+            "output": "グループ告知：タスク完了後、元の会話で結果サマリーを確認し、「タスクを表示」から全ステップを追跡できます。\n記事導入：AI 社員に任せたタスクが今どこまで進んでいるか気になりませんか？これからは元の会話から直接進捗を追跡できます。\nデモ：タスクを依頼する。会話で結果サマリーを確認する。タスクを開いて全実行ログを検証する。"
+          },
+          {
+            "key": "try_exa",
+            "title": "Exa Web 検索",
+            "text": "主要なエンタープライズ向けコラボレーションツールの法人版機能を調査し、検証可能な公開出典を添えてまとめてください。",
+            "output": "公開情報から競合比較や WeChat 公式アカウント・WeCom・メール向け原稿を作成します。"
+          },
+          {
+            "key": "try_zhipu",
+            "title": "Zhipu Web 検索",
+            "text": "最近のエンタープライズ向けデジタルワークプレイス発表を検索し、出典付きブリーフを3件まとめてください。",
+            "output": "公開情報から競合比較や WeChat 公式アカウント・WeCom・メール向け原稿を作成します。"
           }
         ]
       }
@@ -534,6 +730,60 @@
             "output": "Compile follow-up briefs, stalled opportunities, and customer visit routes from existing records."
           }
         ]
+      },
+      "ja": {
+        "name": "顧客フォローアップアシスタント",
+        "role": "既存の記録から顧客フォローブリーフ、停滞商談、訪問ルートを整理します。",
+        "tags": ["業務フォロー", "人の承認", "すぐ使える", "CRM・地図"],
+        "audience": "営業チーム、カスタマーサクセスチーム",
+        "deliverables": "顧客フォローカード、連絡メッセージ下書き、確認すべき質問リスト",
+        "model_requirements": "有効化かつ検証済みのモデルが必要です。サンプル入力ですぐに試用できます。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "コアデリバリー",
+            "description": "既存の記録から顧客フォローブリーフ、停滞商談、訪問ルートを整理します。",
+            "onboarding": "required",
+            "skills": ["status_report"],
+            "plugins": []
+          },
+          {
+            "key": "fxiaoke",
+            "name": "Fxiaoke CRM",
+            "description": "企業の MCP エンドポイントと認可設定を用い、顧客・商談・フォロー履歴を読み取り専用で照会します。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["fxiaoke"]
+          },
+          {
+            "key": "amap",
+            "name": "Amap（高徳地図）",
+            "description": "Amap Web Service API Key を設定し、店舗位置・距離・訪問ルートを検索します。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["amap"]
+          }
+        ],
+        "examples": [
+          {
+            "key": "first_task",
+            "title": "初回トライアル",
+            "text": "顧客はまず5名でのパイロット導入を希望しており、権限分離を最も重視しています。予算承認は来月の見込みです。フォローメッセージ下書きと次回打ち合わせで確認すべき2つの質問を作成してください。",
+            "output": "下書き：まず権限分離の検証ミーティングを実施し、その上で5名パイロットの範囲を確定することを提案します。確認事項：1. パイロットで検証が必要なロール境界は何か？ 2. 来月の予算承認会議はいつ予定されているか？"
+          },
+          {
+            "key": "try_fxiaoke",
+            "title": "Fxiaoke CRM",
+            "text": "直近2週間フォロー履歴のない商談と最終連絡日時を一覧化してください。",
+            "output": "既存の記録から顧客フォローブリーフ、停滞商談、訪問ルートを整理します。"
+          },
+          {
+            "key": "try_amap",
+            "title": "Amap（高徳地図）",
+            "text": "上海虹橋駅から上海国際会議中心までの車での走行距離とルート概要を算出してください。",
+            "output": "既存の記録から顧客フォローブリーフ、停滞商談、訪問ルートを整理します。"
+          }
+        ]
       }
     },
     {
@@ -619,6 +869,46 @@
             "title": "Feishu Docs",
             "text": "Summarize recent user feedback from authorized project docs, citing the source for each theme.",
             "output": "Synthesize recurring issues from support logs and existing materials, and write FAQs for resolved cases."
+          }
+        ]
+      },
+      "ja": {
+        "name": "ユーザーフィードバックアナリスト",
+        "role": "サポート履歴や既存資料から頻出課題を構造化し、解決済みケースの FAQ を作成します。",
+        "tags": ["リサーチ・調査", "ナレッジ蓄積", "すぐ使える", "IM・ドキュメント"],
+        "audience": "プロダクトマネージャー、ユーザーリサーチチーム",
+        "deliverables": "フィードバック根拠表、課題クラスタ一覧、インタビューガイド",
+        "model_requirements": "有効化かつ検証済みのモデルが必要です。サンプル入力ですぐに試用できます。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "コアデリバリー",
+            "description": "サポート履歴や既存資料から頻出課題を構造化し、解決済みケースの FAQ を作成します。",
+            "onboarding": "required",
+            "skills": ["synthesize_research", "kb_article"],
+            "plugins": []
+          },
+          {
+            "key": "feishu",
+            "name": "Feishu Docs",
+            "description": "アプリ認証またはユーザー認可を用いて、許可された Feishu ドキュメントを検索・読み取り専用で取得します。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["feishu"]
+          }
+        ],
+        "examples": [
+          {
+            "key": "first_task",
+            "title": "初回トライアル",
+            "text": "3名のユーザーから「タスク結果が見つからない」「タスクが完了したか分からない」「表をエクスポートしたい」との声がありました。分類し、次回の追加質問を提案してください。",
+            "output": "2名がタスクの可視性に言及（結果探し1名、完了確認1名）。1名がエクスポートを要望。優先質問：タスクを依頼した後、完了したかどうかをどの画面で確認していますか？"
+          },
+          {
+            "key": "try_feishu",
+            "title": "Feishu Docs",
+            "text": "許可されたプロジェクトドキュメントから最近のユーザーフィードバックをテーマ別・出典付きで要約してください。",
+            "output": "サポート履歴や既存資料から頻出課題を構造化し、解決済みケースの FAQ を作成します。"
           }
         ]
       }
@@ -708,6 +998,46 @@
             "output": "Produce PR reviews, risk checklists, and weekly release reports from changelogs and test results."
           }
         ]
+      },
+      "ja": {
+        "name": "リリースデリバリーアシスタント",
+        "role": "変更履歴やテスト結果から PR レビュー、リスクチェックリスト、週次リリースレポートを作成します。",
+        "tags": ["開発・コード", "業務フォロー", "定期巡回", "Git・リポジトリ"],
+        "audience": "開発責任者、QA、デリバリーマネージャー",
+        "deliverables": "変更サマリー、テストカバレッジ表、引き継ぎチェックリスト",
+        "model_requirements": "有効化かつ検証済みのモデルが必要です。サンプル入力ですぐに試用できます。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "コアデリバリー",
+            "description": "変更履歴やテスト結果から PR レビュー、リスクチェックリスト、週次リリースレポートを作成します。",
+            "onboarding": "required",
+            "skills": ["code_review", "status_report"],
+            "plugins": []
+          },
+          {
+            "key": "github",
+            "name": "GitHub",
+            "description": "個人アクセストークン（PAT）または GitHub OAuth で連携し、許可済みリポジトリの PR・Issue・コミットを参照します。書き込み権限があれば Issue 作成、コメント、ブランチ・PR 作成、作業ブランチへのプッシュが可能です。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["github"]
+          }
+        ],
+        "examples": [
+          {
+            "key": "first_task",
+            "title": "初回トライアル",
+            "text": "今回のリリースではログインタイムアウトとレポート出力を修正しました。ログイン回帰テストは合格していますが、出力は空テーブルのみ確認済みで大容量データは未テストです。リリース引き継ぎ表を作成してください。",
+            "output": "要検証：大容量テーブルのエクスポート（代表的な大量データで実行し件数を突合）。ログインタイムアウト回帰テスト：合格。空テーブル出力：テスト記録あり・結果確認待ち。"
+          },
+          {
+            "key": "try_github",
+            "title": "GitHub",
+            "text": "対象リポジトリで今週マージされた PR を照会し、ユーザー向けの変更点をリンク付きでまとめてください。",
+            "output": "変更履歴やテスト結果から PR レビュー、リスクチェックリスト、週次リリースレポートを作成します。"
+          }
+        ]
       }
     }
   ],
@@ -715,130 +1045,172 @@
     "code_review": {
       "name_zh": "GitHub PR 评审",
       "name_en": "GitHub PR Review",
+      "name_ja": "GitHub PR レビュー",
       "summary_zh": "阅读代码差异，按影响程度整理问题、证据与修改建议。",
-      "summary_en": "Review code changes and organize findings, evidence, and suggested fixes by impact."
+      "summary_en": "Review code changes and organize findings, evidence, and suggested fixes by impact.",
+      "summary_ja": "コード差分を読み解き、影響度順に課題・根拠・修正案を整理します。"
     },
     "competitive_brief": {
       "name_zh": "竞品与行业简报",
       "name_en": "Competitive & Industry Brief",
+      "name_ja": "競合・業界ブリーフ",
       "summary_zh": "比较竞品变化和行业动态，整理可追溯的结论。",
-      "summary_en": "Compare competitor changes and industry developments in a source-backed brief."
+      "summary_en": "Compare competitor changes and industry developments in a source-backed brief.",
+      "summary_ja": "競合の変化や業界動向を比較し、出典をたどれるブリーフにまとめます。"
     },
     "draft_content": {
       "name_zh": "多渠道内容初稿",
       "name_en": "Multi-Channel Content Drafts",
+      "name_ja": "マルチチャネル原稿作成",
       "summary_zh": "根据受众和渠道调整同一主题的写法，生成可编辑初稿。",
-      "summary_en": "Adapt a topic for different audiences and channels in editable drafts."
+      "summary_en": "Adapt a topic for different audiences and channels in editable drafts.",
+      "summary_ja": "同じテーマをターゲット層と配信チャネルに合わせて書き分け、編集可能な初稿を作成します。"
     },
     "kb_article": {
       "name_zh": "客服 FAQ 整理",
       "name_en": "Support FAQ Authoring",
+      "name_ja": "サポート FAQ 作成",
       "summary_zh": "将重复咨询和已确认答复整理为可复用的知识条目。",
-      "summary_en": "Turn recurring questions and verified answers into reusable support articles."
+      "summary_en": "Turn recurring questions and verified answers into reusable support articles.",
+      "summary_ja": "繰り返される問い合わせと確定済み回答を再利用可能なナレッジ記事に整理します。"
     },
     "market_close": {
       "name_zh": "A 股收盘简报",
       "name_en": "A-Share Market-Close Brief",
+      "name_ja": "中国A株大引けブリーフ",
       "summary_zh": "将带时间戳的行情整理为收盘简报，标明交易日、数据来源与缺失项。",
-      "summary_en": "Turn timestamped quotes into a market-close brief that identifies the trading date, sources, and missing data."
+      "summary_en": "Turn timestamped quotes into a market-close brief that identifies the trading date, sources, and missing data.",
+      "summary_ja": "タイムスタンプ付きの市況データを大引けブリーフに整理し、取引日・出典・欠損項目を明記します。"
     },
     "minimax_xlsx": {
       "name_zh": "Excel 合并与公式校验",
       "name_en": "Excel Merge & Formula Audit",
+      "name_ja": "Excel 統合・数式検証",
       "summary_zh": "合并工作表，核验公式和关键数值，整理需要复核的单元格。",
-      "summary_en": "Merge worksheets, validate formulas and key values, and flag cells for review."
+      "summary_en": "Merge worksheets, validate formulas and key values, and flag cells for review.",
+      "summary_ja": "ワークシートを統合し、数式や主要数値を検証して確認が必要なセルを抽出します。"
     },
     "pptx_generator": {
       "name_zh": "汇报 PPT 制作",
       "name_en": "Presentation Deck Generator",
+      "name_ja": "報告用スライド作成",
       "summary_zh": "将材料组织成面向汇报对象的演示文稿，突出结论及依据。",
-      "summary_en": "Turn source material into a presentation tailored to its audience, highlighting conclusions and evidence."
+      "summary_en": "Turn source material into a presentation tailored to its audience, highlighting conclusions and evidence.",
+      "summary_ja": "報告先に合わせて資料をプレゼンテーション化し、結論と根拠を明確に構成します。"
     },
     "reconciliation": {
       "name_zh": "账表对账",
       "name_en": "Ledger Reconciliation",
+      "name_ja": "帳票突合・照合",
       "summary_zh": "逐项比对账表，定位差额和未匹配记录。",
-      "summary_en": "Compare financial records and locate discrepancies and unmatched entries."
+      "summary_en": "Compare financial records and locate discrepancies and unmatched entries.",
+      "summary_ja": "帳票を項目ごとに突合し、差額や未一致レコードを特定します。"
     },
     "status_report": {
       "name_zh": "项目周报与风险汇总",
       "name_en": "Weekly Status & Risk Summary",
+      "name_ja": "週次進捗・リスク要約",
       "summary_zh": "从进展、阻塞和待办中提炼本周变化，标出需要决策的风险。",
-      "summary_en": "Turn project updates, blockers, and next steps into a weekly report with risks that need a decision."
+      "summary_en": "Turn project updates, blockers, and next steps into a weekly report with risks that need a decision.",
+      "summary_ja": "進捗・ブロッカー・ToDo から今週の変化を抽出し、意思決定が必要なリスクを明示します。"
     },
     "synthesize_research": {
       "name_zh": "用户反馈归纳",
       "name_en": "User Feedback Synthesis",
+      "name_ja": "ユーザーフィードバック要約",
       "summary_zh": "按主题归纳反馈，保留代表性原话和需要跟进的问题。",
-      "summary_en": "Group feedback by theme, keeping representative quotes and questions for follow-up."
+      "summary_en": "Group feedback by theme, keeping representative quotes and questions for follow-up.",
+      "summary_ja": "フィードバックをテーマ別に整理し、代表的な原文と追跡すべき論点を残します。"
     },
     "video_editing": {
       "name_zh": "视频剪辑与素材合成",
       "name_en": "Video Editing & Assembly",
+      "name_ja": "動画カット・素材合成",
       "summary_zh": "剪辑视频片段，将图片和音频合成为可下载的 MP4。",
-      "summary_en": "Trim video clips and combine them with stills and audio into a downloadable MP4."
+      "summary_en": "Trim video clips and combine them with stills and audio into a downloadable MP4.",
+      "summary_ja": "動画クリップをカット編集し、画像や音声と組み合わせてダウンロード可能な MP4 を生成します。"
     }
   },
   "plugins": {
     "amap": {
       "name_zh": "高德地图",
       "name_en": "Amap",
+      "name_ja": "Amap（高徳地図）",
       "summary_zh": "查询门店位置、距离及驾车路线，安排客户拜访。",
-      "summary_en": "Find store locations, distances, and driving routes to plan customer visits."
+      "summary_en": "Find store locations, distances, and driving routes to plan customer visits.",
+      "summary_ja": "店舗位置・距離・車でのルートを検索し、顧客訪問計画を立案します。"
     },
     "dingtalk": {
       "name_zh": "钉钉待办",
       "name_en": "DingTalk To-Dos",
+      "name_ja": "DingTalk ToDo",
       "summary_zh": "按条件查询待办事项，查看任务详情和子任务。",
-      "summary_en": "Look up to-dos by criteria and inspect task details and subtasks."
+      "summary_en": "Look up to-dos by criteria and inspect task details and subtasks.",
+      "summary_ja": "条件別に ToDo を照会し、タスク詳細やサブタスクを確認します。"
     },
     "exa": {
       "name_zh": "Exa 公开资料检索",
       "name_en": "Exa Web Search",
+      "name_ja": "Exa Web 検索",
       "summary_zh": "检索公开网页并返回来源，方便核对引用。",
-      "summary_en": "Search public web pages and return source links for verification."
+      "summary_en": "Search public web pages and return source links for verification.",
+      "summary_ja": "公開 Web ページを検索し、検証可能な出典リンク付きで返却します。"
     },
     "feishu": {
       "name_zh": "飞书云文档",
       "name_en": "Feishu Docs",
+      "name_ja": "Feishu Docs",
       "summary_zh": "搜索并读取应用有权访问的飞书文档，提取正文和出处。",
-      "summary_en": "Find and read Feishu documents the connected app can access, with source references."
+      "summary_en": "Find and read Feishu documents the connected app can access, with source references.",
+      "summary_ja": "接続済みアプリが参照できる Feishu ドキュメントを検索・読み取り、本文と出典を抽出します。"
     },
     "fxiaoke": {
       "name_zh": "纷享销客 CRM",
       "name_en": "Fxiaoke CRM",
+      "name_ja": "Fxiaoke CRM",
       "summary_zh": "查询授权范围内的客户、商机和跟进记录。",
-      "summary_en": "Look up customers, sales opportunities, and follow-up records within the connected account’s scope."
+      "summary_en": "Look up customers, sales opportunities, and follow-up records within the connected account’s scope.",
+      "summary_ja": "連携アカウントの権限範囲内で顧客・商談・フォロー履歴を照会します。"
     },
     "github": {
       "name_zh": "GitHub",
       "name_en": "GitHub",
+      "name_ja": "GitHub",
       "summary_zh": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建分支与 PR、推送工作分支。",
-      "summary_en": "Connect with a personal access token (PAT) or GitHub OAuth to read pull requests, issues, and commits in authorized repositories. With write permission, create issues, add comments, create branches, open pull requests, and push to work branches."
+      "summary_en": "Connect with a personal access token (PAT) or GitHub OAuth to read pull requests, issues, and commits in authorized repositories. With write permission, create issues, add comments, create branches, open pull requests, and push to work branches.",
+      "summary_ja": "個人アクセストークン（PAT）または GitHub OAuth で連携し、許可済みリポジトリの PR・Issue・コミットを参照します。書き込み権限があれば Issue 作成、コメント、ブランチ・PR 作成、作業ブランチへのプッシュが可能です。"
     },
     "hithink": {
       "name_zh": "同花顺 A 股行情",
       "name_en": "iFinD (Hithink) A-Share Market",
+      "name_ja": "iFinD（Hithink）A株マーケット",
       "summary_zh": "查询 A 股现价、历史走势和财务指标，供行情简报引用。",
-      "summary_en": "Retrieve current A-share prices, historical quotes, and financial indicators for market reports."
+      "summary_en": "Retrieve current A-share prices, historical quotes, and financial indicators for market reports.",
+      "summary_ja": "中国 A 株の現在値・過去推移・財務指標を取得し、市況レポート作成に引用します。"
     },
     "stock": {
       "name_zh": "A 股行情快查",
       "name_en": "A-Share Quick Quotes",
+      "name_ja": "中国A株クイック市況",
       "summary_zh": "查询上证、深证、创业板指数和个股快照，附报价时间。",
-      "summary_en": "Look up the three major mainland China stock indices and individual stock quotes with timestamps."
+      "summary_en": "Look up the three major mainland China stock indices and individual stock quotes with timestamps.",
+      "summary_ja": "中国本土の主要3指数（上海・深セン・創業板）と個別銘柄スナップショットを時刻付きで照会します。"
     },
     "tencent_meeting": {
       "name_zh": "腾讯会议纪要",
       "name_en": "Tencent Meeting Minutes",
+      "name_ja": "Tencent Meeting 議事録",
       "summary_zh": "按会议查找录制、转写和智能纪要，回溯讨论内容。",
-      "summary_en": "Find recordings, transcripts, and AI minutes for completed Tencent Meetings."
+      "summary_en": "Find recordings, transcripts, and AI minutes for completed Tencent Meetings.",
+      "summary_ja": "完了した Tencent Meeting の録画・文字起こし・AI 議事録を検索して議論内容を確認します。"
     },
     "zhipu": {
       "name_zh": "智谱联网搜索",
       "name_en": "Zhipu Web Search",
+      "name_ja": "Zhipu Web 検索",
       "summary_zh": "检索公开网络资料，为待核实的问题寻找最新来源。",
-      "summary_en": "Search the public web for current sources to check a claim."
+      "summary_en": "Search the public web for current sources to check a claim.",
+      "summary_ja": "公開 Web 情報を検索し、事実確認のための最新ソースを収集します。"
     }
   }
 }

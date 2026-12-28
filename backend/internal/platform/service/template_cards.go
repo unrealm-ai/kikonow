@@ -76,6 +76,34 @@ var templateCardCopy = map[string]*TemplateCard{
 					},
 				},
 			},
+			"ja": {
+				Name:              "経営データアナリスト",
+				Role:              "Excel ブックの統合、数式チェック、入金突合、編集可能な経営ブリーフィング資料の作成を行います。",
+				Tags:              []string{"データ分析", "定期巡回", "すぐ使える", "Excel・PPT"},
+				Audience:          "事業責任者、営業企画・オペレーション担当",
+				Deliverables:      "SKU別明細、KPIサマリー、朝会向け要点まとめ",
+				ModelRequirements: "有効化かつ検証済みのモデルが必要です。サンプル入力ですぐに試用できます。",
+				Instruction:       "まず単位・数量・単価・欠損レコードを確認してください。{{preference}}を基準に計算し、明細行から合計を再検算したうえで、販売数量トップと売上トップの商品をそれぞれ特定します。前提条件と異常値を明記し、単一期間のデータから傾向を推測しないでください。既存の添付ファイル・許可済みデータ・デフォルト定義を優先し、情報が十分であれば直接完了させ、不足項目は不明と記載してください。",
+				Parameters: map[string]TemplateParamCopy{
+					"preference": {
+						Label:   "集計基準",
+						Default: "商品別売上ベース、小数第2位まで丸め",
+					},
+				},
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "コアデリバリー",
+						Description: "Excel ブックの統合、数式チェック、入金突合、編集可能な経営ブリーフィング資料の作成を行います。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"first_task": {
+						Title:  "初回トライアル",
+						Text:   "商品Aは単価990円で12個、商品Bは単価1,490円で8個、商品Cは単価1,990円で5個売れました。朝会用の売上ブリーフを作成してください。",
+						Output: "商品A：11,880円、商品B：11,920円、商品C：9,950円。合計25個・33,750円。販売数量は商品Aが最多、売上は商品Bが商品Aを40円上回っています。",
+					},
+				},
+			},
 		},
 	},
 	"meeting-coordinator": {
@@ -135,6 +163,61 @@ var templateCardCopy = map[string]*TemplateCard{
 					},
 				},
 			},
+			"ja": {
+				Name:              "会議フォローアップ担当",
+				Role:              "議事録や ToDo から決定事項・期限・担当者を抽出し、原文リンク付きで整理します。",
+				Tags:              []string{"業務フォロー", "ナレッジ蓄積", "すぐ使える", "IM・ドキュメント"},
+				Audience:          "プロジェクトマネージャー、チームリーダー",
+				Deliverables:      "決定事項一覧、アクションアイテム管理表、未割当項目",
+				ModelRequirements: "有効化かつ検証済みのモデルが必要です。サンプル入力ですぐに試用できます。",
+				Instruction:       "決定事項・提案・コミットメントを区別し、{{preference}}で整理してください。各アクションアイテムには担当者・期限・前提条件・参照元を保持し、未確定項目は未定と明記します。更新が入った場合は該当項目のみ修正してください。既存の添付ファイル・許可済みデータ・デフォルト定義を優先し、情報が十分であれば直接完了させ、不足項目は不明と記載してください。",
+				Parameters: map[string]TemplateParamCopy{
+					"preference": {
+						Label:   "レポート形式",
+						Default: "担当者別にグループ化",
+					},
+				},
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "コアデリバリー",
+						Description: "議事録や ToDo から決定事項・期限・担当者を抽出し、原文リンク付きで整理します。",
+					},
+					"feishu": {
+						Name:        "Feishu Docs",
+						Description: "アプリ認証またはユーザー認可を用いて、許可された Feishu ドキュメントを検索・読み取り専用で取得します。",
+					},
+					"tencent_meeting": {
+						Name:        "Tencent Meeting 議事録",
+						Description: "個人の Tencent Meeting トークンを使い、終了済み会議・録画・AI 議事録を照会します。",
+					},
+					"dingtalk": {
+						Name:        "DingTalk ToDo",
+						Description: "DingTalk MCP マーケットの専用サービス URL に接続し、条件別に ToDo を照会します。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"first_task": {
+						Title:  "初回トライアル",
+						Text:   "パイロットは火曜日に決定。佐藤が金曜日に見積書を提出し、鈴木は受領後にリリース日程を調整します。顧客トレーニングの必要性も挙がりました。会議後のフォロー表をまとめてください。",
+						Output: "決定事項：火曜日にパイロット実施。佐藤：金曜日に見積書提出。鈴木：見積受領後にリリース日程調整（期限未定）。顧客トレーニング：担当者未定・期限未定。",
+					},
+					"try_feishu": {
+						Title:  "Feishu Docs",
+						Text:   "Feishu のプロジェクトドキュメントから確定済みの決定事項を原文リンク付きで要約してください。",
+						Output: "議事録や ToDo から決定事項・期限・担当者を抽出し、原文リンク付きで整理します。",
+					},
+					"try_tencent_meeting": {
+						Title:  "Tencent Meeting 議事録",
+						Text:   "直近で終了した会議からアクションアイテムと担当者を整理してください。",
+						Output: "議事録や ToDo から決定事項・期限・担当者を抽出し、原文リンク付きで整理します。",
+					},
+					"try_dingtalk": {
+						Title:  "DingTalk ToDo",
+						Text:   "本日期限および期限超過の ToDo を担当者別に一覧化してください。",
+						Output: "議事録や ToDo から決定事項・期限・担当者を抽出し、原文リンク付きで整理します。",
+					},
+				},
+			},
 		},
 	},
 	"customer-followup": {
@@ -182,6 +265,52 @@ var templateCardCopy = map[string]*TemplateCard{
 						Title:  "Amap",
 						Text:   "Calculate the driving distance from Shanghai Hongqiao Railway Station to Shanghai International Convention Center, with a route overview.",
 						Output: "Compile follow-up briefs, stalled opportunities, and customer visit routes from existing records.",
+					},
+				},
+			},
+			"ja": {
+				Name:              "顧客フォローアップアシスタント",
+				Role:              "既存の記録から顧客フォローブリーフ、停滞商談、訪問ルートを整理します。",
+				Tags:              []string{"業務フォロー", "人の承認", "すぐ使える", "CRM・地図"},
+				Audience:          "営業チーム、カスタマーサクセスチーム",
+				Deliverables:      "顧客フォローカード、連絡メッセージ下書き、確認すべき質問リスト",
+				ModelRequirements: "有効化かつ検証済みのモデルが必要です。サンプル入力ですぐに試用できます。",
+				Instruction:       "{{preference}}のトーンでメッセージ下書きを作成してください。顧客の明確な要望、未確認の前提、次のアクションを分けて整理し、元資料で確認されていない機能・価格・提供時期は確約しないでください。すべての送信下書きは送信前に人の確認へ回します。既存の添付ファイル・許可済みデータ・デフォルト定義を優先し、情報が十分であれば直接完了させ、不足項目は不明と記載してください。",
+				Parameters: map[string]TemplateParamCopy{
+					"preference": {
+						Label:   "文体・トーン",
+						Default: "簡潔かつ丁寧でプロフェッショナル",
+					},
+				},
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "コアデリバリー",
+						Description: "既存の記録から顧客フォローブリーフ、停滞商談、訪問ルートを整理します。",
+					},
+					"fxiaoke": {
+						Name:        "Fxiaoke CRM",
+						Description: "企業の MCP エンドポイントと認可設定を用い、顧客・商談・フォロー履歴を読み取り専用で照会します。",
+					},
+					"amap": {
+						Name:        "Amap（高徳地図）",
+						Description: "Amap Web Service API Key を設定し、店舗位置・距離・訪問ルートを検索します。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"first_task": {
+						Title:  "初回トライアル",
+						Text:   "顧客はまず5名でのパイロット導入を希望しており、権限分離を最も重視しています。予算承認は来月の見込みです。フォローメッセージ下書きと次回打ち合わせで確認すべき2つの質問を作成してください。",
+						Output: "下書き：まず権限分離の検証ミーティングを実施し、その上で5名パイロットの範囲を確定することを提案します。確認事項：1. パイロットで検証が必要なロール境界は何か？ 2. 来月の予算承認会議はいつ予定されているか？",
+					},
+					"try_fxiaoke": {
+						Title:  "Fxiaoke CRM",
+						Text:   "直近2週間フォロー履歴のない商談と最終連絡日時を一覧化してください。",
+						Output: "既存の記録から顧客フォローブリーフ、停滞商談、訪問ルートを整理します。",
+					},
+					"try_amap": {
+						Title:  "Amap（高徳地図）",
+						Text:   "上海虹橋駅から上海国際会議中心までの車での走行距離とルート概要を算出してください。",
+						Output: "既存の記録から顧客フォローブリーフ、停滞商談、訪問ルートを整理します。",
 					},
 				},
 			},
@@ -235,6 +364,52 @@ var templateCardCopy = map[string]*TemplateCard{
 					},
 				},
 			},
+			"ja": {
+				Name:              "コンテンツ運用エディター",
+				Role:              "公開情報から競合比較や WeChat 公式アカウント・WeCom・メール向け原稿を作成し、アップロード素材からショート動画を編集します。",
+				Tags:              []string{"コピーライティング", "マルチチャネル配信", "Web・市況データ", "画像・動画生成AI"},
+				Audience:          "運用担当、プロダクトマーケティング担当",
+				Deliverables:      "グループ告知文、記事導入文、デモ用トークスクリプト、編集済み動画",
+				ModelRequirements: "有効化かつ検証済みのモデルが必要です。サンプル入力ですぐに試用できます。",
+				Instruction:       "{{preference}}のスタイルで、入力資料で確認できた事実のみを基に執筆してください。チャネルごとに切り口を調整し、文字数・行動喚起・用語の統一を確認します。フィードバックによる修正時は依頼されたバージョンのみ編集してください。既存の添付ファイル・許可済みデータ・デフォルト定義を優先し、情報が十分であれば直接完了させ、不足項目は不明と記載してください。",
+				Parameters: map[string]TemplateParamCopy{
+					"preference": {
+						Label:   "ブランドトーン",
+						Default: "明快で落ち着いた表現",
+					},
+				},
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "コアデリバリー",
+						Description: "競合調査とマルチチャネル向け原稿を整理し、動画クリップのカット編集や画像・音声の MP4 書き出しを行います。",
+					},
+					"exa": {
+						Name:        "Exa Web 検索",
+						Description: "出典リンク付きで公開 Web ページを検索します（匿名利用時は提供元のレート制限が適用されます）。",
+					},
+					"zhipu": {
+						Name:        "Zhipu Web 検索",
+						Description: "Web 検索 MCP 対応の GLM Coding Plan API Key を使用して最新情報を検索します。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"first_task": {
+						Title:  "初回トライアル",
+						Text:   "タスク結果レポートと実行トレース表示をリリースしました。80文字以内の顧客グループ告知、記事の導入文、3つの短いデモ説明文を作成してください。",
+						Output: "グループ告知：タスク完了後、元の会話で結果サマリーを確認し、「タスクを表示」から全ステップを追跡できます。\n記事導入：AI 社員に任せたタスクが今どこまで進んでいるか気になりませんか？これからは元の会話から直接進捗を追跡できます。\nデモ：タスクを依頼する。会話で結果サマリーを確認する。タスクを開いて全実行ログを検証する。",
+					},
+					"try_exa": {
+						Title:  "Exa Web 検索",
+						Text:   "主要なエンタープライズ向けコラボレーションツールの法人版機能を調査し、検証可能な公開出典を添えてまとめてください。",
+						Output: "公開情報から競合比較や WeChat 公式アカウント・WeCom・メール向け原稿を作成します。",
+					},
+					"try_zhipu": {
+						Title:  "Zhipu Web 検索",
+						Text:   "最近のエンタープライズ向けデジタルワークプレイス発表を検索し、出典付きブリーフを3件まとめてください。",
+						Output: "公開情報から競合比較や WeChat 公式アカウント・WeCom・メール向け原稿を作成します。",
+					},
+				},
+			},
 		},
 	},
 	"feedback-analyst": {
@@ -273,6 +448,43 @@ var templateCardCopy = map[string]*TemplateCard{
 						Title:  "Feishu Docs",
 						Text:   "Summarize recent user feedback from authorized project docs, citing the source for each theme.",
 						Output: "Synthesize recurring issues from support logs and existing materials, and write FAQs for resolved cases.",
+					},
+				},
+			},
+			"ja": {
+				Name:              "ユーザーフィードバックアナリスト",
+				Role:              "サポート履歴や既存資料から頻出課題を構造化し、解決済みケースの FAQ を作成します。",
+				Tags:              []string{"リサーチ・調査", "ナレッジ蓄積", "すぐ使える", "IM・ドキュメント"},
+				Audience:          "プロダクトマネージャー、ユーザーリサーチチーム",
+				Deliverables:      "フィードバック根拠表、課題クラスタ一覧、インタビューガイド",
+				ModelRequirements: "有効化かつ検証済みのモデルが必要です。サンプル入力ですぐに試用できます。",
+				Instruction:       "{{preference}}の観点でフィードバックを分類し、発話の原文・出典・サンプル件数を保持してください。同一ユーザーによる重複投稿は件数を水増しせず分けて記載します。観察事実と仮説を明確に区別し、次回リサーチで検証すべき質問を提案してください。既存の添付ファイル・許可済みデータ・デフォルト定義を優先し、情報が十分であれば直接完了させ、不足項目は不明と記載してください。",
+				Parameters: map[string]TemplateParamCopy{
+					"preference": {
+						Label:   "分析の視点",
+						Default: "タスク完了を阻害する課題を優先",
+					},
+				},
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "コアデリバリー",
+						Description: "サポート履歴や既存資料から頻出課題を構造化し、解決済みケースの FAQ を作成します。",
+					},
+					"feishu": {
+						Name:        "Feishu Docs",
+						Description: "アプリ認証またはユーザー認可を用いて、許可された Feishu ドキュメントを検索・読み取り専用で取得します。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"first_task": {
+						Title:  "初回トライアル",
+						Text:   "3名のユーザーから「タスク結果が見つからない」「タスクが完了したか分からない」「表をエクスポートしたい」との声がありました。分類し、次回の追加質問を提案してください。",
+						Output: "2名がタスクの可視性に言及（結果探し1名、完了確認1名）。1名がエクスポートを要望。優先質問：タスクを依頼した後、完了したかどうかをどの画面で確認していますか？",
+					},
+					"try_feishu": {
+						Title:  "Feishu Docs",
+						Text:   "許可されたプロジェクトドキュメントから最近のユーザーフィードバックをテーマ別・出典付きで要約してください。",
+						Output: "サポート履歴や既存資料から頻出課題を構造化し、解決済みケースの FAQ を作成します。",
 					},
 				},
 			},
@@ -317,6 +529,43 @@ var templateCardCopy = map[string]*TemplateCard{
 					},
 				},
 			},
+			"ja": {
+				Name:              "リリースデリバリーアシスタント",
+				Role:              "変更履歴やテスト結果から PR レビュー、リスクチェックリスト、週次リリースレポートを作成します。",
+				Tags:              []string{"開発・コード", "業務フォロー", "定期巡回", "Git・リポジトリ"},
+				Audience:          "開発責任者、QA、デリバリーマネージャー",
+				Deliverables:      "変更サマリー、テストカバレッジ表、引き継ぎチェックリスト",
+				ModelRequirements: "有効化かつ検証済みのモデルが必要です。サンプル入力ですぐに試用できます。",
+				Instruction:       "ユーザー影響のある変更、検証済みシナリオ、リスク、担当者を{{preference}}で整理してください。合格判定には必ず具体的なテスト記録を紐付け、証跡不足とテスト失敗を区別したうえで、記録が不完全な項目は最小限の追加検証手順を示してください。既存の添付ファイル・許可済みデータ・デフォルト定義を優先し、情報が十分であれば直接完了させ、不足項目は不明と記載してください。",
+				Parameters: map[string]TemplateParamCopy{
+					"preference": {
+						Label:   "引き継ぎ形式",
+						Default: "未検証項目を先頭に固定表示",
+					},
+				},
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "コアデリバリー",
+						Description: "変更履歴やテスト結果から PR レビュー、リスクチェックリスト、週次リリースレポートを作成します。",
+					},
+					"github": {
+						Name:        "GitHub",
+						Description: "個人アクセストークン（PAT）または GitHub OAuth で連携し、許可済みリポジトリの PR・Issue・コミットを参照します。書き込み権限があれば Issue 作成、コメント、ブランチ・PR 作成、作業ブランチへのプッシュが可能です。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"first_task": {
+						Title:  "初回トライアル",
+						Text:   "今回のリリースではログインタイムアウトとレポート出力を修正しました。ログイン回帰テストは合格していますが、出力は空テーブルのみ確認済みで大容量データは未テストです。リリース引き継ぎ表を作成してください。",
+						Output: "要検証：大容量テーブルのエクスポート（代表的な大量データで実行し件数を突合）。ログインタイムアウト回帰テスト：合格。空テーブル出力：テスト記録あり・結果確認待ち。",
+					},
+					"try_github": {
+						Title:  "GitHub",
+						Text:   "対象リポジトリで今週マージされた PR を照会し、ユーザー向けの変更点をリンク付きでまとめてください。",
+						Output: "変更履歴やテスト結果から PR レビュー、リスクチェックリスト、週次リリースレポートを作成します。",
+					},
+				},
+			},
 		},
 	},
 	"market-reporter": {
@@ -353,6 +602,41 @@ var templateCardCopy = map[string]*TemplateCard{
 						Title:  "iFinD (Hithink) A-Share Market",
 						Text:   "Use Hithink to summarize Kweichow Moutai's price movement over the last five trading days with exact trading dates.",
 						Output: "Compile latest trading-day briefs for stock indices and watchlists using verified market quotes.",
+					},
+				},
+			},
+			"ja": {
+				Name:              "マーケット速報レポーター",
+				Role:              "実測の市況データをもとに直近営業日の株価指数と注目銘柄ブリーフを整理します。",
+				Tags:              []string{"リサーチ・調査", "定期巡回", "すぐ使える", "Web・市況データ"},
+				Audience:          "マーケットリサーチ担当、経営陣",
+				Deliverables:      "取引日・取得時刻・出典付きの指数および銘柄ブリーフ",
+				ModelRequirements: "利用可能な会話用モデルとバックグラウンドタスク用モデルが必要です。",
+				Instruction:       "バックグラウンドでの市況照会タスクを自律的に委任し、検証済みデータを元の会話へ報告してください。本実行でツールが返した数値のみを引用します。既存の添付ファイル・許可済みデータ・デフォルト定義を優先し、情報が十分であれば直接完了させ、不足項目は不明と記載してください。",
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "コアデリバリー",
+						Description: "実測の市況データをもとに直近営業日の株価指数と注目銘柄ブリーフを整理します。",
+					},
+					"stock": {
+						Name:        "中国A株クイック市況",
+						Description: "中国本土の主要3指数と個別銘柄スナップショットを提供する公開フィードです。認証不要で配信元の時刻が付与されます。",
+					},
+					"hithink": {
+						Name:        "iFinD（Hithink）A株マーケット",
+						Description: "ワークスペースの Hithink API Key を用いて、A株の現在値・過去推移・財務指標を照会します。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"try_stock": {
+						Title:  "中国A株クイック市況",
+						Text:   "直近営業日の中国本土主要3指数の終値・前日比騰落率・取得時刻を確認し、この会話へブリーフを投稿してください。",
+						Output: "実測の市況データをもとに直近営業日の株価指数と注目銘柄ブリーフを整理します。",
+					},
+					"try_hithink": {
+						Title:  "iFinD（Hithink）A株マーケット",
+						Text:   "Hithink を使って貴州茅台（Kweichow Moutai）の直近5営業日の値動きを取引日付きで要約してください。",
+						Output: "実測の市況データをもとに直近営業日の株価指数と注目銘柄ブリーフを整理します。",
 					},
 				},
 			},

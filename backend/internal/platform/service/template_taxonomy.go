@@ -34,6 +34,7 @@ type TemplateTagDef struct {
 	Tag       string
 	Dimension string
 	EN        string
+	JA        string
 }
 
 var templateIndustryDefs = []TemplateIndustryDef{
@@ -138,26 +139,26 @@ var legacyTemplateCategories = map[string][]string{
 
 var templateTagDefs = []TemplateTagDef{
 	// Dimension 1: 核心能力 (capability)
-	{Tag: "数据分析", Dimension: TagDimensionCapability, EN: "Data Analysis"},
-	{Tag: "文案创作", Dimension: TagDimensionCapability, EN: "Copywriting"},
-	{Tag: "视觉视频", Dimension: TagDimensionCapability, EN: "Visual & Video"},
-	{Tag: "代码研发", Dimension: TagDimensionCapability, EN: "Coding & Dev"},
-	{Tag: "情报调研", Dimension: TagDimensionCapability, EN: "Research & Intel"},
-	{Tag: "流程跟进", Dimension: TagDimensionCapability, EN: "Workflow & Tracking"},
+	{Tag: "数据分析", Dimension: TagDimensionCapability, EN: "Data Analysis", JA: "データ分析"},
+	{Tag: "文案创作", Dimension: TagDimensionCapability, EN: "Copywriting", JA: "コピーライティング"},
+	{Tag: "视觉视频", Dimension: TagDimensionCapability, EN: "Visual & Video", JA: "ビジュアル・動画"},
+	{Tag: "代码研发", Dimension: TagDimensionCapability, EN: "Coding & Dev", JA: "開発・コード"},
+	{Tag: "情报调研", Dimension: TagDimensionCapability, EN: "Research & Intel", JA: "リサーチ・調査"},
+	{Tag: "流程跟进", Dimension: TagDimensionCapability, EN: "Workflow & Tracking", JA: "業務フォロー"},
 	// Dimension 2: 协作方式 (collaboration)
-	{Tag: "定时巡检", Dimension: TagDimensionCollaboration, EN: "Scheduled Patrol"},
-	{Tag: "人工审批", Dimension: TagDimensionCollaboration, EN: "Human Approval"},
-	{Tag: "多渠道分发", Dimension: TagDimensionCollaboration, EN: "Multi-Channel"},
-	{Tag: "并行处理", Dimension: TagDimensionCollaboration, EN: "Parallel Tasks"},
-	{Tag: "知识沉淀", Dimension: TagDimensionCollaboration, EN: "Knowledge Base"},
+	{Tag: "定时巡检", Dimension: TagDimensionCollaboration, EN: "Scheduled Patrol", JA: "定期巡回"},
+	{Tag: "人工审批", Dimension: TagDimensionCollaboration, EN: "Human Approval", JA: "人の承認"},
+	{Tag: "多渠道分发", Dimension: TagDimensionCollaboration, EN: "Multi-Channel", JA: "マルチチャネル配信"},
+	{Tag: "并行处理", Dimension: TagDimensionCollaboration, EN: "Parallel Tasks", JA: "並列タスク"},
+	{Tag: "知识沉淀", Dimension: TagDimensionCollaboration, EN: "Knowledge Base", JA: "ナレッジ蓄積"},
 	// Dimension 3: 工具生态 (ecosystem)
-	{Tag: "开箱即用", Dimension: TagDimensionEcosystem, EN: "Ready to Use"},
-	{Tag: "表格与PPT", Dimension: TagDimensionEcosystem, EN: "Excel & PPT"},
-	{Tag: "IM与文档", Dimension: TagDimensionEcosystem, EN: "IM & Docs"},
-	{Tag: "代码与仓库", Dimension: TagDimensionEcosystem, EN: "Git & Code"},
-	{Tag: "CRM与地图", Dimension: TagDimensionEcosystem, EN: "CRM & Maps"},
-	{Tag: "联网与行情", Dimension: TagDimensionEcosystem, EN: "Web & Market Data"},
-	{Tag: "多模态生成", Dimension: TagDimensionEcosystem, EN: "Image & Video AI"},
+	{Tag: "开箱即用", Dimension: TagDimensionEcosystem, EN: "Ready to Use", JA: "すぐ使える"},
+	{Tag: "表格与PPT", Dimension: TagDimensionEcosystem, EN: "Excel & PPT", JA: "Excel・PPT"},
+	{Tag: "IM与文档", Dimension: TagDimensionEcosystem, EN: "IM & Docs", JA: "IM・ドキュメント"},
+	{Tag: "代码与仓库", Dimension: TagDimensionEcosystem, EN: "Git & Code", JA: "Git・リポジトリ"},
+	{Tag: "CRM与地图", Dimension: TagDimensionEcosystem, EN: "CRM & Maps", JA: "CRM・地図"},
+	{Tag: "联网与行情", Dimension: TagDimensionEcosystem, EN: "Web & Market Data", JA: "Web・市況データ"},
+	{Tag: "多模态生成", Dimension: TagDimensionEcosystem, EN: "Image & Video AI", JA: "画像・動画生成AI"},
 }
 
 var (

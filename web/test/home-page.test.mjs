@@ -1127,3 +1127,16 @@ test('guest plaza paginates 25+ live official templates and restores cloud-only 
     await m.cleanup();
   }
 });
+
+test('officialCatalogTemplates and matchTemplates support Japanese (ja-JP) catalog & kana queries', () => {
+  const jaTemplates = home.officialCatalogTemplates('ja-JP');
+  assert.equal(jaTemplates.length, 7);
+  const analyst = jaTemplates.find(t => t.key === 'business-analyst');
+  assert.ok(analyst);
+  assert.equal(analyst.name, '経営データアナリスト');
+  const hits = home.matchTemplates('議事録フォローとアクション管理', jaTemplates);
+  assert.ok(hits.some(t => t.key === 'meeting-coordinator'), 'Japanese kana/kanji query should match meeting-coordinator');
+  const parsed = home.parseHomeMedia(manifest);
+  assert.ok(parsed.gallery.length > 0);
+  assert.ok(/[\u3040-\u30ff]/.test(home.pickText(parsed.gallery[0].title, 'ja-JP')));
+});

@@ -37,7 +37,7 @@ interface CatalogCopy {
   packages?: { key: string; name: string; description: string; onboarding?: string }[];
   examples?: { key: string; title: string; text?: string; output?: string }[];
 }
-interface CatalogTemplate { key: string; rank: number; category: string; industry: string; avatar: string; zh: CatalogCopy; en: CatalogCopy }
+interface CatalogTemplate { key: string; rank: number; category: string; industry: string; avatar: string; zh: CatalogCopy; en: CatalogCopy; ja?: CatalogCopy }
 interface Catalog { templates: CatalogTemplate[]; skills: Record<string, unknown>; plugins: Record<string, unknown> }
 
 const officialCatalog = catalog as unknown as Catalog;
@@ -49,7 +49,7 @@ export function officialCatalogTemplates(locale: LocaleCode): HomeTemplate[] {
   return [...officialCatalog.templates]
     .sort((a, b) => b.rank - a.rank)
     .map(item => {
-      const copy = locale === 'zh-CN' ? item.zh : item.en;
+      const copy = locale === 'zh-CN' ? item.zh : locale === 'ja-JP' ? (item.ja ?? item.en) : item.en;
       return {
         id: item.key,
         key: item.key,
@@ -98,12 +98,12 @@ export function fromAgentTemplate(template: AgentTemplate, locale: LocaleCode): 
 /** Template opened from the homepage in the full template page. */
 export interface HomeTemplateLaunch { templateId: string; official: boolean; action: 'detail' | 'create' }
 
-/** Han bigrams plus Latin words, so Chinese and English queries both match template copy. */
+/** Han and Kana bigrams plus Latin words, so Chinese, Japanese, and English queries all match template copy. */
 export function matchTokens(text: string): string[] {
   const lower = text.toLowerCase();
   const tokens = new Set<string>();
   for (const word of lower.match(/[a-z0-9][a-z0-9+#.-]*/g) ?? []) if (word.length >= 2) tokens.add(word);
-  for (const run of lower.match(/[\u4e00-\u9fff]+/g) ?? []) {
+  for (const run of lower.match(/[\u4e00-\u9fff\u3040-\u30ff]+/g) ?? []) {
     if (run.length === 1) tokens.add(run);
     for (let i = 0; i + 1 < run.length; i++) tokens.add(run.slice(i, i + 2));
   }

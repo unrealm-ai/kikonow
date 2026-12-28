@@ -52,6 +52,7 @@ const resources = {
   'toolbar.summaryLangAria': '简介语言',
   'toolbar.langZh': '中文',
   'toolbar.langEn': 'EN',
+  'toolbar.langJa': '日语',
   'toolbar.loading': '正在读取…',
   'toolbar.countPlugins': '{count} 个插件',
   'toolbar.countSkills': '{count} 项技能',

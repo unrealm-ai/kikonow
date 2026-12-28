@@ -1,4 +1,4 @@
-export type BuiltinLocale = 'zh-CN' | 'en-US' | 'ko-KR';
+export type BuiltinLocale = 'zh-CN' | 'en-US' | 'ko-KR' | 'ja-JP';
 export type LocaleCode = BuiltinLocale | (string & {});
 
 export interface LocaleOption {
@@ -12,7 +12,7 @@ export interface LocaleOption {
   /** BCP-47 locale passed to Intl formatters and localeCompare. */
   intlLocale: string;
   /** Maps to backend ResourceCard summary language. */
-  summaryLang: 'zh' | 'en';
+  summaryLang: 'zh' | 'en' | 'ja';
 }
 
 export type MessageParams = Record<string, string | number>;

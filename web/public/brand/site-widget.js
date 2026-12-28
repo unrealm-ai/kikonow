@@ -16,6 +16,10 @@
     return ((document.documentElement && document.documentElement.lang) || '').toLowerCase().indexOf('ko') === 0;
   }
 
+  function isJa() {
+    return ((document.documentElement && document.documentElement.lang) || '').toLowerCase().indexOf('ja') === 0;
+  }
+
   function labels() {
     if (isZh()) {
       return {
@@ -44,6 +48,25 @@
         contacts: '연락처', kindEmail: '이메일', kindPhone: '전화번호',
         sendEmail: '이메일 보내기', callPhone: '전화 걸기', copy: '복사', copied: '복사됨',
         company: '소속 회사', close: '닫기', qrAlt: 'WeChat 그룹 QR 코드'
+      };
+    }
+    if (isJa()) {
+      return {
+        fab: 'お問い合わせ',
+        title: 'お問い合わせ',
+        subtitle: 'QR コードを読み取って WeChat グループに参加するか、以下よりお問い合わせください',
+        wechatGroup: 'WeChat グループ',
+        wechatHint: 'WeChat または WeCom でスキャンして参加',
+        contacts: '連絡先',
+        kindEmail: 'メール',
+        kindPhone: '電話',
+        sendEmail: 'メールを送る',
+        callPhone: '電話をかける',
+        copy: 'コピー',
+        copied: 'コピー済み',
+        company: '運営会社',
+        close: '閉じる',
+        qrAlt: 'WeChat グループ QR コード'
       };
     }
     return {
@@ -482,7 +505,7 @@
 
       legalDocs.forEach(function (doc) {
         var legalA = document.createElement('a');
-        legalA.href = '/legal/' + encodeURIComponent(doc.slug) + (zh ? '' : isKo() ? '?lang=ko' : '?lang=en');
+        legalA.href = '/legal/' + encodeURIComponent(doc.slug) + (zh ? '' : isKo() ? '?lang=ko' : isJa() ? '?lang=ja' : '?lang=en');
         legalA.textContent = zh ? (doc.title_zh || doc.title_en) : (doc.title_en || doc.title_zh);
         legalA.setAttribute('data-kiko-site-legal', doc.slug);
         el.appendChild(legalA);

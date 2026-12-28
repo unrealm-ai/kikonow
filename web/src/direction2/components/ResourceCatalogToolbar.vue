@@ -19,7 +19,7 @@ const sources = computed(() => [
       <button v-for="source in sources" :key="source.key" type="button" :aria-pressed="scope === source.key" @click="scope = source.key">{{ source.label }}</button>
       <button v-if="platformAdmin" type="button" :aria-pressed="scope === 'manage'" @click="scope = 'manage'">{{ t('resources.toolbar.manageOfficial') }}</button>
     </div>
-    <div class="catalog-actions"><label>{{ t('resources.toolbar.summaryLabel') }} <select v-model="language" :aria-label="t('resources.toolbar.summaryLangAria')"><option value="zh">{{ t('resources.toolbar.langZh') }}</option><option value="en">{{ t('resources.toolbar.langEn') }}</option></select></label><slot /></div>
+    <div class="catalog-actions"><label>{{ t('resources.toolbar.summaryLabel') }} <select v-model="language" :aria-label="t('resources.toolbar.summaryLangAria')"><option value="zh">{{ t('resources.toolbar.langZh') }}</option><option value="en">{{ t('resources.toolbar.langEn') }}</option><option value="ja">{{ t('resources.toolbar.langJa') }}</option></select></label><slot /></div>
   </div>
   <div class="catalog-toolbar"><small aria-live="polite">{{ loading ? t('resources.toolbar.loading') : kind === 'plugin' ? t('resources.toolbar.countPlugins', { count: total }) : t('resources.toolbar.countSkills', { count: total }) }}</small>
     <NInput v-model:value="query" clearable size="small" :maxlength="200" :placeholder="kind === 'plugin' ? t('resources.toolbar.searchPluginPlaceholder') : t('resources.toolbar.searchSkillPlaceholder')" :input-props="{ 'aria-label': kind === 'plugin' ? t('resources.toolbar.searchPluginAria') : t('resources.toolbar.searchSkillAria') }" />

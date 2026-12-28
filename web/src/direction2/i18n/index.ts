@@ -47,6 +47,19 @@ import koSettings from './locales/ko-KR/settings';
 import koApi from './locales/ko-KR/api';
 import koHome from './locales/ko-KR/home';
 
+import jaCommon from './locales/ja-JP/common';
+import jaShell from './locales/ja-JP/shell';
+import jaMarket from './locales/ja-JP/market';
+import jaChat from './locales/ja-JP/chat';
+import jaTasks from './locales/ja-JP/tasks';
+import jaWorkforce from './locales/ja-JP/workforce';
+import jaChannels from './locales/ja-JP/channels';
+import jaTriggers from './locales/ja-JP/triggers';
+import jaResources from './locales/ja-JP/resources';
+import jaSettings from './locales/ja-JP/settings';
+import jaApi from './locales/ja-JP/api';
+import jaHome from './locales/ja-JP/home';
+
 export type {
   BuiltinLocale,
   LocaleCode,
@@ -101,6 +114,14 @@ const BUILTIN_LOCALE_OPTIONS: readonly LocaleOption[] = [
     htmlLang: 'ko-KR',
     intlLocale: 'ko-KR',
     summaryLang: 'en',
+  },
+  {
+    code: 'ja-JP',
+    shortLabel: 'JA',
+    label: '日本語',
+    htmlLang: 'ja',
+    intlLocale: 'ja-JP',
+    summaryLang: 'ja',
   },
 ];
 
@@ -159,6 +180,20 @@ const messageRegistry: Record<string, MessageDictionary> = {
     api: koApi,
     home: koHome,
   }),
+  'ja-JP': buildBundle({
+    common: jaCommon,
+    shell: jaShell,
+    market: jaMarket,
+    chat: jaChat,
+    tasks: jaTasks,
+    workforce: jaWorkforce,
+    channels: jaChannels,
+    triggers: jaTriggers,
+    resources: jaResources,
+    settings: jaSettings,
+    api: jaApi,
+    home: jaHome,
+  }),
 };
 
 const registryRevision = ref(0);
@@ -216,6 +251,7 @@ export function normalizeLocale(raw: string | null | undefined): LocaleCode | nu
   if (lower === 'zh' || lower.startsWith('zh-')) return 'zh-CN';
   if (lower === 'en' || lower.startsWith('en-')) return 'en-US';
   if (lower === 'ko' || lower.startsWith('ko-')) return 'ko-KR';
+  if (lower === 'ja' || lower.startsWith('ja-') || lower === 'jp') return 'ja-JP';
 
   const base = lower.split('-')[0];
   if (base) {
@@ -277,6 +313,9 @@ function readReferrerLocale(): LocaleCode | null {
     if (refUrl.pathname === '/ko' || refUrl.pathname.startsWith('/ko/')) {
       return 'ko-KR';
     }
+    if (refUrl.pathname === '/ja' || refUrl.pathname.startsWith('/ja/')) {
+      return 'ja-JP';
+    }
   } catch {
     return null;
   }
@@ -330,7 +369,7 @@ export const availableLocales: ComputedRef<LocaleOption[]> = computed(() => [
 
 export const isZh: ComputedRef<boolean> = computed(() => currentLocale.value === 'zh-CN');
 export const isEn: ComputedRef<boolean> = computed(() => currentLocale.value === 'en-US');
-export const summaryLanguage: ComputedRef<'zh' | 'en'> = computed(
+export const summaryLanguage: ComputedRef<'zh' | 'en' | 'ja'> = computed(
   () => getLocaleOption(currentLocale.value).summaryLang,
 );
 
@@ -353,7 +392,18 @@ export function setLocale(next: LocaleCode, options: SetLocaleOptions = {}): Loc
       if (typeof window !== 'undefined' && window.location && window.history?.replaceState) {
         const url = new URL(window.location.href);
         if (url.searchParams.has('lang')) {
-          url.searchParams.set('lang', normalized === 'en-US' ? 'en' : normalized === 'zh-CN' ? 'zh' : normalized);
+          url.searchParams.set(
+            'lang',
+            normalized === 'en-US'
+              ? 'en'
+              : normalized === 'zh-CN'
+                ? 'zh'
+                : normalized === 'ko-KR'
+                  ? 'ko'
+                  : normalized === 'ja-JP'
+                    ? 'ja'
+                    : normalized,
+          );
           window.history.replaceState(window.history.state, '', url.toString());
         }
       }
@@ -474,7 +524,7 @@ export function compareLocaleText(a: string, b: string): number {
 }
 
 export function listSeparator(): string {
-  return currentLocale.value === 'zh-CN' ? '、' : ', ';
+  return currentLocale.value === 'zh-CN' || currentLocale.value === 'ja-JP' ? '、' : ', ';
 }
 
 function normalizeSubPath(subPath: string): string {
@@ -484,29 +534,48 @@ function normalizeSubPath(subPath: string): string {
 export function landingUrl(locale: LocaleCode = currentLocale.value): string {
   if (locale === 'zh-CN') return '/about/';
   if (locale === 'ko-KR') return '/ko/';
+  if (locale === 'ja-JP') return '/ja/';
   return '/en/';
 }
 
 export function docsUrl(subPath = '', locale: LocaleCode = currentLocale.value): string {
-  const prefix = locale === 'zh-CN' ? '/docs/' : locale === 'ko-KR' ? '/ko/docs/' : '/en/docs/';
+  const prefix =
+    locale === 'zh-CN' ? '/docs/' : locale === 'ko-KR' ? '/ko/docs/' : locale === 'ja-JP' ? '/ja/docs/' : '/en/docs/';
   const clean = normalizeSubPath(subPath);
   return clean ? `${prefix}${clean}` : prefix;
 }
 
 export function blogUrl(subPath = '', locale: LocaleCode = currentLocale.value): string {
-  const prefix = locale === 'zh-CN' ? '/blog/' : locale === 'ko-KR' ? '/ko/blog/' : '/en/blog/';
+  const prefix =
+    locale === 'zh-CN' ? '/blog/' : locale === 'ko-KR' ? '/ko/blog/' : locale === 'ja-JP' ? '/ja/blog/' : '/en/blog/';
   const clean = normalizeSubPath(subPath);
   return clean ? `${prefix}${clean}` : prefix;
 }
 
 export function templatesUrl(subPath = '', locale: LocaleCode = currentLocale.value): string {
-  const prefix = locale === 'zh-CN' ? '/templates/' : locale === 'ko-KR' ? '/ko/templates/' : '/en/templates/';
+  const prefix =
+    locale === 'zh-CN'
+      ? '/templates/'
+      : locale === 'ko-KR'
+        ? '/ko/templates/'
+        : locale === 'ja-JP'
+          ? '/ja/templates/'
+          : '/en/templates/';
   const clean = normalizeSubPath(subPath);
   return clean ? `${prefix}${clean}` : prefix;
 }
 
 export function withLangQuery(url: string, locale: LocaleCode = currentLocale.value): string {
-  const code = locale === 'zh-CN' ? 'zh' : locale === 'en-US' ? 'en' : locale === 'ko-KR' ? 'ko' : locale;
+  const code =
+    locale === 'zh-CN'
+      ? 'zh'
+      : locale === 'en-US'
+        ? 'en'
+        : locale === 'ko-KR'
+          ? 'ko'
+          : locale === 'ja-JP'
+            ? 'ja'
+            : locale;
   const [withoutHash = '', hash = ''] = url.split('#');
   const sep = withoutHash.includes('?') ? '&' : '?';
   return `${withoutHash}${sep}lang=${encodeURIComponent(code)}${hash ? `#${hash}` : ''}`;

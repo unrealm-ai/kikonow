@@ -425,6 +425,11 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		"ko/templates/index.html":                  "<!doctype html><h1>AI 직원 템플릿</h1>",
 		"ko/templates/business-analyst/index.html": "<!doctype html><h1>비즈니스 데이터 분석가</h1>",
 		"ko/templates/business-analyst.md":         "# 비즈니스 데이터 분석가\n",
+		"ja/index.html":                            "<!doctype html><html lang=\"ja\"><h1>KIKO 日本語</h1>",
+		"ja/angel/index.html":                      "<!doctype html><html lang=\"ja\"><h1>KIKO エンジェル企業プログラム</h1>",
+		"ja/templates/index.html":                  "<!doctype html><h1>AI 社員テンプレート</h1>",
+		"ja/templates/business-analyst/index.html": "<!doctype html><h1>経営データアナリスト</h1>",
+		"ja/templates/business-analyst.md":         "# 経営データアナリスト\n",
 	}
 	for rel, body := range files {
 		full := filepath.Join(dir, filepath.FromSlash(rel))
@@ -456,6 +461,9 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		{"/ko", "/ko/"},
 		{"/ko/angel/index.html", "/ko/angel/"},
 		{"/ko/templates/business-analyst", "/ko/templates/business-analyst/"},
+		{"/ja", "/ja/"},
+		{"/ja/angel/index.html", "/ja/angel/"},
+		{"/ja/templates/business-analyst", "/ja/templates/business-analyst/"},
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.req, nil))
@@ -485,6 +493,11 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		{"/ko/templates/", "text/html; charset=utf-8", "AI 직원 템플릿"},
 		{"/ko/templates/business-analyst/", "text/html; charset=utf-8", "비즈니스 데이터 분석가"},
 		{"/ko/templates/business-analyst.md", "text/markdown; charset=utf-8", "# 비즈니스 데이터 분석가"},
+		{"/ja/", "text/html; charset=utf-8", "KIKO 日本語"},
+		{"/ja/angel/", "text/html; charset=utf-8", "KIKO エンジェル企業プログラム"},
+		{"/ja/templates/", "text/html; charset=utf-8", "AI 社員テンプレート"},
+		{"/ja/templates/business-analyst/", "text/html; charset=utf-8", "経営データアナリスト"},
+		{"/ja/templates/business-analyst.md", "text/markdown; charset=utf-8", "# 経営データアナリスト"},
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
@@ -493,7 +506,7 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		}
 	}
 
-	for _, missing := range []string{"/angel/missing/", "/en/angel/missing/", "/templates/missing/", "/en/templates/missing/", "/ko/angel/missing/", "/ko/templates/missing/"} {
+	for _, missing := range []string{"/angel/missing/", "/en/angel/missing/", "/templates/missing/", "/en/templates/missing/", "/ko/angel/missing/", "/ko/templates/missing/", "/ja/angel/missing/", "/ja/templates/missing/"} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, missing, nil))
 		if w.Code != http.StatusNotFound {
