@@ -130,7 +130,7 @@ func (s *Server) Handler() http.Handler {
 	routes := map[string]operation{
 		"POST /api/v1/workspaces/{workspace_id}/invitations/{invitation_id}/retry-delivery": s.inviteRetry,
 		"GET /api/v1/auth/options":      s.authConfig,
-		"POST /api/v1/auth/email-codes": s.code, "POST /api/v1/auth/sms-codes": s.smsCode, "POST /api/v1/auth/sessions": s.login, "POST /api/v1/auth/sms-sessions": s.smsSession, "POST /api/v1/auth/registrations": s.register, "POST /api/v1/auth/password-reset": s.reset, "DELETE /api/v1/auth/session": s.logout, "GET /api/v1/me": s.me,
+		"POST /api/v1/auth/email-codes": s.code, "POST /api/v1/auth/sms-codes": s.smsCode, "POST /api/v1/auth/sessions": s.login, "POST /api/v1/auth/sms-sessions": s.smsSession, "POST /api/v1/auth/registrations": s.register, "POST /api/v1/auth/password-reset": s.reset, "DELETE /api/v1/auth/session": s.logout, "GET /api/v1/me": s.me, "PUT /api/v1/me/password": s.changePassword,
 		"GET /api/v1/workspaces": s.list, "POST /api/v1/workspaces": s.create, "GET /api/v1/workspaces/{workspace_id}": s.get, "PATCH /api/v1/workspaces/{workspace_id}": s.update, "GET /api/v1/workspaces/{workspace_id}/members": s.members, "PATCH /api/v1/workspaces/{workspace_id}/members/{user_id}": s.memberUpdate, "DELETE /api/v1/workspaces/{workspace_id}/members/{user_id}": s.memberRemove, "GET /api/v1/workspaces/{workspace_id}/invitations": s.invites, "POST /api/v1/workspaces/{workspace_id}/invitations": s.inviteCreate, "POST /api/v1/workspaces/{workspace_id}/invitations/{invitation_id}/revoke": s.inviteRevoke, "GET /api/v1/invitations/{token}": s.inspect, "POST /api/v1/invitations/{token}/accept": s.accept,
 	}
 	for pattern, op := range routes {
@@ -502,6 +502,33 @@ func (s *Server) me(_ http.ResponseWriter, r *http.Request) (any, int, error) {
 	}
 	v, e := s.identity(r, a)
 	return v, 200, e
+}
+func (s *Server) changePassword(w http.ResponseWriter, r *http.Request) (any, int, error) {
+	rawToken := token(r)
+	actor, err := s.Auth.Me(r.Context(), rawToken)
+	if err != nil {
+		return nil, 0, err
+	}
+	var b struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+	}
+	if err = decode(r, &b); err != nil {
+		return nil, 0, err
+	}
+	hadPassword := actor.HasPassword
+	updated, err := s.Auth.ChangePassword(r.Context(), actor.ID, rawToken, b.CurrentPassword, b.NewPassword, s.source(r))
+	if err != nil {
+		return nil, 0, err
+	}
+	if s.Logger != nil {
+		action := "changed"
+		if !hadPassword {
+			action = "set"
+		}
+		s.Logger.InfoContext(r.Context(), "Account password updated", "event", "account.password_updated", "trace_id", w.Header().Get("X-Request-ID"), "account_id", updated.ID, "action", action)
+	}
+	return map[string]any{"user": updated}, http.StatusOK, nil
 }
 func page(r *http.Request) (int, int, error) {
 	return pagination(r.URL.Query(), 50)

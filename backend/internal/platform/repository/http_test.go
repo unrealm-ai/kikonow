@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHTTPIdentityWorkspaceInviteLifecycle(t *testing.T) {
@@ -357,5 +358,129 @@ func TestHTTPCodeRegistrationRequiresPasswordAndEnablesPasswordLogin(t *testing.
 	})
 	if loginRes.Code != http.StatusOK {
 		t.Fatalf("password login after code registration = %d %+v", loginRes.Code, loginOut)
+	}
+}
+
+func TestHTTPChangeAndSetPasswordLifecycle(t *testing.T) {
+	db := workspaceTestDB(t)
+	store := &AuthStore{DB: db}
+	auth := &service.AuthService{Store: store, Secret: []byte("test-only-change-password-secret")}
+	ws := &service.WorkspaceService{Store: NewWorkspaceStore(db)}
+	const origin = "https://kiko.example"
+	h := (&controller.Server{Auth: auth, Workspaces: ws, Origin: origin, SecureCookies: true}).Handler()
+
+	req := func(method, path, body, cookie string, withCSRF bool) (*httptest.ResponseRecorder, map[string]any) {
+		t.Helper()
+		r := httptest.NewRequest(method, origin+"/api/v1"+path, strings.NewReader(body))
+		r.Header.Set("Origin", origin)
+		if withCSRF {
+			r.Header.Set("X-CSRF-Protection", "1")
+		}
+		if cookie != "" {
+			r.Header.Set("Cookie", cookie)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var out map[string]any
+		if w.Code != http.StatusNoContent {
+			if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+				t.Fatalf("decode %s %s (%d): %v (%s)", method, path, w.Code, err, w.Body)
+			}
+		}
+		return w, out
+	}
+
+	// 1. Unauthenticated and CSRF checks.
+	unauthRes, unauthOut := req("PUT", "/me/password", `{"current_password":"old-pass-1","new_password":"new-pass-1"}`, "", true)
+	if unauthRes.Code != http.StatusUnauthorized || unauthOut["error"].(map[string]any)["code"] != "unauthenticated" {
+		t.Fatalf("unauth PUT /me/password = %d %+v", unauthRes.Code, unauthOut)
+	}
+
+	regRes, _ := req("POST", "/auth/registrations", `{"method":"password","email":"change-http@example.test","name":"Bob","password":"bob-password-1"}`, "", true)
+	if regRes.Code != http.StatusCreated {
+		t.Fatalf("register = %d", regRes.Code)
+	}
+	cookie1 := regRes.Result().Cookies()[0].String()
+
+	loginRes, _ := req("POST", "/auth/sessions", `{"method":"password","email":"change-http@example.test","password":"bob-password-1"}`, "", true)
+	if loginRes.Code != http.StatusOK {
+		t.Fatalf("second login = %d", loginRes.Code)
+	}
+	cookie2 := loginRes.Result().Cookies()[0].String()
+
+	csrfRes, _ := req("PUT", "/me/password", `{"current_password":"bob-password-1","new_password":"bob-password-2"}`, cookie1, false)
+	if csrfRes.Code != http.StatusForbidden {
+		t.Fatalf("missing CSRF = %d, want 403", csrfRes.Code)
+	}
+
+	// 2. Reject unknown fields, null fields, wrong current password, unchanged password, short password.
+	for _, tc := range []struct {
+		body       string
+		wantStatus int
+		wantCode   string
+	}{
+		{`{"current_password":"bob-password-1","new_password":"bob-password-2","extra":1}`, 400, "invalid_request"},
+		{`{"current_password":null,"new_password":"bob-password-2"}`, 400, "invalid_request"},
+		{`{"new_password":"bob-password-2"}`, 400, "current_password_required"},
+		{`{"current_password":"wrong-password","new_password":"bob-password-2"}`, 401, "invalid_current_password"},
+		{`{"current_password":"bob-password-1","new_password":"bob-password-1"}`, 400, "password_unchanged"},
+		{`{"current_password":"bob-password-1","new_password":"short"}`, 400, "invalid_password"},
+	} {
+		w, out := req("PUT", "/me/password", tc.body, cookie1, true)
+		errObj, _ := out["error"].(map[string]any)
+		if w.Code != tc.wantStatus || errObj["code"] != tc.wantCode {
+			t.Fatalf("body=%s -> %d %+v, want %d %s", tc.body, w.Code, out, tc.wantStatus, tc.wantCode)
+		}
+	}
+
+	// 3. Valid password change succeeds, preserves cookie1, revokes cookie2, updates login credentials.
+	okRes, okOut := req("PUT", "/me/password", `{"current_password":"bob-password-1","new_password":"bob-password-2"}`, cookie1, true)
+	if okRes.Code != http.StatusOK {
+		t.Fatalf("valid PUT /me/password = %d %+v", okRes.Code, okOut)
+	}
+	userObj := okOut["user"].(map[string]any)
+	if userObj["has_password"] != true || userObj["email"] != "change-http@example.test" {
+		t.Fatalf("unexpected user payload: %+v", userObj)
+	}
+	if me1, _ := req("GET", "/me", "", cookie1, false); me1.Code != http.StatusOK {
+		t.Fatalf("current session should remain active: %d", me1.Code)
+	}
+	if me2, _ := req("GET", "/me", "", cookie2, false); me2.Code != http.StatusUnauthorized {
+		t.Fatalf("other session should be revoked: %d", me2.Code)
+	}
+	if oldLogin, _ := req("POST", "/auth/sessions", `{"method":"password","email":"change-http@example.test","password":"bob-password-1"}`, "", true); oldLogin.Code != http.StatusUnauthorized {
+		t.Fatalf("old password should fail login: %d", oldLogin.Code)
+	}
+	if newLogin, _ := req("POST", "/auth/sessions", `{"method":"password","email":"change-http@example.test","password":"bob-password-2"}`, "", true); newLogin.Code != http.StatusOK {
+		t.Fatalf("new password should log in: %d", newLogin.Code)
+	}
+
+	// 4. Email-bearing passwordless account (e.g. OAuth/legacy OTP) can set initial password without current_password.
+	oauthAccID := service.NewID()
+	reviewExec(t, db, `INSERT INTO platform_accounts(id,email,name,email_verified) VALUES($1,'oauth-user@example.test','OAuth User',true)`, oauthAccID)
+	oauthTok := "oauth-session-token-1"
+	if err := store.CreateSession(t.Context(), service.HashToken(oauthTok), oauthAccID, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	oauthCookie := (&http.Cookie{Name: "kiko_session", Value: oauthTok}).String()
+	setRes, setOut := req("PUT", "/me/password", `{"new_password":"oauth-new-pass-1"}`, oauthCookie, true)
+	if setRes.Code != http.StatusOK || setOut["user"].(map[string]any)["has_password"] != true {
+		t.Fatalf("initial password set = %d %+v", setRes.Code, setOut)
+	}
+	if oauthLogin, _ := req("POST", "/auth/sessions", `{"method":"password","email":"oauth-user@example.test","password":"oauth-new-pass-1"}`, "", true); oauthLogin.Code != http.StatusOK {
+		t.Fatalf("login with newly set password = %d", oauthLogin.Code)
+	}
+
+	// 5. Email-less passwordless account (WeChat/SMS only) must bind email first.
+	wxAccID := service.NewID()
+	reviewExec(t, db, `INSERT INTO platform_accounts(id,name) VALUES($1,'WeChat User')`, wxAccID)
+	wxTok := "wx-session-token-1"
+	if err := store.CreateSession(t.Context(), service.HashToken(wxTok), wxAccID, time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	wxCookie := (&http.Cookie{Name: "kiko_session", Value: wxTok}).String()
+	wxRes, wxOut := req("PUT", "/me/password", `{"new_password":"wechat-pass-1"}`, wxCookie, true)
+	if wxRes.Code != http.StatusBadRequest || wxOut["error"].(map[string]any)["code"] != "email_required_for_password" {
+		t.Fatalf("email-less PUT /me/password = %d %+v", wxRes.Code, wxOut)
 	}
 }

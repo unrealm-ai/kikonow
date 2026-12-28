@@ -341,3 +341,89 @@ func TestPostgresCodeRegistrationRequiresPassword(t *testing.T) {
 		t.Fatalf("password login after code registration failed: %v", err)
 	}
 }
+
+func TestPostgresChangePasswordRevokesOtherSessionsAndSerializesConcurrency(t *testing.T) {
+	db := workspaceTestDB(t)
+	store := &AuthStore{DB: db}
+	s := &service.AuthService{Store: store, Secret: []byte("test-only-secret-test-only-secret")}
+	ctx := t.Context()
+
+	account, sessionA, err := s.RegisterWithPassword(ctx, "change-pass@example.test", "Alice", "initial-pass-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, sessionB, err := s.Login(ctx, account.Email, "password", "initial-pass-1", "", "", "127.0.0.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeHash, err := store.FindAccount(ctx, account.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Change password from sessionA: sessionA remains active, sessionB is revoked.
+	updated, err := s.ChangePassword(ctx, account.ID, sessionA, "initial-pass-1", "updated-pass-2", "127.0.0.1")
+	if err != nil {
+		t.Fatalf("ChangePassword failed: %v", err)
+	}
+	if !updated.HasPassword || updated.ID != account.ID {
+		t.Fatalf("unexpected updated account: %+v", updated)
+	}
+	if _, err = s.Me(ctx, sessionA); err != nil {
+		t.Fatalf("current session unexpectedly revoked: %v", err)
+	}
+	if _, err = s.Me(ctx, sessionB); err == nil {
+		t.Fatal("other session remained valid after password change")
+	}
+	if _, err = store.PasswordSession(ctx, account.Email, beforeHash.PasswordHash, service.HashToken("stale-login"), time.Now().Add(time.Hour)); err == nil {
+		t.Fatal("pre-change password hash was accepted for PasswordSession")
+	}
+	if _, _, err = s.Login(ctx, account.Email, "password", "initial-pass-1", "", "", "127.0.0.3"); err == nil {
+		t.Fatal("old password still logged in")
+	}
+	if _, _, err = s.Login(ctx, account.Email, "password", "updated-pass-2", "", "", "127.0.0.3"); err != nil {
+		t.Fatalf("new password login failed: %v", err)
+	}
+
+	// Concurrent password changes racing with the same current password: only one may commit.
+	passwords := []string{"concurrent-pass-A", "concurrent-pass-B"}
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range 2 {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			_, errs[idx] = s.ChangePassword(ctx, account.ID, sessionA, "updated-pass-2", passwords[idx], "127.0.0.1")
+		}(i)
+	}
+	wg.Wait()
+	succeeded := -1
+	successCount := 0
+	for i, e := range errs {
+		if e == nil {
+			succeeded = i
+			successCount++
+		}
+	}
+	if successCount != 1 {
+		t.Fatalf("expected exactly 1 concurrent ChangePassword to succeed, got %d (errs=%v)", successCount, errs)
+	}
+	winningPassword := passwords[succeeded]
+	if _, _, err = s.Login(ctx, account.Email, "password", winningPassword, "", "", "127.0.0.4"); err != nil {
+		t.Fatalf("winning concurrent password failed login: %v", err)
+	}
+
+	// A revoked/logged-out session cannot commit ChangePassword even if hash matches.
+	if err = s.Logout(ctx, sessionA); err != nil {
+		t.Fatal(err)
+	}
+	currentAcc, err := store.FindAccount(ctx, account.Email)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = store.ChangePassword(ctx, account.ID, service.HashToken(sessionA), currentAcc.PasswordHash, "never-applied-hash")
+	var failure *service.Error
+	if !errors.As(err, &failure) || failure.Status != 401 || failure.Code != "unauthenticated" {
+		t.Fatalf("ChangePassword with revoked session got %v, want 401 unauthenticated", err)
+	}
+}

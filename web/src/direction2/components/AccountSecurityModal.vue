@@ -16,6 +16,7 @@ import {
   type WechatBindingStatus,
 } from '../api/platform';
 import { D2ApiError } from '../api/client';
+import { storePasswordCredential } from '../utils/password-credential';
 import type { UserProfile } from '../types';
 import { formatDateTime, t } from '../i18n';
 
@@ -45,6 +46,16 @@ const unbinding = ref(false);
 const bindingProvider = ref<SocialOAuthProvider | null>(null);
 const unbindingProvider = ref<SocialOAuthProvider | null>(null);
 
+// Password change / initial password setup form (shown when user has email or password)
+const showPasswordForm = ref(false);
+const changingPassword = ref(false);
+const passwordFormRef = ref<FormInst | null>(null);
+const passwordForm = reactive({
+  currentPassword: '',
+  newPassword: '',
+  confirmPassword: '',
+});
+
 // Email + password fallback binding form (shown when user has no email bound)
 const emailFormRef = ref<FormInst | null>(null);
 const emailForm = reactive({
@@ -59,6 +70,7 @@ const hasSentCode = ref(false);
 const bindingEmail = ref(false);
 
 let loadController: AbortController | undefined;
+let passwordController: AbortController | undefined;
 let countdownTimer: ReturnType<typeof setInterval> | undefined;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -70,6 +82,8 @@ const showEmailCodeField = computed(() => authConfig.value?.email_code_enabled =
 const emailCodeRequired = computed(() => authConfig.value?.registration_verification_required === true);
 const hasEmail = computed(() => binding.value ? binding.value.has_email : socialBindings.value ? socialBindings.value.has_email : Boolean(props.user?.email));
 const hasPassword = computed(() => binding.value?.has_password ?? socialBindings.value?.has_password ?? props.user?.hasPassword ?? false);
+const accountEmail = computed(() => props.user?.email || binding.value?.email || socialBindings.value?.email || '');
+const canManagePassword = computed(() => hasEmail.value || hasPassword.value);
 
 const socialProviderItems = computed<Array<{
   provider: SocialOAuthProvider;
@@ -119,6 +133,33 @@ const socialProviderItems = computed<Array<{
   });
 });
 
+const passwordRules = computed<FormRules>(() => ({
+  ...(hasPassword.value ? {
+    currentPassword: [
+      { required: true, message: t('shell.accountSecurity.currentPasswordRequired'), trigger: ['blur', 'input'] },
+    ],
+  } : {}),
+  newPassword: [
+    {
+      required: true,
+      message: hasPassword.value
+        ? t('shell.auth.validation.newPasswordRequired')
+        : t('shell.auth.validation.setPasswordRequired'),
+      trigger: ['blur', 'input'],
+    },
+    { validator: (_rule, val: string) => validPlatformPassword(val || ''), message: t('shell.auth.validation.passwordBytes'), trigger: ['blur', 'input'] },
+    ...(hasPassword.value ? [{
+      validator: (_rule: unknown, val: string) => !passwordForm.currentPassword || val !== passwordForm.currentPassword,
+      message: t('shell.accountSecurity.passwordSameAsCurrent'),
+      trigger: ['blur', 'input'],
+    }] : []),
+  ],
+  confirmPassword: [
+    { required: true, message: t('shell.auth.validation.confirmPasswordRequired'), trigger: ['blur', 'input'] },
+    { validator: (_rule, val: string) => val === passwordForm.newPassword, message: t('shell.auth.validation.passwordMismatch'), trigger: ['blur', 'input'] },
+  ],
+}));
+
 const emailRules = computed<FormRules>(() => ({
   email: [
     { required: true, message: t('shell.auth.validation.emailRequired'), trigger: ['blur', 'input'] },
@@ -151,6 +192,26 @@ function startCountdown(seconds = 60, markSent = true) {
       countdownTimer = undefined;
     }
   }, 1000);
+}
+
+function resetPasswordForm() {
+  passwordForm.currentPassword = '';
+  passwordForm.newPassword = '';
+  passwordForm.confirmPassword = '';
+  passwordFormRef.value?.restoreValidation();
+}
+
+function openPasswordForm() {
+  actionError.value = '';
+  actionSuccess.value = '';
+  resetPasswordForm();
+  showPasswordForm.value = true;
+}
+
+function cancelPasswordForm() {
+  if (changingPassword.value) return;
+  resetPasswordForm();
+  showPasswordForm.value = false;
 }
 
 function resetEmailForm() {
@@ -194,13 +255,31 @@ watch(() => props.show, open => {
   actionError.value = open ? (props.initialError || '') : '';
   actionSuccess.value = open ? (props.initialNotice || '') : '';
   showBindQr.value = false;
+  showPasswordForm.value = false;
   if (open) {
     void loadState();
   } else {
     loadController?.abort();
+    passwordController?.abort();
+    changingPassword.value = false;
+    resetPasswordForm();
     resetEmailForm();
   }
 }, { immediate: true });
+
+watch(() => props.user?.id, (nextId, prevId) => {
+  if (nextId === prevId) return;
+  passwordController?.abort();
+  changingPassword.value = false;
+  showPasswordForm.value = false;
+  resetPasswordForm();
+  resetEmailForm();
+  if (props.show) {
+    actionError.value = '';
+    actionSuccess.value = '';
+    void loadState();
+  }
+});
 
 watch(() => [props.initialNotice, props.initialError] as const, ([notice, err]) => {
   if (!props.show) return;
@@ -215,6 +294,7 @@ watch(() => [props.initialNotice, props.initialError] as const, ([notice, err]) 
 
 onUnmounted(() => {
   loadController?.abort();
+  passwordController?.abort();
   if (countdownTimer) clearInterval(countdownTimer);
 });
 
@@ -292,6 +372,56 @@ async function handleUnbindSocial(provider: SocialOAuthProvider) {
     actionError.value = err instanceof Error ? err.message : t('shell.accountSecurity.oauthUnbindFailed');
   } finally {
     unbindingProvider.value = null;
+  }
+}
+
+async function handleChangePassword() {
+  if (changingPassword.value) return;
+  actionError.value = '';
+  actionSuccess.value = '';
+  try {
+    await passwordFormRef.value?.validate();
+  } catch {
+    return;
+  }
+  const hadPassword = hasPassword.value;
+  const submittedNewPassword = passwordForm.newPassword;
+  const submittedEmail = accountEmail.value;
+  const targetUserId = props.user?.id;
+  passwordController?.abort();
+  const controller = new AbortController();
+  passwordController = controller;
+  changingPassword.value = true;
+  try {
+    const updatedUser = await platformAuth.updateMyPassword(
+      {
+        ...(hadPassword ? { current_password: passwordForm.currentPassword } : {}),
+        new_password: submittedNewPassword,
+      },
+      controller.signal,
+    );
+    if (controller.signal.aborted || props.user?.id !== targetUserId) return;
+    const credentialEmail = submittedEmail || updatedUser.email || '';
+    if (credentialEmail) {
+      void storePasswordCredential(credentialEmail, submittedNewPassword, updatedUser.name || props.user?.name);
+    }
+    emit('user-updated', updatedUser);
+    resetPasswordForm();
+    showPasswordForm.value = false;
+    const successText = hadPassword
+      ? t('shell.accountSecurity.changePasswordSuccess')
+      : t('shell.accountSecurity.setPasswordSuccess');
+    actionSuccess.value = successText;
+    message.success(successText);
+    await loadState();
+  } catch (err) {
+    if (controller.signal.aborted) return;
+    actionError.value = err instanceof Error ? err.message : t('shell.accountSecurity.changePasswordFailed');
+  } finally {
+    if (passwordController === controller) {
+      passwordController = undefined;
+      changingPassword.value = false;
+    }
   }
 }
 
@@ -392,6 +522,108 @@ async function handleBindEmail() {
             </span>
           </div>
         </div>
+      </section>
+
+      <section v-if="canManagePassword" class="security-section" data-testid="account-security-password-section">
+        <div class="security-section-head">
+          <div>
+            <h3 class="security-section-title">{{ t('shell.accountSecurity.passwordHeading') }}</h3>
+            <p class="security-section-desc">
+              {{ hasPassword ? t('shell.accountSecurity.changePasswordDesc') : t('shell.accountSecurity.setPasswordDesc') }}
+            </p>
+          </div>
+          <NTag size="small" :type="hasPassword ? 'success' : 'default'" round>
+            {{ hasPassword ? t('shell.accountSecurity.passwordSet') : t('shell.accountSecurity.passwordUnset') }}
+          </NTag>
+        </div>
+
+        <div v-if="!showPasswordForm" class="wechat-unbound-row">
+          <p class="security-hint">
+            {{ hasPassword ? t('shell.accountSecurity.changePasswordHint') : t('shell.accountSecurity.setPasswordHint') }}
+          </p>
+          <NButton
+            type="primary"
+            size="small"
+            data-testid="account-password-open-btn"
+            @click="openPasswordForm"
+          >
+            {{ hasPassword ? t('shell.accountSecurity.changePasswordAction') : t('shell.accountSecurity.setPasswordAction') }}
+          </NButton>
+        </div>
+
+        <NForm
+          v-else
+          id="kiko-change-password-form"
+          ref="passwordFormRef"
+          :model="passwordForm"
+          :rules="passwordRules"
+          label-placement="top"
+          :show-require-mark="false"
+          @submit.prevent="handleChangePassword"
+        >
+          <input
+            v-if="accountEmail"
+            type="email"
+            name="username"
+            autocomplete="username"
+            :value="accountEmail"
+            readonly
+            tabindex="-1"
+            aria-hidden="true"
+            class="sr-only"
+          />
+          <NFormItem v-if="hasPassword" :label="t('shell.accountSecurity.currentPasswordLabel')" path="currentPassword">
+            <NInput
+              v-model:value="passwordForm.currentPassword"
+              :readonly="changingPassword"
+              type="password"
+              show-password-on="click"
+              :placeholder="t('shell.accountSecurity.currentPasswordPlaceholder')"
+              :input-props="{ id: 'kiko-change-current-password', name: 'current-password', autocomplete: 'current-password' }"
+            />
+          </NFormItem>
+          <NFormItem
+            :label="hasPassword ? t('shell.auth.field.newPassword') : t('shell.auth.field.setPassword')"
+            path="newPassword"
+          >
+            <NInput
+              v-model:value="passwordForm.newPassword"
+              :readonly="changingPassword"
+              type="password"
+              show-password-on="click"
+              :placeholder="t('shell.auth.placeholder.passwordBytes')"
+              :input-props="{ id: 'kiko-change-new-password', name: 'new-password', autocomplete: 'new-password' }"
+            />
+          </NFormItem>
+          <NFormItem :label="t('shell.auth.field.confirmPassword')" path="confirmPassword">
+            <NInput
+              v-model:value="passwordForm.confirmPassword"
+              :readonly="changingPassword"
+              type="password"
+              show-password-on="click"
+              :placeholder="t('shell.auth.placeholder.confirmPassword')"
+              :input-props="{ id: 'kiko-change-confirm-password', name: 'confirm-password', autocomplete: 'new-password' }"
+            />
+          </NFormItem>
+          <div class="password-form-actions">
+            <NButton
+              type="primary"
+              attr-type="submit"
+              :loading="changingPassword"
+              data-testid="account-password-submit"
+            >
+              {{ hasPassword ? t('shell.accountSecurity.changePasswordSubmit') : t('shell.accountSecurity.setPasswordSubmit') }}
+            </NButton>
+            <NButton
+              attr-type="button"
+              :disabled="changingPassword"
+              data-testid="account-password-cancel"
+              @click="cancelPasswordForm"
+            >
+              {{ t('common.action.cancel') }}
+            </NButton>
+          </div>
+        </NForm>
       </section>
 
       <section class="security-section" data-testid="account-security-wechat-section">
@@ -791,6 +1023,23 @@ async function handleBindEmail() {
 .bind-code-row :deep(.n-input) {
   flex: 1;
   min-width: 0;
+}
+.password-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 .security-modal-footer {
   display: flex;

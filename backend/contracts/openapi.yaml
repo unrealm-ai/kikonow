@@ -359,6 +359,8 @@ paths:
     $ref: ./modules/platform/wechat-auth.yaml#/meEmailCodes
   /api/v1/me/email:
     $ref: ./modules/platform/wechat-auth.yaml#/meEmail
+  /api/v1/me/password:
+    $ref: ./modules/platform/me-password.yaml
   /api/v1/workspaces:
     $ref: ./modules/platform/workspaces.yaml
   /api/v1/workspaces/{workspace_id}:

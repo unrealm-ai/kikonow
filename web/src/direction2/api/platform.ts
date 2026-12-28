@@ -61,6 +61,7 @@ export interface WechatBindingStatus {
   bound_at?: string;
   can_unbind: boolean;
   has_email: boolean;
+  email?: string;
   email_verified: boolean;
   has_password: boolean;
   has_phone: boolean;
@@ -395,6 +396,20 @@ export const platformAuth = {
       password: p.password,
       ...(p.code ? { code: p.code, ...(cid ? { challenge_id: cid } : {}) } : {}),
     }));
+    return userFromWire(result.user);
+  },
+  updateMyPassword: async (
+    p: { current_password?: string; new_password: string },
+    signal?: AbortSignal,
+  ) => {
+    const result = await platformRequest<SessionWire>('/me/password', {
+      method: 'PUT',
+      body: JSON.stringify({
+        ...(p.current_password !== undefined && p.current_password !== '' ? { current_password: p.current_password } : {}),
+        new_password: p.new_password,
+      }),
+      signal: signal ?? null,
+    });
     return userFromWire(result.user);
   },
   registerWithEmail: async (p: { email: string; name: string; code: string; password: string; method?: 'password' | 'code'; referral_code?: string; agreements_accepted?: boolean }) => {

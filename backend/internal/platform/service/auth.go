@@ -587,3 +587,58 @@ func (s *AuthService) BindEmail(ctx context.Context, actorID, rawEmail, password
 	})
 	return updated, err
 }
+
+type PasswordChangeStore interface {
+	AccountByID(context.Context, string) (Account, error)
+	ChangePassword(ctx context.Context, accountID, sessionHash, expectedOldHash, newHash string) (Account, error)
+}
+
+// ChangePassword updates the authenticated account's login password.
+// Accounts with an existing password must verify currentPassword; accounts that
+// already have a bound email without a password (for example, OAuth or legacy
+// OTP accounts) may set an initial password without currentPassword.
+func (s *AuthService) ChangePassword(ctx context.Context, actorID, sessionToken, currentPassword, newPassword, source string) (Account, error) {
+	store, ok := s.Store.(PasswordChangeStore)
+	if !ok {
+		return Account{}, Fail("password_change_unavailable", 503, "暂不支持修改密码")
+	}
+	if actorID == "" || sessionToken == "" {
+		return Account{}, Fail("unauthenticated", 401, "请先登录")
+	}
+	if err := s.Store.Allow(ctx, "change-password-source:"+HashToken(source), 20, 15*time.Minute); err != nil {
+		return Account{}, err
+	}
+	if err := s.Store.Allow(ctx, "change-password-account:"+HashToken(actorID), 10, 15*time.Minute); err != nil {
+		return Account{}, err
+	}
+	current, err := store.AccountByID(ctx, actorID)
+	if err != nil {
+		return Account{}, err
+	}
+	if current.PasswordHash == "" {
+		if current.Email == "" {
+			return Account{}, Fail("email_required_for_password", 400, "请先绑定邮箱后再设置登录密码")
+		}
+		if currentPassword != "" {
+			return Account{}, Fail("invalid_request", 400, "当前账号尚未设置密码，无需填写当前密码")
+		}
+	} else {
+		if currentPassword == "" {
+			return Account{}, Fail("current_password_required", 400, "请输入当前密码")
+		}
+		if len(newPassword) < 8 || len(newPassword) > 72 {
+			return Account{}, Fail("invalid_password", 400, "密码需要 8 至 72 个字节")
+		}
+		if len(currentPassword) > 72 || bcrypt.CompareHashAndPassword([]byte(current.PasswordHash), []byte(currentPassword)) != nil {
+			return Account{}, Fail("invalid_current_password", 401, "当前密码错误")
+		}
+		if newPassword == currentPassword {
+			return Account{}, Fail("password_unchanged", 400, "新密码不能与当前密码相同")
+		}
+	}
+	newHash, err := passwordHash(newPassword)
+	if err != nil {
+		return Account{}, err
+	}
+	return store.ChangePassword(ctx, actorID, HashToken(sessionToken), current.PasswordHash, newHash)
+}

@@ -448,3 +448,50 @@ func (t *authTx) BindAccountEmail(ctx context.Context, accountID, email, passwor
 	}
 	return readAccountByID(ctx, t.tx, accountID)
 }
+
+func (s *AuthStore) ChangePassword(ctx context.Context, accountID, sessionHash, expectedOldHash, newHash string) (service.Account, error) {
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return service.Account{}, err
+	}
+	defer tx.Rollback() //nolint:errcheck // Commit owns success.
+
+	var email, currentHash string
+	err = tx.QueryRowContext(ctx, `SELECT COALESCE(email,''), COALESCE(password_hash,'') FROM platform_accounts WHERE id=$1 AND mcp_workspace_id IS NULL FOR UPDATE`, accountID).
+		Scan(&email, &currentHash)
+	if errors.Is(err, sql.ErrNoRows) {
+		return service.Account{}, service.Fail("unauthenticated", 401, "请先登录")
+	}
+	if err != nil {
+		return service.Account{}, err
+	}
+	if currentHash != expectedOldHash {
+		return service.Account{}, service.Fail("password_state_changed", 409, "账号密码状态已变化，请刷新后重试")
+	}
+	if currentHash == "" && email == "" {
+		return service.Account{}, service.Fail("email_required_for_password", 400, "请先绑定邮箱后再设置登录密码")
+	}
+	var sessionActive bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM platform_sessions WHERE token_hash=$1 AND account_id=$2 AND expires_at>now())`, sessionHash, accountID).
+		Scan(&sessionActive)
+	if err != nil {
+		return service.Account{}, err
+	}
+	if !sessionActive {
+		return service.Account{}, service.Fail("unauthenticated", 401, "请先登录")
+	}
+	if _, err = tx.ExecContext(ctx, `UPDATE platform_accounts SET password_hash=$2 WHERE id=$1`, accountID, newHash); err != nil {
+		return service.Account{}, err
+	}
+	if _, err = tx.ExecContext(ctx, `DELETE FROM platform_sessions WHERE account_id=$1 AND token_hash<>$2`, accountID, sessionHash); err != nil {
+		return service.Account{}, err
+	}
+	updated, err := readAccountByID(ctx, tx, accountID)
+	if err != nil {
+		return service.Account{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return service.Account{}, err
+	}
+	return updated, nil
+}
