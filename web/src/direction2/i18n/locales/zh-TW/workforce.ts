@@ -1192,6 +1192,13 @@ const workforce = {
   'view.claudeCodeReasoningEffectHint': '僅影響該員工，從下一輪起生效；留空時使用 Claude Code 自身預設思考強度。',
   'view.apiCodexReasoningEffectHint': '僅影響該員工，從下一輪起生效；留空時遵循模型自身預設推理檔位。',
   'view.localModelLockedWarning': '本機登入 Codex 員工的模型固定，請新增員工。',
+
+  // Project reuse & centralized IM channels notice
+  'projects.heading': '所屬專案',
+  'projects.empty': '尚未加入任何專案，可在「專案」中將其指派為執行員工。',
+  'projects.openProjects': '前往專案管理',
+  'channels.centralizedHint': '工作區 IM 管道現已統一接入 AI 助手（Super Agent）進行跨專案路由。此處保留舊版單員工直連設定以相容歷史綁定。',
+  'channels.openWorkspaceChannels': '開啟工作區 IM 管道',
 } as const;
 
 export default workforce;

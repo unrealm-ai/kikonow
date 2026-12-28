@@ -15,12 +15,51 @@ func NewAssistantDemoPackage(agent string) CapabilityPackage {
 	}
 }
 
+type AssistantChannelStatus struct {
+	Provider  string `json:"provider"`
+	Enabled   bool   `json:"enabled"`
+	Connected bool   `json:"connected"`
+}
+
 type AssistantEntry struct {
-	AgentID                string          `json:"agent_id,omitempty"`
-	Cards                  []AssistantCard `json:"cards"`
-	Pending                bool            `json:"pending,omitempty"`
-	OnboardingCollapsed    bool            `json:"onboarding_collapsed"`
-	OnboardingResetVersion int64           `json:"onboarding_reset_version"`
+	AgentID                string                   `json:"agent_id,omitempty"`
+	Cards                  []AssistantCard          `json:"cards"`
+	Pending                bool                     `json:"pending,omitempty"`
+	OnboardingCollapsed    bool                     `json:"onboarding_collapsed"`
+	OnboardingResetVersion int64                    `json:"onboarding_reset_version"`
+	ConnectedChannels      []AssistantChannelStatus `json:"connected_channels,omitempty"`
+	ProjectCount           int                      `json:"project_count,omitempty"`
+}
+
+type WorkspaceSuperAgentSummary struct {
+	AgentID string `json:"agent_id,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Avatar  string `json:"avatar,omitempty"`
+	Ready   bool   `json:"ready"`
+	Pending bool   `json:"pending"`
+}
+
+type WorkspaceChannelSummary struct {
+	Provider      string `json:"provider"`
+	Configured    bool   `json:"configured"`
+	Enabled       bool   `json:"enabled"`
+	Connected     bool   `json:"connected"`
+	AppliedStatus string `json:"applied_status,omitempty"`
+	AppliedError  string `json:"applied_error,omitempty"`
+	AppID         string `json:"app_id,omitempty"`
+}
+
+type WorkspaceChannelsOverview struct {
+	SuperAgent              WorkspaceSuperAgentSummary `json:"super_agent"`
+	CanManage               bool                       `json:"can_manage"`
+	Channels                []WorkspaceChannelSummary  `json:"channels"`
+	LegacyAgentBindingCount int                        `json:"legacy_agent_binding_count"`
+}
+
+type EnsureSuperAgentResult struct {
+	AgentID string `json:"agent_id"`
+	Name    string `json:"name"`
+	Created bool   `json:"created"`
 }
 
 type AssistantCard struct {

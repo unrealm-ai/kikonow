@@ -264,6 +264,9 @@ func tokenExpiry(t OAuthTokens) *time.Time {
 	return &v
 }
 func pinnedConnection(ctx context.Context, t PluginTx, agent string, pin RuntimeAccountPin) (PluginAccount, error) {
+	if pin.Source == "project" {
+		return t.Account(ctx, "", pin.PluginID, pin.PluginVersionID, pin.AuthorizationID)
+	}
 	src, e := t.Source(ctx, agent, pin.PluginID)
 	if e != nil {
 		return PluginAccount{}, e

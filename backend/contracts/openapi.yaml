@@ -117,6 +117,24 @@ paths:
     $ref: ./modules/manager/work-items.yaml#/item
   /api/v1/workspaces/{workspace_id}/agents/{agent_id}/handoff-scope:
     $ref: ./modules/manager/work-items.yaml#/receiver
+  /api/v1/workspaces/{workspace_id}/projects:
+    $ref: ./modules/platform/projects.yaml#/collection
+  /api/v1/workspaces/{workspace_id}/projects/{project_id}:
+    $ref: ./modules/platform/projects.yaml#/item
+  /api/v1/workspaces/{workspace_id}/projects/{project_id}/agents:
+    $ref: ./modules/platform/projects.yaml#/agents
+  /api/v1/workspaces/{workspace_id}/projects/{project_id}/plugins:
+    $ref: ./modules/platform/projects.yaml#/plugins
+  /api/v1/workspaces/{workspace_id}/projects/{project_id}/tasks:
+    $ref: ./modules/manager/tasks.yaml#/projectTasks
+  /api/v1/workspaces/{workspace_id}/channels:
+    $ref: ./modules/platform/workspace-channels.yaml#/collection
+  /api/v1/workspaces/{workspace_id}/super-agent/ensure:
+    $ref: ./modules/platform/workspace-channels.yaml#/ensureSuperAgent
+  /api/v1/workspaces/{workspace_id}/channels/{provider}:
+    $ref: ./modules/platform/workspace-channels.yaml#/provider
+  /api/v1/workspaces/{workspace_id}/channels/{provider}/test-connection:
+    $ref: ./modules/platform/workspace-channels.yaml#/testConnection
   /api/v1/workspaces/{workspace_id}/task-spaces:
     $ref: ./modules/manager/task-spaces.yaml#/collection
   /api/v1/workspaces/{workspace_id}/task-spaces/{task_space_id}:

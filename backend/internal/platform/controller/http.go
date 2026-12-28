@@ -64,6 +64,7 @@ type Server struct {
 	Packages                  *service.PackageService
 	Models                    *service.ModelService
 	Agents                    *service.AgentService
+	Projects                  *service.ProjectService
 	WorkspaceMCP              *service.WorkspaceMCP
 	Auth                      *service.AuthService
 	WechatAuth                *service.WechatAuthService
@@ -110,6 +111,8 @@ func (s *Server) Handler() http.Handler {
 	s.siteSettingsRoutes(m)
 	s.legalSettingsRoutes(m)
 	s.hostedAssistantRoutes(m)
+	s.workspaceChannelRoutes(m)
+	s.projectRoutes(m)
 	s.localFirstRunRoutes(m)
 	s.referralRoutes(m)
 	s.channelRoutes(m)
@@ -274,6 +277,9 @@ func requestPolicy(route string) (time.Duration, int64) {
 	if route == "GET /api/v1/auth/callbacks/plugin-oauth" {
 		// The callback exchanges the code, lists tools, and verifies the account upstream.
 		return 60 * time.Second, 16384
+	}
+	if strings.Contains(route, "/projects") {
+		return 30 * time.Second, 256 << 10
 	}
 	if strings.Contains(route, "/agents") {
 		return 20 * time.Second, 65536
@@ -701,7 +707,7 @@ func (s *Server) accept(_ http.ResponseWriter, r *http.Request) (any, int, error
 }
 
 func validIDs(r *http.Request) error {
-	for _, name := range []string{"workspace_id", "user_id", "invitation_id", "model_profile_id", "agent_id", "skill_id", "skill_version_id", "version_id", "import_id", "plugin_id", "account_id", "package_id", "template_id", "model_id", "usage_id"} {
+	for _, name := range []string{"workspace_id", "user_id", "invitation_id", "model_profile_id", "agent_id", "project_id", "skill_id", "skill_version_id", "version_id", "import_id", "plugin_id", "account_id", "package_id", "template_id", "model_id", "usage_id"} {
 		v := r.PathValue(name)
 		if v == "" {
 			continue

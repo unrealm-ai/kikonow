@@ -2,11 +2,15 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 // Tasks are read projections of existing Task/Session facts. All commands still
@@ -22,6 +26,8 @@ type Task struct {
 	PlanningState         string                `json:"planning_state"`
 	PlanningVersion       int64                 `json:"planning_version,string"`
 	TaskSpaceID           *string               `json:"task_space_id,omitempty"`
+	ProjectID             *string               `json:"project_id,omitempty"`
+	Project               *platform.ProjectRef  `json:"project,omitempty"`
 	TaskID                string                `json:"task_id"`
 	SessionID             string                `json:"session_id"`
 	ConversationID        string                `json:"conversation_id,omitempty"`
@@ -94,7 +100,7 @@ type TaskFilter struct {
 	Relation, BusinessState                                                       string
 	WorkItem                                                                      string
 	IncludeCounts, CardsOnly                                                      bool
-	TaskSpace                                                                     string
+	TaskSpace, Project                                                            string
 	Q, Agent, Conversation, ExecutionState, LatestTurnStatus, Lifecycle, BeforeID string
 	BeforeTime                                                                    time.Time
 	Limit                                                                         int
@@ -141,6 +147,45 @@ type TaskArtifactStore interface {
 	TaskArtifactDownload(ctx context.Context, workspace, actor, taskID, artifactID string) (Artifact, []byte, error)
 }
 
+type CreateProjectTask struct {
+	Title           string `json:"title"`
+	Goal            string `json:"goal"`
+	AgentID         string `json:"agent_id"`
+	NeedsAcceptance bool   `json:"needs_acceptance,omitempty"`
+}
+
+type ProjectTaskStore interface {
+	CreateProjectTask(ctx context.Context, workspace, actor, projectID, key, fingerprint string, req CreateProjectTask) (Task, bool, error)
+}
+
+func (s *Service) CreateProjectTask(ctx context.Context, workspace, actor, projectID, key string, req CreateProjectTask) (Task, bool, error) {
+	if !ValidID(projectID) || !ValidID(req.AgentID) {
+		return Task{}, false, Fail("invalid_request", 400, "项目或 AI 员工标识无效")
+	}
+	if !validKey(key) {
+		return Task{}, false, Fail("invalid_request", 400, "请提供有效的 Idempotency-Key")
+	}
+	req.Title = strings.TrimSpace(req.Title)
+	req.Goal = strings.TrimSpace(req.Goal)
+	if !workText(req.Title, 200) || !workText(req.Goal, 4000) || strings.ContainsRune(req.Title+req.Goal, '\x00') {
+		return Task{}, false, Fail("invalid_request", 400, "任务标题或目标无效")
+	}
+	store, ok := s.Store.(ProjectTaskStore)
+	if !ok {
+		return Task{}, false, Fail("dependency_unavailable", 503, "项目任务创建尚未接入")
+	}
+	raw, err := json.Marshal(req)
+	if err != nil {
+		return Task{}, false, err
+	}
+	sum := sha256.Sum256(raw)
+	task, replayed, err := store.CreateProjectTask(ctx, workspace, actor, projectID, key, hex.EncodeToString(sum[:]), req)
+	if err == nil {
+		task.projectCardSteps()
+	}
+	return task, replayed, err
+}
+
 func taskLimit(n int) (int, error) {
 	if n == 0 {
 		return 20, nil
@@ -160,10 +205,13 @@ func (s *Service) ListTasks(ctx context.Context, w, actor, raw string, f TaskFil
 	if (!f.CardsOnly && (f.Relation != "" || f.BusinessState != "")) || !slices.Contains([]string{"", "created", "following"}, f.Relation) || !slices.Contains([]string{"", "planned", "working", "review", "confirmation", "stopping", "blocked", "completed", "canceled"}, f.BusinessState) {
 		return out, Fail("invalid_argument", 400, "任务卡关系或业务状态无效")
 	}
-	if f.WorkItem != "" && !ValidID(f.WorkItem) || f.TaskSpace != "" && !ValidID(f.TaskSpace) || utf8.RuneCountInString(f.Q) > 200 || (f.Agent != "" && !ValidID(f.Agent)) || (f.Conversation != "" && !ValidID(f.Conversation)) || !slices.Contains([]string{"", "idle", "queued", "running", "stopping", "blocked"}, f.ExecutionState) || !slices.Contains([]string{"", "running", "stopping", "completed", "failed", "canceled", "interrupted"}, f.LatestTurnStatus) || !slices.Contains([]string{"", "active", "archived"}, f.Lifecycle) {
+	if f.WorkItem != "" && !ValidID(f.WorkItem) || f.TaskSpace != "" && !ValidID(f.TaskSpace) || f.Project != "" && !ValidID(f.Project) || utf8.RuneCountInString(f.Q) > 200 || (f.Agent != "" && !ValidID(f.Agent)) || (f.Conversation != "" && !ValidID(f.Conversation)) || !slices.Contains([]string{"", "idle", "queued", "running", "stopping", "blocked"}, f.ExecutionState) || !slices.Contains([]string{"", "running", "stopping", "completed", "failed", "canceled", "interrupted"}, f.LatestTurnStatus) || !slices.Contains([]string{"", "active", "archived"}, f.Lifecycle) {
 		return out, Fail("invalid_argument", 400, "任务筛选参数无效")
 	}
 	parts := []string{w, actor, f.Q, f.Agent, f.Conversation, f.ExecutionState, f.LatestTurnStatus, f.Lifecycle, f.TaskSpace}
+	if f.Project != "" {
+		parts = append(parts, "project", f.Project)
+	}
 	if f.WorkItem != "" {
 		parts = append(parts, f.WorkItem)
 	}

@@ -1194,6 +1194,13 @@ const workforce: Record<keyof typeof zh, string> = {
   'view.apiCodexReasoningEffectHint': '이 직원에게만 적용되며 다음 대화 차례부터 반영됩니다. 값을 지정하지 않으면 모델의 기본 추론 강도를 사용합니다.',
   'view.claudeCodeReasoningEffectHint': '이 직원에게만 적용되며 다음 대화 차례부터 반영됩니다. 값을 지정하지 않으면 Claude Code의 기본 추론 강도를 사용합니다.',
   'view.piReasoningEffectHint': '이 직원에게만 적용되며 다음 대화 차례부터 반영됩니다. 현재 모델에서 지원하지 않는 강도는 실행 시 가장 가까운 지원 강도로 자동 조정됩니다.',
+
+  // Project reuse & centralized IM channels notice
+  'projects.heading': '참여 중인 프로젝트',
+  'projects.empty': '아직 배정된 프로젝트가 없습니다. 프로젝트 화면에서 실행 직원으로 배정할 수 있습니다.',
+  'projects.openProjects': '프로젝트 관리 열기',
+  'channels.centralizedHint': '워크스페이스 IM 채널은 이제 AI 어시스턴트(Super Agent)에 통합 연결됩니다. 기존 개별 직원 바인딩 호환을 위해 이 탭을 유지하고 있습니다.',
+  'channels.openWorkspaceChannels': '워크스페이스 IM 채널 열기',
 };
 
 export default workforce;

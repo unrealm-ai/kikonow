@@ -305,7 +305,10 @@ func TestNegotiatedTaskVocabulary(t *testing.T) {
 		w.configureChatDelegation(&out, "input", cfg)
 		w.configureCardTools(&out, cfg)
 		cards := out.ChatMCP["task_cards"]
-		if cards.Exposure != "hidden" || cards.ToolExposure["task_card_supplement"] != "direct" || cards.ToolExposure["begin_task"] != "" {
+		if cards.Exposure != "hidden" || cards.Revision != "deferred-cards-v2" || cards.ToolExposure["task_card_supplement"] != "direct" ||
+			cards.ToolExposure["project_list"] != "direct" || cards.ToolExposure["project_get"] != "direct" ||
+			!slices.Contains(cards.RequiredTools, "project_list") || !slices.Contains(cards.RequiredTools, "project_get") ||
+			cards.ToolExposure["begin_task"] != "" {
 			t.Fatalf("wrong card vocabulary for modern=%v: %+v", modern, cards)
 		}
 		delegation := out.ChatMCP["task_delegation"]
@@ -356,7 +359,7 @@ func TestWebGroupCardTools(t *testing.T) {
 	if !slices.Equal(spec.RequiredTools, []string{"task_card_start_sub_session"}) || spec.ToolExposure["reply_with_files"] != "" {
 		t.Fatal(spec)
 	}
-	for _, name := range []string{"task_card_create", "task_card_get", "task_card_list", "task_card_supplement", "task_card_stop"} {
+	for _, name := range []string{"task_card_create", "task_card_get", "task_card_list", "task_card_supplement", "task_card_stop", "project_list", "project_get"} {
 		if out.ChatMCP["task_cards"].ToolExposure[name] != "direct" {
 			t.Fatal(name)
 		}

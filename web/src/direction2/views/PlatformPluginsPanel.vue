@@ -104,6 +104,8 @@ onUnmounted(() => { ++epoch; ++historyEpoch; });
         <NButton v-if="canManage || platformAdmin" type="primary" size="small" @click="catalogItem=overview; overview=undefined">{{ t('resources.common.assignAndManage') }}</NButton>
         <template #connection>
           <section><h3>{{ t('resources.plugins.overview.connectionTitle') }}</h3><p>{{ isWechatOfficialPlugin(overview) ? t('resources.plugins.overview.wechatDedicatedHint') : pluginConnectionLabel(overview) }}</p>
+            <p v-if="!overview.cli">{{ t('resources.plugins.sharedAuthSummary') }}</p>
+            <p v-if="overview.assigned_project_count && overview.assigned_project_count > 0">{{ t('resources.plugins.overview.projectUsage', { count: overview.assigned_project_count }) }}</p>
             <p v-if="overview.cli">{{ t('resources.cli.details', { commands: overview.cli.commands.join(', '), version: overview.cli.version, skills: overview.cli.skills.join(', ') }) }}</p>
             <NButton v-if="canManage && !overview.cli && overview.auth_type !== 'none' && !isWechatOfficialPlugin(overview)" size="small" @click="sharedPlugin=overview; overview=undefined; sharedOpen=true">{{ t('resources.plugins.action.configureShared') }}</NButton>
           </section>

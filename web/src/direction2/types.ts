@@ -371,6 +371,7 @@ export interface HumanConfirmationRule {
 
 export interface DigitalEmployee {
   isAssistant?: boolean | undefined;
+  projects?: { id: string; name: string; status: 'active' | 'archived' }[] | undefined;
   canManage?: boolean | undefined;
   canChat?: boolean | undefined;
   cardResources?: { channels: PlatformType[]; packageCount: number; triggerCount: number };

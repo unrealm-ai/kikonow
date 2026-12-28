@@ -12,10 +12,11 @@ import (
 // ExecutionCapabilities contains immutable resource pins and no credentials.
 // Package provenance is retained for intersection with current authorization.
 type ExecutionCapabilities struct {
-	DefaultPlugins []DefaultPluginPin  `json:"default_plugins,omitempty"`
-	ID             string              `json:"id"`
-	Packages       []CapabilityPackage `json:"packages"`
-	Accounts       []RuntimeAccountPin `json:"accounts"`
+	DefaultPlugins []DefaultPluginPin    `json:"default_plugins,omitempty"`
+	ID             string                `json:"id"`
+	Packages       []CapabilityPackage   `json:"packages"`
+	Accounts       []RuntimeAccountPin   `json:"accounts"`
+	ProjectScope   *ProjectCapabilityPin `json:"project_scope,omitempty"`
 }
 
 type DefaultPluginPin struct {
@@ -51,6 +52,16 @@ func (c *ExecutionCapabilities) ForPlugin(id string) *ExecutionCapabilities {
 			out.Accounts = append(out.Accounts, a)
 		}
 	}
+	if c.ProjectScope != nil {
+		scope := *c.ProjectScope
+		scope.Plugins = []ProjectPluginPin{}
+		for _, pin := range c.ProjectScope.Plugins {
+			if pin.PluginID == id {
+				scope.Plugins = append(scope.Plugins, pin)
+			}
+		}
+		out.ProjectScope = &scope
+	}
 	return out
 }
 
@@ -74,6 +85,7 @@ type RuntimeAccountPin struct {
 	ChannelBindingID string `json:"channel_binding_id,omitempty"`
 	Source           string `json:"source,omitempty"`
 	SourceRevision   int64  `json:"source_revision,omitempty"`
+	AuthorizationID  string `json:"authorization_id,omitempty"`
 	PluginID         string `json:"plugin_id"`
 	ID               string `json:"id"`
 	Version          int64  `json:"version"`
@@ -127,6 +139,7 @@ type RuntimeService struct {
 	Packages *PackageService
 	Skills   *SkillService
 	Plugins  *PluginService
+	Projects ProjectRuntimeStore
 }
 
 type RuntimePackageSummary struct {
@@ -159,6 +172,18 @@ func (s *RuntimeService) effectiveResources(ctx context.Context, w, actor, emplo
 }
 
 func (s *RuntimeService) effectivePackages(ctx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, live bool) ([]CapabilityPackage, error) {
+	if snapshot != nil && snapshot.ProjectScope != nil {
+		// Project-scoped execution preserves only employee skill packages; plugin
+		// authorization is always live-revalidated against platform_projects.
+		out := make([]CapabilityPackage, 0, len(snapshot.Packages))
+		for _, pack := range snapshot.Packages {
+			pack.Plugins = nil
+			pack.WechatBindingIDs = nil
+			pack.XiaohongshuBindingIDs = nil
+			out = append(out, pack)
+		}
+		return out, nil
+	}
 	if !live && (admittedChatInput(ctx) != "" || admittedTaskInput(ctx) != "") && snapshot != nil {
 		// Manager already selected the execution-specific pins at admission.
 		// Resource transactions still validate the active input and the exact
@@ -304,6 +329,16 @@ func (r RuntimeResources) hasPackageResource(pack CapabilityPackage) bool {
 
 func runtimePluginPins(packs []CapabilityPackage, snapshot *ExecutionCapabilities) map[string]PackagePlugin {
 	plugins := map[string]PackagePlugin{}
+	if snapshot != nil && snapshot.ProjectScope != nil {
+		for _, pin := range snapshot.ProjectScope.Plugins {
+			plugins[pin.PluginID+":"+pin.VersionID] = PackagePlugin{
+				PluginID:   pin.PluginID,
+				VersionID:  pin.VersionID,
+				ToolGrants: pin.ToolGrants,
+			}
+		}
+		return plugins
+	}
 	for _, pack := range packs {
 		for _, pin := range pack.Plugins {
 			if pack.ChannelProvider == "feishu" && IsFeishuBusinessPlugin(pin.PluginID) {
@@ -377,111 +412,212 @@ func (s *RuntimeService) resolveResources(ctx context.Context, w, actor, employe
 	probed := false
 	probeCtx, cancel := context.WithTimeout(ctx, 18*time.Second)
 	defer cancel()
-	skills := map[string]PackageSkill{}
-	for _, pack := range packs {
-		for _, pin := range pack.Skills {
-			if old, ok := skills[pin.SkillID]; ok && old.VersionID != pin.VersionID {
-				return out, false, Fail("capability_version_conflict", 422, "同一技能绑定了不同版本")
-			}
-			skills[pin.SkillID] = pin
-		}
+	skills, err := collectPackageSkills(packs)
+	if err != nil {
+		return out, false, err
 	}
-	plugins := runtimePluginPins(packs, snapshot)
-	ids := []string{}
-	for id := range skills {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-	names := map[string]string{}
-	for _, id := range ids {
-		v, e := s.Skills.RuntimeSkill(ctx, w, actor, skills[id])
-		if e != nil {
-			if !runtimeUnavailable(e) {
-				return out, false, e
-			}
-			out.Problems = append(out.Problems, "skill_unavailable:"+id)
-			continue
+	var liveProjectPerms *ProjectPermissions
+	var plugins map[string]PackagePlugin
+	if snapshot != nil && snapshot.ProjectScope != nil {
+		var projectProblems []string
+		var blocked bool
+		plugins, liveProjectPerms, projectProblems, blocked, err = s.liveProjectPluginPins(ctx, w, employee, snapshot.ProjectScope)
+		if err != nil {
+			return out, false, err
 		}
-		if other := names[v.Name]; other != "" && other != id {
-			return out, false, Fail("skill_name_conflict", 422, "获准技能名称重复，请调整能力包")
+		out.Problems = append(out.Problems, projectProblems...)
+		if blocked {
+			return out, false, nil
 		}
-		names[v.Name] = id
-		out.Skills = append(out.Skills, v)
+	} else {
+		plugins = runtimePluginPins(packs, snapshot)
 	}
-	ids = []string{}
+	resolvedSkills, skillProblems, err := s.resolveRuntimeSkills(ctx, w, actor, skills)
+	if err != nil {
+		return out, false, err
+	}
+	out.Skills = resolvedSkills
+	out.Problems = append(out.Problems, skillProblems...)
+	ids := make([]string, 0, len(plugins))
 	for id := range plugins {
 		ids = append(ids, id)
 	}
 	sort.Strings(ids)
 	for _, id := range ids {
-		pin := plugins[id]
-		var account RuntimeAccountPin
-		if snapshot != nil {
-			for _, a := range snapshot.Accounts {
-				if a.Source == ChannelPluginSource && IsManagedChannelCLIPlugin(a.PluginID) {
-					continue // A bot CLI pin must not shadow an independently authorized MCP.
-				}
-				if a.PluginID == pin.PluginID && a.PluginVersionID == pin.VersionID {
-					account = a
-					break
-				}
-			}
+		p, err := s.resolveRuntimePlugin(ctx, probeCtx, w, actor, employee, snapshot, session, plugins[id], liveProjectPerms, probe, preferSaved, catalogOnly, &out)
+		if err != nil {
+			return out, false, err
 		}
-		if def := cliCatalog()[pin.PluginID]; def != nil {
-			if def.Auth.Type != "none" && account.ID != "" {
-				out.CLIAccounts = append(out.CLIAccounts, account)
-			}
-			continue
+		if p {
+			probed = true
 		}
-		if account.ID == "" {
-			out.Problems = append(out.Problems, "plugin_authorization_missing:"+pin.PluginID)
-			continue
-		}
-		if account.Source == ChannelPluginSource {
-			if probe {
-				probed = true
-			}
-			v, e := s.channelPluginTools(probeCtx, w, actor, employee, session, snapshot.ID, account, probe, preferSaved)
-			if e != nil {
-				out.Problems = append(out.Problems, "plugin_probe_failed:"+pin.PluginID)
-			} else if len(v.Tools) > 0 {
-				out.Plugins = append(out.Plugins, v)
-			}
-			continue
-		}
-		v, e := s.Plugins.runtimePlugin(ctx, w, actor, employee, account, pin.VersionID, catalogOnly)
-		if e != nil {
-			if !runtimeUnavailable(e) {
-				return out, false, e
-			}
-			out.Problems = append(out.Problems, "plugin_authorization_changed:"+pin.PluginID)
-			continue
-		}
-		tools := v.Tools
-		switch {
-		case preferSaved && v.catalogValidated && probe:
-			tools = append([]MCPTool{}, tools...)
-			e = s.Plugins.Store.WithWorkspace(ctx, w, func(t PluginTx) error {
-				tools, e = t.SessionTools(ctx, session, snapshot.ID, v.VersionID, tools)
-				return e
-			})
-		default:
-			if probe {
-				probed = true
-			}
-			tools, e = s.Plugins.sessionTools(probeCtx, w, actor, employee, session, snapshot.ID, account, v, probe)
-		}
-		v.Tools = authorizedPluginTools(tools, pin.ToolGrants)
-		if e != nil {
-			out.Problems = append(out.Problems, "plugin_probe_failed:"+pin.PluginID)
-			continue
-		}
-		if len(v.Tools) > 0 {
-			out.Plugins = append(out.Plugins, v)
-		}
+	}
+	if snapshot != nil && snapshot.ProjectScope != nil {
+		return out, probed, nil
 	}
 	res, err := s.addRuntimeWechat(ctx, w, actor, employee, packs, out)
 	return res, probed, err
+}
+
+func collectPackageSkills(packs []CapabilityPackage) (map[string]PackageSkill, error) {
+	skills := map[string]PackageSkill{}
+	for _, pack := range packs {
+		for _, pin := range pack.Skills {
+			if old, ok := skills[pin.SkillID]; ok && old.VersionID != pin.VersionID {
+				return nil, Fail("capability_version_conflict", 422, "同一技能绑定了不同版本")
+			}
+			skills[pin.SkillID] = pin
+		}
+	}
+	return skills, nil
+}
+
+func (s *RuntimeService) resolveRuntimeSkills(ctx context.Context, w, actor string, skills map[string]PackageSkill) ([]RuntimeSkill, []string, error) {
+	ids := make([]string, 0, len(skills))
+	for id := range skills {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	resolved := make([]RuntimeSkill, 0, len(ids))
+	problems := []string{}
+	names := map[string]string{}
+	for _, id := range ids {
+		v, e := s.Skills.RuntimeSkill(ctx, w, actor, skills[id])
+		if e != nil {
+			if !runtimeUnavailable(e) {
+				return nil, nil, e
+			}
+			problems = append(problems, "skill_unavailable:"+id)
+			continue
+		}
+		if other := names[v.Name]; other != "" && other != id {
+			return nil, nil, Fail("skill_name_conflict", 422, "获准技能名称重复，请调整能力包")
+		}
+		names[v.Name] = id
+		resolved = append(resolved, v)
+	}
+	return resolved, problems, nil
+}
+
+func (s *RuntimeService) resolveRuntimePlugin(ctx, probeCtx context.Context, w, actor, employee string, snapshot *ExecutionCapabilities, session string, pin PackagePlugin, liveProjectPerms *ProjectPermissions, probe, preferSaved, catalogOnly bool, out *RuntimeResources) (bool, error) {
+	var account RuntimeAccountPin
+	if snapshot != nil {
+		for _, a := range snapshot.Accounts {
+			if a.Source == ChannelPluginSource && IsManagedChannelCLIPlugin(a.PluginID) {
+				continue // A bot CLI pin must not shadow an independently authorized MCP.
+			}
+			if a.PluginID == pin.PluginID && a.PluginVersionID == pin.VersionID {
+				account = a
+				break
+			}
+		}
+	}
+	if def := cliCatalog()[pin.PluginID]; def != nil {
+		if def.Auth.Type != "none" && account.ID != "" {
+			out.CLIAccounts = append(out.CLIAccounts, account)
+		}
+		return false, nil
+	}
+	if account.ID == "" {
+		out.Problems = append(out.Problems, "plugin_authorization_missing:"+pin.PluginID)
+		return false, nil
+	}
+	if account.Source == ChannelPluginSource {
+		v, e := s.channelPluginTools(probeCtx, w, actor, employee, session, snapshot.ID, account, probe, preferSaved)
+		if e != nil {
+			out.Problems = append(out.Problems, "plugin_probe_failed:"+pin.PluginID)
+		} else if len(v.Tools) > 0 {
+			out.Plugins = append(out.Plugins, v)
+		}
+		return probe, nil
+	}
+	v, e := s.Plugins.runtimePlugin(ctx, w, actor, employee, account, pin.VersionID, catalogOnly)
+	if e != nil {
+		if !runtimeUnavailable(e) {
+			return false, e
+		}
+		out.Problems = append(out.Problems, "plugin_authorization_changed:"+pin.PluginID)
+		return false, nil
+	}
+	tools := v.Tools
+	probed := false
+	switch {
+	case preferSaved && v.catalogValidated && probe:
+		tools = append([]MCPTool{}, tools...)
+		e = s.Plugins.Store.WithWorkspace(ctx, w, func(t PluginTx) error {
+			tools, e = t.SessionTools(ctx, session, snapshot.ID, v.VersionID, tools)
+			return e
+		})
+	default:
+		if probe {
+			probed = true
+		}
+		tools, e = s.Plugins.sessionTools(probeCtx, w, actor, employee, session, snapshot.ID, account, v, probe)
+	}
+	v.Tools = authorizedPluginTools(tools, pin.ToolGrants)
+	if snapshot != nil && snapshot.ProjectScope != nil {
+		v.Tools = ApplyProjectToolPolicy(v, v.Tools, snapshot.ProjectScope.Permissions.ToolPolicy)
+		if liveProjectPerms != nil {
+			v.Tools = ApplyProjectToolPolicy(v, v.Tools, liveProjectPerms.ToolPolicy)
+		}
+	}
+	if e != nil {
+		out.Problems = append(out.Problems, "plugin_probe_failed:"+pin.PluginID)
+		return probed, nil
+	}
+	if len(v.Tools) > 0 {
+		out.Plugins = append(out.Plugins, v)
+	}
+	return probed, nil
+}
+
+func (s *RuntimeService) liveProjectPluginPins(ctx context.Context, w, employee string, scope *ProjectCapabilityPin) (map[string]PackagePlugin, *ProjectPermissions, []string, bool, error) {
+	pins := map[string]PackagePlugin{}
+	if s.Projects == nil {
+		return pins, nil, []string{"project_access_revoked"}, true, nil
+	}
+	live, err := s.Projects.RuntimeProject(ctx, w, scope.ProjectID, employee)
+	if err != nil {
+		if runtimeUnavailable(err) {
+			return pins, nil, []string{"project_access_revoked"}, true, nil
+		}
+		return pins, nil, nil, true, err
+	}
+	if live.Status != "active" || !live.AgentAssigned {
+		return pins, nil, []string{"project_access_revoked"}, true, nil
+	}
+	liveByPlugin := make(map[string]ProjectPluginPin, len(live.Plugins))
+	for _, lp := range live.Plugins {
+		liveByPlugin[lp.PluginID] = lp
+	}
+	for _, oldPin := range scope.Plugins {
+		livePin, ok := liveByPlugin[oldPin.PluginID]
+		if !ok || livePin.VersionID != oldPin.VersionID {
+			continue
+		}
+		if oldPin.AuthorizationID != "" {
+			if livePin.AuthorizationID != oldPin.AuthorizationID {
+				continue
+			}
+			if live.Permissions.ToolPolicy.RequireExplicitAuthorization && !livePin.ExplicitAuthorization {
+				continue
+			}
+			if scope.Permissions.EnforceAuthorizationWhitelist && !slices.Contains(scope.Permissions.AllowedAuthorizationIDs, oldPin.AuthorizationID) {
+				continue
+			}
+			if live.Permissions.EnforceAuthorizationWhitelist && !slices.Contains(live.Permissions.AllowedAuthorizationIDs, oldPin.AuthorizationID) {
+				continue
+			}
+		}
+		grants := intersectPluginGrants(oldPin.ToolGrants, livePin.ToolGrants)
+		pins[oldPin.PluginID+":"+oldPin.VersionID] = PackagePlugin{
+			PluginID:   oldPin.PluginID,
+			VersionID:  oldPin.VersionID,
+			ToolGrants: grants,
+		}
+	}
+	perms := live.Permissions
+	return pins, &perms, nil, false, nil
 }
 
 func intersectRuntime(discovered, current RuntimeResources) RuntimeResources {
@@ -675,7 +811,11 @@ func (s *PluginService) runtimePlugin(ctx context.Context, w, actor, employee st
 		if !a.Enabled || (!a.Validated && p.AuthType != "none") || a.ID != pin.ID || a.Version != pin.Version || a.PluginVersionID != version || pin.PluginVersionID != version {
 			return Fail("plugin_authorization_changed", 403, "插件账号已变更或撤销，原会话不会切换账号")
 		}
-		out = RuntimePlugin{SourceRevision: pin.SourceRevision, Source: a.Source, PluginID: pin.PluginID, VersionID: version, AccountID: a.ID, AccountVersion: a.Version, Endpoint: p.Endpoint, Headers: map[string]string{}, Tools: a.Tools, catalogValidated: a.Validated}
+		source := a.Source
+		if pin.Source == "project" {
+			source = "project"
+		}
+		out = RuntimePlugin{SourceRevision: pin.SourceRevision, Source: source, PluginID: pin.PluginID, VersionID: version, AccountID: a.ID, AccountVersion: a.Version, Endpoint: p.Endpoint, Headers: map[string]string{}, Tools: a.Tools, catalogValidated: a.Validated}
 		if p.CLI != nil || IsCLIPlugin(p.ID) {
 			if a.Source != "agent" || employee == "" || !p.compatibleCLI() {
 				return cliIncompatible()

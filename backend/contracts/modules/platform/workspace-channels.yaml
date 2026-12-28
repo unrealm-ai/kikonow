@@ -1,0 +1,201 @@
+collection:
+  parameters:
+    - $ref: '#/parameters/workspace'
+  get:
+    operationId: listWorkspaceChannels
+    description: List workspace IM Channels bound to the workspace Super Agent (AI Assistant) along with Super Agent readiness and legacy employee binding count.
+    security:
+      - sessionCookie: []
+    responses:
+      '200':
+        description: Workspace channels overview.
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/WorkspaceChannelsOverview'
+      '401': {description: Unauthenticated}
+      '403': {description: Workspace access forbidden}
+      '404': {description: Workspace not found}
+
+ensureSuperAgent:
+  parameters:
+    - $ref: '#/parameters/workspace'
+  post:
+    operationId: ensureWorkspaceSuperAgent
+    description: Idempotently provision or return the workspace Super Agent (assistant_agent_id). Owner/admin only.
+    security:
+      - sessionCookie: []
+    parameters:
+      - name: X-CSRF-Protection
+        in: header
+        required: true
+        schema: {type: string, enum: ['1']}
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+    responses:
+      '200':
+        description: Existing or newly created workspace Super Agent identity.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [agent_id, name, created]
+              properties:
+                agent_id: {type: string, format: uuid}
+                name: {type: string}
+                created: {type: boolean}
+      '401': {description: Unauthenticated}
+      '403': {description: Only workspace owners and admins may initialize the Super Agent}
+      '404': {description: Workspace not found}
+
+provider:
+  parameters:
+    - $ref: '#/parameters/workspace'
+    - $ref: '#/parameters/provider'
+  get:
+    operationId: getWorkspaceChannel
+    description: Read workspace IM Channel binding bound to the workspace Super Agent (owner/admin only).
+    security:
+      - sessionCookie: []
+    parameters:
+      - name: include_rebind_impact
+        in: query
+        schema: {type: boolean, default: false}
+    responses:
+      '200':
+        description: Saved channel binding and runtime observations.
+        content:
+          application/json:
+            schema: {type: object}
+      '400': {description: Invalid provider or query}
+      '401': {description: Unauthenticated}
+      '403': {description: Forbidden}
+      '404': {description: channel_not_configured or workspace missing}
+      '409': {description: super_agent_not_provisioned}
+  put:
+    operationId: putWorkspaceChannel
+    description: Configure or update a workspace IM Channel binding targeting the workspace Super Agent (owner/admin only).
+    security:
+      - sessionCookie: []
+    parameters:
+      - name: X-CSRF-Protection
+        in: header
+        required: true
+        schema: {type: string, enum: ['1']}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [version, app_id, enabled]
+            properties:
+              version: {type: integer, minimum: 0}
+              app_id: {type: string, minLength: 1, maxLength: 256}
+              app_secret: {type: string, minLength: 1, maxLength: 4096, writeOnly: true}
+              enabled: {type: boolean}
+              test_receipt: {type: string}
+              confirmed_impact: {type: boolean}
+    responses:
+      '200':
+        description: Saved channel binding.
+        content:
+          application/json:
+            schema: {type: object}
+      '400': {description: Invalid configuration}
+      '401': {description: Unauthenticated}
+      '403': {description: Forbidden}
+      '409': {description: channel_version_conflict, channel_app_binding_ambiguous, or super_agent_not_provisioned}
+
+testConnection:
+  parameters:
+    - $ref: '#/parameters/workspace'
+    - $ref: '#/parameters/provider'
+  post:
+    operationId: testWorkspaceChannelCredentials
+    description: Probe IM Channel credentials against the workspace Super Agent binding (owner/admin only).
+    security:
+      - sessionCookie: []
+    parameters:
+      - name: X-CSRF-Protection
+        in: header
+        required: true
+        schema: {type: string, enum: ['1']}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [app_id]
+            properties:
+              version: {type: integer, minimum: 0}
+              app_id: {type: string, minLength: 1, maxLength: 256}
+              app_secret: {type: string, minLength: 1, maxLength: 4096, writeOnly: true}
+    responses:
+      '200':
+        description: Credential test receipt.
+        content:
+          application/json:
+            schema: {type: object}
+      '400': {description: Invalid credentials}
+      '401': {description: Unauthenticated}
+      '403': {description: Forbidden}
+      '409': {description: super_agent_not_provisioned}
+
+parameters:
+  workspace:
+    name: workspace_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+  provider:
+    name: provider
+    in: path
+    required: true
+    schema: {type: string, enum: [feishu, dingtalk, wecom]}
+
+schemas:
+  WorkspaceSuperAgentSummary:
+    type: object
+    additionalProperties: false
+    required: [ready, pending]
+    properties:
+      agent_id: {type: string, format: uuid}
+      name: {type: string}
+      avatar: {type: string}
+      ready: {type: boolean}
+      pending: {type: boolean}
+
+  WorkspaceChannelSummary:
+    type: object
+    additionalProperties: false
+    required: [provider, configured, enabled, connected]
+    properties:
+      provider: {type: string, enum: [feishu, dingtalk, wecom]}
+      configured: {type: boolean}
+      enabled: {type: boolean}
+      connected: {type: boolean}
+      applied_status: {type: string}
+      applied_error: {type: string}
+      app_id: {type: string}
+
+  WorkspaceChannelsOverview:
+    type: object
+    additionalProperties: false
+    required: [super_agent, can_manage, channels, legacy_agent_binding_count]
+    properties:
+      super_agent: {$ref: '#/schemas/WorkspaceSuperAgentSummary'}
+      can_manage: {type: boolean}
+      channels:
+        type: array
+        items: {$ref: '#/schemas/WorkspaceChannelSummary'}
+      legacy_agent_binding_count: {type: integer, minimum: 0}

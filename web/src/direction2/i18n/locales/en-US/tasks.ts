@@ -630,6 +630,13 @@ const tasks: Record<keyof typeof zh, string> = {
   'detail.reports.targetTurn': 'Main chat turn: {status}',
   'detail.reports.loadMore': 'Load more reports',
   'detail.work.openBoard': 'Open work items board',
+
+  // Project association on task cards
+  'list.filter.allProjects': 'All projects',
+  'list.filter.projectAria': 'Filter task cards by project',
+  'shared.projectTag': 'Project: {name}',
+  'shared.projectArchived': 'Archived',
+  'detail.openProject': 'Open project',
 };
 
 export default tasks;

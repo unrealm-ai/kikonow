@@ -36,7 +36,7 @@ export interface Plugin extends PluginConfig, CatalogEntry {
     skills: string[];
     pins?: { skill_id: string; version_id: string }[];
   };
-  supported_auth_methods?:AuthType[];default_auth_method?:AuthType;definition_version:number;shared_connection_state?:"missing"|"connected"|"unvalidated"|"revoked";id:string;enabled:boolean;version:number;version_id:string;created_at:string;updated_at:string
+  supported_auth_methods?:AuthType[];default_auth_method?:AuthType;definition_version:number;shared_connection_state?:"missing"|"connected"|"unvalidated"|"revoked";assigned_project_count?:number;id:string;enabled:boolean;version:number;version_id:string;created_at:string;updated_at:string
 }
 export interface PluginTool {name:string;description:string;input_schema:Record<string,unknown>;schema_digest:string}
 export type ConnectionOwner = "workspace"|"agent"|"none";

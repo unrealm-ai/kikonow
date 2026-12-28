@@ -70,3 +70,55 @@ func TestEmployeeScopedGroupAndThreadRouting(t *testing.T) {
 		})
 	}
 }
+
+func TestSuperAgentChannelBindingRoutingAndCompatibility(t *testing.T) {
+	superAgentID := "11111111-1111-4111-8111-111111111111"
+	legacyAgentID := "22222222-2222-4222-8222-222222222222"
+	superBinding := Binding{
+		ID: "binding-super", WorkspaceID: "ws-1", AgentID: superAgentID,
+		Provider: "feishu", Generation: 1, RulesVersion: 1, Revision: 1, Enabled: true,
+		AppID: "cli_super", TenantID: "tenant-1", BotOpenID: "bot-super",
+		Credentials: Credentials{AppID: "cli_super", AppSecret: "secret-super"},
+		Trigger:     Trigger{Mention: true},
+	}
+	legacyBinding := Binding{
+		ID: "binding-legacy", WorkspaceID: "ws-1", AgentID: legacyAgentID,
+		Provider: "wecom", Generation: 1, RulesVersion: 1, Revision: 1, Enabled: true,
+		AppID: "wecom_legacy", TenantID: "wecom_legacy", BotOpenID: "wecom_legacy",
+		Credentials: Credentials{AppID: "wecom_legacy", AppSecret: "secret-legacy"},
+		Trigger:     Trigger{Mention: true},
+	}
+	snap, err := filterValidBindings(Snapshot{Revision: 1, Items: []Binding{superBinding, legacyBinding}}, nil)
+	if err != nil || len(snap.Items) != 2 {
+		t.Fatalf("super-agent and legacy bindings must coexist cleanly: len=%d err=%v", len(snap.Items), err)
+	}
+	rebound := superBinding
+	rebound.AgentID = "33333333-3333-4333-8333-333333333333"
+	if bindingNeedsReconnect(superBinding, rebound) {
+		t.Fatal("agent target update alone must not force transport reconnect")
+	}
+	rotated := superBinding
+	rotated.Generation = 2
+	if !bindingNeedsReconnect(superBinding, rotated) {
+		t.Fatal("generation bump must still trigger transport reconnect")
+	}
+	f, err := Compile(superBinding.Trigger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content, err := json.Marshal(map[string]string{"text": "帮我在客服项目建一个退款核查任务"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	event := &larkim.P2MessageReceiveV1{
+		EventV2Base: &larkevent.EventV2Base{Header: &larkevent.EventHeader{EventID: "evt-sa-1", AppID: superBinding.Credentials.AppID, TenantKey: superBinding.TenantID}},
+		Event: &larkim.P2MessageReceiveV1Data{
+			Sender:  &larkim.EventSender{SenderId: &larkim.UserId{OpenId: ptr("user-1")}, SenderType: ptr("user")},
+			Message: &larkim.EventMessage{MessageId: ptr("msg-sa-1"), ChatId: ptr("chat-sa-1"), ChatType: ptr("p2p"), MessageType: ptr("text"), Content: ptr(string(content))},
+		},
+	}
+	got, matched, err := normalize(superBinding, f, event)
+	if err != nil || !matched || got.BindingID != superBinding.ID || got.SenderID != "user-1" {
+		t.Fatalf("super agent inbound normalization failed: matched=%v err=%v got=%+v", matched, err, got)
+	}
+}

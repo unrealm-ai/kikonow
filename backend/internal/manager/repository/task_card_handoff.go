@@ -117,7 +117,7 @@ func (s *Store) cardHandoffTool(ctx context.Context, hs service.HumanRuntimeScop
 		return nil, err
 	}
 	if op == "card_handoff_candidates" {
-		return listCardHandoffCandidates(ctx, tx, src, args.Query)
+		return listCardHandoffCandidates(ctx, tx, src, card, args.Query)
 	}
 	return s.prepareCardHandoff(ctx, tx, src, card, args, files, preflight)
 }
@@ -162,9 +162,12 @@ func replayPreparingCardHandoff(ctx context.Context, tx *sql.Tx, src workSource,
 	return map[string]string{"id": id, "task_id": existingTask, "state": state}, true, nil
 }
 
-func listCardHandoffCandidates(ctx context.Context, tx *sql.Tx, src workSource, query string) (map[string]any, error) {
+func listCardHandoffCandidates(ctx context.Context, tx *sql.Tx, src workSource, card cardBinding, query string) (map[string]any, error) {
 	if utf8.RuneCountInString(query) > 100 {
 		return nil, service.Fail("invalid_argument", 400, "员工查询过长")
+	}
+	if card.ProjectID != "" {
+		return listProjectCardHandoffCandidates(ctx, tx, src, card.ProjectID, strings.TrimSpace(query))
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT a.id,a.name,a.role FROM platform_agents a
  WHERE a.workspace_id=$1 AND a.id<>$2 AND manager_work_receiver_allows(a.id,$2) AND `+cardHandoffReceiverReady("$4", "$5", "$6")+`
@@ -184,16 +187,81 @@ func listCardHandoffCandidates(ctx context.Context, tx *sql.Tx, src workSource, 
 	return map[string]any{"items": items}, rows.Err()
 }
 
+func listProjectCardHandoffCandidates(ctx context.Context, tx *sql.Tx, src workSource, projectID, query string) (map[string]any, error) {
+	allowed, err := projectAllowsSenderHandoff(ctx, tx, src.workspace, projectID, src.agent)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return map[string]any{"items": []map[string]string{}}, nil
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT a.id,a.name,a.role
+ FROM platform_projects pj
+ JOIN platform_project_agents pa ON pa.workspace_id=pj.workspace_id AND pa.project_id=pj.id AND pa.enabled
+ JOIN platform_agents a ON a.workspace_id=pa.workspace_id AND a.id=pa.agent_id
+ WHERE pj.workspace_id=$1 AND pj.id=$2 AND pj.status='active' AND a.id<>$3
+   AND `+cardHandoffReceiverReady("$5", "$6", "$7")+`
+   AND ($4='' OR strpos(lower(a.name||' '||a.role),lower($4))>0)
+ ORDER BY a.name,a.id LIMIT 50`,
+		src.workspace, projectID, src.agent, query,
+		platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex"), platform.HarnessProtocols("claude_code"))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }() //nolint:errcheck // Iteration errors are returned via rows.Err().
+	items := []map[string]string{}
+	for rows.Next() {
+		var id, name, role string
+		if err = rows.Scan(&id, &name, &role); err != nil {
+			return nil, err
+		}
+		items = append(items, map[string]string{"id": id, "name": name, "description": role})
+	}
+	return map[string]any{"items": items}, rows.Err()
+}
+
+func projectAllowsSenderHandoff(ctx context.Context, tx *sql.Tx, workspace, projectID, senderAgentID string) (bool, error) {
+	var allowed bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(
+ SELECT 1 FROM platform_projects pj
+ JOIN platform_workspaces w ON w.id=pj.workspace_id
+ WHERE pj.workspace_id=$1 AND pj.id=$2 AND pj.status='active'
+   AND (w.assistant_agent_id=$3 OR COALESCE((pj.permissions->'execution_policy'->>'allow_handoff_within_project')::boolean,true))
+ )`, workspace, projectID, senderAgentID).Scan(&allowed)
+	return allowed, err
+}
+
 func (s *Store) prepareCardHandoff(ctx context.Context, tx *sql.Tx, src workSource, card cardBinding, args service.WorkArguments, files []cardHandoffFile, preflight bool) (any, error) {
 	if !service.ValidID(args.TargetEmployeeID) || !cardHandoffText(args.Summary, 4000) || !cardHandoffText(args.OperationID, 160) {
 		return nil, service.Fail("invalid_argument", 400, "请选择接手员工并填写已发生的事实")
 	}
 	var epoch, sourceLifecycle, targetLifecycle int64
-	err := tx.QueryRowContext(ctx, `SELECT a.admission_epoch,sender.chat_lifecycle_epoch,a.chat_lifecycle_epoch
+	var err error
+	if card.ProjectID != "" {
+		allowed, allowErr := projectAllowsSenderHandoff(ctx, tx, src.workspace, card.ProjectID, src.agent)
+		if allowErr != nil {
+			return nil, allowErr
+		}
+		if !allowed {
+			return nil, cardHandoffConflict()
+		}
+		err = tx.QueryRowContext(ctx, `SELECT a.admission_epoch,sender.chat_lifecycle_epoch,a.chat_lifecycle_epoch
+ FROM platform_projects pj
+ JOIN platform_project_agents pa ON pa.workspace_id=pj.workspace_id AND pa.project_id=pj.id AND pa.agent_id=$1 AND pa.enabled
+ JOIN platform_agents a ON a.workspace_id=pa.workspace_id AND a.id=pa.agent_id
+ JOIN platform_agents sender ON sender.id=$3 AND sender.workspace_id=$2
+ WHERE pj.workspace_id=$2 AND pj.id=$4 AND pj.status='active' AND sender.enabled AND a.id<>sender.id
+ AND `+cardHandoffReceiverReady("$5", "$6", "$7")+` FOR SHARE OF a,sender`,
+			args.TargetEmployeeID, src.workspace, src.agent, card.ProjectID,
+			platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex"), platform.HarnessProtocols("claude_code")).
+			Scan(&epoch, &sourceLifecycle, &targetLifecycle)
+	} else {
+		err = tx.QueryRowContext(ctx, `SELECT a.admission_epoch,sender.chat_lifecycle_epoch,a.chat_lifecycle_epoch
  FROM platform_agents a JOIN platform_agents sender ON sender.id=$3 AND sender.workspace_id=$2
  WHERE a.id=$1 AND a.workspace_id=$2 AND sender.enabled AND a.id<>sender.id
  AND manager_work_receiver_allows(a.id,sender.id) AND `+cardHandoffReceiverReady("$4", "$5", "$6")+` FOR SHARE OF a,sender`,
-		args.TargetEmployeeID, src.workspace, src.agent, platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex"), platform.HarnessProtocols("claude_code")).Scan(&epoch, &sourceLifecycle, &targetLifecycle)
+			args.TargetEmployeeID, src.workspace, src.agent, platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex"), platform.HarnessProtocols("claude_code")).Scan(&epoch, &sourceLifecycle, &targetLifecycle)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, cardHandoffConflict()
 	}
@@ -205,7 +273,7 @@ func (s *Store) prepareCardHandoff(ctx context.Context, tx *sql.Tx, src workSour
 		return cardHandoffFileSource{source: src, project: scope}, e
 	}
 	id := service.NewID()
-	caps, err := s.snapshotCardHandoffCapabilities(ctx, tx, id, src, args.TargetEmployeeID)
+	caps, err := s.snapshotCardHandoffCapabilities(ctx, tx, id, src, card, args.TargetEmployeeID)
 	if err != nil {
 		return nil, err
 	}
@@ -233,11 +301,14 @@ func (s *Store) prepareCardHandoff(ctx context.Context, tx *sql.Tx, src workSour
 	return map[string]string{"id": id, "task_id": card.ID, "state": "preparing"}, tx.Commit()
 }
 
-func (s *Store) snapshotCardHandoffCapabilities(ctx context.Context, tx *sql.Tx, id string, src workSource, receiver string) ([]byte, error) {
+func (s *Store) snapshotCardHandoffCapabilities(ctx context.Context, tx *sql.Tx, id string, src workSource, card cardBinding, receiver string) ([]byte, error) {
 	caps := platform.ExecutionCapabilities{ID: service.NewID(), Packages: []platform.CapabilityPackage{}, Accounts: []platform.RuntimeAccountPin{}}
 	if s.SnapshotCapabilities != nil {
 		var err error
 		scope := platform.WithWorkExecution(ctx, platform.WorkExecution{AssignmentID: id, SourceAgentID: src.agent})
+		if card.ProjectID != "" {
+			scope = platform.WithProjectExecution(scope, platform.ProjectExecution{ProjectID: card.ProjectID})
+		}
 		caps, err = s.SnapshotCapabilities(scope, tx, src.workspace, "", receiver)
 		if err != nil {
 			return nil, err
@@ -338,6 +409,7 @@ func (s *Store) dispatchCardHandoff(ctx context.Context, tx *sql.Tx, h cardHando
    AND sender.enabled AND sender.chat_lifecycle_epoch=h.source_lifecycle_epoch
    AND COALESCE(manager_admitted_chat_input_live(source.id),manager_ordinary_task_from_admitted_chat(source.id),true)
    AND (k.trigger_id IS NULL OR manager_trigger_handoff_version_live(k.trigger_id,k.workspace_id,k.agent_id,k.trigger_version))
+   AND (k.project_id IS NULL OR EXISTS(SELECT 1 FROM platform_projects pj JOIN platform_project_agents pa ON pa.workspace_id=pj.workspace_id AND pa.project_id=pj.id AND pa.agent_id=h.target_agent_id AND pa.enabled WHERE pj.workspace_id=k.workspace_id AND pj.id=k.project_id AND pj.status='active'))
  ELSE a.admission_epoch=h.target_epoch AND manager_input_actor_allowed(source.id) AND manager_work_receiver_allows(a.id,s.agent_id) AND `+cardHandoffReceiverReady("$2", "$3", "$4")+` END
  FROM manager_task_card_handoffs h
  JOIN manager_sessions s ON s.id=h.source_session_id AND s.agent_id=h.source_agent_id
@@ -466,6 +538,13 @@ func cardHandoffConfiguration(st *sessionTx, frozen []byte) (service.Configurati
 			}
 		}
 		for _, pin := range pack.Plugins {
+			if !slices.Contains(cfg.Plugins, pin.PluginID) {
+				cfg.Plugins = append(cfg.Plugins, pin.PluginID)
+			}
+		}
+	}
+	if caps.ProjectScope != nil {
+		for _, pin := range caps.ProjectScope.Plugins {
 			if !slices.Contains(cfg.Plugins, pin.PluginID) {
 				cfg.Plugins = append(cfg.Plugins, pin.PluginID)
 			}

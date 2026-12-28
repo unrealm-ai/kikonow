@@ -52,7 +52,7 @@ func taskQuery(r *http.Request, allowed ...string) error {
 	return nil
 }
 func (s *Server) listTasks(r *http.Request, a string) (any, int, error) {
-	if err := taskQuery(r, "q", "agent_id", "conversation_id", "task_space_id", "work_item_id", "include_counts", "cards_only", "relation", "business_state", "execution_state", "latest_turn_status", "lifecycle", "cursor", "limit"); err != nil {
+	if err := taskQuery(r, "q", "agent_id", "conversation_id", "task_space_id", "project_id", "work_item_id", "include_counts", "cards_only", "relation", "business_state", "execution_state", "latest_turn_status", "lifecycle", "cursor", "limit"); err != nil {
 		return nil, 400, err
 	}
 	n, err := limit(r)
@@ -68,7 +68,7 @@ func (s *Server) listTasks(r *http.Request, a string) (any, int, error) {
 	if cardsOnly != "" && cardsOnly != "true" && cardsOnly != "false" {
 		return nil, 400, service.Fail("invalid_argument", 400, "cards_only 应为 true 或 false")
 	}
-	v, err := s.Service.ListTasks(r.Context(), workspace(r), a, q.Get("cursor"), service.TaskFilter{Relation: q.Get("relation"), BusinessState: q.Get("business_state"), CardsOnly: cardsOnly == "true", WorkItem: q.Get("work_item_id"), IncludeCounts: counts, TaskSpace: q.Get("task_space_id"), Q: q.Get("q"), Agent: q.Get("agent_id"), Conversation: q.Get("conversation_id"), ExecutionState: q.Get("execution_state"), LatestTurnStatus: q.Get("latest_turn_status"), Lifecycle: q.Get("lifecycle"), Limit: n})
+	v, err := s.Service.ListTasks(r.Context(), workspace(r), a, q.Get("cursor"), service.TaskFilter{Relation: q.Get("relation"), BusinessState: q.Get("business_state"), CardsOnly: cardsOnly == "true", WorkItem: q.Get("work_item_id"), IncludeCounts: counts, TaskSpace: q.Get("task_space_id"), Project: q.Get("project_id"), Q: q.Get("q"), Agent: q.Get("agent_id"), Conversation: q.Get("conversation_id"), ExecutionState: q.Get("execution_state"), LatestTurnStatus: q.Get("latest_turn_status"), Lifecycle: q.Get("lifecycle"), Limit: n})
 	if err == nil && s.Logger != nil {
 		count := 0
 		for _, item := range v.Items {

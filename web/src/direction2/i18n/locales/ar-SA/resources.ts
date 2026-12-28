@@ -562,6 +562,11 @@ const resources: Record<keyof typeof zh, string> = {
   'models.codex.testPassed': 'نجح اتصال Codex المحلي. احفظ هذه الإعدادات، أو أعد الاختبار بعد تعديلها.',
   'models.codex.testHint': 'يستدعي الاختبار النموذج المختار. ولا يختبر دعم الصور.',
   'models.codex.effortSummary': '{options} (الافتراضي: {name})',
+
+  // Project plugin usage & shared authorizations clarity
+  'card.assignedProjectCount': 'مستخدم في {count} مشروع',
+  'plugins.overview.projectUsage': 'مرتبط بـ {count} مشروع نشط. يحدد كل مشروع تفويضه المشترك وحدود أذونات الأدوات بشكل مستقل.',
+  'plugins.sharedAuthSummary': 'يمكن إعادة استخدام التفويضات المشتركة عبر مشاريع متعددة وفق قائمة السماح الخاصة بكل مشروع.',
 };
 
 export default resources;

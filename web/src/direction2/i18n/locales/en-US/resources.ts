@@ -562,6 +562,11 @@ const resources: Record<keyof typeof zh, string> = {
   'models.codex.testPassed': "Local Codex connectivity passed. Save this configuration, or retest after changing it.",
   'models.codex.testHint': "The test calls the selected model. It does not test image support.",
   'models.codex.effortSummary': "{options} (default: {name})",
+
+  // Project plugin usage & shared authorizations clarity
+  'card.assignedProjectCount': 'Used in {count} projects',
+  'plugins.overview.projectUsage': 'Bound to {count} active project(s). Each project scopes its own shared authorization and tool permission boundary.',
+  'plugins.sharedAuthSummary': 'Workspace shared authorizations can be reused across multiple projects under each project permission whitelist.',
 };
 
 export default resources;

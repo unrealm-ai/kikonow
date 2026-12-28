@@ -13,6 +13,11 @@
         "maxLength": 200,
         "description": "可选，按任务卡标题关键词筛选。"
       },
+      "project_id": {
+        "type": "string",
+        "format": "uuid",
+        "description": "可选，仅筛选归属指定项目的任务卡。"
+      },
       "before_task_id": {
         "type": "string",
         "format": "uuid",

@@ -562,6 +562,11 @@ const resources: Record<keyof typeof zh, string> = {
   'models.codex.testPassed': '로컬 Codex 연결 테스트를 통과했습니다. 이 설정을 저장하거나 변경 후 다시 테스트하세요.',
   'models.codex.testHint': '테스트는 선택한 모델을 호출하며 이미지 지원은 테스트하지 않습니다.',
   'models.codex.effortSummary': '{options} (기본값: {name})',
+
+  // Project plugin usage & shared authorizations clarity
+  'card.assignedProjectCount': '프로젝트 {count}개에서 사용',
+  'plugins.overview.projectUsage': '활성 프로젝트 {count}개에 연결되어 있습니다. 각 프로젝트는 공유 인증과 도구 권한 경계를 독립적으로 설정합니다.',
+  'plugins.sharedAuthSummary': '워크스페이스 공유 인증은 프로젝트별 권한 허용 목록에 따라 여러 프로젝트에서 재사용할 수 있습니다.',
 };
 
 export default resources;

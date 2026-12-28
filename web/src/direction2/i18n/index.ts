@@ -21,6 +21,7 @@ import zhResources from './locales/zh-CN/resources';
 import zhSettings from './locales/zh-CN/settings';
 import zhApi from './locales/zh-CN/api';
 import zhHome from './locales/zh-CN/home';
+import zhProjects from './locales/zh-CN/projects';
 
 import zhTwCommon from './locales/zh-TW/common';
 import zhTwShell from './locales/zh-TW/shell';
@@ -34,6 +35,7 @@ import zhTwResources from './locales/zh-TW/resources';
 import zhTwSettings from './locales/zh-TW/settings';
 import zhTwApi from './locales/zh-TW/api';
 import zhTwHome from './locales/zh-TW/home';
+import zhTwProjects from './locales/zh-TW/projects';
 
 import enCommon from './locales/en-US/common';
 import enShell from './locales/en-US/shell';
@@ -47,6 +49,7 @@ import enResources from './locales/en-US/resources';
 import enSettings from './locales/en-US/settings';
 import enApi from './locales/en-US/api';
 import enHome from './locales/en-US/home';
+import enProjects from './locales/en-US/projects';
 
 import koCommon from './locales/ko-KR/common';
 import koShell from './locales/ko-KR/shell';
@@ -60,6 +63,7 @@ import koResources from './locales/ko-KR/resources';
 import koSettings from './locales/ko-KR/settings';
 import koApi from './locales/ko-KR/api';
 import koHome from './locales/ko-KR/home';
+import koProjects from './locales/ko-KR/projects';
 
 import jaCommon from './locales/ja-JP/common';
 import jaShell from './locales/ja-JP/shell';
@@ -73,6 +77,7 @@ import jaResources from './locales/ja-JP/resources';
 import jaSettings from './locales/ja-JP/settings';
 import jaApi from './locales/ja-JP/api';
 import jaHome from './locales/ja-JP/home';
+import jaProjects from './locales/ja-JP/projects';
 
 import arCommon from './locales/ar-SA/common';
 import arShell from './locales/ar-SA/shell';
@@ -86,6 +91,7 @@ import arResources from './locales/ar-SA/resources';
 import arSettings from './locales/ar-SA/settings';
 import arApi from './locales/ar-SA/api';
 import arHome from './locales/ar-SA/home';
+import arProjects from './locales/ar-SA/projects';
 
 export type {
   BuiltinLocale,
@@ -112,7 +118,8 @@ export type MessageKey =
   | PrefixedKeys<'resources', typeof zhResources>
   | PrefixedKeys<'settings', typeof zhSettings>
   | PrefixedKeys<'api', typeof zhApi>
-  | PrefixedKeys<'home', typeof zhHome>;
+  | PrefixedKeys<'home', typeof zhHome>
+  | PrefixedKeys<'projects', typeof zhProjects>;
 
 export const DEFAULT_LOCALE: BuiltinLocale = 'zh-CN';
 export const FALLBACK_LOCALE: BuiltinLocale = 'en-US';
@@ -196,6 +203,7 @@ const messageRegistry: Record<string, MessageDictionary> = {
     settings: zhSettings,
     api: zhApi,
     home: zhHome,
+    projects: zhProjects,
   }),
   'zh-TW': buildBundle({
     common: zhTwCommon,
@@ -210,6 +218,7 @@ const messageRegistry: Record<string, MessageDictionary> = {
     settings: zhTwSettings,
     api: zhTwApi,
     home: zhTwHome,
+    projects: zhTwProjects,
   }),
   'en-US': buildBundle({
     common: enCommon,
@@ -224,6 +233,7 @@ const messageRegistry: Record<string, MessageDictionary> = {
     settings: enSettings,
     api: enApi,
     home: enHome,
+    projects: enProjects,
   }),
   'ko-KR': buildBundle({
     common: koCommon,
@@ -238,6 +248,7 @@ const messageRegistry: Record<string, MessageDictionary> = {
     settings: koSettings,
     api: koApi,
     home: koHome,
+    projects: koProjects,
   }),
   'ja-JP': buildBundle({
     common: jaCommon,
@@ -252,6 +263,7 @@ const messageRegistry: Record<string, MessageDictionary> = {
     settings: jaSettings,
     api: jaApi,
     home: jaHome,
+    projects: jaProjects,
   }),
   'ar-SA': buildBundle({
     common: arCommon,
@@ -266,6 +278,7 @@ const messageRegistry: Record<string, MessageDictionary> = {
     settings: arSettings,
     api: arApi,
     home: arHome,
+    projects: arProjects,
   }),
 };
 

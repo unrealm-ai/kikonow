@@ -1,0 +1,406 @@
+collection:
+  parameters:
+    - $ref: '#/parameters/workspace'
+  get:
+    operationId: listProjects
+    description: List workspace projects visible to the authenticated workspace member. Owners and admins see all projects; regular members see projects permitted by member_access.
+    security:
+      - sessionCookie: []
+    parameters:
+      - name: q
+        in: query
+        schema: {type: string, maxLength: 200}
+      - name: status
+        in: query
+        schema: {type: string, enum: [active, archived, all], default: active}
+      - name: agent_id
+        in: query
+        schema: {type: string, format: uuid}
+      - name: page
+        in: query
+        schema: {type: integer, minimum: 1, default: 1}
+      - name: page_size
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+    responses:
+      '200':
+        description: Project page.
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/ProjectPage'
+      '400': {description: Invalid filter or pagination parameters}
+      '401': {description: Unauthenticated}
+      '403': {description: Workspace access forbidden}
+      '404': {description: Workspace not found}
+  post:
+    operationId: createProject
+    description: Create a workspace Project (owner/admin only).
+    security:
+      - sessionCookie: []
+    parameters:
+      - name: X-CSRF-Protection
+        in: header
+        required: true
+        schema: {type: string, enum: ['1']}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/ProjectCreate'
+    responses:
+      '201':
+        description: Created project detail.
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/ProjectDetail'
+      '400': {description: Invalid request body}
+      '401': {description: Unauthenticated}
+      '403': {description: Only workspace owners and admins may create projects}
+      '422': {description: Invalid project permissions, agents, plugins, or authorizations}
+
+item:
+  parameters:
+    - $ref: '#/parameters/workspace'
+    - $ref: '#/parameters/project'
+  get:
+    operationId: getProject
+    description: Get a workspace Project with permissions, assigned AI Employees, configured Plugins and server-evaluated effective capability intersection.
+    security:
+      - sessionCookie: []
+    responses:
+      '200':
+        description: Project detail.
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/ProjectDetail'
+      '401': {description: Unauthenticated}
+      '403': {description: Workspace access forbidden}
+      '404': {description: Project not found or inaccessible}
+  patch:
+    operationId: updateProject
+    description: Update project metadata, status, or permissions with optimistic version concurrency check (owner/admin only).
+    security:
+      - sessionCookie: []
+    parameters:
+      - name: X-CSRF-Protection
+        in: header
+        required: true
+        schema: {type: string, enum: ['1']}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/ProjectPatch'
+    responses:
+      '200':
+        description: Updated project detail.
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/ProjectDetail'
+      '400': {description: Invalid request}
+      '401': {description: Unauthenticated}
+      '403': {description: Forbidden}
+      '404': {description: Not found}
+      '409': {description: project_version_conflict}
+      '422': {description: project_permissions_invalid}
+
+agents:
+  parameters:
+    - $ref: '#/parameters/workspace'
+    - $ref: '#/parameters/project'
+  put:
+    operationId: replaceProjectAgents
+    description: Replace the set of AI Employees assigned to this Project (many-to-many; excludes workspace Super Agent).
+    security:
+      - sessionCookie: []
+    parameters:
+      - name: X-CSRF-Protection
+        in: header
+        required: true
+        schema: {type: string, enum: ['1']}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/ProjectAgentsReplace'
+    responses:
+      '200':
+        description: Updated project detail.
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/ProjectDetail'
+      '400': {description: Invalid request}
+      '401': {description: Unauthenticated}
+      '403': {description: Forbidden}
+      '404': {description: Not found}
+      '409': {description: project_version_conflict}
+      '422': {description: project_agent_invalid or project_super_agent_cannot_be_employee}
+
+plugins:
+  parameters:
+    - $ref: '#/parameters/workspace'
+    - $ref: '#/parameters/project'
+  put:
+    operationId: replaceProjectPlugins
+    description: Replace the set of Plugins and workspace-shared Authorizations bound to this Project. CLI plugins are rejected.
+    security:
+      - sessionCookie: []
+    parameters:
+      - name: X-CSRF-Protection
+        in: header
+        required: true
+        schema: {type: string, enum: ['1']}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/schemas/ProjectPluginsReplace'
+    responses:
+      '200':
+        description: Updated project detail.
+        content:
+          application/json:
+            schema:
+              $ref: '#/schemas/ProjectDetail'
+      '400': {description: Invalid request}
+      '401': {description: Unauthenticated}
+      '403': {description: Forbidden}
+      '404': {description: Not found}
+      '409': {description: project_version_conflict}
+      '422': {description: project_plugin_invalid or project_authorization_invalid}
+
+parameters:
+  workspace:
+    name: workspace_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+  project:
+    name: project_id
+    in: path
+    required: true
+    schema: {type: string, format: uuid}
+
+schemas:
+  ProjectRef:
+    type: object
+    additionalProperties: false
+    required: [id, name, status]
+    properties:
+      id: {type: string, format: uuid}
+      name: {type: string}
+      status: {type: string, enum: [active, archived]}
+
+  PluginToolGrant:
+    type: object
+    additionalProperties: false
+    required: [name, schema_digest]
+    properties:
+      name: {type: string, minLength: 1, maxLength: 255}
+      schema_digest: {type: string, pattern: '^[0-9a-f]{64}$'}
+
+  ProjectPermissions:
+    type: object
+    additionalProperties: false
+    required: [member_access, tool_policy, enforce_authorization_whitelist, allowed_authorization_ids, execution_policy]
+    properties:
+      member_access:
+        type: object
+        additionalProperties: false
+        required: [mode, allow_user_ids, deny_user_ids, allow_channel_principals]
+        properties:
+          mode: {type: string, enum: [workspace, allowlist, denylist]}
+          allow_user_ids: {type: array, maxItems: 200, items: {type: string, format: uuid}}
+          deny_user_ids: {type: array, maxItems: 200, items: {type: string, format: uuid}}
+          allow_channel_principals: {type: boolean}
+      tool_policy:
+        type: object
+        additionalProperties: false
+        required: [mode, allowed_tools, denied_tools, require_explicit_authorization]
+        properties:
+          mode: {type: string, enum: [allow_all, read_only, allowlist, denylist]}
+          allowed_tools: {type: array, maxItems: 200, items: {type: string, minLength: 1, maxLength: 200}}
+          denied_tools: {type: array, maxItems: 200, items: {type: string, minLength: 1, maxLength: 200}}
+          require_explicit_authorization: {type: boolean}
+      enforce_authorization_whitelist: {type: boolean}
+      allowed_authorization_ids: {type: array, maxItems: 100, items: {type: string, format: uuid}}
+      execution_policy:
+        type: object
+        additionalProperties: false
+        required: [allow_handoff_within_project, require_human_confirmation_for_writes]
+        properties:
+          allow_handoff_within_project: {type: boolean}
+          require_human_confirmation_for_writes: {type: boolean}
+
+  ProjectSummary:
+    type: object
+    additionalProperties: false
+    required: [id, workspace_id, name, description, status, version, can_manage, agent_count, plugin_count, task_count, permissions, created_by, created_at, updated_at]
+    properties:
+      id: {type: string, format: uuid}
+      workspace_id: {type: string, format: uuid}
+      name: {type: string, minLength: 1, maxLength: 120}
+      description: {type: string, maxLength: 2000}
+      status: {type: string, enum: [active, archived]}
+      version: {type: integer, minimum: 1}
+      can_manage: {type: boolean}
+      agent_count: {type: integer, minimum: 0}
+      plugin_count: {type: integer, minimum: 0}
+      task_count: {type: integer, minimum: 0}
+      permissions: {$ref: '#/schemas/ProjectPermissions'}
+      created_by: {type: string, format: uuid}
+      created_at: {type: string, format: date-time}
+      updated_at: {type: string, format: date-time}
+
+  ProjectAgent:
+    type: object
+    additionalProperties: false
+    required: [agent_id, name, role, avatar, agent_enabled, enabled, created_at]
+    properties:
+      agent_id: {type: string, format: uuid}
+      name: {type: string}
+      role: {type: string}
+      avatar: {type: string}
+      agent_enabled: {type: boolean}
+      enabled: {type: boolean}
+      created_at: {type: string, format: date-time}
+
+  ProjectPlugin:
+    type: object
+    additionalProperties: false
+    required: [plugin_id, plugin_name, plugin_scope, plugin_enabled, version_id, version_label, auth_type, authorization_valid, tool_grants, discovered_tools, effective_tools, effective_status, enabled]
+    properties:
+      plugin_id: {type: string, format: uuid}
+      plugin_name: {type: string}
+      plugin_scope: {type: string, enum: [official, workspace]}
+      plugin_enabled: {type: boolean}
+      version_id: {type: string, format: uuid}
+      version_label: {type: string}
+      auth_type: {type: string, enum: [none, bearer, api_key, oauth]}
+      authorization_id: {type: string, format: uuid}
+      authorization_name: {type: string}
+      authorization_valid: {type: boolean}
+      tool_grants:
+        oneOf:
+          - type: array
+            items: {$ref: '#/schemas/PluginToolGrant'}
+          - type: 'null'
+      discovered_tools:
+        type: array
+        items:
+          type: object
+          additionalProperties: false
+          required: [name, description, schema_digest]
+          properties:
+            name: {type: string}
+            description: {type: string}
+            schema_digest: {type: string}
+            read_only: {type: boolean}
+      effective_tools: {type: array, items: {type: string}}
+      effective_status:
+        type: string
+        enum: [ready, disabled, plugin_disabled, authorization_required, authorization_blocked_by_policy, all_tools_filtered_by_policy, unprobed]
+      enabled: {type: boolean}
+
+  ProjectDetail:
+    allOf:
+      - $ref: '#/schemas/ProjectSummary'
+      - type: object
+        required: [agents, plugins, effective_summary]
+        properties:
+          agents: {type: array, items: {$ref: '#/schemas/ProjectAgent'}}
+          plugins: {type: array, items: {$ref: '#/schemas/ProjectPlugin'}}
+          effective_summary:
+            type: object
+            additionalProperties: false
+            required: [ready_plugin_count, total_plugin_count, effective_tool_count, enabled_agent_count]
+            properties:
+              ready_plugin_count: {type: integer, minimum: 0}
+              total_plugin_count: {type: integer, minimum: 0}
+              effective_tool_count: {type: integer, minimum: 0}
+              enabled_agent_count: {type: integer, minimum: 0}
+
+  ProjectPage:
+    type: object
+    additionalProperties: false
+    required: [items, total, page, page_size]
+    properties:
+      items: {type: array, items: {$ref: '#/schemas/ProjectSummary'}}
+      total: {type: integer, minimum: 0}
+      page: {type: integer, minimum: 1}
+      page_size: {type: integer, minimum: 1, maximum: 100}
+
+  ProjectPluginInput:
+    type: object
+    additionalProperties: false
+    required: [plugin_id, enabled]
+    properties:
+      plugin_id: {type: string, format: uuid}
+      version_id: {type: string, format: uuid}
+      authorization_id: {type: [string, 'null'], format: uuid}
+      tool_grants:
+        oneOf:
+          - type: array
+            maxItems: 500
+            items: {$ref: '#/schemas/PluginToolGrant'}
+          - type: 'null'
+      enabled: {type: boolean}
+
+  ProjectCreate:
+    type: object
+    additionalProperties: false
+    required: [name]
+    properties:
+      name: {type: string, minLength: 1, maxLength: 120}
+      description: {type: string, maxLength: 2000}
+      permissions: {$ref: '#/schemas/ProjectPermissions'}
+      agent_ids: {type: array, maxItems: 100, items: {type: string, format: uuid}}
+      plugins: {type: array, maxItems: 100, items: {$ref: '#/schemas/ProjectPluginInput'}}
+
+  ProjectPatch:
+    type: object
+    additionalProperties: false
+    required: [version]
+    properties:
+      version: {type: integer, minimum: 1}
+      name: {type: string, minLength: 1, maxLength: 120}
+      description: {type: string, maxLength: 2000}
+      status: {type: string, enum: [active, archived]}
+      permissions: {$ref: '#/schemas/ProjectPermissions'}
+
+  ProjectAgentsReplace:
+    type: object
+    additionalProperties: false
+    required: [version, agents]
+    properties:
+      version: {type: integer, minimum: 1}
+      agents:
+        type: array
+        maxItems: 100
+        items:
+          type: object
+          additionalProperties: false
+          required: [agent_id, enabled]
+          properties:
+            agent_id: {type: string, format: uuid}
+            enabled: {type: boolean}
+
+  ProjectPluginsReplace:
+    type: object
+    additionalProperties: false
+    required: [version, plugins]
+    properties:
+      version: {type: integer, minimum: 1}
+      plugins:
+        type: array
+        maxItems: 100
+        items: {$ref: '#/schemas/ProjectPluginInput'}

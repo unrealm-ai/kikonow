@@ -7,7 +7,7 @@ import TaskCard from './TaskCard.vue';
 
 const { t } = useI18n();
 const props = defineProps<{ workspace: string; task: TaskRecord; canRevise: boolean }>();
-const emit = defineEmits<{ changed: []; revise: [file?: string]; details: [id?: string] }>();
+const emit = defineEmits<{ changed: []; revise: [file?: string]; details: [id?: string]; openProject: [projectId: string] }>();
 const tab = ref<'overview' | 'live'>('overview');
 const session = computed(() => props.task.inline ? '' : props.task.session_id);
 const latest = ref('');
@@ -22,7 +22,7 @@ defineExpose({ openLive });
       <button :aria-pressed="tab==='live'" :disabled="!session" @click="openLive">{{ t('chat.inspector.tab.live') }}</button>
     </nav>
     <div v-show="tab==='overview'" class="overview">
-      <TaskCard :task="task" :workspace="workspace" :can-revise="canRevise" @changed="emit('changed')" @revise="emit('revise',$event)" @details="emit('details',$event)">
+      <TaskCard :task="task" :workspace="workspace" :can-revise="canRevise" @changed="emit('changed')" @revise="emit('revise',$event)" @details="emit('details',$event)" @open-project="emit('openProject',$event)">
         <template #activity><button v-if="session && latest" class="recent" @click="openLive" :title="latest">{{ t('chat.inspector.recentActivity', { latest }) }}</button></template>
       </TaskCard>
     </div>

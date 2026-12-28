@@ -69,7 +69,7 @@ func allowedAfterBoundary(receipt BoundaryReceipt, server, tool string, args jso
 	switch server {
 	case "task_cards":
 		switch tool {
-		case "task_card_get", "task_card_list":
+		case "task_card_get", "task_card_list", "project_list", "project_get":
 			return true
 		case "task_card_supplement", "task_card_stop", "task_card_submit_result":
 			return anotherCard()

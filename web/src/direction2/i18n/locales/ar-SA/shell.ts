@@ -4,11 +4,13 @@ const shell: Record<keyof typeof zh, string> = {
 
   // Navigation & view titles
   'nav.home': 'الرئيسية',
+  'nav.projects': 'المشاريع',
   'nav.templates': 'القوالب',
   'nav.employees': 'موظفو الذكاء الاصطناعي',
   'nav.chat': 'المحادثة',
-  'nav.tasks': 'المهام',
-  'nav.resources': 'الموارد',
+  'nav.tasks': 'بطاقات المهام',
+  'nav.resources': 'الإضافات والتفويضات',
+  'nav.channels': 'قنوات المراسلة',
   'nav.credits': 'رصيدي',
   'nav.settings': 'الإعدادات',
   'nav.platformAdmin': 'إدارة المنصة',

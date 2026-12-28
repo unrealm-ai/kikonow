@@ -531,6 +531,14 @@ const chat = {
   'sessionStatus.handoffToolsUnavailable': "接手员工暂时无法使用任务卡工具",
   'sessionStatus.handoffRuntimeUnavailable': "接手员工的模型或执行环境暂不可用",
   'sessionStatus.handoffExecutionFailed': "接手员工本轮未能完成",
+
+  // Super Agent unified header strip
+  'superAgent.badge': 'Super Agent · AI 助手',
+  'superAgent.connectedChannels': '已连渠道',
+  'superAgent.channelWeb': 'Web',
+  'superAgent.configureChannels': '配置 IM 渠道',
+  'superAgent.projectsCount': '{count} 个活跃项目',
+  'superAgent.manageProjects': '管理项目',
 } as const;
 
 export default chat;

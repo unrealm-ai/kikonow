@@ -34,6 +34,8 @@ func managerFixtureThrough(t *testing.T, through string) (*sql.DB, *manager.Serv
 		applyTestMigrations(t, ctx, db, "000173_cli_definition.sql", "000178_sms_auth.sql")
 		// The current model writer needs the new metadata without advancing the legacy handoff.
 		applyTestMigrations(t, ctx, db, "000182_chat_reply_delivery.sql", "000184_model_context_window.sql")
+		// Agent reads join project assignments without advancing the legacy handoff.
+		applyTestMigrations(t, ctx, db, "000186_chat_reply_attachments.sql", "000187_super_agent_projects.sql")
 	}
 	m := saveTestModel(t, models, w, actor)
 	if _, err := models.Change(ctx, w, actor, m.ID, "set-default", m.Version, true); err != nil {

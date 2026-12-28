@@ -28,6 +28,9 @@ func ApplyHarnessPrompt(cfg *HarnessConfig) {
 		if scene := cfg.ChatScene.instruction(); !cfg.ConfirmationOnly && scene != "" {
 			cfg.Configuration.Instruction += "\n\n" + scene
 		}
+		if cfg.KikoAssistant && !cfg.ConfirmationOnly {
+			cfg.Configuration.Instruction += "\n\n" + prompts.SuperAgentPolicy()
+		}
 		if cfg.ChatPromptSections {
 			// Negotiate the dedicated system reminder section without
 			// forwarding another copy of the stable chat policy.
@@ -42,6 +45,9 @@ func ApplyHarnessPrompt(cfg *HarnessConfig) {
 			policy.Packages = append(policy.Packages, prompts.CapabilityPackage{Name: p.Name, Description: p.Description})
 		}
 		cfg.Configuration.Instruction = employeeSection(true, employee) + "\n\n" + prompts.Render("session/task-policy", policy)
+		if cfg.ProjectRequireWriteConfirmation {
+			cfg.Configuration.Instruction += "\n\n" + prompts.ProjectWriteConfirmation()
+		}
 	}
 	if cfg.FeishuCLIGrant != "" {
 		appendTurnBlock(cfg, prompts.Text("turn/feishu-cli"))

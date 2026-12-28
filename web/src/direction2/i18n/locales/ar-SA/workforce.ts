@@ -1194,6 +1194,13 @@ const workforce: Record<keyof typeof zh, string> = {
   'view.claudeCodeReasoningEffectHint': 'ينطبق على هذا الموظف فقط بدءًا من الجولة التالية. يستخدم الإعداد الافتراضي مستوى الجهد المدمج في Claude Code.',
   'view.apiCodexReasoningEffectHint': 'ينطبق على هذا الموظف فقط بدءًا من الجولة التالية. يستخدم الإعداد الافتراضي مستوى جهد الاستدلال الافتراضي للنموذج نفسه.',
   'view.localModelLockedWarning': 'النموذج ثابت لموظفي تسجيل الدخول المحلي. أنشئ موظفًا جديدًا لاستخدام نموذج مختلف.',
+
+  // Project reuse & centralized IM channels notice
+  'projects.heading': 'المشاريع المرتبط بها',
+  'projects.empty': 'لم يُعيّن هذا الموظف لأي مشروع بعد. يمكنك تعيينه من صفحة المشاريع لتنفيذ بطاقات المهام.',
+  'projects.openProjects': 'فتح المشاريع',
+  'channels.centralizedHint': 'ترتبط قنوات المراسلة لمساحة العمل الآن مركزيًا بالمساعد الذكي (Super Agent) للتوجيه عبر المشاريع. تبقى هذه الإعدادات متاحة للتوافق مع الروابط السابقة.',
+  'channels.openWorkspaceChannels': 'فتح قنوات المراسلة',
 };
 
 export default workforce;

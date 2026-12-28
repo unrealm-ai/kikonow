@@ -1194,6 +1194,13 @@ const workforce: Record<keyof typeof zh, string> = {
   'view.claudeCodeReasoningEffectHint': 'Applies to this employee only, starting with the next turn. Default uses Claude Code’s built-in effort level.',
   'view.apiCodexReasoningEffectHint': 'Applies to this employee only, starting with the next turn. Default uses the model’s own default reasoning effort.',
   'view.localModelLockedWarning': 'The model is fixed for local sign-in employees. Create a new employee to use a different model.',
+
+  // Project reuse & centralized IM channels notice
+  'projects.heading': 'Assigned Projects',
+  'projects.empty': 'Not assigned to any project yet. Assign this employee in Projects to handle project task cards.',
+  'projects.openProjects': 'Open Projects',
+  'channels.centralizedHint': 'Workspace IM channels now connect centrally to the AI Assistant (Super Agent) for cross-project routing. Per-employee channel settings remain available here for legacy bindings.',
+  'channels.openWorkspaceChannels': 'Open IM Channels',
 };
 
 export default workforce;

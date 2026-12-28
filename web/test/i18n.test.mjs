@@ -139,7 +139,7 @@ function resetLocaleState(url = 'http://127.0.0.1:5173/') {
   setLocale(DEFAULT_LOCALE, { persist: false });
 }
 
-test('i18n dictionaries maintain 100% key, placeholder, and non-CJK parity across all 12 namespaces', () => {
+test('i18n dictionaries maintain 100% key, placeholder, and non-CJK parity across all 13 namespaces', () => {
   const zh = getMessagesForLocale('zh-CN');
   const zhTw = getMessagesForLocale('zh-TW');
   const en = getMessagesForLocale('en-US');

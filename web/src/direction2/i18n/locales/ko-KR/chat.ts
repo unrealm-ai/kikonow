@@ -533,6 +533,14 @@ const chat: Record<keyof typeof zh, string> = {
   'sessionStatus.handoffRuntimeUnavailable': '수신자의 모델 또는 런타임을 현재 사용할 수 없습니다.',
   'sessionStatus.handoffExecutionFailed': '수신자가 이번 턴을 완료하지 못했습니다.',
   'stream.polling': '실시간 연결에 문제가 발생하여 대화 기록을 주기적으로 새로고침하고 있습니다. 다시 로드하여 연결을 재시도할 수 있습니다.',
+
+  // Super Agent unified header strip
+  'superAgent.badge': 'Super Agent · AI 어시스턴트',
+  'superAgent.connectedChannels': '연결된 채널',
+  'superAgent.channelWeb': 'Web',
+  'superAgent.configureChannels': 'IM 채널 설정',
+  'superAgent.projectsCount': '활성 프로젝트 {count}개',
+  'superAgent.manageProjects': '프로젝트 관리',
 };
 
 export default chat;

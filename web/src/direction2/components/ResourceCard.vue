@@ -25,7 +25,7 @@ const mark = computed(() => props.item.name.match(/^[a-z]+/i)?.[0].slice(0, 2).t
         <span v-else-if="highlights" class="catalog-output">{{ t('resources.card.deliverable', { highlights }) }}</span>
       </div>
     </div>
-    <footer><span>{{ item.scope === 'official' ? t('common.state.official') : t('resources.scope.workspace') }}<template v-if="!global && item.assigned_agent_count != null"> · {{ item.assigned_agent_count ? t('resources.card.assignedCount', { count: item.assigned_agent_count }) : t('resources.card.unassigned') }}</template></span>
+    <footer><span>{{ item.scope === 'official' ? t('common.state.official') : t('resources.scope.workspace') }}<template v-if="!global && item.assigned_agent_count != null"> · {{ item.assigned_agent_count ? t('resources.card.assignedCount', { count: item.assigned_agent_count }) : t('resources.card.unassigned') }}</template><template v-if="!global && plugin && plugin.assigned_project_count != null && plugin.assigned_project_count > 0"> · {{ t('resources.card.assignedProjectCount', { count: plugin.assigned_project_count }) }}</template></span>
       <NButton secondary size="small" @click="$emit('detail')">{{ t('common.action.viewDetails') }}</NButton>
     </footer>
   </article>

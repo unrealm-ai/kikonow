@@ -1,0 +1,21 @@
+{
+  "description": "读取指定活跃项目的完整配置摘要，包括项目权限策略、已配置的插件及有效工具边界、以及已配置的 AI 员工名单与职责。",
+  "source": {
+    "registration": "backend/internal/manager/mcp/workitems/http.go",
+    "implementation": "backend/internal/manager/repository/projects_work.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "project_id"
+    ],
+    "properties": {
+      "project_id": {
+        "type": "string",
+        "format": "uuid",
+        "description": "目标项目 ID（从 project_list 获取）。"
+      }
+    }
+  }
+}

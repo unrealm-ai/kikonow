@@ -629,6 +629,13 @@ const tasks: Record<keyof typeof zh, string> = {
   'event.handoff': '인계 요청',
   'event.progress': '진행 상황',
   'event.submitted': '검수 요청 완료',
+
+  // Project association on task cards
+  'list.filter.allProjects': '전체 프로젝트',
+  'list.filter.projectAria': '프로젝트별 작업 카드 필터',
+  'shared.projectTag': '프로젝트: {name}',
+  'shared.projectArchived': '보관됨',
+  'detail.openProject': '소속 프로젝트 열기',
 };
 
 export default tasks;

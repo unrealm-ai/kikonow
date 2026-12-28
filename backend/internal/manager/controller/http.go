@@ -76,6 +76,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	s.webAttachmentRoutes(mux, base+"/{conversation_id}/attachments")
 	s.sessionRoutes(mux)
 	s.taskRoutes(mux)
+	s.projectTaskRoutes(mux)
 	s.employeeDebugRoutes(mux)
 	mux.HandleFunc("GET /api/v1/workspaces/{workspace_id}/trace-replay", s.wrap("traceReplay", s.traceReplay))
 	s.internalRoutes(mux)
@@ -253,7 +254,7 @@ func (s *Server) authorize(r *http.Request) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, name := range []string{"workspace_id", "conversation_id", "session_id", "input_id", "turn_id"} {
+	for _, name := range []string{"workspace_id", "conversation_id", "session_id", "input_id", "turn_id", "project_id"} {
 		if v := r.PathValue(name); v != "" && !service.ValidID(v) {
 			return "", service.Fail("invalid_argument", 400, "资源标识无效")
 		}

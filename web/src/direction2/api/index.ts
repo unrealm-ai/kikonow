@@ -755,3 +755,6 @@ export const settingsApi = {
   updateMember: (id: string, payload: Partial<Pick<WorkspaceMember, 'role' | 'status'>>, wsId = activeWorkspaceId.value) =>
     apiRequest<WorkspaceMember>(`${wsBase(wsId)}/members/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) })
 };
+
+export { projectsApi } from './projects';
+export { workspaceChannelsApi } from './channels';

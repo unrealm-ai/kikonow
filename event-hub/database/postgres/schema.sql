@@ -1768,9 +1768,16 @@ CREATE FUNCTION public.manager_task_space_actor_allowed(space uuid, actor text, 
  JOIN platform_members m ON m.workspace_id=p.workspace_id AND m.user_id::text=actor AND m.status='active'
  JOIN platform_agents a ON a.id=g.agent_id AND a.workspace_id=p.workspace_id
  WHERE p.id=space AND p.lifecycle='active' AND g.agent_id=employee AND g.status='active'
- AND CASE WHEN p.debug_package_ids IS NULL
-   THEN p.created_by::text=actor AND platform_agent_web_allowed(p.workspace_id,employee,m.user_id)
-   ELSE a.enabled AND platform_can_manage_agent(p.workspace_id,employee,m.user_id)
+ AND CASE
+   WHEN p.project_id IS NOT NULL THEN
+     a.enabled
+     AND p.created_by::text = actor
+     AND platform_project_member_allowed(p.workspace_id, p.project_id, m.user_id)
+     AND EXISTS(SELECT 1 FROM platform_project_agents pa WHERE pa.workspace_id = p.workspace_id AND pa.project_id = p.project_id AND pa.agent_id = employee AND pa.enabled)
+   WHEN p.debug_package_ids IS NULL THEN
+     p.created_by::text=actor AND platform_agent_web_allowed(p.workspace_id,employee,m.user_id)
+   ELSE
+     a.enabled AND platform_can_manage_agent(p.workspace_id,employee,m.user_id)
  END);
 $$;
 
@@ -2372,6 +2379,60 @@ END $$;
 CREATE FUNCTION public.platform_plugin_connection_owner(w uuid, a uuid, p uuid) RETURNS uuid
     LANGUAGE sql STABLE
     AS $$SELECT a FROM platform_agent_plugin_connection_settings WHERE workspace_id=w AND agent_id=a AND plugin_id=p AND source='agent'$$;
+
+
+--
+-- Name: platform_project_member_allowed(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.platform_project_member_allowed(ws uuid, project uuid, actor uuid) RETURNS boolean
+    LANGUAGE sql STABLE
+    AS $$
+ SELECT EXISTS(
+   SELECT 1
+   FROM platform_projects pj
+   JOIN platform_members m ON m.workspace_id = pj.workspace_id AND m.user_id = actor AND m.status = 'active'
+   WHERE pj.workspace_id = ws AND pj.id = project AND pj.status = 'active'
+   AND (
+     m.role IN ('owner', 'admin')
+     OR CASE COALESCE(pj.permissions->'member_access'->>'mode', 'workspace')
+       WHEN 'allowlist' THEN
+         (COALESCE(pj.permissions->'member_access'->'allow_user_ids', '[]'::jsonb) ? actor::text)
+         AND NOT (COALESCE(pj.permissions->'member_access'->'deny_user_ids', '[]'::jsonb) ? actor::text)
+       WHEN 'denylist' THEN
+         NOT (COALESCE(pj.permissions->'member_access'->'deny_user_ids', '[]'::jsonb) ? actor::text)
+       ELSE true
+     END
+   )
+ );
+$$;
+
+
+--
+-- Name: platform_project_member_readable(uuid, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.platform_project_member_readable(ws uuid, project uuid, actor uuid) RETURNS boolean
+    LANGUAGE sql STABLE
+    AS $$
+ SELECT EXISTS(
+   SELECT 1
+   FROM platform_projects pj
+   JOIN platform_members m ON m.workspace_id = pj.workspace_id AND m.user_id = actor AND m.status = 'active'
+   WHERE pj.workspace_id = ws AND pj.id = project AND pj.status IN ('active', 'archived')
+   AND (
+     m.role IN ('owner', 'admin')
+     OR CASE COALESCE(pj.permissions->'member_access'->>'mode', 'workspace')
+       WHEN 'allowlist' THEN
+         (COALESCE(pj.permissions->'member_access'->'allow_user_ids', '[]'::jsonb) ? actor::text)
+         AND NOT (COALESCE(pj.permissions->'member_access'->'deny_user_ids', '[]'::jsonb) ? actor::text)
+       WHEN 'denylist' THEN
+         NOT (COALESCE(pj.permissions->'member_access'->'deny_user_ids', '[]'::jsonb) ? actor::text)
+       ELSE true
+     END
+   )
+ );
+$$;
 
 
 --
@@ -3757,9 +3818,11 @@ CREATE TABLE public.manager_task_spaces (
     version bigint DEFAULT 1 NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     debug_package_ids uuid[],
+    project_id uuid,
     CONSTRAINT manager_debug_space_is_private CHECK (((debug_package_ids IS NULL) OR ((business_key IS NULL) AND (cardinality(debug_package_ids) <= 100)))),
     CONSTRAINT manager_task_spaces_business_key_check CHECK (((length(business_key) >= 1) AND (length(business_key) <= 200))),
     CONSTRAINT manager_task_spaces_lifecycle_check CHECK ((lifecycle = ANY (ARRAY['active'::text, 'archived'::text]))),
+    CONSTRAINT manager_task_spaces_project_debug_exclusive CHECK (((project_id IS NULL) OR (debug_package_ids IS NULL))),
     CONSTRAINT manager_task_spaces_version_check CHECK ((version > 0))
 );
 
@@ -3794,6 +3857,7 @@ CREATE TABLE public.manager_tasks (
     execution_task_space_id uuid GENERATED ALWAYS AS (COALESCE(task_space_id, handoff_task_space_id)) STORED,
     card_creator_user_id uuid,
     card_creator_principal_id uuid,
+    project_id uuid,
     CONSTRAINT manager_card_single_creator CHECK ((num_nonnulls(card_creator_user_id, card_creator_principal_id) <= 1)),
     CONSTRAINT manager_task_handoff_space_origin CHECK (((handoff_task_space_id IS NULL) OR ((task_space_id IS NULL) AND (conversation_id IS NOT NULL) AND (card_title IS NOT NULL)))),
     CONSTRAINT manager_task_space_owner CHECK (((conversation_id IS NULL) <> (task_space_id IS NULL))),
@@ -5848,6 +5912,61 @@ CREATE TABLE public.platform_plugins (
     builtin_key text,
     CONSTRAINT platform_plugins_check CHECK (((builtin_key IS NULL) OR (workspace_id IS NULL))),
     CONSTRAINT platform_plugins_version_check CHECK ((version > 0))
+);
+
+
+--
+-- Name: platform_project_agents; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_project_agents (
+    workspace_id uuid NOT NULL,
+    project_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    enabled boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL
+);
+
+
+--
+-- Name: platform_project_plugins; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_project_plugins (
+    workspace_id uuid NOT NULL,
+    project_id uuid NOT NULL,
+    plugin_id uuid NOT NULL,
+    version_id uuid NOT NULL,
+    authorization_id uuid,
+    tool_grants jsonb,
+    enabled boolean DEFAULT true NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT platform_project_plugins_tool_grants_check CHECK (((tool_grants IS NULL) OR (jsonb_typeof(tool_grants) = 'array'::text)))
+);
+
+
+--
+-- Name: platform_projects; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_projects (
+    id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    name text NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    status text DEFAULT 'active'::text NOT NULL,
+    permissions jsonb DEFAULT '{"tool_policy": {"mode": "allow_all", "denied_tools": [], "allowed_tools": [], "require_explicit_authorization": false}, "member_access": {"mode": "workspace", "deny_user_ids": [], "allow_user_ids": [], "allow_channel_principals": true}, "execution_policy": {"allow_handoff_within_project": true, "require_human_confirmation_for_writes": false}, "allowed_authorization_ids": [], "enforce_authorization_whitelist": false}'::jsonb NOT NULL,
+    version bigint DEFAULT 1 NOT NULL,
+    created_by uuid NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT platform_projects_description_check CHECK ((char_length(description) <= 2000)),
+    CONSTRAINT platform_projects_name_check CHECK (((char_length(btrim(name)) >= 1) AND (char_length(name) <= 120))),
+    CONSTRAINT platform_projects_permissions_check CHECK ((jsonb_typeof(permissions) = 'object'::text)),
+    CONSTRAINT platform_projects_status_check CHECK ((status = ANY (ARRAY['active'::text, 'archived'::text]))),
+    CONSTRAINT platform_projects_version_check CHECK ((version > 0))
 );
 
 
@@ -8659,6 +8778,38 @@ ALTER TABLE ONLY public.platform_plugins
 
 
 --
+-- Name: platform_project_agents platform_project_agents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_project_agents
+    ADD CONSTRAINT platform_project_agents_pkey PRIMARY KEY (project_id, agent_id);
+
+
+--
+-- Name: platform_project_plugins platform_project_plugins_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_project_plugins
+    ADD CONSTRAINT platform_project_plugins_pkey PRIMARY KEY (project_id, plugin_id);
+
+
+--
+-- Name: platform_projects platform_projects_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_projects
+    ADD CONSTRAINT platform_projects_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_projects platform_projects_workspace_id_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_projects
+    ADD CONSTRAINT platform_projects_workspace_id_id_key UNIQUE (workspace_id, id);
+
+
+--
 -- Name: platform_proxy_models platform_proxy_models_management_number_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9543,6 +9694,13 @@ CREATE INDEX manager_task_space_sessions ON public.manager_sessions USING btree 
 
 
 --
+-- Name: manager_task_spaces_project_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_task_spaces_project_idx ON public.manager_task_spaces USING btree (workspace_id, project_id) WHERE (project_id IS NOT NULL);
+
+
+--
 -- Name: manager_tasks_conversation_created_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -9554,6 +9712,13 @@ CREATE INDEX manager_tasks_conversation_created_idx ON public.manager_tasks USIN
 --
 
 CREATE INDEX manager_tasks_workspace_created_idx ON public.manager_tasks USING btree (workspace_id, created_at DESC, id DESC);
+
+
+--
+-- Name: manager_tasks_workspace_project_created_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_tasks_workspace_project_created_idx ON public.manager_tasks USING btree (workspace_id, project_id, created_at DESC, id DESC) WHERE (project_id IS NOT NULL);
 
 
 --
@@ -10023,6 +10188,34 @@ CREATE INDEX platform_packages_employee_idx ON public.platform_capability_packag
 --
 
 CREATE INDEX platform_plugins_list_idx ON public.platform_plugins USING btree (workspace_id, created_at DESC, id DESC);
+
+
+--
+-- Name: platform_project_agents_workspace_agent_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX platform_project_agents_workspace_agent_idx ON public.platform_project_agents USING btree (workspace_id, agent_id, enabled);
+
+
+--
+-- Name: platform_project_plugins_authorization_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX platform_project_plugins_authorization_idx ON public.platform_project_plugins USING btree (workspace_id, authorization_id) WHERE (authorization_id IS NOT NULL);
+
+
+--
+-- Name: platform_project_plugins_workspace_plugin_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX platform_project_plugins_workspace_plugin_idx ON public.platform_project_plugins USING btree (workspace_id, plugin_id, enabled);
+
+
+--
+-- Name: platform_projects_workspace_list_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX platform_projects_workspace_list_idx ON public.platform_projects USING btree (workspace_id, status, created_at DESC, id DESC);
 
 
 --
@@ -11872,6 +12065,14 @@ ALTER TABLE ONLY public.manager_task_spaces
 
 
 --
+-- Name: manager_task_spaces manager_task_spaces_project_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_spaces
+    ADD CONSTRAINT manager_task_spaces_project_fkey FOREIGN KEY (workspace_id, project_id) REFERENCES public.platform_projects(workspace_id, id) ON DELETE RESTRICT;
+
+
+--
 -- Name: manager_task_spaces manager_task_spaces_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -11893,6 +12094,14 @@ ALTER TABLE ONLY public.manager_tasks
 
 ALTER TABLE ONLY public.manager_tasks
     ADD CONSTRAINT manager_tasks_handoff_task_space_id_fkey FOREIGN KEY (handoff_task_space_id) REFERENCES public.manager_task_spaces(id);
+
+
+--
+-- Name: manager_tasks manager_tasks_project_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_tasks
+    ADD CONSTRAINT manager_tasks_project_fkey FOREIGN KEY (workspace_id, project_id) REFERENCES public.platform_projects(workspace_id, id) ON DELETE RESTRICT;
 
 
 --
@@ -13677,6 +13886,70 @@ ALTER TABLE ONLY public.platform_plugins
 
 ALTER TABLE ONLY public.platform_plugins
     ADD CONSTRAINT platform_plugins_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.platform_workspaces(id);
+
+
+--
+-- Name: platform_project_agents platform_project_agents_agent_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_project_agents
+    ADD CONSTRAINT platform_project_agents_agent_fkey FOREIGN KEY (workspace_id, agent_id) REFERENCES public.platform_agents(workspace_id, id) ON DELETE CASCADE;
+
+
+--
+-- Name: platform_project_agents platform_project_agents_project_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_project_agents
+    ADD CONSTRAINT platform_project_agents_project_fkey FOREIGN KEY (workspace_id, project_id) REFERENCES public.platform_projects(workspace_id, id) ON DELETE CASCADE;
+
+
+--
+-- Name: platform_project_plugins platform_project_plugins_authorization_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_project_plugins
+    ADD CONSTRAINT platform_project_plugins_authorization_fkey FOREIGN KEY (workspace_id, plugin_id, authorization_id) REFERENCES public.platform_plugin_authorizations(workspace_id, plugin_id, id) ON DELETE SET NULL (authorization_id);
+
+
+--
+-- Name: platform_project_plugins platform_project_plugins_plugin_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_project_plugins
+    ADD CONSTRAINT platform_project_plugins_plugin_fkey FOREIGN KEY (plugin_id) REFERENCES public.platform_plugins(id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_project_plugins platform_project_plugins_project_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_project_plugins
+    ADD CONSTRAINT platform_project_plugins_project_fkey FOREIGN KEY (workspace_id, project_id) REFERENCES public.platform_projects(workspace_id, id) ON DELETE CASCADE;
+
+
+--
+-- Name: platform_project_plugins platform_project_plugins_version_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_project_plugins
+    ADD CONSTRAINT platform_project_plugins_version_fkey FOREIGN KEY (plugin_id, version_id) REFERENCES public.platform_plugin_versions(plugin_id, id) ON DELETE RESTRICT;
+
+
+--
+-- Name: platform_projects platform_projects_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_projects
+    ADD CONSTRAINT platform_projects_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.platform_accounts(id);
+
+
+--
+-- Name: platform_projects platform_projects_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_projects
+    ADD CONSTRAINT platform_projects_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.platform_workspaces(id) ON DELETE CASCADE;
 
 
 --

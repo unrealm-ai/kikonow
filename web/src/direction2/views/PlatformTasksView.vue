@@ -10,6 +10,7 @@ import {
 } from 'naive-ui';
 import { activeWorkspaceId, D2ApiError } from '../api/client';
 import { useTaskEmployees } from '../composables/useTaskEmployees';
+import { projectsApi, type ProjectSummary } from '../api/projects';
 import { taskApi, type CardBusinessState, type TaskRecord, type TaskFilters } from '../api/tasks';
 import TaskDetailPanel from '../components/TaskDetailPanel.vue';
 import D2EmployeeAvatar from '../components/D2EmployeeAvatar.vue';
@@ -31,8 +32,32 @@ const emit = defineEmits<{
 }>();
 const counts = ref<Record<string, number>>({});
 const { agents, agentError, loadAgents } = useTaskEmployees(activeWorkspaceId);
+const projectOptions = ref<{ label: string; value: string }[]>([]);
+let projectListController = new AbortController();
+let projectListGen = 0;
+async function loadProjects() {
+  const g = ++projectListGen;
+  projectListController.abort();
+  projectListController = new AbortController();
+  const ws = activeWorkspaceId.value;
+  if (!ws) {
+    projectOptions.value = [];
+    return;
+  }
+  try {
+    const res = await projectsApi.list(ws, { status: 'all', page: 1, page_size: 100 }, projectListController.signal);
+    if (g !== projectListGen || ws !== activeWorkspaceId.value || projectListController.signal.aborted) return;
+    projectOptions.value = res.items.map((p: ProjectSummary) => ({
+      value: p.id,
+      label: p.status === 'archived' ? `${p.name} (${t('tasks.shared.projectArchived')})` : p.name,
+    }));
+  } catch {
+    if (g === projectListGen) projectOptions.value = [];
+  }
+}
 const q = ref(''),
   employee = ref(props.selectedEmployeeId || ''),
+  project = ref(''),
   state = ref(''),
   relation = ref(''),
   result = ref(''),
@@ -57,6 +82,7 @@ const filters = computed<TaskFilters>(() => ({
   cards_only: 'true',
   q: q.value.trim(),
   agent_id: employee.value,
+  project_id: project.value,
   business_state: state.value,
   relation: relation.value,
   latest_turn_status: result.value,
@@ -214,7 +240,7 @@ function close() {
 function visibility() {
   if (!document.hidden) void load(true);
 }
-watch([employee, state, relation, result, lifecycle], restart);
+watch([employee, project, state, relation, result, lifecycle], restart);
 watch(q, () => {
   if (debounce) clearTimeout(debounce);
   debounce = setTimeout(restart, 300);
@@ -233,9 +259,12 @@ watch(
 );
 watch(activeWorkspaceId, () => {
   selected.value = '';
+  project.value = '';
+  void loadProjects();
   restart();
 });
 onMounted(() => {
+  void loadProjects();
   void load();
   timer = setInterval(() => {
     void load(true);
@@ -244,7 +273,9 @@ onMounted(() => {
 });
 onUnmounted(() => {
   generation++;
+  projectListGen++;
   controller.abort();
+  projectListController.abort();
   if (timer) clearInterval(timer);
   if (debounce) clearTimeout(debounce);
   if (copyTimer) clearTimeout(copyTimer);
@@ -374,6 +405,16 @@ async function copyTaskId(id: string) {
           :aria-label="t('tasks.list.filter.employeeAria')"
         />
         <NSelect
+          v-if="projectOptions.length"
+          v-model:value="project"
+          filterable
+          size="small"
+          class="task-filter-select"
+          data-testid="task-project-filter"
+          :options="[{ label: t('tasks.list.filter.allProjects'), value: '' }, ...projectOptions]"
+          :aria-label="t('tasks.list.filter.projectAria')"
+        />
+        <NSelect
           v-model:value="result"
           size="small"
           class="task-filter-select"
@@ -459,6 +500,14 @@ async function copyTaskId(id: string) {
                 <span v-if="task.lifecycle === 'archived'" class="lifecycle-chip">
                   {{ t('common.state.archived') }}
                 </span>
+                <button
+                  v-if="task.project"
+                  type="button"
+                  class="project-pill-btn"
+                  @click.stop="emit('navigate', 'projects', 'overview', task.project.id, 'project')"
+                >
+                  {{ t('tasks.shared.projectTag', { name: task.project.name }) }}
+                </button>
                 <span v-if="task.card?.shared_only" class="lifecycle-chip">
                   {{ t('tasks.audience.readOnly') }}
                 </span>
@@ -504,6 +553,14 @@ async function copyTaskId(id: string) {
                 <span v-if="task.lifecycle === 'archived'" class="lifecycle-chip"
                   >{{ t('common.state.archived') }}</span
                 >
+                <button
+                  v-if="task.project"
+                  type="button"
+                  class="project-pill-btn"
+                  @click.stop="emit('navigate', 'projects', 'overview', task.project.id, 'project')"
+                >
+                  {{ t('tasks.shared.projectTag', { name: task.project.name }) }}
+                </button>
               </div>
               <div v-if="task.reported_progress?.summary" class="task-summary">{{ task.reported_progress.summary }}</div>
               <div class="task-sub-meta">
@@ -649,6 +706,7 @@ async function copyTaskId(id: string) {
           task-record-actions
           @close="close"
           @task-changed="load(true)"
+          @open-project="id => emit('navigate', 'projects', 'overview', id, 'project')"
           @open-source-conversation="
             (agent, conversation) =>
               emit('navigate', 'chat', conversation, agent, 'employee')
@@ -1043,5 +1101,20 @@ footer {
   .task-filter-input {
     flex: 1 1 140px;
   }
+}
+.project-pill-btn {
+  border: 1px solid var(--id-border-subtle);
+  background: var(--id-bg-muted);
+  color: var(--id-text-secondary);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.project-pill-btn:hover {
+  color: var(--id-accent-primary);
+  border-color: var(--id-accent-primary);
 }
 </style>

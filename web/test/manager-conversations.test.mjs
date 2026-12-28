@@ -1400,3 +1400,42 @@ test('invalid confirmation entries and cursorless history cannot replace trusted
    assert.match(FakeSource.all.at(-1).url,/after=resume-3/);
  } finally { t.mock.timers.reset(); await view.cleanup(); }
 });
+
+test('Super Agent chat renders connected IM channels and active projects strip with navigation links', async () => {
+ const navigations = [];
+ const superAgent = { ...agent, id: 'sa', is_assistant: true, name: 'KIKO 助手' };
+ const view = await mount({
+   props: {
+     selectedEmployeeId: 'sa',
+     assistantEntry: {
+       agent_id: 'sa',
+       cards: [],
+       connected_channels: [
+         { provider: 'feishu', enabled: true, connected: true },
+         { provider: 'dingtalk', enabled: false, connected: false },
+       ],
+       project_count: 3,
+     },
+     onNavigate: (...args) => navigations.push(args),
+   },
+   override: (url) => {
+     if (url.includes('/agents?')) return Response.json({ items: [superAgent], total: 1, page: 1, page_size: 20 });
+     if (url.endsWith('/web-direct')) return Response.json({ id: 'c', agent_id: 'sa', chat_session_id: 'chat', lifecycle: 'active' });
+     return null;
+   },
+ });
+ try {
+   const strip = view.host.querySelector('[data-testid="super-agent-context-strip"]');
+   assert.ok(strip, 'Super Agent context strip should render');
+   assert.match(strip.textContent, /飞书/);
+   assert.match(strip.textContent, /3 个活跃项目/);
+   const pills = [...strip.querySelectorAll('.sa-strip-pill')];
+   assert.equal(pills.length, 2);
+   pills[0].click();
+   pills[1].click();
+   await pause();
+   assert.deepEqual(navigations, [['channels'], ['projects']]);
+ } finally {
+   await view.cleanup();
+ }
+});

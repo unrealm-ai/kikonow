@@ -17,7 +17,8 @@ const taskExecutionSQL = `CASE WHEN ` + publicBlockReason + ` IS NOT NULL OR s.b
 const taskOwner = ` FROM manager_tasks k JOIN manager_sessions s ON s.id=COALESCE((SELECT ex.id FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL),CASE WHEN k.card_title IS NOT NULL THEN k.source_chat_session_id END)` + sessionJoins
 const cardExecution = `CASE WHEN hb.reason IS NOT NULL THEN 'blocked' WHEN s.mode='chat' THEN CASE WHEN lt.value->>'status'='running' THEN 'running' WHEN li.value->>'status'='queued' THEN 'queued' ELSE 'idle' END ELSE ` + taskExecutionSQL + ` END`
 
-var taskFrom = taskOwner + ` LEFT JOIN manager_task_card_editions ed ON (ed.task_id,ed.edition)=(k.id,k.card_edition)
+var taskFrom = taskOwner + ` LEFT JOIN platform_projects pj ON pj.workspace_id=k.workspace_id AND pj.id=k.project_id
+ LEFT JOIN manager_task_card_editions ed ON (ed.task_id,ed.edition)=(k.id,k.card_edition)
  LEFT JOIN LATERAL (SELECT to_jsonb(i)-'text' AS value FROM manager_inputs i WHERE i.session_id=s.id AND (s.mode<>'chat' OR EXISTS(SELECT FROM manager_task_card_inputs ci WHERE ci.input_id=i.id AND ci.task_id=k.id AND ci.edition=k.card_edition)) ORDER BY seq DESC LIMIT 1) li ON true
  LEFT JOIN LATERAL (SELECT (to_jsonb(t)-'result_summary'-'error'-'usage')||jsonb_build_object('turn_no',t.turn_no::text) AS value FROM manager_turns t WHERE t.session_id=s.id AND (s.mode<>'chat' OR EXISTS(SELECT FROM manager_task_card_inputs ci WHERE ci.input_id=t.input_id AND ci.task_id=k.id AND ci.edition=k.card_edition)) ORDER BY turn_no DESC LIMIT 1) lt ON true ` + taskHandoffBlock("s", "k", "ed")
 
@@ -38,7 +39,7 @@ const taskColumns = publicSessionColumns + `,k.id,k.created_at,a.name,a.avatar,k
  'supporting_facts',COALESCE((SELECT jsonb_agg(entry-'turn_id') FROM jsonb_array_elements(COALESCE(ed.progress->'supporting_facts','[]')) entry),'[]'),
  'supporting_materials',COALESCE((SELECT jsonb_agg(entry-'digest'-'session_id') FROM jsonb_array_elements(COALESCE(ed.progress->'supporting_files','[]')) entry),'[]'),
  'files',COALESCE((SELECT jsonb_agg(` + fileFields + `||jsonb_build_object('edition',ca.edition) ORDER BY ca.edition DESC,f.created_at,f.id)
- FROM manager_task_card_artifacts ca JOIN manager_task_artifacts f ON f.id=ca.artifact_id JOIN manager_turns ft ON ft.id=f.turn_id WHERE ca.task_id=k.id),'[]'::jsonb)) END, (` + businessCardSpace + `), (k.trigger_id IS NOT NULL),hb.reason,COALESCE((` + taskConversation + `)::text,'')`
+ FROM manager_task_card_artifacts ca JOIN manager_task_artifacts f ON f.id=ca.artifact_id JOIN manager_turns ft ON ft.id=f.turn_id WHERE ca.task_id=k.id),'[]'::jsonb)) END, (` + businessCardSpace + `), (k.trigger_id IS NOT NULL),hb.reason,COALESCE((` + taskConversation + `)::text,''),k.project_id,CASE WHEN pj.id IS NOT NULL THEN jsonb_build_object('id',pj.id,'name',pj.name,'status',pj.status) END`
 const fileFields = `jsonb_build_object('artifact_id',f.id,'name',f.name,'version',f.version,'size_bytes',f.size_bytes,'media_type',f.media_type,'session_id',ft.session_id)`
 
 // scanSession remains the single implementation of execution/admission reads.
@@ -50,13 +51,20 @@ type appendedScanner struct {
 func (r appendedScanner) Scan(dest ...any) error { return r.scanner.Scan(append(dest, r.extra...)...) }
 func scanTask(row scanner) (service.Task, error) {
 	var out service.Task
-	var input, turn, progress, card []byte
+	var input, turn, progress, card, projectRaw []byte
 	var businessSpace, handoffBlockReason *string
 	var fromTrigger bool
-	r := appendedScanner{scanner: row, extra: []any{&out.TaskID, &out.CreatedAt, &out.Agent.Name, &out.Agent.Avatar, &out.Source.ChatSessionID, &out.Source.ChatInputID, &input, &turn, &progress, &out.VideoGenerationStatus, &card, &businessSpace, &fromTrigger, &handoffBlockReason, &out.ConversationID, &out.WorkItemID}}
+	r := appendedScanner{scanner: row, extra: []any{&out.TaskID, &out.CreatedAt, &out.Agent.Name, &out.Agent.Avatar, &out.Source.ChatSessionID, &out.Source.ChatInputID, &input, &turn, &progress, &out.VideoGenerationStatus, &card, &businessSpace, &fromTrigger, &handoffBlockReason, &out.ConversationID, &out.ProjectID, &projectRaw, &out.WorkItemID}}
 	st, err := scanSession(r)
 	if err != nil {
 		return out, err
+	}
+	if len(projectRaw) > 0 {
+		var ref platform.ProjectRef
+		if err = json.Unmarshal(projectRaw, &ref); err != nil {
+			return out, err
+		}
+		out.Project = &ref
 	}
 	v := st.Session
 	out.PlanningState = v.PlanningState
@@ -184,18 +192,21 @@ func taskSelection(ctx context.Context, actor string, f service.TaskFilter) stri
 		access = "(" + access + " OR (k.card_title IS NOT NULL AND $5='' AND ($8='' OR (" + businessCardSpace + ")::text=$8) AND $9='' AND " + webCardAccess + "))"
 		// Private execution and relationship filters cannot probe a shared card.
 		if f.Conversation == "" && f.TaskSpace == "" && f.WorkItem == "" && f.LatestTurnStatus == "" && f.ExecutionState == "" && f.Lifecycle == "" {
-			access = "(" + access + " OR " + webFollower + ")"
+			access = "(" + access + " OR " + webFollower + " OR " + projectCardReadable + ")"
 		}
+	} else if webCardsScope(ctx, f.Project != "") && f.Conversation == "" && f.TaskSpace == "" && f.WorkItem == "" && f.LatestTurnStatus == "" && f.ExecutionState == "" && f.Lifecycle == "" {
+		access = "(" + access + " OR " + projectCardReadable + ")"
 	}
 	return taskFrom + ` WHERE s.workspace_id=$1 AND ` + access + `
  AND p.debug_package_ids IS NULL AND ($3='' OR position(lower($3) in lower(` + title + `))>0 OR k.id::text=lower($3))
  AND ($4='' OR s.agent_id::text=$4) AND ($5='' OR (` + taskConversation + `)::text=$5)
  AND ($6='' OR lt.value->>'status'=$6) AND ($7='' OR s.lifecycle=$7) AND ($8='' OR (CASE WHEN k.card_title IS NULL THEN s.task_space_id ELSE (` + businessCardSpace + `) END)::text=$8)
  AND ($9='' OR EXISTS(SELECT 1` + relatedWork + ` AND w.id=NULLIF($9,'')::uuid)) AND (NOT $10 OR k.card_title IS NOT NULL)
- AND ($11='' OR ($11='created' AND k.card_creator_user_id=$2) OR ($11='following' AND ` + webFollower + `))`
+ AND ($11='' OR ($11='created' AND k.card_creator_user_id=$2) OR ($11='following' AND ` + webFollower + `))
+ AND ($12='' OR k.project_id::text=$12)`
 }
 func taskArgs(w, actor string, f service.TaskFilter) []any {
-	return []any{w, actor, f.Q, f.Agent, f.Conversation, f.LatestTurnStatus, f.Lifecycle, f.TaskSpace, f.WorkItem, f.CardsOnly, f.Relation}
+	return []any{w, actor, f.Q, f.Agent, f.Conversation, f.LatestTurnStatus, f.Lifecycle, f.TaskSpace, f.WorkItem, f.CardsOnly, f.Relation, f.Project}
 }
 func (s *Store) TaskCounts(ctx context.Context, w, actor string, f service.TaskFilter) (map[string]int, error) {
 	state := cardExecution
@@ -225,17 +236,17 @@ func (s *Store) Tasks(ctx context.Context, w, actor string, f service.TaskFilter
 	args := append(taskArgs(w, actor, f), f.ExecutionState, f.BeforeID, f.BeforeTime, f.Limit, f.BusinessState)
 	// The conversation sidebar mixes ordinary tasks and cards. Preserve its
 	// session-only selection and include the same creator actions as detail.
-	withCardView := webCardsScope(ctx, f.CardsOnly || f.Conversation != "")
+	withCardView := webCardsScope(ctx, f.CardsOnly || f.Conversation != "" || f.Project != "")
 	columns := taskReadColumns
-	if withCardView && !f.CardsOnly {
+	if withCardView && !f.CardsOnly && f.Project == "" {
 		columns += ", true, false, jsonb_build_object('can_manage', k.card_creator_user_id=$2)"
 	} else if withCardView {
-		columns += ", COALESCE((" + sessionRead(ctx, actor) + "),false), (" + webCardAdmin + " AND NOT manager_web_task_card_can_comment(k.id,$2)), " + webCardMetadata
+		columns += ", COALESCE((" + sessionRead(ctx, actor) + "),false), (" + webCardAdmin + " AND NOT manager_web_task_card_can_comment(k.id,$2) AND NOT " + projectCardReadable + "), " + webCardMetadata
 	}
 	rows, err := s.DB.QueryContext(ctx, `SELECT `+columns+taskSelection(ctx, actor, f)+`
- AND ($12='' OR (`+cardExecution+`)=$12) AND ($13='' OR (k.created_at,k.id)<($14::timestamptz,NULLIF($13,'')::uuid))
- AND ($16='' OR (`+cardBusinessState+`)=$16)
- ORDER BY k.created_at DESC,k.id DESC LIMIT $15`, args...)
+ AND ($13='' OR (`+cardExecution+`)=$13) AND ($14='' OR (k.created_at,k.id)<($15::timestamptz,NULLIF($14,'')::uuid))
+ AND ($17='' OR (`+cardBusinessState+`)=$17)
+ ORDER BY k.created_at DESC,k.id DESC LIMIT $16`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -295,8 +306,8 @@ func (s *Store) Task(ctx context.Context, w, actor, id string) (service.TaskDeta
 	var notFound *service.Error
 	if errors.As(err, &notFound) && notFound.Code == "resource_not_found" && webCardsScope(ctx, true) {
 		var admin bool
-		shared := tx.QueryRowContext(ctx, `SELECT `+taskReadColumns+`, (`+webCardAdmin+` AND NOT manager_web_task_card_can_comment(k.id,$2)),`+webCardMetadata+taskFrom+`
-   WHERE s.workspace_id=$1 AND k.id=$3 AND k.card_title IS NOT NULL AND (`+webCardAccess+` OR `+webFollower+`)`, w, actor, id)
+		shared := tx.QueryRowContext(ctx, `SELECT `+taskReadColumns+`, (`+webCardAdmin+` AND NOT manager_web_task_card_can_comment(k.id,$2) AND NOT `+projectCardReadable+`),`+webCardMetadata+taskFrom+`
+   WHERE s.workspace_id=$1 AND k.id=$3 AND k.card_title IS NOT NULL AND (`+webCardAccess+` OR `+webFollower+` OR `+projectCardReadable+`)`, w, actor, id)
 		v, err = scanTask(appendedScanner{scanner: shared, extra: []any{&admin, &metadata}})
 		v.AdminCardRead = admin
 		if err != nil {
@@ -400,8 +411,12 @@ func taskResultPreview(turn, text string) *service.TaskResultPreview {
 
 func (s *Store) TaskReports(ctx context.Context, w, actor, id string, f service.ReportFilter) ([]service.TaskReportEntry, error) {
 	// An empty list must still distinguish an inaccessible Task from no reports.
+	reportAccess := sessionRead(ctx, actor)
+	if webCardsScope(ctx, true) {
+		reportAccess = "(" + reportAccess + " OR " + projectCardReadable + ")"
+	}
 	var session string
-	err := s.DB.QueryRowContext(ctx, `SELECT CASE WHEN s.mode='task' THEN s.id::text ELSE '' END`+taskOwner+` WHERE s.workspace_id=$1 AND `+sessionRead(ctx, actor)+` AND k.id=$3`, w, actor, id).Scan(&session)
+	err := s.DB.QueryRowContext(ctx, `SELECT CASE WHEN s.mode='task' THEN s.id::text ELSE '' END`+taskOwner+` WHERE s.workspace_id=$1 AND `+reportAccess+` AND k.id=$3`, w, actor, id).Scan(&session)
 	if err != nil {
 		return nil, visibleError(err)
 	}
@@ -417,7 +432,12 @@ func (s *Store) TaskReports(ctx context.Context, w, actor, id string, f service.
  LEFT JOIN manager_turns t ON t.input_id=i.id LEFT JOIN manager_task_reports r ON r.source_input_id=i.id AND r.target_session_id=k.source_chat_session_id
  LEFT JOIN manager_inputs target ON target.id=r.target_input_id LEFT JOIN manager_turns target_turn ON target_turn.id=target.turn_id
  WHERE i.session_id=$3 AND i.workspace_id=$1
- AND EXISTS(SELECT 1 `+sessionFrom+` WHERE s.id=i.session_id AND s.workspace_id=i.workspace_id AND `+sessionRead(ctx, actor)+`)
+ AND (EXISTS(SELECT 1 `+sessionFrom+` WHERE s.id=i.session_id AND s.workspace_id=i.workspace_id AND `+sessionRead(ctx, actor)+`)`+func() string {
+		if webCardsScope(ctx, true) {
+			return ` OR ` + projectCardReadable
+		}
+		return ""
+	}()+`)
  AND ((t.status IN ('completed','failed','interrupted','canceled')) OR (i.turn_id IS NULL AND i.status IN ('canceled','rejected')))
  AND ($4='' OR t.id::text=$4) AND ($5='' OR i.id::text=$5) AND ($6::bigint=0 OR i.seq<$6)
  ORDER BY i.seq DESC LIMIT $7`, w, actor, session, f.Turn, f.Input, f.Before, f.Limit)

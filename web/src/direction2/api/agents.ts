@@ -5,8 +5,14 @@ import { platformRequest, post } from './platform';
 export interface AgentConfiguration {
   name: string; role: string; avatar: string; instruction: string; model_profile_id?: string; platform_model_id?: string;
 }
+export interface AgentProjectRef {
+  id: string;
+  name: string;
+  status: 'active' | 'archived';
+}
 export interface Agent extends AgentConfiguration {
   is_assistant?: boolean;
+  projects?: AgentProjectRef[];
   model_locked?: boolean;
   reasoning_effort?: string;
   codex_reasoning?: CodexReasoning;

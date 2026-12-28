@@ -123,4 +123,5 @@ Backend 各副本都可即时分配，数据库锁和约束防止双分配与超
 - 平铺事件字段、五类核心 type 和增量如何消费？见[会话事件协议 v1](../../backend/docs/session-events.md)；type 是预设计目录，按功能需要采用定义，不要求一次全部实现。
 - 主 chat 如何通过远程 MCP 创建、查询、继续和停止任务会话？见[task_delegation](../../backend/docs/task-delegation-mcp.md)；六个查询式工具已实现，外部业务 MCP 仍未实现，结果回报不等于 MCP 创建响应或自动唤醒。
 - 资源及数据归属、恢复边界？见[领域模型](domain-model.md)、[数据归属](data-ownership.md)、[运行时与隔离](runtime-and-isolation.md)。
+- Super Agent 跨渠道统一助手、五实体边界与 Project（权限 / 插件 / AI 员工）隔离设计？见[Super Agent 与 Project 架构设计](super-agent-projects.md)。
 - 后续渠道与协作流程？见[对话与任务](../flows/conversation-and-task.md)、[触发与分配](../flows/triggers-and-dispatch.md)、[人工继续与事项交接](../flows/human-and-handoff.md)。

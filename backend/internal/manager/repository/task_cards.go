@@ -27,8 +27,9 @@ const cardHandoffHistory = `COALESCE((SELECT jsonb_agg(row.item ORDER BY row.cre
  WHERE h.task_id=k.id ORDER BY h.created_at DESC,h.id DESC LIMIT 30) row),'[]'::jsonb)`
 
 type cardBinding struct {
-	ID      string
-	Edition int
+	ID        string
+	Edition   int
+	ProjectID string
 }
 
 func workspaceMCPInlineCardArtifact(taskScoped bool) string {
@@ -171,7 +172,7 @@ func boundCard(ctx context.Context, tx *sql.Tx, src workSource, selected string)
 	if err := bindCurrentChatCard(ctx, tx, src, selected); err != nil {
 		return b, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT k.id,b.edition,k.card_edition=b.edition AND e.state IN ('working','awaiting_files')
+	rows, err := tx.QueryContext(ctx, `SELECT k.id,b.edition,COALESCE(k.project_id::text,''),k.card_edition=b.edition AND e.state IN ('working','awaiting_files')
  AND COALESCE(ex.id,k.source_chat_session_id)=$2 FROM manager_task_card_inputs b JOIN manager_tasks k ON k.id=b.task_id
  JOIN manager_task_card_editions e ON (e.task_id,e.edition)=(b.task_id,b.edition)
  LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL
@@ -185,7 +186,7 @@ func boundCard(ctx context.Context, tx *sql.Tx, src workSource, selected string)
 		if b.ID != "" {
 			return b, service.Fail("card_required", 409, "本轮包含多个任务，请指定 task_id")
 		}
-		if err = rows.Scan(&b.ID, &b.Edition, &writable); err != nil {
+		if err = rows.Scan(&b.ID, &b.Edition, &b.ProjectID, &writable); err != nil {
 			return b, err
 		}
 	}
@@ -412,39 +413,8 @@ func (s *Store) beginCard(ctx context.Context, tx *sql.Tx, src workSource, conve
 	id := arg.TaskID
 	fresh := false
 	if id == "" {
-		if arg.RelatedTaskID != "" {
-			var allowed bool
-			if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM manager_tasks k JOIN manager_inputs i ON i.id=$3 WHERE k.id=$1 AND k.source_chat_session_id=$2 AND `+channelCardOwner+`)`, arg.RelatedTaskID, src.session, src.input).Scan(&allowed); err != nil {
-				return nil, err
-			}
-			if !allowed {
-				return nil, service.Fail("resource_not_found", 404, "关联任务不可见")
-			}
-		}
-		body, err := json.Marshal(arg)
-		if err != nil {
-			return nil, err
-		}
-		hash := sha256.Sum256(body)
-		digest := hex.EncodeToString(hash[:])
-		original, requestKey, err := cardCreationIdentity(ctx, tx, src.input, arg.RequestKey)
-		if err != nil {
-			return nil, err
-		}
-		start := time.Now()
-		err = tx.QueryRowContext(ctx, `INSERT INTO manager_tasks(id,workspace_id,agent_id,conversation_id,source_chat_session_id,source_chat_input_id,card_title,card_goal,card_key,card_request_digest,related_task_id)
- VALUES(gen_random_uuid(),$1,$2,$3,$4, $5,$6,$7,$8,$9,NULLIF($10,'')::uuid) ON CONFLICT (source_chat_input_id,card_key) WHERE card_key IS NOT NULL DO NOTHING RETURNING id`,
-			src.workspace, src.agent, conversation, src.session, original, arg.Title, arg.Goal, requestKey, digest, arg.RelatedTaskID).Scan(&id)
-		if timing != nil {
-			timing.CardInsert = time.Since(start)
-		}
-		fresh = err == nil
-		if errors.Is(err, sql.ErrNoRows) {
-			err = tx.QueryRowContext(ctx, `SELECT id FROM manager_tasks WHERE source_chat_input_id=$1 AND card_key=$2 AND card_request_digest=$3`, original, requestKey, digest).Scan(&id)
-			if errors.Is(err, sql.ErrNoRows) {
-				return nil, service.Fail("idempotency_conflict", 409, "创建键已用于其他任务")
-			}
-		}
+		var err error
+		id, fresh, err = insertFreshCard(ctx, tx, src, conversation, arg, timing)
 		if err != nil {
 			return nil, err
 		}
@@ -498,7 +468,7 @@ func (s *Store) beginCard(ctx context.Context, tx *sql.Tx, src workSource, conve
 				return nil, err
 			}
 		}
-		binding := cardBinding{id, edition}
+		binding := cardBinding{ID: id, Edition: edition}
 		if len(arg.Steps) > 0 && (op == "create_task" || op == "revise_task" && previous != edition) {
 			plan := progressRecord{ReportedProgress: service.ReportedProgress{TurnID: src.turn, PlanVersion: "1", Steps: arg.InitialSteps()}}
 			err = saveCardProgress(ctx, tx, binding, &plan)
@@ -510,6 +480,58 @@ func (s *Store) beginCard(ctx context.Context, tx *sql.Tx, src workSource, conve
 		}
 	}
 	return readCardReceipt(ctx, tx, id)
+}
+
+func insertFreshCard(ctx context.Context, tx *sql.Tx, src workSource, conversation string, arg service.WorkArguments, timing *service.TaskCardTiming) (string, bool, error) {
+	if arg.ProjectID != "" {
+		if arg.DeferStart {
+			return "", false, service.Fail("project_task_defer_unsupported", 400, "项目任务卡不支持延迟启动，请直接创建并委派给项目 AI 员工")
+		}
+		if !service.ValidID(arg.ProjectID) {
+			return "", false, service.Fail("invalid_card", 400, "项目标识无效")
+		}
+		if err := authorizeWorkProjectAccess(ctx, tx, src, arg.ProjectID); err != nil {
+			return "", false, err
+		}
+	}
+	if arg.RelatedTaskID != "" {
+		var allowed bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM manager_tasks k JOIN manager_inputs i ON i.id=$3 WHERE k.id=$1 AND k.source_chat_session_id=$2 AND `+channelCardOwner+`)`, arg.RelatedTaskID, src.session, src.input).Scan(&allowed); err != nil {
+			return "", false, err
+		}
+		if !allowed {
+			return "", false, service.Fail("resource_not_found", 404, "关联任务不可见")
+		}
+	}
+	body, err := json.Marshal(arg)
+	if err != nil {
+		return "", false, err
+	}
+	hash := sha256.Sum256(body)
+	digest := hex.EncodeToString(hash[:])
+	original, requestKey, err := cardCreationIdentity(ctx, tx, src.input, arg.RequestKey)
+	if err != nil {
+		return "", false, err
+	}
+	var id string
+	start := time.Now()
+	err = tx.QueryRowContext(ctx, `INSERT INTO manager_tasks(id,workspace_id,agent_id,conversation_id,source_chat_session_id,source_chat_input_id,card_title,card_goal,card_key,card_request_digest,related_task_id,project_id)
+ VALUES(gen_random_uuid(),$1,$2,$3,$4, $5,$6,$7,$8,$9,NULLIF($10,'')::uuid,NULLIF($11,'')::uuid) ON CONFLICT (source_chat_input_id,card_key) WHERE card_key IS NOT NULL DO NOTHING RETURNING id`,
+		src.workspace, src.agent, conversation, src.session, original, arg.Title, arg.Goal, requestKey, digest, arg.RelatedTaskID, arg.ProjectID).Scan(&id)
+	if timing != nil {
+		timing.CardInsert = time.Since(start)
+	}
+	fresh := err == nil
+	if errors.Is(err, sql.ErrNoRows) {
+		err = tx.QueryRowContext(ctx, `SELECT id FROM manager_tasks WHERE source_chat_input_id=$1 AND card_key=$2 AND card_request_digest=$3`, original, requestKey, digest).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", false, service.Fail("idempotency_conflict", 409, "创建键已用于其他任务")
+		}
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return id, fresh, nil
 }
 
 func (s *Store) recordCardCreation(ctx context.Context, tx *sql.Tx, src workSource, conversation, actor, id string, arg service.WorkArguments) error {
@@ -641,6 +663,7 @@ func cardReceipt(ctx context.Context, tx *sql.Tx, id string, creatorView bool) (
  FROM manager_sessions ex `+taskHandoffBlock("ex", "k", "ed")+` WHERE ex.task_id=k.id AND ex.card_released_at IS NULL),
  'handoffs',`+cardHandoffHistory+`,'required_files',ed.required_files,'result',ed.result,'sub_session_id',(SELECT ex.id FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL AND k.planning_state='started'),'background',EXISTS(SELECT FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL AND k.planning_state='started'),'plan_version',COALESCE(ed.progress->>'plan_version','0'),'progress',ed.progress-'request_digest'-'supporting_files','supporting_materials',COALESCE((SELECT jsonb_agg(entry-'digest'-'session_id') FROM jsonb_array_elements(COALESCE(ed.progress->'supporting_files','[]')) entry),'[]'),'files',COALESCE((SELECT jsonb_agg(jsonb_build_object('artifact_id',a.id,'edition',ca.edition,'name',a.name)) FROM manager_task_card_artifacts ca JOIN manager_task_artifacts a ON a.id=ca.artifact_id WHERE ca.task_id=k.id),'[]'))
  || CASE WHEN (`+businessCardSpace+`) IS NOT NULL THEN jsonb_build_object('task_space_id',(`+businessCardSpace+`)) ELSE '{}'::jsonb END
+ || CASE WHEN k.project_id IS NOT NULL THEN jsonb_build_object('project_id',k.project_id,'project_name',COALESCE((SELECT pj.name FROM platform_projects pj WHERE pj.workspace_id=k.workspace_id AND pj.id=k.project_id),'')) ELSE '{}'::jsonb END
  || CASE WHEN $2 THEN jsonb_build_object('can_manage',true,'creator',`+cardCreatorName+`,'confirmer',`+cardConfirmer+`) ELSE '{}'::jsonb END
  `+cardFactsFrom+` WHERE k.id=$1`, id, creatorView).Scan(&data)
 	return data, err
@@ -649,7 +672,8 @@ func cardReceipt(ctx context.Context, tx *sql.Tx, id string, creatorView bool) (
 // The input scope is authenticated by HarnessConfig before this lookup.
 func (s *Store) cardContext(ctx context.Context, c *service.HarnessConfig) error {
 	return s.DB.QueryRowContext(ctx, `SELECT COALESCE((SELECT (jsonb_build_object('task_id',k.id,'sub_session_id',ex.id,'background',ex.id IS NOT NULL,'planning_state',k.planning_state,'planning_version',k.planning_version::text,'edition',e.edition,'title',k.card_title,'requirements',e.requirements,'handoffs',`+cardHandoffHistory+`,'required_files',e.required_files,'needs_acceptance',e.needs_acceptance,'state',CASE WHEN k.planning_state='planned' THEN 'planned' ELSE e.state END,'waiting_confirmation',EXISTS(SELECT FROM manager_human_requests r WHERE r.card_task_id=k.id AND r.card_gate_released_at IS NULL AND r.state IN ('preparing','pending','blocked','revised')),'plan_version',COALESCE(e.progress->>'plan_version','0'),'progress',e.progress-'request_digest'-'supporting_files','selected_artifact',f.name,'selected_artifact_id',f.id,'files',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'name',a.name,'edition',ca.edition,'path',a.path)) FROM manager_task_card_artifacts ca JOIN manager_task_artifacts a ON a.id=ca.artifact_id WHERE ca.task_id=k.id AND (NOT owner.card_handoff_execution OR EXISTS(SELECT FROM manager_turns ft WHERE ft.id=a.turn_id AND ft.session_id=owner.id))),'[]'::jsonb),'video_requests',COALESCE((SELECT jsonb_agg(jsonb_build_object('generation_id',g.id,'state',g.status)) FROM platform_video_generations g WHERE (g.card_task_id,g.card_edition)=(e.task_id,e.edition)),'[]'::jsonb))
- || CASE WHEN (`+businessCardSpace+`) IS NOT NULL THEN jsonb_build_object('task_space_id',(`+businessCardSpace+`)) ELSE '{}'::jsonb END)::text
+ || CASE WHEN (`+businessCardSpace+`) IS NOT NULL THEN jsonb_build_object('task_space_id',(`+businessCardSpace+`)) ELSE '{}'::jsonb END
+ || CASE WHEN k.project_id IS NOT NULL THEN jsonb_build_object('project_id',k.project_id,'project_name',COALESCE((SELECT pj.name FROM platform_projects pj WHERE pj.workspace_id=k.workspace_id AND pj.id=k.project_id),'')) ELSE '{}'::jsonb END)::text
  FROM manager_inputs i JOIN manager_sessions owner ON owner.id=i.session_id JOIN manager_tasks k ON k.id=COALESCE(i.focus_task_id,owner.task_id)
  JOIN manager_task_card_editions e ON (e.task_id,e.edition)=(k.id,k.card_edition) LEFT JOIN manager_inputs original ON original.id=i.delegated_from_input_id AND original.focus_task_id=k.id LEFT JOIN manager_task_artifacts f ON f.id=COALESCE(i.focus_artifact_id,original.focus_artifact_id) LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL AND k.planning_state='started' WHERE i.id=$1),(SELECT jsonb_build_object('selected_artifact_id',f.id,'selected_artifact',f.name)::text FROM manager_inputs i JOIN manager_task_artifacts f ON f.id=i.focus_artifact_id WHERE i.id=$1 AND i.focus_task_id IS NULL),'')`, c.InputID).Scan(&c.CardContext)
 }
@@ -665,7 +689,7 @@ func listChatCards(ctx context.Context, tx *sql.Tx, src workSource, arg service.
 		return nil, service.Fail("invalid_card", 400, "任务卡业务状态无效")
 	}
 	limit := arg.Limit
-	if limit < 0 || limit > 50 || arg.BeforeTaskID != "" && !service.ValidID(arg.BeforeTaskID) {
+	if limit < 0 || limit > 50 || arg.BeforeTaskID != "" && !service.ValidID(arg.BeforeTaskID) || arg.ProjectID != "" && !service.ValidID(arg.ProjectID) {
 		return nil, service.Fail("invalid_card", 400, "任务列表分页参数无效")
 	}
 	if limit == 0 {
@@ -684,14 +708,17 @@ func listChatCards(ctx context.Context, tx *sql.Tx, src workSource, arg service.
 	rows, err := tx.QueryContext(ctx, `SELECT k.id,`+chatTitle+`,ed.edition,CASE WHEN k.planning_state='planned' THEN 'planned' ELSE ed.state END,`+chatSharedResult+`,
  s.mode='task' AND k.planning_state='started',
  EXISTS(SELECT FROM manager_human_requests r WHERE r.card_task_id=k.id AND r.card_edition=ed.edition AND r.card_gate_released_at IS NULL AND r.state IN ('preparing','pending','blocked','revised')),
- business.state,a.name,COALESCE(`+chatCreator+`,false),sent.confirmed_at,sent.result_status,k.planning_state,k.planning_version::text
- `+cardFactsFrom+cardReader+chatDelivery+` LEFT JOIN manager_tasks anchor ON anchor.id=NULLIF($4,'')::uuid
+ business.state,a.name,COALESCE(`+chatCreator+`,false),sent.confirmed_at,sent.result_status,k.planning_state,k.planning_version::text,
+ COALESCE(k.project_id::text,''),COALESCE(pj.name,'')
+ `+cardFactsFrom+cardReader+chatDelivery+` LEFT JOIN platform_projects pj ON pj.workspace_id=k.workspace_id AND pj.id=k.project_id
+ LEFT JOIN manager_tasks anchor ON anchor.id=NULLIF($4,'')::uuid
  CROSS JOIN LATERAL (SELECT `+cardBusinessState+` AS state) business
  WHERE i.session_id=$1 AND `+chatCanRead+` AND position(lower($2) in lower(`+chatTitle+`))>0
  AND ($6='all' OR ($6='unfinished' AND business.state IN ('planned','working','confirmation','review','blocked','stopping')) OR business.state=$6)
  AND ($6 NOT IN ('planned','unfinished') OR k.planning_state<>'planned' OR s.lifecycle='active')
+ AND ($7='' OR k.project_id::text=$7)
  AND (anchor.id IS NULL OR (k.created_at,k.id)<(anchor.created_at,anchor.id))
- ORDER BY k.created_at DESC,k.id DESC LIMIT $5`, src.session, arg.Query, src.input, arg.BeforeTaskID, limit+1, state)
+ ORDER BY k.created_at DESC,k.id DESC LIMIT $5`, src.session, arg.Query, src.input, arg.BeforeTaskID, limit+1, state, arg.ProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -706,13 +733,18 @@ func listChatCards(ctx context.Context, tx *sql.Tx, src workSource, arg service.
 		var id, title, state, result string
 		var edition int
 		var background, waiting, manage bool
-		var business, handler, planning, version string
+		var business, handler, planning, version, projectID, projectName string
 		var published *time.Time
 		var outcome *string
-		if err = rows.Scan(&id, &title, &edition, &state, &result, &background, &waiting, &business, &handler, &manage, &published, &outcome, &planning, &version); err != nil {
+		if err = rows.Scan(&id, &title, &edition, &state, &result, &background, &waiting, &business, &handler, &manage, &published, &outcome, &planning, &version, &projectID, &projectName); err != nil {
 			return nil, err
 		}
-		items = append(items, map[string]any{"task_id": id, "title": title, "edition": edition, "state": state, "result": result, "background": background, "waiting_confirmation": waiting, "business_state": business, "handler": handler, "can_manage": manage, "published_at": published, "result_status": outcome, "planning_state": planning, "planning_version": version})
+		item := map[string]any{"task_id": id, "title": title, "edition": edition, "state": state, "result": result, "background": background, "waiting_confirmation": waiting, "business_state": business, "handler": handler, "can_manage": manage, "published_at": published, "result_status": outcome, "planning_state": planning, "planning_version": version}
+		if projectID != "" {
+			item["project_id"] = projectID
+			item["project_name"] = projectName
+		}
+		items = append(items, item)
 	}
 	return map[string]any{"items": items, "next_before_task_id": next}, rows.Err()
 }

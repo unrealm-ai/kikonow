@@ -94,7 +94,7 @@ func currentCardOperation(op string) bool {
 
 func cardScopedWorkOperation(op, task string) bool {
 	switch op {
-	case "get_card", "list_task_cards", "create_task":
+	case "get_card", "list_task_cards", "create_task", "list_projects", "get_project":
 		return true
 	case "finish_task", "read_task_artifact", "artifact_publish", "stop_card", "supplement_card":
 		return service.ValidID(task)
@@ -136,6 +136,9 @@ func (s *Store) WorkTool(ctx context.Context, scope service.WorkScope, op string
 	}
 	if err = prepareWorkToolScope(ctx, tx, src, op, &arg); err != nil {
 		return nil, err
+	}
+	if op == "list_projects" || op == "get_project" {
+		return projectWorkTool(ctx, tx, src, op, arg)
 	}
 	background, err := backgroundCardCreation(ctx, tx, src, op)
 	if err != nil {

@@ -20,6 +20,7 @@ type Plugin struct {
 	Scope                 string         `json:"scope"`
 	Listed                bool           `json:"listed"`
 	AssignedAgentCount    int            `json:"assigned_agent_count"`
+	AssignedProjectCount  int            `json:"assigned_project_count"`
 	ID                    string         `json:"id"`
 	Name                  string         `json:"name"`
 	Description           string         `json:"description"`

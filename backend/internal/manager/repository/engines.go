@@ -336,9 +336,11 @@ func (s *Store) HarnessConfig(ctx context.Context, engine, session, assignment s
  COALESCE(wf.event_id::text,''),COALESCE(we.body_hash,''),wf.body,
  COALESCE((SELECT tz.timezone FROM platform_timezone_settings tz WHERE tz.singleton),''),
  CASE WHEN s.mode<>'chat' THEN '' WHEN `+chatIsGroup+` THEN 'group' ELSE 'private' END,
- `+chatSceneName+`,a.reasoning_effort,s.task_execution_epoch IS NOT NULL
+ `+chatSceneName+`,a.reasoning_effort,s.task_execution_epoch IS NOT NULL,COALESCE(tk.project_id::text,''),COALESCE((pj.permissions->'execution_policy'->>'require_human_confirmation_for_writes')::boolean,false)
  FROM admission JOIN manager_inputs i ON i.id=admission.id JOIN manager_sessions s ON i.session_id=s.id LEFT JOIN manager_conversations c ON c.id=s.conversation_id
  LEFT JOIN manager_task_spaces p ON p.id=s.task_space_id JOIN platform_agents a ON a.id=s.agent_id
+ LEFT JOIN manager_tasks tk ON tk.id=s.task_id AND tk.workspace_id=s.workspace_id
+ LEFT JOIN platform_projects pj ON pj.id=tk.project_id AND pj.workspace_id=s.workspace_id
  LEFT JOIN manager_trigger_events we ON we.id=i.trigger_event_id AND we.session_id=s.id AND we.task_id=s.task_id AND we.trigger_id=s.trigger_id
  LEFT JOIN manager_task_reports report ON i.notification_id IS NOT NULL AND report.id=i.report_id AND report.status='admitted' AND report.target_input_id=i.id
  LEFT JOIN manager_inputs report_source ON report_source.id=report.source_input_id AND report_source.workspace_id=s.workspace_id
@@ -349,7 +351,7 @@ func (s *Store) HarnessConfig(ctx context.Context, engine, session, assignment s
  LEFT JOIN manager_webhook_payloads wf ON wf.event_id=we.id AND we.input_id=i.id AND wf.as_file
  LEFT JOIN platform_agent_versions av ON s.mode='task' AND av.workspace_id=s.workspace_id AND av.agent_id=s.agent_id AND av.version=(s.configuration->>'agent_version')::bigint
  WHERE (admission.actor_allowed OR manager_human_chat_input_allowed(i.id)) AND s.stop_revision=s.applied_stop_revision AND COALESCE(c.lifecycle,p.lifecycle)='active' AND s.lifecycle='active' AND a.enabled AND manager_execution_epoch_matches(i.id,a.admission_epoch)`, engine, session, assignment, generation, input).
-		Scan(&cfg.SessionID, &cfg.WorkspaceID, &cfg.AgentID, &cfg.ConversationID, &cfg.TaskSpaceID, &cfg.TaskID, &cfg.Mode, &data, &actor, &cfg.TriggerID, &cfg.TriggerVersion, &cfg.TriggerEventID, &cfg.ChannelPrincipalID, &cfg.ChannelGeneration, &cfg.WebGroup, &cfg.ReportOnly, &cfg.PreserveAssistantCatalogue, &cfg.EmployeeManagementEligible, &cfg.KikoAssistant, &cfg.ChatExecution, &cfg.ChatCatalogChannel, &cfg.ChatCatalogPrivate, &cfg.ChatCatalogGroup, &cfg.ChatAdmissionKey, &cfg.HumanTools, &cfg.ConfirmationOnly, &cfg.CardBoundaryCorrection, &cfg.Employee.Name, &cfg.Employee.Role, &cfg.Employee.Instruction, &cfg.TodoStarted, &file.EventID, &file.SHA256, &file.Body, &cfg.ScheduleTimezone, &cfg.ChatScene.Kind, &cfg.ChatScene.Name, &preference, &acceptedTask)
+		Scan(&cfg.SessionID, &cfg.WorkspaceID, &cfg.AgentID, &cfg.ConversationID, &cfg.TaskSpaceID, &cfg.TaskID, &cfg.Mode, &data, &actor, &cfg.TriggerID, &cfg.TriggerVersion, &cfg.TriggerEventID, &cfg.ChannelPrincipalID, &cfg.ChannelGeneration, &cfg.WebGroup, &cfg.ReportOnly, &cfg.PreserveAssistantCatalogue, &cfg.EmployeeManagementEligible, &cfg.KikoAssistant, &cfg.ChatExecution, &cfg.ChatCatalogChannel, &cfg.ChatCatalogPrivate, &cfg.ChatCatalogGroup, &cfg.ChatAdmissionKey, &cfg.HumanTools, &cfg.ConfirmationOnly, &cfg.CardBoundaryCorrection, &cfg.Employee.Name, &cfg.Employee.Role, &cfg.Employee.Instruction, &cfg.TodoStarted, &file.EventID, &file.SHA256, &file.Body, &cfg.ScheduleTimezone, &cfg.ChatScene.Kind, &cfg.ChatScene.Name, &preference, &acceptedTask, &cfg.ProjectID, &cfg.ProjectRequireWriteConfirmation)
 	if err != nil {
 		return cfg, "", visibleError(err)
 	}
@@ -384,7 +386,7 @@ func (s *Store) HarnessConfig(ctx context.Context, engine, session, assignment s
 		if cfg.Mode == "chat" && cfg.ChatCatalogGroup {
 			scope = platform.WithGroupToolCatalog(scope)
 		}
-		if cfg.Mode == "task" && acceptedTask && cfg.Configuration.Capabilities != nil && (cfg.TaskSpaceID == "" || cfg.TriggerID != "" || cfg.WorkAssignmentID != "") {
+		if cfg.Mode == "task" && acceptedTask && cfg.Configuration.Capabilities != nil && (cfg.TaskSpaceID == "" || cfg.TriggerID != "" || cfg.WorkAssignmentID != "" || cfg.ProjectID != "") {
 			// The task accepted its own pins when its session was created.
 			cfg.FrozenTaskAdmission = true
 			setExecutionCapabilities(&cfg, *cfg.Configuration.Capabilities)

@@ -4,11 +4,13 @@ import { computed, useId } from 'vue';
 export type RailNavIconKind =
   | 'market'
   | 'home'
+  | 'projects'
   | 'employees'
   | 'templates'
   | 'chat'
   | 'tasks'
   | 'resources'
+  | 'channels'
   | 'settings'
   | 'platform-admin'
   | 'mcp'
@@ -243,6 +245,36 @@ const resolvedKind = computed(() => (props.kind === 'home' ? 'market' : props.ki
       <linearGradient :id="id('com-back-v')" x1="14" y1="6" x2="21" y2="20" gradientUnits="userSpaceOnUse">
         <stop offset="0%" stop-color="#86EFCE" />
         <stop offset="100%" stop-color="#28C392" />
+      </linearGradient>
+
+      <!-- 11. Projects (Indigo-Cobalt Folder + Workspace Layers) -->
+      <linearGradient :id="id('proj-v1')" x1="3" y1="5" x2="21" y2="20" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#60A5FA" />
+        <stop offset="52%" stop-color="#3B82F6" />
+        <stop offset="100%" stop-color="#1D4ED8" />
+      </linearGradient>
+      <linearGradient :id="id('proj-tab-r')" x1="3" y1="4" x2="14" y2="9" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#A8C5E8" />
+        <stop offset="100%" stop-color="#769CC9" />
+      </linearGradient>
+      <linearGradient :id="id('proj-tab-v')" x1="3" y1="4" x2="14" y2="9" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#93C5FD" />
+        <stop offset="100%" stop-color="#2563EB" />
+      </linearGradient>
+
+      <!-- 12. IM Channels (Teal-Emerald Omnichannel Signal Hub) -->
+      <linearGradient :id="id('ch-v1')" x1="3" y1="4" x2="21" y2="20" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#34D399" />
+        <stop offset="52%" stop-color="#10B981" />
+        <stop offset="100%" stop-color="#047857" />
+      </linearGradient>
+      <linearGradient :id="id('ch-node-r')" x1="14" y1="3" x2="21" y2="11" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#9ADAC3" />
+        <stop offset="100%" stop-color="#5DB596" />
+      </linearGradient>
+      <linearGradient :id="id('ch-node-v')" x1="14" y1="3" x2="21" y2="11" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#6EE7B7" />
+        <stop offset="100%" stop-color="#059669" />
       </linearGradient>
     </defs>
 
@@ -576,6 +608,50 @@ const resolvedKind = computed(() => (props.kind === 'home' ? 'market' : props.ki
         />
         <rect x="5.4" y="7.1" width="13.2" height="2.7" rx="1.35" :fill="`url(#${id('spec')})`" />
         <circle cx="12" cy="13.65" r="1.85" :fill="`url(#${id('mcp-core-v')})`" />
+      </g>
+    </template>
+
+    <!-- 11. Projects -->
+    <template v-else-if="resolvedKind === 'projects'">
+      <g class="ri-rest">
+        <path
+          d="M3.2 7.2C3.2 5.65 4.45 4.4 6 4.4H9.65C10.32 4.4 10.96 4.7 11.38 5.22L12.5 6.6H18C19.55 6.6 20.8 7.85 20.8 9.4V10.6H3.2V7.2Z"
+          :fill="`url(#${id('proj-tab-r')})`"
+        />
+        <rect x="3.2" y="8.6" width="17.6" height="11.2" rx="2.8" :fill="`url(#${id('stone')})`" />
+        <rect x="3.2" y="8.6" width="17.6" height="4.2" rx="2.4" :fill="`url(#${id('spec-soft')})`" />
+        <rect x="6.5" y="13.2" width="11" height="1.8" rx="0.9" fill="#FFFFFF" fill-opacity="0.88" />
+      </g>
+      <g class="ri-vivid">
+        <path
+          d="M3.2 7.2C3.2 5.65 4.45 4.4 6 4.4H9.65C10.32 4.4 10.96 4.7 11.38 5.22L12.5 6.6H18C19.55 6.6 20.8 7.85 20.8 9.4V10.6H3.2V7.2Z"
+          :fill="`url(#${id('proj-tab-v')})`"
+        />
+        <rect x="3.2" y="8.6" width="17.6" height="11.2" rx="2.8" :fill="`url(#${id('proj-v1')})`" />
+        <rect x="3.2" y="8.6" width="17.6" height="4.4" rx="2.4" :fill="`url(#${id('spec')})`" />
+        <rect x="6.5" y="13.2" width="11" height="1.8" rx="0.9" fill="#FFFFFF" fill-opacity="0.95" />
+      </g>
+    </template>
+
+    <!-- 12. IM Channels -->
+    <template v-else-if="resolvedKind === 'channels'">
+      <g class="ri-rest">
+        <circle cx="17.4" cy="6.6" r="3.1" :fill="`url(#${id('ch-node-r')})`" />
+        <path
+          d="M5.2 6.8H13.2C14.8 6.8 16.1 8.1 16.1 9.7V15.1C16.1 16.7 14.8 18 13.2 18H8.1L4.6 20.1C4.22 20.32 3.76 19.98 3.88 19.55L4.52 17.35C3.6 16.72 3 15.68 3 14.5V9.7C3 8.1 4.02 6.8 5.2 6.8Z"
+          :fill="`url(#${id('stone')})`"
+        />
+        <rect x="6.2" y="11" width="6.8" height="1.65" rx="0.82" fill="#FFFFFF" fill-opacity="0.9" />
+        <rect x="6.2" y="13.9" width="4.5" height="1.65" rx="0.82" fill="#FFFFFF" fill-opacity="0.72" />
+      </g>
+      <g class="ri-vivid">
+        <circle cx="17.4" cy="6.6" r="3.1" :fill="`url(#${id('ch-node-v')})`" />
+        <path
+          d="M5.2 6.8H13.2C14.8 6.8 16.1 8.1 16.1 9.7V15.1C16.1 16.7 14.8 18 13.2 18H8.1L4.6 20.1C4.22 20.32 3.76 19.98 3.88 19.55L4.52 17.35C3.6 16.72 3 15.68 3 14.5V9.7C3 8.1 4.02 6.8 5.2 6.8Z"
+          :fill="`url(#${id('ch-v1')})`"
+        />
+        <rect x="6.2" y="11" width="6.8" height="1.65" rx="0.82" fill="#FFFFFF" fill-opacity="0.96" />
+        <rect x="6.2" y="13.9" width="4.5" height="1.65" rx="0.82" fill="#FFFFFF" fill-opacity="0.82" />
       </g>
     </template>
 

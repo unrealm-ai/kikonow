@@ -533,6 +533,14 @@ const chat: Record<keyof typeof zh, string> = {
   'sessionStatus.handoffToolsUnavailable': '引き継ぎ先の AI 社員は現在タスクカードツールを使用できません',
   'sessionStatus.handoffRuntimeUnavailable': '引き継ぎ先の AI 社員のモデルまたは実行環境が現在利用できません',
   'sessionStatus.handoffExecutionFailed': '引き継ぎ先の AI 社員はこのターンを完了できませんでした',
+
+  // Super Agent unified header strip
+  'superAgent.badge': 'Super Agent · AI アシスタント',
+  'superAgent.connectedChannels': '接続済みチャネル',
+  'superAgent.channelWeb': 'Web',
+  'superAgent.configureChannels': 'IM チャネル設定',
+  'superAgent.projectsCount': 'アクティブプロジェクト {count} 件',
+  'superAgent.manageProjects': 'プロジェクト管理',
 };
 
 export default chat;

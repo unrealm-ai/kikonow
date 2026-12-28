@@ -16,6 +16,7 @@ import { useWorkbenchFullscreen } from '../composables/useWorkbenchFullscreen';
 import TaskDetailPanel from '../components/TaskDetailPanel.vue';
 import { activeWorkspaceId, D2ApiError } from '../api/client';
 import { agentsApi, type Agent } from '../api/agents';
+import { channelLabels, type ChannelProvider } from '../api/channels';
 import { managerApi, type Conversation, type ManagerSession } from '../api/manager';
 import { taskApi, type TaskRecord } from '../api/tasks';
 import { useI18n, type MessageKey } from '../i18n';
@@ -36,7 +37,7 @@ function toErrorState(e: unknown, fallback: MessageKey): ErrorState {
 }
 const props = defineProps<{ accountId?: string | undefined; canConfigureModels?: boolean; canTrace?: boolean; selectedEmployeeId?: string | undefined; selectedConversationId?: string | undefined; assistantEntry?: AssistantEntry | undefined; assistantOpenRequest?: number | undefined;
  assistantDemo?: {card: AssistantCard; workspace: string; agent: string; key: string} | undefined }>();
-const emit = defineEmits<{configureModels: []; demoConsumed: [key: string]; selectConversation: [conversation: Conversation]; selectEmployee: [id: string, direct?: boolean]}>();
+const emit = defineEmits<{configureModels: []; demoConsumed: [key: string]; selectConversation: [conversation: Conversation]; selectEmployee: [id: string, direct?: boolean]; navigate: [view: string, param?: string, targetId?: string, extraType?: string]}>();
 const modelRequired = ref(false);
 function requireModel() { modelRequired.value = true; errorState.value = null; }
 function showSendError(e: unknown, fallback: MessageKey) {
@@ -156,6 +157,18 @@ const runningTasksCount = computed(() => tasks.value.filter(t => ['running', 'qu
 const assistantChat = computed(() => !props.selectedConversationId && (
   employee.value?.is_assistant === true || !!employee.value && props.assistantEntry?.agent_id === employee.value.id
 ));
+const superAgentConnectedChannels = computed(() => {
+  const list = props.assistantEntry?.connected_channels ?? [];
+  return list
+    .filter(item => item.enabled || item.connected)
+    .map(item => ({
+      provider: item.provider,
+      label: (['feishu', 'dingtalk', 'wecom'] as readonly string[]).includes(item.provider)
+        ? channelLabels[item.provider as ChannelProvider]
+        : item.provider,
+      connected: item.connected,
+    }));
+});
 const assistantBusy = computed(() => sending.value || chatSending.value || tasks.value.some(t => ['running', 'stopping'].includes(t.execution.state)));
 function storageKey(w: string) { return `kiko:started-chats:v2:${props.accountId}:${w}`; }
 function readStoredStarted(w: string): string[] {
@@ -518,6 +531,28 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
             </div>
           </header>
           <p v-if="conversation && conversation.lifecycle !== 'active'" class="muted archived-banner" role="status">{{ t('chat.platform.archivedBanner') }}</p>
+          <div
+            v-if="assistantChat && (superAgentConnectedChannels.length > 0 || props.assistantEntry?.project_count !== undefined)"
+            class="super-agent-context-strip"
+            data-testid="super-agent-context-strip"
+          >
+            <span class="sa-strip-badge">{{ t('chat.superAgent.badge') }}</span>
+            <div class="sa-strip-pills">
+              <button type="button" class="sa-strip-pill" @click="emit('navigate', 'channels')">
+                <span>{{ t('chat.superAgent.connectedChannels') }}</span>
+                <strong>{{ t('chat.superAgent.channelWeb') }}</strong>
+                <strong v-for="ch in superAgentConnectedChannels" :key="ch.provider">{{ ch.label }}</strong>
+              </button>
+              <button
+                v-if="props.assistantEntry?.project_count !== undefined"
+                type="button"
+                class="sa-strip-pill"
+                @click="emit('navigate', 'projects')"
+              >
+                <span>{{ t('chat.superAgent.projectsCount', { count: props.assistantEntry.project_count }) }}</span>
+              </button>
+            </div>
+          </div>
           <NAlert v-if="modelRequired" class="assistant-model-required" type="warning" :title="t('chat.platform.modelRequired.title')">
             <p>{{ t('chat.platform.modelRequired.body') }}</p>
             <NButton v-if="canConfigureModels" text type="primary" @click="emit('configureModels')">{{ t('chat.platform.modelRequired.action') }}</NButton>
@@ -709,8 +744,8 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
               <NButton v-if="taskCursor" size="small" round secondary @click="refreshTasks(true)">{{ t('chat.platform.tasks.loadMore') }}</NButton>
             </div>
             <div v-if="taskID && detailTaskID" class="task-detail">
-              <SessionTaskInspector ref="inspector" v-if="inspected && !inspectDetails" :key="inspected.task_id" :workspace="activeWorkspaceId" :task="inspected" :can-revise="!locked" @revise="reviseSelected" @changed="refreshTasks()" @details="$event ? openTask({kind:'task',id:$event}) : inspectDetails=true" />
-              <TaskDetailPanel v-else :key="detailTaskID" v-model:fullscreen="taskFullscreen" :workspace-id="activeWorkspaceId" :task-id="detailTaskID" :can-trace="!!canTrace" :initial-turn-id="detailTurnID" presentation="sidebar" @task-changed="refreshTasks()" @close="closeTaskDetails" @open-source-conversation="taskFullscreen = false" />
+              <SessionTaskInspector ref="inspector" v-if="inspected && !inspectDetails" :key="inspected.task_id" :workspace="activeWorkspaceId" :task="inspected" :can-revise="!locked" @revise="reviseSelected" @changed="refreshTasks()" @details="$event ? openTask({kind:'task',id:$event}) : inspectDetails=true" @open-project="id => emit('navigate', 'projects', 'overview', id, 'project')" />
+              <TaskDetailPanel v-else :key="detailTaskID" v-model:fullscreen="taskFullscreen" :workspace-id="activeWorkspaceId" :task-id="detailTaskID" :can-trace="!!canTrace" :initial-turn-id="detailTurnID" presentation="sidebar" @task-changed="refreshTasks()" @close="closeTaskDetails" @open-source-conversation="taskFullscreen = false" @open-project="id => emit('navigate', 'projects', 'overview', id, 'project')" />
             </div>
           </aside>
         </div>
@@ -1619,5 +1654,47 @@ button:focus-visible { outline: 2px solid var(--gb-focus-ring); outline-offset: 
   height: 100%;
   min-height: 0;
   border-top: 0;
+}
+.super-agent-context-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--id-border-subtle);
+  background: var(--id-bg-canvas);
+}
+.sa-strip-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--id-text-primary);
+}
+.sa-strip-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sa-strip-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--id-border-subtle);
+  background: var(--id-bg-surface);
+  color: var(--id-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color var(--id-transition-fast), color var(--id-transition-fast);
+}
+.sa-strip-pill strong {
+  color: var(--id-text-primary);
+  font-weight: 600;
+}
+.sa-strip-pill:hover {
+  border-color: var(--id-accent-primary);
+  color: var(--id-accent-primary);
 }
 </style>

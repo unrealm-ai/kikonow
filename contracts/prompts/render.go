@@ -117,3 +117,11 @@ type KikoCLIScopes struct {
 func KikoCLI(scopes KikoCLIScopes) string {
 	return Render("turn/kiko-cli", scopes)
 }
+
+func SuperAgentPolicy() string {
+	return Text("session/super-agent-policy")
+}
+
+func ProjectWriteConfirmation() string {
+	return Text("session/project-write-confirmation")
+}

@@ -20,7 +20,8 @@ const cardBusinessBudget = 4 * time.Second
 type cardRequestKey struct{}
 
 func readOnlyCardTool(name string) bool {
-	return name == "file_materialize" || name == "get_card" || name == "list_task_cards" || name == "task_card_get" || name == "task_card_list"
+	return name == "file_materialize" || name == "get_card" || name == "list_task_cards" || name == "task_card_get" || name == "task_card_list" ||
+		name == "list_projects" || name == "get_project" || name == "project_list" || name == "project_get"
 }
 func cardTimeoutReply(readOnly, notCommitted bool) (*sdk.CallToolResult, map[string]any) {
 	code, message := "task_card_outcome_unknown", "未收到任务卡写入回执，先核对现有结果；同一轮重试须沿用原请求键，不要重建或重复提交。"

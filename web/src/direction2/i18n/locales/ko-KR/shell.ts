@@ -4,11 +4,13 @@ const shell: Record<keyof typeof zh, string> = {
 
   // Navigation & view titles
   'nav.home': '홈',
+  'nav.projects': '프로젝트',
   'nav.templates': '템플릿',
   'nav.employees': 'AI 직원',
   'nav.chat': '대화',
-  'nav.tasks': '작업',
-  'nav.resources': '리소스',
+  'nav.tasks': '작업 카드',
+  'nav.resources': '플러그인 및 인증',
+  'nav.channels': 'IM 채널',
   'nav.credits': '내 크레딧',
   'nav.settings': '설정',
   'nav.platformAdmin': '플랫폼 관리자',

@@ -104,6 +104,10 @@
         "type": "integer",
         "minimum": 0
       },
+      "assigned_project_count": {
+        "type": "integer",
+        "minimum": 0
+      },
       "oauth": {
         "$ref": "#/OAuthClient"
       }

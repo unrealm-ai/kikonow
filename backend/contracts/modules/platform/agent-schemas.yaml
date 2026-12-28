@@ -66,6 +66,11 @@ Agent:
       $ref: ./agent-market.yaml#/schemas/WebAccess
     template_origin:
       $ref: ./agent-market.yaml#/schemas/TemplateOrigin
+    projects:
+      type: array
+      description: Active/archived Projects this AI Employee is enabled in.
+      items:
+        $ref: ./projects.yaml#/schemas/ProjectRef
   required:
   - id
   - name

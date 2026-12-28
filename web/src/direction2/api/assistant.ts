@@ -1,11 +1,18 @@
 import { platformRequest } from './platform';
 export interface AssistantCard { key: string; title: string; description: string; input: string }
+export interface AssistantConnectedChannel {
+  provider: string;
+  enabled: boolean;
+  connected: boolean;
+}
 export interface AssistantEntry {
   agent_id?: string;
   cards: AssistantCard[];
   pending?: boolean;
   onboarding_collapsed?: boolean;
   onboarding_reset_version?: number;
+  connected_channels?: AssistantConnectedChannel[];
+  project_count?: number;
 }
 export interface MarketOnboardingCollapseResult {
   collapsed: boolean;

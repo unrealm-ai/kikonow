@@ -2,11 +2,13 @@ const shell = {
 
   // Navigation & view titles
   'nav.home': '首页',
+  'nav.projects': '项目',
   'nav.templates': '模板市场',
   'nav.employees': 'AI 员工',
   'nav.chat': '对话',
-  'nav.tasks': '任务',
-  'nav.resources': '资源库',
+  'nav.tasks': '任务卡',
+  'nav.resources': '插件与授权',
+  'nav.channels': 'IM 渠道',
   'nav.credits': '我的积分',
   'nav.settings': '设置',
   'nav.platformAdmin': '平台管理',

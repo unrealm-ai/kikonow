@@ -5,6 +5,7 @@ import D2PageHeader from '../D2PageHeader.vue';
 import D2EmployeeAvatar from '../D2EmployeeAvatar.vue';
 import D2ChannelLogo from '../D2ChannelLogo.vue';
 import EmployeeCreateModal from './EmployeeCreateModal.vue';
+import WorkforceProjectBadges from './WorkforceProjectBadges.vue';
 import type { AgentStatusCounts } from '../../api/agents';
 import { realPlatform } from '../../api/platform';
 import { getEmployeeStatusMeta, getExecutionEngineMeta } from '../../utils/presentation';
@@ -27,6 +28,7 @@ const emit = defineEmits<{
   'update:selectedFilter': [value: string];
   'update:showCreateModal': [value: boolean];
   'open-detail': [emp: DigitalEmployee, tab?: string];
+  'open-project': [projectId: string];
   'start-chat': [emp: DigitalEmployee];
   created: [emp: DigitalEmployee];
   page:[page:number];
@@ -178,7 +180,7 @@ defineExpose({ openCreateModal });
           </div>
 
           <p class="ec-role">{{ emp.role }}</p>
-
+          <WorkforceProjectBadges mode="chips" :projects="emp.projects" @open-project="id => emit('open-project', id)" />
           <div class="ec-resources-row">
             <div class="ec-channel-logos">
               <D2ChannelLogo

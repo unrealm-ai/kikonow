@@ -46,6 +46,7 @@ const emit = defineEmits<{
   taskChanged: [];
   openWork: [id: string];
   openSourceConversation: [agent: string, conversation: string];
+  openProject: [projectId: string];
   'update:fullscreen': [value: boolean];
 }>();
 
@@ -578,6 +579,16 @@ onUnmounted(() => {
             <span class="status-badge" :class="primaryPhase">
               {{ primaryStatusLabel }}
             </span>
+            <button
+              v-if="detail?.project"
+              type="button"
+              class="meta-chip project-chip-btn"
+              :title="t('tasks.detail.openProject')"
+              @click="emit('openProject', detail.project.id)"
+            >
+              {{ t('tasks.shared.projectTag', { name: detail.project.name }) }}
+              <template v-if="detail.project.status === 'archived'"> · {{ t('tasks.shared.projectArchived') }}</template>
+            </button>
             <span v-if="guestTask?.permission === 'read'" class="meta-chip">{{ t('common.state.readOnly') }}</span>
             <span v-if="guestTask" class="meta-chip connection-chip">{{ guest?.connection.value || t('tasks.detail.connection.connecting') }}</span>
           </div>
@@ -638,7 +649,7 @@ onUnmounted(() => {
       :workspace="workspaceId" :space-id="visibleTaskSpace" :task-id="detail.task_id" />
 
     <template v-if="detail?.card && (detail.inline || detail.card_facts_only)">
-      <TaskCard show-audience :workspace="workspaceId" :task="detail" @changed="refresh()" />
+      <TaskCard show-audience :workspace="workspaceId" :task="detail" @changed="refresh()" @open-project="emit('openProject', $event)" />
       <TaskCardComments v-if="!detail.card.shared_only" :key="detail.task_id" :workspace="workspaceId" :task-id="detail.task_id" :version="detail.card.version" :edition="detail.card.edition" :waiting="!!detail.card.waiting_confirmation" @submitted="commandAccepted" />
     </template>
     <div v-else-if="guest && guestTask && !guestFullAccess" class="public-summary-shell">
@@ -1433,5 +1444,15 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--id-accent
     border-left: 0;
     border-top: 1px solid var(--id-border-subtle);
   }
+}
+.project-chip-btn {
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  transition: border-color var(--id-transition-fast), color var(--id-transition-fast);
+}
+.project-chip-btn:hover {
+  color: var(--id-accent-primary);
+  border-color: var(--id-accent-primary);
 }
 </style>

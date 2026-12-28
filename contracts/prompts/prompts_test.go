@@ -55,3 +55,19 @@ func TestMissingPromptVariableFails(t *testing.T) {
 	}()
 	Text("input/report-body")
 }
+
+func TestSuperAgentAndProjectConfirmationPoliciesRenderCleanly(t *testing.T) {
+	super := SuperAgentPolicy()
+	if !strings.Contains(super, "project_list") || !strings.Contains(super, "task_card_handoff") || strings.Contains(super, "<!--") {
+		t.Fatalf("unexpected super agent policy: %q", super)
+	}
+	for _, forbidden := range []string{"task_card_submit_result", "task_card_start_sub_session"} {
+		if strings.Contains(super, forbidden) {
+			t.Fatalf("super agent policy must not mention %q", forbidden)
+		}
+	}
+	confirm := ProjectWriteConfirmation()
+	if !strings.Contains(confirm, "写操作前人工确认") || strings.Contains(confirm, "<!--") {
+		t.Fatalf("unexpected project write confirmation policy: %q", confirm)
+	}
+}

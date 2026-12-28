@@ -607,6 +607,13 @@ const tasks: Record<keyof typeof zh, string> = {
   'detail.reports.targetTurn': 'メイン会話ターン：{status}',
   'detail.reports.loadMore': '報告をさらに読み込む',
   'detail.work.openBoard': 'コラボ項目ボードへ',
+
+  // Project association on task cards
+  'list.filter.allProjects': 'すべてのプロジェクト',
+  'list.filter.projectAria': 'プロジェクトでタスクカードを絞り込む',
+  'shared.projectTag': 'プロジェクト：{name}',
+  'shared.projectArchived': 'アーカイブ済み',
+  'detail.openProject': '所属プロジェクトを開く',
 };
 
 export default tasks;

@@ -560,6 +560,11 @@ const resources = {
   'models.codex.testPassed': '本機 Codex 連通性測試通過，可儲存設定。修改設定後需要重新測試。',
   'models.codex.testHint': '測試會實際呼叫所填模型；不測試圖片能力。',
   'models.codex.effortSummary': '{options}（預設 {name}）',
+
+  // Project plugin usage & shared authorizations clarity
+  'card.assignedProjectCount': '已接入 {count} 個專案',
+  'plugins.overview.projectUsage': '已綁定至 {count} 個活躍專案，各專案可獨立綁定空間共享授權與權限邊界。',
+  'plugins.sharedAuthSummary': '空間共享授權可供多個專案依權限白名單複用。',
 } as const;
 
 export default resources;

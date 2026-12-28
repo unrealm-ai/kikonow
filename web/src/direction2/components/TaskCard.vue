@@ -9,7 +9,7 @@ import TaskCardAudience from './TaskCardAudience.vue';
 import TaskStepProgress from './TaskStepProgress.vue';
 
 const props = defineProps<{ workspace: string; task: TaskRecord; canRevise?: boolean; showAudience?: boolean }>();
-const emit = defineEmits<{ revise: [file?: string]; changed: []; details: [id?: string] }>();
+const emit = defineEmits<{ revise: [file?: string]; changed: []; details: [id?: string]; openProject: [projectId: string] }>();
 const card = computed(() => props.task.card);
 const pending = computed(() => props.task.execution.required_actions?.[0]);
 const presentation = computed(() => taskCardState(props.task));
@@ -100,7 +100,19 @@ function answer(confirmed: boolean) {
     <header>
       <div>
         <small>{{ task.planning_state === 'planned' ? t('tasks.card.mode.planned') : task.inline ? t('tasks.card.mode.inline') : t('tasks.card.mode.background') }} · {{ t('tasks.card.edition', { edition: card.edition }) }}</small>
-        <h3>{{ taskDisplayTitle(task) }}</h3>
+        <div class="card-title-wrap">
+          <h3>{{ taskDisplayTitle(task) }}</h3>
+          <button
+            v-if="task.project"
+            type="button"
+            class="card-project-pill"
+            :title="t('tasks.detail.openProject')"
+            @click.stop="emit('openProject', task.project.id)"
+          >
+            {{ t('tasks.shared.projectTag', { name: task.project.name }) }}
+            <template v-if="task.project.status === 'archived'"> · {{ t('tasks.shared.projectArchived') }}</template>
+          </button>
+        </div>
       </div>
       <span class="state" :data-state="presentation.state">{{ presentation.label }}</span>
     </header>
@@ -313,5 +325,25 @@ button:disabled { opacity: .45; cursor: default; }
 }
 .accept:hover:not(:disabled) {
   background: var(--gb-bg-primary-hover, #363636);
+}
+.card-title-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.card-project-pill {
+  border: 1px solid var(--id-border-subtle);
+  background: var(--id-bg-muted);
+  color: var(--id-text-secondary);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.card-project-pill:hover {
+  color: var(--id-accent-primary);
+  border-color: var(--id-accent-primary);
 }
 </style>

@@ -163,6 +163,8 @@ func TestSettledBoundaryPreservesIndependentTools(t *testing.T) {
 				{"task_cards", "task_card_supplement", original, false},
 				{"task_cards", "task_card_submit_result", original, false},
 				{"task_cards", "task_card_get", original, true},
+				{"task_cards", "project_list", nil, true},
+				{"task_cards", "project_get", json.RawMessage(fmt.Sprintf(`{"project_id":%q}`, otherCardID)), true},
 				{"task_progress", "task_card_update_progress", original, kind == "human"},
 				{"artifacts", "save_artifact_to_task_card", nil, kind == "human"},
 				{"task_cards", "task_card_stop", nil, false},

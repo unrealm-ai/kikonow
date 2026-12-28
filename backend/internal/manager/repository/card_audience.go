@@ -69,6 +69,7 @@ func getChatCard(ctx context.Context, tx *sql.Tx, src workSource, id string) (an
 	err := tx.QueryRowContext(ctx, `SELECT COALESCE(`+chatFullCard+`,false), k.planning_state, COALESCE(k.source_chat_session_id=i.session_id,false),
  jsonb_build_object('task_id',k.id,'planning_state',k.planning_state,'planning_version',k.planning_version::text,'title',`+chatTitle+`,'edition',ed.edition,'business_state',`+cardBusinessState+`,
  'handler',a.name,'published_at',sent.confirmed_at,'result_status',sent.result_status,'result',`+chatSharedResult+`,'can_manage',COALESCE(`+chatCreator+`,false))
+ || CASE WHEN k.project_id IS NOT NULL THEN jsonb_build_object('project_id',k.project_id,'project_name',COALESCE((SELECT pj.name FROM platform_projects pj WHERE pj.workspace_id=k.workspace_id AND pj.id=k.project_id),'')) ELSE '{}'::jsonb END
  `+cardFactsFrom+cardReader+chatDelivery+` WHERE k.id=$1 AND i.session_id=$2 AND `+chatCanRead, id, src.session, src.input).Scan(&full, &planning, &origin, &data)
 	if err == sql.ErrNoRows {
 		return nil, cardConflict()

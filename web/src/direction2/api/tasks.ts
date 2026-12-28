@@ -34,11 +34,18 @@ export interface TaskCardState {
   needs_acceptance: boolean; result: string; state: 'working' | 'awaiting_files' | 'review' | 'delivered' | 'stopped';
   files: PublishedArtifact[];
 }
+export interface TaskProjectRef {
+  id: string;
+  name: string;
+  status: 'active' | 'archived';
+}
 export interface TaskRecord {
   inline?: boolean; card?: TaskCardState; card_facts_only?: boolean;
   video_generation_status?: string;
   reported_progress?: ReportedProgress | null;
   work_item_id?: string;
+  project_id?: string | null;
+  project?: TaskProjectRef | null;
   planning_state?: 'planned' | 'started' | 'canceled'; planning_version?: string;
   task_id: string; session_id: string; conversation_id?: string; task_space_id?: string | null; title: string | null;
   agent: { id: string; name: string; avatar: string };
@@ -54,7 +61,7 @@ export interface TaskProgress {
 export interface TaskDetail extends TaskRecord { images?: {id:string;name:string}[]; videos?: {id:string;name:string}[]; video_generations?: {generation_id:string;status:string;seconds:number}[]; progress?: TaskProgress; artifacts?: TaskArtifact[]; initial_input: TaskInput | null; latest_result: { turn_id: string; text: string; truncated: boolean } | null }
 export interface TaskSupplementReceipt { input_id: string; input_seq: string; context_state: "pending" | "committed" | "unknown" | "absent" | null }
 export interface TaskReport { supplement_receipts?: TaskSupplementReceipt[]; supplement_receipts_truncated?: boolean; report_id: string | null; source_input_id: string; source_input_seq: string; source_turn_id: string | null; outcome: string; status: string; reason: string | null; created_at: string | null; target: { session_id: string; input_id: string; input_status: string; context_state: string | null; turn_id: string | null; turn_status: string | null } | null }
-export type TaskFilters = Partial<Record<'q' | 'cards_only' | 'relation' | 'business_state' | 'work_item_id' | 'agent_id' | 'conversation_id' | 'task_space_id' | 'execution_state' | 'latest_turn_status' | 'lifecycle', string>>;
+export type TaskFilters = Partial<Record<'q' | 'cards_only' | 'relation' | 'business_state' | 'work_item_id' | 'project_id' | 'agent_id' | 'conversation_id' | 'task_space_id' | 'execution_state' | 'latest_turn_status' | 'lifecycle', string>>;
 const base = (w: string) => `/workspaces/${encodeURIComponent(w)}`;
 const task = (w: string, id: string) => `${base(w)}/tasks/${encodeURIComponent(id)}`;
 const session = (w: string, id: string) => `${base(w)}/sessions/${encodeURIComponent(id)}`;

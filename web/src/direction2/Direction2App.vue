@@ -22,6 +22,8 @@ import { humanRequestsApi } from './api/human-requests';
 import TasksAndCollaborationView from './views/TasksAndCollaborationView.vue';
 import TaskDetailPanel from './components/TaskDetailPanel.vue';
 import ResourcesView from './views/ResourcesView.vue';
+import PlatformProjectsView from './views/PlatformProjectsView.vue';
+import PlatformChannelsView from './views/PlatformChannelsView.vue';
 import WorkspaceMcpDrawer from './components/WorkspaceMcpDrawer.vue';
 import SettingsView from './views/SettingsView.vue';
 import PlatformAdminView from './views/PlatformAdminView.vue';
@@ -59,7 +61,7 @@ import { d2ThemeOverrides, d2DarkThemeOverrides } from './styles/theme-overrides
 const { t, locale, listSeparator, docsUrl, blogUrl } = useI18n();
 
 // 导航视图状态
-type RailView = 'home' | 'chat' | 'employees' | 'tasks' | 'resources' | 'settings' | 'market' | 'plaza' | 'templates' | 'platform-admin' | 'credits';
+type RailView = 'home' | 'chat' | 'projects' | 'employees' | 'tasks' | 'resources' | 'channels' | 'settings' | 'market' | 'plaza' | 'templates' | 'platform-admin' | 'credits';
 interface RailNavItem {
   view: RailView;
   label: string;
@@ -68,11 +70,13 @@ interface RailNavItem {
 
 const railNavItems = computed<RailNavItem[]>(() => [
   { view: 'market', label: t('shell.nav.home'), icon: 'market' },
+  { view: 'projects', label: t('shell.nav.projects'), icon: 'projects' },
+  { view: 'tasks', label: t('shell.nav.tasks'), icon: 'tasks' },
   { view: 'employees', label: t('shell.nav.employees'), icon: 'employees' },
+  { view: 'resources', label: t('shell.nav.resources'), icon: 'resources' },
+  { view: 'channels', label: t('shell.nav.channels'), icon: 'channels' },
   { view: 'templates', label: t('shell.nav.templates'), icon: 'templates' },
   { view: 'chat', label: t('shell.nav.chat'), icon: 'chat' },
-  { view: 'tasks', label: t('shell.nav.tasks'), icon: 'tasks' },
-  { view: 'resources', label: t('shell.nav.resources'), icon: 'resources' },
   { view: 'settings', label: t('shell.nav.settings'), icon: 'settings' },
   { view: 'platform-admin', label: t('shell.nav.platformAdmin'), icon: 'platform-admin' }
 ]);
@@ -236,6 +240,7 @@ const shellError = ref('');
 const currentUser = ref<UserProfile | null>(null);
 const canOpenPlatformAdmin = computed(() => realPlatform && currentUser.value?.isPlatformAdmin === true);
 const assistantEntry = ref<AssistantEntry>();
+const assistantRefreshSeq = ref(0);
 const localFirstRunToken = realPlatform ? takeLocalFirstRunToken() : '';
 const assistantOpenRequest = ref(0);
 const assistantDemo = ref<{card: AssistantCard; workspace: string; agent: string; key: string}>();
@@ -253,7 +258,7 @@ watch(canOpenPlatformAdmin, allowed => {
     syncUrlHash(true);
   }
 });
-watch([activeWorkspaceId, shellStatus, () => currentUser.value?.id, currentView], ([workspace, status], _old, onCleanup) => {
+watch([activeWorkspaceId, shellStatus, () => currentUser.value?.id, currentView, assistantRefreshSeq], ([workspace, status], _old, onCleanup) => {
   const controller = new AbortController();
   let retry: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => { controller.abort(); if (retry) clearTimeout(retry); });
@@ -562,12 +567,14 @@ function selectSearchItem(item: GlobalSearchResultItem) {
 const d2ViewTitleMap = computed<Record<string, string>>(() => ({
   home: t('shell.nav.home'),
   chat: t('shell.nav.chat'),
+  projects: t('shell.nav.projects'),
   employees: t('shell.nav.employees'),
   market: t('shell.nav.home'),
   plaza: t('home.plaza.title'),
   templates: t('shell.nav.templates'),
   tasks: t('shell.nav.tasks'),
   resources: t('shell.nav.resources'),
+  channels: t('shell.nav.channels'),
   credits: t('shell.nav.credits'),
   settings: t('shell.nav.settings'),
   'platform-admin': t('shell.nav.platformAdmin')
@@ -742,6 +749,7 @@ async function saveAndContinueLeave() {
 }
 
 const targetEmployeeId = ref<string | undefined>(undefined);
+const targetProjectId = ref<string | undefined>(undefined);
 const targetTrace = ref<string | undefined>();
 const canTrace = computed(() => ['owner', 'admin'].includes(currentWorkspace.value?.role || ''));
 const targetTaskId = ref<string | undefined>(undefined);
@@ -750,7 +758,7 @@ const targetWorkItemId = ref<string | undefined>(undefined);
 const targetApprovalId = ref<string | undefined>(undefined);
 const targetResourceId = ref<string | undefined>(undefined);
 
-const validViews = new Set(['home', 'chat', 'employees', 'tasks', 'resources', 'settings', 'market', 'plaza', 'templates', 'platform-admin', 'credits']);
+const validViews = new Set(['home', 'chat', 'projects', 'employees', 'tasks', 'resources', 'channels', 'settings', 'market', 'plaza', 'templates', 'platform-admin', 'credits']);
 let isApplyingHash = false;
 
 function readStateFromHash(): {
@@ -786,6 +794,9 @@ function readStateFromHash(): {
   } else if (params.get('emp')) {
     targetId = params.get('emp') || undefined;
     extraType = 'employee';
+  } else if (params.get('proj')) {
+    targetId = params.get('proj') || undefined;
+    extraType = 'project';
   } else if (params.get('res')) {
     targetId = params.get('res') || undefined;
   }
@@ -800,6 +811,7 @@ function syncUrlHash(replace = false) {
   params.set('view', currentView.value);
   if (subParam.value && subParam.value !== 'create') params.set('sub', subParam.value);
   if (targetEmployeeId.value) params.set('emp', targetEmployeeId.value);
+  if (targetProjectId.value) params.set('proj', targetProjectId.value);
   if (targetTaskId.value) params.set('task', targetTaskId.value);
   if (targetTrace.value) params.set('trace', targetTrace.value);
   if (targetWorkItemId.value) params.set('wi', targetWorkItemId.value);
@@ -886,9 +898,11 @@ function applyNavigation(view: string, param?: string, targetId?: string, extraT
   isMobileSidebarOpen.value = false;
   showAccountPopover.value = false;
   if (view === 'chat') currentView.value = 'chat';
+  else if (view === 'projects') currentView.value = 'projects';
   else if (view === 'employees') currentView.value = 'employees';
   else if (view === 'tasks') currentView.value = 'tasks';
   else if (view === 'resources') currentView.value = 'resources';
+  else if (view === 'channels') currentView.value = 'channels';
   else if (view === 'settings') currentView.value = 'settings';
   else if (view === 'platform-admin') currentView.value = 'platform-admin';
   else if (view === 'market') currentView.value = 'market';
@@ -901,6 +915,7 @@ function applyNavigation(view: string, param?: string, targetId?: string, extraT
 
   targetTrace.value = view === 'tasks' && param === 'trace' ? targetId : undefined;
   targetResourceId.value = view === 'resources' ? targetId : undefined;
+  targetProjectId.value = view === 'projects' ? targetId : undefined;
   targetEmployeeId.value = view === 'employees' || view === 'chat' || (view === 'tasks' && extraType === 'employee') ? targetId : undefined;
   if (view === 'tasks') {
     if (param === 'trace') {
@@ -1664,7 +1679,7 @@ function openApproval(id: string) {
                 @navigate="navigate"
                 @open-approval="openApproval"
               />
-              <PlatformConversationsView v-else-if="realPlatform && currentView === 'chat'" :key="'manager-chat-' + currentUser?.id + '-' + activeWorkspaceId" :account-id="currentUser?.id" :selected-employee-id="targetEmployeeId" :selected-conversation-id="subParam" :assistant-entry="assistantEntry" :can-configure-models="['owner', 'admin'].includes(currentWorkspace.role)" :can-trace="canTrace" @configure-models="navigate('resources', 'models')" :assistant-open-request="assistantOpenRequest" :assistant-demo="assistantDemo" @select-conversation="c => navigate('chat', c.id, c.agent_id)" @select-employee="syncChatEmployee" @demo-consumed="key => { if (assistantDemo?.key === key) assistantDemo = undefined }" />
+              <PlatformConversationsView v-else-if="realPlatform && currentView === 'chat'" :key="'manager-chat-' + currentUser?.id + '-' + activeWorkspaceId" :account-id="currentUser?.id" :selected-employee-id="targetEmployeeId" :selected-conversation-id="subParam" :assistant-entry="assistantEntry" :can-configure-models="['owner', 'admin'].includes(currentWorkspace.role)" :can-trace="canTrace" @configure-models="navigate('resources', 'models')" :assistant-open-request="assistantOpenRequest" :assistant-demo="assistantDemo" @select-conversation="c => navigate('chat', c.id, c.agent_id)" @select-employee="syncChatEmployee" @navigate="navigate" @demo-consumed="key => { if (assistantDemo?.key === key) assistantDemo = undefined }" />
               <ConversationsView
                 v-else-if="currentView === 'chat'"
                 :key="'chat-' + activeWorkspaceId"
@@ -1723,7 +1738,33 @@ function openApproval(id: string) {
               />
               <TaskDetailPanel v-else-if="realPlatform && currentView === 'tasks' && currentUser?.isPlatformAdmin && crossWorkspaceTask && targetTaskId"
                 :key="crossWorkspaceTask + ':' + targetTaskId" :workspace-id="crossWorkspaceTask" :task-id="targetTaskId"
-                presentation="page" @close="navigate('tasks')" />
+                presentation="page" @close="navigate('tasks')" @open-project="id => navigate('projects', 'overview', id, 'project')" />
+              <PlatformProjectsView
+                v-else-if="realPlatform && currentView === 'projects'"
+                :key="'projects-' + activeWorkspaceId"
+                :workspace="activeWorkspaceId"
+                :selected-project-id="targetProjectId"
+                :initial-tab="subParam"
+                :can-manage-workspace="['owner', 'admin'].includes(currentWorkspace.role)"
+                :can-trace="canTrace"
+                :assistant-agent-id="assistantEntry?.agent_id"
+                @navigate="navigate"
+                @select-project="(id, tab) => { targetProjectId = id; subParam = tab === 'overview' ? undefined : tab; syncUrlHash(true); }"
+                @chat-with-project="proj => openAssistantWithDraft(`[${proj.name}] `)"
+              />
+              <NAlert v-else-if="currentView === 'projects'" type="info" :title="t('projects.error.backendRequiredTitle')">
+                {{ t('projects.error.backendRequiredBody') }}
+              </NAlert>
+              <PlatformChannelsView
+                v-else-if="realPlatform && currentView === 'channels'"
+                :key="'channels-' + activeWorkspaceId"
+                :workspace="activeWorkspaceId"
+                @navigate="navigate"
+                @super-agent-activated="() => { assistantRefreshSeq++; }"
+              />
+              <NAlert v-else-if="currentView === 'channels'" type="info" :title="t('channels.workspace.backendRequiredTitle')">
+                {{ t('channels.workspace.backendRequiredBody') }}
+              </NAlert>
               <TasksAndCollaborationView v-else-if="realPlatform && currentView === 'tasks'" :key="'tasks-' + activeWorkspaceId"
                 :workspace="activeWorkspaceId" :can-trace="canTrace" :trace-target="targetTrace" :initial-tab="subParam"
                 :selected-task-id="targetTaskId" :selected-approval-id="targetApprovalId"

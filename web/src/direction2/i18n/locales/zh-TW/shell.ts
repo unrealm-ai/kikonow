@@ -2,11 +2,13 @@ const shell = {
 
   // Navigation & view titles
   'nav.home': '首頁',
+  'nav.projects': '專案',
   'nav.templates': '範本市場',
   'nav.employees': 'AI 員工',
   'nav.chat': '對話',
-  'nav.tasks': '任務',
-  'nav.resources': '資源庫',
+  'nav.tasks': '任務卡',
+  'nav.resources': '外掛與授權',
+  'nav.channels': 'IM 管道',
   'nav.credits': '我的點數',
   'nav.settings': '設定',
   'nav.platformAdmin': '平台管理',

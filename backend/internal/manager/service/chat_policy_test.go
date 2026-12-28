@@ -198,3 +198,53 @@ func TestConfirmationWorkflowGuidanceLivesInToolCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestSuperAgentAndProjectWriteConfirmationPromptAssembly(t *testing.T) {
+	t.Run("super agent chat appends policy except confirmation only", func(t *testing.T) {
+		cfg := HarnessConfig{Mode: "chat", KikoAssistant: true, ChatPromptSections: true}
+		ApplyHarnessPrompt(&cfg)
+		if !strings.Contains(cfg.Configuration.Instruction, prompts.SuperAgentPolicy()) {
+			t.Fatal("super agent chat missing SuperAgentPolicy")
+		}
+		if cfg.ChatTurnInstruction == nil || *cfg.ChatTurnInstruction != "" {
+			t.Fatal("super agent policy belongs in stable system instruction, not turn overlay")
+		}
+		for _, forbidden := range []string{"task_card_submit_result", "task_card_start_sub_session", "attachment_ids", "operation_id"} {
+			if strings.Contains(cfg.Configuration.Instruction, forbidden) {
+				t.Fatalf("super agent prompt leaked forbidden token %q", forbidden)
+			}
+		}
+
+		confirmOnly := HarnessConfig{Mode: "chat", KikoAssistant: true, ConfirmationOnly: true, ChatPromptSections: true}
+		ApplyHarnessPrompt(&confirmOnly)
+		if strings.Contains(confirmOnly.Configuration.Instruction, prompts.SuperAgentPolicy()) {
+			t.Fatal("confirmation-only turn must not append SuperAgentPolicy")
+		}
+
+		regular := HarnessConfig{Mode: "chat", KikoAssistant: false, ChatPromptSections: true}
+		ApplyHarnessPrompt(&regular)
+		if strings.Contains(regular.Configuration.Instruction, prompts.SuperAgentPolicy()) {
+			t.Fatal("ordinary employee chat must not append SuperAgentPolicy")
+		}
+	})
+
+	t.Run("task mode appends project write confirmation only when enabled", func(t *testing.T) {
+		withConfirm := HarnessConfig{Mode: "task", ProjectRequireWriteConfirmation: true}
+		ApplyHarnessPrompt(&withConfirm)
+		if !strings.Contains(withConfirm.Configuration.Instruction, prompts.ProjectWriteConfirmation()) {
+			t.Fatal("project task missing ProjectWriteConfirmation")
+		}
+
+		withoutConfirm := HarnessConfig{Mode: "task", ProjectRequireWriteConfirmation: false}
+		ApplyHarnessPrompt(&withoutConfirm)
+		if strings.Contains(withoutConfirm.Configuration.Instruction, prompts.ProjectWriteConfirmation()) {
+			t.Fatal("ordinary task unexpectedly included ProjectWriteConfirmation")
+		}
+
+		chatIgnored := HarnessConfig{Mode: "chat", ProjectRequireWriteConfirmation: true}
+		ApplyHarnessPrompt(&chatIgnored)
+		if strings.Contains(chatIgnored.Configuration.Instruction, prompts.ProjectWriteConfirmation()) {
+			t.Fatal("chat mode must not append task-only ProjectWriteConfirmation")
+		}
+	})
+}

@@ -9,6 +9,7 @@ collection:
       - {name: agent_id, in: query, schema: {type: string, format: uuid}}
       - {name: conversation_id, in: query, schema: {type: string, format: uuid}}
       - {name: task_space_id, in: query, schema: {type: string, format: uuid}}
+      - {name: project_id, in: query, schema: {type: string, format: uuid}, description: Filter tasks belonging to a specific Project.}
       - {name: relation, in: query, description: 我的任务卡关系。Personal relation (cards_only)., schema: {enum: [created, following]}}
       - {name: business_state, in: query, description: 任务卡业务状态。Business state (cards_only)., schema: {$ref: '#/schemas/CardState'}}
       - {name: execution_state, in: query, schema: {enum: [idle, queued, running, stopping, blocked]}}
@@ -259,6 +260,44 @@ decision:
     responses:
       '200': {description: The specified edition was accepted or its stop was recorded. Execution may still be winding down.}
       default: {$ref: './sessions.yaml#/responses/Error'}
+projectTasks:
+  parameters:
+    - $ref: './conversations.yaml#/parameters/workspace'
+    - {name: project_id, in: path, required: true, schema: {type: string, format: uuid}}
+  post:
+    operationId: createProjectTask
+    description: Create and start a Project-bound Task Card assigned to a Project AI Employee under Project plugins ∩ Project permissions. Idempotent on Idempotency-Key.
+    parameters:
+      - $ref: './conversations.yaml#/parameters/csrf'
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,128}$'}
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [title, goal, agent_id]
+            properties:
+              title: {type: string, minLength: 1, maxLength: 200}
+              goal: {type: string, minLength: 1, maxLength: 4000}
+              agent_id: {type: string, format: uuid}
+              needs_acceptance: {type: boolean}
+    responses:
+      '201':
+        description: Created project task card.
+        content:
+          application/json:
+            schema: {$ref: '#/schemas/Task'}
+      '200':
+        description: Idempotent replay of an existing project task card.
+        content:
+          application/json:
+            schema: {$ref: '#/schemas/Task'}
+      default: {$ref: './sessions.yaml#/responses/Error'}
 parameters:
   task: {name: task_id, in: path, required: true, schema: {type: string, format: uuid}}
   cursor: {name: cursor, in: query, schema: {type: string}, description: Opaque signed cursor. Reusing it with other scope or filters returns invalid_cursor.}
@@ -445,6 +484,15 @@ schemas:
       session_id: {oneOf: [{type: string, format: uuid}, {const: ''}], description: Empty until the task has a dedicated execution session.}
       conversation_id: {type: string, format: uuid}
       task_space_id: {type: string, format: uuid, description: For a task card this is only the business Space persisted by its trigger, never the internal handoff group.}
+      project_id: {type: string, format: uuid, description: Optional Project identifier when this task belongs to a Project.}
+      project:
+        type: object
+        additionalProperties: false
+        required: [id, name, status]
+        properties:
+          id: {type: string, format: uuid}
+          name: {type: string}
+          status: {type: string, enum: [active, archived]}
       title: {type: [string, 'null']}
       agent:
         type: object

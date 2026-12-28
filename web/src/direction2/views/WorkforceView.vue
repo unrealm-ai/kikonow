@@ -12,6 +12,7 @@ import WorkforceDebugTab from '../components/workforce/WorkforceDebugTab.vue';
 import WorkforceCodexReasoning from '../components/workforce/WorkforceCodexReasoning.vue';
 import WorkforceHarnessReasoning from '../components/workforce/WorkforceHarnessReasoning.vue';
 import WorkforceEmployeeReuse from '../components/workforce/WorkforceEmployeeReuse.vue';
+import WorkforceProjectBadges from '../components/workforce/WorkforceProjectBadges.vue';
 import WorkforceDirectoryList from '../components/workforce/WorkforceDirectoryList.vue';
 import WorkforcePackagesTab from '../components/workforce/WorkforcePackagesTab.vue';
 import WorkforceChannelsTab from '../components/workforce/WorkforceChannelsTab.vue';
@@ -1104,6 +1105,7 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
       :filtered-employees="filteredEmployees"
       :models-catalog="modelsCatalog"
       @open-detail="openEmployeeDetail"
+      @open-project="id => emit('navigate', 'projects', 'overview', id, 'project')"
       @start-chat="startExternalChat"
       @created="handleEmployeeCreated"
     />
@@ -1295,6 +1297,7 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
               </div>
             </div>
 
+            <WorkforceProjectBadges v-if="realPlatform && !currentEditingEmp.isAssistant" mode="overview" :projects="currentEditingEmp.projects" @open-projects="emit('navigate', 'projects')" @open-project="id => emit('navigate', 'projects', 'overview', id, 'project')" />
             <div class="overview-quick-links">
               <NButton secondary size="small" @click="startExternalChat(currentEditingEmp)">
                 {{ currentEditingEmp.status === 'disabled' ? t('workforce.directory.viewHistoryChat') : t('workforce.view.goWorkspaceChat') }}
@@ -1497,6 +1500,7 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
 
         <!-- Tab 5: 渠道接入与群策略 -->
         <NTabPane v-if="canManage" name="channels" :tab="t('workforce.employees.tabChannels')">
+          <WorkforceProjectBadges v-if="realPlatform && !currentEditingEmp.isAssistant" mode="channels-notice" @open-channels="emit('navigate', 'channels')" />
           <WorkforceChannelsTab
             :key="channelEditorVersion"
             ref="channelsTabRef"

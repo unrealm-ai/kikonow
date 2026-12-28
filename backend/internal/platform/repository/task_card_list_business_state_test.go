@@ -181,7 +181,7 @@ func TestTaskCardListBusinessStatesMCP(t *testing.T) {
 			names = append(names, name)
 		}
 		sort.Strings(names)
-		if !reflect.DeepEqual(names, []string{"before_task_id", "business_state", "limit", "q"}) ||
+		if !reflect.DeepEqual(names, []string{"before_task_id", "business_state", "limit", "project_id", "q"}) ||
 			props["business_state"].(map[string]any)["default"] != "unfinished" ||
 			props["limit"].(map[string]any)["default"] != float64(20) {
 			t.Fatal("MCP contract", tool.InputSchema)

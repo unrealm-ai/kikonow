@@ -630,6 +630,13 @@ const tasks: Record<keyof typeof zh, string> = {
   'detail.reports.targetTurn': 'دورة المحادثة الرئيسية: {status}',
   'detail.reports.loadMore': 'تحميل المزيد من التقارير',
   'detail.work.openBoard': 'فتح لوحة عناصر العمل',
+
+  // Project association on task cards
+  'list.filter.allProjects': 'جميع المشاريع',
+  'list.filter.projectAria': 'تصفية بطاقات المهام حسب المشروع',
+  'shared.projectTag': 'المشروع: {name}',
+  'shared.projectArchived': 'مؤرشف',
+  'detail.openProject': 'فتح المشروع التابع له',
 };
 
 export default tasks;

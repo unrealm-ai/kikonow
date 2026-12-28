@@ -12,6 +12,10 @@ type webExecutionTx interface {
 	AuthorizeWebEmployee(context.Context, string, string) error
 }
 
+type projectExecutionTx interface {
+	AuthorizeProjectExecution(context.Context, ProjectExecution, string, string) error
+}
+
 // ChannelExecution carries trusted Manager provenance, never browser identity.
 // Context alone grants nothing: every runtime store operation revalidates it.
 type ChannelExecution struct {
@@ -72,6 +76,12 @@ func authorizeRuntime(ctx context.Context, tx any, actor, employee string, web f
 				return Fail("employee_access_denied", 403, "员工运行身份不匹配")
 			}
 			employee = id
+		}
+		if pe, ok := ProjectExecutionFrom(ctx); ok {
+			if verifier, ok := tx.(projectExecutionTx); ok {
+				return verifier.AuthorizeProjectExecution(ctx, pe, actor, employee)
+			}
+			return Fail("project_access_denied", 403, "项目运行身份不可验证")
 		}
 		if employee != "" {
 			if verifier, ok := tx.(webExecutionTx); ok {

@@ -172,7 +172,174 @@ func (s *HostedAssistantStore) Entry(ctx context.Context, workspace, actor strin
  FROM platform_market_onboarding_settings s
  JOIN platform_accounts a ON a.id=$1
  WHERE s.singleton`, actor).Scan(&out.OnboardingResetVersion, &out.OnboardingCollapsed)
-	return out, err
+	if err != nil {
+		return out, err
+	}
+	if err = s.loadAssistantOverview(ctx, workspace, actor, &out); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func (s *HostedAssistantStore) loadAssistantOverview(ctx context.Context, workspace, actor string, out *service.AssistantEntry) error {
+	rows, err := s.DB.QueryContext(ctx, `SELECT provider,enabled,
+ (enabled AND applied_status='running' AND applied_generation=connection_generation AND applied_revision=config_revision)
+ FROM platform_channel_bindings
+ WHERE workspace_id=$1 AND agent_id=$2
+ ORDER BY provider`, workspace, out.AgentID)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }() //nolint:errcheck // Iteration errors checked below.
+	channels := []service.AssistantChannelStatus{}
+	for rows.Next() {
+		var c service.AssistantChannelStatus
+		if err = rows.Scan(&c.Provider, &c.Enabled, &c.Connected); err != nil {
+			return err
+		}
+		channels = append(channels, c)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	out.ConnectedChannels = channels
+	return s.DB.QueryRowContext(ctx, `SELECT count(*) FROM platform_projects
+ WHERE workspace_id=$1 AND status='active' AND platform_project_member_allowed($1,id,$2::uuid)`, workspace, actor).Scan(&out.ProjectCount)
+}
+
+func (s *HostedAssistantStore) WorkspaceChannels(ctx context.Context, workspace, actor string) (service.WorkspaceChannelsOverview, error) {
+	out := service.WorkspaceChannelsOverview{Channels: []service.WorkspaceChannelSummary{}}
+	var role string
+	err := s.DB.QueryRowContext(ctx, `SELECT role FROM platform_members WHERE workspace_id=$1 AND user_id=$2 AND status='active'`, workspace, actor).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, service.Fail("workspace_forbidden", 403, "没有工作区访问权限")
+	}
+	if err != nil {
+		return out, err
+	}
+	out.CanManage = role == "owner" || role == "admin"
+	var agentID, name, avatar string
+	var enabled, pending bool
+	err = s.DB.QueryRowContext(ctx, `SELECT COALESCE(a.id::text,''),COALESCE(a.name,''),COALESCE(a.avatar,''),COALESCE(a.enabled,false),
+ COALESCE((SELECT p.status='pending' FROM platform_assistant_provisioning p WHERE p.workspace_id=w.id),false)
+ FROM platform_workspaces w LEFT JOIN platform_agents a ON a.workspace_id=w.id AND a.id=w.assistant_agent_id
+ WHERE w.id=$1`, workspace).Scan(&agentID, &name, &avatar, &enabled, &pending)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, service.Fail("not_found", 404, "工作区不存在")
+	}
+	if err != nil {
+		return out, err
+	}
+	out.SuperAgent = service.WorkspaceSuperAgentSummary{
+		AgentID: agentID,
+		Name:    name,
+		Avatar:  avatar,
+		Ready:   agentID != "" && enabled,
+		Pending: agentID == "" && pending,
+	}
+	byProvider := map[string]service.WorkspaceChannelSummary{}
+	if agentID != "" {
+		rows, qErr := s.DB.QueryContext(ctx, `SELECT provider,enabled,
+ (enabled AND applied_status='running' AND applied_generation=connection_generation AND applied_revision=config_revision),
+ applied_status,applied_error,app_id
+ FROM platform_channel_bindings
+ WHERE workspace_id=$1 AND agent_id=$2`, workspace, agentID)
+		if qErr != nil {
+			return out, qErr
+		}
+		defer func() { _ = rows.Close() }() //nolint:errcheck // Iteration errors checked below.
+		for rows.Next() {
+			var c service.WorkspaceChannelSummary
+			c.Configured = true
+			var appID string
+			if err = rows.Scan(&c.Provider, &c.Enabled, &c.Connected, &c.AppliedStatus, &c.AppliedError, &appID); err != nil {
+				return out, err
+			}
+			if out.CanManage {
+				c.AppID = appID
+			}
+			byProvider[c.Provider] = c
+		}
+		if err = rows.Err(); err != nil {
+			return out, err
+		}
+	}
+	for _, provider := range []string{"feishu", "dingtalk", "wecom"} {
+		if item, ok := byProvider[provider]; ok {
+			out.Channels = append(out.Channels, item)
+		} else {
+			out.Channels = append(out.Channels, service.WorkspaceChannelSummary{Provider: provider})
+		}
+	}
+	if err = s.DB.QueryRowContext(ctx, `SELECT count(*) FROM platform_channel_bindings
+ WHERE workspace_id=$1 AND enabled AND (NULLIF($2,'')::uuid IS NULL OR agent_id<>NULLIF($2,'')::uuid)`, workspace, agentID).Scan(&out.LegacyAgentBindingCount); err != nil {
+		return out, err
+	}
+	return out, nil
+}
+
+func (s *HostedAssistantStore) EnsureWorkspaceAssistant(ctx context.Context, workspace, actor string) (service.EnsureSuperAgentResult, error) {
+	var out service.EnsureSuperAgentResult
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return out, err
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
+	var role string
+	err = tx.QueryRowContext(ctx, `SELECT role FROM platform_members WHERE workspace_id=$1 AND user_id=$2 AND status='active' FOR SHARE`, workspace, actor).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && role != "owner" && role != "admin" {
+		return out, service.Fail("forbidden", 403, "只有工作区管理员可初始化 AI 助手")
+	}
+	if err != nil {
+		return out, err
+	}
+	var existing string
+	err = tx.QueryRowContext(ctx, `SELECT COALESCE(assistant_agent_id::text,'') FROM platform_workspaces WHERE id=$1 FOR UPDATE`, workspace).Scan(&existing)
+	if errors.Is(err, sql.ErrNoRows) {
+		return out, service.Fail("not_found", 404, "工作区不存在")
+	}
+	if err != nil {
+		return out, err
+	}
+	if existing == "" {
+		if _, err = s.provisionWorkspaceAssistant(ctx, tx, workspace); err != nil {
+			return out, err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO platform_assistant_provisioning(workspace_id,status) VALUES($1,'provisioned')
+ ON CONFLICT(workspace_id) DO UPDATE SET status='provisioned'`, workspace); err != nil {
+			return out, err
+		}
+		out.Created = true
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT a.id,a.name FROM platform_workspaces w
+ JOIN platform_agents a ON a.workspace_id=w.id AND a.id=w.assistant_agent_id
+ WHERE w.id=$1`, workspace).Scan(&out.AgentID, &out.Name); err != nil {
+		return out, err
+	}
+	return out, tx.Commit()
+}
+
+func (s *HostedAssistantStore) ResolveWorkspaceAssistant(ctx context.Context, workspace, actor string) (string, error) {
+	var role string
+	err := s.DB.QueryRowContext(ctx, `SELECT role FROM platform_members WHERE workspace_id=$1 AND user_id=$2 AND status='active'`, workspace, actor).Scan(&role)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && role != "owner" && role != "admin" {
+		return "", service.Fail("forbidden", 403, "只有工作区管理员可配置工作区渠道")
+	}
+	if err != nil {
+		return "", err
+	}
+	var agentID string
+	err = s.DB.QueryRowContext(ctx, `SELECT COALESCE(assistant_agent_id::text,'') FROM platform_workspaces WHERE id=$1`, workspace).Scan(&agentID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", service.Fail("not_found", 404, "工作区不存在")
+	}
+	if err != nil {
+		return "", err
+	}
+	if agentID == "" {
+		return "", service.Fail("super_agent_not_provisioned", 409, "当前工作区尚未初始化 AI 助手，请先启用 AI 助手")
+	}
+	return agentID, nil
 }
 
 func (s *HostedAssistantStore) ToolAllowed(ctx context.Context, w, actor, agent, key string, snapshot *service.ExecutionCapabilities) (bool, error) {

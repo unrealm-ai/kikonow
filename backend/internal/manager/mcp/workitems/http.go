@@ -75,10 +75,15 @@ func loadCardTool(name string, task bool) (*sdk.Tool, error) {
 func taskCardServer(store service.WorkToolStore, log *slog.Logger, task bool) (*sdk.Server, error) {
 	server := sdk.NewServer(&sdk.Implementation{Name: "task_cards", Version: "1.0.0"}, nil)
 	server.AddReceivingMiddleware(acceptOldSaveToolName)
-	for name, op := range map[string]string{
+	tools := map[string]string{
 		"task_card_create": "create_task", "task_card_get": "get_card", "task_card_supplement": "supplement_card", "task_card_stop": "stop_card", "task_card_list": "list_task_cards",
 		"task_card_submit_result": "finish_task", saveToolName: "artifact_publish", "file_materialize": "file_materialize",
-	} {
+	}
+	if !task {
+		tools["project_list"] = "list_projects"
+		tools["project_get"] = "get_project"
+	}
+	for name, op := range tools {
 		spec, err := loadCardTool(name, task)
 		if err != nil {
 			return nil, err

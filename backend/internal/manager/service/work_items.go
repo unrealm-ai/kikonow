@@ -33,6 +33,7 @@ type WorkArguments struct {
 	Steps                []string      `json:"steps,omitempty"`
 	Deliverables         []Deliverable `json:"deliverables,omitempty"`
 	RelatedTaskID        string        `json:"related_task_id,omitempty"`
+	ProjectID            string        `json:"project_id,omitempty"`
 	TaskID               string        `json:"task_id,omitempty"`
 	RequestKey           string        `json:"request_key,omitempty"`
 	RequiredFiles        []string      `json:"required_files,omitempty"`

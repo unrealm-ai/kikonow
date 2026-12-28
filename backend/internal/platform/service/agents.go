@@ -46,6 +46,7 @@ type Agent struct {
 	AdmissionEpoch          int64               `json:"admission_epoch"`
 	CreatedAt               time.Time           `json:"created_at"`
 	UpdatedAt               time.Time           `json:"updated_at"`
+	Projects                []ProjectRef        `json:"projects,omitempty"`
 
 	ManagementDefaults []defaultplugins.Summary `json:"-"`
 }

@@ -411,3 +411,52 @@ func TestContractLintRejectsViolations(t *testing.T) {
 		})
 	}
 }
+
+func TestProjectDiscoveryAndTaskCardProjectSchema(t *testing.T) {
+	for _, name := range []string{"project_list", "project_get"} {
+		def, err := Load(name, false)
+		if err != nil {
+			t.Fatalf("Load(%s, false): %v", name, err)
+		}
+		if def.Name != name || def.Description == "" {
+			t.Fatalf("invalid project tool definition: %+v", def)
+		}
+		var schema map[string]any
+		if err := json.Unmarshal(def.InputSchema, &schema); err != nil {
+			t.Fatalf("unmarshal %s schema: %v", name, err)
+		}
+		props := schema["properties"].(map[string]any)
+		if name == "project_get" {
+			req, _ := schema["required"].([]any)
+			if len(req) != 1 || req[0] != "project_id" {
+				t.Fatalf("project_get must require project_id, got %v", req)
+			}
+			pid, _ := props["project_id"].(map[string]any)
+			if pid["type"] != "string" || pid["format"] != "uuid" {
+				t.Fatalf("project_get.project_id must be uuid string: %v", pid)
+			}
+		} else {
+			if props["q"] == nil || props["limit"] == nil {
+				t.Fatalf("project_list missing q or limit: %v", props)
+			}
+		}
+	}
+	for _, name := range []string{"task_card_create", "task_card_list"} {
+		def, err := Load(name, false)
+		if err != nil {
+			t.Fatalf("Load(%s, false): %v", name, err)
+		}
+		var schema map[string]any
+		if err := json.Unmarshal(def.InputSchema, &schema); err != nil {
+			t.Fatalf("unmarshal %s schema: %v", name, err)
+		}
+		props := schema["properties"].(map[string]any)
+		pid, _ := props["project_id"].(map[string]any)
+		if pid["type"] != "string" || pid["format"] != "uuid" {
+			t.Fatalf("%s.project_id must be uuid string: %v", name, pid)
+		}
+		if req, ok := schema["required"].([]any); ok && slices.Contains(req, any("project_id")) {
+			t.Fatalf("%s.project_id must be optional, got required=%v", name, req)
+		}
+	}
+}

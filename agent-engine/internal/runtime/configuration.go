@@ -350,7 +350,7 @@ func (w *Worker) configureCardTools(out *preparedSession, cfg integration.Harnes
 	headers := map[string]string{"Authorization": "Bearer " + cfg.CardToken, "X-Kiko-Work-Input": out.HumanTools.Input}
 	url := w.Backend.URL + "/mcp/work-items/task-cards"
 	submit := "task_card_submit_result"
-	chatTools := []string{"task_card_create", "task_card_supplement", "task_card_stop", "task_card_get", "task_card_list"}
+	chatTools := []string{"task_card_create", "task_card_supplement", "task_card_stop", "task_card_get", "task_card_list", "project_list", "project_get"}
 	exposure := map[string]string{submit: "direct", "file_materialize": "direct", "task_card_get": "direct"}
 	if cfg.Mode == "task" {
 		exposure["save_artifact_to_task_card"] = "direct"
@@ -362,7 +362,7 @@ func (w *Worker) configureCardTools(out *preparedSession, cfg integration.Harnes
 	for _, name := range chatTools {
 		exposure[name] = "direct"
 	}
-	out.ChatMCP["task_cards"] = harness.ChatMCPServer{URL: url, Revision: "deferred-cards-v1", Headers: headers, Exposure: "hidden", ToolExposure: exposure, RequiredTools: append(chatTools, submit, "file_materialize")}
+	out.ChatMCP["task_cards"] = harness.ChatMCPServer{URL: url, Revision: "deferred-cards-v2", Headers: headers, Exposure: "hidden", ToolExposure: exposure, RequiredTools: append(chatTools, submit, "file_materialize")}
 	out.ChatMCP["task_progress"] = harness.ChatMCPServer{URL: w.Backend.URL + "/mcp/task-progress", Headers: map[string]string{"Authorization": "Bearer " + cfg.TaskProgressToken, "X-Kiko-Progress-Input": out.HumanTools.Input}, RequiredTools: []string{"task_card_update_progress"}}
 }
 

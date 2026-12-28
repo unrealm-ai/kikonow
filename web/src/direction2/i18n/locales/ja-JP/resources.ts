@@ -562,6 +562,11 @@ const resources: Record<keyof typeof zh, string> = {
   'models.codex.testPassed': 'ローカル Codex 接続テストに合格しました。設定を保存できます。設定変更後は再テストが必要です。',
   'models.codex.testHint': 'テストでは指定モデルを実際に呼び出します。画像対応はテストしません。',
   'models.codex.effortSummary': '{options}（デフォルト：{name}）',
+
+  // Project plugin usage & shared authorizations clarity
+  'card.assignedProjectCount': '{count} 件のプロジェクトで利用',
+  'plugins.overview.projectUsage': '{count} 件のアクティブなプロジェクトに紐付けられています。各プロジェクトで共有認可とツール権限を個別に制御します。',
+  'plugins.sharedAuthSummary': 'ワークスペース共有認可は各プロジェクトの認可ホワイトリストに従って複数プロジェクトで再利用できます。',
 };
 
 export default resources;

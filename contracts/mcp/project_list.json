@@ -1,0 +1,25 @@
+{
+  "description": "列出当前工作区中对当前用户可见的活跃项目（Project），返回项目 ID、名称、简介、已配置 AI 员工概览和已配置插件数量。用于在委派或建任务卡前识别应归属的 Project。",
+  "source": {
+    "registration": "backend/internal/manager/mcp/workitems/http.go",
+    "implementation": "backend/internal/manager/repository/projects_work.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "q": {
+        "type": "string",
+        "maxLength": 100,
+        "description": "可选，按项目名称或简介关键词筛选。"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 50,
+        "default": 20,
+        "description": "返回项目数量上限（1-50，默认 20）。"
+      }
+    }
+  }
+}

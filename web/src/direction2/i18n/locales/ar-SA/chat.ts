@@ -533,6 +533,14 @@ const chat: Record<keyof typeof zh, string> = {
   'sessionStatus.handoffToolsUnavailable': 'لا يمكن للمستلم استخدام أدوات بطاقة المهمة حاليًا.',
   'sessionStatus.handoffRuntimeUnavailable': 'نموذج المستلم أو بيئة التشغيل لديه غير متاحة حاليًا.',
   'sessionStatus.handoffExecutionFailed': 'لم يُكمل المستلم هذه الجولة.',
+
+  // Super Agent unified header strip
+  'superAgent.badge': 'المساعد الذكي · Super Agent',
+  'superAgent.connectedChannels': 'القنوات المتصلة',
+  'superAgent.channelWeb': 'الويب',
+  'superAgent.configureChannels': 'قنوات المراسلة',
+  'superAgent.projectsCount': '{count} مشروع نشط',
+  'superAgent.manageProjects': 'المشاريع',
 };
 
 export default chat;

@@ -605,6 +605,13 @@ const tasks = {
   'detail.reports.targetTurn': '主会话轮次：{status}',
   'detail.reports.loadMore': '加载更多回报',
   'detail.work.openBoard': '前往事项看板',
+
+  // Project association on task cards
+  'list.filter.allProjects': '全部项目',
+  'list.filter.projectAria': '按项目筛选任务卡',
+  'shared.projectTag': '项目：{name}',
+  'shared.projectArchived': '已归档',
+  'detail.openProject': '打开所属项目',
 } as const;
 
 export default tasks;

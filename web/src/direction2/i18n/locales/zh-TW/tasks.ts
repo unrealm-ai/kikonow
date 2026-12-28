@@ -605,6 +605,13 @@ const tasks = {
   'detail.reports.targetTurn': '主工作階段輪次：{status}',
   'detail.reports.loadMore': '載入更多回報',
   'detail.work.openBoard': '前往事項看板',
+
+  // Project association on task cards
+  'list.filter.allProjects': '全部專案',
+  'list.filter.projectAria': '依專案篩選任務卡',
+  'shared.projectTag': '專案：{name}',
+  'shared.projectArchived': '已封存',
+  'detail.openProject': '開啟所屬專案',
 } as const;
 
 export default tasks;

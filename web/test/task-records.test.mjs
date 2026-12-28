@@ -943,3 +943,39 @@ test('task card board view groups cards by business state and opens the shared d
     assert.equal(m.host.querySelectorAll('tbody tr').length, states.length);
   } finally { await m.cleanup(); }
 });
+
+test('task list displays project badge, navigates to project, and renders project filter when workspace projects exist', async () => {
+  const projectTask = {
+    ...task('proj-1'),
+    project_id: 'p-ops',
+    project: { id: 'p-ops', name: 'Customer Ops', status: 'active' },
+  };
+  const m = await mount(
+    List,
+    (url) => {
+      if (url.includes('/projects?')) {
+        return Response.json({
+          items: [{ id: 'p-ops', workspace_id: 'w', name: 'Customer Ops', description: '', status: 'active', version: 1, can_manage: true, agent_count: 1, plugin_count: 1, task_count: 1, created_at: '2026-12-28T00:00:00Z', updated_at: '2026-12-28T00:00:00Z' }],
+          total: 1,
+          page: 1,
+          page_size: 100,
+        });
+      }
+      if (url.includes('/tasks?')) {
+        return Response.json({ items: [projectTask], next_cursor: null });
+      }
+      return null;
+    },
+  );
+  try {
+    assert.ok(m.host.querySelector('[data-testid="task-project-filter"]'), 'project filter select should render');
+    const projectPill = m.host.querySelector('.project-pill-btn');
+    assert.ok(projectPill, 'task row should display clickable project pill');
+    assert.match(projectPill.textContent, /Customer Ops/);
+    projectPill.click();
+    await wait();
+    assert.deepEqual(m.navigation.at(-1), ['projects', 'overview', 'p-ops', 'project']);
+  } finally {
+    await m.cleanup();
+  }
+});

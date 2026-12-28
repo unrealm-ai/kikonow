@@ -533,6 +533,14 @@ const chat: Record<keyof typeof zh, string> = {
   'sessionStatus.handoffToolsUnavailable': "The recipient cannot currently use task card tools.",
   'sessionStatus.handoffRuntimeUnavailable': "The recipient’s model or runtime is currently unavailable.",
   'sessionStatus.handoffExecutionFailed': "The recipient did not complete this turn.",
+
+  // Super Agent unified header strip
+  'superAgent.badge': 'Super Agent · AI Assistant',
+  'superAgent.connectedChannels': 'Connected channels',
+  'superAgent.channelWeb': 'Web',
+  'superAgent.configureChannels': 'IM Channels',
+  'superAgent.projectsCount': '{count} active projects',
+  'superAgent.manageProjects': 'Projects',
 };
 
 export default chat;

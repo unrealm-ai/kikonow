@@ -6,6 +6,9 @@ import (
 )
 
 func (v HarnessConfig) ExecutionContext(ctx context.Context) context.Context {
+	if v.ProjectID != "" {
+		ctx = platform.WithProjectExecution(ctx, platform.ProjectExecution{ProjectID: v.ProjectID})
+	}
 	if v.Mode == "chat" && v.ChatAdmissionKey != "" && !v.ConfirmationOnly {
 		ctx = platform.WithAdmittedChatInput(ctx, v.InputID)
 	} else if v.Mode == "task" && v.FrozenTaskAdmission {

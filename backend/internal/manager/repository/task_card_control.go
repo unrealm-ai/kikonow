@@ -234,7 +234,7 @@ func applyCardInput(ctx context.Context, tx *sql.Tx, t *sessionTx, id string, ed
 	if err != nil {
 		return nil, err
 	}
-	if err = cardVersion(ctx, tx, cardBinding{id, edition}); err != nil {
+	if err = cardVersion(ctx, tx, cardBinding{ID: id, Edition: edition}); err != nil {
 		return nil, err
 	}
 	if t == nil {
@@ -282,7 +282,7 @@ func stopCurrentCard(ctx context.Context, tx *sql.Tx, t *sessionTx, id string, e
 		if _, err := tx.ExecContext(ctx, `UPDATE manager_task_card_editions SET state='stopped' WHERE task_id=$1 AND edition=$2`, id, edition); err != nil {
 			return nil, err
 		}
-		if err := cardVersion(ctx, tx, cardBinding{id, edition}); err != nil {
+		if err := cardVersion(ctx, tx, cardBinding{ID: id, Edition: edition}); err != nil {
 			return nil, err
 		}
 	}
@@ -372,7 +372,7 @@ func supplementCurrentCard(ctx context.Context, tx *sql.Tx, t *sessionTx, id str
 			return nil, err
 		}
 	}
-	if err := cardVersion(ctx, tx, cardBinding{id, edition}); err != nil {
+	if err := cardVersion(ctx, tx, cardBinding{ID: id, Edition: edition}); err != nil {
 		return nil, err
 	}
 	receipt := map[string]any{"task_id": id, "edition": edition, "recorded": true, "status": "recorded", "waiting_confirmation": held}

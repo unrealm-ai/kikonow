@@ -1194,6 +1194,13 @@ const workforce: Record<keyof typeof zh, string> = {
   'view.claudeCodeReasoningEffectHint': 'この AI 社員のみに適用され、次のターンから有効になります。空欄時は Claude Code 既定の思考強度を使用します。',
   'view.apiCodexReasoningEffectHint': 'この AI 社員のみに適用され、次のターンから有効になります。空欄時はモデル既定の推論レベルに従います。',
   'view.localModelLockedWarning': 'ローカルログイン Codex 社員のモデルは固定のため変更できません。別のモデルを使うには新しく AI 社員を作成してください。',
+
+  // Project reuse & centralized IM channels notice
+  'projects.heading': '参加中のプロジェクト',
+  'projects.empty': 'まだプロジェクトに割り当てられていません。「プロジェクト」画面から担当社員として追加できます。',
+  'projects.openProjects': 'プロジェクト管理を開く',
+  'channels.centralizedHint': 'ワークスペースの IM チャネルは AI アシスタント（Super Agent）へ統合接続されるようになりました。既存の個別社員バインディング互換のためこの設定を残しています。',
+  'channels.openWorkspaceChannels': 'ワークスペース IM チャネルを開く',
 };
 
 export default workforce;

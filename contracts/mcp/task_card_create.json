@@ -29,6 +29,11 @@
         "format": "uuid",
         "description": "另起可独立验收的新目标时引用本对话已有任务。"
       },
+      "project_id": {
+        "type": "string",
+        "format": "uuid",
+        "description": "可选，指定该任务卡归属的项目 ID（从 project_list 获取）。指定后任务执行将被限制在该项目配置的插件、权限与 AI 员工范围内。"
+      },
       "request_key": {
         "type": "string",
         "description": "新目标必填的幂等键，同一用户消息重试沿用原键。"

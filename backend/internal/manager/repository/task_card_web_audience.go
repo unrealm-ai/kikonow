@@ -18,9 +18,13 @@ const cardConfirmer = `(SELECT manager_human_recipient_name(r.workspace_id,r.age
 const cardCreatorName = `COALESCE((SELECT name FROM platform_accounts WHERE id=k.card_creator_user_id),
  (SELECT provider||' · '||external_user_id FROM manager_channel_principals WHERE id=k.card_creator_principal_id))`
 
+// Active workspace members permitted by a Project (active or archived) may read
+// historical Task Card facts without gaining private chat/session visibility.
+const projectCardReadable = `(k.project_id IS NOT NULL AND k.card_title IS NOT NULL AND platform_project_member_readable(k.workspace_id,k.project_id,$2::uuid))`
+
 const webCardMetadata = `CASE WHEN k.card_title IS NOT NULL THEN jsonb_build_object(
  'can_manage',COALESCE(k.card_creator_user_id=$2,false),
- 'shared_only',NOT (` + webCardAccess + `),
+ 'shared_only',NOT (` + webCardAccess + ` OR ` + projectCardReadable + `),
  'creator',` + cardCreatorName + `,'confirmer',` + cardConfirmer + `,
  'followers',CASE WHEN k.card_creator_user_id=$2 THEN (
  SELECT jsonb_agg(jsonb_build_object('kind',f.kind,'id',f.subject_id,

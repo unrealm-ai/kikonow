@@ -18,6 +18,9 @@ func SnapshotCapabilities(ctx context.Context, tx *sql.Tx, w, actor, employee st
 			return out, err
 		}
 	}
+	if pe, ok := service.ProjectExecutionFrom(ctx); ok {
+		return snapshotProjectCapabilities(ctx, tx, w, actor, employee, pe.ProjectID)
+	}
 	selectedIDs, debug, err := debugPackageSelection(ctx, tx, w, employee)
 	if err != nil {
 		return out, err
@@ -210,7 +213,11 @@ func authorizeSnapshotSource(ctx context.Context, tx *sql.Tx, w, actor, employee
 		}
 	}
 	if _, channel := service.ChannelExecutionFrom(ctx); !channel && !group && !space && !trigger {
-		if e := (&modelTx{tx: tx, workspace: w}).AuthorizeWebEmployee(ctx, actor, employee); e != nil {
+		if pe, project := service.ProjectExecutionFrom(ctx); project {
+			if e := (&modelTx{tx: tx, workspace: w}).AuthorizeProjectExecution(ctx, pe, actor, employee); e != nil {
+				return e
+			}
+		} else if e := (&modelTx{tx: tx, workspace: w}).AuthorizeWebEmployee(ctx, actor, employee); e != nil {
 			return e
 		}
 	}

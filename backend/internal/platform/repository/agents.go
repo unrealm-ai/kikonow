@@ -79,18 +79,24 @@ const agentModelJoins = ` LEFT JOIN platform_model_profiles m ON m.id=a.model_pr
  LEFT JOIN platform_accounts p ON p.id=k.payer_account_id`
 
 func agentColumns() string {
-	return `a.id,a.name,a.role,a.avatar,a.instruction,coalesce(a.model_profile_id::text,''),coalesce(a.platform_model_id::text,''),coalesce(m.name,o.name,''),coalesce(m.enabled AND m.validated AND (a.harness<>'claude_code' OR m.has_key),o.enabled AND o.validated,false),a.enabled,a.version,a.config_version,a.admission_epoch,a.created_at,a.updated_at,a.web_access,COALESCE(a.source_agent_template_version_id::text,''),a.template_parameters,COALESCE((SELECT template_id::text FROM platform_agent_template_versions WHERE id=a.source_agent_template_version_id),''),coalesce(p.id::text,''),coalesce(p.name,''),EXISTS(SELECT 1 FROM platform_workspaces w WHERE w.id=a.workspace_id AND w.assistant_agent_id=a.id),a.harness,COALESCE(m.protocol,o.protocol,''),a.reasoning_effort,m.codex_reasoning`
+	return `a.id,a.name,a.role,a.avatar,a.instruction,coalesce(a.model_profile_id::text,''),coalesce(a.platform_model_id::text,''),coalesce(m.name,o.name,''),coalesce(m.enabled AND m.validated AND (a.harness<>'claude_code' OR m.has_key),o.enabled AND o.validated,false),a.enabled,a.version,a.config_version,a.admission_epoch,a.created_at,a.updated_at,a.web_access,COALESCE(a.source_agent_template_version_id::text,''),a.template_parameters,COALESCE((SELECT template_id::text FROM platform_agent_template_versions WHERE id=a.source_agent_template_version_id),''),coalesce(p.id::text,''),coalesce(p.name,''),EXISTS(SELECT 1 FROM platform_workspaces w WHERE w.id=a.workspace_id AND w.assistant_agent_id=a.id),a.harness,COALESCE(m.protocol,o.protocol,''),a.reasoning_effort,m.codex_reasoning,COALESCE((SELECT jsonb_agg(jsonb_build_object('id',pj.id,'name',pj.name,'status',pj.status) ORDER BY pj.created_at DESC,pj.id DESC) FROM platform_project_agents pa JOIN platform_projects pj ON pj.workspace_id=pa.workspace_id AND pj.id=pa.project_id WHERE pa.workspace_id=a.workspace_id AND pa.agent_id=a.id AND pa.enabled),'[]'::jsonb)`
 }
 
 func scanAgent(row scanner, extra ...any) (service.Agent, error) {
 	var a service.Agent
-	var access, params, reasoning []byte
+	var access, params, reasoning, projects []byte
 	var source, template, protocol string
 	var payer service.AgentPayer
-	columns := []any{&a.ID, &a.Name, &a.Role, &a.Avatar, &a.Instruction, &a.ModelProfileID, &a.PlatformModelID, &a.ModelName, &a.ModelAvailable, &a.Enabled, &a.Version, &a.ConfigVersion, &a.AdmissionEpoch, &a.CreatedAt, &a.UpdatedAt, &access, &source, &params, &template, &payer.ID, &payer.Name, &a.IsAssistant, &a.Harness, &protocol, &a.ReasoningEffort, &reasoning}
+	columns := []any{&a.ID, &a.Name, &a.Role, &a.Avatar, &a.Instruction, &a.ModelProfileID, &a.PlatformModelID, &a.ModelName, &a.ModelAvailable, &a.Enabled, &a.Version, &a.ConfigVersion, &a.AdmissionEpoch, &a.CreatedAt, &a.UpdatedAt, &access, &source, &params, &template, &payer.ID, &payer.Name, &a.IsAssistant, &a.Harness, &protocol, &a.ReasoningEffort, &reasoning, &projects}
 	e := row.Scan(append(columns, extra...)...)
 	if e == nil && len(reasoning) > 0 {
 		e = json.Unmarshal(reasoning, &a.CodexReasoning)
+	}
+	if e == nil && len(projects) > 0 {
+		var refs []service.ProjectRef
+		if e = json.Unmarshal(projects, &refs); e == nil && len(refs) > 0 {
+			a.Projects = refs
+		}
 	}
 	a.ModelLocked = protocol == service.LocalCodexProtocol
 	a.ModelAvailable = a.ModelAvailable && service.HarnessSupportsModel(a.Harness, protocol)

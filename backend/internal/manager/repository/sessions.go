@@ -383,9 +383,16 @@ func (t *sessionTx) Configuration(mode string) (service.Configuration, error) {
 		t.ctx = platform.WithWebGroupExecution(t.ctx, platform.WebGroupExecution{ConversationID: g.ConversationID})
 	}
 	if t.store.SnapshotCapabilities != nil && mode != "chat" {
+		projectID, err := t.checkAdoptProjectSubSession()
+		if err != nil {
+			return v, err
+		}
+		if projectID != "" {
+			t.ctx = platform.WithProjectExecution(t.ctx, platform.ProjectExecution{ProjectID: projectID})
+		}
 		var caps platform.ExecutionCapabilities
 		var saved []byte
-		if t.target.Source != nil && t.target.SourceInputID != "" {
+		if projectID == "" && t.target.Source != nil && t.target.SourceInputID != "" {
 			// The background continuation cannot expand or re-evaluate the
 			// source message's accepted ordinary capability scope.
 			err = t.tx.QueryRowContext(t.ctx, `SELECT origin.chat_admission_snapshot FROM manager_inputs i
@@ -416,8 +423,46 @@ func (t *sessionTx) Configuration(mode string) (service.Configuration, error) {
 				}
 			}
 		}
+		if caps.ProjectScope != nil {
+			for _, r := range caps.ProjectScope.Plugins {
+				if !slices.Contains(v.Plugins, r.PluginID) {
+					v.Plugins = append(v.Plugins, r.PluginID)
+				}
+			}
+		}
 	}
 	return v, nil
+}
+
+func (t *sessionTx) checkAdoptProjectSubSession() (string, error) {
+	if t.target.AdoptTaskID == "" {
+		return "", nil
+	}
+	var projectID string
+	var isAssistant, isProjectAgent bool
+	err := t.tx.QueryRowContext(t.ctx, `SELECT COALESCE(k.project_id::text,''),
+ COALESCE(w.assistant_agent_id=$3,false),
+ CASE WHEN k.project_id IS NULL THEN false ELSE EXISTS(
+   SELECT 1 FROM platform_project_agents pa
+   JOIN platform_projects pj ON pj.workspace_id=pa.workspace_id AND pj.id=pa.project_id
+   WHERE pa.workspace_id=k.workspace_id AND pa.project_id=k.project_id AND pa.agent_id=$3 AND pa.enabled AND pj.status='active'
+ ) END
+ FROM manager_tasks k JOIN platform_workspaces w ON w.id=k.workspace_id
+ WHERE k.workspace_id=$1 AND k.id=$2`, t.target.Workspace, t.target.AdoptTaskID, t.state.AgentID).
+		Scan(&projectID, &isAssistant, &isProjectAgent)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if projectID == "" {
+		return "", nil
+	}
+	if isAssistant || !isProjectAgent {
+		return "", service.Fail("project_task_requires_handoff", 409, "项目任务卡需委派给项目内配置的 AI 员工执行，请使用 task_card_list_eligible_employees 与 task_card_handoff")
+	}
+	return projectID, nil
 }
 func (t *sessionTx) officialConfiguration(v service.Configuration, id string, autoBind bool) (service.Configuration, error) {
 	q := `SELECT id,version,protocol,upstream_model_id FROM platform_proxy_models WHERE enabled AND validated AND protocol<>'codex_local' AND protocol=ANY($2::text[]) AND id=NULLIF($1,'')::uuid FOR SHARE`

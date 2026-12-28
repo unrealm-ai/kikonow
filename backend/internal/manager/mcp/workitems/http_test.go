@@ -65,7 +65,7 @@ func TestRetiredWorkItemMCPRoutesAreAbsent(t *testing.T) {
 type taskControlStub struct{}
 
 func (taskControlStub) WorkTool(_ context.Context, scope service.WorkScope, op string, args service.WorkArguments) (any, error) {
-	return map[string]any{"operation": op, "task_id": args.TaskID, "input_id": scope.InputID, "changes": args.Changes,
+	return map[string]any{"operation": op, "task_id": args.TaskID, "project_id": args.ProjectID, "q": args.Query, "limit": args.Limit, "input_id": scope.InputID, "changes": args.Changes,
 		"replace_deliverables": args.Deliverables != nil, "needs_acceptance": args.NeedsAcceptance}, nil
 }
 
@@ -234,5 +234,61 @@ func TestSaveArtifactUsesOnePublishedToolNameAcrossScopes(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestProjectDiscoveryAndCardProjectIDRouting(t *testing.T) {
+	mux := http.NewServeMux()
+	secret := strings.Repeat("p", 40)
+	if err := Register(mux, taskControlStub{}, secret); err != nil {
+		t.Fatal(err)
+	}
+	id := service.DelegationIdentity{SessionID: service.NewID(), EngineID: service.NewID(), AssignmentID: service.NewID(), Generation: 1}
+	input, projectID := service.NewID(), service.NewID()
+	token, err := service.SignWorkTool(secret, "mcp-task-cards", input, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(path, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set(service.WorkInputHeader, input)
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		res := httptest.NewRecorder()
+		mux.ServeHTTP(res, req)
+		return res
+	}
+	chatList := call("/mcp/work-items/task-cards", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`).Body.String()
+	if !strings.Contains(chatList, `"name":"project_list"`) || !strings.Contains(chatList, `"name":"project_get"`) {
+		t.Fatalf("chat catalog missing project discovery tools: %s", chatList)
+	}
+	taskList := call("/mcp/work-items/task-cards?profile=task", `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`).Body.String()
+	if strings.Contains(taskList, `"name":"project_list"`) || strings.Contains(taskList, `"name":"project_get"`) {
+		t.Fatalf("task catalog must not expose project discovery tools: %s", taskList)
+	}
+	res := call("/mcp/work-items/task-cards", `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"project_list","arguments":{"q":"ops","limit":10}}}`)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"operation":"list_projects"`) || !strings.Contains(res.Body.String(), `"q":"ops"`) || !strings.Contains(res.Body.String(), `"limit":10`) {
+		t.Fatalf("project_list not routed: %d %s", res.Code, res.Body.String())
+	}
+	res = call("/mcp/work-items/task-cards", `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"project_get","arguments":{"project_id":"`+projectID+`"}}}`)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"operation":"get_project"`) || !strings.Contains(res.Body.String(), projectID) {
+		t.Fatalf("project_get not routed: %d %s", res.Code, res.Body.String())
+	}
+	res = call("/mcp/work-items/task-cards", `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"project_get","arguments":{}}}`)
+	if strings.Contains(res.Body.String(), `"operation":"get_project"`) {
+		t.Fatalf("project_get without required project_id should not execute: %s", res.Body.String())
+	}
+	res = call("/mcp/work-items/task-cards?profile=task", `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"project_list","arguments":{}}}`)
+	if strings.Contains(res.Body.String(), `"operation":"list_projects"`) {
+		t.Fatalf("project_list must not execute on task profile: %s", res.Body.String())
+	}
+	res = call("/mcp/work-items/task-cards", `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"task_card_create","arguments":{"title":"Audit","goal":"Audit invoices","request_key":"rk-1","project_id":"`+projectID+`"}}}`)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"operation":"create_task"`) || !strings.Contains(res.Body.String(), projectID) {
+		t.Fatalf("task_card_create did not pass project_id: %d %s", res.Code, res.Body.String())
+	}
+	res = call("/mcp/work-items/task-cards", `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"task_card_list","arguments":{"project_id":"`+projectID+`"}}}`)
+	if res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"operation":"list_task_cards"`) || !strings.Contains(res.Body.String(), projectID) {
+		t.Fatalf("task_card_list did not pass project_id: %d %s", res.Code, res.Body.String())
 	}
 }
