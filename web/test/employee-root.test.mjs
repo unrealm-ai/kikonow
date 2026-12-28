@@ -272,6 +272,22 @@ test('Platform administration is a standalone page with top-level user managemen
     version:0,source:'unset',enabled:false,registration_verification_required:false,
     address:'',host:'',username:'',from:'',implicit_tls:false,password_configured:false
    });
+   if(url.endsWith('/platform/sms-settings'))return Response.json({
+    version:0,source:'unset',enabled:false,provider:'',sign_name:'',template_code:'',
+    region:'',sdk_app_id:'',access_key_id:'',template_include_ttl:false,secret_configured:false
+   });
+   if(url.endsWith('/platform/oauth-apps/wechat'))return Response.json({
+    provider:'wechat',purpose:'auth',version:0,enabled:false,client_id:'',has_client_secret:false,
+    source:'unset',redirect_uri:'https://public.example.test/api/v1/auth/callbacks/wechat',callback_domain:'public.example.test'
+   });
+   if(url.endsWith('/platform/oauth-apps/google'))return Response.json({
+    provider:'google',purpose:'auth',version:0,enabled:false,client_id:'',has_client_secret:false,
+    source:'unset',redirect_uri:'https://public.example.test/api/v1/auth/callbacks/google'
+   });
+   if(url.endsWith('/platform/oauth-apps/github-auth'))return Response.json({
+    provider:'github',purpose:'auth',version:0,enabled:false,client_id:'',has_client_secret:false,
+    source:'unset',redirect_uri:'https://public.example.test/api/v1/auth/callbacks/github'
+   });
    return Response.json({error:{code:'not_found',message:'接口不存在'}},{status:404});
   };
   window.history.replaceState(null,'',`/#/?ws=w&${scenario.link}`);
@@ -315,7 +331,8 @@ test('Platform administration is a standalone page with top-level user managemen
     assert.equal(adminRailBtn.getAttribute('aria-current'),'page');
     const sectionLabels=[...host.querySelectorAll('.admin-subnav button')].map(node=>node.textContent.trim());
     assert.equal(sectionLabels[0],'用户管理');
-    assert.equal(sectionLabels[1],'注册与邀请');
+    assert.equal(sectionLabels[1],'登录与注册');
+    assert.equal(sectionLabels[2],'注册与邀请');
     assert.equal(sectionLabels.includes('账户与注册'),false);
     if(opensRegistrationDirectly){
      assert.equal(accountRequests().length,0);
@@ -335,22 +352,21 @@ test('Platform administration is a standalone page with top-level user managemen
      host.querySelector('.unified-account-card').click();await pause();
 
      // Dirty edits survive section switching and hashchange within platform-admin, and trigger shell guard on view leave.
-     button(host,'注册与邀请').click();await pause();
-     assert.equal(window.location.hash,'#/?ws=w&view=platform-admin&sub=registration');
-     assert.equal(creditSettingRequests().length,1);
+     button(host,'登录与注册').click();await pause();
+     assert.equal(window.location.hash,'#/?ws=w&view=platform-admin&sub=auth');
      const customSMTP=[...host.querySelectorAll('.n-radio')].find(node=>node.textContent.trim()==='自定义 SMTP');
      assert.ok(customSMTP);
      customSMTP.click();await pause();
      const field=host.querySelector('#platform-smtp-address');
      assert.ok(field);
      field.value='smtp.example.test:587';field.dispatchEvent(new window.Event('input',{bubbles:true}));await pause();
-     assert.equal(button(host,'注册与邀请').classList.contains('has-unsaved-dot'),true);
+     assert.equal(button(host,'登录与注册').classList.contains('has-unsaved-dot'),true);
 
      // Switching back to top-level 用户管理 keeps draft without modal.
      window.history.replaceState(null,'','/#/?ws=w&view=platform-admin');
      window.dispatchEvent(new window.Event('hashchange'));await pause();
      assert.doesNotMatch(document.body.textContent,/存在未保存的配置/);
-     assert.equal(button(host,'注册与邀请').classList.contains('has-unsaved-dot'),true);
+     assert.equal(button(host,'登录与注册').classList.contains('has-unsaved-dot'),true);
 
      // Leaving platform-admin triggers unified shell unsaved guard.
      settingsRailBtn.click();await pause();
@@ -359,7 +375,7 @@ test('Platform administration is a standalone page with top-level user managemen
      assert.ok(host.querySelector('.accounts'));
      assert.equal(window.location.hash,'#/?ws=w&view=platform-admin');
      button(document,'取消 (继续编辑)').click();await pause();
-     button(host,'注册与邀请').click();await pause();
+     button(host,'登录与注册').click();await pause();
      assert.equal(host.querySelector('#platform-smtp-address').value,'smtp.example.test:587');
      settingsRailBtn.click();await pause();
      button(document,'放弃修改并离开').click();await pause();

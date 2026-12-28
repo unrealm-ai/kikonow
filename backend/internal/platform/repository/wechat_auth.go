@@ -294,24 +294,22 @@ func (s *WechatAuthStore) ReadWechatBinding(ctx context.Context, accountID strin
 func readWechatBindingStatus(ctx context.Context, q querier, accountID string) (service.WechatBindingStatus, error) {
 	var out service.WechatBindingStatus
 	var email, phone, passwordHash, nickname, avatarURL string
-	var emailVerified, phoneVerified bool
+	var emailVerified, phoneVerified, googleBound, githubBound bool
 	var boundAt sql.NullTime
 	err := q.QueryRowContext(ctx, `SELECT COALESCE(a.email,''),a.email_verified,COALESCE(a.phone,''),a.phone_verified,COALESCE(a.password_hash,''),
- w.account_id IS NOT NULL,COALESCE(w.nickname,''),COALESCE(w.avatar_url,''),w.bound_at
+ w.account_id IS NOT NULL,COALESCE(w.nickname,''),COALESCE(w.avatar_url,''),w.bound_at,
+ EXISTS(SELECT 1 FROM platform_account_oauth_identities g WHERE g.account_id=a.id AND g.provider='google'),
+ EXISTS(SELECT 1 FROM platform_account_oauth_identities gh WHERE gh.account_id=a.id AND gh.provider='github')
  FROM platform_accounts a LEFT JOIN platform_account_wechat_identities w ON w.account_id=a.id
  WHERE a.id=$1 AND a.mcp_workspace_id IS NULL`, accountID).
-		Scan(&email, &emailVerified, &phone, &phoneVerified, &passwordHash, &out.Bound, &nickname, &avatarURL, &boundAt)
+		Scan(&email, &emailVerified, &phone, &phoneVerified, &passwordHash, &out.Bound, &nickname, &avatarURL, &boundAt, &googleBound, &githubBound)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, service.Fail("unauthenticated", 401, "请先登录")
 	}
 	if err != nil {
 		return out, err
 	}
-	mailPolicy, err := readMailPolicy(ctx, q)
-	if err != nil {
-		return out, err
-	}
-	smsPolicy, err := readSMSPolicy(ctx, q)
+	methods, err := readActiveAdminLoginMethods(ctx, q)
 	if err != nil {
 		return out, err
 	}
@@ -326,9 +324,10 @@ func readWechatBindingStatus(ctx context.Context, q querier, accountID string) (
 			t := boundAt.Time
 			out.BoundAt = &t
 		}
-		hasEmailFallback := email != "" && (passwordHash != "" || (mailPolicy.Enabled && emailVerified))
-		hasSMSFallback := smsPolicy.Enabled && phone != "" && phoneVerified
-		out.CanUnbind = hasEmailFallback || hasSMSFallback
+		hasEmailFallback := email != "" && (passwordHash != "" || (methods.mail && emailVerified))
+		hasSMSFallback := methods.sms && phone != "" && phoneVerified
+		hasSocialFallback := (methods.google && googleBound) || (methods.github && githubBound)
+		out.CanUnbind = hasEmailFallback || hasSMSFallback || hasSocialFallback
 	}
 	return out, nil
 }
@@ -340,10 +339,12 @@ func (s *WechatAuthStore) UnbindWechat(ctx context.Context, accountID string) er
 	}
 	defer tx.Rollback() //nolint:errcheck // Commit owns success.
 	var email, phone, passwordHash string
-	var emailVerified, phoneVerified bool
-	err = tx.QueryRowContext(ctx, `SELECT COALESCE(email,''),email_verified,COALESCE(phone,''),phone_verified,COALESCE(password_hash,'')
+	var emailVerified, phoneVerified, googleBound, githubBound bool
+	err = tx.QueryRowContext(ctx, `SELECT COALESCE(email,''),email_verified,COALESCE(phone,''),phone_verified,COALESCE(password_hash,''),
+ EXISTS(SELECT 1 FROM platform_account_oauth_identities g WHERE g.account_id=platform_accounts.id AND g.provider='google'),
+ EXISTS(SELECT 1 FROM platform_account_oauth_identities gh WHERE gh.account_id=platform_accounts.id AND gh.provider='github')
  FROM platform_accounts WHERE id=$1 AND mcp_workspace_id IS NULL FOR UPDATE`, accountID).
-		Scan(&email, &emailVerified, &phone, &phoneVerified, &passwordHash)
+		Scan(&email, &emailVerified, &phone, &phoneVerified, &passwordHash, &googleBound, &githubBound)
 	if errors.Is(err, sql.ErrNoRows) {
 		return service.Fail("unauthenticated", 401, "请先登录")
 	}
@@ -357,17 +358,14 @@ func (s *WechatAuthStore) UnbindWechat(ctx context.Context, accountID string) er
 	if !bound {
 		return service.Fail("wechat_not_bound", 404, "当前账号尚未绑定微信")
 	}
-	mailPolicy, err := readMailPolicy(ctx, tx)
+	methods, err := readActiveAdminLoginMethods(ctx, tx)
 	if err != nil {
 		return err
 	}
-	smsPolicy, err := readSMSPolicy(ctx, tx)
-	if err != nil {
-		return err
-	}
-	hasEmailFallback := email != "" && (passwordHash != "" || (mailPolicy.Enabled && emailVerified))
-	hasSMSFallback := smsPolicy.Enabled && phone != "" && phoneVerified
-	if !hasEmailFallback && !hasSMSFallback {
+	hasEmailFallback := email != "" && (passwordHash != "" || (methods.mail && emailVerified))
+	hasSMSFallback := methods.sms && phone != "" && phoneVerified
+	hasSocialFallback := (methods.google && googleBound) || (methods.github && githubBound)
+	if !hasEmailFallback && !hasSMSFallback && !hasSocialFallback {
 		return service.Fail("wechat_unbind_requires_fallback", 409, "解绑微信前请先绑定邮箱并设置登录密码，避免账号无法登录")
 	}
 	if _, err = tx.ExecContext(ctx, `DELETE FROM platform_account_wechat_identities WHERE account_id=$1`, accountID); err != nil {

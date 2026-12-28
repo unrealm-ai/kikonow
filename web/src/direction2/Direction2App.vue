@@ -29,7 +29,19 @@ import AuthView from './views/AuthView.vue';
 import InvitationView from './views/InvitationView.vue';
 import ReferralInvite from './views/ReferralInvite.vue';
 import { referralCodeFromPath } from './api/referrals';
-import { takeLocalFirstRunToken, platformAuth, readInvitationToken, realPlatform, platformRequest, post, workspaceFromWire, type WorkspaceWire } from './api/platform';
+import {
+  takeLocalFirstRunToken,
+  platformAuth,
+  readInvitationToken,
+  readPendingSocialOAuthAttempt,
+  clearPendingSocialOAuthAttempt,
+  realPlatform,
+  platformRequest,
+  post,
+  workspaceFromWire,
+  type SocialOAuthProvider,
+  type WorkspaceWire,
+} from './api/platform';
 import { activeWorkspaceId, pendingApprovalsCount, clearAuthToken, D2ApiError } from './api/client';
 import { authApi, dashboardApi } from './api';
 import type { UserProfile, WorkspaceInfo, GlobalSearchResultItem, AuthSessionResponse } from './types';
@@ -124,6 +136,8 @@ const isMobileSidebarOpen = ref(false);
 const showAccountPopover = ref(false);
 const showSiteContactModal = ref(false);
 const showAccountSecurityModal = ref(false);
+const accountSecurityInitialNotice = ref('');
+const accountSecurityInitialError = ref('');
 function openSiteContactModal() {
   showAccountPopover.value = false;
   isMobileSidebarOpen.value = false;
@@ -132,6 +146,76 @@ function openSiteContactModal() {
 function openAccountSecurityModal() {
   showAccountPopover.value = false;
   isMobileSidebarOpen.value = false;
+  accountSecurityInitialNotice.value = '';
+  accountSecurityInitialError.value = '';
+  showAccountSecurityModal.value = true;
+}
+function handleAccountSecurityShowChange(open: boolean) {
+  showAccountSecurityModal.value = open;
+  if (!open) {
+    accountSecurityInitialNotice.value = '';
+    accountSecurityInitialError.value = '';
+  }
+}
+async function consumeSocialOAuthBindCallbackIfPresent() {
+  if (!realPlatform || typeof window === 'undefined' || shellStatus.value !== 'ready') return;
+  const url = new URL(window.location.href);
+  const rawProvider = (url.searchParams.get('oauth_provider') || '').trim().toLowerCase();
+  const attemptId = url.searchParams.get('oauth_attempt') || '';
+  const oauthError = url.searchParams.get('oauth_error') || '';
+  const oauthPurpose = url.searchParams.get('oauth_purpose') || '';
+  if ((rawProvider !== 'google' && rawProvider !== 'github') || (!attemptId && !oauthError)) return;
+  const provider: SocialOAuthProvider = rawProvider;
+  const pending = attemptId ? readPendingSocialOAuthAttempt(provider, attemptId) : null;
+  for (const paramKey of ['oauth_provider', 'oauth_attempt', 'oauth_error', 'oauth_purpose']) {
+    url.searchParams.delete(paramKey);
+  }
+  const targetHash = pending?.returnHash || url.hash;
+  window.history.replaceState(null, '', `${url.pathname}${url.search}${targetHash}`);
+  if (pending?.returnHash) {
+    handleHashChange();
+  }
+  if (oauthPurpose !== 'bind' && pending?.purpose !== 'bind') {
+    return;
+  }
+  if (oauthError) {
+    clearPendingSocialOAuthAttempt();
+    accountSecurityInitialNotice.value = '';
+    accountSecurityInitialError.value = t('shell.accountSecurity.oauthBindCancelled');
+    showAccountSecurityModal.value = true;
+    return;
+  }
+  if (!pending || pending.purpose !== 'bind') {
+    accountSecurityInitialNotice.value = '';
+    accountSecurityInitialError.value = t('shell.accountSecurity.oauthBindSessionMissing');
+    showAccountSecurityModal.value = true;
+    return;
+  }
+  try {
+    const res = await platformAuth.completeSocialOAuth(provider, {
+      attempt_id: attemptId,
+      attempt_secret: pending.attemptSecret,
+    });
+    clearPendingSocialOAuthAttempt();
+    if (res.status === 'completed' && res.purpose === 'bind') {
+      try {
+        currentUser.value = await platformAuth.getMe();
+      } catch {
+        // Non-fatal: AccountSecurityModal reloads full binding state on open.
+      }
+      accountSecurityInitialError.value = '';
+      accountSecurityInitialNotice.value = provider === 'google'
+        ? t('shell.accountSecurity.googleBoundSuccess')
+        : t('shell.accountSecurity.githubBoundSuccess');
+    } else {
+      accountSecurityInitialNotice.value = '';
+      accountSecurityInitialError.value = t('shell.accountSecurity.oauthBindSessionMissing');
+    }
+  } catch (err) {
+    clearPendingSocialOAuthAttempt();
+    accountSecurityInitialNotice.value = '';
+    accountSecurityInitialError.value = err instanceof Error ? err.message : t('shell.accountSecurity.oauthBindFailed');
+  }
   showAccountSecurityModal.value = true;
 }
 function openWorkspaceMcpDrawer() {
@@ -346,6 +430,7 @@ async function enterAuthenticatedShell(me: UserProfile, wsList: WorkspaceInfo[],
   shellStatus.value = 'ready';
   void refreshHumanCount();
   syncUrlHash(pushedAuthPath || !landing?.fromAuthSubmit);
+  void consumeSocialOAuthBindCallbackIfPresent();
 }
 
 async function bootstrapShell(invitedWorkspaceId?: string) {
@@ -738,7 +823,7 @@ function syncUrlHash(replace = false) {
   }
 }
 
-const platformAdminSections = new Set(['registration', 'models', 'sharing', 'integrations', 'images', 'scheduling', 'landing', 'onboarding', 'developer']);
+const platformAdminSections = new Set(['auth', 'registration', 'models', 'sharing', 'integrations', 'images', 'scheduling', 'landing', 'site', 'legal', 'onboarding', 'developer']);
 
 function resolveNavigationTarget(view: string, param?: string): { view: string; param?: string | undefined } {
   if (view === 'settings' && param === 'platform-admin') {
@@ -1698,8 +1783,11 @@ function openApproval(id: string) {
         <SiteContactModal v-model:show="showSiteContactModal" :theme="homeTheme" />
         <AccountSecurityModal
           v-if="realPlatform"
-          v-model:show="showAccountSecurityModal"
+          :show="showAccountSecurityModal"
           :user="currentUser"
+          :initial-notice="accountSecurityInitialNotice"
+          :initial-error="accountSecurityInitialError"
+          @update:show="handleAccountSecurityShowChange"
           @user-updated="u => { currentUser = u; }"
         />
       </div>

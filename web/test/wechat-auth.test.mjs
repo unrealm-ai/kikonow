@@ -109,6 +109,30 @@ test('PlatformWechatLoginSettings loads callback domain, validates AppID/AppSecr
     if (url.endsWith('/sms-settings')) {
       return Response.json({ version: 0, source: 'unset', enabled: false, provider: '', sign_name: '', template_code: '', region: '', sdk_app_id: '', access_key_id: '', template_include_ttl: false, secret_configured: false });
     }
+    if (url.endsWith('/oauth-apps/google')) {
+      return Response.json({
+        provider: 'google',
+        purpose: 'auth',
+        version: 0,
+        enabled: false,
+        client_id: '',
+        has_client_secret: false,
+        source: 'unset',
+        redirect_uri: 'https://kiko.example.test/api/v1/auth/callbacks/google',
+      });
+    }
+    if (url.endsWith('/oauth-apps/github-auth')) {
+      return Response.json({
+        provider: 'github',
+        purpose: 'auth',
+        version: 0,
+        enabled: false,
+        client_id: '',
+        has_client_secret: false,
+        source: 'unset',
+        redirect_uri: 'https://kiko.example.test/api/v1/auth/callbacks/github',
+      });
+    }
     if (url.endsWith('/oauth-apps/wechat')) {
       if (req.method === 'PATCH') {
         wechatCfg = {
@@ -129,7 +153,7 @@ test('PlatformWechatLoginSettings loads callback domain, validates AppID/AppSecr
   document.body.appendChild(host);
   const app = createApp({
     render: () => h(NMessageProvider, null, {
-      default: () => h(PlatformAdminView, { initialSection: 'registration' }),
+      default: () => h(PlatformAdminView, { initialSection: 'auth' }),
     }),
   });
   app.provide('d2DraftGuard', { register() {}, unregister() {} });
@@ -137,8 +161,12 @@ test('PlatformWechatLoginSettings loads callback domain, validates AppID/AppSecr
 
   try {
     await wait(60);
+    const wechatTab = host.querySelector('[data-testid="auth-provider-tab-wechat"]');
+    assert.ok(wechatTab, 'WeChat provider tab should render in auth settings');
+    wechatTab.click();
+    await wait();
     const card = host.querySelector('.wechat-login-editor');
-    assert.ok(card, 'WeChat login settings card should render in registration tab');
+    assert.ok(card, 'WeChat login settings card should render in auth tab');
     assert.equal(host.querySelector('#platform-wechat-callback-domain').value, 'kiko.example.test');
     assert.equal(host.querySelector('#platform-wechat-redirect-uri').value, 'https://kiko.example.test/api/v1/auth/callbacks/wechat');
 

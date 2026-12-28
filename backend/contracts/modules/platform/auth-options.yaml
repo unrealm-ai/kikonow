@@ -18,6 +18,8 @@ get:
             - registration_verification_required
             - initial_admin_setup
             - wechat_login_enabled
+            - google_login_enabled
+            - github_login_enabled
             properties:
               password_registration_enabled:
                 type: boolean
@@ -34,6 +36,12 @@ get:
               wechat_login_enabled:
                 type: boolean
                 description: True when WeChat Open Platform website QR login is enabled and configured with credentials and a public callback origin.
+              google_login_enabled:
+                type: boolean
+                description: True when Google OAuth website login is enabled and configured with credentials and a public callback origin.
+              github_login_enabled:
+                type: boolean
+                description: True when GitHub OAuth website login is enabled and configured with credentials and a public callback origin.
     default:
       description: Structured error
       content:

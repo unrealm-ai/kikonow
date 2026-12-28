@@ -230,7 +230,7 @@ function sendTest() {
 }
 
 onMounted(() => void load());
-defineExpose({ dirty, save, discard });
+defineExpose({ dirty, save, discard, snapshot });
 </script>
 
 <template>

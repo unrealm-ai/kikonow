@@ -31,6 +31,8 @@ type TaskLinkSettingsRepository interface {
 const (
 	PluginOAuthCallbackPath = "/api/v1/auth/callbacks/plugin-oauth"
 	WechatAuthCallbackPath  = "/api/v1/auth/callbacks/wechat"
+	GoogleAuthCallbackPath  = "/api/v1/auth/callbacks/google"
+	GitHubAuthCallbackPath  = "/api/v1/auth/callbacks/github"
 )
 
 type TaskLinkSettingsService struct {
@@ -47,6 +49,16 @@ func PluginOAuthRedirectURI(origin string, configured bool, legacy string) strin
 // WechatAuthRedirectURI resolves the callback URL registered for WeChat Open Platform website login.
 func WechatAuthRedirectURI(origin string, configured bool, legacy string) string {
 	return publicCallbackURI(origin, configured, legacy, WechatAuthCallbackPath)
+}
+
+// GoogleAuthRedirectURI resolves the callback URL registered for Google OAuth website login.
+func GoogleAuthRedirectURI(origin string, configured bool, legacy string) string {
+	return publicCallbackURI(origin, configured, legacy, GoogleAuthCallbackPath)
+}
+
+// GitHubAuthRedirectURI resolves the callback URL registered for GitHub OAuth website login.
+func GitHubAuthRedirectURI(origin string, configured bool, legacy string) string {
+	return publicCallbackURI(origin, configured, legacy, GitHubAuthCallbackPath)
 }
 
 // CallbackDomainFromURI returns the host (with non-default port if present) expected

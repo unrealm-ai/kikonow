@@ -4314,6 +4314,30 @@ CREATE TABLE public.manager_xiaohongshu_dispatches (
 
 
 --
+-- Name: platform_account_oauth_identities; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_account_oauth_identities (
+    account_id uuid NOT NULL,
+    provider text NOT NULL,
+    provider_user_id text NOT NULL,
+    email text DEFAULT ''::text NOT NULL,
+    email_verified boolean DEFAULT false NOT NULL,
+    login text DEFAULT ''::text NOT NULL,
+    display_name text DEFAULT ''::text NOT NULL,
+    avatar_url text DEFAULT ''::text NOT NULL,
+    bound_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT platform_account_oauth_identities_avatar_url_check CHECK ((length(avatar_url) <= 2048)),
+    CONSTRAINT platform_account_oauth_identities_display_name_check CHECK ((length(display_name) <= 200)),
+    CONSTRAINT platform_account_oauth_identities_email_check CHECK (((email = lower(email)) AND (length(email) <= 254))),
+    CONSTRAINT platform_account_oauth_identities_login_check CHECK ((length(login) <= 200)),
+    CONSTRAINT platform_account_oauth_identities_provider_check CHECK ((provider = ANY (ARRAY['google'::text, 'github'::text]))),
+    CONSTRAINT platform_account_oauth_identities_provider_user_id_check CHECK (((provider_user_id <> ''::text) AND (length(provider_user_id) <= 256)))
+);
+
+
+--
 -- Name: platform_account_wechat_identities; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -5569,11 +5593,62 @@ CREATE TABLE public.platform_oauth_app_configs (
     legacy_grant_pin text NOT NULL,
     updated_by uuid,
     updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT platform_oauth_app_configs_check CHECK ((((provider = 'github'::text) AND (purpose = 'plugin'::text)) OR ((provider = 'wechat'::text) AND (purpose = 'auth'::text)))),
+    CONSTRAINT platform_oauth_app_configs_check CHECK ((((provider = 'github'::text) AND (purpose = 'plugin'::text)) OR ((provider = 'wechat'::text) AND (purpose = 'auth'::text)) OR ((provider = 'google'::text) AND (purpose = 'auth'::text)) OR ((provider = 'github'::text) AND (purpose = 'auth'::text)))),
     CONSTRAINT platform_oauth_app_configs_check1 CHECK (((NOT enabled) OR ((client_id <> ''::text) AND (octet_length(client_secret) > 0)))),
     CONSTRAINT platform_oauth_app_configs_client_id_check CHECK ((length(client_id) <= 256)),
     CONSTRAINT platform_oauth_app_configs_legacy_grant_pin_check CHECK (((legacy_grant_pin = ''::text) OR (legacy_grant_pin ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT platform_oauth_app_configs_version_check CHECK ((version > 0))
+);
+
+
+--
+-- Name: platform_oauth_auth_attempts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_oauth_auth_attempts (
+    id uuid NOT NULL,
+    provider text NOT NULL,
+    purpose text NOT NULL,
+    state_hash text NOT NULL,
+    client_secret_hash text NOT NULL,
+    pkce_verifier text DEFAULT ''::text NOT NULL,
+    actor_id uuid,
+    session_hash text DEFAULT ''::text NOT NULL,
+    referral_code text DEFAULT ''::text NOT NULL,
+    client_id text NOT NULL,
+    app_pin text NOT NULL,
+    status text DEFAULT 'pending'::text NOT NULL,
+    provider_user_id text DEFAULT ''::text NOT NULL,
+    email text DEFAULT ''::text NOT NULL,
+    email_verified boolean DEFAULT false NOT NULL,
+    login text DEFAULT ''::text NOT NULL,
+    display_name text DEFAULT ''::text NOT NULL,
+    avatar_url text DEFAULT ''::text NOT NULL,
+    error_code text DEFAULT ''::text NOT NULL,
+    error_message text DEFAULT ''::text NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    verified_at timestamp with time zone,
+    completed_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT platform_oauth_auth_attempts_app_pin_check CHECK ((app_pin ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT platform_oauth_auth_attempts_avatar_url_check CHECK ((length(avatar_url) <= 2048)),
+    CONSTRAINT platform_oauth_auth_attempts_check CHECK (((purpose = 'bind'::text) = (actor_id IS NOT NULL))),
+    CONSTRAINT platform_oauth_auth_attempts_check1 CHECK (((purpose <> 'bind'::text) OR (session_hash <> ''::text))),
+    CONSTRAINT platform_oauth_auth_attempts_check2 CHECK (((purpose <> 'bind'::text) OR (referral_code = ''::text))),
+    CONSTRAINT platform_oauth_auth_attempts_client_id_check CHECK (((client_id <> ''::text) AND (length(client_id) <= 256))),
+    CONSTRAINT platform_oauth_auth_attempts_client_secret_hash_check CHECK ((client_secret_hash ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT platform_oauth_auth_attempts_display_name_check CHECK ((length(display_name) <= 200)),
+    CONSTRAINT platform_oauth_auth_attempts_email_check CHECK (((email = lower(email)) AND (length(email) <= 254))),
+    CONSTRAINT platform_oauth_auth_attempts_error_code_check CHECK ((length(error_code) <= 128)),
+    CONSTRAINT platform_oauth_auth_attempts_error_message_check CHECK ((length(error_message) <= 500)),
+    CONSTRAINT platform_oauth_auth_attempts_login_check CHECK ((length(login) <= 200)),
+    CONSTRAINT platform_oauth_auth_attempts_pkce_verifier_check CHECK ((length(pkce_verifier) <= 256)),
+    CONSTRAINT platform_oauth_auth_attempts_provider_check CHECK ((provider = ANY (ARRAY['google'::text, 'github'::text]))),
+    CONSTRAINT platform_oauth_auth_attempts_provider_user_id_check CHECK ((length(provider_user_id) <= 256)),
+    CONSTRAINT platform_oauth_auth_attempts_purpose_check CHECK ((purpose = ANY (ARRAY['login'::text, 'bind'::text]))),
+    CONSTRAINT platform_oauth_auth_attempts_referral_code_check CHECK ((length(referral_code) <= 128)),
+    CONSTRAINT platform_oauth_auth_attempts_state_hash_check CHECK ((state_hash ~ '^[0-9a-f]{64}$'::text)),
+    CONSTRAINT platform_oauth_auth_attempts_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'verified'::text, 'completed'::text, 'failed'::text])))
 );
 
 
@@ -7752,6 +7827,22 @@ ALTER TABLE ONLY public.manager_xiaohongshu_dispatches
 
 
 --
+-- Name: platform_account_oauth_identities platform_account_oauth_identities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_account_oauth_identities
+    ADD CONSTRAINT platform_account_oauth_identities_pkey PRIMARY KEY (account_id, provider);
+
+
+--
+-- Name: platform_account_oauth_identities platform_account_oauth_identities_provider_provider_user_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_account_oauth_identities
+    ADD CONSTRAINT platform_account_oauth_identities_provider_provider_user_id_key UNIQUE (provider, provider_user_id);
+
+
+--
 -- Name: platform_account_wechat_identities platform_account_wechat_identities_app_id_openid_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -8453,6 +8544,22 @@ ALTER TABLE ONLY public.platform_model_usage
 
 ALTER TABLE ONLY public.platform_oauth_app_configs
     ADD CONSTRAINT platform_oauth_app_configs_pkey PRIMARY KEY (provider, purpose);
+
+
+--
+-- Name: platform_oauth_auth_attempts platform_oauth_auth_attempts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_oauth_auth_attempts
+    ADD CONSTRAINT platform_oauth_auth_attempts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: platform_oauth_auth_attempts platform_oauth_auth_attempts_state_hash_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_oauth_auth_attempts
+    ADD CONSTRAINT platform_oauth_auth_attempts_state_hash_key UNIQUE (state_hash);
 
 
 --
@@ -9888,6 +9995,13 @@ CREATE INDEX platform_model_usage_payer ON public.platform_model_usage USING btr
 --
 
 CREATE INDEX platform_model_usage_pending ON public.platform_model_usage USING btree (status, deadline_at, id) WHERE (status = ANY (ARRAY['running'::text, 'usage_recorded'::text]));
+
+
+--
+-- Name: platform_oauth_auth_attempts_expires_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX platform_oauth_auth_attempts_expires_idx ON public.platform_oauth_auth_attempts USING btree (expires_at);
 
 
 --
@@ -12422,6 +12536,14 @@ ALTER TABLE ONLY public.manager_xiaohongshu_dispatches
 
 
 --
+-- Name: platform_account_oauth_identities platform_account_oauth_identities_account_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_account_oauth_identities
+    ADD CONSTRAINT platform_account_oauth_identities_account_id_fkey FOREIGN KEY (account_id) REFERENCES public.platform_accounts(id) ON DELETE CASCADE;
+
+
+--
 -- Name: platform_account_wechat_identities platform_account_wechat_identities_account_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -13435,6 +13557,14 @@ ALTER TABLE ONLY public.platform_model_usage
 
 ALTER TABLE ONLY public.platform_oauth_app_configs
     ADD CONSTRAINT platform_oauth_app_configs_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.platform_accounts(id) ON DELETE SET NULL;
+
+
+--
+-- Name: platform_oauth_auth_attempts platform_oauth_auth_attempts_actor_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_oauth_auth_attempts
+    ADD CONSTRAINT platform_oauth_auth_attempts_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.platform_accounts(id) ON DELETE CASCADE;
 
 
 --

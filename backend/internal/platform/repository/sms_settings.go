@@ -72,26 +72,17 @@ func (s *SMSSettingsStore) Save(ctx context.Context, actor string, version int64
 }
 
 func requireNonSMSLoginableAdmin(ctx context.Context, db querier, excluding *string) error {
-	mailPolicy, err := readMailPolicy(ctx, db)
+	m, err := readActiveAdminLoginMethods(ctx, db)
 	if err != nil {
 		return err
 	}
-	wechatEnabled, err := readWechatLoginEnabled(ctx, db)
-	if err != nil {
-		return err
-	}
-	var available bool
-	err = db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM platform_accounts
-		WHERE is_platform_admin AND (
-			(COALESCE(email,'') <> '' AND (COALESCE(password_hash,'') <> '' OR ($2 AND email_verified)))
-			OR ($3 AND EXISTS (SELECT 1 FROM platform_account_wechat_identities w WHERE w.account_id = platform_accounts.id))
-		)
-		AND ($1::uuid IS NULL OR id <> $1))`, excluding, mailPolicy.Enabled, wechatEnabled).Scan(&available)
+	m.sms = false
+	available, err := hasLoginablePlatformAdmin(ctx, db, excluding, m)
 	if err != nil {
 		return err
 	}
 	if !available {
-		return service.Fail("platform_admin_login_required", 409, "关闭短信后须保留至少一位可通过邮箱或微信登录的平台管理员；请先为管理员配置其他登录方式")
+		return service.Fail("platform_admin_login_required", 409, "关闭短信后须保留至少一位可通过其他方式登录的平台管理员；请先为管理员配置其他登录方式")
 	}
 	return nil
 }

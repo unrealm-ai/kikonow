@@ -86,23 +86,12 @@ func (s *MailSettingsStore) Save(ctx context.Context, actor string, version int6
 }
 
 func requirePasswordAdmin(ctx context.Context, db querier, excluding *string) error {
-	smsPolicy, err := readSMSPolicy(ctx, db)
+	m, err := readActiveAdminLoginMethods(ctx, db)
 	if err != nil {
 		return err
 	}
-	wechatEnabled, err := readWechatLoginEnabled(ctx, db)
-	if err != nil {
-		return err
-	}
-	var available bool
-	err = db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM platform_accounts
-		WHERE is_platform_admin
-		AND (
-			(COALESCE(email,'') <> '' AND COALESCE(password_hash,'') <> '')
-			OR ($2 AND phone_verified AND COALESCE(phone,'') <> '')
-			OR ($3 AND EXISTS (SELECT 1 FROM platform_account_wechat_identities w WHERE w.account_id = platform_accounts.id))
-		)
-		AND ($1::uuid IS NULL OR id <> $1))`, excluding, smsPolicy.Enabled, wechatEnabled).Scan(&available)
+	m.mail = false
+	available, err := hasLoginablePlatformAdmin(ctx, db, excluding, m)
 	if err != nil {
 		return err
 	}
@@ -113,25 +102,11 @@ func requirePasswordAdmin(ctx context.Context, db querier, excluding *string) er
 }
 
 func preservePasswordAdminWhenMailDisabled(ctx context.Context, db querier, excluding string) error {
-	mailPolicy, err := readMailPolicy(ctx, db)
+	m, err := readActiveAdminLoginMethods(ctx, db)
 	if err != nil {
 		return err
 	}
-	smsPolicy, err := readSMSPolicy(ctx, db)
-	if err != nil {
-		return err
-	}
-	wechatEnabled, err := readWechatLoginEnabled(ctx, db)
-	if err != nil {
-		return err
-	}
-	var available bool
-	err = db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM platform_accounts
-		WHERE is_platform_admin AND id <> $1 AND (
-			(COALESCE(email,'') <> '' AND (COALESCE(password_hash,'') <> '' OR $2))
-			OR ($3 AND phone_verified AND COALESCE(phone,'') <> '')
-			OR ($4 AND EXISTS (SELECT 1 FROM platform_account_wechat_identities w WHERE w.account_id = platform_accounts.id))
-		))`, excluding, mailPolicy.Enabled, smsPolicy.Enabled, wechatEnabled).Scan(&available)
+	available, err := hasLoginablePlatformAdmin(ctx, db, &excluding, m)
 	if err != nil {
 		return err
 	}

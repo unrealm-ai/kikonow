@@ -33,6 +33,8 @@ const root = '/api/v1/platform';
 const mail = root+'/mail-settings';
 const sms = root+'/sms-settings';
 const wechat = root+'/oauth-apps/wechat';
+const googleAuth = root+'/oauth-apps/google';
+const githubAuth = root+'/oauth-apps/github-auth';
 const github = root+'/oauth-apps/github';
 const channelDownloads = root+'/channel-download-settings';
 const referralSettings = root+'/referral-settings';
@@ -43,6 +45,14 @@ const baseSmsUnset = {
 const baseWechatUnset = {
   provider:'wechat',purpose:'auth',version:0,enabled:false,client_id:'',has_client_secret:false,
   source:'unset',redirect_uri:'https://public.example.test/api/v1/auth/callbacks/wechat',callback_domain:'public.example.test',
+};
+const baseGoogleAuthUnset = {
+  provider:'google',purpose:'auth',version:0,enabled:false,client_id:'',has_client_secret:false,
+  source:'unset',redirect_uri:'https://public.example.test/api/v1/auth/callbacks/google',
+};
+const baseGithubAuthUnset = {
+  provider:'github',purpose:'auth',version:0,enabled:false,client_id:'',has_client_secret:false,
+  source:'unset',redirect_uri:'https://public.example.test/api/v1/auth/callbacks/github',
 };
 const baseMail = {
   version:4,source:'database',enabled:true,registration_verification_required:false,address:'smtp.example.test:587',
@@ -67,6 +77,12 @@ async function mount(handle) {
     }
     if (url === wechat && request.method === 'GET') {
       try { return await handle(request); } catch { return Response.json(baseWechatUnset); }
+    }
+    if (url === googleAuth && request.method === 'GET') {
+      try { return await handle(request); } catch { return Response.json(baseGoogleAuthUnset); }
+    }
+    if (url === githubAuth && request.method === 'GET') {
+      try { return await handle(request); } catch { return Response.json(baseGithubAuthUnset); }
     }
     return handle(request);
   };
@@ -285,7 +301,7 @@ test('SMTP test uses the unsaved draft without saving or revealing the stored pa
   });
   try {
     assert.ok(!m.requests.some(r => r.url === mail || r.url === mail+'/test'));
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
     assert.equal(m.input('platform-smtp-password').value, '');
     assert.equal(m.input('platform-smtp-password').type, 'password');
     await m.choose('注册时必须验证邮箱','.n-checkbox');
@@ -321,7 +337,7 @@ test('custom SMTP persists an independent username and invalidates test proof wh
     throw Error('Unexpected endpoint');
   });
   try {
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
     assert.equal(m.input('platform-smtp-username').value,'service-user');
     assert.equal(m.input('platform-smtp-password').value,'');
     m.button('发测试邮件到我的邮箱').click(); await wait();
@@ -361,7 +377,7 @@ test('SMTP revision conflict rebases a harmless policy edit; retry stays explici
     throw new Error('Unexpected endpoint');
   });
   try {
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
     await m.edit('platform-smtp-password','fixture-replacement-password');
     m.button('发测试邮件到我的邮箱').click(); await wait();
     await m.submit('[aria-label="邮件与注册设置"]');
@@ -467,7 +483,7 @@ test('SMTP draft passwords do not follow concurrent connection targets after reb
     throw new Error('Unexpected endpoint');
   });
   try {
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
     await m.edit('platform-smtp-password','fixture-replacement-password');
     m.button('发测试邮件到我的邮箱').click(); await wait();
     await m.submit('[aria-label="邮件与注册设置"]');
@@ -488,7 +504,7 @@ test('SMTP admin password lockout rejection is not reported as a version conflic
     throw new Error('Unexpected endpoint');
   });
   try {
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
     const enabled = [...m.host.querySelectorAll('.n-checkbox')].find(n=>n.textContent.includes('启用邮件'));
     enabled.click(); await wait();
     await m.submit('[aria-label="邮件与注册设置"]');
@@ -508,7 +524,7 @@ test('new 163 preset accepts only email and code; testing sends the expanded TLS
     throw new Error('Unexpected endpoint');
   });
   try {
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
     assert.match(m.host.textContent,/尚未配置/);
     assert.equal(m.host.querySelector('#platform-smtp-address'),null);
     assert.equal(m.host.querySelector('#platform-smtp-host'),null);
@@ -561,7 +577,7 @@ test('incompatible saved SMTP is not edited or tested implicitly and can be disa
     throw new Error('Unexpected endpoint');
   });
   try {
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
     assert.match(m.host.textContent,/现有 SMTP 配置不符合简化表单/);
     assert.equal(m.host.querySelector('#platform-smtp-password'),null);
     assert.equal(m.button('发测试邮件到我的邮箱').disabled,true);
@@ -593,7 +609,7 @@ test('SMTP preset replacement is atomic across a concurrent incompatible endpoin
     throw new Error('Unexpected endpoint');
   });
   try {
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
     assert.equal(m.host.querySelector('#platform-smtp-address'),null);
     assert.equal(m.input('platform-smtp-password').value,'');
     m.button('发测试邮件到我的邮箱').click(); await wait();
@@ -627,7 +643,7 @@ test('SMTP receipt is required by form save, survives a policy edit, and is inva
     throw new Error('Unexpected endpoint');
   });
   try {
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
     await m.choose('注册时必须验证邮箱','.n-checkbox');
     assert.equal(m.button('保存邮件设置').disabled,true);
     assert.equal(await m.saveSection(),false); await wait();
@@ -663,7 +679,7 @@ test('an explicitly disabled database record with no SMTP profile stays disabled
     throw new Error('Unexpected endpoint');
   });
   try {
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
     assert.equal(m.host.querySelector('#platform-smtp-from'),null);
     assert.match(m.host.textContent,/平台已保存/);
     assert.equal(m.button('保存邮件设置').disabled,true);
@@ -681,7 +697,7 @@ test('enabling SMTP defaults to registration verification and allows opting out 
     throw new Error('Unexpected endpoint');
   });
   try {
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
     const verification = () => [...m.host.querySelectorAll('.n-checkbox')]
       .find(node => node.textContent.trim() === '注册时必须验证邮箱').getAttribute('aria-checked');
     assert.equal(verification(),'false');
@@ -720,7 +736,7 @@ test('SMTP receipt expiry blocks saves again without resetting the form', async 
     return originalTimeout(callback, milliseconds, ...args);
   };
   try {
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
     await m.choose('注册时必须验证邮箱','.n-checkbox');
     m.button('发测试邮件到我的邮箱').click(); await wait();
     assert.equal(m.button('保存邮件设置').disabled,false);
@@ -774,7 +790,7 @@ test('Grouped settings use independent APIs and no longer show the assistant pro
   });
   try {
     const labels = [...m.host.querySelectorAll('.admin-subnav button')].map(n=>n.textContent.trim());
-    assert.deepEqual(labels,['用户管理','注册与邀请','官方模型','任务分享与附件','插件集成','默认插件','定时设置','落地页','站点配置','协议与政策','体验引导','开发者模式']);
+    assert.deepEqual(labels,['用户管理','登录与注册','注册与邀请','官方模型','任务分享与附件','插件集成','默认插件','定时设置','落地页','站点配置','协议与政策','体验引导','开发者模式']);
     assert.equal(m.host.querySelector('.d2-page-header h1')?.textContent,'平台管理');
     assert.ok(!m.requests.some(r=>r.url.endsWith('/credit-settings')));
     m.button('官方模型').click(); await wait();
@@ -1094,7 +1110,8 @@ test('SMS settings support Aliyun and Tencent with test-before-save, secret prot
     throw new Error('Unexpected endpoint ' + r.url);
   });
   try {
-    m.button('注册与邀请').click(); await wait();
+    m.button('登录与注册').click(); await wait();
+    m.host.querySelector('[data-testid="auth-provider-tab-sms"]').click(); await wait();
     const smsCard = () => m.host.querySelector('[aria-label="短信验证码登录设置"]');
     assert.ok(smsCard());
     const enableBox = () => [...smsCard().querySelectorAll('.n-checkbox')].find(n => n.textContent.includes('启用短信验证码登录'));

@@ -144,9 +144,15 @@ func readAccountByID(ctx context.Context, q querier, id string) (service.Account
 	var a service.Account
 	var boundAt sql.NullTime
 	e := q.QueryRowContext(ctx, `SELECT a.id,COALESCE(a.email,''),COALESCE(a.phone,''),a.name,a.email_verified,a.phone_verified,a.is_platform_admin,a.platform_admin_version,a.created_at,COALESCE(a.password_hash,''),
- w.account_id IS NOT NULL,COALESCE(w.nickname,''),COALESCE(w.avatar_url,''),w.bound_at
- FROM platform_accounts a LEFT JOIN platform_account_wechat_identities w ON w.account_id=a.id WHERE a.id=$1`, id).
-		Scan(&a.ID, &a.Email, &a.Phone, &a.Name, &a.EmailVerified, &a.PhoneVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.PasswordHash, &a.WechatBound, &a.WechatNickname, &a.WechatAvatarURL, &boundAt)
+ w.account_id IS NOT NULL,COALESCE(w.nickname,''),COALESCE(w.avatar_url,''),w.bound_at,
+ g.account_id IS NOT NULL,COALESCE(g.email,''),
+ gh.account_id IS NOT NULL,COALESCE(gh.login,'')
+ FROM platform_accounts a
+ LEFT JOIN platform_account_wechat_identities w ON w.account_id=a.id
+ LEFT JOIN platform_account_oauth_identities g ON g.account_id=a.id AND g.provider='google'
+ LEFT JOIN platform_account_oauth_identities gh ON gh.account_id=a.id AND gh.provider='github'
+ WHERE a.id=$1`, id).
+		Scan(&a.ID, &a.Email, &a.Phone, &a.Name, &a.EmailVerified, &a.PhoneVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.PasswordHash, &a.WechatBound, &a.WechatNickname, &a.WechatAvatarURL, &boundAt, &a.GoogleBound, &a.GoogleEmail, &a.GitHubBound, &a.GitHubLogin)
 	a.HasPassword = a.PasswordHash != ""
 	if boundAt.Valid {
 		t := boundAt.Time
@@ -238,10 +244,16 @@ func (s *AuthStore) SessionAccount(ctx context.Context, hash string) (service.Ac
 	var a service.Account
 	var boundAt sql.NullTime
 	e := s.DB.QueryRowContext(ctx, `SELECT a.id,COALESCE(a.email,''),COALESCE(a.phone,''),a.name,a.email_verified,a.phone_verified,a.is_platform_admin,a.platform_admin_version,a.created_at,COALESCE(a.password_hash,'')<>'',
- w.account_id IS NOT NULL,COALESCE(w.nickname,''),COALESCE(w.avatar_url,''),w.bound_at
- FROM platform_accounts a JOIN platform_sessions s ON s.account_id=a.id LEFT JOIN platform_account_wechat_identities w ON w.account_id=a.id
+ w.account_id IS NOT NULL,COALESCE(w.nickname,''),COALESCE(w.avatar_url,''),w.bound_at,
+ g.account_id IS NOT NULL,COALESCE(g.email,''),
+ gh.account_id IS NOT NULL,COALESCE(gh.login,'')
+ FROM platform_accounts a
+ JOIN platform_sessions s ON s.account_id=a.id
+ LEFT JOIN platform_account_wechat_identities w ON w.account_id=a.id
+ LEFT JOIN platform_account_oauth_identities g ON g.account_id=a.id AND g.provider='google'
+ LEFT JOIN platform_account_oauth_identities gh ON gh.account_id=a.id AND gh.provider='github'
  WHERE s.token_hash=$1 AND s.expires_at>now()`, hash).
-		Scan(&a.ID, &a.Email, &a.Phone, &a.Name, &a.EmailVerified, &a.PhoneVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.HasPassword, &a.WechatBound, &a.WechatNickname, &a.WechatAvatarURL, &boundAt)
+		Scan(&a.ID, &a.Email, &a.Phone, &a.Name, &a.EmailVerified, &a.PhoneVerified, &a.IsPlatformAdmin, &a.PlatformAdminVersion, &a.CreatedAt, &a.HasPassword, &a.WechatBound, &a.WechatNickname, &a.WechatAvatarURL, &boundAt, &a.GoogleBound, &a.GoogleEmail, &a.GitHubBound, &a.GitHubLogin)
 	if errors.Is(e, sql.ErrNoRows) {
 		return a, service.Fail("unauthenticated", 401, "请先登录")
 	}

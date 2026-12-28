@@ -28,13 +28,13 @@
 
 本轮未连接真实 163 账号或自建 SMTP 服务，未验证外部邮箱送达。
 
-## GitHub 插件 OAuth 与微信扫码登录
+## GitHub 插件 OAuth 与第三方网站登录（微信 / Google / GitHub）
 
-- `platform_oauth_app_configs` 按用途和供应商区分：`(provider='github', purpose='plugin')` 仅用于 AI 员工的 GitHub 插件授权，**不用于网站登录**；`(provider='wechat', purpose='auth')` 专用于网站微信开放平台扫码登录、首次扫码自动注册与已登录账号绑定。两者使用独立的 AES-256-GCM 密钥派生 AAD，互不混用。GitHub PAT 连接不依赖 GitHub OAuth 配置。
-- 平台管理员保存 Client ID / AppID、加密存储的 Client Secret / AppSecret 与启停状态。API 仅返回 Secret 是否配置；不填写 Secret 时仅同一 ID 沿用旧值；更换 ID 后启用须输入新 Secret，也可在停用时明确清除。不能启用没有凭据或未配置对外访问地址的微信登录配置。回调地址由部署的公开 Origin 生成（微信回调路径为 `/api/v1/auth/callbacks/wechat`，界面同时展示可直接复制到微信开放平台的「授权回调域」）。
-- 授权尝试绑定应用 ID 与凭据指纹；应用切换或轮换 Secret 后不会用新凭据继续旧的在途回调。停用微信登录时保留已保存凭据，并受管理员防失联规则约束（至少保留一位可通过邮箱或短信登录的平台管理员）。
+- `platform_oauth_app_configs` 按用途和供应商区分：`(provider='github', purpose='plugin')` 仅用于 AI 员工的 GitHub 插件授权，**不用于网站登录**；`(provider='wechat', purpose='auth')`、`(provider='google', purpose='auth')`、`(provider='github', purpose='auth')` 分别专用于网站微信扫码、Google OAuth 与 GitHub OAuth 登录、首次自动注册与已登录账号绑定，统一在「平台管理 → 登录与注册」配置。四者使用独立的 AES-256-GCM 密钥派生 AAD，互不混用。GitHub PAT 连接不依赖 GitHub OAuth 配置。
+- 平台管理员保存 Client ID / AppID、加密存储的 Client Secret / AppSecret 与启停状态。API 仅返回 Secret 是否配置；不填写 Secret 时仅同一 ID 沿用旧值；更换 ID 后启用须输入新 Secret，也可在停用时明确清除。不能启用没有凭据或未配置对外访问地址的第三方登录配置。回调地址由部署的公开 Origin 生成（微信 `/api/v1/auth/callbacks/wechat`、Google `/api/v1/auth/callbacks/google`、GitHub 登录 `/api/v1/auth/callbacks/github`）。
+- 授权尝试绑定应用 ID 与凭据指纹；应用切换或轮换 Secret 后不会用新凭据继续旧的在途回调。停用任一登录方式时保留已保存凭据，并受统一的管理员防失联规则约束（至少保留一位可通过其余已启用登录方式登录的平台管理员）。
 
-接口：[GitHub 插件 OAuth 应用](../../backend/contracts/modules/platform/github-oauth-app.yaml)、[微信扫码登录应用](../../backend/contracts/modules/platform/wechat-login-app.yaml)、[微信扫码登录与绑定](../../backend/contracts/modules/platform/wechat-auth.yaml)；验证：[GitHub OAuth 隔离 PostgreSQL](../../backend/internal/platform/repository/oauth_app_config_test.go)、[微信登录与绑定隔离 PostgreSQL](../../backend/internal/platform/repository/wechat_auth_test.go)。
+接口：[GitHub 插件 OAuth 应用](../../backend/contracts/modules/platform/github-oauth-app.yaml)、[微信扫码登录应用](../../backend/contracts/modules/platform/wechat-login-app.yaml)、[Google / GitHub 网站登录应用](../../backend/contracts/modules/platform/social-login-apps.yaml)、[微信扫码登录与绑定](../../backend/contracts/modules/platform/wechat-auth.yaml)、[Google / GitHub 登录与绑定](../../backend/contracts/modules/platform/social-auth.yaml)；验证：[GitHub OAuth 隔离 PostgreSQL](../../backend/internal/platform/repository/oauth_app_config_test.go)、[微信登录与绑定隔离 PostgreSQL](../../backend/internal/platform/repository/wechat_auth_test.go)、[Google / GitHub 登录与绑定隔离 PostgreSQL](../../backend/internal/platform/repository/social_oauth_test.go)。
 
 ## 附件下载
 

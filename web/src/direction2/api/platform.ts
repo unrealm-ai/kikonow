@@ -71,6 +71,85 @@ export type WechatCompleteResponse =
   | { status: 'completed'; purpose: 'login'; is_new_user: boolean; session: AuthSessionResponse }
   | { status: 'completed'; purpose: 'bind'; binding: WechatBindingStatus };
 
+export type SocialOAuthProvider = 'google' | 'github';
+export type SocialOAuthPurpose = 'login' | 'bind';
+export interface SocialOAuthStartResponse {
+  attempt_id: string;
+  attempt_secret: string;
+  provider: SocialOAuthProvider;
+  authorize_url: string;
+  expires_at: string;
+}
+export interface SocialOAuthBindingItem {
+  provider: SocialOAuthProvider;
+  enabled: boolean;
+  bound: boolean;
+  can_unbind: boolean;
+  email?: string;
+  email_verified?: boolean;
+  login?: string;
+  display_name?: string;
+  avatar_url?: string;
+  bound_at?: string;
+}
+export interface SocialOAuthBindingsStatus {
+  has_email: boolean;
+  email?: string;
+  email_verified: boolean;
+  has_password: boolean;
+  has_phone: boolean;
+  phone_verified: boolean;
+  google: SocialOAuthBindingItem;
+  github: SocialOAuthBindingItem;
+}
+export type SocialOAuthCompleteResponse =
+  | { status: 'pending'; provider: SocialOAuthProvider; purpose?: SocialOAuthPurpose }
+  | { status: 'completed'; provider: SocialOAuthProvider; purpose: 'login'; is_new_user: boolean; session: AuthSessionResponse }
+  | { status: 'completed'; provider: SocialOAuthProvider; purpose: 'bind'; binding: SocialOAuthBindingItem };
+
+export interface PendingSocialOAuthAttempt {
+  provider: SocialOAuthProvider;
+  purpose: SocialOAuthPurpose;
+  attemptId: string;
+  attemptSecret: string;
+  returnHash?: string;
+  agreementsAccepted?: boolean;
+}
+
+const SOCIAL_OAUTH_PENDING_KEY = 'kiko:social-oauth-pending-attempt';
+export function savePendingSocialOAuthAttempt(attempt: PendingSocialOAuthAttempt) {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.setItem(SOCIAL_OAUTH_PENDING_KEY, JSON.stringify({ ...attempt, savedAt: Date.now() }));
+  } catch { /* ignore storage restrictions */ }
+}
+export function readPendingSocialOAuthAttempt(provider: SocialOAuthProvider, attemptId: string): PendingSocialOAuthAttempt | null {
+  if (typeof sessionStorage === 'undefined' || !attemptId) return null;
+  try {
+    const raw = sessionStorage.getItem(SOCIAL_OAUTH_PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingSocialOAuthAttempt> & { savedAt?: number };
+    if (parsed.provider !== provider || parsed.attemptId !== attemptId || !parsed.attemptSecret) return null;
+    if (parsed.savedAt && Date.now() - parsed.savedAt > 15 * 60 * 1000) return null;
+    return {
+      provider: parsed.provider,
+      purpose: parsed.purpose === 'bind' ? 'bind' : 'login',
+      attemptId: parsed.attemptId,
+      attemptSecret: parsed.attemptSecret,
+      ...(parsed.returnHash ? { returnHash: parsed.returnHash } : {}),
+      ...(parsed.agreementsAccepted === true ? { agreementsAccepted: true } : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+export function clearPendingSocialOAuthAttempt() {
+  if (typeof sessionStorage === 'undefined') return;
+  try {
+    sessionStorage.removeItem(SOCIAL_OAUTH_PENDING_KEY);
+  } catch { /* ignore */ }
+}
+
 const WECHAT_PENDING_KEY = 'kiko:wechat-pending-attempt';
 export function savePendingWechatAttempt(attemptId: string, attemptSecret: string) {
   if (typeof sessionStorage === 'undefined') return;
@@ -111,6 +190,10 @@ type SessionWire = {
     wechat_nickname?: string;
     wechat_avatar_url?: string;
     wechat_bound_at?: string;
+    google_bound?: boolean;
+    google_email?: string;
+    github_bound?: boolean;
+    github_login?: string;
     is_platform_admin?: boolean;
   };
   workspaces?: WorkspaceWire[];
@@ -118,7 +201,17 @@ type SessionWire = {
 export type WorkspaceWire = { id: string; name: string; description?: string; role: string; version: number };
 export function workspaceFromWire(w: WorkspaceWire): WorkspaceInfo { return { ...w, desc: w.description || '' }; }
 function userFromWire(user: SessionWire['user']): UserProfile {
-  const authProvider = user.email ? 'email' : user.phone ? 'phone' : user.wechat_bound ? 'wechat' : 'email';
+  const authProvider = user.email
+    ? 'email'
+    : user.phone
+      ? 'phone'
+      : user.wechat_bound
+        ? 'wechat'
+        : user.google_bound
+          ? 'google'
+          : user.github_bound
+            ? 'github'
+            : 'email';
   return {
     ...user,
     isPlatformAdmin: user.is_platform_admin === true,
@@ -132,6 +225,10 @@ function userFromWire(user: SessionWire['user']): UserProfile {
     wechatNickname: user.wechat_nickname || undefined,
     wechatAvatarUrl: user.wechat_avatar_url || undefined,
     wechatBoundAt: user.wechat_bound_at || undefined,
+    googleBound: user.google_bound === true,
+    googleEmail: user.google_email || undefined,
+    githubBound: user.github_bound === true,
+    githubLogin: user.github_login || undefined,
   };
 }
 function sessionFromWire(s: SessionWire): AuthSessionResponse { return { user: userFromWire(s.user), workspaces: (s.workspaces || []).map(workspaceFromWire) }; }
@@ -148,6 +245,8 @@ export type AuthConfig = {
   email_code_enabled: boolean;
   sms_code_enabled?: boolean;
   wechat_login_enabled?: boolean;
+  google_login_enabled?: boolean;
+  github_login_enabled?: boolean;
   registration_verification_required: boolean;
   initial_admin_setup?: boolean;
 };
@@ -231,6 +330,54 @@ export const platformAuth = {
     platformRequest<WechatBindingStatus>('/me/wechat', { signal: signal ?? null }),
   unbindMyWechat: () =>
     platformRequest<void>('/me/wechat', { method: 'DELETE' }),
+  startSocialOAuth: (
+    provider: SocialOAuthProvider,
+    p: { purpose: SocialOAuthPurpose; referral_code?: string },
+    signal?: AbortSignal,
+  ) =>
+    platformRequest<SocialOAuthStartResponse>(`/auth/oauth/${provider}/start`, {
+      ...post({
+        purpose: p.purpose,
+        ...(p.referral_code ? { referral_code: p.referral_code } : {}),
+      }),
+      signal: signal ?? null,
+    }),
+  completeSocialOAuth: async (
+    provider: SocialOAuthProvider,
+    p: { attempt_id: string; attempt_secret: string; agreements_accepted?: boolean },
+    signal?: AbortSignal,
+  ): Promise<SocialOAuthCompleteResponse> => {
+    const raw = await platformRequest<
+      | { status: 'pending'; provider: SocialOAuthProvider; purpose?: SocialOAuthPurpose }
+      | ({ status: 'completed'; provider: SocialOAuthProvider; purpose?: 'login'; is_new_user?: boolean } & SessionWire)
+      | { status: 'completed'; provider: SocialOAuthProvider; purpose: 'bind'; binding: SocialOAuthBindingItem }
+    >(`/auth/oauth/${provider}/complete`, {
+      ...post({
+        attempt_id: p.attempt_id,
+        attempt_secret: p.attempt_secret,
+        ...(p.agreements_accepted === true ? { agreements_accepted: true } : {}),
+      }),
+      signal: signal ?? null,
+    });
+    if (raw.status === 'pending') {
+      return raw;
+    }
+    if (raw.purpose === 'bind' && 'binding' in raw) {
+      return { status: 'completed', provider: raw.provider, purpose: 'bind', binding: raw.binding };
+    }
+    const loginPayload = raw as { status: 'completed'; provider: SocialOAuthProvider; is_new_user?: boolean } & SessionWire;
+    return {
+      status: 'completed',
+      provider: loginPayload.provider,
+      purpose: 'login',
+      is_new_user: loginPayload.is_new_user === true,
+      session: sessionFromWire(loginPayload),
+    };
+  },
+  getMySocialBindings: (signal?: AbortSignal) =>
+    platformRequest<SocialOAuthBindingsStatus>('/me/oauth-identities', { signal: signal ?? null }),
+  unbindMySocial: (provider: SocialOAuthProvider) =>
+    platformRequest<void>(`/me/oauth-identities/${provider}`, { method: 'DELETE' }),
   requestBindEmailCode: async (email: string) => {
     const result = await platformRequest<{ challenge_id: string; expires_at: string; resend_after: number }>('/me/email-codes', post({ email }));
     challenges.set(key(email, 'bind_email'), result.challenge_id);

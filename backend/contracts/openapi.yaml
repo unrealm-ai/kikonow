@@ -3,7 +3,7 @@ info:
   title: Kiko Platform API
   version: 1.0.0
   description: 'Platform identity and workspace API. Platform session writes require cookie credentials,
-    X-CSRF-Protection: 1 and same-origin requests. Public task detail routes use a separate scoped bearer grant. Google OAuth is not implemented. Registration
+    X-CSRF-Protection: 1 and same-origin requests. Public task detail routes use a separate scoped bearer grant. Supports email/password, optional email OTP, mainland China SMS OTP, WeChat QR login, Google OAuth login, and GitHub OAuth login configured in Platform Admin. Registration
     atomically creates an account, a personal workspace and a session; invitation acceptance is a separate authenticated step.
     Unexpected database errors fail only the current request.'
 paths:
@@ -339,10 +339,22 @@ paths:
     $ref: ./modules/platform/wechat-auth.yaml#/complete
   /api/v1/auth/callbacks/wechat:
     $ref: ./modules/platform/wechat-auth.yaml#/callback
+  /api/v1/auth/oauth/{provider}/start:
+    $ref: ./modules/platform/social-auth.yaml#/start
+  /api/v1/auth/oauth/{provider}/complete:
+    $ref: ./modules/platform/social-auth.yaml#/complete
+  /api/v1/auth/callbacks/google:
+    $ref: ./modules/platform/social-auth.yaml#/googleCallback
+  /api/v1/auth/callbacks/github:
+    $ref: ./modules/platform/social-auth.yaml#/githubCallback
   /api/v1/me:
     $ref: ./modules/platform/me.yaml
   /api/v1/me/wechat:
     $ref: ./modules/platform/wechat-auth.yaml#/meWechat
+  /api/v1/me/oauth-identities:
+    $ref: ./modules/platform/social-auth.yaml#/meOAuthIdentities
+  /api/v1/me/oauth-identities/{provider}:
+    $ref: ./modules/platform/social-auth.yaml#/meOAuthIdentityItem
   /api/v1/me/email-codes:
     $ref: ./modules/platform/wechat-auth.yaml#/meEmailCodes
   /api/v1/me/email:
@@ -413,6 +425,10 @@ paths:
     $ref: ./modules/platform/github-oauth-app.yaml#/settings
   /api/v1/platform/oauth-apps/wechat:
     $ref: ./modules/platform/wechat-login-app.yaml#/settings
+  /api/v1/platform/oauth-apps/google:
+    $ref: ./modules/platform/social-login-apps.yaml#/google
+  /api/v1/platform/oauth-apps/github-auth:
+    $ref: ./modules/platform/social-login-apps.yaml#/githubAuth
   /api/v1/workspaces/{workspace_id}/model-profiles:
     $ref: ./modules/platform/model-profiles.yaml
   /api/v1/workspaces/{workspace_id}/model-profiles/local-codex/discover:
@@ -598,6 +614,15 @@ components:
         wechat_bound_at:
           type: string
           format: date-time
+        google_bound:
+          type: boolean
+        google_email:
+          type: string
+          maxLength: 254
+        github_bound:
+          type: boolean
+        github_login:
+          type: string
       required:
       - id
       - email

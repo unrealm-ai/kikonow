@@ -1,0 +1,236 @@
+start:
+  post:
+    operationId: startSocialOAuth
+    summary: Start a Google or GitHub website login/registration or account binding attempt
+    description: Creates a short-lived server-tracked OAuth 2.0 authorization attempt (with PKCE S256 for Google) and returns the provider authorize_url plus a single-tab attempt_secret used to finalize completion via POST /api/v1/auth/oauth/{provider}/complete.
+    security: []
+    parameters:
+    - name: provider
+      in: path
+      required: true
+      schema: { type: string, enum: [google, github] }
+    - name: X-CSRF-Protection
+      in: header
+      required: true
+      schema: { type: string, const: '1' }
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              purpose:
+                type: string
+                enum: [login, bind]
+                default: login
+              referral_code:
+                type: string
+                maxLength: 128
+    responses:
+      '201':
+        description: OAuth authorization attempt created
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [attempt_id, attempt_secret, provider, authorize_url, expires_at]
+              properties:
+                attempt_id: { type: string, format: uuid }
+                attempt_secret: { type: string, minLength: 32, maxLength: 128 }
+                provider: { type: string, enum: [google, github] }
+                authorize_url: { type: string, format: uri }
+                expires_at: { type: string, format: date-time }
+      default:
+        $ref: '#/error'
+
+googleCallback:
+  get:
+    operationId: googleAuthCallback
+    summary: Receive Google OAuth 2.0 website login authorization callback
+    description: Exchanges the one-time authorization code (with PKCE code_verifier) with Google, records the verified identity on the attempt, and returns a first-party HTML bridge page redirecting back to KIKO.
+    security: []
+    parameters:
+    - name: code
+      in: query
+      required: false
+      schema: { type: string }
+    - name: state
+      in: query
+      required: false
+      schema: { type: string }
+    - name: error
+      in: query
+      required: false
+      schema: { type: string }
+    responses:
+      '200':
+        description: First-party HTML completion bridge page
+        content:
+          text/html:
+            schema: { type: string }
+
+githubCallback:
+  get:
+    operationId: githubAuthCallback
+    summary: Receive GitHub OAuth website login authorization callback
+    description: Exchanges the one-time authorization code with GitHub, records the verified GitHub identity on the attempt, and returns a first-party HTML bridge page redirecting back to KIKO.
+    security: []
+    parameters:
+    - name: code
+      in: query
+      required: false
+      schema: { type: string }
+    - name: state
+      in: query
+      required: false
+      schema: { type: string }
+    - name: error
+      in: query
+      required: false
+      schema: { type: string }
+    responses:
+      '200':
+        description: First-party HTML completion bridge page
+        content:
+          text/html:
+            schema: { type: string }
+
+complete:
+  post:
+    operationId: completeSocialOAuth
+    summary: Finalize a Google or GitHub login/registration or account binding attempt
+    description: Verifies attempt_secret (and current session for purpose=bind), atomically logs in or auto-registers the user (setting the HttpOnly SameSite=Strict session cookie) or binds the provider identity to the authenticated account. Never silently merges into an existing email account.
+    security: []
+    parameters:
+    - name: provider
+      in: path
+      required: true
+      schema: { type: string, enum: [google, github] }
+    - name: X-CSRF-Protection
+      in: header
+      required: true
+      schema: { type: string, const: '1' }
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [attempt_id, attempt_secret]
+            properties:
+              attempt_id: { type: string, format: uuid }
+              attempt_secret: { type: string, minLength: 32, maxLength: 128 }
+              agreements_accepted: { type: boolean }
+    responses:
+      '200':
+        description: OAuth login/registration or binding completed
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status, provider]
+              properties:
+                status: { type: string, const: completed }
+                provider: { type: string, enum: [google, github] }
+                purpose: { type: string, enum: [login, bind] }
+                is_new_user: { type: boolean }
+                user:
+                  $ref: ../../openapi.yaml#/components/schemas/User
+                binding:
+                  $ref: '#/SocialOAuthBindingItem'
+      '202':
+        description: Waiting for provider callback verification
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status, provider]
+              properties:
+                status: { type: string, const: pending }
+                provider: { type: string, enum: [google, github] }
+                purpose: { type: string, enum: [login, bind] }
+      default:
+        $ref: '#/error'
+
+meOAuthIdentities:
+  get:
+    operationId: getMySocialOAuthBindings
+    summary: Read current user's Google and GitHub login binding status
+    security:
+    - sessionCookie: []
+    responses:
+      '200':
+        description: Current user's Google and GitHub login binding status
+        content:
+          application/json:
+            schema:
+              $ref: '#/SocialOAuthBindingsStatus'
+      default:
+        $ref: '#/error'
+
+meOAuthIdentityItem:
+  delete:
+    operationId: unbindMySocialOAuth
+    summary: Unbind Google or GitHub login from the current authenticated account
+    description: Requires at least one remaining active login method (email+password, verified email when mail is enabled, verified phone when SMS is enabled, or another enabled bound OAuth provider) to prevent account lockout.
+    security:
+    - sessionCookie: []
+    parameters:
+    - name: provider
+      in: path
+      required: true
+      schema: { type: string, enum: [google, github] }
+    - name: X-CSRF-Protection
+      in: header
+      required: true
+      schema: { type: string, const: '1' }
+    responses:
+      '204':
+        description: Provider unbound
+      default:
+        $ref: '#/error'
+
+SocialOAuthBindingItem:
+  type: object
+  additionalProperties: false
+  required: [provider, enabled, bound, can_unbind]
+  properties:
+    provider: { type: string, enum: [google, github] }
+    enabled: { type: boolean }
+    bound: { type: boolean }
+    can_unbind: { type: boolean }
+    email: { type: string, maxLength: 254 }
+    email_verified: { type: boolean }
+    login: { type: string }
+    display_name: { type: string }
+    avatar_url: { type: string }
+    bound_at: { type: string, format: date-time }
+
+SocialOAuthBindingsStatus:
+  type: object
+  additionalProperties: false
+  required: [has_email, email_verified, has_password, has_phone, phone_verified, google, github]
+  properties:
+    has_email: { type: boolean }
+    email: { type: string, maxLength: 254 }
+    email_verified: { type: boolean }
+    has_password: { type: boolean }
+    has_phone: { type: boolean }
+    phone_verified: { type: boolean }
+    google:
+      $ref: '#/SocialOAuthBindingItem'
+    github:
+      $ref: '#/SocialOAuthBindingItem'
+
+error:
+  description: Structured error
+  content:
+    application/json:
+      schema:
+        $ref: ../../openapi.yaml#/components/schemas/Error

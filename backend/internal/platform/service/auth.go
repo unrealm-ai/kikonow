@@ -41,6 +41,10 @@ type Account struct {
 	WechatNickname       string     `json:"wechat_nickname,omitempty"`
 	WechatAvatarURL      string     `json:"wechat_avatar_url,omitempty"`
 	WechatBoundAt        *time.Time `json:"wechat_bound_at,omitempty"`
+	GoogleBound          bool       `json:"google_bound"`
+	GoogleEmail          string     `json:"google_email,omitempty"`
+	GitHubBound          bool       `json:"github_bound"`
+	GitHubLogin          string     `json:"github_login,omitempty"`
 	PasswordHash         string     `json:"-"`
 }
 type Challenge struct {

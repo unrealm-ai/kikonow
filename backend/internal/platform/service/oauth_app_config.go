@@ -12,8 +12,10 @@ import (
 )
 
 const (
-	githubOAuthAAD = "kiko:oauth-app:plugin/github:v1"
-	wechatOAuthAAD = "kiko:oauth-app:auth/wechat:v1"
+	githubOAuthAAD     = "kiko:oauth-app:plugin/github:v1"
+	wechatOAuthAAD     = "kiko:oauth-app:auth/wechat:v1"
+	googleAuthOAuthAAD = "kiko:oauth-app:auth/google:v1"
+	githubAuthOAuthAAD = "kiko:oauth-app:auth/github:v1"
 )
 
 type OAuthAppConfig struct {
@@ -45,6 +47,16 @@ type WechatOAuthRuntime struct {
 	RedirectURI string
 }
 
+type SocialOAuthRuntime struct {
+	Provider     string
+	Enabled      bool
+	Version      int64
+	ClientID     string
+	ClientSecret string
+	AppPin       string
+	RedirectURI  string
+}
+
 type OAuthAppPatch struct {
 	ExpectedVersion   *int64  `json:"expected_version"`
 	Enabled           *bool   `json:"enabled"`
@@ -64,13 +76,23 @@ type WechatOAuthAppRepository interface {
 	ReadWechatRuntime(context.Context) (OAuthAppConfig, error)
 }
 
+type SocialOAuthAppRepository interface {
+	ReadSocialAdmin(context.Context, string, string) (OAuthAppConfig, error)
+	UpdateSocialAdmin(context.Context, string, string, func(OAuthAppConfig) (OAuthAppConfig, error)) (OAuthAppConfig, error)
+	ReadSocialRuntime(context.Context, string) (OAuthAppConfig, error)
+}
+
 type OAuthAppService struct {
-	Store                    OAuthAppRepository
-	Secret                   []byte
-	RedirectURI              string
-	ResolveRedirectURI       func(context.Context) (string, error)
-	WechatRedirectURI        string
-	ResolveWechatRedirectURI func(context.Context) (string, error)
+	Store                        OAuthAppRepository
+	Secret                       []byte
+	RedirectURI                  string
+	ResolveRedirectURI           func(context.Context) (string, error)
+	WechatRedirectURI            string
+	ResolveWechatRedirectURI     func(context.Context) (string, error)
+	GoogleRedirectURI            string
+	ResolveGoogleRedirectURI     func(context.Context) (string, error)
+	GitHubAuthRedirectURI        string
+	ResolveGitHubAuthRedirectURI func(context.Context) (string, error)
 }
 
 func (s *OAuthAppService) GitHubStatus(ctx context.Context, actor string) (OAuthAppStatus, error) {
@@ -242,6 +264,166 @@ func (s *OAuthAppService) VerifyWechatAppPin(c OAuthAppConfig, expectedAppID, ex
 		return false, err
 	}
 	return WechatAppPin(c.ClientID, secret) == expectedPin, nil
+}
+
+func socialAuthMeta(provider string) (aad, idLabel, invalidMsg, displayName string, ok bool) {
+	switch provider {
+	case "google":
+		return googleAuthOAuthAAD, "Google Client ID", "请填写有效的 Google OAuth 应用配置", "Google", true
+	case "github":
+		return githubAuthOAuthAAD, "GitHub Client ID", "请填写有效的 GitHub 登录 OAuth 应用配置", "GitHub", true
+	default:
+		return "", "", "", "", false
+	}
+}
+
+func (s *OAuthAppService) socialStore() (SocialOAuthAppRepository, error) {
+	store, ok := s.Store.(SocialOAuthAppRepository)
+	if !ok {
+		return nil, Fail("oauth_login_unavailable", 503, "第三方登录配置服务不可用")
+	}
+	return store, nil
+}
+
+func (s *OAuthAppService) socialRedirectURI(ctx context.Context, provider string) (string, error) {
+	switch provider {
+	case "google":
+		if s.ResolveGoogleRedirectURI != nil {
+			return s.ResolveGoogleRedirectURI(ctx)
+		}
+		return s.GoogleRedirectURI, nil
+	case "github":
+		if s.ResolveGitHubAuthRedirectURI != nil {
+			return s.ResolveGitHubAuthRedirectURI(ctx)
+		}
+		return s.GitHubAuthRedirectURI, nil
+	default:
+		return "", Fail("invalid_oauth_provider", 400, "不支持的登录方式")
+	}
+}
+
+func (s *OAuthAppService) SocialStatus(ctx context.Context, actor, provider string) (OAuthAppStatus, error) {
+	if _, _, _, _, ok := socialAuthMeta(provider); !ok {
+		return OAuthAppStatus{}, Fail("invalid_oauth_provider", 400, "不支持的登录方式")
+	}
+	store, err := s.socialStore()
+	if err != nil {
+		return OAuthAppStatus{}, err
+	}
+	c, err := store.ReadSocialAdmin(ctx, actor, provider)
+	if err != nil {
+		return OAuthAppStatus{}, err
+	}
+	return s.socialStatus(ctx, provider, c)
+}
+
+func (s *OAuthAppService) socialStatus(ctx context.Context, provider string, c OAuthAppConfig) (OAuthAppStatus, error) {
+	redirectURI, err := s.socialRedirectURI(ctx, provider)
+	if err != nil {
+		return OAuthAppStatus{}, err
+	}
+	out := OAuthAppStatus{
+		Provider:        provider,
+		Purpose:         "auth",
+		Version:         c.Version,
+		Enabled:         c.Enabled,
+		ClientID:        c.ClientID,
+		HasClientSecret: len(c.Ciphertext) > 0,
+		Source:          "database",
+		RedirectURI:     redirectURI,
+	}
+	if c.Version == 0 {
+		out.Source = "unset"
+	}
+	return out, nil
+}
+
+func (s *OAuthAppService) UpdateSocial(ctx context.Context, actor, provider string, p OAuthAppPatch) (OAuthAppStatus, error) {
+	aad, idLabel, invalidMsg, displayName, ok := socialAuthMeta(provider)
+	if !ok {
+		return OAuthAppStatus{}, Fail("invalid_oauth_provider", 400, "不支持的登录方式")
+	}
+	store, err := s.socialStore()
+	if err != nil {
+		return OAuthAppStatus{}, err
+	}
+	redirectURI, err := s.socialRedirectURI(ctx, provider)
+	if err != nil {
+		return OAuthAppStatus{}, err
+	}
+	c, err := store.UpdateSocialAdmin(ctx, actor, provider, func(c OAuthAppConfig) (OAuthAppConfig, error) {
+		if p.Enabled != nil && *p.Enabled && redirectURI == "" {
+			return c, Fail("oauth_redirect_uri_required", 400, "请先在「平台管理」的「任务分享与附件」中配置对外访问地址后再启用 "+displayName+" 登录")
+		}
+		return s.applyOAuthPatch(c, p, aad, idLabel, invalidMsg)
+	})
+	if err != nil {
+		return OAuthAppStatus{}, err
+	}
+	return s.socialStatus(ctx, provider, c)
+}
+
+func (s *OAuthAppService) SocialEnabled(ctx context.Context, provider string) (bool, error) {
+	rt, err := s.SocialRuntime(ctx, provider)
+	if err != nil {
+		return false, err
+	}
+	return rt.Enabled, nil
+}
+
+func (s *OAuthAppService) SocialRuntime(ctx context.Context, provider string) (SocialOAuthRuntime, error) {
+	aad, _, _, _, ok := socialAuthMeta(provider)
+	if !ok {
+		return SocialOAuthRuntime{}, Fail("invalid_oauth_provider", 400, "不支持的登录方式")
+	}
+	store, ok := s.Store.(SocialOAuthAppRepository)
+	if !ok {
+		return SocialOAuthRuntime{Provider: provider}, nil
+	}
+	c, err := store.ReadSocialRuntime(ctx, provider)
+	if err != nil {
+		return SocialOAuthRuntime{}, err
+	}
+	redirectURI, err := s.socialRedirectURI(ctx, provider)
+	if err != nil {
+		return SocialOAuthRuntime{}, err
+	}
+	if !c.Enabled || c.ClientID == "" || len(c.Ciphertext) == 0 || redirectURI == "" {
+		return SocialOAuthRuntime{Provider: provider, Version: c.Version, RedirectURI: redirectURI}, nil
+	}
+	secret, err := s.decryptWithAAD(c.Ciphertext, aad)
+	if err != nil || secret == "" {
+		return SocialOAuthRuntime{}, err
+	}
+	return SocialOAuthRuntime{
+		Provider:     provider,
+		Enabled:      true,
+		Version:      c.Version,
+		ClientID:     c.ClientID,
+		ClientSecret: secret,
+		AppPin:       SocialAppPin(provider, c.ClientID, secret),
+		RedirectURI:  redirectURI,
+	}, nil
+}
+
+// SocialAppPin binds an in-flight Google or GitHub login attempt to the active app credentials.
+func SocialAppPin(provider, clientID, secret string) string {
+	secretDigest := sha256.Sum256([]byte(secret))
+	sum := sha256.Sum256([]byte("social-auth-pin:v1:" + provider + ":" + clientID + ":" + hex.EncodeToString(secretDigest[:])))
+	return hex.EncodeToString(sum[:])
+}
+
+// VerifySocialAppPin validates an already-read OAuthAppConfig against an attempt's pinned client ID and secret digest.
+func (s *OAuthAppService) VerifySocialAppPin(provider string, c OAuthAppConfig, expectedClientID, expectedPin string) (bool, error) {
+	aad, _, _, _, ok := socialAuthMeta(provider)
+	if !ok || !c.Enabled || c.ClientID == "" || c.ClientID != expectedClientID || len(c.Ciphertext) == 0 {
+		return false, nil
+	}
+	secret, err := s.decryptWithAAD(c.Ciphertext, aad)
+	if err != nil || secret == "" {
+		return false, err
+	}
+	return SocialAppPin(provider, c.ClientID, secret) == expectedPin, nil
 }
 
 func (s *OAuthAppService) applyOAuthPatch(c OAuthAppConfig, p OAuthAppPatch, aad, idLabel, invalidMsg string) (OAuthAppConfig, error) {

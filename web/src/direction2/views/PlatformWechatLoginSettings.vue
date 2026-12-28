@@ -94,7 +94,7 @@ onUnmounted(() => {
   clearTimeout(copyUriTimer);
 });
 
-defineExpose({ dirty, save, discard });
+defineExpose({ dirty, save, discard, snapshot });
 </script>
 
 <template>

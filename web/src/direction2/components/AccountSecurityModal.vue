@@ -7,8 +7,12 @@ import {
 import WechatQrPanel from './WechatQrPanel.vue';
 import {
   platformAuth,
+  savePendingSocialOAuthAttempt,
   validPlatformPassword,
   type AuthConfig,
+  type SocialOAuthBindingItem,
+  type SocialOAuthBindingsStatus,
+  type SocialOAuthProvider,
   type WechatBindingStatus,
 } from '../api/platform';
 import { D2ApiError } from '../api/client';
@@ -18,6 +22,8 @@ import { formatDateTime, t } from '../i18n';
 const props = defineProps<{
   show: boolean;
   user: UserProfile | null;
+  initialNotice?: string;
+  initialError?: string;
 }>();
 
 const emit = defineEmits<{
@@ -32,9 +38,12 @@ const loadError = ref('');
 const actionError = ref('');
 const actionSuccess = ref('');
 const binding = ref<WechatBindingStatus | null>(null);
+const socialBindings = ref<SocialOAuthBindingsStatus | null>(null);
 const authConfig = ref<AuthConfig | null>(null);
 const showBindQr = ref(false);
 const unbinding = ref(false);
+const bindingProvider = ref<SocialOAuthProvider | null>(null);
+const unbindingProvider = ref<SocialOAuthProvider | null>(null);
 
 // Email + password fallback binding form (shown when user has no email bound)
 const emailFormRef = ref<FormInst | null>(null);
@@ -59,6 +68,56 @@ function isValidEmail(val: string): boolean {
 
 const showEmailCodeField = computed(() => authConfig.value?.email_code_enabled === true);
 const emailCodeRequired = computed(() => authConfig.value?.registration_verification_required === true);
+const hasEmail = computed(() => binding.value ? binding.value.has_email : socialBindings.value ? socialBindings.value.has_email : Boolean(props.user?.email));
+const hasPassword = computed(() => binding.value?.has_password ?? socialBindings.value?.has_password ?? props.user?.hasPassword ?? false);
+
+const socialProviderItems = computed<Array<{
+  provider: SocialOAuthProvider;
+  data: SocialOAuthBindingItem;
+  heading: string;
+  desc: string;
+  fallbackLabel: string;
+  bindHint: string;
+  bindAction: string;
+  unbindConfirm: string;
+  unbindGuard: string;
+  disabledHint: string;
+  primaryText: string;
+  secondaryText: string;
+  avatarFallback: string;
+}>>(() => {
+  const status = socialBindings.value;
+  if (!status) return [];
+  const entries: Array<{ provider: SocialOAuthProvider; data: SocialOAuthBindingItem }> = [
+    { provider: 'google', data: status.google },
+    { provider: 'github', data: status.github },
+  ];
+  return entries.map(({ provider, data }) => {
+    const isGoogle = provider === 'google';
+    const fallbackLabel = isGoogle
+      ? t('shell.accountSecurity.googleBoundFallback')
+      : t('shell.accountSecurity.githubBoundFallback');
+    const handle = data.login ? `@${data.login}` : '';
+    const primaryText = data.display_name || (isGoogle ? data.email : handle || data.email) || fallbackLabel;
+    const secondaryCandidate = isGoogle ? data.email || '' : handle || data.email || '';
+    const secondaryText = secondaryCandidate && secondaryCandidate !== primaryText ? secondaryCandidate : '';
+    return {
+      provider,
+      data,
+      heading: isGoogle ? t('shell.accountSecurity.googleHeading') : t('shell.accountSecurity.githubHeading'),
+      desc: isGoogle ? t('shell.accountSecurity.googleDesc') : t('shell.accountSecurity.githubDesc'),
+      fallbackLabel,
+      bindHint: isGoogle ? t('shell.accountSecurity.googleBindHint') : t('shell.accountSecurity.githubBindHint'),
+      bindAction: isGoogle ? t('shell.accountSecurity.googleBindAction') : t('shell.accountSecurity.githubBindAction'),
+      unbindConfirm: isGoogle ? t('shell.accountSecurity.googleUnbindConfirm') : t('shell.accountSecurity.githubUnbindConfirm'),
+      unbindGuard: isGoogle ? t('shell.accountSecurity.googleUnbindGuard') : t('shell.accountSecurity.githubUnbindGuard'),
+      disabledHint: isGoogle ? t('shell.accountSecurity.googleDisabledHint') : t('shell.accountSecurity.githubDisabledHint'),
+      primaryText,
+      secondaryText,
+      avatarFallback: (primaryText || (isGoogle ? 'G' : 'GH')).slice(0, 1).toUpperCase(),
+    };
+  });
+});
 
 const emailRules = computed<FormRules>(() => ({
   email: [
@@ -114,12 +173,14 @@ async function loadState() {
   loading.value = true;
   loadError.value = '';
   try {
-    const [status, config] = await Promise.all([
+    const [status, social, config] = await Promise.all([
       platformAuth.getMyWechatBinding(controller.signal),
+      platformAuth.getMySocialBindings(controller.signal).catch(() => null),
       platformAuth.getConfig().catch(() => null),
     ]);
     if (controller.signal.aborted) return;
     binding.value = status;
+    socialBindings.value = social && social.google && social.github ? social : null;
     authConfig.value = config;
   } catch (err) {
     if (controller.signal.aborted) return;
@@ -130,8 +191,8 @@ async function loadState() {
 }
 
 watch(() => props.show, open => {
-  actionError.value = '';
-  actionSuccess.value = '';
+  actionError.value = open ? (props.initialError || '') : '';
+  actionSuccess.value = open ? (props.initialNotice || '') : '';
   showBindQr.value = false;
   if (open) {
     void loadState();
@@ -140,6 +201,17 @@ watch(() => props.show, open => {
     resetEmailForm();
   }
 }, { immediate: true });
+
+watch(() => [props.initialNotice, props.initialError] as const, ([notice, err]) => {
+  if (!props.show) return;
+  if (err) {
+    actionError.value = err;
+    actionSuccess.value = '';
+  } else if (notice) {
+    actionSuccess.value = notice;
+    actionError.value = '';
+  }
+});
 
 onUnmounted(() => {
   loadController?.abort();
@@ -178,6 +250,48 @@ async function handleUnbindWechat() {
     actionError.value = err instanceof Error ? err.message : t('shell.accountSecurity.wechatUnbindFailed');
   } finally {
     unbinding.value = false;
+  }
+}
+
+async function handleStartSocialBind(provider: SocialOAuthProvider) {
+  if (bindingProvider.value || unbindingProvider.value) return;
+  bindingProvider.value = provider;
+  actionError.value = '';
+  actionSuccess.value = '';
+  try {
+    const res = await platformAuth.startSocialOAuth(provider, { purpose: 'bind' });
+    savePendingSocialOAuthAttempt({
+      provider,
+      purpose: 'bind',
+      attemptId: res.attempt_id,
+      attemptSecret: res.attempt_secret,
+      ...(typeof window !== 'undefined' && window.location.hash ? { returnHash: window.location.hash } : {}),
+    });
+    window.location.assign(res.authorize_url);
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : t('shell.accountSecurity.oauthBindFailed');
+  } finally {
+    bindingProvider.value = null;
+  }
+}
+
+async function handleUnbindSocial(provider: SocialOAuthProvider) {
+  if (unbindingProvider.value || bindingProvider.value) return;
+  unbindingProvider.value = provider;
+  actionError.value = '';
+  actionSuccess.value = '';
+  try {
+    await platformAuth.unbindMySocial(provider);
+    const successMsg = provider === 'google'
+      ? t('shell.accountSecurity.googleUnboundSuccess')
+      : t('shell.accountSecurity.githubUnboundSuccess');
+    actionSuccess.value = successMsg;
+    message.success(successMsg);
+    await Promise.all([loadState(), refreshUserProfile()]);
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : t('shell.accountSecurity.oauthUnbindFailed');
+  } finally {
+    unbindingProvider.value = null;
   }
 }
 
@@ -272,8 +386,8 @@ async function handleBindEmail() {
           <div class="overview-row">
             <span class="overview-label">{{ t('shell.accountSecurity.passwordLabel') }}</span>
             <span class="overview-value">
-              <NTag size="small" :type="(binding?.has_password ?? user?.hasPassword) ? 'success' : 'default'" round>
-                {{ (binding?.has_password ?? user?.hasPassword) ? t('shell.accountSecurity.passwordSet') : t('shell.accountSecurity.passwordUnset') }}
+              <NTag size="small" :type="hasPassword ? 'success' : 'default'" round>
+                {{ hasPassword ? t('shell.accountSecurity.passwordSet') : t('shell.accountSecurity.passwordUnset') }}
               </NTag>
             </span>
           </div>
@@ -363,7 +477,91 @@ async function handleBindEmail() {
         </template>
       </section>
 
-      <section v-if="binding && !binding.has_email" class="security-section" data-testid="account-security-bind-email-section">
+      <section
+        v-for="item in socialProviderItems"
+        :key="item.provider"
+        class="security-section"
+        :data-testid="`account-security-${item.provider}-section`"
+      >
+        <div class="security-section-head">
+          <div>
+            <h3 class="security-section-title">{{ item.heading }}</h3>
+            <p class="security-section-desc">{{ item.desc }}</p>
+          </div>
+          <NTag size="small" :type="item.data.bound ? 'success' : 'default'" round>
+            {{ item.data.bound ? t('shell.accountSecurity.oauthBoundBadge') : t('shell.accountSecurity.oauthUnboundBadge') }}
+          </NTag>
+        </div>
+
+        <template v-if="item.data.bound">
+          <div class="wechat-bound-card">
+            <div class="wechat-bound-identity">
+              <img
+                v-if="item.data.avatar_url"
+                :src="item.data.avatar_url"
+                alt=""
+                class="wechat-bound-avatar"
+                referrerpolicy="no-referrer"
+              />
+              <span
+                v-else
+                class="wechat-bound-avatar-fallback"
+                :class="`social-avatar-fallback--${item.provider}`"
+                aria-hidden="true"
+              >
+                {{ item.avatarFallback }}
+              </span>
+              <div class="wechat-bound-meta">
+                <strong>{{ item.primaryText }}</strong>
+                <span v-if="item.secondaryText" class="wechat-bound-time mono-text">{{ item.secondaryText }}</span>
+                <span v-if="item.data.bound_at" class="wechat-bound-time">
+                  {{ t('shell.accountSecurity.oauthBoundAt', { time: formatDateTime(item.data.bound_at) }) }}
+                </span>
+              </div>
+            </div>
+            <NPopconfirm v-if="item.data.can_unbind" @positive-click="handleUnbindSocial(item.provider)">
+              <template #trigger>
+                <NButton
+                  size="small"
+                  type="error"
+                  secondary
+                  :loading="unbindingProvider === item.provider"
+                  :disabled="Boolean(bindingProvider) || (Boolean(unbindingProvider) && unbindingProvider !== item.provider)"
+                  :data-testid="`account-${item.provider}-unbind-btn`"
+                >
+                  {{ t('shell.accountSecurity.oauthUnbindAction') }}
+                </NButton>
+              </template>
+              {{ item.unbindConfirm }}
+            </NPopconfirm>
+            <NButton v-else size="small" secondary disabled :data-testid="`account-${item.provider}-unbind-btn`">
+              {{ t('shell.accountSecurity.oauthUnbindAction') }}
+            </NButton>
+          </div>
+          <NAlert v-if="!item.data.can_unbind" type="warning" :show-icon="true" :data-testid="`account-${item.provider}-unbind-guard`">
+            {{ item.unbindGuard }}
+          </NAlert>
+        </template>
+
+        <template v-else>
+          <div v-if="item.data.enabled" class="wechat-unbound-row">
+            <p class="security-hint">{{ item.bindHint }}</p>
+            <NButton
+              type="primary"
+              size="small"
+              :loading="bindingProvider === item.provider"
+              :disabled="Boolean(unbindingProvider) || (Boolean(bindingProvider) && bindingProvider !== item.provider)"
+              :data-testid="`account-${item.provider}-bind-btn`"
+              @click="handleStartSocialBind(item.provider)"
+            >
+              {{ item.bindAction }}
+            </NButton>
+          </div>
+          <p v-else class="security-hint">{{ item.disabledHint }}</p>
+        </template>
+      </section>
+
+      <section v-if="(binding || socialBindings) && !hasEmail" class="security-section" data-testid="account-security-bind-email-section">
         <div class="security-section-head">
           <div>
             <h3 class="security-section-title">{{ t('shell.accountSecurity.bindEmailHeading') }}</h3>
@@ -550,6 +748,12 @@ async function handleBindEmail() {
   color: #ffffff;
   font-weight: 600;
   font-size: 14px;
+}
+.social-avatar-fallback--google {
+  background: #4285f4;
+}
+.social-avatar-fallback--github {
+  background: #24292f;
 }
 .wechat-bound-meta {
   display: flex;

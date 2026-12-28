@@ -11,8 +11,12 @@ import {
   platformAuth,
   readPendingWechatAttempt,
   clearPendingWechatAttempt,
+  savePendingSocialOAuthAttempt,
+  readPendingSocialOAuthAttempt,
+  clearPendingSocialOAuthAttempt,
   type AuthConfig,
   type PasswordVerificationReceipt,
+  type SocialOAuthProvider,
 } from '../api/platform';
 import { D2ApiError, setAuthToken } from '../api/client';
 import type { AuthSessionResponse } from '../types';
@@ -74,16 +78,19 @@ const googleOAuthEnabled = computed(() => {
   const cfg = authConfig.value as (AuthConfig & { google_oauth_enabled?: boolean; google_login_enabled?: boolean }) | null;
   return cfg?.google_oauth_enabled === true || cfg?.google_login_enabled === true;
 });
+const githubOAuthEnabled = computed(() => realPlatform && authConfig.value?.github_login_enabled === true);
 const showWechatOAuth = computed(() => wechatEnabled.value && activeTab.value !== 'wechat');
-const hasVisibleOAuthOption = computed(() => showWechatOAuth.value || googleOAuthEnabled.value);
+const hasVisibleOAuthOption = computed(() => showWechatOAuth.value || googleOAuthEnabled.value || githubOAuthEnabled.value);
 const registrationNeedsCode = computed(() => !realPlatform || (authConfig.value?.registration_verification_required === true || (props.preferCodeRegistration === true && authConfig.value?.email_code_enabled === true)));
 const emailRegistrationAvailable = computed(() => !realPlatform || (registrationNeedsCode.value ? authConfig.value?.email_code_enabled === true : authConfig.value?.password_registration_enabled === true));
-const registrationAvailable = computed(() => emailRegistrationAvailable.value || smsEnabled.value || wechatEnabled.value);
+const registrationAvailable = computed(() => emailRegistrationAvailable.value || smsEnabled.value || wechatEnabled.value || googleOAuthEnabled.value || githubOAuthEnabled.value);
 const initialAdminSetup = computed(() => realPlatform && authConfig.value?.initial_admin_setup === true);
 const codeEnabled = computed(() => !realPlatform || authConfig.value?.email_code_enabled === true);
 const wechatAgreementsAccepted = ref(false);
 const isProcessingWechatCallback = ref(false);
 const pendingWechatFallbackAttempt = ref<{ attemptId: string; attemptSecret: string } | null>(null);
+const pendingSocialOAuthAttempt = ref<{ provider: SocialOAuthProvider; attemptId: string; attemptSecret: string } | null>(null);
+const socialOAuthAgreementsAccepted = ref(false);
 async function loadAuthConfig() {
   if (!realPlatform) return;
   configLoading.value = true;
@@ -98,7 +105,7 @@ async function loadAuthConfig() {
       }
     }
     if (authConfig.value.initial_admin_setup === true && !props.initialTab && !props.initialMethod && !userChangedTab && registrationAvailable.value) {
-      activeTab.value = (emailRegistrationAvailable.value || smsEnabled.value) ? 'register' : 'wechat';
+      activeTab.value = (emailRegistrationAvailable.value || smsEnabled.value) ? 'register' : (wechatEnabled.value ? 'wechat' : 'login');
     }
     if (loginMethod.value === 'forgot' && !authConfig.value.email_code_enabled) {
       loginMethod.value = authConfig.value.sms_code_enabled === true ? 'sms' : 'password'; authError.value = t('shell.auth.error.emailCodeDisabled');
@@ -112,6 +119,7 @@ const authSuccess = ref('');
 const isSubmitting = ref(false);
 const isBusy = computed(() => isSubmitting.value || props.busy === true);
 const isStartingGoogleOAuth = ref(false);
+const isStartingGithubOAuth = ref(false);
 const isProcessingOAuthCallback = ref(false);
 
 // Login forms
@@ -821,8 +829,43 @@ function getOAuthRedirectUri(): string {
   return `${window.location.origin}${window.location.pathname}`;
 }
 
+async function startRealSocialOAuth(provider: SocialOAuthProvider) {
+  const startingRef = provider === 'google' ? isStartingGoogleOAuth : isStartingGithubOAuth;
+  authError.value = '';
+  authSuccess.value = '';
+  pendingSocialOAuthAttempt.value = null;
+  startingRef.value = true;
+  try {
+    const res = await platformAuth.startSocialOAuth(provider, {
+      purpose: 'login',
+      ...(props.referralCode ? { referral_code: props.referralCode } : {}),
+    });
+    const agreementsChecked = activeTab.value === 'register' && (
+      registerMethod.value === 'sms' ? smsModel.agreementsAccepted : registerModel.agreementsAccepted
+    );
+    savePendingSocialOAuthAttempt({
+      provider,
+      purpose: 'login',
+      attemptId: res.attempt_id,
+      attemptSecret: res.attempt_secret,
+      ...(agreementsChecked ? { agreementsAccepted: true } : {}),
+    });
+    window.location.assign(res.authorize_url);
+  } catch (err) {
+    authError.value = err instanceof Error
+      ? err.message
+      : t(provider === 'google' ? 'shell.auth.error.googleStartFailed' : 'shell.auth.error.githubStartFailed');
+  } finally {
+    startingRef.value = false;
+  }
+}
+
 async function handleGoogleOAuthLogin() {
-  if (!googleOAuthEnabled.value || isStartingGoogleOAuth.value || isSubmitting.value) return;
+  if (!googleOAuthEnabled.value || isStartingGoogleOAuth.value || isStartingGithubOAuth.value || isSubmitting.value) return;
+  if (realPlatform) {
+    await startRealSocialOAuth('google');
+    return;
+  }
   authError.value = '';
   authSuccess.value = '';
   isStartingGoogleOAuth.value = true;
@@ -841,6 +884,118 @@ async function handleGoogleOAuthLogin() {
   } finally {
     isStartingGoogleOAuth.value = false;
   }
+}
+
+async function handleGithubOAuthLogin() {
+  if (!githubOAuthEnabled.value || isStartingGithubOAuth.value || isStartingGoogleOAuth.value || isSubmitting.value) return;
+  await startRealSocialOAuth('github');
+}
+
+function cleanSocialOAuthParamsFromUrl() {
+  if (typeof window === 'undefined') return;
+  const url = new URL(window.location.href);
+  let changed = false;
+  for (const paramKey of ['oauth_provider', 'oauth_attempt', 'oauth_error', 'oauth_purpose']) {
+    if (url.searchParams.has(paramKey)) {
+      url.searchParams.delete(paramKey);
+      changed = true;
+    }
+  }
+  if (changed) {
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }
+}
+
+function handleSocialOAuthAuthenticated(provider: SocialOAuthProvider, session: AuthSessionResponse, isNewUser: boolean) {
+  clearPendingSocialOAuthAttempt();
+  pendingSocialOAuthAttempt.value = null;
+  if (provider === 'google') {
+    if (isNewUser) {
+      message.success(session.user.isPlatformAdmin ? t('shell.auth.success.googleRegisteredAdmin') : t('shell.auth.success.googleRegistered'));
+    } else {
+      message.success(t('shell.auth.success.googleSignedIn', { email: session.user.email || session.user.name }));
+    }
+  } else {
+    if (isNewUser) {
+      message.success(session.user.isPlatformAdmin ? t('shell.auth.success.githubRegisteredAdmin') : t('shell.auth.success.githubRegistered'));
+    } else {
+      message.success(t('shell.auth.success.githubSignedIn', { name: session.user.name || session.user.githubLogin || 'GitHub' }));
+    }
+  }
+  completeSession(session, isNewUser ? 'registration' : undefined);
+}
+
+function cancelPendingSocialOAuth() {
+  pendingSocialOAuthAttempt.value = null;
+  socialOAuthAgreementsAccepted.value = false;
+  clearPendingSocialOAuthAttempt();
+  authError.value = '';
+}
+
+async function completePendingSocialOAuth(agreementsAccepted = false) {
+  const pending = pendingSocialOAuthAttempt.value;
+  if (!pending) return;
+  isProcessingOAuthCallback.value = true;
+  authError.value = '';
+  try {
+    const res = await platformAuth.completeSocialOAuth(pending.provider, {
+      attempt_id: pending.attemptId,
+      attempt_secret: pending.attemptSecret,
+      ...(agreementsAccepted ? { agreements_accepted: true } : {}),
+    });
+    if (res.status === 'completed' && res.purpose === 'login') {
+      handleSocialOAuthAuthenticated(pending.provider, res.session, res.is_new_user);
+    } else {
+      pendingSocialOAuthAttempt.value = null;
+      clearPendingSocialOAuthAttempt();
+      authError.value = t('shell.auth.error.oauthSessionMissing');
+    }
+  } catch (err) {
+    if (err instanceof D2ApiError && err.code === 'agreements_acceptance_required') {
+      void loadSiteInfo(true);
+      authError.value = t('shell.auth.validation.agreementsRequired');
+      return;
+    }
+    pendingSocialOAuthAttempt.value = null;
+    clearPendingSocialOAuthAttempt();
+    authError.value = err instanceof Error ? err.message : t('shell.auth.error.oauthCompleteFailed');
+  } finally {
+    isProcessingOAuthCallback.value = false;
+  }
+}
+
+async function checkAndConsumeSocialOAuthCallbackOnMount() {
+  if (!realPlatform || typeof window === 'undefined') return;
+  const params = new URLSearchParams(window.location.search);
+  const rawProvider = (params.get('oauth_provider') || '').trim().toLowerCase();
+  const attemptId = params.get('oauth_attempt') || '';
+  const oauthError = params.get('oauth_error') || '';
+  const oauthPurpose = params.get('oauth_purpose') || '';
+  if ((rawProvider !== 'google' && rawProvider !== 'github') || (!attemptId && !oauthError)) return;
+  const provider: SocialOAuthProvider = rawProvider;
+  cleanSocialOAuthParamsFromUrl();
+  if (oauthPurpose === 'bind') {
+    clearPendingSocialOAuthAttempt();
+    authError.value = t('shell.auth.error.oauthSessionMissing');
+    return;
+  }
+  if (oauthError) {
+    clearPendingSocialOAuthAttempt();
+    authError.value = t('shell.auth.error.oauthCancelled');
+    return;
+  }
+  const pending = readPendingSocialOAuthAttempt(provider, attemptId);
+  if (!pending || pending.purpose !== 'login') {
+    authError.value = t('shell.auth.error.oauthSessionMissing');
+    return;
+  }
+  pendingSocialOAuthAttempt.value = {
+    provider,
+    attemptId,
+    attemptSecret: pending.attemptSecret,
+  };
+  socialOAuthAgreementsAccepted.value = pending.agreementsAccepted === true;
+  await completePendingSocialOAuth(pending.agreementsAccepted === true);
 }
 
 async function confirmMockGoogleConsent() {
@@ -935,6 +1090,7 @@ onMounted(() => {
   if (!props.modal) {
     checkAndConsumeOAuthCallbackOnMount();
     void checkAndConsumeWechatCallbackOnMount();
+    void checkAndConsumeSocialOAuthCallbackOnMount();
   }
 });
 
@@ -986,7 +1142,13 @@ onUnmounted(() => {
       </div>
 
       <NAlert v-if="isProcessingOAuthCallback || isProcessingWechatCallback" type="info" :show-icon="true" class="auth-alert">
-        {{ isProcessingWechatCallback ? t('shell.auth.wechat.checkingCallback') : t('shell.auth.alert.oauthChecking') }}
+        {{
+          isProcessingWechatCallback
+            ? t('shell.auth.wechat.checkingCallback')
+            : realPlatform
+              ? t('shell.auth.social.checkingCallback')
+              : t('shell.auth.alert.oauthChecking')
+        }}
       </NAlert>
 
       <NAlert v-else-if="authError" type="error" :show-icon="true" closable class="auth-alert" @close="authError = ''">
@@ -996,6 +1158,46 @@ onUnmounted(() => {
       <NAlert v-else-if="authSuccess" type="success" :show-icon="true" closable class="auth-alert" @close="authSuccess = ''">
         {{ authSuccess }}
       </NAlert>
+
+      <div
+        v-if="pendingSocialOAuthAttempt && !isProcessingOAuthCallback"
+        class="auth-social-consent-card"
+        data-testid="auth-social-oauth-consent"
+      >
+        <NAlert type="success" :show-icon="true">
+          {{ t('shell.auth.social.consentPending', { provider: pendingSocialOAuthAttempt.provider === 'google' ? 'Google' : 'GitHub' }) }}
+        </NAlert>
+        <div v-if="realPlatform && registerConsentDocuments.length > 0" class="auth-legal-consent">
+          <NCheckbox
+            v-model:checked="socialOAuthAgreementsAccepted"
+            :disabled="isBusy"
+            data-testid="auth-social-legal-consent-checkbox"
+          >
+            <span class="auth-legal-consent-text">{{ t('shell.auth.legal.agreePrefix') }}<template v-for="(doc, idx) in registerConsentDocuments" :key="doc.slug"><span v-if="idx > 0" class="auth-legal-sep">{{ idx === registerConsentDocuments.length - 1 ? t('shell.auth.legal.conjunction') : listSeparator() }}</span><button
+                type="button"
+                class="auth-legal-doc-btn"
+                :data-testid="`auth-social-legal-doc-${doc.slug}`"
+                @click.stop.prevent="openLegalModal(doc.slug)"
+              >{{ t('shell.auth.legal.docQuote', { title: localizedLegalTitle(doc, locale) }) }}</button></template></span>
+          </NCheckbox>
+        </div>
+        <div class="auth-social-consent-actions">
+          <NButton
+            type="primary"
+            size="large"
+            block
+            :loading="isProcessingOAuthCallback || isBusy"
+            :disabled="realPlatform && registerConsentDocuments.length > 0 && !socialOAuthAgreementsAccepted"
+            data-testid="auth-social-consent-confirm"
+            @click="completePendingSocialOAuth(socialOAuthAgreementsAccepted)"
+          >
+            {{ t('shell.auth.social.consentConfirm') }}
+          </NButton>
+          <NButton size="small" quaternary :disabled="isBusy" @click="cancelPendingSocialOAuth">
+            {{ t('common.action.cancel') }}
+          </NButton>
+        </div>
+      </div>
 
       <NAlert v-if="realPlatform && !configLoading && !authConfig" type="warning"><NButton text @click="loadAuthConfig">{{ t('shell.auth.alert.retryConfig') }}</NButton></NAlert>
       <NAlert v-if="initialAdminSetup && registrationAvailable" type="info" :show-icon="true" class="auth-alert">
@@ -1647,7 +1849,7 @@ onUnmounted(() => {
             size="large"
             class="google-oauth-btn"
             :loading="isStartingGoogleOAuth || isProcessingOAuthCallback"
-            :disabled="isBusy"
+            :disabled="isBusy || isStartingGithubOAuth"
             data-testid="auth-google-oauth-btn"
             @click="handleGoogleOAuthLogin"
           >
@@ -1660,6 +1862,24 @@ onUnmounted(() => {
               </svg>
             </template>
             {{ t('shell.auth.oauth.googleContinue') }}
+          </NButton>
+
+          <NButton
+            v-if="githubOAuthEnabled"
+            block
+            size="large"
+            class="github-oauth-btn"
+            :loading="isStartingGithubOAuth || isProcessingOAuthCallback"
+            :disabled="isBusy || isStartingGoogleOAuth"
+            data-testid="auth-github-oauth-btn"
+            @click="handleGithubOAuthLogin"
+          >
+            <template #icon>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.48 2 2 6.58 2 12.26c0 4.54 2.87 8.39 6.84 9.75.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.73-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.49-1.11-1.49-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.57 2.34 1.12 2.91.85.09-.66.35-1.12.63-1.38-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.31.1-2.72 0 0 .84-.28 2.75 1.05A9.35 9.35 0 0 1 12 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.46.1 2.72.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.26 10.26 0 0 0 22 12.26C22 6.58 17.52 2 12 2Z" />
+              </svg>
+            </template>
+            {{ t('shell.auth.oauth.githubContinue') }}
           </NButton>
         </div>
       </template>
@@ -1953,8 +2173,26 @@ onUnmounted(() => {
 }
 
 .google-oauth-btn,
+.github-oauth-btn,
 .wechat-oauth-btn {
   font-weight: 500;
+}
+
+.auth-social-consent-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--id-border-subtle);
+  background: var(--id-bg-canvas);
+}
+
+.auth-social-consent-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
 .auth-wechat-pane {

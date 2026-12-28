@@ -486,6 +486,17 @@ schemas:
               maxLength: 32
             email_verified: *id003
             phone_verified: *id003
+            has_password: *id003
+            wechat_bound: *id003
+            wechat_nickname: *id001
+            wechat_avatar_url: *id001
+            wechat_bound_at: *id001
+            google_bound: *id003
+            google_email:
+              type: string
+              maxLength: 254
+            github_bound: *id003
+            github_login: *id001
             is_platform_admin: *id003
             credit_balance: {type: string, description: Current balance in decimal credits.}
             platform_admin_version: *id004

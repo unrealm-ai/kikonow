@@ -1,6 +1,6 @@
 # Platform 身份、工作区与邀请
 
-本期默认支持无需 SMTP 的邮箱+密码注册/登录；可配置强制邮箱验证码注册，并保留验证码登录和重置密码、工作区与成员、邮箱定向邀请及无需SMTP的通用链接邀请。Google OAuth、员工及运行任务不在本期范围。机器可读契约为 `../contracts/openapi.yaml`。
+本期默认支持无需 SMTP 的邮箱+密码注册/登录；平台管理员可在「平台管理 → 登录与注册」配置强制邮箱验证码、中国大陆手机短信验证码、微信扫码登录、Google OAuth 登录与 GitHub OAuth 登录，并保留工作区与成员、邮箱定向邀请及无需 SMTP 的通用链接邀请。机器可读契约为 `../contracts/openapi.yaml`。
 
 ## 分层与持久化
 
@@ -94,7 +94,7 @@
 
 ## 本地入门与邮箱验证策略
 
-- 管理员可在「平台管理 / 注册与邀请」启用邮箱验证、短信验证码登录与微信扫码登录；新实例默认关闭。未保存时保持关闭，不读取旧配置文件或环境变量。`GET /api/v1/auth/options` 返回 `password_registration_enabled`、`email_code_enabled`、`sms_code_enabled`、`wechat_login_enabled`、`registration_verification_required` 与 `initial_admin_setup` 等布尔能力标记，不暴露邮件/短信/微信应用配置、账号信息或秘密。其中 `initial_admin_setup` 仅在全新部署（无人工账号且 `platform_admin_state` 尚未初始化）时为 `true`，首个账号注册提交后立即变为 `false`。
+- 管理员可在「平台管理 / 登录与注册」启用邮箱验证、短信验证码登录、微信扫码登录、Google 登录与 GitHub 登录；新实例默认关闭。未保存时保持关闭，不读取旧配置文件或环境变量。`GET /api/v1/auth/options` 返回 `password_registration_enabled`、`email_code_enabled`、`sms_code_enabled`、`wechat_login_enabled`、`google_login_enabled`、`github_login_enabled`、`registration_verification_required` 与 `initial_admin_setup` 等布尔能力标记，不暴露邮件/短信/OAuth 应用配置、账号信息或秘密。其中 `initial_admin_setup` 仅在全新部署（无人工账号且 `platform_admin_state` 尚未初始化）时为 `true`，首个账号注册提交后立即变为 `false`。
 - `POST /auth/registrations` 使用 `method: password` 时必须提供密码，不携带 code/challenge_id；新账号 `email_verified=false`。可密码登录、建立自己的工作区，不证明邮箱归属，**不能接受邮箱定向邀请**。本期没有自动关联外部企业身份或按邮箱合并已有账号。
 - 启用邮件和强制邮箱验证后，服务端拒绝密码注册，只接受验证码注册；不能靠修改前端开关绕过。保存时拒绝「邮件关闭但强制邮箱验证」组合，旧配置加载仍按原规则校验。
 - `method: code` 保留原流程，省略 method 的旧客户端仍按验证码注册处理。已有邮箱唯一约束，无论是否验证都不会被重复注册覆盖。
@@ -186,3 +186,11 @@ Backend 投递循环在处理邮件时读取运行配置，关闭邮件时不领
 - 首次扫码登录的微信身份在单事务内原子创建账号（使用微信昵称或默认「微信用户」，无需邮箱和密码）、绑定 `platform_account_wechat_identities`、创建个人工作区、发放注册赠送积分、结算可选 `referral_code` 拉新奖励、参与首位平台管理员初始化并签发 30 天会话。若平台启用注册协议强制勾选，仅新建账号校验 `agreements_accepted: true`，未勾选返回 `400 agreements_acceptance_required` 且保留已验证的扫码尝试以便勾选后直接完成，无需重新扫码。已绑定微信重复扫码直接登录原账号，不创建重复账号。
 - 已登录用户可在「账号与安全」通过 `GET/DELETE /api/v1/me/wechat` 查看或解绑微信，或通过 `purpose=bind` 扫码绑定微信；同一微信身份（`app_id+openid` 或非空 `unionid`）仅可绑定一个账号（冲突返回 `409 wechat_identity_in_use`）。解绑严格执行防失联校验：账号必须保留邮箱+密码、已验证邮箱（且邮件开启）或已验证手机号（且短信开启）之一，否则返回 `409 wechat_unbind_requires_fallback`；纯微信账号可通过 `POST /api/v1/me/email-codes` 与 `POST /api/v1/me/email` 补充绑定邮箱与密码（8–72 UTF-8 字节）以解锁解绑与多端登录。
 - 接口契约见 [wechat-login-app.yaml](../contracts/modules/platform/wechat-login-app.yaml) 与 [wechat-auth.yaml](../contracts/modules/platform/wechat-auth.yaml)；迁移见 `000177_wechat_login.sql`。
+
+## Google 与 GitHub OAuth 登录、自动注册与账号绑定
+
+- 平台管理员可在「平台管理 → 登录与注册」独立配置并启停 Google OAuth 2.0 登录（`GET/PATCH /api/v1/platform/oauth-apps/google`，`provider='google', purpose='auth'`）与 GitHub 网站登录（`GET/PATCH /api/v1/platform/oauth-apps/github-auth`，`provider='github', purpose='auth'`，与「插件集成」中的 GitHub 插件 OAuth `purpose='plugin'` 严格隔离）。Client Secret 使用独立 AAD（`kiko:oauth-app:auth/google:v1`、`kiko:oauth-app:auth/github:v1`）经 AES-256-GCM 加密保存在 `platform_oauth_app_configs`，不读取环境变量。回调地址由平台对外访问地址派生（`/api/v1/auth/callbacks/google`、`/api/v1/auth/callbacks/github`），未配置对外访问地址时拒绝启用（`400 oauth_redirect_uri_required`）。停用时保留凭据并执行全登录方式统一的平台管理员防失联校验（`409 platform_admin_login_required`）。
+- 授权流程沿用兼容 `SameSite=Strict` 会话 Cookie 的两阶段换票机制：`POST /api/v1/auth/oauth/{provider}/start` 创建 10 分钟有效期尝试（`platform_oauth_auth_attempts`，Google 自动附带 PKCE `S256`、`prompt=select_account`，GitHub 申请最小只读范围 `read:user user:email`），返回 `attempt_id`、`attempt_secret` 与 `authorize_url`；提供商回调 `GET /api/v1/auth/callbacks/{provider}` 验签 `state` 并向 Google / GitHub 换取不可变用户标识（Google `sub` / GitHub 数字 `id`）与已验证邮箱（GitHub 忽略 `*@users.noreply.github.com` 与未验证邮箱），标记为 `verified` 后返回带随机 `CSP nonce` 与 `frame-ancestors 'none'` 的同源桥接页跳回 KIKO；第一方前端携带 `X-CSRF-Protection: 1` 与单标签页 `attempt_secret` 调用 `POST /api/v1/auth/oauth/{provider}/complete` 完成登录/注册/绑定。
+- 首次登录的 Google / GitHub 身份按不可变 `(provider, provider_user_id)` 查找，**不静默按邮箱合并已有账号**（若返回已验证邮箱且已被已有账号占用，返回 `409 oauth_email_account_exists` 引导先用原方式登录后在「账号与安全」中绑定，杜绝未验证邮箱抢注接管）。新建账号在单事务内原子创建 `platform_accounts`、绑定 `platform_account_oauth_identities`、创建个人工作区、发放注册赠送积分、结算拉新奖励、参与首位平台管理员初始化并签发 30 天会话；启用注册协议强制勾选时未勾选返回 `400 agreements_acceptance_required` 且保留已验证尝试以便勾选后直接完成。
+- 已登录用户可在「账号与安全」通过 `GET /api/v1/me/oauth-identities`、`POST /api/v1/auth/oauth/{provider}/start`（`purpose=bind`）与 `DELETE /api/v1/me/oauth-identities/{provider}` 查看、绑定或解绑 Google / GitHub 账号；解绑须保留至少一种其他可用登录方式，否则返回 `409 oauth_unbind_requires_fallback`。
+- 接口契约见 [social-login-apps.yaml](../contracts/modules/platform/social-login-apps.yaml) 与 [social-auth.yaml](../contracts/modules/platform/social-auth.yaml)；迁移见 `000186_oauth_login_providers.sql`。

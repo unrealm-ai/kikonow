@@ -78,6 +78,25 @@ export interface WechatOAuthWrite {
   clear_client_secret?: boolean;
 }
 
+export type SocialOAuthProvider = 'google' | 'github';
+export interface SocialOAuthApp {
+  provider: SocialOAuthProvider;
+  purpose: 'auth';
+  version: number;
+  enabled: boolean;
+  client_id: string;
+  has_client_secret: boolean;
+  source: 'unset' | 'database';
+  redirect_uri: string;
+}
+export interface SocialOAuthWrite {
+  expected_version: number;
+  enabled: boolean;
+  client_id?: string;
+  client_secret?: string;
+  clear_client_secret?: boolean;
+}
+
 export interface ChannelDownloadSettings {
   version: number;
   validate_public_ip: boolean;
@@ -126,6 +145,8 @@ const mailPath = '/platform/mail-settings';
 const smsPath = '/platform/sms-settings';
 const githubPath = '/platform/oauth-apps/github';
 const wechatPath = '/platform/oauth-apps/wechat';
+const googleAuthPath = '/platform/oauth-apps/google';
+const githubAuthPath = '/platform/oauth-apps/github-auth';
 const channelDownloadPath = '/platform/channel-download-settings';
 const bounded = (signal: AbortSignal) => AbortSignal.any([signal, AbortSignal.timeout(20_000)]);
 const update = <T>(path: string, data: unknown, signal: AbortSignal) =>
@@ -154,6 +175,10 @@ export const platformSettings = {
   saveGithub: (data: GithubOAuthWrite, signal: AbortSignal) => update<GithubOAuthApp>(githubPath, data, signal),
   wechat: (signal: AbortSignal) => platformRequest<WechatOAuthApp>(wechatPath, { signal: bounded(signal) }),
   saveWechat: (data: WechatOAuthWrite, signal: AbortSignal) => update<WechatOAuthApp>(wechatPath, data, signal),
+  googleAuth: (signal: AbortSignal) => platformRequest<SocialOAuthApp>(googleAuthPath, { signal: bounded(signal) }),
+  saveGoogleAuth: (data: SocialOAuthWrite, signal: AbortSignal) => update<SocialOAuthApp>(googleAuthPath, data, signal),
+  githubAuth: (signal: AbortSignal) => platformRequest<SocialOAuthApp>(githubAuthPath, { signal: bounded(signal) }),
+  saveGithubAuth: (data: SocialOAuthWrite, signal: AbortSignal) => update<SocialOAuthApp>(githubAuthPath, data, signal),
   wechatDrafts: (signal: AbortSignal) => platformRequest<WechatDraftSettings>(wechatDraftPath, { signal: bounded(signal) }),
   mcpNetwork: (signal: AbortSignal) => platformRequest<MCPNetworkSettings>(mcpNetworkPath, { signal: bounded(signal) }),
   saveWechatDrafts: (data: { expected_version: number; egress_ip: string }, signal: AbortSignal) => update<WechatDraftSettings>(wechatDraftPath, data, signal),

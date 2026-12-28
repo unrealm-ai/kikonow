@@ -67,6 +67,7 @@ type Server struct {
 	WorkspaceMCP              *service.WorkspaceMCP
 	Auth                      *service.AuthService
 	WechatAuth                *service.WechatAuthService
+	SocialOAuth               *service.SocialOAuthService
 	Workspaces                *service.WorkspaceService
 	Origin                    string
 	SecureCookies             bool
@@ -77,6 +78,8 @@ type Server struct {
 	CodeLoginEnabled          bool
 	SMSCodeEnabled            bool
 	WechatLoginEnabled        bool
+	GoogleLoginEnabled        bool
+	GitHubLoginEnabled        bool
 }
 type operation func(http.ResponseWriter, *http.Request) (any, int, error)
 
@@ -95,6 +98,7 @@ func (s *Server) Handler() http.Handler {
 	s.smsSettingsRoutes(m)
 	s.oauthAppRoutes(m)
 	s.wechatAuthRoutes(m)
+	s.socialOAuthRoutes(m)
 	s.channelDownloadSettingsRoutes(m)
 	s.timezoneSettingsRoutes(m)
 	s.developerModeRoutes(m)
@@ -729,6 +733,25 @@ func (s *Server) authConfig(_ http.ResponseWriter, r *http.Request) (any, int, e
 			return nil, 0, err
 		}
 	}
+	googleEnabled := s.GoogleLoginEnabled
+	githubEnabled := s.GitHubLoginEnabled
+	if s.SocialOAuth != nil {
+		var err error
+		if googleEnabled, err = s.SocialOAuth.Enabled(r.Context(), service.OAuthProviderGoogle); err != nil {
+			return nil, 0, err
+		}
+		if githubEnabled, err = s.SocialOAuth.Enabled(r.Context(), service.OAuthProviderGitHub); err != nil {
+			return nil, 0, err
+		}
+	} else if s.OAuthApps != nil {
+		var err error
+		if googleEnabled, err = s.OAuthApps.SocialEnabled(r.Context(), service.OAuthProviderGoogle); err != nil {
+			return nil, 0, err
+		}
+		if githubEnabled, err = s.OAuthApps.SocialEnabled(r.Context(), service.OAuthProviderGitHub); err != nil {
+			return nil, 0, err
+		}
+	}
 	return map[string]bool{
 		"password_registration_enabled":      !policy.VerificationRequired,
 		"email_code_enabled":                 policy.Enabled,
@@ -736,6 +759,8 @@ func (s *Server) authConfig(_ http.ResponseWriter, r *http.Request) (any, int, e
 		"registration_verification_required": policy.VerificationRequired,
 		"initial_admin_setup":                initialAdminSetup,
 		"wechat_login_enabled":               wechatEnabled,
+		"google_login_enabled":               googleEnabled,
+		"github_login_enabled":               githubEnabled,
 	}, 200, nil
 }
 

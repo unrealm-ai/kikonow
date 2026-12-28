@@ -73,10 +73,24 @@ func (s *TaskLinkSettingsStore) OAuthRedirectURI(ctx context.Context, legacy str
 
 // WechatAuthRedirectURI resolves the public callback URL for WeChat Open Platform website login.
 func (s *TaskLinkSettingsStore) WechatAuthRedirectURI(ctx context.Context, legacy string) (string, error) {
+	return s.callbackRedirectURI(ctx, legacy, service.WechatAuthRedirectURI)
+}
+
+// GoogleAuthRedirectURI resolves the public callback URL for Google website login.
+func (s *TaskLinkSettingsStore) GoogleAuthRedirectURI(ctx context.Context, legacy string) (string, error) {
+	return s.callbackRedirectURI(ctx, legacy, service.GoogleAuthRedirectURI)
+}
+
+// GitHubAuthRedirectURI resolves the public callback URL for GitHub website login.
+func (s *TaskLinkSettingsStore) GitHubAuthRedirectURI(ctx context.Context, legacy string) (string, error) {
+	return s.callbackRedirectURI(ctx, legacy, service.GitHubAuthRedirectURI)
+}
+
+func (s *TaskLinkSettingsStore) callbackRedirectURI(ctx context.Context, legacy string, build func(string, bool, string) string) (string, error) {
 	var origin string
 	err := s.DB.QueryRowContext(ctx, `SELECT origin FROM platform_task_link_settings WHERE singleton`).Scan(&origin)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return "", err
 	}
-	return service.WechatAuthRedirectURI(origin, err == nil, legacy), nil
+	return build(origin, err == nil, legacy), nil
 }
