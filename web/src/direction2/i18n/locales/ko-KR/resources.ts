@@ -53,6 +53,7 @@ const resources: Record<keyof typeof zh, string> = {
   'toolbar.summaryLabel': '요약',
   'toolbar.summaryLangAria': '요약 언어',
   'toolbar.langZh': 'ZH',
+  'toolbar.langZhTw': 'ZH-TW',
   'toolbar.langEn': 'EN',
   'toolbar.langJa': 'JA',
   'toolbar.loading': '불러오는 중…',

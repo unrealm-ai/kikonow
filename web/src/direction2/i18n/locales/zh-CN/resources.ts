@@ -51,6 +51,7 @@ const resources = {
   'toolbar.summaryLabel': '简介',
   'toolbar.summaryLangAria': '简介语言',
   'toolbar.langZh': '中文',
+  'toolbar.langZhTw': '繁體',
   'toolbar.langEn': 'EN',
   'toolbar.langJa': '日语',
   'toolbar.loading': '正在读取…',

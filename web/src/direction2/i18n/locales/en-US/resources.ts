@@ -53,6 +53,7 @@ const resources: Record<keyof typeof zh, string> = {
   'toolbar.summaryLabel': 'Summary',
   'toolbar.summaryLangAria': 'Summary language',
   'toolbar.langZh': 'ZH',
+  'toolbar.langZhTw': 'ZH-TW',
   'toolbar.langEn': 'EN',
   'toolbar.langJa': 'JA',
   'toolbar.loading': 'Loading…',

@@ -115,7 +115,7 @@ export function localizedLegalTitle(
 ): string {
   const zh = (doc.title_zh || '').trim();
   const en = (doc.title_en || '').trim();
-  if (locale === 'zh-CN') return zh || en || doc.slug;
+  if (locale === 'zh-CN' || locale === 'zh-TW') return zh || en || doc.slug;
   return en || zh || doc.slug;
 }
 
@@ -125,7 +125,7 @@ export function localizedLegalContent(
 ): string {
   const zh = doc.content_zh || '';
   const en = doc.content_en || '';
-  if (locale === 'zh-CN') return zh.trim() ? zh : en;
+  if (locale === 'zh-CN' || locale === 'zh-TW') return zh.trim() ? zh : en;
   return en.trim() ? en : zh;
 }
 

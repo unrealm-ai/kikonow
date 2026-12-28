@@ -1128,7 +1128,15 @@ test('guest plaza paginates 25+ live official templates and restores cloud-only 
   }
 });
 
-test('officialCatalogTemplates and matchTemplates support Japanese (ja-JP) catalog & kana queries', () => {
+test('officialCatalogTemplates and matchTemplates support Traditional Chinese (zh-TW) and Japanese (ja-JP) catalogs & queries', () => {
+  const zhTwTemplates = home.officialCatalogTemplates('zh-TW');
+  assert.equal(zhTwTemplates.length, 7);
+  const zhTwAnalyst = zhTwTemplates.find(t => t.key === 'business-analyst');
+  assert.ok(zhTwAnalyst);
+  assert.equal(zhTwAnalyst.name, '營運數據分析師');
+  const zhTwHits = home.matchTemplates('會議紀要與待辦追蹤', zhTwTemplates);
+  assert.ok(zhTwHits.some(t => t.key === 'meeting-coordinator'), 'Traditional Chinese query should match meeting-coordinator');
+
   const jaTemplates = home.officialCatalogTemplates('ja-JP');
   assert.equal(jaTemplates.length, 7);
   const analyst = jaTemplates.find(t => t.key === 'business-analyst');
@@ -1138,5 +1146,7 @@ test('officialCatalogTemplates and matchTemplates support Japanese (ja-JP) catal
   assert.ok(hits.some(t => t.key === 'meeting-coordinator'), 'Japanese kana/kanji query should match meeting-coordinator');
   const parsed = home.parseHomeMedia(manifest);
   assert.ok(parsed.gallery.length > 0);
+  assert.ok(parsed.rows.flat().every(tile => tile.label['zh-TW']));
+  assert.ok(home.pickText(parsed.gallery[0].title, 'zh-TW').length > 0);
   assert.ok(/[\u3040-\u30ff]/.test(home.pickText(parsed.gallery[0].title, 'ja-JP')));
 });

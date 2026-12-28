@@ -18,6 +18,7 @@
 <p align="center">
   <a href="../../README.md">English</a> ·
   <a href="../zh-CN/README.md">简体中文</a> ·
+  <a href="../zh-TW/README.md">繁體中文</a> ·
   <a href="../ja-JP/README.md">日本語</a> ·
   <b>한국어</b> ·
   <a href="../ar-SA/README.md">العربية</a>

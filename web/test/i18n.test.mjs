@@ -45,7 +45,7 @@ const built = await esbuild.build({
       export { default as AuthView } from './src/direction2/views/AuthView.vue';
       export { default as InvitationView } from './src/direction2/views/InvitationView.vue';
       export { createApp, h, nextTick } from 'vue';
-      export { NMessageProvider, NDialogProvider, zhCN, enUS, jaJP } from 'naive-ui';
+      export { NMessageProvider, NDialogProvider, zhCN, zhTW, enUS, jaJP } from 'naive-ui';
     `,
     resolveDir: webRoot,
     loader: 'ts',
@@ -123,6 +123,7 @@ const {
   NMessageProvider,
   NDialogProvider,
   zhCN,
+  zhTW,
   enUS,
   jaJP,
 } = mod;
@@ -135,15 +136,18 @@ function resetLocaleState(url = 'http://127.0.0.1:5173/') {
 
 test('i18n dictionaries maintain 100% key, placeholder, and non-CJK parity across all 12 namespaces', () => {
   const zh = getMessagesForLocale('zh-CN');
+  const zhTw = getMessagesForLocale('zh-TW');
   const en = getMessagesForLocale('en-US');
   const ko = getMessagesForLocale('ko-KR');
   const ja = getMessagesForLocale('ja-JP');
   const zhKeys = Object.keys(zh).sort();
+  const zhTwKeys = Object.keys(zhTw).sort();
   const enKeys = Object.keys(en).sort();
   const koKeys = Object.keys(ko).sort();
   const jaKeys = Object.keys(ja).sort();
 
   assert.ok(zhKeys.length >= 4000, `expected >= 4000 total i18n keys, got ${zhKeys.length}`);
+  assert.deepEqual(zhTwKeys, zhKeys, 'zh-TW and zh-CN key sets must match identically');
   assert.deepEqual(enKeys, zhKeys, 'en-US and zh-CN key sets must match identically');
   assert.deepEqual(koKeys, zhKeys, 'ko-KR and zh-CN key sets must match identically');
   assert.deepEqual(jaKeys, zhKeys, 'ja-JP and zh-CN key sets must match identically');
@@ -153,22 +157,28 @@ test('i18n dictionaries maintain 100% key, placeholder, and non-CJK parity acros
   const kanaRe = /[\u3040-\u30ff]/;
   const allowedEnHanKeys = new Set(['common.lang.zh']);
   let jaKanaCount = 0;
+  let zhTwHanCount = 0;
 
   for (const key of zhKeys) {
     assert.equal(typeof zh[key], 'string', `zh-CN[${key}] must be string`);
+    assert.equal(typeof zhTw[key], 'string', `zh-TW[${key}] must be string`);
     assert.equal(typeof en[key], 'string', `en-US[${key}] must be string`);
     assert.equal(typeof ko[key], 'string', `ko-KR[${key}] must be string`);
     assert.equal(typeof ja[key], 'string', `ja-JP[${key}] must be string`);
     assert.ok(zh[key].length > 0, `zh-CN[${key}] must be non-empty`);
+    assert.ok(zhTw[key].length > 0, `zh-TW[${key}] must be non-empty`);
     assert.ok(en[key].length > 0, `en-US[${key}] must be non-empty`);
     assert.ok(ko[key].length > 0, `ko-KR[${key}] must be non-empty`);
     assert.ok(ja[key].length > 0, `ja-JP[${key}] must be non-empty`);
     if (kanaRe.test(ja[key])) jaKanaCount += 1;
+    if (hanRe.test(zhTw[key])) zhTwHanCount += 1;
 
     const zhParams = [...zh[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
+    const zhTwParams = [...zhTw[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
     const enParams = [...en[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
     const koParams = [...ko[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
     const jaParams = [...ja[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
+    assert.deepEqual(zhTwParams, zhParams, `placeholder mismatch on key "${key}": zh=${zhParams} zh-TW=${zhTwParams}`);
     assert.deepEqual(enParams, zhParams, `placeholder mismatch on key "${key}": zh=${zhParams} en=${enParams}`);
     assert.deepEqual(koParams, zhParams, `placeholder mismatch on key "${key}": zh=${zhParams} ko=${koParams}`);
     assert.deepEqual(jaParams, zhParams, `placeholder mismatch on key "${key}": zh=${zhParams} ja=${jaParams}`);
@@ -178,6 +188,7 @@ test('i18n dictionaries maintain 100% key, placeholder, and non-CJK parity acros
       assert.equal(hanRe.test(ko[key]), false, `unexpected Han character in ko-KR[${key}]: ${ko[key]}`);
     }
   }
+  assert.ok(zhTwHanCount >= 3500, `expected >= 3500 Traditional Chinese dictionary entries with Han characters, got ${zhTwHanCount}`);
   assert.ok(jaKanaCount >= 3000, `expected >= 3000 Japanese dictionary entries with kana, got ${jaKanaCount}`);
 });
 
@@ -189,7 +200,7 @@ test('production web/src files contain no unintended hardcoded Chinese UI text',
 
   const allowedLineSnippets = new Map([
     ['direction2/Direction2App.vue', ['所有者', '管理员', '成员']],
-    ['direction2/i18n/index.ts', ["shortLabel: '中'", "label: '简体中文'", "label: '日本語'"]],
+    ['direction2/i18n/index.ts', ["shortLabel: '中'", "label: '简体中文'", "shortLabel: '繁'", "label: '繁體中文'", "label: '日本語'"]],
     ['direction2/i18n/locales/en-US/common.ts', ["'lang.zh': '简体中文'"]],
     ['direction2/i18n/locales/ko-KR/common.ts', ["'lang.zh': '简体中文'"]],
     ['direction2/product-brand.ts', ["export const productDescriptor = '企业级AI员工云平台'"]],
@@ -214,6 +225,7 @@ test('production web/src files contain no unintended hardcoded Chinese UI text',
       if (
         rel.startsWith('direction2/mock-server/') ||
         rel.startsWith('direction2/i18n/locales/zh-CN/') ||
+        rel.startsWith('direction2/i18n/locales/zh-TW/') ||
         rel.startsWith('direction2/i18n/locales/ja-JP/')
       ) continue;
 
@@ -298,7 +310,7 @@ test('frontend buttons, links, CTA labels, and i18n action copy forbid decorativ
   const trailingArrowRe = /(?:\u2192|&rarr;|&#8594;|&#x2192;)\s*$/i;
   const violations = [];
 
-  for (const locale of ['zh-CN', 'en-US', 'ko-KR', 'ja-JP']) {
+  for (const locale of ['zh-CN', 'zh-TW', 'en-US', 'ko-KR', 'ja-JP']) {
     const dict = getMessagesForLocale(locale);
     for (const [key, value] of Object.entries(dict)) {
       if (trailingArrowRe.test(value)) {
@@ -413,6 +425,12 @@ test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation,
   // Normalization covers variant forms.
   assert.equal(normalizeLocale('en_GB'), 'en-US');
   assert.equal(normalizeLocale('zh-Hans'), 'zh-CN');
+  assert.equal(normalizeLocale('zh-TW'), 'zh-TW');
+  assert.equal(normalizeLocale('zh_TW'), 'zh-TW');
+  assert.equal(normalizeLocale('zh-Hant'), 'zh-TW');
+  assert.equal(normalizeLocale('zh-Hant-TW'), 'zh-TW');
+  assert.equal(normalizeLocale('zh-HK'), 'zh-TW');
+  assert.equal(normalizeLocale('zh-MO'), 'zh-TW');
   assert.equal(normalizeLocale('ja'), 'ja-JP');
   assert.equal(normalizeLocale('ja_JP'), 'ja-JP');
   assert.equal(normalizeLocale(''), null);
@@ -431,7 +449,7 @@ test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation,
   assert.equal(formatNumber(12345), '12,345');
   assert.equal(compareLocaleText('alpha', 'beta') < 0, true);
 
-  // toggleLocale cycles en-US -> ko-KR -> ja-JP -> zh-CN.
+  // toggleLocale cycles en-US -> ko-KR -> ja-JP -> zh-CN -> zh-TW -> en-US.
   assert.equal(toggleLocale(), 'ko-KR');
   assert.equal(currentLocale.value, 'ko-KR');
   assert.equal(docsUrl('quickstart/'), '/ko/docs/quickstart/');
@@ -451,6 +469,19 @@ test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation,
   assert.equal(withLangQuery('/login'), '/login?lang=ja');
   assert.equal(toggleLocale(), 'zh-CN');
   assert.equal(currentLocale.value, 'zh-CN');
+  assert.equal(toggleLocale(), 'zh-TW');
+  assert.equal(currentLocale.value, 'zh-TW');
+  assert.equal(document.documentElement.lang, 'zh-TW');
+  assert.equal(naiveLocale.value, zhTW);
+  assert.equal(summaryLanguage.value, 'zh-TW');
+  assert.equal(listSeparator(), '、');
+  assert.equal(landingUrl(), '/zh-tw/');
+  assert.equal(docsUrl('quickstart/'), '/zh-tw/docs/quickstart/');
+  assert.equal(blogUrl(), '/zh-tw/blog/');
+  assert.equal(templatesUrl('business-analyst/'), '/zh-tw/templates/business-analyst/');
+  assert.equal(withLangQuery('/login'), '/login?lang=zh-tw');
+  assert.equal(toggleLocale(), 'en-US');
+  assert.equal(currentLocale.value, 'en-US');
 });
 
 test('template-display and resource-display overlay official English metadata without mutating raw content', () => {
@@ -488,6 +519,18 @@ test('template-display and resource-display overlay official English metadata wi
     },
     card: {
       locales: {
+        'zh-tw': {
+          name: '營運數據分析師',
+          role: 'Excel 彙整與對帳。',
+          tags: ['資料分析', 'Excel'],
+          audience: '營運負責人',
+          deliverables: '指標彙總',
+          model_requirements: '需啟用已驗證模型',
+          instruction_template: '按{{preference}}計算',
+          parameters: { preference: { label: '統計口徑', default: '營收' } },
+          packages: { core: { name: '基礎交付', description: '核心能力' } },
+          examples: { first_task: { title: '首次試用', text: '範例輸入', output: '範例輸出' } },
+        },
         en: {
           name: 'Business Data Analyst',
           role: 'Consolidate Excel workbooks and reconcile records.',
@@ -541,19 +584,34 @@ test('template-display and resource-display overlay official English metadata wi
     card: {
       category: 'research',
       summary_zh: '中文简介',
+      summary_zh_tw: '繁體中文簡介',
       summary_en: 'English summary',
       summary_ja: '日本語の概要',
       highlights: '中文亮点',
+      highlights_zh_tw: '繁體中文亮點',
       highlights_en: 'Web search, page extract',
       highlights_ja: 'Web検索・本文抽出',
     },
   };
+  assert.equal(resourceSummary(pluginItem, 'zh-TW'), '繁體中文簡介');
+  assert.equal(resourceHighlights(pluginItem, 'zh-TW'), '繁體中文亮點');
   assert.equal(resourceSummary(pluginItem, 'en'), 'English summary');
   assert.equal(resourceHighlights(pluginItem, 'en'), 'Web search, page extract');
   assert.equal(resourceSummary(pluginItem, 'ja'), '日本語の概要');
   assert.equal(resourceHighlights(pluginItem, 'ja'), 'Web検索・本文抽出');
   assert.equal(resourceHighlights(pluginItem, 'zh'), '中文亮点');
   assert.equal(pluginConnectionLabel(pluginItem), 'Shared · Connected');
+
+  setLocale('zh-TW', { persist: false });
+  const zhTwContent = localizedTemplateContent(tpl, 'zh-TW');
+  assert.equal(zhTwContent.name, '營運數據分析師');
+  assert.equal(zhTwContent.packages[0].name, '基礎交付');
+  assert.equal(zhTwContent.parameters[0].label, '統計口徑');
+  assert.equal(zhTwContent.examples[0].title, '首次試用');
+  assert.equal(localizedTemplateTag('数据分析', [tpl], 'zh-TW'), '資料分析');
+  assert.equal(localizedTemplateTag('开箱即用', [], 'zh-TW'), '開箱即用');
+  assert.equal(renderInstruction(zhTwContent, { preference: ['A', 'B'] }), '按A、B計算');
+  assert.equal(categories.dev, '工程研發');
 
   setLocale('ja-JP', { persist: false });
   const jaContent = localizedTemplateContent(tpl, 'ja-JP');
@@ -633,6 +691,14 @@ test('LanguageSwitcher, AuthView, and InvitationView update reactively between z
   assert.ok(host.textContent.includes('비밀번호 설정'));
   assert.ok(host.querySelector('a[href="/ko/docs/"]'), 'AuthView docs link must switch to /ko/docs/');
 
+  koSelect.value = 'zh-TW';
+  koSelect.dispatchEvent(new Event('change'));
+  await nextTick();
+  assert.equal(currentLocale.value, 'zh-TW');
+  assert.equal(document.documentElement.lang, 'zh-TW');
+  assert.equal(win.localStorage.getItem(LOCALE_STORAGE_KEY), 'zh-TW');
+  assert.ok(host.querySelector('a[href="/zh-tw/docs/"]'), 'AuthView docs link must switch to /zh-tw/docs/');
+
   koSelect.value = 'ja-JP';
   koSelect.dispatchEvent(new Event('change'));
   await nextTick();
@@ -666,7 +732,14 @@ test('LanguageSwitcher, AuthView, and InvitationView update reactively between z
   await nextTick();
   assert.ok(invHost.querySelector('[data-testid="language-switcher"]'));
   assert.equal(
-    /[\u4e00-\u9fff]/.test(invHost.textContent.replace('简体中文', '').replace('日本語', '').replace('中', '')),
+    /[\u4e00-\u9fff]/.test(
+      invHost.textContent
+        .replace('简体中文', '')
+        .replace('繁體中文', '')
+        .replace('日本語', '')
+        .replace('中', '')
+        .replace('繁', ''),
+    ),
     false,
     `unexpected Chinese in EN InvitationView: ${invHost.textContent}`,
   );

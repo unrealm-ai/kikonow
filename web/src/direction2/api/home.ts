@@ -37,7 +37,7 @@ interface CatalogCopy {
   packages?: { key: string; name: string; description: string; onboarding?: string }[];
   examples?: { key: string; title: string; text?: string; output?: string }[];
 }
-interface CatalogTemplate { key: string; rank: number; category: string; industry: string; avatar: string; zh: CatalogCopy; en: CatalogCopy; ja?: CatalogCopy }
+interface CatalogTemplate { key: string; rank: number; category: string; industry: string; avatar: string; zh: CatalogCopy; 'zh-tw'?: CatalogCopy; en: CatalogCopy; ja?: CatalogCopy }
 interface Catalog { templates: CatalogTemplate[]; skills: Record<string, unknown>; plugins: Record<string, unknown> }
 
 const officialCatalog = catalog as unknown as Catalog;
@@ -49,7 +49,7 @@ export function officialCatalogTemplates(locale: LocaleCode): HomeTemplate[] {
   return [...officialCatalog.templates]
     .sort((a, b) => b.rank - a.rank)
     .map(item => {
-      const copy = locale === 'zh-CN' ? item.zh : locale === 'ja-JP' ? (item.ja ?? item.en) : item.en;
+      const copy = locale === 'zh-CN' ? item.zh : locale === 'zh-TW' ? (item['zh-tw'] ?? item.zh) : locale === 'ja-JP' ? (item.ja ?? item.en) : item.en;
       return {
         id: item.key,
         key: item.key,

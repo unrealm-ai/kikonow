@@ -19,7 +19,7 @@ const pendingWarning = computed(() => {
   if (current.background === null) parts.push(t('chat.report.backgroundUnknown'));
   else if (current.background > 0) parts.push(t('chat.report.backgroundRemaining', { count: current.background }));
   if (current.queued > 0) parts.push(t('chat.report.queuedRemaining', { count: current.queued }));
-  return parts.join(locale.value === 'zh-CN' || locale.value === 'ja-JP' ? '' : ' ');
+  return parts.join(locale.value === 'zh-CN' || locale.value === 'zh-TW' || locale.value === 'ja-JP' ? '' : ' ');
 });
 </script>
 <template>

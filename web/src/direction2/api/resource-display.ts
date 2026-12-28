@@ -1,8 +1,8 @@
-import { isZh, t } from '../i18n';
+import { currentLocale, t } from '../i18n';
 import type { Plugin } from './capabilities';
 import type { Item } from './resource-catalog';
 
-export type SummaryLanguage = 'zh' | 'en' | 'ja';
+export type SummaryLanguage = 'zh' | 'zh-TW' | 'en' | 'ja';
 
 export const categories: Record<string, string> = {
   get office() { return t('resources.category.office'); },
@@ -14,11 +14,13 @@ export const categories: Record<string, string> = {
 };
 
 export function resourceSummary(item: Item, language: SummaryLanguage) {
+  if (language === 'zh-TW') return item.card?.summary_zh_tw || item.card?.summary_zh || item.description;
   if (language === 'ja') return item.card?.summary_ja || item.card?.summary_en || item.description;
   return (language === 'en' ? item.card?.summary_en : item.card?.summary_zh) || item.description;
 }
 
 export function resourceHighlights(item: Item, language: SummaryLanguage) {
+  if (language === 'zh-TW') return item.card?.highlights_zh_tw || item.card?.highlights || '';
   if (language === 'ja') return item.card?.highlights_ja || item.card?.highlights_en || item.card?.highlights || '';
   return (language === 'en' ? item.card?.highlights_en : item.card?.highlights) || item.card?.highlights || '';
 }
@@ -37,7 +39,10 @@ export function pluginConnectionLabel(item: Plugin) {
 
 export function pluginAuthLabel(item: Plugin) {
   const fields = item.cli?.auth.fields;
-  if (fields?.length) return fields.map(field => isZh.value ? field.zh : field.en).join(' + ');
+  if (fields?.length) {
+    const preferZh = currentLocale.value === 'zh-CN' || currentLocale.value === 'zh-TW';
+    return fields.map(field => preferZh ? field.zh : field.en).join(' + ');
+  }
   const labels = {
     none: t('resources.connection.noAuth'),
     bearer: 'Bearer Token',

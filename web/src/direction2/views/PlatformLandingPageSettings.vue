@@ -13,7 +13,7 @@ const SEGMENT_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 const RESERVED_SEGMENTS = new Set([
   'about', 'angel', 'api', 'assets', 'blog', 'brand', 'channel-logos', 'content-assets', 'directory-guides', 'docs',
   'employee-avatars', 'employees', 'en', 'healthz', 'home-media', 'invite', 'ja', 'ko', 'legal', 'livez', 'login', 'mcp', 'model-proxy', 'new', 'new1', 'privacy', 'r',
-  'readyz', 'register', 'status', 'tasks', 'templates', 'terms', 'webhooks',
+  'readyz', 'register', 'status', 'tasks', 'templates', 'terms', 'webhooks', 'zh-tw',
 ]);
 const RESERVED_EXAMPLES = ['api', 'assets', 'login', 'register', 'tasks', 'r', 'invite'] as const;
 const encoder = new TextEncoder();

@@ -181,9 +181,9 @@ Manager 在迁移 25 中持久化群/成员证据、核验租约和解散墓碑�
 
 遵循 [多语言与本地化规则](../docs/rules/i18n.md)，官方内置目录的多语言展示文案作为发行版只读副本维护在服务端内存中（零数据库迁移，不改写已持久化模板/资源版本 JSON）：
 
-- **官方员工模板**：`internal/platform/service/template_cards.go`（`BuiltinTemplateCard`、`MatchingTemplateKeys`），在 `internal/platform/repository/agent_templates.go` 的 `scanTemplate` 挂载并在 `List` 纳入英文与日文检索；新增或修改 `catalog/templates/*.json` 时须同步更新并对齐参数/能力包/样例 key 与 `{{placeholder}}`，同时同步 `web/content/templates.json`。
-- **官方 Skill / MCP**：`internal/platform/service/resource_cards.go` 同步维护 `SummaryZH`/`SummaryEN`/`SummaryJA` 与 `Highlights`/`HighlightsEN`/`HighlightsJA` 并纳入 `MatchingCardKeys`。
-- **默认落地页与保留路径**：`/` 无论是否登录均统一进入 SPA 首页（`Cache-Control: no-cache`），不再被自定义落地页或内置静态落地页拦截；「平台管理 → 落地页」仅通过配置的非保留路径后缀（如 `/landing`）对外提供自定义 HTML，内置产品介绍页（仓库根 `landing.html`）由 SSG 输出到 `/about/`。旧预览路径 `/new`、`/new/`、`/new1` 与 `/new1/` 永久重定向（301，保留查询参数）至 `/`，不触发自定义落地页查询；旧构建遗留的 `_landing/*` 内部路径仍对外 404。新增对外静态路径前缀须同步加入 `internal/platform/service/landing_page_settings.go` 的 `reservedLandingPageSegments`（含 `about`、`new`、`new1`、`home-media`，与前端 `PlatformLandingPageSettings.vue` 一致）。
+- **官方员工模板**：`internal/platform/service/template_cards.go`（`BuiltinTemplateCard`、`MatchingTemplateKeys`），在 `internal/platform/repository/agent_templates.go` 的 `scanTemplate` 挂载并在 `List` 纳入繁体中文、英文与日文检索；新增或修改 `catalog/templates/*.json` 时须同步更新并对齐参数/能力包/样例 key 与 `{{placeholder}}`，同时同步 `web/content/templates.json`。
+- **官方 Skill / MCP**：`internal/platform/service/resource_cards.go` 同步维护 `SummaryZH`/`SummaryZHTW`/`SummaryEN`/`SummaryJA` 与 `Highlights`/`HighlightsZHTW`/`HighlightsEN`/`HighlightsJA` 并纳入 `MatchingCardKeys`。
+- **默认落地页与保留路径**：`/` 无论是否登录均统一进入 SPA 首页（`Cache-Control: no-cache`），不再被自定义落地页或内置静态落地页拦截；「平台管理 → 落地页」仅通过配置的非保留路径后缀（如 `/landing`）对外提供自定义 HTML，内置产品介绍页（仓库根 `landing.html`）由 SSG 输出到 `/about/`。旧预览路径 `/new`、`/new/`、`/new1` 与 `/new1/` 永久重定向（301，保留查询参数）至 `/`，不触发自定义落地页查询；旧构建遗留的 `_landing/*` 内部路径仍对外 404。新增对外静态路径前缀须同步加入 `internal/platform/service/landing_page_settings.go` 的 `reservedLandingPageSegments`（含 `about`、`zh-tw`、`en`、`ko`、`ja`、`new`、`new1`、`home-media`，与前端 `PlatformLandingPageSettings.vue` 一致）。
 - **验收命令**：`go test -count=1 ./internal/platform/service/... ./internal/app/...`（含 `template_cards_test.go`、`landing_page_settings_test.go` 与 `landing_page_test.go`）。
 
 

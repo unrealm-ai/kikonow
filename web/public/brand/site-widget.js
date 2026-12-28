@@ -7,7 +7,13 @@
   var ICP_FILING_URL = 'https://beian.miit.gov.cn/';
   var MPS_FILING_BASE_URL = 'https://beian.mps.gov.cn/';
 
+  function isZhTw() {
+    var lang = ((document.documentElement && document.documentElement.lang) || '').toLowerCase();
+    return lang === 'zh-tw' || lang === 'zh-hk' || lang === 'zh-mo' || lang.indexOf('zh-hant') === 0;
+  }
+
   function isZh() {
+    if (isZhTw()) return false;
     var lang = ((document.documentElement && document.documentElement.lang) || '').toLowerCase();
     return lang === '' || lang.indexOf('zh') === 0;
   }
@@ -21,6 +27,25 @@
   }
 
   function labels() {
+    if (isZhTw()) {
+      return {
+        fab: '聯絡我們',
+        title: '聯絡我們',
+        subtitle: '掃描 QR Code 加入微信交流群，或透過以下方式聯絡我們',
+        wechatGroup: '微信交流群',
+        wechatHint: '使用微信或企業微信掃描加入',
+        contacts: '聯絡方式',
+        kindEmail: '電子郵件',
+        kindPhone: '聯絡電話',
+        sendEmail: '傳送郵件',
+        callPhone: '撥打電話',
+        copy: '複製',
+        copied: '已複製',
+        company: '所屬公司',
+        close: '關閉',
+        qrAlt: '微信交流群 QR Code'
+      };
+    }
     if (isZh()) {
       return {
         fab: '联系我们',
@@ -497,6 +522,7 @@
       info && (info.contact_emails.length > 0 || info.contact_phone || info.icp_filing || info.public_security_filing || legalDocs.length > 0)
     );
     var zh = isZh();
+    var zhTw = isZhTw();
     for (var i = 0; i < containers.length; i++) {
       var el = containers[i];
       el.hidden = !hasMeta;
@@ -505,8 +531,8 @@
 
       legalDocs.forEach(function (doc) {
         var legalA = document.createElement('a');
-        legalA.href = '/legal/' + encodeURIComponent(doc.slug) + (zh ? '' : isKo() ? '?lang=ko' : isJa() ? '?lang=ja' : '?lang=en');
-        legalA.textContent = zh ? (doc.title_zh || doc.title_en) : (doc.title_en || doc.title_zh);
+        legalA.href = '/legal/' + encodeURIComponent(doc.slug) + (zh ? '' : zhTw ? '?lang=zh-tw' : isKo() ? '?lang=ko' : isJa() ? '?lang=ja' : '?lang=en');
+        legalA.textContent = (zh || zhTw) ? (doc.title_zh || doc.title_en) : (doc.title_en || doc.title_zh);
         legalA.setAttribute('data-kiko-site-legal', doc.slug);
         el.appendChild(legalA);
       });

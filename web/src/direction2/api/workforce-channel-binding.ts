@@ -1,4 +1,4 @@
-import { isZh, t } from '../i18n';
+import { currentLocale, t } from '../i18n';
 import type { ChannelBusinessCapability, EmployeeChannelBinding } from '../types';
 import type { FeishuBinding } from './feishu';
 import {feishuAuthorizationUrl, feishuPermissionReadiness, type FeishuDiagnostics, type FeishuPermissionGroup} from './feishu-setup';
@@ -81,7 +81,7 @@ function businessCapability(group:FeishuPermissionGroup, appId:string):ChannelBu
     resourceAccessStatus:'unknown',
     statusDetail:[note,t('api.workforce.channel.resourceAccessUnverified'),
       ...states.map(p=>t('api.workforce.channel.scopePair',{scope:p.scope,status:p.status==='granted'?t('api.workforce.channel.scopeGranted'):p.status==='missing'?t('api.workforce.channel.scopeMissing'):p.status==='not_detected'?t('api.workforce.channel.scopeNotDetected'):t('api.workforce.channel.scopeUnconfirmed')}))
-    ].filter(Boolean).join(isZh.value ? '；' : '; ')
+    ].filter(Boolean).join(currentLocale.value === 'zh-CN' || currentLocale.value === 'zh-TW' ? '；' : '; ')
   };
 }
 

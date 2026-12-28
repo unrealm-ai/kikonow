@@ -25,6 +25,14 @@ export const README_LOCALES = [
     requireRtl: false,
   },
   {
+    code: 'zh-TW',
+    label: '繁體中文',
+    path: 'docs/zh-TW/README.md',
+    previewPattern: /(?:^|\/)docs\/assets\/readme\/preview-carousel-(?:zh|zh-tw)\.webp$/,
+    architecturePattern: /(?:^|\/)docs\/architecture\/assets\/architecture-(?:zh|zh-tw)\.png$/,
+    requireRtl: false,
+  },
+  {
     code: 'ja-JP',
     label: '日本語',
     path: 'docs/ja-JP/README.md',
@@ -422,6 +430,7 @@ function parseReadmeStructure(repoRoot, localeSpec, rawText, headingCache) {
   if (localeSpec.code === 'en') {
     const withoutSwitcherAndAnchors = stripped
       .replace(/<a\b[^>]*>简体中文<\/a>/g, '')
+      .replace(/<a\b[^>]*>繁體中文<\/a>/g, '')
       .replace(/<a\b[^>]*>日本語<\/a>/g, '')
       .replace(/#功能状态/g, '');
     const hanMatch = /.{0,20}[\u4e00-\u9fff]+.{0,20}/.exec(withoutSwitcherAndAnchors);
@@ -431,6 +440,10 @@ function parseReadmeStructure(repoRoot, localeSpec, rawText, headingCache) {
   } else if (localeSpec.code === 'zh-CN') {
     if (!HAN_RE.test(stripped)) {
       errors.push(`${localeSpec.path}: expected Simplified Chinese content`);
+    }
+  } else if (localeSpec.code === 'zh-TW') {
+    if (!HAN_RE.test(stripped)) {
+      errors.push(`${localeSpec.path}: expected Traditional Chinese content`);
     }
   } else if (localeSpec.code === 'ja-JP') {
     if (!KANA_RE.test(stripped)) {
@@ -539,7 +552,7 @@ export function checkReadmeI18n(repoRoot, options = {}) {
       if (missingReadmes.length > 0) {
         errors.push(
           `Canonical README (${touchedCanonical.join(', ')}) changed without updating all README language versions. ` +
-          `Missing: ${missingReadmes.join(', ')}. Review and sync all 4 READMEs (or apply label "i18n-single-locale" for a verified single-language typo fix).`,
+          `Missing: ${missingReadmes.join(', ')}. Review and sync all ${README_LOCALES.length} READMEs (or apply label "i18n-single-locale" for a verified single-language typo fix).`,
         );
       }
     }
@@ -552,7 +565,7 @@ export function checkReadmeI18n(repoRoot, options = {}) {
         const missing = enChanged ? zhImg : enImg;
         errors.push(
           `Bilingual README visual asset "${updated}" changed without updating its pair "${missing}". ` +
-          `Update both language assets and verify all 4 READMEs (or apply label "i18n-single-locale" for a verified single-language fix).`,
+          `Update both language assets and verify all ${README_LOCALES.length} READMEs (or apply label "i18n-single-locale" for a verified single-language fix).`,
         );
       }
     }
@@ -589,7 +602,7 @@ export function checkDocsAndBlogI18n(repoRoot) {
     errors.push('Missing web/content/site.config.json');
   } else {
     const config = JSON.parse(readFileSync(siteConfigPath, 'utf8'));
-    for (const loc of ['zh', 'en', 'ko', 'ja']) {
+    for (const loc of ['zh', 'zh-tw', 'en', 'ko', 'ja']) {
       if (!config?.locales?.[loc]) {
         errors.push(`web/content/site.config.json: missing locales.${loc}`);
       }
@@ -598,7 +611,7 @@ export function checkDocsAndBlogI18n(repoRoot) {
 
   for (const section of ['docs', 'blog']) {
     const byLocale = new Map();
-    for (const locale of ['zh', 'en', 'ko', 'ja']) {
+    for (const locale of ['zh', 'zh-tw', 'en', 'ko', 'ja']) {
       const dir = path.join(repoRoot, 'web', 'content', locale, section);
       if (!existsSync(dir)) {
         errors.push(`Missing content directory: web/content/${locale}/${section}`);
@@ -633,6 +646,10 @@ export function checkDocsAndBlogI18n(repoRoot) {
           if (hanMatch) {
             errors.push(`${relPath}: unexpected untranslated Chinese text in ${locale === 'en' ? 'English' : 'Korean'} ${section} page: "${hanMatch[0].trim()}"`);
           }
+        } else if (locale === 'zh-tw') {
+          if (!HAN_RE.test(stripFencedCodeBlocks(content))) {
+            errors.push(`${relPath}: expected Traditional Chinese content in Traditional Chinese ${section} page`);
+          }
         } else if (locale === 'ja') {
           if (!KANA_RE.test(stripFencedCodeBlocks(content))) {
             errors.push(`${relPath}: expected Japanese kana content in Japanese ${section} page`);
@@ -644,7 +661,7 @@ export function checkDocsAndBlogI18n(repoRoot) {
     }
 
     const zhKeys = byLocale.get('zh');
-    for (const [locale, language] of [['en', 'English'], ['ko', 'Korean'], ['ja', 'Japanese']]) {
+    for (const [locale, language] of [['zh-tw', 'Traditional Chinese'], ['en', 'English'], ['ko', 'Korean'], ['ja', 'Japanese']]) {
       const translatedKeys = byLocale.get(locale);
       if (!zhKeys || !translatedKeys) continue;
       for (const [tk, relPath] of zhKeys.entries()) {
@@ -706,10 +723,23 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
       ogLocale: 'zh_CN',
       ogAlt: 'en_US',
       hreflangZh: 'https://www.kikoteam.com/about/',
+      hreflangZhTw: 'https://www.kikoteam.com/zh-tw/',
       hreflangEn: 'https://www.kikoteam.com/en/',
       hreflangKo: 'https://www.kikoteam.com/ko/',
       hreflangJa: 'https://www.kikoteam.com/ja/',
       isEn: false,
+    },
+    {
+      rel: 'web/content/zh-tw/landing.html',
+      htmlLang: 'zh-TW',
+      ogLocale: 'zh_TW',
+      ogAlt: 'en_US',
+      hreflangZh: 'https://www.kikoteam.com/about/',
+      hreflangZhTw: 'https://www.kikoteam.com/zh-tw/',
+      hreflangEn: 'https://www.kikoteam.com/en/',
+      hreflangKo: 'https://www.kikoteam.com/ko/',
+      hreflangJa: 'https://www.kikoteam.com/ja/',
+      isZhTw: true,
     },
     {
       rel: 'web/content/en/landing.html',
@@ -717,6 +747,7 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
       ogLocale: 'en_US',
       ogAlt: 'zh_CN',
       hreflangZh: 'https://www.kikoteam.com/about/',
+      hreflangZhTw: 'https://www.kikoteam.com/zh-tw/',
       hreflangEn: 'https://www.kikoteam.com/en/',
       hreflangKo: 'https://www.kikoteam.com/ko/',
       hreflangJa: 'https://www.kikoteam.com/ja/',
@@ -728,10 +759,23 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
       ogLocale: 'zh_CN',
       ogAlt: 'en_US',
       hreflangZh: 'https://www.kikoteam.com/angel/',
+      hreflangZhTw: 'https://www.kikoteam.com/zh-tw/angel/',
       hreflangEn: 'https://www.kikoteam.com/en/angel/',
       hreflangKo: 'https://www.kikoteam.com/ko/angel/',
       hreflangJa: 'https://www.kikoteam.com/ja/angel/',
       isEn: false,
+    },
+    {
+      rel: 'web/content/zh-tw/angel.html',
+      htmlLang: 'zh-TW',
+      ogLocale: 'zh_TW',
+      ogAlt: 'en_US',
+      hreflangZh: 'https://www.kikoteam.com/angel/',
+      hreflangZhTw: 'https://www.kikoteam.com/zh-tw/angel/',
+      hreflangEn: 'https://www.kikoteam.com/en/angel/',
+      hreflangKo: 'https://www.kikoteam.com/ko/angel/',
+      hreflangJa: 'https://www.kikoteam.com/ja/angel/',
+      isZhTw: true,
     },
     {
       rel: 'web/content/en/angel.html',
@@ -739,6 +783,7 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
       ogLocale: 'en_US',
       ogAlt: 'zh_CN',
       hreflangZh: 'https://www.kikoteam.com/angel/',
+      hreflangZhTw: 'https://www.kikoteam.com/zh-tw/angel/',
       hreflangEn: 'https://www.kikoteam.com/en/angel/',
       hreflangKo: 'https://www.kikoteam.com/ko/angel/',
       hreflangJa: 'https://www.kikoteam.com/ja/angel/',
@@ -747,25 +792,25 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
     {
       rel: 'web/content/ko/landing.html',
       htmlLang: 'ko-KR', ogLocale: 'ko_KR', ogAlt: 'en_US',
-      hreflangZh: 'https://www.kikoteam.com/about/', hreflangEn: 'https://www.kikoteam.com/en/', hreflangKo: 'https://www.kikoteam.com/ko/', hreflangJa: 'https://www.kikoteam.com/ja/',
+      hreflangZh: 'https://www.kikoteam.com/about/', hreflangZhTw: 'https://www.kikoteam.com/zh-tw/', hreflangEn: 'https://www.kikoteam.com/en/', hreflangKo: 'https://www.kikoteam.com/ko/', hreflangJa: 'https://www.kikoteam.com/ja/',
       isKo: true,
     },
     {
       rel: 'web/content/ko/angel.html',
       htmlLang: 'ko-KR', ogLocale: 'ko_KR', ogAlt: 'en_US',
-      hreflangZh: 'https://www.kikoteam.com/angel/', hreflangEn: 'https://www.kikoteam.com/en/angel/', hreflangKo: 'https://www.kikoteam.com/ko/angel/', hreflangJa: 'https://www.kikoteam.com/ja/angel/',
+      hreflangZh: 'https://www.kikoteam.com/angel/', hreflangZhTw: 'https://www.kikoteam.com/zh-tw/angel/', hreflangEn: 'https://www.kikoteam.com/en/angel/', hreflangKo: 'https://www.kikoteam.com/ko/angel/', hreflangJa: 'https://www.kikoteam.com/ja/angel/',
       isKo: true,
     },
     {
       rel: 'web/content/ja/landing.html',
       htmlLang: 'ja', ogLocale: 'ja_JP', ogAlt: 'en_US',
-      hreflangZh: 'https://www.kikoteam.com/about/', hreflangEn: 'https://www.kikoteam.com/en/', hreflangKo: 'https://www.kikoteam.com/ko/', hreflangJa: 'https://www.kikoteam.com/ja/',
+      hreflangZh: 'https://www.kikoteam.com/about/', hreflangZhTw: 'https://www.kikoteam.com/zh-tw/', hreflangEn: 'https://www.kikoteam.com/en/', hreflangKo: 'https://www.kikoteam.com/ko/', hreflangJa: 'https://www.kikoteam.com/ja/',
       isJa: true,
     },
     {
       rel: 'web/content/ja/angel.html',
       htmlLang: 'ja', ogLocale: 'ja_JP', ogAlt: 'en_US',
-      hreflangZh: 'https://www.kikoteam.com/angel/', hreflangEn: 'https://www.kikoteam.com/en/angel/', hreflangKo: 'https://www.kikoteam.com/ko/angel/', hreflangJa: 'https://www.kikoteam.com/ja/angel/',
+      hreflangZh: 'https://www.kikoteam.com/angel/', hreflangZhTw: 'https://www.kikoteam.com/zh-tw/angel/', hreflangEn: 'https://www.kikoteam.com/en/angel/', hreflangKo: 'https://www.kikoteam.com/ko/angel/', hreflangJa: 'https://www.kikoteam.com/ja/angel/',
       isJa: true,
     },
   ];
@@ -782,6 +827,9 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
     }
     if (!new RegExp(`hreflang=["']zh-CN["']\\s+href=["']${escapeRegExp(spec.hreflangZh)}["']`, 'i').test(html)) {
       errors.push(`${spec.rel}: missing hreflang="zh-CN" link to ${spec.hreflangZh}`);
+    }
+    if (!new RegExp(`hreflang=["']zh-TW["']\\s+href=["']${escapeRegExp(spec.hreflangZhTw)}["']`, 'i').test(html)) {
+      errors.push(`${spec.rel}: missing hreflang="zh-TW" link to ${spec.hreflangZhTw}`);
     }
     if (!new RegExp(`hreflang=["']en["']\\s+href=["']${escapeRegExp(spec.hreflangEn)}["']`, 'i').test(html)) {
       errors.push(`${spec.rel}: missing hreflang="en" link to ${spec.hreflangEn}`);
@@ -801,19 +849,23 @@ export function checkLandingPagesI18n(repoRoot, options = {}) {
     if (NORTHEAST_ARROW_RE.test(html)) {
       errors.push(`${spec.rel}: contains forbidden northeast arrow (U+2197)`);
     }
-    if (spec.isEn || spec.isKo || spec.isJa) {
-      const lang = spec.isKo ? 'ko' : spec.isJa ? 'ja' : 'en';
+    if (spec.isZhTw || spec.isEn || spec.isKo || spec.isJa) {
+      const lang = spec.isZhTw ? 'zh-tw' : spec.isKo ? 'ko' : spec.isJa ? 'ja' : 'en';
       if (!new RegExp(`href=["']/login\\?lang=${lang}["']`).test(html)) {
         errors.push(`${spec.rel}: localized landing page must link login CTA to /login?lang=${lang}`);
       }
-      if (spec.isJa) {
+      if (spec.isZhTw) {
+        if (!HAN_RE.test(html)) {
+          errors.push(`${spec.rel}: expected Traditional Chinese content in Traditional Chinese landing page`);
+        }
+      } else if (spec.isJa) {
         if (!KANA_RE.test(html)) {
           errors.push(`${spec.rel}: expected Japanese kana content in Japanese landing page`);
         }
       } else {
         const sanitized = html
           .replace(/<!--[\s\S]*?-->/g, '')
-          .replace(/<a\b[^>]*\blang=["'](?:zh-CN|ja)["'][^>]*>[\s\S]*?<\/a>/gi, '')
+          .replace(/<a\b[^>]*\blang=["'](?:zh-CN|zh-TW|ja)["'][^>]*>[\s\S]*?<\/a>/gi, '')
           .replace(/"alternateName"\s*:\s*\[[^\]]*\]/g, '')
           // Canonical MIIT ICP filing number required by Chinese regulations.
           .replace(/[\u4e00-\u9fff]ICP备\d+号(?:-\d+)?/g, '');
@@ -910,7 +962,7 @@ export function checkCatalogI18n(repoRoot) {
 
   const requiredStringFields = ['name', 'role', 'audience', 'deliverables', 'model_requirements'];
   for (const tpl of templates) {
-    for (const loc of ['zh', 'en', 'ja']) {
+    for (const loc of ['zh', 'zh-tw', 'en', 'ja']) {
       const copy = tpl?.[loc];
       if (!copy || typeof copy !== 'object') {
         errors.push(`web/content/templates.json: template "${tpl?.key}" missing "${loc}" locale object`);
@@ -923,6 +975,20 @@ export function checkCatalogI18n(repoRoot) {
       }
       if (!Array.isArray(copy.tags) || copy.tags.length === 0) {
         errors.push(`web/content/templates.json: template "${tpl.key}".${loc}.tags must be non-empty`);
+      }
+    }
+    if (tpl?.zh && tpl?.['zh-tw']) {
+      if ((tpl.zh.tags?.length ?? 0) !== (tpl['zh-tw'].tags?.length ?? 0)) {
+        errors.push(`web/content/templates.json: template "${tpl.key}" tag count mismatch between zh and zh-tw`);
+      }
+      if ((tpl.zh.packages?.length ?? 0) !== (tpl['zh-tw'].packages?.length ?? 0)) {
+        errors.push(`web/content/templates.json: template "${tpl.key}" packages count mismatch between zh and zh-tw`);
+      }
+      if ((tpl.zh.examples?.length ?? 0) !== (tpl['zh-tw'].examples?.length ?? 0)) {
+        errors.push(`web/content/templates.json: template "${tpl.key}" examples count mismatch between zh and zh-tw`);
+      }
+      if (!HAN_RE.test(JSON.stringify(tpl['zh-tw']))) {
+        errors.push(`web/content/templates.json: template "${tpl.key}".zh-tw must contain Traditional Chinese characters`);
       }
     }
     if (tpl?.zh && tpl?.en) {
@@ -962,10 +1028,13 @@ export function checkCatalogI18n(repoRoot) {
     if (kind === 'skills') skillCount = entries.length;
     if (kind === 'plugins') pluginCount = entries.length;
     for (const [key, item] of entries) {
-      for (const field of ['name_zh', 'name_en', 'name_ja', 'summary_zh', 'summary_en', 'summary_ja']) {
+      for (const field of ['name_zh', 'name_zh_tw', 'name_en', 'name_ja', 'summary_zh', 'summary_zh_tw', 'summary_en', 'summary_ja']) {
         if (typeof item?.[field] !== 'string' || !item[field].trim()) {
           errors.push(`web/content/templates.json: ${kind}.${key}.${field} must be non-empty`);
         }
+      }
+      if (!HAN_RE.test(String(item?.summary_zh_tw ?? ''))) {
+        errors.push(`web/content/templates.json: ${kind}.${key}.summary_zh_tw must contain Traditional Chinese characters`);
       }
       if (HAN_RE.test(String(item?.name_en ?? '')) || HAN_RE.test(String(item?.summary_en ?? ''))) {
         errors.push(`web/content/templates.json: ${kind}.${key} English copy contains unexpected Chinese characters`);

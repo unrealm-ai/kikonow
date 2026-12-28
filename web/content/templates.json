@@ -33,6 +33,32 @@
           }
         ]
       },
+      "zh-tw": {
+        "name": "營運數據分析師",
+        "role": "Excel 彙整、公式校驗、回款對帳與可編輯的營運簡報。",
+        "tags": ["資料分析", "定時巡檢", "開箱即用", "表格與PPT"],
+        "audience": "營運負責人、業務營運團隊",
+        "deliverables": "商品明細、指標彙整、晨會結論",
+        "model_requirements": "需啟用一個已驗證的模型。首次試用可直接使用範例資料。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "基礎交付",
+            "description": "Excel 彙整、公式校驗、回款對帳與可編輯的營運簡報。",
+            "onboarding": "required",
+            "skills": ["minimax_xlsx", "reconciliation", "pptx_generator"],
+            "plugins": []
+          }
+        ],
+        "examples": [
+          {
+            "key": "first_task",
+            "title": "首次試用",
+            "text": "A 賣了 12 件，單價 99 元；B 賣了 8 件，單價 149 元；C 賣了 5 件，單價 199 元。請製作一份晨會銷售簡報。",
+            "output": "A 1,188 元，B 1,192 元，C 995 元。共 25 件、3,375 元。A 銷量最高，B 銷售額領先 A 4 元。"
+          }
+        ]
+      },
       "en": {
         "name": "Business Data Analyst",
         "role": "Consolidate Excel workbooks, validate formulas, reconcile collections, and prepare editable business briefings.",
@@ -137,6 +163,54 @@
             "title": "同花顺 A 股行情",
             "text": "用同花顺整理贵州茅台最近五个交易日的走势，标明行情日期。",
             "output": "用实际行情整理最近交易日的指数和自选股简报。"
+          }
+        ]
+      },
+      "zh-tw": {
+        "name": "行情簡報員",
+        "role": "依據實測行情整理最近交易日的指數與自選股簡報。",
+        "tags": ["情報調研", "定時巡檢", "開箱即用", "聯網與行情"],
+        "audience": "市場研究、經營管理團隊",
+        "deliverables": "附交易日期、報價時間與來源的指數及個股簡報",
+        "model_requirements": "需要可用的對話模型與背景任務模型。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "基礎交付",
+            "description": "依據實測行情整理最近交易日的指數與自選股簡報。",
+            "onboarding": "required",
+            "skills": ["market_close"],
+            "plugins": []
+          },
+          {
+            "key": "stock",
+            "name": "A 股行情快查",
+            "description": "社群公開行情來源，提供三大指數與個股快照。免驗證，並附上上游報價時間。",
+            "onboarding": "required",
+            "skills": [],
+            "plugins": ["stock"]
+          },
+          {
+            "key": "hithink",
+            "name": "同花順 A 股行情",
+            "description": "由工作區提供同花順 API Key，查詢 A 股現價、歷史走勢與財務指標。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["hithink"]
+          }
+        ],
+        "examples": [
+          {
+            "key": "try_stock",
+            "title": "A 股行情快查",
+            "text": "請核對最近一個交易日三大指數的點位、漲跌幅與報價時間，並將簡報發回這裡。",
+            "output": "依據實測行情整理最近交易日的指數與自選股簡報。"
+          },
+          {
+            "key": "try_hithink",
+            "title": "同花順 A 股行情",
+            "text": "請用同花順整理貴州茅台最近五個交易日的走勢，並標明交易日期。",
+            "output": "依據實測行情整理最近交易日的指數與自選股簡報。"
           }
         ]
       },
@@ -308,6 +382,74 @@
             "title": "钉钉待办",
             "text": "列出今天到期和已逾期待办，按负责人整理。",
             "output": "从纪要和待办提取决定、截止日期、负责人并链接原始材料。"
+          }
+        ]
+      },
+      "zh-tw": {
+        "name": "會議跟進專員",
+        "role": "從會議紀要與待辦中擷取決議、截止日期與負責人，並附上原始出處連結。",
+        "tags": ["流程追蹤", "知識沉澱", "開箱即用", "IM與文件"],
+        "audience": "專案經理、團隊負責人",
+        "deliverables": "決議清單、行動項目追蹤表、待認領事項",
+        "model_requirements": "需啟用一個已驗證的模型。首次試用可直接使用範例資料。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "基礎交付",
+            "description": "從會議紀要與待辦中擷取決議、截止日期與負責人，並附上原始出處連結。",
+            "onboarding": "required",
+            "skills": ["status_report"],
+            "plugins": []
+          },
+          {
+            "key": "feishu",
+            "name": "飛書雲端文件",
+            "description": "使用應用程式憑證或使用者身分，僅對獲授權文件進行搜尋與唯讀查詢。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["feishu"]
+          },
+          {
+            "key": "tencent_meeting",
+            "name": "騰訊會議紀要",
+            "description": "使用騰訊會議個人權杖，查詢已結束會議、錄影與智慧紀要。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["tencent_meeting"]
+          },
+          {
+            "key": "dingtalk",
+            "name": "釘釘待辦",
+            "description": "透過釘釘 MCP 廣場的待辦專屬服務 URL 連線，依條件查詢待辦事項。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["dingtalk"]
+          }
+        ],
+        "examples": [
+          {
+            "key": "first_task",
+            "title": "首次試用",
+            "text": "試點定在週二。小周週五交報價，小林等報價後排定上線時間。會上還提到需要培訓客戶。請整理會後跟進表。",
+            "output": "決議：週二試點。小周｜週五交報價。小林｜收到報價後排程，日期待定。客戶培訓｜負責人待認領，日期待定。"
+          },
+          {
+            "key": "try_feishu",
+            "title": "飛書雲端文件",
+            "text": "彙整飛書專案文件中的已拍板決議，並附上原文出處連結。",
+            "output": "從會議紀要與待辦中擷取決議、截止日期與負責人，並附上原始出處連結。"
+          },
+          {
+            "key": "try_tencent_meeting",
+            "title": "騰訊會議紀要",
+            "text": "整理近期已結束會議中的行動項目與負責人。",
+            "output": "從會議紀要與待辦中擷取決議、截止日期與負責人，並附上原始出處連結。"
+          },
+          {
+            "key": "try_dingtalk",
+            "title": "釘釘待辦",
+            "text": "列出今日到期與已逾期的待辦事項，依負責人分組整理。",
+            "output": "從會議紀要與待辦中擷取決議、截止日期與負責人，並附上原始出處連結。"
           }
         ]
       },
@@ -508,6 +650,60 @@
           }
         ]
       },
+      "zh-tw": {
+        "name": "內容營運編輯",
+        "role": "以公開資料產出競品對照與微信公眾號、企業微信、電子郵件成稿，並依上傳素材剪輯短影音。",
+        "tags": ["文案創作", "多管道分發", "聯網與行情", "多模態生成"],
+        "audience": "營運團隊、產品行銷團隊",
+        "deliverables": "群組公告、文章開頭、簡報話術、剪輯成片",
+        "model_requirements": "需啟用一個已驗證的模型。首次試用可直接使用範例資料。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "基礎交付",
+            "description": "整理競品資料與多管道文案，剪輯影片片段並將圖片與配樂合成為 MP4。",
+            "onboarding": "required",
+            "skills": ["competitive_brief", "draft_content", "video_editing"],
+            "plugins": []
+          },
+          {
+            "key": "exa",
+            "name": "Exa 公開資料檢索",
+            "description": "檢索公開網頁並回傳來源連結，匿名存取受供應商限流限制。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["exa"]
+          },
+          {
+            "key": "zhipu",
+            "name": "智譜聯網搜尋",
+            "description": "使用支援聯網搜尋 MCP 的 GLM Coding Plan API Key。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["zhipu"]
+          }
+        ],
+        "examples": [
+          {
+            "key": "first_task",
+            "title": "首次試用",
+            "text": "我們剛上線任務回報與執行過程檢視功能。請撰寫一則 80 字以內的客戶群公告、一段文章開頭與三句產品示範話術。",
+            "output": "群組公告：任務完成後，回到原對話查看摘要，點選「檢視任務」即可查看每一步執行過程。\n文章開頭：交給 AI 員工的任務目前進度到哪了？現在可以直接在原對話追蹤完整進度。\n示範話術：先指派任務。回對話看回報。點開任務檢視完整軌跡。"
+          },
+          {
+            "key": "try_exa",
+            "title": "Exa 公開資料檢索",
+            "text": "調研主流協作辦公產品的企業版功能，並提供可核對的公開資料來源。",
+            "output": "以公開資料產出競品對照與微信公眾號、企業微信、電子郵件成稿。"
+          },
+          {
+            "key": "try_zhipu",
+            "title": "智譜聯網搜尋",
+            "text": "檢索近期企業數位辦公公告，整理三則附出處的簡報。",
+            "output": "以公開資料產出競品對照與微信公眾號、企業微信、電子郵件成稿。"
+          }
+        ]
+      },
       "en": {
         "name": "Content Operations Editor",
         "role": "Turn public sources into competitor comparisons and drafts for WeChat Official Accounts, WeCom, and email, and edit short videos from uploaded assets.",
@@ -677,6 +873,60 @@
           }
         ]
       },
+      "zh-tw": {
+        "name": "客戶跟進助理",
+        "role": "從既有記錄整理跟進簡報、停滯商機與客戶拜訪路線。",
+        "tags": ["流程追蹤", "人工簽核", "開箱即用", "CRM與地圖"],
+        "audience": "業務銷售、客戶成功團隊",
+        "deliverables": "客戶跟進卡、訊息草稿、待核實問題",
+        "model_requirements": "需啟用一個已驗證的模型。首次試用可直接使用範例資料。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "基礎交付",
+            "description": "從既有記錄整理跟進簡報、停滯商機與客戶拜訪路線。",
+            "onboarding": "required",
+            "skills": ["status_report"],
+            "plugins": []
+          },
+          {
+            "key": "fxiaoke",
+            "name": "紛享銷客 CRM",
+            "description": "使用企業提供的 MCP 服務端點與授權，唯讀查詢商機、客戶與跟進記錄。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["fxiaoke"]
+          },
+          {
+            "key": "amap",
+            "name": "高德地圖",
+            "description": "輸入高德 Web 服務金鑰，查詢門市位置、距離與拜訪路線。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["amap"]
+          }
+        ],
+        "examples": [
+          {
+            "key": "first_task",
+            "title": "首次試用",
+            "text": "客戶想先讓 5 人試用，最關心權限隔離，預算等下月簽核。請幫我撰寫會後訊息與下次通話的兩個確認問題。",
+            "output": "草稿：建議先安排一次權限隔離驗證，再敲定 5 人試用範圍。待問：試點需要驗證哪些角色邊界？下月預算評審預計安排在哪一天？"
+          },
+          {
+            "key": "try_fxiaoke",
+            "title": "紛享銷客 CRM",
+            "text": "整理兩週內沒有跟進記錄的商機，並列出最後一次聯繫時間。",
+            "output": "從既有記錄整理跟進簡報、停滯商機與客戶拜訪路線。"
+          },
+          {
+            "key": "try_amap",
+            "title": "高德地圖",
+            "text": "計算上海虹橋火車站到上海國際會議中心的駕車里程，並附路線概覽。",
+            "output": "從既有記錄整理跟進簡報、停滯商機與客戶拜訪路線。"
+          }
+        ]
+      },
       "en": {
         "name": "Customer Follow-up Assistant",
         "role": "Compile follow-up briefs, stalled opportunities, and customer visit routes from existing records.",
@@ -832,6 +1082,46 @@
           }
         ]
       },
+      "zh-tw": {
+        "name": "使用者回饋分析師",
+        "role": "從客服記錄與既有資料歸納高頻問題，並為已解決案例撰寫 FAQ。",
+        "tags": ["情報調研", "知識沉澱", "開箱即用", "IM與文件"],
+        "audience": "產品經理、使用者研究團隊",
+        "deliverables": "回饋證據表、問題分群、訪談提綱",
+        "model_requirements": "需啟用一個已驗證的模型。首次試用可直接使用範例資料。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "基礎交付",
+            "description": "從客服記錄與既有資料歸納高頻問題，並為已解決案例撰寫 FAQ。",
+            "onboarding": "required",
+            "skills": ["synthesize_research", "kb_article"],
+            "plugins": []
+          },
+          {
+            "key": "feishu",
+            "name": "飛書雲端文件",
+            "description": "使用應用程式憑證或使用者身分，僅對獲授權文件進行搜尋與唯讀查詢。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["feishu"]
+          }
+        ],
+        "examples": [
+          {
+            "key": "first_task",
+            "title": "首次試用",
+            "text": "三位使用者反映「找不到任務結果」「不知道任務跑完沒」「希望能匯出表格」。請歸類並提出下一輪訪談追問。",
+            "output": "2 人提到任務可見性（1 人找結果、1 人查完成狀態）；1 人提出匯出需求。優先追問：指派任務後，您通常會在哪裡確認任務是否已完成？"
+          },
+          {
+            "key": "try_feishu",
+            "title": "飛書雲端文件",
+            "text": "從授權專案文件中整理近期使用者回饋，每個主題均附上來源。",
+            "output": "從客服記錄與既有資料歸納高頻問題，並為已解決案例撰寫 FAQ。"
+          }
+        ]
+      },
       "en": {
         "name": "User Feedback Analyst",
         "role": "Synthesize recurring issues from support logs and existing materials, and write FAQs for resolved cases.",
@@ -959,6 +1249,46 @@
           }
         ]
       },
+      "zh-tw": {
+        "name": "研發交付助理",
+        "role": "從變更記錄與測試結果產出 PR 審查、風險清單與發布週報。",
+        "tags": ["程式研發", "流程追蹤", "定時巡檢", "程式碼與儲存庫"],
+        "audience": "研發負責人、QA 測試、交付經理",
+        "deliverables": "變更摘要、測試覆蓋表、交接清單",
+        "model_requirements": "需啟用一個已驗證的模型。首次試用可直接使用範例資料。",
+        "packages": [
+          {
+            "key": "core",
+            "name": "基礎交付",
+            "description": "從變更記錄與測試結果產出 PR 審查、風險清單與發布週報。",
+            "onboarding": "required",
+            "skills": ["code_review", "status_report"],
+            "plugins": []
+          },
+          {
+            "key": "github",
+            "name": "GitHub",
+            "description": "使用個人存取權杖（PAT）或 GitHub OAuth 連線，讀取授權儲存庫的 PR、Issue 與提交；具備寫入權限時可建立 Issue、留言、建立分支與 PR 及推送工作分支。",
+            "onboarding": "deferred",
+            "skills": [],
+            "plugins": ["github"]
+          }
+        ],
+        "examples": [
+          {
+            "key": "first_task",
+            "title": "首次試用",
+            "text": "本次修改了登入逾時與報表匯出。登入回歸已通過，但匯出只測了空表，尚未測試大資料表。請準備發版交接清單。",
+            "output": "待驗證：大表匯出，請補測典型大量資料集並核對筆數。登入逾時回歸已通過。空表匯出已有測試記錄，結果待確認。"
+          },
+          {
+            "key": "try_github",
+            "title": "GitHub",
+            "text": "查詢指定儲存庫本週已合併的 PR，整理使用者可見變更並附上連結。",
+            "output": "從變更記錄與測試結果產出 PR 審查、風險清單與發布週報。"
+          }
+        ]
+      },
       "en": {
         "name": "Release Delivery Assistant",
         "role": "Produce PR reviews, risk checklists, and weekly release reports from changelogs and test results.",
@@ -1044,89 +1374,111 @@
   "skills": {
     "code_review": {
       "name_zh": "GitHub PR 评审",
+      "name_zh_tw": "GitHub PR 審查",
       "name_en": "GitHub PR Review",
       "name_ja": "GitHub PR レビュー",
       "summary_zh": "阅读代码差异，按影响程度整理问题、证据与修改建议。",
+      "summary_zh_tw": "閱讀程式碼差異，依影響程度整理問題、證據與修改建議。",
       "summary_en": "Review code changes and organize findings, evidence, and suggested fixes by impact.",
       "summary_ja": "コード差分を読み解き、影響度順に課題・根拠・修正案を整理します。"
     },
     "competitive_brief": {
       "name_zh": "竞品与行业简报",
+      "name_zh_tw": "競品與產業簡報",
       "name_en": "Competitive & Industry Brief",
       "name_ja": "競合・業界ブリーフ",
       "summary_zh": "比较竞品变化和行业动态，整理可追溯的结论。",
+      "summary_zh_tw": "比較競品變化與產業動態，整理可追溯的結論。",
       "summary_en": "Compare competitor changes and industry developments in a source-backed brief.",
       "summary_ja": "競合の変化や業界動向を比較し、出典をたどれるブリーフにまとめます。"
     },
     "draft_content": {
       "name_zh": "多渠道内容初稿",
+      "name_zh_tw": "多管道內容初稿",
       "name_en": "Multi-Channel Content Drafts",
       "name_ja": "マルチチャネル原稿作成",
       "summary_zh": "根据受众和渠道调整同一主题的写法，生成可编辑初稿。",
+      "summary_zh_tw": "依受眾與管道調整同一主題的寫法，產生可編輯初稿。",
       "summary_en": "Adapt a topic for different audiences and channels in editable drafts.",
       "summary_ja": "同じテーマをターゲット層と配信チャネルに合わせて書き分け、編集可能な初稿を作成します。"
     },
     "kb_article": {
       "name_zh": "客服 FAQ 整理",
+      "name_zh_tw": "客服 FAQ 整理",
       "name_en": "Support FAQ Authoring",
       "name_ja": "サポート FAQ 作成",
       "summary_zh": "将重复咨询和已确认答复整理为可复用的知识条目。",
+      "summary_zh_tw": "將重複諮詢與已確認回覆整理為可複用的知識條目。",
       "summary_en": "Turn recurring questions and verified answers into reusable support articles.",
       "summary_ja": "繰り返される問い合わせと確定済み回答を再利用可能なナレッジ記事に整理します。"
     },
     "market_close": {
       "name_zh": "A 股收盘简报",
+      "name_zh_tw": "A 股收盤簡報",
       "name_en": "A-Share Market-Close Brief",
       "name_ja": "中国A株大引けブリーフ",
       "summary_zh": "将带时间戳的行情整理为收盘简报，标明交易日、数据来源与缺失项。",
+      "summary_zh_tw": "將附時間戳記的行情整理為收盤簡報，標明交易日、資料來源與缺漏項目。",
       "summary_en": "Turn timestamped quotes into a market-close brief that identifies the trading date, sources, and missing data.",
       "summary_ja": "タイムスタンプ付きの市況データを大引けブリーフに整理し、取引日・出典・欠損項目を明記します。"
     },
     "minimax_xlsx": {
       "name_zh": "Excel 合并与公式校验",
+      "name_zh_tw": "Excel 合併與公式校驗",
       "name_en": "Excel Merge & Formula Audit",
       "name_ja": "Excel 統合・数式検証",
       "summary_zh": "合并工作表，核验公式和关键数值，整理需要复核的单元格。",
+      "summary_zh_tw": "合併工作表，核驗公式與關鍵數值，整理需要複核的儲存格。",
       "summary_en": "Merge worksheets, validate formulas and key values, and flag cells for review.",
       "summary_ja": "ワークシートを統合し、数式や主要数値を検証して確認が必要なセルを抽出します。"
     },
     "pptx_generator": {
       "name_zh": "汇报 PPT 制作",
+      "name_zh_tw": "彙報簡報 PPT 製作",
       "name_en": "Presentation Deck Generator",
       "name_ja": "報告用スライド作成",
       "summary_zh": "将材料组织成面向汇报对象的演示文稿，突出结论及依据。",
+      "summary_zh_tw": "將資料組織成面向簡報對象的投影片，突顯結論與依據。",
       "summary_en": "Turn source material into a presentation tailored to its audience, highlighting conclusions and evidence.",
       "summary_ja": "報告先に合わせて資料をプレゼンテーション化し、結論と根拠を明確に構成します。"
     },
     "reconciliation": {
       "name_zh": "账表对账",
+      "name_zh_tw": "帳表對帳",
       "name_en": "Ledger Reconciliation",
       "name_ja": "帳票突合・照合",
       "summary_zh": "逐项比对账表，定位差额和未匹配记录。",
+      "summary_zh_tw": "逐項比對帳表，定位差額與未匹配記錄。",
       "summary_en": "Compare financial records and locate discrepancies and unmatched entries.",
       "summary_ja": "帳票を項目ごとに突合し、差額や未一致レコードを特定します。"
     },
     "status_report": {
       "name_zh": "项目周报与风险汇总",
+      "name_zh_tw": "專案週報與風險彙整",
       "name_en": "Weekly Status & Risk Summary",
       "name_ja": "週次進捗・リスク要約",
       "summary_zh": "从进展、阻塞和待办中提炼本周变化，标出需要决策的风险。",
+      "summary_zh_tw": "從進度、阻塞與待辦中提煉本週變化，標示需要決策的風險。",
       "summary_en": "Turn project updates, blockers, and next steps into a weekly report with risks that need a decision.",
       "summary_ja": "進捗・ブロッカー・ToDo から今週の変化を抽出し、意思決定が必要なリスクを明示します。"
     },
     "synthesize_research": {
       "name_zh": "用户反馈归纳",
+      "name_zh_tw": "使用者回饋歸納",
       "name_en": "User Feedback Synthesis",
       "name_ja": "ユーザーフィードバック要約",
       "summary_zh": "按主题归纳反馈，保留代表性原话和需要跟进的问题。",
+      "summary_zh_tw": "依主題歸納回饋，保留代表性原話與需要跟進的問題。",
       "summary_en": "Group feedback by theme, keeping representative quotes and questions for follow-up.",
       "summary_ja": "フィードバックをテーマ別に整理し、代表的な原文と追跡すべき論点を残します。"
     },
     "video_editing": {
       "name_zh": "视频剪辑与素材合成",
+      "name_zh_tw": "影片剪輯與素材合成",
       "name_en": "Video Editing & Assembly",
       "name_ja": "動画カット・素材合成",
       "summary_zh": "剪辑视频片段，将图片和音频合成为可下载的 MP4。",
+      "summary_zh_tw": "剪輯影片片段，將圖片與音訊合成為可下載的 MP4。",
       "summary_en": "Trim video clips and combine them with stills and audio into a downloadable MP4.",
       "summary_ja": "動画クリップをカット編集し、画像や音声と組み合わせてダウンロード可能な MP4 を生成します。"
     }
@@ -1134,81 +1486,101 @@
   "plugins": {
     "amap": {
       "name_zh": "高德地图",
+      "name_zh_tw": "高德地圖",
       "name_en": "Amap",
       "name_ja": "Amap（高徳地図）",
       "summary_zh": "查询门店位置、距离及驾车路线，安排客户拜访。",
+      "summary_zh_tw": "查詢門市位置、距離與駕車路線，安排客戶拜訪。",
       "summary_en": "Find store locations, distances, and driving routes to plan customer visits.",
       "summary_ja": "店舗位置・距離・車でのルートを検索し、顧客訪問計画を立案します。"
     },
     "dingtalk": {
       "name_zh": "钉钉待办",
+      "name_zh_tw": "釘釘待辦",
       "name_en": "DingTalk To-Dos",
       "name_ja": "DingTalk ToDo",
       "summary_zh": "按条件查询待办事项，查看任务详情和子任务。",
+      "summary_zh_tw": "依條件查詢待辦事項，檢視任務詳情與子任務。",
       "summary_en": "Look up to-dos by criteria and inspect task details and subtasks.",
       "summary_ja": "条件別に ToDo を照会し、タスク詳細やサブタスクを確認します。"
     },
     "exa": {
       "name_zh": "Exa 公开资料检索",
+      "name_zh_tw": "Exa 公開資料檢索",
       "name_en": "Exa Web Search",
       "name_ja": "Exa Web 検索",
       "summary_zh": "检索公开网页并返回来源，方便核对引用。",
+      "summary_zh_tw": "檢索公開網頁並回傳來源，方便核對引用。",
       "summary_en": "Search public web pages and return source links for verification.",
       "summary_ja": "公開 Web ページを検索し、検証可能な出典リンク付きで返却します。"
     },
     "feishu": {
       "name_zh": "飞书云文档",
+      "name_zh_tw": "飛書雲端文件",
       "name_en": "Feishu Docs",
       "name_ja": "Feishu Docs",
       "summary_zh": "搜索并读取应用有权访问的飞书文档，提取正文和出处。",
+      "summary_zh_tw": "搜尋並讀取應用程式有權存取的飛書文件，擷取正文與出處。",
       "summary_en": "Find and read Feishu documents the connected app can access, with source references.",
       "summary_ja": "接続済みアプリが参照できる Feishu ドキュメントを検索・読み取り、本文と出典を抽出します。"
     },
     "fxiaoke": {
       "name_zh": "纷享销客 CRM",
+      "name_zh_tw": "紛享銷客 CRM",
       "name_en": "Fxiaoke CRM",
       "name_ja": "Fxiaoke CRM",
       "summary_zh": "查询授权范围内的客户、商机和跟进记录。",
+      "summary_zh_tw": "查詢授權範圍內的客戶、商機與跟進記錄。",
       "summary_en": "Look up customers, sales opportunities, and follow-up records within the connected account’s scope.",
       "summary_ja": "連携アカウントの権限範囲内で顧客・商談・フォロー履歴を照会します。"
     },
     "github": {
       "name_zh": "GitHub",
+      "name_zh_tw": "GitHub",
       "name_en": "GitHub",
       "name_ja": "GitHub",
       "summary_zh": "使用个人访问令牌（PAT）或 GitHub 网页授权。查询 PR、Issue 和提交；有写权限时可建 Issue、评论、创建分支与 PR、推送工作分支。",
+      "summary_zh_tw": "使用個人存取權杖（PAT）或 GitHub 網頁授權。查詢 PR、Issue 與提交；具寫入權限時可建立 Issue、留言、建立分支與 PR 及推送工作分支。",
       "summary_en": "Connect with a personal access token (PAT) or GitHub OAuth to read pull requests, issues, and commits in authorized repositories. With write permission, create issues, add comments, create branches, open pull requests, and push to work branches.",
       "summary_ja": "個人アクセストークン（PAT）または GitHub OAuth で連携し、許可済みリポジトリの PR・Issue・コミットを参照します。書き込み権限があれば Issue 作成、コメント、ブランチ・PR 作成、作業ブランチへのプッシュが可能です。"
     },
     "hithink": {
       "name_zh": "同花顺 A 股行情",
+      "name_zh_tw": "同花順 A 股行情",
       "name_en": "iFinD (Hithink) A-Share Market",
       "name_ja": "iFinD（Hithink）A株マーケット",
       "summary_zh": "查询 A 股现价、历史走势和财务指标，供行情简报引用。",
+      "summary_zh_tw": "查詢 A 股現價、歷史走勢與財務指標，供行情簡報引用。",
       "summary_en": "Retrieve current A-share prices, historical quotes, and financial indicators for market reports.",
       "summary_ja": "中国 A 株の現在値・過去推移・財務指標を取得し、市況レポート作成に引用します。"
     },
     "stock": {
       "name_zh": "A 股行情快查",
+      "name_zh_tw": "A 股行情快查",
       "name_en": "A-Share Quick Quotes",
       "name_ja": "中国A株クイック市況",
       "summary_zh": "查询上证、深证、创业板指数和个股快照，附报价时间。",
+      "summary_zh_tw": "查詢上證、深證、創業板指數與個股快照，附報價時間。",
       "summary_en": "Look up the three major mainland China stock indices and individual stock quotes with timestamps.",
       "summary_ja": "中国本土の主要3指数（上海・深セン・創業板）と個別銘柄スナップショットを時刻付きで照会します。"
     },
     "tencent_meeting": {
       "name_zh": "腾讯会议纪要",
+      "name_zh_tw": "騰訊會議紀要",
       "name_en": "Tencent Meeting Minutes",
       "name_ja": "Tencent Meeting 議事録",
       "summary_zh": "按会议查找录制、转写和智能纪要，回溯讨论内容。",
+      "summary_zh_tw": "依會議查詢錄影、逐字稿與智慧紀要，回溯討論內容。",
       "summary_en": "Find recordings, transcripts, and AI minutes for completed Tencent Meetings.",
       "summary_ja": "完了した Tencent Meeting の録画・文字起こし・AI 議事録を検索して議論内容を確認します。"
     },
     "zhipu": {
       "name_zh": "智谱联网搜索",
+      "name_zh_tw": "智譜聯網搜尋",
       "name_en": "Zhipu Web Search",
       "name_ja": "Zhipu Web 検索",
       "summary_zh": "检索公开网络资料，为待核实的问题寻找最新来源。",
+      "summary_zh_tw": "檢索公開網路資料，為待核實的問題尋找最新來源。",
       "summary_en": "Search the public web for current sources to check a claim.",
       "summary_ja": "公開 Web 情報を検索し、事実確認のための最新ソースを収集します。"
     }

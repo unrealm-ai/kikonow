@@ -5,7 +5,7 @@ import WechatCredentialHelp from '../components/WechatCredentialHelp.vue';
 import { platformSettings } from '../api/platform-settings';
 import { activeWorkspaceId, D2ApiError } from '../api/client';
 import { pluginsApi, type AuthType, type Plugin, type PluginAccount, type ConnectionOwner } from '../api/capabilities';
-import { isZh, t } from '../i18n';
+import { currentLocale, t } from '../i18n';
 
 const props = defineProps<{ employeeId: string; plugin: Plugin; versionId: string; canManage: boolean; allowSourceChange?: boolean; authorizationId?: string | undefined; createAuthorization?: boolean; upgradeSelection?: boolean }>();
 const emit = defineEmits<{ account: [value: PluginAccount | undefined]; busy: [value: boolean]; dirty: [value: boolean]; upgradeAuthorization: [id: string] }>();
@@ -320,9 +320,9 @@ onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch;
       </label>
       <template v-if="cli && (mustReplace || replace)">
         <label v-for="field in cliFields" :key="field.key" class="resource-form-label">
-          {{ isZh ? field.zh : field.en }}<template v-if="field.secret">{{ t('resources.pluginAccount.writeOnlySuffix') }}</template>
+          {{ currentLocale === 'zh-CN' || currentLocale === 'zh-TW' ? field.zh : field.en }}<template v-if="field.secret">{{ t('resources.pluginAccount.writeOnlySuffix') }}</template>
           <NInput :value="cliValues[field.key] ?? ''" @update:value="value => cliValues[field.key] = value" :type="field.secret ? 'password' : 'text'"
-            :input-props="{ 'aria-label': isZh ? field.zh : field.en }" :autocomplete="field.secret ? 'new-password' : 'off'" :disabled="saving" />
+            :input-props="{ 'aria-label': currentLocale === 'zh-CN' || currentLocale === 'zh-TW' ? field.zh : field.en }" :autocomplete="field.secret ? 'new-password' : 'off'" :disabled="saving" />
         </label>
       </template>
       <label v-else-if="!cli && !oauth && plugin.auth_type !== 'none' && (mustReplace || replace)" class="resource-form-label">

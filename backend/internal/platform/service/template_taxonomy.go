@@ -33,6 +33,7 @@ type TemplateIndustryDef struct {
 type TemplateTagDef struct {
 	Tag       string
 	Dimension string
+	ZHTW      string
 	EN        string
 	JA        string
 }
@@ -139,26 +140,26 @@ var legacyTemplateCategories = map[string][]string{
 
 var templateTagDefs = []TemplateTagDef{
 	// Dimension 1: 核心能力 (capability)
-	{Tag: "数据分析", Dimension: TagDimensionCapability, EN: "Data Analysis", JA: "データ分析"},
-	{Tag: "文案创作", Dimension: TagDimensionCapability, EN: "Copywriting", JA: "コピーライティング"},
-	{Tag: "视觉视频", Dimension: TagDimensionCapability, EN: "Visual & Video", JA: "ビジュアル・動画"},
-	{Tag: "代码研发", Dimension: TagDimensionCapability, EN: "Coding & Dev", JA: "開発・コード"},
-	{Tag: "情报调研", Dimension: TagDimensionCapability, EN: "Research & Intel", JA: "リサーチ・調査"},
-	{Tag: "流程跟进", Dimension: TagDimensionCapability, EN: "Workflow & Tracking", JA: "業務フォロー"},
+	{Tag: "数据分析", Dimension: TagDimensionCapability, ZHTW: "資料分析", EN: "Data Analysis", JA: "データ分析"},
+	{Tag: "文案创作", Dimension: TagDimensionCapability, ZHTW: "文案創作", EN: "Copywriting", JA: "コピーライティング"},
+	{Tag: "视觉视频", Dimension: TagDimensionCapability, ZHTW: "視覺影片", EN: "Visual & Video", JA: "ビジュアル・動画"},
+	{Tag: "代码研发", Dimension: TagDimensionCapability, ZHTW: "程式研發", EN: "Coding & Dev", JA: "開発・コード"},
+	{Tag: "情报调研", Dimension: TagDimensionCapability, ZHTW: "情報調研", EN: "Research & Intel", JA: "リサーチ・調査"},
+	{Tag: "流程跟进", Dimension: TagDimensionCapability, ZHTW: "流程追蹤", EN: "Workflow & Tracking", JA: "業務フォロー"},
 	// Dimension 2: 协作方式 (collaboration)
-	{Tag: "定时巡检", Dimension: TagDimensionCollaboration, EN: "Scheduled Patrol", JA: "定期巡回"},
-	{Tag: "人工审批", Dimension: TagDimensionCollaboration, EN: "Human Approval", JA: "人の承認"},
-	{Tag: "多渠道分发", Dimension: TagDimensionCollaboration, EN: "Multi-Channel", JA: "マルチチャネル配信"},
-	{Tag: "并行处理", Dimension: TagDimensionCollaboration, EN: "Parallel Tasks", JA: "並列タスク"},
-	{Tag: "知识沉淀", Dimension: TagDimensionCollaboration, EN: "Knowledge Base", JA: "ナレッジ蓄積"},
+	{Tag: "定时巡检", Dimension: TagDimensionCollaboration, ZHTW: "定時巡檢", EN: "Scheduled Patrol", JA: "定期巡回"},
+	{Tag: "人工审批", Dimension: TagDimensionCollaboration, ZHTW: "人工簽核", EN: "Human Approval", JA: "人の承認"},
+	{Tag: "多渠道分发", Dimension: TagDimensionCollaboration, ZHTW: "多管道分發", EN: "Multi-Channel", JA: "マルチチャネル配信"},
+	{Tag: "并行处理", Dimension: TagDimensionCollaboration, ZHTW: "並行處理", EN: "Parallel Tasks", JA: "並列タスク"},
+	{Tag: "知识沉淀", Dimension: TagDimensionCollaboration, ZHTW: "知識沉澱", EN: "Knowledge Base", JA: "ナレッジ蓄積"},
 	// Dimension 3: 工具生态 (ecosystem)
-	{Tag: "开箱即用", Dimension: TagDimensionEcosystem, EN: "Ready to Use", JA: "すぐ使える"},
-	{Tag: "表格与PPT", Dimension: TagDimensionEcosystem, EN: "Excel & PPT", JA: "Excel・PPT"},
-	{Tag: "IM与文档", Dimension: TagDimensionEcosystem, EN: "IM & Docs", JA: "IM・ドキュメント"},
-	{Tag: "代码与仓库", Dimension: TagDimensionEcosystem, EN: "Git & Code", JA: "Git・リポジトリ"},
-	{Tag: "CRM与地图", Dimension: TagDimensionEcosystem, EN: "CRM & Maps", JA: "CRM・地図"},
-	{Tag: "联网与行情", Dimension: TagDimensionEcosystem, EN: "Web & Market Data", JA: "Web・市況データ"},
-	{Tag: "多模态生成", Dimension: TagDimensionEcosystem, EN: "Image & Video AI", JA: "画像・動画生成AI"},
+	{Tag: "开箱即用", Dimension: TagDimensionEcosystem, ZHTW: "開箱即用", EN: "Ready to Use", JA: "すぐ使える"},
+	{Tag: "表格与PPT", Dimension: TagDimensionEcosystem, ZHTW: "表格與PPT", EN: "Excel & PPT", JA: "Excel・PPT"},
+	{Tag: "IM与文档", Dimension: TagDimensionEcosystem, ZHTW: "IM與文件", EN: "IM & Docs", JA: "IM・ドキュメント"},
+	{Tag: "代码与仓库", Dimension: TagDimensionEcosystem, ZHTW: "程式碼與儲存庫", EN: "Git & Code", JA: "Git・リポジトリ"},
+	{Tag: "CRM与地图", Dimension: TagDimensionEcosystem, ZHTW: "CRM與地圖", EN: "CRM & Maps", JA: "CRM・地図"},
+	{Tag: "联网与行情", Dimension: TagDimensionEcosystem, ZHTW: "聯網與行情", EN: "Web & Market Data", JA: "Web・市況データ"},
+	{Tag: "多模态生成", Dimension: TagDimensionEcosystem, ZHTW: "多模態生成", EN: "Image & Video AI", JA: "画像・動画生成AI"},
 }
 
 var (

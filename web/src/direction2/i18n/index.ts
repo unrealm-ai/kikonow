@@ -21,6 +21,19 @@ import zhSettings from './locales/zh-CN/settings';
 import zhApi from './locales/zh-CN/api';
 import zhHome from './locales/zh-CN/home';
 
+import zhTwCommon from './locales/zh-TW/common';
+import zhTwShell from './locales/zh-TW/shell';
+import zhTwMarket from './locales/zh-TW/market';
+import zhTwChat from './locales/zh-TW/chat';
+import zhTwTasks from './locales/zh-TW/tasks';
+import zhTwWorkforce from './locales/zh-TW/workforce';
+import zhTwChannels from './locales/zh-TW/channels';
+import zhTwTriggers from './locales/zh-TW/triggers';
+import zhTwResources from './locales/zh-TW/resources';
+import zhTwSettings from './locales/zh-TW/settings';
+import zhTwApi from './locales/zh-TW/api';
+import zhTwHome from './locales/zh-TW/home';
+
 import enCommon from './locales/en-US/common';
 import enShell from './locales/en-US/shell';
 import enMarket from './locales/en-US/market';
@@ -100,6 +113,14 @@ const BUILTIN_LOCALE_OPTIONS: readonly LocaleOption[] = [
     summaryLang: 'zh',
   },
   {
+    code: 'zh-TW',
+    shortLabel: '繁',
+    label: '繁體中文',
+    htmlLang: 'zh-TW',
+    intlLocale: 'zh-TW',
+    summaryLang: 'zh-TW',
+  },
+  {
     code: 'en-US',
     shortLabel: 'EN',
     label: 'English',
@@ -151,6 +172,20 @@ const messageRegistry: Record<string, MessageDictionary> = {
     settings: zhSettings,
     api: zhApi,
     home: zhHome,
+  }),
+  'zh-TW': buildBundle({
+    common: zhTwCommon,
+    shell: zhTwShell,
+    market: zhTwMarket,
+    chat: zhTwChat,
+    tasks: zhTwTasks,
+    workforce: zhTwWorkforce,
+    channels: zhTwChannels,
+    triggers: zhTwTriggers,
+    resources: zhTwResources,
+    settings: zhTwSettings,
+    api: zhTwApi,
+    home: zhTwHome,
   }),
   'en-US': buildBundle({
     common: enCommon,
@@ -248,6 +283,15 @@ export function normalizeLocale(raw: string | null | undefined): LocaleCode | nu
       return opt.code;
     }
   }
+  if (
+    lower === 'zh-tw' ||
+    lower === 'zh-hk' ||
+    lower === 'zh-mo' ||
+    lower === 'zh-hant' ||
+    lower.startsWith('zh-hant-')
+  ) {
+    return 'zh-TW';
+  }
   if (lower === 'zh' || lower.startsWith('zh-')) return 'zh-CN';
   if (lower === 'en' || lower.startsWith('en-')) return 'en-US';
   if (lower === 'ko' || lower.startsWith('ko-')) return 'ko-KR';
@@ -307,6 +351,9 @@ function readReferrerLocale(): LocaleCode | null {
     }
     const refUrl = new URL(document.referrer);
     if (refUrl.origin !== window.location.origin) return null;
+    if (refUrl.pathname === '/zh-tw' || refUrl.pathname.startsWith('/zh-tw/')) {
+      return 'zh-TW';
+    }
     if (refUrl.pathname === '/en' || refUrl.pathname.startsWith('/en/')) {
       return 'en-US';
     }
@@ -369,7 +416,7 @@ export const availableLocales: ComputedRef<LocaleOption[]> = computed(() => [
 
 export const isZh: ComputedRef<boolean> = computed(() => currentLocale.value === 'zh-CN');
 export const isEn: ComputedRef<boolean> = computed(() => currentLocale.value === 'en-US');
-export const summaryLanguage: ComputedRef<'zh' | 'en' | 'ja'> = computed(
+export const summaryLanguage: ComputedRef<'zh' | 'zh-TW' | 'en' | 'ja'> = computed(
   () => getLocaleOption(currentLocale.value).summaryLang,
 );
 
@@ -398,7 +445,9 @@ export function setLocale(next: LocaleCode, options: SetLocaleOptions = {}): Loc
               ? 'en'
               : normalized === 'zh-CN'
                 ? 'zh'
-                : normalized === 'ko-KR'
+                : normalized === 'zh-TW'
+                  ? 'zh-tw'
+                  : normalized === 'ko-KR'
                   ? 'ko'
                   : normalized === 'ja-JP'
                     ? 'ja'
@@ -524,7 +573,7 @@ export function compareLocaleText(a: string, b: string): number {
 }
 
 export function listSeparator(): string {
-  return currentLocale.value === 'zh-CN' || currentLocale.value === 'ja-JP' ? '、' : ', ';
+  return currentLocale.value === 'zh-CN' || currentLocale.value === 'zh-TW' || currentLocale.value === 'ja-JP' ? '、' : ', ';
 }
 
 function normalizeSubPath(subPath: string): string {
@@ -533,6 +582,7 @@ function normalizeSubPath(subPath: string): string {
 
 export function landingUrl(locale: LocaleCode = currentLocale.value): string {
   if (locale === 'zh-CN') return '/about/';
+  if (locale === 'zh-TW') return '/zh-tw/';
   if (locale === 'ko-KR') return '/ko/';
   if (locale === 'ja-JP') return '/ja/';
   return '/en/';
@@ -540,14 +590,30 @@ export function landingUrl(locale: LocaleCode = currentLocale.value): string {
 
 export function docsUrl(subPath = '', locale: LocaleCode = currentLocale.value): string {
   const prefix =
-    locale === 'zh-CN' ? '/docs/' : locale === 'ko-KR' ? '/ko/docs/' : locale === 'ja-JP' ? '/ja/docs/' : '/en/docs/';
+    locale === 'zh-CN'
+      ? '/docs/'
+      : locale === 'zh-TW'
+        ? '/zh-tw/docs/'
+        : locale === 'ko-KR'
+          ? '/ko/docs/'
+          : locale === 'ja-JP'
+            ? '/ja/docs/'
+            : '/en/docs/';
   const clean = normalizeSubPath(subPath);
   return clean ? `${prefix}${clean}` : prefix;
 }
 
 export function blogUrl(subPath = '', locale: LocaleCode = currentLocale.value): string {
   const prefix =
-    locale === 'zh-CN' ? '/blog/' : locale === 'ko-KR' ? '/ko/blog/' : locale === 'ja-JP' ? '/ja/blog/' : '/en/blog/';
+    locale === 'zh-CN'
+      ? '/blog/'
+      : locale === 'zh-TW'
+        ? '/zh-tw/blog/'
+        : locale === 'ko-KR'
+          ? '/ko/blog/'
+          : locale === 'ja-JP'
+            ? '/ja/blog/'
+            : '/en/blog/';
   const clean = normalizeSubPath(subPath);
   return clean ? `${prefix}${clean}` : prefix;
 }
@@ -556,11 +622,13 @@ export function templatesUrl(subPath = '', locale: LocaleCode = currentLocale.va
   const prefix =
     locale === 'zh-CN'
       ? '/templates/'
-      : locale === 'ko-KR'
-        ? '/ko/templates/'
-        : locale === 'ja-JP'
-          ? '/ja/templates/'
-          : '/en/templates/';
+      : locale === 'zh-TW'
+        ? '/zh-tw/templates/'
+        : locale === 'ko-KR'
+          ? '/ko/templates/'
+          : locale === 'ja-JP'
+            ? '/ja/templates/'
+            : '/en/templates/';
   const clean = normalizeSubPath(subPath);
   return clean ? `${prefix}${clean}` : prefix;
 }
@@ -569,13 +637,15 @@ export function withLangQuery(url: string, locale: LocaleCode = currentLocale.va
   const code =
     locale === 'zh-CN'
       ? 'zh'
-      : locale === 'en-US'
-        ? 'en'
-        : locale === 'ko-KR'
-          ? 'ko'
-          : locale === 'ja-JP'
-            ? 'ja'
-            : locale;
+      : locale === 'zh-TW'
+        ? 'zh-tw'
+        : locale === 'en-US'
+          ? 'en'
+          : locale === 'ko-KR'
+            ? 'ko'
+            : locale === 'ja-JP'
+              ? 'ja'
+              : locale;
   const [withoutHash = '', hash = ''] = url.split('#');
   const sep = withoutHash.includes('?') ? '&' : '?';
   return `${withoutHash}${sep}lang=${encodeURIComponent(code)}${hash ? `#${hash}` : ''}`;

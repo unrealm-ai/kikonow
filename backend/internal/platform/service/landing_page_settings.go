@@ -137,6 +137,7 @@ var reservedLandingPageSegments = map[string]struct{}{
 	"templates":        {},
 	"terms":            {},
 	"webhooks":         {},
+	"zh-tw":            {},
 }
 
 // IsReservedLandingPageSegment reports whether the first path segment belongs

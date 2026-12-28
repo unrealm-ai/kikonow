@@ -408,28 +408,33 @@ func TestWebFilesServesStaticDocsAndBlogPages(t *testing.T) {
 func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{
-		"index.html":                               "<!doctype html><title>SPA</title>",
-		"angel/index.html":                         "<!doctype html><html lang=\"zh-CN\"><h1>KIKO 天使企业 0 号共创计划</h1>",
-		"en/index.html":                            "<!doctype html><html lang=\"en\"><h1>KIKO English</h1>",
-		"en/angel/index.html":                      "<!doctype html><html lang=\"en\"><h1>KIKO Angel Enterprise Program</h1>",
-		"templates/index.html":                     "<!doctype html><h1>AI 员工模板市场</h1>",
-		"templates/index.md":                       "# AI 员工模板市场\n",
-		"templates/business-analyst/index.html":    "<!doctype html><h1>经营数据分析师</h1>",
-		"templates/business-analyst.md":            "# 经营数据分析师\n",
-		"en/templates/index.html":                  "<!doctype html><html lang=\"en\"><h1>AI Employee Templates</h1>",
-		"en/templates/index.md":                    "# AI Employee Templates\n",
-		"en/templates/business-analyst/index.html": "<!doctype html><html lang=\"en\"><h1>Business Data Analyst</h1>",
-		"en/templates/business-analyst.md":         "# Business Data Analyst\n",
-		"ko/index.html":                            "<!doctype html><html lang=\"ko-KR\"><h1>KIKO 한국어</h1>",
-		"ko/angel/index.html":                      "<!doctype html><html lang=\"ko-KR\"><h1>KIKO 엔젤 프로그램</h1>",
-		"ko/templates/index.html":                  "<!doctype html><h1>AI 직원 템플릿</h1>",
-		"ko/templates/business-analyst/index.html": "<!doctype html><h1>비즈니스 데이터 분석가</h1>",
-		"ko/templates/business-analyst.md":         "# 비즈니스 데이터 분석가\n",
-		"ja/index.html":                            "<!doctype html><html lang=\"ja\"><h1>KIKO 日本語</h1>",
-		"ja/angel/index.html":                      "<!doctype html><html lang=\"ja\"><h1>KIKO エンジェル企業プログラム</h1>",
-		"ja/templates/index.html":                  "<!doctype html><h1>AI 社員テンプレート</h1>",
-		"ja/templates/business-analyst/index.html": "<!doctype html><h1>経営データアナリスト</h1>",
-		"ja/templates/business-analyst.md":         "# 経営データアナリスト\n",
+		"index.html":                                  "<!doctype html><title>SPA</title>",
+		"angel/index.html":                            "<!doctype html><html lang=\"zh-CN\"><h1>KIKO 天使企业 0 号共创计划</h1>",
+		"en/index.html":                               "<!doctype html><html lang=\"en\"><h1>KIKO English</h1>",
+		"en/angel/index.html":                         "<!doctype html><html lang=\"en\"><h1>KIKO Angel Enterprise Program</h1>",
+		"templates/index.html":                        "<!doctype html><h1>AI 员工模板市场</h1>",
+		"templates/index.md":                          "# AI 员工模板市场\n",
+		"templates/business-analyst/index.html":       "<!doctype html><h1>经营数据分析师</h1>",
+		"templates/business-analyst.md":               "# 经营数据分析师\n",
+		"en/templates/index.html":                     "<!doctype html><html lang=\"en\"><h1>AI Employee Templates</h1>",
+		"en/templates/index.md":                       "# AI Employee Templates\n",
+		"en/templates/business-analyst/index.html":    "<!doctype html><html lang=\"en\"><h1>Business Data Analyst</h1>",
+		"en/templates/business-analyst.md":            "# Business Data Analyst\n",
+		"ko/index.html":                               "<!doctype html><html lang=\"ko-KR\"><h1>KIKO 한국어</h1>",
+		"ko/angel/index.html":                         "<!doctype html><html lang=\"ko-KR\"><h1>KIKO 엔젤 프로그램</h1>",
+		"ko/templates/index.html":                     "<!doctype html><h1>AI 직원 템플릿</h1>",
+		"ko/templates/business-analyst/index.html":    "<!doctype html><h1>비즈니스 데이터 분석가</h1>",
+		"ko/templates/business-analyst.md":            "# 비즈니스 데이터 분석가\n",
+		"ja/index.html":                               "<!doctype html><html lang=\"ja\"><h1>KIKO 日本語</h1>",
+		"ja/angel/index.html":                         "<!doctype html><html lang=\"ja\"><h1>KIKO エンジェル企業プログラム</h1>",
+		"ja/templates/index.html":                     "<!doctype html><h1>AI 社員テンプレート</h1>",
+		"ja/templates/business-analyst/index.html":    "<!doctype html><h1>経営データアナリスト</h1>",
+		"ja/templates/business-analyst.md":            "# 経営データアナリスト\n",
+		"zh-tw/index.html":                            "<!doctype html><html lang=\"zh-TW\"><h1>KIKO 繁體中文</h1>",
+		"zh-tw/angel/index.html":                      "<!doctype html><html lang=\"zh-TW\"><h1>KIKO 天使企業共創計畫</h1>",
+		"zh-tw/templates/index.html":                  "<!doctype html><h1>AI 員工範本</h1>",
+		"zh-tw/templates/business-analyst/index.html": "<!doctype html><h1>營運數據分析師</h1>",
+		"zh-tw/templates/business-analyst.md":         "# 營運數據分析師\n",
 	}
 	for rel, body := range files {
 		full := filepath.Join(dir, filepath.FromSlash(rel))
@@ -464,6 +469,9 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		{"/ja", "/ja/"},
 		{"/ja/angel/index.html", "/ja/angel/"},
 		{"/ja/templates/business-analyst", "/ja/templates/business-analyst/"},
+		{"/zh-tw", "/zh-tw/"},
+		{"/zh-tw/angel/index.html", "/zh-tw/angel/"},
+		{"/zh-tw/templates/business-analyst", "/zh-tw/templates/business-analyst/"},
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.req, nil))
@@ -498,6 +506,11 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		{"/ja/templates/", "text/html; charset=utf-8", "AI 社員テンプレート"},
 		{"/ja/templates/business-analyst/", "text/html; charset=utf-8", "経営データアナリスト"},
 		{"/ja/templates/business-analyst.md", "text/markdown; charset=utf-8", "# 経営データアナリスト"},
+		{"/zh-tw/", "text/html; charset=utf-8", "KIKO 繁體中文"},
+		{"/zh-tw/angel/", "text/html; charset=utf-8", "KIKO 天使企業共創計畫"},
+		{"/zh-tw/templates/", "text/html; charset=utf-8", "AI 員工範本"},
+		{"/zh-tw/templates/business-analyst/", "text/html; charset=utf-8", "營運數據分析師"},
+		{"/zh-tw/templates/business-analyst.md", "text/markdown; charset=utf-8", "# 營運數據分析師"},
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
@@ -506,7 +519,7 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		}
 	}
 
-	for _, missing := range []string{"/angel/missing/", "/en/angel/missing/", "/templates/missing/", "/en/templates/missing/", "/ko/angel/missing/", "/ko/templates/missing/", "/ja/angel/missing/", "/ja/templates/missing/"} {
+	for _, missing := range []string{"/angel/missing/", "/en/angel/missing/", "/templates/missing/", "/en/templates/missing/", "/ko/angel/missing/", "/ko/templates/missing/", "/ja/angel/missing/", "/ja/templates/missing/", "/zh-tw/angel/missing/", "/zh-tw/templates/missing/"} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, missing, nil))
 		if w.Code != http.StatusNotFound {

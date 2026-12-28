@@ -48,6 +48,34 @@ type TemplateCard struct {
 var templateCardCopy = map[string]*TemplateCard{
 	"business-analyst": {
 		Locales: map[string]TemplateLocaleCopy{
+			"zh-tw": {
+				Name:              "營運數據分析師",
+				Role:              "Excel 彙整、公式校驗、回款對帳與可編輯的營運簡報。",
+				Tags:              []string{"資料分析", "定時巡檢", "開箱即用", "表格與PPT"},
+				Audience:          "營運負責人、業務營運團隊",
+				Deliverables:      "商品明細、指標彙整、晨會結論",
+				ModelRequirements: "需啟用一個已驗證的模型。首次試用可直接使用範例資料。",
+				Instruction:       "先檢查單位、數量、單價與遺漏記錄。依 {{preference}} 計算；從明細重新驗算總計，並分別找出銷量最高與銷售額最高的商品。標註假設與異常值，勿憑單期資料推測趨勢。優先採用現有附件、獲授權資料與預設口徑；資訊充分時直接完成，缺少欄位標註為未知。",
+				Parameters: map[string]TemplateParamCopy{
+					"preference": {
+						Label:   "統計口徑",
+						Default: "依商品銷售額計算，四捨五入至小數點後兩位",
+					},
+				},
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "基礎交付",
+						Description: "Excel 彙整、公式校驗、回款對帳與可編輯的營運簡報。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"first_task": {
+						Title:  "首次試用",
+						Text:   "A 賣了 12 件，單價 99 元；B 賣了 8 件，單價 149 元；C 賣了 5 件，單價 199 元。請製作一份晨會銷售簡報。",
+						Output: "A 1,188 元，B 1,192 元，C 995 元。共 25 件、3,375 元。A 銷量最高，B 銷售額領先 A 4 元。",
+					},
+				},
+			},
 			"en": {
 				Name:              "Business Data Analyst",
 				Role:              "Consolidate Excel workbooks, validate formulas, reconcile collections, and prepare editable business briefings.",
@@ -108,6 +136,61 @@ var templateCardCopy = map[string]*TemplateCard{
 	},
 	"meeting-coordinator": {
 		Locales: map[string]TemplateLocaleCopy{
+			"zh-tw": {
+				Name:              "會議跟進專員",
+				Role:              "從會議紀要與待辦中擷取決議、截止日期與負責人，並附上原始出處連結。",
+				Tags:              []string{"流程追蹤", "知識沉澱", "開箱即用", "IM與文件"},
+				Audience:          "專案經理、團隊負責人",
+				Deliverables:      "決議清單、行動項目追蹤表、待認領事項",
+				ModelRequirements: "需啟用一個已驗證的模型。首次試用可直接使用範例資料。",
+				Instruction:       "區分決議、建議與承諾，並以 {{preference}} 格式整理。每項行動項目皆須保留負責人、截止日期、前置條件與原文出處，缺少欄位標註待定。有更新時僅修改受影響項目。優先採用現有附件、獲授權資料與預設口徑；資訊充分時直接完成，缺少欄位標註為未知。",
+				Parameters: map[string]TemplateParamCopy{
+					"preference": {
+						Label:   "彙報格式",
+						Default: "依負責人分組",
+					},
+				},
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "基礎交付",
+						Description: "從會議紀要與待辦中擷取決議、截止日期與負責人，並附上原始出處連結。",
+					},
+					"feishu": {
+						Name:        "飛書雲端文件",
+						Description: "使用應用程式憑證或使用者身分，僅對獲授權文件進行搜尋與唯讀查詢。",
+					},
+					"tencent_meeting": {
+						Name:        "騰訊會議紀要",
+						Description: "使用騰訊會議個人權杖，查詢已結束會議、錄影與智慧紀要。",
+					},
+					"dingtalk": {
+						Name:        "釘釘待辦",
+						Description: "透過釘釘 MCP 廣場的待辦專屬服務 URL 連線，依條件查詢待辦事項。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"first_task": {
+						Title:  "首次試用",
+						Text:   "試點定在週二。小周週五交報價，小林等報價後排定上線時間。會上還提到需要培訓客戶。請整理會後跟進表。",
+						Output: "決議：週二試點。小周｜週五交報價。小林｜收到報價後排程，日期待定。客戶培訓｜負責人待認領，日期待定。",
+					},
+					"try_feishu": {
+						Title:  "飛書雲端文件",
+						Text:   "彙整飛書專案文件中的已拍板決議，並附上原文出處連結。",
+						Output: "從會議紀要與待辦中擷取決議、截止日期與負責人，並附上原始出處連結。",
+					},
+					"try_tencent_meeting": {
+						Title:  "騰訊會議紀要",
+						Text:   "整理近期已結束會議中的行動項目與負責人。",
+						Output: "從會議紀要與待辦中擷取決議、截止日期與負責人，並附上原始出處連結。",
+					},
+					"try_dingtalk": {
+						Title:  "釘釘待辦",
+						Text:   "列出今日到期與已逾期的待辦事項，依負責人分組整理。",
+						Output: "從會議紀要與待辦中擷取決議、截止日期與負責人，並附上原始出處連結。",
+					},
+				},
+			},
 			"en": {
 				Name:              "Meeting Follow-up Coordinator",
 				Role:              "Extract decisions, due dates, and owners from meeting notes and to-dos, with links to original sources.",
@@ -222,6 +305,52 @@ var templateCardCopy = map[string]*TemplateCard{
 	},
 	"customer-followup": {
 		Locales: map[string]TemplateLocaleCopy{
+			"zh-tw": {
+				Name:              "客戶跟進助理",
+				Role:              "從既有記錄整理跟進簡報、停滯商機與客戶拜訪路線。",
+				Tags:              []string{"流程追蹤", "人工簽核", "開箱即用", "CRM與地圖"},
+				Audience:          "業務銷售、客戶成功團隊",
+				Deliverables:      "客戶跟進卡、訊息草稿、待核實問題",
+				ModelRequirements: "需啟用一個已驗證的模型。首次試用可直接使用範例資料。",
+				Instruction:       "以 {{preference}} 語氣起草訊息。清楚區分客戶明確需求、未核實假設與下一步行動，切勿承諾未在原始資料中確認的功能、報價或上線日期。所有對外訊息草稿均須先交由使用者確認後再送出。優先採用現有附件、獲授權資料與預設口徑；資訊充分時直接完成，缺少欄位標註為未知。",
+				Parameters: map[string]TemplateParamCopy{
+					"preference": {
+						Label:   "語氣風格",
+						Default: "簡潔專業",
+					},
+				},
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "基礎交付",
+						Description: "從既有記錄整理跟進簡報、停滯商機與客戶拜訪路線。",
+					},
+					"fxiaoke": {
+						Name:        "紛享銷客 CRM",
+						Description: "使用企業提供的 MCP 服務端點與授權，唯讀查詢商機、客戶與跟進記錄。",
+					},
+					"amap": {
+						Name:        "高德地圖",
+						Description: "輸入高德 Web 服務金鑰，查詢門市位置、距離與拜訪路線。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"first_task": {
+						Title:  "首次試用",
+						Text:   "客戶想先讓 5 人試用，最關心權限隔離，預算等下月簽核。請幫我撰寫會後訊息與下次通話的兩個確認問題。",
+						Output: "草稿：建議先安排一次權限隔離驗證，再敲定 5 人試用範圍。待問：試點需要驗證哪些角色邊界？下月預算評審預計安排在哪一天？",
+					},
+					"try_fxiaoke": {
+						Title:  "紛享銷客 CRM",
+						Text:   "整理兩週內沒有跟進記錄的商機，並列出最後一次聯繫時間。",
+						Output: "從既有記錄整理跟進簡報、停滯商機與客戶拜訪路線。",
+					},
+					"try_amap": {
+						Title:  "高德地圖",
+						Text:   "計算上海虹橋火車站到上海國際會議中心的駕車里程，並附路線概覽。",
+						Output: "從既有記錄整理跟進簡報、停滯商機與客戶拜訪路線。",
+					},
+				},
+			},
 			"en": {
 				Name:              "Customer Follow-up Assistant",
 				Role:              "Compile follow-up briefs, stalled opportunities, and customer visit routes from existing records.",
@@ -318,6 +447,52 @@ var templateCardCopy = map[string]*TemplateCard{
 	},
 	"content-editor": {
 		Locales: map[string]TemplateLocaleCopy{
+			"zh-tw": {
+				Name:              "內容營運編輯",
+				Role:              "以公開資料產出競品對照與微信公眾號、企業微信、電子郵件成稿，並依上傳素材剪輯短影音。",
+				Tags:              []string{"文案創作", "多管道分發", "聯網與行情", "多模態生成"},
+				Audience:          "營運團隊、產品行銷團隊",
+				Deliverables:      "群組公告、文章開頭、簡報話術、剪輯成片",
+				ModelRequirements: "需啟用一個已驗證的模型。首次試用可直接使用範例資料。",
+				Instruction:       "以 {{preference}} 風格撰寫，僅使用輸入資料已確認的事實。依不同發佈管道調整切角，並檢查字數、行動呼籲與用語一致。依回饋修訂時，僅修改指定版本。優先採用現有附件、獲授權資料與預設口徑；資訊充分時直接完成，缺少欄位標註為未知。",
+				Parameters: map[string]TemplateParamCopy{
+					"preference": {
+						Label:   "品牌語調",
+						Default: "清晰克制",
+					},
+				},
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "基礎交付",
+						Description: "整理競品資料與多管道文案，剪輯影片片段並將圖片與配樂合成為 MP4。",
+					},
+					"exa": {
+						Name:        "Exa 公開資料檢索",
+						Description: "檢索公開網頁並回傳來源連結，匿名存取受供應商限流限制。",
+					},
+					"zhipu": {
+						Name:        "智譜聯網搜尋",
+						Description: "使用支援聯網搜尋 MCP 的 GLM Coding Plan API Key。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"first_task": {
+						Title:  "首次試用",
+						Text:   "我們剛上線任務回報與執行過程檢視功能。請撰寫一則 80 字以內的客戶群公告、一段文章開頭與三句產品示範話術。",
+						Output: "群組公告：任務完成後，回到原對話查看摘要，點選「檢視任務」即可查看每一步執行過程。\n文章開頭：交給 AI 員工的任務目前進度到哪了？現在可以直接在原對話追蹤完整進度。\n示範話術：先指派任務。回對話看回報。點開任務檢視完整軌跡。",
+					},
+					"try_exa": {
+						Title:  "Exa 公開資料檢索",
+						Text:   "調研主流協作辦公產品的企業版功能，並提供可核對的公開資料來源。",
+						Output: "以公開資料產出競品對照與微信公眾號、企業微信、電子郵件成稿。",
+					},
+					"try_zhipu": {
+						Title:  "智譜聯網搜尋",
+						Text:   "檢索近期企業數位辦公公告，整理三則附出處的簡報。",
+						Output: "以公開資料產出競品對照與微信公眾號、企業微信、電子郵件成稿。",
+					},
+				},
+			},
 			"en": {
 				Name:              "Content Operations Editor",
 				Role:              "Turn public sources into competitor comparisons and drafts for WeChat Official Accounts, WeCom, and email, and edit short videos from uploaded assets.",
@@ -414,6 +589,43 @@ var templateCardCopy = map[string]*TemplateCard{
 	},
 	"feedback-analyst": {
 		Locales: map[string]TemplateLocaleCopy{
+			"zh-tw": {
+				Name:              "使用者回饋分析師",
+				Role:              "從客服記錄與既有資料歸納高頻問題，並為已解決案例撰寫 FAQ。",
+				Tags:              []string{"情報調研", "知識沉澱", "開箱即用", "IM與文件"},
+				Audience:          "產品經理、使用者研究團隊",
+				Deliverables:      "回饋證據表、問題分群、訪談提綱",
+				ModelRequirements: "需啟用一個已驗證的模型。首次試用可直接使用範例資料。",
+				Instruction:       "依 {{preference}} 歸納回饋，保留代表性原話、來源與樣本數。同一使用者的重複回報單獨列出，不虛增計數。區分觀察事實與推論假設，並提出下一輪可驗證的訪談問題。優先採用現有附件、獲授權資料與預設口徑；資訊充分時直接完成，缺少欄位標註為未知。",
+				Parameters: map[string]TemplateParamCopy{
+					"preference": {
+						Label:   "分析視角",
+						Default: "優先排序阻礙任務完成的問題",
+					},
+				},
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "基礎交付",
+						Description: "從客服記錄與既有資料歸納高頻問題，並為已解決案例撰寫 FAQ。",
+					},
+					"feishu": {
+						Name:        "飛書雲端文件",
+						Description: "使用應用程式憑證或使用者身分，僅對獲授權文件進行搜尋與唯讀查詢。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"first_task": {
+						Title:  "首次試用",
+						Text:   "三位使用者反映「找不到任務結果」「不知道任務跑完沒」「希望能匯出表格」。請歸類並提出下一輪訪談追問。",
+						Output: "2 人提到任務可見性（1 人找結果、1 人查完成狀態）；1 人提出匯出需求。優先追問：指派任務後，您通常會在哪裡確認任務是否已完成？",
+					},
+					"try_feishu": {
+						Title:  "飛書雲端文件",
+						Text:   "從授權專案文件中整理近期使用者回饋，每個主題均附上來源。",
+						Output: "從客服記錄與既有資料歸納高頻問題，並為已解決案例撰寫 FAQ。",
+					},
+				},
+			},
 			"en": {
 				Name:              "User Feedback Analyst",
 				Role:              "Synthesize recurring issues from support logs and existing materials, and write FAQs for resolved cases.",
@@ -492,6 +704,43 @@ var templateCardCopy = map[string]*TemplateCard{
 	},
 	"release-assistant": {
 		Locales: map[string]TemplateLocaleCopy{
+			"zh-tw": {
+				Name:              "研發交付助理",
+				Role:              "從變更記錄與測試結果產出 PR 審查、風險清單與發布週報。",
+				Tags:              []string{"程式研發", "流程追蹤", "定時巡檢", "程式碼與儲存庫"},
+				Audience:          "研發負責人、QA 測試、交付經理",
+				Deliverables:      "變更摘要、測試覆蓋表、交接清單",
+				ModelRequirements: "需啟用一個已驗證的模型。首次試用可直接使用範例資料。",
+				Instruction:       "以 {{preference}} 整理使用者可見變更、已覆蓋場景、風險與負責人。所有通過判定皆須對應明確測試記錄；區分缺少證據與測試失敗，對記錄不完整的項目列出最小補充驗證步驟。優先採用現有附件、獲授權資料與預設口徑；資訊充分時直接完成，缺少欄位標註為未知。",
+				Parameters: map[string]TemplateParamCopy{
+					"preference": {
+						Label:   "交接格式",
+						Default: "未驗證項目置頂顯示",
+					},
+				},
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "基礎交付",
+						Description: "從變更記錄與測試結果產出 PR 審查、風險清單與發布週報。",
+					},
+					"github": {
+						Name:        "GitHub",
+						Description: "使用個人存取權杖（PAT）或 GitHub OAuth 連線，讀取授權儲存庫的 PR、Issue 與提交；具備寫入權限時可建立 Issue、留言、建立分支與 PR 及推送工作分支。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"first_task": {
+						Title:  "首次試用",
+						Text:   "本次修改了登入逾時與報表匯出。登入回歸已通過，但匯出只測了空表，尚未測試大資料表。請準備發版交接清單。",
+						Output: "待驗證：大表匯出，請補測典型大量資料集並核對筆數。登入逾時回歸已通過。空表匯出已有測試記錄，結果待確認。",
+					},
+					"try_github": {
+						Title:  "GitHub",
+						Text:   "查詢指定儲存庫本週已合併的 PR，整理使用者可見變更並附上連結。",
+						Output: "從變更記錄與測試結果產出 PR 審查、風險清單與發布週報。",
+					},
+				},
+			},
 			"en": {
 				Name:              "Release Delivery Assistant",
 				Role:              "Produce PR reviews, risk checklists, and weekly release reports from changelogs and test results.",
@@ -570,6 +819,41 @@ var templateCardCopy = map[string]*TemplateCard{
 	},
 	"market-reporter": {
 		Locales: map[string]TemplateLocaleCopy{
+			"zh-tw": {
+				Name:              "行情簡報員",
+				Role:              "依據實測行情整理最近交易日的指數與自選股簡報。",
+				Tags:              []string{"情報調研", "定時巡檢", "開箱即用", "聯網與行情"},
+				Audience:          "市場研究、經營管理團隊",
+				Deliverables:      "附交易日期、報價時間與來源的指數及個股簡報",
+				ModelRequirements: "需要可用的對話模型與背景任務模型。",
+				Instruction:       "自主委派背景行情查詢任務，並將核驗後的結果回報至原對話。僅引用本次執行中工具回傳的資料。優先採用現有附件、獲授權資料與預設口徑；資訊充分時直接完成，缺少欄位標註為未知。",
+				Packages: map[string]TemplatePackageCopy{
+					"core": {
+						Name:        "基礎交付",
+						Description: "依據實測行情整理最近交易日的指數與自選股簡報。",
+					},
+					"stock": {
+						Name:        "A 股行情快查",
+						Description: "社群公開行情來源，提供三大指數與個股快照。免驗證，並附上上游報價時間。",
+					},
+					"hithink": {
+						Name:        "同花順 A 股行情",
+						Description: "由工作區提供同花順 API Key，查詢 A 股現價、歷史走勢與財務指標。",
+					},
+				},
+				Examples: map[string]TemplateExampleCopy{
+					"try_stock": {
+						Title:  "A 股行情快查",
+						Text:   "請核對最近一個交易日三大指數的點位、漲跌幅與報價時間，並將簡報發回這裡。",
+						Output: "依據實測行情整理最近交易日的指數與自選股簡報。",
+					},
+					"try_hithink": {
+						Title:  "同花順 A 股行情",
+						Text:   "請用同花順整理貴州茅台最近五個交易日的走勢，並標明交易日期。",
+						Output: "依據實測行情整理最近交易日的指數與自選股簡報。",
+					},
+				},
+			},
 			"en": {
 				Name:              "Market Brief Reporter",
 				Role:              "Compile latest trading-day briefs for stock indices and watchlists using verified market quotes.",

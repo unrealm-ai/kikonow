@@ -26,6 +26,7 @@ async function createMinimalReadmeFixture() {
   const filesToCopy = [
     'README.md',
     'docs/zh-CN/README.md',
+    'docs/zh-TW/README.md',
     'docs/ja-JP/README.md',
     'docs/ko-KR/README.md',
     'docs/ar-SA/README.md',
@@ -60,6 +61,7 @@ async function createMinimalReadmeFixture() {
 test('slugifyHeading matches GitHub anchors for English, Chinese, Japanese, and Arabic headings', () => {
   assert.equal(slugifyHeading('Quick Start'), 'quick-start');
   assert.equal(slugifyHeading('快速开始'), '快速开始');
+  assert.equal(slugifyHeading('快速開始'), '快速開始');
   assert.equal(slugifyHeading('クイックスタート'), 'クイックスタート');
   assert.equal(slugifyHeading('빠른 시작'), '빠른-시작');
   assert.equal(slugifyHeading('البدء السريع'), 'البدء-السريع');
@@ -70,16 +72,18 @@ test('repository passes all multi-language i18n checks (README, docs, landing, c
   const result = runAllI18nChecks(repoRoot);
   assert.deepEqual(result.errors, [], `Unexpected i18n errors:\n${result.errors.join('\n')}`);
   assert.equal(result.ok, true);
-  assert.equal(result.sections.readme.stats.localesChecked, 5);
+  assert.equal(result.sections.readme.stats.localesChecked, 6);
   assert.ok(result.sections.docs.stats.zh_docs >= 12);
+  assert.equal(result.sections.docs.stats.zh_docs, result.sections.docs.stats['zh-tw_docs']);
   assert.equal(result.sections.docs.stats.zh_docs, result.sections.docs.stats.en_docs);
   assert.equal(result.sections.docs.stats.zh_docs, result.sections.docs.stats.ko_docs);
   assert.equal(result.sections.docs.stats.zh_docs, result.sections.docs.stats.ja_docs);
   assert.ok(result.sections.docs.stats.zh_blog >= 8);
+  assert.equal(result.sections.docs.stats.zh_blog, result.sections.docs.stats['zh-tw_blog']);
   assert.equal(result.sections.docs.stats.zh_blog, result.sections.docs.stats.en_blog);
   assert.equal(result.sections.docs.stats.zh_blog, result.sections.docs.stats.ko_blog);
   assert.equal(result.sections.docs.stats.zh_blog, result.sections.docs.stats.ja_blog);
-  assert.equal(result.sections.landing.stats.pagesChecked, 8);
+  assert.equal(result.sections.landing.stats.pagesChecked, 10);
   assert.ok(result.sections.landing.stats.reservedSegments >= 25);
   assert.ok(result.sections.catalog.stats.templates >= 7);
 });
@@ -115,6 +119,7 @@ test('checkReadmeI18n rejects README_ZH.md regression, broken images, structural
       'utf8',
     );
     res = checkReadmeI18n(dir);
+    assert.ok(res.errors.some((e) => e.includes('docs/zh-TW/README.md: markdown table row counts')), res.errors.join('\n'));
     assert.ok(res.errors.some((e) => e.includes('docs/ja-JP/README.md: markdown table row counts')), res.errors.join('\n'));
     assert.ok(res.errors.some((e) => e.includes('docs/ar-SA/README.md: markdown table row counts')), res.errors.join('\n'));
     await fs.writeFile(enPath, origEn, 'utf8');
@@ -146,9 +151,9 @@ test('checkReadmeI18n enforces PR diff sync for canonical README edits and bilin
     let res = checkReadmeI18n(dir, { changedFiles: ['README.md'] });
     assert.ok(res.errors.some((e) => e.includes('without updating all README language versions')), res.errors.join('\n'));
 
-    // Editing all 5 READMEs passes.
+    // Editing all 6 READMEs passes.
     res = checkReadmeI18n(dir, {
-      changedFiles: ['README.md', 'docs/zh-CN/README.md', 'docs/ja-JP/README.md', 'docs/ko-KR/README.md', 'docs/ar-SA/README.md'],
+      changedFiles: ['README.md', 'docs/zh-CN/README.md', 'docs/zh-TW/README.md', 'docs/ja-JP/README.md', 'docs/ko-KR/README.md', 'docs/ar-SA/README.md'],
     });
     assert.deepEqual(res.errors, []);
 
@@ -184,21 +189,28 @@ test('checkDocsAndBlogI18n catches missing translationKey pairs and leaked Chine
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'kiko-docs-i18n-test-'));
   try {
     await fs.mkdir(path.join(dir, 'web/content/zh/docs'), { recursive: true });
+    await fs.mkdir(path.join(dir, 'web/content/zh-tw/docs'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/en/docs'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/ko/docs'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/ja/docs'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/zh/blog'), { recursive: true });
+    await fs.mkdir(path.join(dir, 'web/content/zh-tw/blog'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/en/blog'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/ko/blog'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/ja/blog'), { recursive: true });
     await fs.writeFile(
       path.join(dir, 'web/content/site.config.json'),
-      JSON.stringify({ locales: { zh: {}, en: {}, ko: {}, ja: {} } }),
+      JSON.stringify({ locales: { zh: {}, 'zh-tw': {}, en: {}, ko: {}, ja: {} } }),
       'utf8',
     );
     await fs.writeFile(
       path.join(dir, 'web/content/zh/docs/intro.md'),
       '---\ntitle: "简介"\ntranslationKey: "doc-intro"\n---\n\n中文内容。\n',
+      'utf8',
+    );
+    await fs.writeFile(
+      path.join(dir, 'web/content/zh-tw/docs/intro.md'),
+      '---\ntitle: "簡介"\ntranslationKey: "doc-intro"\n---\n\n繁體中文內容。\n',
       'utf8',
     );
     await fs.writeFile(
@@ -210,13 +222,14 @@ test('checkDocsAndBlogI18n catches missing translationKey pairs and leaked Chine
     await fs.writeFile(path.join(dir, 'web/content/ja/docs/intro.md'), '---\ntitle: "概要"\ntranslationKey: "doc-intro"\n---\n\n日本語の本文です。\n', 'utf8');
     assert.deepEqual(checkDocsAndBlogI18n(dir).errors, []);
 
-    // Add orphan zh blog post without EN/KO/JA counterparts.
+    // Add orphan zh blog post without ZH-TW/EN/KO/JA counterparts.
     await fs.writeFile(
       path.join(dir, 'web/content/zh/blog/orphan.md'),
       '---\ntitle: "孤儿文章"\ntranslationKey: "blog-orphan"\n---\n\n正文。\n',
       'utf8',
     );
     let res = checkDocsAndBlogI18n(dir);
+    assert.ok(res.errors.some((e) => e.includes('has no Traditional Chinese counterpart')), res.errors.join('\n'));
     assert.ok(res.errors.some((e) => e.includes('has no English counterpart')), res.errors.join('\n'));
     assert.ok(res.errors.some((e) => e.includes('has no Korean counterpart')), res.errors.join('\n'));
     assert.ok(res.errors.some((e) => e.includes('has no Japanese counterpart')), res.errors.join('\n'));
@@ -241,8 +254,10 @@ test('checkLandingPagesI18n catches mirror drift and backend/web reserved segmen
       'landing.html',
       'landing.en.html',
       'web/content/zh/landing.html',
+      'web/content/zh-tw/landing.html',
       'web/content/en/landing.html',
       'web/content/zh/angel.html',
+      'web/content/zh-tw/angel.html',
       'web/content/en/angel.html',
       'web/content/ko/landing.html',
       'web/content/ko/angel.html',
