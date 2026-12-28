@@ -17,7 +17,12 @@ func (s *Server) publicTaskExecutionHistory(w http.ResponseWriter, r *http.Reque
 	if err == nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		defer cancel()
-		page, err = s.Service.PublicTaskEventHistory(ctx, token, r.URL.Query().Get("cursor"))
+		actor, authErr := s.taskDetailSessionActor(ctx, taskDetailSessionCookie(r))
+		if authErr != nil {
+			err = authErr
+		} else {
+			page, err = s.Service.PublicTaskEventHistory(ctx, token, actor, r.URL.Query().Get("cursor"))
+		}
 	}
 	writeTaskDetailJSON(w, page, id, err)
 }
@@ -25,11 +30,16 @@ func (s *Server) publicTaskExecutionHistory(w http.ResponseWriter, r *http.Reque
 func (s *Server) streamPublicTaskExecution(w http.ResponseWriter, r *http.Request) {
 	id := taskDetailHeaders(w)
 	token, err := taskDetailBearer(r)
+	sessionCookie := taskDetailSessionCookie(r)
 	after := r.Header.Get("Last-Event-ID")
 	load := func(parent context.Context, cursor string) ([]json.RawMessage, string, func(int64) (string, error), error) {
 		ctx, cancel := context.WithTimeout(parent, 5*time.Second)
 		defer cancel()
-		return s.Service.PublicTaskEventBatch(ctx, token, cursor)
+		actor, authErr := s.taskDetailSessionActor(ctx, sessionCookie)
+		if authErr != nil {
+			return nil, "", nil, authErr
+		}
+		return s.Service.PublicTaskEventBatch(ctx, token, actor, cursor)
 	}
 	var items []json.RawMessage
 	var next string

@@ -5,7 +5,7 @@ description: "KIKO（KIKONOW、kikoteam.com）のセキュリティアーキテ�
 directAnswer: "KIKO（KIKONOW、kikoteam.com）はすべての認可判断を Backend サーバー側へ集約しています。3 階層のワークスペース RBAC（owner / admin / member）、DM・グループ・トリガー別に権限範囲を切るバージョン固定能力パッケージ、暗号化・非再表示の認証情報、HttpOnly Cookie + CSRF 保護、招待・タスクリンクの no-referrer 保護、プライベートネットワーク MCP エンドポイント向けの明示的 CIDR 許可リストを備えています。"
 category: governance
 order: 2
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-29"
 publishedAt: "2026-12-06"
 translationKey: security-governance
 tags: ["セキュリティ", "権限管理", "RBAC", "ガバナンス", "プライバシー"]
@@ -18,7 +18,7 @@ faq:
   - q: "一般のワークスペースメンバーは、モデルの API キーやプラグインシークレットを閲覧・エクスポートできますか？"
     a: "いいえ。一般メンバーは設定画面が読み取り専用に制限されているだけでなく、オーナーや管理者であっても一度保存したシークレット（モデル、SMTP、OAuth、MCP など）を API や UI から平文で確認することはできません。すべてのシークレットは KIKO_AUTH_SECRET で暗号化された状態でデータベースに保存されます。"
   - q: "なぜ KIKO はデフォルトで全体に Referrer-Policy: no-referrer を強制しているのですか？"
-    a: "匿名タスク詳細リンク（/tasks/<token>）やワークスペース招待リンク（/invite/<token>）には機密のベアラートークンが含まれる場合があります。Referrer-Policy: no-referrer、Cache-Control: no-store、X-Robots-Tag: noindex, nofollow, noarchive を維持することで、外部リンクの Referer ヘッダー経由でのトークン漏えいや検索エンジンへのインデックス登録を防ぎます。"
+    a: "タスク共有リンク（/tasks/<token>）やワークスペース招待リンク（/invite/<token>）には機密のベアラートークンが含まれる場合があります。未ログインでのタスク共有リンク閲覧はステータスと配信確認済みの報告概要のみを返し、実行ログ全体や成果物には権限のあるアカウントでのログインが必要です。あわせて Referrer-Policy: no-referrer、Cache-Control: no-store、X-Robots-Tag: noindex, nofollow, noarchive を維持することで、外部リンクの Referer ヘッダー経由での漏えいや検索エンジンへのインデックス登録を防ぎます。"
   - q: "社内 MCP 設定が SSRF ポートスキャンに悪用されるのをどのように防いでいますか？"
     a: "セルフホスト環境では、プライベートネットワークアドレスへのアクセスはデフォルトでブロックされます。運用管理者は MCP プライベートネットワーク設定で信頼できる特定のプライベートサブネットのみを許可できますが、ループバックおよびリンクローカルアドレスは恒久的にブロックされ、許可することはできません。"
 ---
@@ -58,7 +58,7 @@ KIKO におけるチャネル横断のツール呼び出しは、すべて以下
 
 | 保護対象 | プラットフォーム組み込み制御 | デプロイ側での推奨対策 |
 | :--- | :--- | :--- |
-| `/tasks/<token>` タスク共有リンク | `Cache-Control: no-store`、`Referrer-Policy: no-referrer`、`X-Robots-Tag: noindex, nofollow, noarchive` | Nginx / CDN / WAF で当該パスの生 URI ログ出力を無効化（[セルフホスト・本番デプロイガイド](/ja/docs/self-hosted-deployment/)を参照） |
+| `/tasks/<token>` タスク共有リンク | 未ログイン時はタイトル・ステータス・配信確認済みの報告概要のみ返却し、実行履歴・成果物ダウンロード・タスク操作には閲覧権限のあるログイン済みセッションを要求。さらに `Cache-Control: no-store`、`Referrer-Policy: no-referrer`、`X-Robots-Tag: noindex, nofollow, noarchive` を付与 | Nginx / CDN / WAF で当該パスの生 URI ログ出力を無効化（[セルフホスト・本番デプロイガイド](/ja/docs/self-hosted-deployment/)を参照） |
 | `/invite/<token>` ワークスペース招待リンク | 読み取り直後にアドレスバーから除去し、ページメモリ内のみで保持（Storage やログへ未記録）＋上記セキュリティヘッダー | リバースプロキシのアクセスログに完全な招待 URL を残さない |
 | 内部連携 API・内部 MCP パス | 内部用の `KIKO_ENGINE_TOKEN` / `KIKO_HUB_TOKEN` リクエストのみを受理 | パブリックなリバースプロキシで `/api/internal/v1/` および 6 つの内部 `/mcp/*` プレフィックスに HTTP `403` を返却 |
 | リモート MCP アウトバウンド通信 | デフォルトでプライベートネットワークを遮断し、ループバックおよびリンクローカルアドレスを恒久拒否 | 社内 MCP サーバーへ接続する場合は、プラットフォーム管理 > 連携設定で正確な CIDR を指定 |

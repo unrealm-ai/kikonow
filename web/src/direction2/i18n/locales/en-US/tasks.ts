@@ -120,6 +120,15 @@ const tasks: Record<keyof typeof zh, string> = {
   'public.signinSubtitle': 'Sign in to view all tasks you have access to in the workspace.',
   'public.signinAction': 'Sign in to KIKO',
   'public.invalidLink': 'This task detail link is invalid.',
+  'public.summaryHeading': 'Task Summary & Published Updates',
+  'public.summaryEmpty': 'No published report text yet. Task status will update automatically as execution progresses.',
+  'public.summaryTruncated': 'Showing only the most recent published updates.',
+  'public.loginGateTitle': 'Sign in to KIKO to view execution details and artifacts',
+  'public.loginGateBody': 'Unauthenticated links only display task status and published report summaries. Sign in with an authorized KIKO account to inspect the full execution log and download artifacts.',
+  'public.forbiddenGateTitle': 'Current account cannot view execution details or artifacts',
+  'public.forbiddenGateBody': 'Your signed-in account does not belong to this task workspace or lacks access to this employee, so only the task summary is shown. Switch to an authorized account and check again.',
+  'public.recheckAccess': 'Refresh access',
+  'public.switchAccountAction': 'Switch account in KIKO',
 
   // views/PlatformTraceReplay.vue & components/TraceEntryActions.vue
   'trace.kind.conversation': 'Conversation ID',
@@ -599,7 +608,7 @@ const tasks: Record<keyof typeof zh, string> = {
   'detail.meta.latestResult': 'Latest turn result',
   'detail.meta.latestResultSummary': 'Latest turn result (summary)',
   'detail.guestBoundaryNote':
-    'This guest link only authorizes viewing this task and its approved artifacts. Workspace task lists and related task links are unavailable.',
+    'This shared task link only authorizes viewing this task and its approved artifacts when signed in with an authorized account. Workspace task lists and related task links are unavailable.',
   'detail.inputs.empty': 'No input records yet',
   'detail.inputs.heading': 'Input {seq} · {status}',
   'detail.inputs.mode.confirmation': 'Confirmation reply',

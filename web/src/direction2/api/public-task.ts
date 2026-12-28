@@ -3,12 +3,14 @@ import { D2ApiError } from './client';
 import type { EventPage } from './manager';
 import type { TaskProgress } from './tasks';
 
+export type PublicTaskDetailAccess = 'full' | 'login_required' | 'forbidden';
 export interface TaskActivity { kind: string; text: string; occurred_at: string }
 export interface TaskArtifact { id: string; name: string; size: number }
 export interface PublicTask {
   progress?: Pick<TaskProgress, 'phase'>;
   title: string;
   status: string;
+  detail_access: PublicTaskDetailAccess;
   permission: 'read' | 'write';
   can_append: boolean;
   can_stop: boolean;
@@ -32,8 +34,9 @@ async function request(token: string, signal: AbortSignal, suffix = '', init: Re
   const headers = new Headers(init.headers);
   headers.set('Authorization', 'Bearer ' + token);
   if (init.body !== undefined) headers.set('Content-Type', 'application/json');
+  if (init.method && !['GET', 'HEAD'].includes(init.method)) headers.set('X-CSRF-Protection', '1');
   const response = await fetch(path + suffix, {
-    ...init, headers, signal, credentials: 'omit', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
+    ...init, headers, signal, credentials: 'same-origin', redirect: 'error', cache: 'no-store', referrerPolicy: 'no-referrer',
   });
   if (response.ok) return response;
   const body = await response.json().catch(() => null);
@@ -48,6 +51,7 @@ export function parseTaskSnapshot(value: unknown): PublicTask {
   if (!value || typeof value !== 'object') throw new Error(t('api.publicTask.invalidFormat'));
   const task = value as Partial<PublicTask>;
   if (typeof task.cursor !== 'string' || !task.cursor || typeof task.title !== 'string' || typeof task.status !== 'string' ||
+      (task.detail_access !== 'full' && task.detail_access !== 'login_required' && task.detail_access !== 'forbidden') ||
       (task.permission !== 'read' && task.permission !== 'write') ||
       !Array.isArray(task.activities) || !task.activities.every(item => item && typeof item.text === 'string' && typeof item.kind === 'string' && typeof item.occurred_at === 'string') ||
       !Array.isArray(task.artifacts) || !task.artifacts.every(file => file && typeof file.id === 'string' && typeof file.name === 'string' && Number.isSafeInteger(file.size))) {

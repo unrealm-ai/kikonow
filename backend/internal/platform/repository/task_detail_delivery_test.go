@@ -11,8 +11,6 @@ import (
 	"testing"
 	"time"
 
-	managercontroller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
-
 	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/skillasset"
@@ -281,10 +279,28 @@ func verifyTriggerDetailSession(t *testing.T, store *managerrepo.Store, actor st
 	appendEvent(g.SessionID, "", "turn.updated", "completed", "SESSION_EVENT")
 	appendEvent(other, "", "agent.tool_result", "completed", "OTHER_SESSION")
 
-	svc := &manager.Service{Store: store, CursorSecret: []byte(strings.Repeat("s", 32))}
-	mux := http.NewServeMux()
-	(&managercontroller.Server{Service: svc}).Routes(mux)
-	client := taskDetailPageClient{mux, token}
+	mux := taskDetailTestMux(db, store)
+	actorCookie, _ := taskDetailSessionCookieFor(t, db, actor)
+	outsiderCookie := taskDetailOutsiderCookie(t, db)
+	anon := taskDetailPageClient{mux: mux, token: token}
+	outsider := taskDetailPageClient{mux: mux, token: token, cookie: outsiderCookie}
+	client := taskDetailPageClient{mux: mux, token: token, cookie: actorCookie}
+
+	anonSnap := anon.request(t, "GET", "", "", "", "", 200)
+	anonView := detailResponse(t, anonSnap)
+	if anonView.DetailAccess != manager.TaskDetailAccessLoginRequired || len(anonView.Artifacts) != 0 ||
+		len(anonView.Activities) != 1 || !strings.Contains(anonView.Activities[0].Text, "public result") {
+		t.Fatalf("unexpected anonymous trigger summary: %+v", anonView)
+	}
+	for _, hidden := range []string{"EARLIER_TURN", "NOTICE_TURN", "SESSION_EVENT", "OTHER_SESSION"} {
+		if strings.Contains(anonSnap.Body.String(), hidden) {
+			t.Fatalf("anonymous trigger summary leaked %s", hidden)
+		}
+	}
+	assertTaskDetailErrorCode(t, anon.request(t, "GET", "/execution", "", "", "", 401), "login_required")
+	assertTaskDetailErrorCode(t, anon.request(t, "GET", "/execution/stream", "", "", "", 401), "login_required")
+	assertTaskDetailErrorCode(t, outsider.request(t, "GET", "/execution", "", "", "", 403), "task_detail_access_denied")
+
 	var history manager.EventPage
 	raw := client.request(t, "GET", "/execution", "", "", "", 200).Body.Bytes()
 	if err = json.Unmarshal(raw, &history); err != nil || history.ResumeCursor == nil {
@@ -305,6 +321,7 @@ func verifyTriggerDetailSession(t *testing.T, store *managerrepo.Store, actor st
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Cookie", actorCookie)
 	req.Header.Set("Last-Event-ID", *history.ResumeCursor)
 	resp, err := api.Client().Do(req)
 	if err != nil {
@@ -349,6 +366,8 @@ func verifyTriggerDetailSession(t *testing.T, store *managerrepo.Store, actor st
 	reviewExec(t, db, `INSERT INTO manager_inputs(id,workspace_id,session_id,seq,text,status,submitted_by,admission_epoch) VALUES($1,$2,$3,1,'other Session','processed',$4,1)`, otherInput, g.WorkspaceID, other, actor)
 	reviewExec(t, db, `INSERT INTO manager_turns(id,workspace_id,session_id,input_id,turn_no,assignment_id,generation,status,finished_at)
  VALUES($1,$2,$3,$4,1,$5,1,'completed',now())`, otherTurn, g.WorkspaceID, other, otherInput, manager.NewID())
+	assertTaskDetailErrorCode(t, anon.request(t, "GET", "/artifacts/"+earlierArtifact, "", "", "", 401), "login_required")
+	assertTaskDetailErrorCode(t, outsider.request(t, "GET", "/artifacts/"+earlierArtifact, "", "", "", 403), "task_detail_access_denied")
 	client.request(t, "GET", "/artifacts/"+file(otherTurn), "", "", "", 404)
 	for _, id := range []string{earlierArtifact, laterArtifact} {
 		if !bytes.Equal(client.request(t, "GET", "/artifacts/"+id, "", "", "", 200).Body.Bytes(), content) {
@@ -356,7 +375,7 @@ func verifyTriggerDetailSession(t *testing.T, store *managerrepo.Store, actor st
 		}
 	}
 	view := detailResponse(t, client.request(t, "GET", "", "", "", "", 200))
-	if view.Permission != "read" || view.CanAppend || view.CanStop || view.CanContinue || len(view.Artifacts) != 2 || view.Progress == nil || view.Progress.Phase != "completed" {
+	if view.DetailAccess != manager.TaskDetailAccessFull || view.Permission != "read" || view.CanAppend || view.CanStop || view.CanContinue || len(view.Artifacts) != 2 || view.Progress == nil || view.Progress.Phase != "completed" {
 		t.Fatalf("unexpected trigger overview: %+v", view)
 	}
 	reviewExec(t, db, `UPDATE manager_turns SET status='running',finished_at=NULL WHERE id=$1`, later)
@@ -371,10 +390,12 @@ func verifyTriggerDetailSession(t *testing.T, store *managerrepo.Store, actor st
 	waitEvent("task_detail_link_unavailable")
 	client.request(t, "GET", "/execution", "", "", "", 404)
 	client.request(t, "GET", "/artifacts/"+earlierArtifact, "", "", "", 404)
+	anon.request(t, "GET", "/execution", "", "", "", 404)
 	reviewExec(t, db, `UPDATE manager_task_detail_grants SET issued_at=now()-interval '4 days',expires_at=now()-interval '1 day' WHERE id=$1`, peer.ID)
-	expired := taskDetailPageClient{mux, peerToken}
+	expired := taskDetailPageClient{mux: mux, token: peerToken, cookie: actorCookie}
 	expired.request(t, "GET", "/execution/stream", "", "", "", 404)
 	expired.request(t, "GET", "/artifacts/"+earlierArtifact, "", "", "", 404)
+	(taskDetailPageClient{mux: mux, token: peerToken}).request(t, "GET", "/execution", "", "", "", 404)
 }
 
 func verifyTriggerDetailContexts(t *testing.T, store *managerrepo.Store) {

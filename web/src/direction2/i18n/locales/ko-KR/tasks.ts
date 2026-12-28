@@ -84,6 +84,15 @@ const tasks: Record<keyof typeof zh, string> = {
   'public.signinSubtitle': '워크스페이스에서 접근 권한이 있는 모든 태스크를 보려면 로그인하세요.',
   'public.signinAction': 'KIKO에 로그인',
   'public.invalidLink': '이 태스크 상세 링크는 유효하지 않습니다.',
+  'public.summaryHeading': '태스크 요약 및 게시된 보고',
+  'public.summaryEmpty': '아직 게시된 보고 본문이 없습니다. 실행이 진행됨에 따라 태스크 상태가 자동으로 업데이트됩니다.',
+  'public.summaryTruncated': '최근에 게시된 보고 요약만 표시됩니다.',
+  'public.loginGateTitle': 'KIKO에 로그인하여 전체 실행 내역과 산출물 보기',
+  'public.loginGateBody': '비로그인 상태에서는 태스크 상태와 게시된 보고 요약만 표시됩니다. 권한이 있는 KIKO 계정으로 로그인하면 전체 실행 기록을 확인하고 산출물을 다운로드할 수 있습니다.',
+  'public.forbiddenGateTitle': '현재 계정은 전체 실행 내역과 산출물을 볼 권한이 없습니다',
+  'public.forbiddenGateBody': '현재 로그인한 계정이 이 태스크의 워크스페이스에 속해 있지 않거나 해당 직원에 대한 접근 권한이 없어 요약만 표시됩니다. 권한이 있는 계정으로 전환한 뒤 다시 확인해 주세요.',
+  'public.recheckAccess': '접근 권한 다시 확인',
+  'public.switchAccountAction': 'KIKO에서 계정 전환',
 
   // views/PlatformTraceReplay.vue & components/TraceEntryActions.vue
   'trace.kind.conversation': '대화 ID',
@@ -563,7 +572,7 @@ const tasks: Record<keyof typeof zh, string> = {
   'detail.meta.latestResult': '최신 턴 결과',
   'detail.meta.latestResultSummary': '최신 턴 결과 (요약)',
   'detail.guestBoundaryNote':
-    '이 게스트 링크는 이 태스크와 승인된 산출물 조회만 허용합니다. 워크스페이스 태스크 목록과 관련 태스크 링크는 사용할 수 없습니다.',
+    '이 공유 태스크 링크는 권한이 있는 계정으로 로그인한 경우에만 현재 태스크와 승인된 산출물 조회를 허용합니다. 워크스페이스 태스크 목록과 관련 태스크 링크는 사용할 수 없습니다.',
   'detail.inputs.empty': '아직 입력 기록이 없습니다',
   'detail.inputs.heading': '입력 {seq} · {status}',
   'detail.inputs.mode.confirmation': '확인 응답',

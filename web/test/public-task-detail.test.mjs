@@ -31,8 +31,8 @@ const token = 'synthetic-token';
 const path = '/api/v1/public/task-detail';
 function detail(overrides = {}) {
   return {
-    title: '同一任务', status: 'running', permission: 'read', can_append: false, can_stop: false, can_continue: false,
-    cursor: 'current', activities: [{kind:'output', text:'## 最新可见结果', occurred_at:'2026-11-24T00:00:00Z'}],
+    title: '同一任务', status: 'running', detail_access: 'full', permission: 'read', can_append: false, can_stop: false, can_continue: false,
+    cursor: 'current', activities: [{kind:'published_result', text:'## 最新可见结果', occurred_at:'2026-11-24T00:00:00Z'}],
     artifacts: [], activity_truncated: false, ...overrides,
   };
 }
@@ -115,7 +115,7 @@ test('public route extracts only the bearer path and shares the actual read-only
     for (const name of ['发送', '停止此任务', '提交并重新开始', '归档任务', '撤回此输入', '修改标题']) assert.equal(button(m.host, name), undefined);
     for (const c of m.calls) {
       assert.equal(c.init.headers.get('Authorization'), 'Bearer ' + token);
-      assert.equal(c.init.credentials, 'omit');
+      assert.equal(c.init.credentials, 'same-origin');
       assert.equal(c.init.referrerPolicy, 'no-referrer');
       assert.doesNotMatch(c.url, /synthetic-token|workspaces/);
     }
@@ -178,7 +178,82 @@ test('public task controls are labelled icons, always send steer, and require a 
     const call = m.calls.find(c => c.url === path + '/continue');
     assert.deepEqual(call.body, {text:'明确开始新一轮', stop_version:'77'});
     assert.ok(call.init.headers.get('Idempotency-Key'));
+    assert.equal(call.init.headers.get('X-CSRF-Protection'), '1');
   } finally { m.cleanup(); }
+});
+
+test('unauthenticated public task view shows summary and sign-in gate without requesting execution or artifacts', async () => {
+  let state = detail({
+    detail_access: 'login_required',
+    status: 'idle',
+    progress: { phase: 'completed' },
+    activities: [{ kind: 'published_result', text: '群里已发过的阶段总结', occurred_at: '2026-11-24T00:00:00Z' }],
+    artifacts: [],
+  });
+  const m = await fixture({ initial: state, snapshotResponse: () => state });
+  try {
+    assert.equal(m.host.querySelector('.task-detail-panel .session-panel'), null);
+    assert.equal(m.host.querySelector('.surface-pane'), null);
+    assert.ok(m.host.querySelector('.public-summary-shell'));
+    assert.match(m.host.textContent, /群里已发过的阶段总结/);
+    assert.match(m.host.textContent, /登录 KIKO 查看完整执行过程与产物/);
+    assert.equal(m.calls.filter(c => c.url.includes('/execution')).length, 0);
+    const gateLink = m.host.querySelector('.public-access-gate a');
+    assert.ok(gateLink);
+    assert.equal(gateLink.getAttribute('href'), '/');
+    assert.equal(gateLink.target, '_blank');
+    assert.equal(gateLink.getAttribute('referrerpolicy'), 'no-referrer');
+    assert.ok(gateLink.relList.contains('noopener'));
+    assert.ok(gateLink.relList.contains('noreferrer'));
+
+    // After signing in, clicking refresh upgrades seamlessly to full execution and artifacts.
+    state = detail({
+      cursor: 'upgraded',
+      detail_access: 'full',
+      status: 'idle',
+      progress: { phase: 'completed' },
+      artifacts: [{ id: 'a1', name: 'final.md', size: 16 }],
+    });
+    m.setState(state);
+    button(m.host, '刷新查看权限').click();
+    await pause(80);
+    assert.ok(m.host.querySelector('.task-detail-panel .session-panel'));
+    assert.ok(m.calls.some(c => c.url === path + '/execution'));
+    assert.match(m.host.textContent, /final\.md/);
+  } finally { m.cleanup(); }
+});
+
+test('signed-in unauthorized viewer sees summary and forbidden notice, and mid-stream logout downgrades cleanly', async () => {
+  const forbidden = detail({
+    detail_access: 'forbidden',
+    activities: [{ kind: 'published_result', text: '仅摘要可见', occurred_at: '2026-11-24T00:00:00Z' }],
+    artifacts: [],
+  });
+  const m = await fixture({ initial: forbidden, snapshotResponse: () => forbidden });
+  try {
+    assert.equal(m.host.querySelector('.task-detail-panel .session-panel'), null);
+    assert.match(m.host.textContent, /仅摘要可见/);
+    assert.match(m.host.textContent, /当前账号无权查看完整执行过程与产物/);
+    assert.doesNotMatch(m.host.textContent, /无效、已过期或已撤销/);
+    assert.equal(m.calls.filter(c => c.url.includes('/execution')).length, 0);
+  } finally { m.cleanup(); }
+
+  let loggedOut = false;
+  const live = await fixture({
+    initial: detail({ detail_access: 'full' }),
+    snapshotResponse: () => loggedOut
+      ? detail({ cursor: 'logged-out', detail_access: 'login_required', artifacts: [] })
+      : detail({ detail_access: 'full' }),
+  });
+  try {
+    assert.ok(live.host.querySelector('.task-detail-panel .session-panel'));
+    loggedOut = true;
+    live.emit('stream.error', { error: { code: 'login_required', message: '请先登录' } }, '', true);
+    await pause(80);
+    assert.equal(live.host.querySelector('.task-detail-panel .session-panel'), null);
+    assert.match(live.host.textContent, /登录 KIKO 查看完整执行过程与产物/);
+    assert.doesNotMatch(live.host.textContent, /无效、已过期或已撤销/);
+  } finally { live.cleanup(); }
 });
 
 test('public tools update in place before completion and resume without duplicating a step', async () => {

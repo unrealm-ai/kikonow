@@ -5,7 +5,7 @@ description: "KIKO(KIKONOW, kikoteam.com) 보안 아키텍처에 대한 종합 �
 directAnswer: "KIKO(KIKONOW, kikoteam.com)는 Backend 서버 내부에 모든 권한 부여 결정을 집중시킵니다: 3단계 워크스페이스 RBAC(owner/admin/member), DM/그룹/트리거 전반에 범위가 지정된 버전 고정 CapabilityPackage, 암호화된 비노출 자격 증명, HttpOnly Cookie + CSRF 보호, 초대/작업 링크의 no-referrer 보호 및 사설 네트워크 MCP 엔드포인트를 위한 명시적 CIDR 허용 목록."
 category: governance
 order: 2
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-29"
 publishedAt: "2026-12-06"
 translationKey: security-governance
 tags: ["보안", "권한", "RBAC", "거버넌스", "프라이버시"]
@@ -18,7 +18,7 @@ faq:
   - q: "일반 워크스페이스 멤버가 모델 API 키나 플러그인 시크릿을 보거나 내보낼 수 있나요?"
     a: "아니요. 멤버는 설정 페이지에서 읽기 전용 접근으로 제한될 뿐만 아니라, 소유자와 관리자조차도 한 번 저장된 이후에는 API나 UI를 통해 평문 시크릿(모델, SMTP, OAuth 또는 MCP용)을 볼 수 없습니다. 모든 시크릿은 KIKO_AUTH_SECRET으로 암호화되어 데이터베이스에 저장됩니다."
   - q: "KIKO가 기본적으로 전역에 Referrer-Policy: no-referrer를 적용하는 이유는 무엇인가요?"
-    a: "익명 작업 상세 링크(/tasks/<token>)와 워크스페이스 초대 링크(/invite/<token>)는 민감한 베어러 토큰을 포함할 수 있습니다. Referrer-Policy: no-referrer, Cache-Control: no-store 및 X-Robots-Tag: noindex, nofollow, noarchive를 유지하면 아웃바운드 Referer 헤더나 검색 엔진 색인을 통해 토큰이 유출되는 것을 방지할 수 있습니다."
+    a: "작업 공유 링크(/tasks/<token>)와 워크스페이스 초대 링크(/invite/<token>)는 민감한 베어러 토큰을 포함할 수 있습니다. 비로그인 상태의 작업 공유 링크 접근은 작업 상태와 전달이 확인된 보고 요약만 반환하며 전체 실행 내역과 산출물은 권한이 있는 계정의 로그인이 필요합니다. 이와 함께 Referrer-Policy: no-referrer, Cache-Control: no-store 및 X-Robots-Tag: noindex, nofollow, noarchive를 유지하여 아웃바운드 Referer 헤더나 검색 엔진 색인을 통한 토큰 유출을 방지합니다."
   - q: "기업은 내부 MCP 설정이 SSRF 포트 스캐닝에 악용되는 것을 어떻게 방지할 수 있나요?"
     a: "셀프 호스팅 배포는 기본적으로 사설 네트워크 주소를 차단합니다. 운영자는 MCP 사설 네트워크 설정에서 신뢰할 수 있는 특정 사설 서브넷을 허용할 수 있으며, 루프백 및 링크-로컬 주소는 영구적으로 차단되어 절대 허용되지 않습니다."
 ---
@@ -58,7 +58,7 @@ KIKO에서 채널을 넘나드는 모든 도구 호출은 **4개의 독립적인
 
 | 보호 대상 | 플랫폼 내장 제어 | 배포 측 권장 사항 |
 | :--- | :--- | :--- |
-| `/tasks/<token>` 작업 공유 링크 | `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow, noarchive` | Nginx/CDN/WAF에서 이 경로에 대한 원시 URI 로깅 비활성화 ([셀프 호스팅 배포 가이드](/ko/docs/self-hosted-deployment/) 참조) |
+| `/tasks/<token>` 작업 공유 링크 | 비로그인 접근 시 제목, 상태 및 전달이 확인된 보고 요약만 반환하며 실행 이력, 산출물 다운로드 및 작업 제어는 해당 작업 접근 권한이 있는 로그인 세션이 필요함. `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow, noarchive` 포함 | Nginx/CDN/WAF에서 이 경로에 대한 원시 URI 로깅 비활성화 ([셀프 호스팅 배포 가이드](/ko/docs/self-hosted-deployment/) 참조) |
 | `/invite/<token>` 워크스페이스 초대 | 읽는 즉시 주소 표시줄에서 제거, 페이지 메모리에만 유지, Storage나 로그에 절대 기록하지 않음, 위 보안 헤더 포함 | 리버스 프록시 액세스 로그에 전체 초대 URL 기록 방지 |
 | 내부 협업 및 내부 MCP 경로 | 내부 `KIKO_ENGINE_TOKEN` / `KIKO_HUB_TOKEN` 요청만 수락 | 공개 리버스 프록시에서 `/api/internal/v1/` 및 6개의 모든 내부 `/mcp/*` 접두사에 대해 HTTP `403` 반환 |
 | 원격 MCP 아웃바운드 요청 | 기본적으로 사설 네트워크 차단; 루프백 및 링크-로컬 주소 영구 거부 | 사내 내부 MCP 서버에 연결하려면 플랫폼 관리 > 연동에서 정확한 CIDR을 나열 |

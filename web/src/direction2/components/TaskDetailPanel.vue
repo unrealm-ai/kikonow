@@ -51,6 +51,7 @@ const emit = defineEmits<{
 
 const guest = props.publicToken ? usePublicTaskDetail(props.publicToken) : undefined;
 const guestTask = computed(() => guest?.task.value);
+const guestFullAccess = computed(() => !guest || guestTask.value?.detail_access === 'full');
 const visibleError = computed(() => guest ? guest.error.value : error.value);
 const visibleLoading = computed(() => guest ? guest.loading.value : loading.value);
 function reload() { return guest ? guest.load() : load(); }
@@ -62,7 +63,7 @@ const error = ref('');
 const actionError = ref('');
 const notice = ref('');
 const progress = computed(() => guestTask.value?.progress || detail.value?.progress);
-const artifacts = computed<TaskArtifact[]>(() => guest ? (guestTask.value?.artifacts || []) : (detail.value?.artifacts || []));
+const artifacts = computed<TaskArtifact[]>(() => guest ? (guestFullAccess.value ? (guestTask.value?.artifacts || []) : []) : (detail.value?.artifacts || []));
 
 const isFullscreen = ref(Boolean(props.fullscreen));
 watch(() => props.fullscreen, v => { isFullscreen.value = Boolean(v); });
@@ -74,7 +75,7 @@ function toggleFullscreen() {
   setFullscreen(!isFullscreen.value);
 }
 
-const showDualSurface = computed(() => Boolean(guest) || props.presentation === 'page' || isFullscreen.value);
+const showDualSurface = computed(() => guest ? guestFullAccess.value : (props.presentation === 'page' || isFullscreen.value));
 const narrowQuery = typeof window !== 'undefined' ? window.matchMedia('(max-width: 960px)') : undefined;
 const narrow = ref(Boolean(narrowQuery?.matches));
 const mobileSurface = ref(false);
@@ -640,6 +641,46 @@ onUnmounted(() => {
       <TaskCard show-audience :workspace="workspaceId" :task="detail" @changed="refresh()" />
       <TaskCardComments v-if="!detail.card.shared_only" :key="detail.task_id" :workspace="workspaceId" :task-id="detail.task_id" :version="detail.card.version" :edition="detail.card.edition" :waiting="!!detail.card.waiting_confirmation" @submitted="commandAccepted" />
     </template>
+    <div v-else-if="guest && guestTask && !guestFullAccess" class="public-summary-shell">
+      <div class="surface-card">
+        <h3>{{ t('tasks.shared.taskStatusSummary') }}</h3>
+        <TaskProgressSummary v-if="progress" :progress="progress" />
+        <p v-else class="muted">{{ t('tasks.detail.status.currentPhase', { phase: primaryStatusLabel }) }}</p>
+      </div>
+      <section class="surface-card public-summary-activities" :aria-label="t('tasks.public.summaryHeading')">
+        <h3>{{ t('tasks.public.summaryHeading') }}</h3>
+        <div v-if="guestTask.activities.length" class="public-summary-list">
+          <article v-for="(item, idx) in guestTask.activities" :key="item.occurred_at + ':' + idx" class="public-summary-item">
+            <time :datetime="item.occurred_at">{{ formatDateTime(item.occurred_at) }}</time>
+            <SessionMarkdown :text="item.text" />
+          </article>
+        </div>
+        <p v-else class="muted">{{ t('tasks.public.summaryEmpty') }}</p>
+        <p v-if="guestTask.activity_truncated" class="muted">{{ t('tasks.public.summaryTruncated') }}</p>
+      </section>
+      <section class="surface-card public-access-gate" role="region" :aria-label="guestTask.detail_access === 'login_required' ? t('tasks.public.loginGateTitle') : t('tasks.public.forbiddenGateTitle')">
+        <template v-if="guestTask.detail_access === 'login_required'">
+          <h3>{{ t('tasks.public.loginGateTitle') }}</h3>
+          <p class="muted">{{ t('tasks.public.loginGateBody') }}</p>
+          <div class="public-access-actions">
+            <NButton tag="a" href="/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" size="small" type="primary">
+              {{ t('tasks.public.signinAction') }}
+            </NButton>
+            <NButton size="small" secondary @click="reload">{{ t('tasks.public.recheckAccess') }}</NButton>
+          </div>
+        </template>
+        <template v-else>
+          <h3>{{ t('tasks.public.forbiddenGateTitle') }}</h3>
+          <p class="muted">{{ t('tasks.public.forbiddenGateBody') }}</p>
+          <div class="public-access-actions">
+            <NButton tag="a" href="/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" size="small" secondary>
+              {{ t('tasks.public.switchAccountAction') }}
+            </NButton>
+            <NButton size="small" secondary @click="reload">{{ t('tasks.public.recheckAccess') }}</NButton>
+          </div>
+        </template>
+      </section>
+    </div>
     <template v-else-if="detail || guestTask">
       <div v-if="detail && (detail.execution.queued_input_count || detail.execution.background_process_count === null || detail.execution.background_process_count || detail.latest_turn?.has_unknown_tool_results || planned)" class="runtime-strips">
         <span v-if="detail.execution.queued_input_count" class="strip-pill">{{ t('tasks.detail.strip.queuedInputs', { count: detail.execution.queued_input_count }) }}</span>
@@ -1339,6 +1380,45 @@ nav button[aria-current=page] {
   border: 1px dashed var(--id-border-subtle);
   background: var(--id-bg-subtle);
   line-height: 1.6;
+}
+.public-summary-shell {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  width: 100%;
+  max-width: 780px;
+  margin-inline: auto;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.public-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.public-summary-item {
+  padding: 10px 12px;
+  border-radius: var(--id-radius-md);
+  border: 1px solid var(--id-border-subtle);
+  background: var(--id-bg-surface);
+}
+.public-summary-item time {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: var(--id-text-muted);
+}
+.public-access-gate p {
+  margin: 0 0 12px;
+  line-height: 1.6;
+}
+.public-access-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 summary { cursor: pointer; font-size: 12px; }
 button:focus-visible, summary:focus-visible { outline: 2px solid var(--id-accent-primary); outline-offset: 2px; }

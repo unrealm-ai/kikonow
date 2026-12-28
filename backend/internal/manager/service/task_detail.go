@@ -27,10 +27,17 @@ type PublicTaskProgress struct {
 	Phase string `json:"phase"`
 }
 
+const (
+	TaskDetailAccessFull          = "full"
+	TaskDetailAccessLoginRequired = "login_required"
+	TaskDetailAccessForbidden     = "forbidden"
+)
+
 type TaskDetailSnapshot struct {
 	Progress          *PublicTaskProgress     `json:"progress,omitempty"`
 	Title             string                  `json:"title"`
 	Status            string                  `json:"status"`
+	DetailAccess      string                  `json:"detail_access"`
 	Permission        string                  `json:"permission"`
 	CanAppend         bool                    `json:"can_append"`
 	CanStop           bool                    `json:"can_stop"`
@@ -55,19 +62,21 @@ type TaskDetailMutation struct {
 
 type TaskDetailPageStore interface {
 	ResolveTaskDetailGrant(context.Context, string) (TaskDetailGrant, error)
-	TaskDetailProjection(context.Context, TaskDetailGrant) (TaskDetailSnapshot, error)
-	TaskDetailDownload(context.Context, TaskDetailGrant, string) (Artifact, []byte, error)
+	TaskDetailProjection(context.Context, TaskDetailGrant, string) (TaskDetailSnapshot, error)
+	TaskDetailDownload(context.Context, TaskDetailGrant, string, string) (Artifact, []byte, error)
+	TaskDetailActorAllowed(context.Context, TaskDetailGrant, string) (bool, error)
 }
 
 type taskDetailTx interface {
 	CheckTaskDetailGrant(string, bool) (TaskDetailGrant, error)
+	CheckTaskDetailActor(TaskDetailGrant, string) error
 	TaskDetailUnknownTools() (bool, error)
 	TaskDetailOperation(string, string, string, string) (bool, error)
 	RecordTaskDetailInput(TaskDetailGrant, string, string, Input) error
 	TaskDetailInputReceipt(string) (TaskDetailInputReceipt, error)
 }
 
-func (s *Service) TaskDetailPage(ctx context.Context, token, after string) (TaskDetailSnapshot, error) {
+func (s *Service) TaskDetailPage(ctx context.Context, token, actor, after string) (TaskDetailSnapshot, error) {
 	store, grant, err := s.taskDetailAccess(ctx, token)
 	if err != nil {
 		return TaskDetailSnapshot{}, err
@@ -79,7 +88,7 @@ func (s *Service) TaskDetailPage(ctx context.Context, token, after string) (Task
 			return TaskDetailSnapshot{}, Fail("invalid_cursor", 400, "任务详情游标无效")
 		}
 	}
-	view, err := store.TaskDetailProjection(ctx, grant)
+	view, err := store.TaskDetailProjection(ctx, grant, actor)
 	if err != nil {
 		return TaskDetailSnapshot{}, err
 	}
@@ -97,15 +106,38 @@ func taskDetailCursorScope(id string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *Service) PublicTaskArtifact(ctx context.Context, token, id string) (Artifact, []byte, error) {
+func (s *Service) requireTaskDetailActor(ctx context.Context, token, actor, loginMsg, deniedMsg string) (TaskDetailPageStore, TaskDetailGrant, error) {
 	store, grant, err := s.taskDetailAccess(ctx, token)
+	if err != nil {
+		return nil, TaskDetailGrant{}, err
+	}
+	if actor == "" {
+		return nil, TaskDetailGrant{}, Fail("login_required", 401, loginMsg)
+	}
+	allowed, err := store.TaskDetailActorAllowed(ctx, grant, actor)
+	if err != nil {
+		return nil, TaskDetailGrant{}, err
+	}
+	if !allowed {
+		return nil, TaskDetailGrant{}, Fail("task_detail_access_denied", 403, deniedMsg)
+	}
+	return store, grant, nil
+}
+
+func (s *Service) CheckPublicTaskMutationAccess(ctx context.Context, token, actor string) error {
+	_, _, err := s.requireTaskDetailActor(ctx, token, actor, "请先登录 KIKO 后操作此任务", "当前账号无权操作此任务")
+	return err
+}
+
+func (s *Service) PublicTaskArtifact(ctx context.Context, token, actor, id string) (Artifact, []byte, error) {
+	store, grant, err := s.requireTaskDetailActor(ctx, token, actor, "请先登录 KIKO 后查看或下载任务产物", "当前账号无权查看此任务的执行过程与产物")
 	if err != nil {
 		return Artifact{}, nil, err
 	}
 	if !ValidID(id) {
 		return Artifact{}, nil, Fail("resource_not_found", 404, "产物不存在")
 	}
-	return store.TaskDetailDownload(ctx, grant, id)
+	return store.TaskDetailDownload(ctx, grant, actor, id)
 }
 
 func (s *Service) taskDetailAccess(ctx context.Context, token string) (TaskDetailPageStore, TaskDetailGrant, error) {
@@ -171,21 +203,21 @@ func TaskDetailControls(st SessionState, writable, unknown bool) TaskDetailSnaps
 	return view
 }
 
-func (s *Service) MutateTaskDetail(ctx context.Context, token, action, key string, req TaskDetailMutation) (TaskDetailSnapshot, error) {
-	_, grant, err := s.taskDetailAccess(ctx, token)
+func (s *Service) MutateTaskDetail(ctx context.Context, token, actor, action, key string, req TaskDetailMutation) (TaskDetailSnapshot, error) {
+	_, grant, err := s.requireTaskDetailActor(ctx, token, actor, "请先登录 KIKO 后操作此任务", "当前账号无权操作此任务")
 	if err != nil {
 		return TaskDetailSnapshot{}, err
 	}
-	receipt, err := s.mutateTaskDetail(ctx, grant, action, key, req)
+	receipt, err := s.mutateTaskDetail(ctx, grant, actor, action, key, req)
 	if err != nil {
 		return TaskDetailSnapshot{}, err
 	}
-	view, err := s.TaskDetailPage(ctx, token, "")
+	view, err := s.TaskDetailPage(ctx, token, actor, "")
 	view.InputReceipt = receipt
 	return view, err
 }
 
-func (s *Service) mutateTaskDetail(ctx context.Context, g TaskDetailGrant, action, key string, req TaskDetailMutation) (*TaskDetailInputReceipt, error) {
+func (s *Service) mutateTaskDetail(ctx context.Context, g TaskDetailGrant, webActor, action, key string, req TaskDetailMutation) (*TaskDetailInputReceipt, error) {
 	if !g.CanWrite() || g.SubjectID == "" || g.Channel == nil {
 		return nil, Fail("task_detail_link_read_only", 403, "此链接无权修改任务")
 	}
@@ -204,6 +236,9 @@ func (s *Service) mutateTaskDetail(ctx context.Context, g TaskDetailGrant, actio
 		}
 		current, e := extra.CheckTaskDetailGrant(g.ID, true)
 		if e != nil {
+			return e
+		}
+		if e = extra.CheckTaskDetailActor(current, webActor); e != nil {
 			return e
 		}
 		if current.SubjectID != g.SubjectID || current.SubjectGeneration != g.SubjectGeneration || current.SessionID != g.SessionID {

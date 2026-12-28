@@ -115,6 +115,15 @@ const tasks = {
   'public.signinSubtitle': '登录后可在工作台查看你有权限的任务。',
   'public.signinAction': '登录 KIKO',
   'public.invalidLink': '此任务详情链接无效。',
+  'public.summaryHeading': '任务摘要与已发布回告',
+  'public.summaryEmpty': '当前暂无已发布的回告正文，任务状态将随执行进展自动更新。',
+  'public.summaryTruncated': '仅展示最近发布的回告摘要。',
+  'public.loginGateTitle': '登录 KIKO 查看完整执行过程与产物',
+  'public.loginGateBody': '未登录访问仅展示任务状态与已发布的回告摘要。使用有权限的 KIKO 账号登录后，可查看完整执行过程并下载产物。',
+  'public.forbiddenGateTitle': '当前账号无权查看完整执行过程与产物',
+  'public.forbiddenGateBody': '当前登录账号不在该任务所属工作区或无该员工访问权限，目前仅展示任务摘要。请切换有权限的账号后重新检查。',
+  'public.recheckAccess': '刷新查看权限',
+  'public.switchAccountAction': '前往 KIKO 切换账号',
 
   // views/PlatformTraceReplay.vue & components/TraceEntryActions.vue
   'trace.kind.conversation': '对话 ID',
@@ -576,7 +585,7 @@ const tasks = {
   'detail.meta.latestResult': '最近一轮结果',
   'detail.meta.latestResultSummary': '最近一轮结果（摘要）',
   'detail.guestBoundaryNote':
-    '此免登链接仅授权查看当前任务及获准产物，不开放工作区任务列表或关联任务跳转。',
+    '此任务分享链接仅授权在登录且具备权限时查看当前任务及获准产物，不开放工作区任务列表或关联任务跳转。',
   'detail.inputs.empty': '尚无输入记录',
   'detail.inputs.heading': '输入 {seq} · {status}',
   'detail.inputs.mode.confirmation': '确认答复',

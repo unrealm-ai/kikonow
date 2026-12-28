@@ -26,6 +26,14 @@ const taskDetailPublished = `SELECT 'published_result', left(tn.text,4000),tn.co
  JOIN manager_inputs task_input ON task_input.id=r.source_input_id
  JOIN manager_sessions task ON task.id=task_input.session_id
  WHERE $2::uuid IS NULL AND task.task_id=$1 AND n.conversation_id=$3 AND d.status='sent' AND d.confirmed_at IS NOT NULL
+ AND d.binding_id=$4::uuid AND n.external_chat_id=$5 AND n.thread_id=$6 AND d.connection_generation=$7
+ UNION ALL
+ SELECT 'published_result',left(d.text,4000),d.confirmed_at FROM manager_task_detail_deliveries td
+ JOIN manager_task_detail_grants dg ON dg.id=td.grant_id
+ JOIN manager_channel_deliveries d ON d.id=td.delivery_id
+ JOIN manager_channel_inbox n ON n.id=d.inbox_id
+ WHERE $2::uuid IS NULL AND dg.task_id=$1 AND n.conversation_id=$3 AND d.kind LIKE 'task_detail:body:%'
+ AND d.text<>'' AND d.status='sent' AND d.confirmed_at IS NOT NULL
  AND d.binding_id=$4::uuid AND n.external_chat_id=$5 AND n.thread_id=$6 AND d.connection_generation=$7`
 
 const taskDetailOwnResults = `SELECT 'result',left(t.result_summary,4000),t.finished_at FROM manager_turns t
@@ -73,7 +81,51 @@ func ownTaskDetail(g service.TaskDetailGrant) bool {
 	return g.TriggerNotificationID == "" && g.Destination.ChatType == "private" && g.SubjectID != ""
 }
 
-func (s *Store) TaskDetailProjection(ctx context.Context, grant service.TaskDetailGrant) (service.TaskDetailSnapshot, error) {
+func taskDetailActorAllowed(ctx context.Context, q taskDetailQueryer, g service.TaskDetailGrant, actor string) (bool, error) {
+	if !service.ValidID(actor) {
+		return false, nil
+	}
+	// Always evaluate Web account authorization without channel/MCP context overrides.
+	webRead := webSessionRead()
+	var allowed bool
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (
+ SELECT 1 `+sessionFrom+`
+ JOIN platform_members m ON m.workspace_id=s.workspace_id AND m.user_id=$2 AND m.status='active'
+ JOIN platform_accounts ac ON ac.id=m.user_id AND ac.mcp_workspace_id IS NULL
+ CROSS JOIN LATERAL (SELECT platform_agent_usage_projection(a.usage_config,'web',NULL,0)->'access' AS access) wp
+ WHERE s.workspace_id=$1 AND s.id=$3 AND s.task_id=$4 AND s.mode='task'
+ AND (
+  (`+webRead+`)
+  OR ($5='web' AND EXISTS (
+    SELECT 1 FROM manager_conversations dest
+    WHERE dest.id=$6::uuid AND dest.workspace_id=s.workspace_id AND dest.web_group_id IS NOT NULL
+      AND (manager_web_group_actor_allowed(dest.id,$2) OR platform_can_manage_agent(s.workspace_id,s.agent_id,$2))
+  ))
+  OR ($5 IN ('feishu','dingtalk','wecom') AND (
+    platform_can_manage_agent(s.workspace_id,s.agent_id,$2)
+    OR (NOT (wp.access->'deny_ids' ? $2::text) AND (wp.access->>'mode'='all' OR wp.access->'allow_ids' ? $2::text))
+  ))
+ )
+)`, g.WorkspaceID, actor, g.SessionID, g.TaskID, g.Destination.Channel, nullID(g.Destination.ConversationID)).Scan(&allowed)
+	return allowed, err
+}
+
+func (s *Store) TaskDetailActorAllowed(ctx context.Context, grant service.TaskDetailGrant, actor string) (bool, error) {
+	return taskDetailActorAllowed(ctx, s.DB, grant, actor)
+}
+
+func (t *sessionTx) CheckTaskDetailActor(grant service.TaskDetailGrant, actor string) error {
+	allowed, err := taskDetailActorAllowed(t.ctx, t.tx, grant, actor)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return service.Fail("task_detail_access_denied", 403, "当前账号无权操作此任务")
+	}
+	return nil
+}
+
+func (s *Store) TaskDetailProjection(ctx context.Context, grant service.TaskDetailGrant, actor string) (service.TaskDetailSnapshot, error) {
 	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead})
 	if err != nil {
 		return service.TaskDetailSnapshot{}, err
@@ -87,9 +139,22 @@ func (s *Store) TaskDetailProjection(ctx context.Context, grant service.TaskDeta
 	if err != nil {
 		return service.TaskDetailSnapshot{}, err
 	}
+	detailAccess := service.TaskDetailAccessLoginRequired
+	if actor != "" {
+		allowed, accessErr := taskDetailActorAllowed(ctx, tx, g, actor)
+		if accessErr != nil {
+			return service.TaskDetailSnapshot{}, accessErr
+		}
+		if allowed {
+			detailAccess = service.TaskDetailAccessFull
+		} else {
+			detailAccess = service.TaskDetailAccessForbidden
+		}
+	}
+	fullAccess := detailAccess == service.TaskDetailAccessFull
 	var unknown bool
 	var writable bool
-	if g.CanWrite() {
+	if fullAccess && g.CanWrite() {
 		if err = tx.QueryRowContext(ctx, `SELECT COALESCE(manager_input_actor_allowed($1),false) AND EXISTS(SELECT FROM manager_sessions WHERE id=$2 AND card_released_at IS NULL)`, g.SubjectInputID, g.SessionID).Scan(&writable); err != nil {
 			return service.TaskDetailSnapshot{}, err
 		}
@@ -100,6 +165,7 @@ func (s *Store) TaskDetailProjection(ctx context.Context, grant service.TaskDeta
 		}
 	}
 	view := service.TaskDetailControls(st, writable, unknown)
+	view.DetailAccess = detailAccess
 	if writable {
 		view.Permission = g.Scope
 	}
@@ -109,15 +175,17 @@ func (s *Store) TaskDetailProjection(ctx context.Context, grant service.TaskDeta
 	if view.Progress, err = publicTaskProgress(ctx, tx, g, st, view.Status); err != nil {
 		return service.TaskDetailSnapshot{}, err
 	}
-	if view.Activities, view.ActivityTruncated, err = taskDetailActivities(ctx, tx, g); err != nil {
+	if view.Activities, view.ActivityTruncated, err = taskDetailActivities(ctx, tx, g, fullAccess); err != nil {
 		return service.TaskDetailSnapshot{}, err
 	}
-	artifacts, err := taskDetailArtifactRows(ctx, tx, g.SessionID, "", false)
-	if err != nil {
-		return service.TaskDetailSnapshot{}, err
-	}
-	for _, a := range artifacts {
-		view.Artifacts = append(view.Artifacts, service.TaskDetailArtifact{ID: a.ID, Name: a.Name, Size: a.Size})
+	if fullAccess {
+		artifacts, artErr := taskDetailArtifactRows(ctx, tx, g.SessionID, "", false)
+		if artErr != nil {
+			return service.TaskDetailSnapshot{}, artErr
+		}
+		for _, a := range artifacts {
+			view.Artifacts = append(view.Artifacts, service.TaskDetailArtifact{ID: a.ID, Name: a.Name, Size: a.Size})
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return service.TaskDetailSnapshot{}, err
@@ -125,17 +193,20 @@ func (s *Store) TaskDetailProjection(ctx context.Context, grant service.TaskDeta
 	return view, nil
 }
 
-func taskDetailActivities(ctx context.Context, tx *sql.Tx, g service.TaskDetailGrant) ([]service.TaskDetailActivity, bool, error) {
+func taskDetailActivities(ctx context.Context, tx *sql.Tx, g service.TaskDetailGrant, fullAccess bool) ([]service.TaskDetailActivity, bool, error) {
 	d := g.Destination
 	query, args := taskDetailPublished, []any{g.TaskID, nullID(g.TriggerNotificationID), d.ConversationID, nullID(d.BindingID), d.ChatID, d.TopicID, d.Generation}
-	// Keep notification text bound to its original delivery, but show live
-	// milestones from the same Session for all task-detail grants.
-	query += " UNION ALL " + taskDetailProgress
-	args = append(args, g.SessionID)
-	if ownTaskDetail(g) {
-		query += " UNION ALL " + taskDetailSteps + " UNION ALL " + taskDetailOwnResults
-		query += " UNION ALL " + taskDetailOwnSubmissions
-		args = append(args, g.SubjectID, g.SubjectGeneration, g.ID)
+	// Anonymous or unauthorized viewers only see confirmed published report
+	// summaries. Execution milestones, tool steps, private turn summaries and
+	// user inputs require an authenticated account with task access.
+	if fullAccess {
+		query += " UNION ALL " + taskDetailProgress
+		args = append(args, g.SessionID)
+		if ownTaskDetail(g) {
+			query += " UNION ALL " + taskDetailSteps + " UNION ALL " + taskDetailOwnResults
+			query += " UNION ALL " + taskDetailOwnSubmissions
+			args = append(args, g.SubjectID, g.SubjectGeneration, g.ID)
+		}
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT kind,text,ts FROM (`+query+`) AS activity(kind,text,ts) WHERE text IS NOT NULL AND ts IS NOT NULL ORDER BY ts DESC,kind,text LIMIT 121`, args...)
 	if err != nil {
@@ -177,7 +248,7 @@ func taskDetailArtifactRows(ctx context.Context, tx *sql.Tx, session, id string,
 	return artifacts, rows.Err()
 }
 
-func (s *Store) TaskDetailDownload(ctx context.Context, grant service.TaskDetailGrant, id string) (service.Artifact, []byte, error) {
+func (s *Store) TaskDetailDownload(ctx context.Context, grant service.TaskDetailGrant, actor, id string) (service.Artifact, []byte, error) {
 	tx, err := s.DB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return service.Artifact{}, nil, err
@@ -186,6 +257,13 @@ func (s *Store) TaskDetailDownload(ctx context.Context, grant service.TaskDetail
 	g, err := s.readTaskDetailGrant(ctx, tx, grant.ID, false)
 	if err != nil {
 		return service.Artifact{}, nil, err
+	}
+	allowed, err := taskDetailActorAllowed(ctx, tx, g, actor)
+	if err != nil {
+		return service.Artifact{}, nil, err
+	}
+	if !allowed {
+		return service.Artifact{}, nil, service.Fail("task_detail_access_denied", 403, "当前账号无权查看此任务的执行过程与产物")
 	}
 	rows, err := taskDetailArtifactRows(ctx, tx, g.SessionID, id, false)
 	if err != nil || len(rows) != 1 {
@@ -205,8 +283,18 @@ func (s *Store) TaskDetailDownload(ctx context.Context, grant service.TaskDetail
 	if err != nil {
 		return service.Artifact{}, nil, err
 	}
-	_, err = s.RecheckTaskDetailGrant(ctx, g.ID, false)
-	return a, data, err
+	current, err := s.RecheckTaskDetailGrant(ctx, g.ID, false)
+	if err != nil {
+		return service.Artifact{}, nil, err
+	}
+	allowed, err = s.TaskDetailActorAllowed(ctx, current, actor)
+	if err != nil {
+		return service.Artifact{}, nil, err
+	}
+	if !allowed {
+		return service.Artifact{}, nil, service.Fail("task_detail_access_denied", 403, "当前账号无权查看此任务的执行过程与产物")
+	}
+	return a, data, nil
 }
 
 func taskDetailUnknownTools(ctx context.Context, tx *sql.Tx, session string) (bool, error) {

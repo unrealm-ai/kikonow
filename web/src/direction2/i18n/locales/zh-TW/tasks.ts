@@ -115,6 +115,15 @@ const tasks = {
   'public.signinSubtitle': '登入後可在工作台檢視你有權限的任務。',
   'public.signinAction': '登入 KIKO',
   'public.invalidLink': '此任務詳情連結無效。',
+  'public.summaryHeading': '任務摘要與已發布回報',
+  'public.summaryEmpty': '目前尚無已發布的回報正文，任務狀態將隨執行進展自動更新。',
+  'public.summaryTruncated': '僅顯示最近發布的回報摘要。',
+  'public.loginGateTitle': '登入 KIKO 檢視完整執行過程與產出物',
+  'public.loginGateBody': '未登入存取僅顯示任務狀態與已發布的回報摘要。使用有權限的 KIKO 帳號登入後，即可檢視完整執行過程並下載產出物。',
+  'public.forbiddenGateTitle': '目前帳號無權檢視完整執行過程與產出物',
+  'public.forbiddenGateBody': '目前登入帳號不在該任務所屬工作區或無該員工存取權限，僅顯示任務摘要。請切換有權限的帳號後重新檢查。',
+  'public.recheckAccess': '重新整理權限',
+  'public.switchAccountAction': '前往 KIKO 切換帳號',
 
   // views/PlatformTraceReplay.vue & components/TraceEntryActions.vue
   'trace.kind.conversation': '對話 ID',
@@ -576,7 +585,7 @@ const tasks = {
   'detail.meta.latestResult': '最近一輪結果',
   'detail.meta.latestResultSummary': '最近一輪結果（摘要）',
   'detail.guestBoundaryNote':
-    '此免登入連結僅授權檢視目前任務及獲准產出物，不開放工作區任務清單或前往關聯任務。',
+    '此任務分享連結僅授權在登入且具備權限時檢視目前任務及獲准產出物，不開放工作區任務清單或前往關聯任務。',
   'detail.inputs.empty': '尚無輸入紀錄',
   'detail.inputs.heading': '輸入 {seq} · {status}',
   'detail.inputs.mode.confirmation': '確認回覆',

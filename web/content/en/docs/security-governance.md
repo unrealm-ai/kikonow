@@ -5,7 +5,7 @@ description: "Comprehensive overview of the security architecture in KIKO (KIKON
 directAnswer: "KIKO (KIKONOW, kikoteam.com) centralizes every authorization decision inside the Backend server: three-tier workspace RBAC (owner/admin/member), version-pinned CapabilityPackages scoped across DM/group/trigger, encrypted non-echoed credentials, HttpOnly Cookie + CSRF protection, no-referrer protection on invite/task links, and explicit CIDR allowlists for private-network MCP endpoints."
 category: governance
 order: 2
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-29"
 publishedAt: "2026-12-06"
 translationKey: security-governance
 tags: ["Security", "Permissions", "RBAC", "Governance", "Privacy"]
@@ -18,7 +18,7 @@ faq:
   - q: "Can regular workspace members view or export model API keys and plugin secrets?"
     a: "No. Not only are members restricted to read-only access on configuration pages, even owners and admins cannot view plaintext secrets via API or UI once saved (for models, SMTP, OAuth, or MCP). All secrets are encrypted at rest in the database with KIKO_AUTH_SECRET."
   - q: "Why does KIKO enforce Referrer-Policy: no-referrer globally by default?"
-    a: "Anonymous task detail links (/tasks/<token>) and workspace invite links (/invite/<token>) can carry sensitive bearer tokens. Keeping Referrer-Policy: no-referrer, Cache-Control: no-store, and X-Robots-Tag: noindex, nofollow, noarchive prevents tokens from leaking through outbound Referer headers or search engine indexing."
+    a: "Task share links (/tasks/<token>) and workspace invite links (/invite/<token>) can carry sensitive bearer tokens. Unauthenticated visits to task share links only return task status and confirmed published report summaries, while full execution logs and artifacts require an authenticated account with task access; keeping Referrer-Policy: no-referrer, Cache-Control: no-store, and X-Robots-Tag: noindex, nofollow, noarchive prevents tokens from leaking through outbound Referer headers or search engine indexing."
   - q: "How do enterprises prevent internal MCP configurations from being abused for SSRF port scanning?"
     a: "Self-hosted deployments block private-network addresses by default. Operators can permit specific trusted private subnets in the MCP private network settings, while loopback and link-local addresses are permanently blocked and never permitted."
 ---
@@ -58,7 +58,7 @@ Every cross-channel tool invocation in KIKO must clear **4 independent gates**:
 
 | Protected Surface | Built-In Platform Controls | Deployment-Side Recommendations |
 | :--- | :--- | :--- |
-| `/tasks/<token>` task share links | `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex, nofollow, noarchive` | Disable raw URI logging for this path in Nginx/CDN/WAF (see [Self-Hosted Deployment Guide](/en/docs/self-hosted-deployment/)) |
+| `/tasks/<token>` task share links | Unauthenticated visitors see only the title, status, and confirmed published report summaries; execution history, artifact downloads, and task mutations require an authenticated session with task access, plus `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, and `X-Robots-Tag: noindex, nofollow, noarchive` | Disable raw URI logging for this path in Nginx/CDN/WAF (see [Self-Hosted Deployment Guide](/en/docs/self-hosted-deployment/)) |
 | `/invite/<token>` workspace invites | Stripped from the address bar immediately on read, kept in page memory only, never written to Storage or logs, plus the security headers above | Avoid logging full invite URLs in reverse-proxy access logs |
 | Internal collaboration & internal MCP paths | Accepts only internal `KIKO_ENGINE_TOKEN` / `KIKO_HUB_TOKEN` requests | Return HTTP `403` at the public reverse proxy for `/api/internal/v1/` and all 6 internal `/mcp/*` prefixes |
 | Remote MCP outbound requests | Blocks private networks by default; permanently denies loopback and link-local addresses | To reach internal corporate MCP servers, list exact CIDRs in Platform Administration → Integrations |

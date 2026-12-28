@@ -2,8 +2,11 @@ snapshot:
   get:
     operationId: getPublicTaskDetail
     summary: Read a token-scoped execution Session snapshot
+    description: Holding only the task-detail bearer token returns the task summary (title, status, progress phase, and confirmed published report activities) with empty artifacts and detail_access=login_required. Presenting an authenticated kiko_session cookie with access to the task returns the full snapshot (detail_access=full), including artifacts and grant-permitted write controls.
     security:
     - taskDetailBearer: []
+    - taskDetailBearer: []
+      sessionCookie: []
     responses:
       '200':
         $ref: '#/taskResponse'
@@ -13,9 +16,11 @@ events:
   get:
     operationId: streamPublicTaskDetail
     summary: Follow a token-scoped execution Session
-    description: Server-sent task.updated events contain the current filtered snapshot. Resume with the last applied cursor issued for the same grant. An older valid cursor receives the current snapshot. On stream.error the server sends a structured error and closes the stream.
+    description: Server-sent task.updated events contain the current snapshot scoped to the viewer's authentication and task access. Resume with the last applied cursor issued for the same grant. An older valid cursor receives the current snapshot. On stream.error the server sends a structured error and closes the stream.
     security:
     - taskDetailBearer: []
+    - taskDetailBearer: []
+      sessionCookie: []
     parameters:
     - name: Last-Event-ID
       in: header
@@ -32,16 +37,17 @@ execution:
   get:
     operationId: getPublicTaskExecution
     summary: Read a page of Web-equivalent execution events for the granted task
-    description: The grant selects one full task Session, including confirmed scheduled and Hook result notifications. No caller-supplied task, Session, or Turn identifier is used.
+    description: Requires both a valid task-detail bearer token and an authenticated kiko_session cookie with access to the task. Returns 404 when the link is invalid or expired, 401 (login_required) when unauthenticated, and 403 (task_detail_access_denied) when the signed-in account lacks access. No caller-supplied task, Session, or Turn identifier is used.
     security:
     - taskDetailBearer: []
+      sessionCookie: []
     parameters:
     - name: cursor
       in: query
       schema: { type: string }
     responses:
       '200':
-        description: Latest or earlier execution history in chronological order with grant-bound cursors.
+        description: Latest or earlier execution history in chronological order with grant- and viewer-bound cursors.
         content:
           application/json:
             schema:
@@ -59,9 +65,10 @@ executionStream:
   get:
     operationId: streamPublicTaskExecution
     summary: Follow reliable execution events for the granted task
-    description: Streams the same execution event envelopes as Web. Resume with the history resume_cursor or the last applied event ID for this grant. Revoked, expired, or unrecognized grants cannot stream.
+    description: Requires both a valid task-detail bearer token and an authenticated kiko_session cookie with access to the task. Streams the same execution event envelopes as Web. Resume with the history resume_cursor or the last applied event ID for this grant and viewer. Revoked, expired, unauthenticated, or unauthorized sessions receive stream.error and close.
     security:
     - taskDetailBearer: []
+      sessionCookie: []
     parameters:
     - name: Last-Event-ID
       in: header
@@ -78,9 +85,10 @@ append:
   post:
     operationId: appendPublicTaskInput
     summary: Supplement the existing Task Session with a writable grant
-    description: Defaults to steer. While awaiting human confirmation or a handoff result, the input waits without clearing the execution gate.
+    description: Requires both a valid writable grant bearer token and an authenticated kiko_session cookie with access to the task (plus X-CSRF-Protection). Defaults to steer. While awaiting human confirmation or a handoff result, the input waits without clearing the execution gate.
     security:
     - taskDetailBearer: []
+      sessionCookie: []
     parameters:
     - $ref: '#/idempotency'
     requestBody:
@@ -103,9 +111,10 @@ stop:
   post:
     operationId: stopPublicTask
     summary: Stop the scoped Task Session with a writable grant
-    description: A suspended task cannot be stopped from the public page. The snapshot distinguishes stopping from settled stop.
+    description: Requires both a valid writable grant bearer token and an authenticated kiko_session cookie with access to the task (plus X-CSRF-Protection). A suspended task cannot be stopped from the public page. The snapshot distinguishes stopping from settled stop.
     security:
     - taskDetailBearer: []
+      sessionCookie: []
     parameters:
     - $ref: '#/idempotency'
     requestBody:
@@ -122,9 +131,10 @@ continue:
   post:
     operationId: continuePublicTask
     summary: Explicitly start a new turn in a previously stopped Task Session
-    description: The stopped version must still match, and the earlier execution must be confirmed settled.
+    description: Requires both a valid writable grant bearer token and an authenticated kiko_session cookie with access to the task (plus X-CSRF-Protection). The stopped version must still match, and the earlier execution must be confirmed settled.
     security:
     - taskDetailBearer: []
+      sessionCookie: []
     parameters:
     - $ref: '#/idempotency'
     requestBody:
@@ -147,8 +157,10 @@ artifact:
   get:
     operationId: downloadPublicTaskArtifact
     summary: Download an artifact exposed by this grant's projection
+    description: Requires both a valid task-detail bearer token and an authenticated kiko_session cookie with access to the task. Returns 404 when the link is invalid or expired, 401 (login_required) when unauthenticated, and 403 (task_detail_access_denied) when the signed-in account lacks access.
     security:
     - taskDetailBearer: []
+      sessionCookie: []
     parameters:
     - name: artifact_id
       in: path
@@ -176,10 +188,14 @@ taskResponse:
 taskSchema:
   type: object
   additionalProperties: false
-  required: [title, status, permission, can_append, can_stop, can_continue, cursor, activities, activity_truncated, artifacts]
+  required: [title, status, detail_access, permission, can_append, can_stop, can_continue, cursor, activities, activity_truncated, artifacts]
   properties:
     title: { type: string }
     status: { type: string }
+    detail_access:
+      type: string
+      enum: [full, login_required, forbidden]
+      description: Whether the current viewer has access to full execution history and artifacts (full), must sign in first (login_required), or is signed in without access to this task (forbidden).
     progress:
       type: object
       additionalProperties: false

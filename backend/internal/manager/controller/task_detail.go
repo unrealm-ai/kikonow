@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/unrealm-ai/kikonow/backend/internal/manager/service"
+	platform "github.com/unrealm-ai/kikonow/backend/internal/platform/service"
+	"github.com/unrealm-ai/kikonow/backend/internal/requestorigin"
 )
 
 const publicTaskDetail = "/api/v1/public/task-detail"
@@ -49,11 +51,39 @@ func taskDetailBearer(r *http.Request) (string, error) {
 	return "", service.Fail("unauthenticated", 401, "需要有效的任务详情链接")
 }
 
+func taskDetailSessionCookie(r *http.Request) string {
+	cookie, err := r.Cookie("kiko_session")
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
+}
+
+func (s *Server) taskDetailSessionActor(ctx context.Context, sessionCookie string) (string, error) {
+	if sessionCookie == "" || s.Authenticate == nil {
+		return "", nil
+	}
+	actor, err := s.Authenticate(ctx, sessionCookie)
+	if err == nil {
+		return actor, nil
+	}
+	var se *service.Error
+	var pe *platform.Error
+	if (errors.As(err, &se) && se.Status == http.StatusUnauthorized) ||
+		(errors.As(err, &pe) && pe.Status == http.StatusUnauthorized) {
+		return "", nil
+	}
+	return "", err
+}
+
 func taskDetailError(err error, id string) (map[string]any, int) {
 	status, code, message := 503, "dependency_unavailable", "任务详情暂不可用"
 	var parsed *service.Error
+	var perr *platform.Error
 	if errors.As(err, &parsed) {
 		status, code, message = parsed.Status, parsed.Code, parsed.Message
+	} else if errors.As(err, &perr) {
+		status, code, message = perr.Status, perr.Code, perr.Message
 	}
 	return map[string]any{"error": map[string]string{"code": code, "message": message, "request_id": id}}, status
 }
@@ -78,7 +108,12 @@ func (s *Server) getPublicTaskDetail(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		view, err = s.Service.TaskDetailPage(ctx, token, "")
+		actor, authErr := s.taskDetailSessionActor(ctx, taskDetailSessionCookie(r))
+		if authErr != nil {
+			err = authErr
+		} else {
+			view, err = s.Service.TaskDetailPage(ctx, token, actor, "")
+		}
 	}
 	writeTaskDetailJSON(w, view, id, err)
 }
@@ -86,19 +121,31 @@ func (s *Server) getPublicTaskDetail(w http.ResponseWriter, r *http.Request) {
 func (s *Server) mutatePublicTaskDetail(w http.ResponseWriter, r *http.Request, action string) {
 	id := taskDetailHeaders(w)
 	token, err := taskDetailBearer(r)
+	sessionCookie := taskDetailSessionCookie(r)
+	if err == nil && sessionCookie != "" && !requestorigin.ValidWrite(r, s.Origin, s.DynamicIPOrigin, s.TrustedProxies, s.PublicOriginLookup) {
+		err = service.Fail("csrf_rejected", 403, "请求来源验证失败")
+	}
 	var view service.TaskDetailSnapshot
 	if err == nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 		defer cancel()
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
-		var req service.TaskDetailMutation
-		err = decode(r, &req)
-		keys := r.Header.Values("Idempotency-Key")
-		if err == nil && len(keys) != 1 {
-			err = service.Fail("idempotency_key_required", 400, "任务操作需要唯一去重键")
+		actor, authErr := s.taskDetailSessionActor(ctx, sessionCookie)
+		if authErr != nil {
+			err = authErr
+		} else {
+			err = s.Service.CheckPublicTaskMutationAccess(ctx, token, actor)
 		}
 		if err == nil {
-			view, err = s.Service.MutateTaskDetail(ctx, token, action, keys[0], req)
+			r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+			var req service.TaskDetailMutation
+			err = decode(r, &req)
+			keys := r.Header.Values("Idempotency-Key")
+			if err == nil && len(keys) != 1 {
+				err = service.Fail("idempotency_key_required", 400, "任务操作需要唯一去重键")
+			}
+			if err == nil {
+				view, err = s.Service.MutateTaskDetail(ctx, token, actor, action, keys[0], req)
+			}
 		}
 	}
 	writeTaskDetailJSON(w, view, id, err)
@@ -113,7 +160,12 @@ func (s *Server) downloadPublicTaskArtifact(w http.ResponseWriter, r *http.Reque
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	item, data, err := s.Service.PublicTaskArtifact(ctx, token, r.PathValue("artifact_id"))
+	actor, err := s.taskDetailSessionActor(ctx, taskDetailSessionCookie(r))
+	if err != nil {
+		writeTaskDetailJSON(w, nil, id, err)
+		return
+	}
+	item, data, err := s.Service.PublicTaskArtifact(ctx, token, actor, r.PathValue("artifact_id"))
 	if err != nil {
 		writeTaskDetailJSON(w, nil, id, err)
 		return
@@ -132,10 +184,11 @@ func (s *Server) downloadPublicTaskArtifact(w http.ResponseWriter, r *http.Reque
 func (s *Server) streamPublicTaskDetail(w http.ResponseWriter, r *http.Request) {
 	id := taskDetailHeaders(w)
 	token, err := taskDetailBearer(r)
+	sessionCookie := taskDetailSessionCookie(r)
 	after := r.Header.Get("Last-Event-ID")
 	var initial service.TaskDetailSnapshot
 	if err == nil {
-		initial, err = s.taskDetailStreamSnapshot(r.Context(), token, after)
+		initial, err = s.taskDetailStreamSnapshot(r.Context(), token, sessionCookie, after)
 	}
 	if err != nil {
 		writeTaskDetailJSON(w, nil, id, err)
@@ -158,10 +211,10 @@ func (s *Server) streamPublicTaskDetail(w http.ResponseWriter, r *http.Request) 
 	} else if control.Flush() != nil {
 		return
 	}
-	s.pollPublicTaskDetail(r.Context(), control, w, token, initial.Cursor, id)
+	s.pollPublicTaskDetail(r.Context(), control, w, token, sessionCookie, initial.Cursor, id)
 }
 
-func (s *Server) pollPublicTaskDetail(ctx context.Context, control *http.ResponseController, w http.ResponseWriter, token, cursor, id string) {
+func (s *Server) pollPublicTaskDetail(ctx context.Context, control *http.ResponseController, w http.ResponseWriter, token, sessionCookie, cursor, id string) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	heart := time.Now()
@@ -171,7 +224,7 @@ func (s *Server) pollPublicTaskDetail(ctx context.Context, control *http.Respons
 			return
 		case <-tick.C:
 		}
-		view, err := s.taskDetailStreamSnapshot(ctx, token, cursor)
+		view, err := s.taskDetailStreamSnapshot(ctx, token, sessionCookie, cursor)
 		if err != nil {
 			value, _ := taskDetailError(err, id)
 			s.writeTaskDetailFrame(control, w, "stream.error", "", value)
@@ -192,10 +245,14 @@ func (s *Server) pollPublicTaskDetail(ctx context.Context, control *http.Respons
 	}
 }
 
-func (s *Server) taskDetailStreamSnapshot(ctx context.Context, token, cursor string) (service.TaskDetailSnapshot, error) {
+func (s *Server) taskDetailStreamSnapshot(ctx context.Context, token, sessionCookie, cursor string) (service.TaskDetailSnapshot, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	return s.Service.TaskDetailPage(ctx, token, cursor)
+	actor, err := s.taskDetailSessionActor(ctx, sessionCookie)
+	if err != nil {
+		return service.TaskDetailSnapshot{}, err
+	}
+	return s.Service.TaskDetailPage(ctx, token, actor, cursor)
 }
 
 func (s *Server) writeTaskDetailFrame(control *http.ResponseController, w http.ResponseWriter, event, id string, payload any) bool {

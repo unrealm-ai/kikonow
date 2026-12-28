@@ -117,6 +117,15 @@ const tasks: Record<keyof typeof zh, string> = {
   'public.signinSubtitle': 'ログインすると、ワークスペースで閲覧権限のあるすべてのタスクを確認できます。',
   'public.signinAction': 'KIKO にログイン',
   'public.invalidLink': 'このタスク詳細リンクは無効です。',
+  'public.summaryHeading': 'タスク概要と公開済み報告',
+  'public.summaryEmpty': '公開済みの報告本文はまだありません。タスクの進行に合わせてステータスが自動更新されます。',
+  'public.summaryTruncated': '直近で公開された報告の概要のみを表示しています。',
+  'public.loginGateTitle': 'KIKO にログインして実行過程と成果物を確認',
+  'public.loginGateBody': '未ログイン時はタスクのステータスと公開済みの報告概要のみを表示します。権限のある KIKO アカウントでログインすると、実行ログ全体と成果物のダウンロードを利用できます。',
+  'public.forbiddenGateTitle': '現在のアカウントには実行過程・成果物の閲覧権限がありません',
+  'public.forbiddenGateBody': '現在ログイン中のアカウントはこのタスクのワークスペースに所属していないか、対象 AI 社員の閲覧権限がないため概要のみ表示しています。権限のあるアカウントに切り替えて再確認してください。',
+  'public.recheckAccess': 'アクセス権限を再確認',
+  'public.switchAccountAction': 'KIKO でアカウントを切り替える',
 
   // views/PlatformTraceReplay.vue & components/TraceEntryActions.vue
   'trace.kind.conversation': '会話 ID',
@@ -578,7 +587,7 @@ const tasks: Record<keyof typeof zh, string> = {
   'detail.meta.latestResult': '直近ターンの結果',
   'detail.meta.latestResultSummary': '直近ターンの結果（要約）',
   'detail.guestBoundaryNote':
-    'このログイン不要リンクでは、現在のタスクと許可された成果物の閲覧のみ可能です。ワークスペースのタスク一覧や関連タスクへの遷移はできません。',
+    'このタスク共有リンクは、権限のあるアカウントでログインした状態で現在のタスクと許可された成果物を閲覧する場合のみ有効です。ワークスペースのタスク一覧や関連タスクへの遷移はできません。',
   'detail.inputs.empty': '入力履歴はまだありません',
   'detail.inputs.heading': '入力 {seq} · {status}',
   'detail.inputs.mode.confirmation': '確認回答',

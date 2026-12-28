@@ -5,7 +5,7 @@ description: "全面了解 KIKO（KIKONOW，kikoteam.com）的安全架构：工
 directAnswer: "KIKO（KIKONOW，kikoteam.com）将所有权限裁决收敛在 Backend 服务端：提供工作区 owner/admin/member 三级角色、能力包版本锁定与三场景授权（私聊/群聊/触发器）、凭据加密不回显、Cookie+CSRF 防护、邀请/任务链接 no-referrer 防泄漏及 MCP 私网白名单。"
 category: governance
 order: 2
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-29"
 publishedAt: "2026-12-06"
 translationKey: security-governance
 tags: ["安全", "权限", "RBAC", "治理", "隐私"]
@@ -18,7 +18,7 @@ faq:
   - q: "普通成员（member）可以查看或导出工作区的模型 API Key 和插件密钥吗？"
     a: "不能。不仅 member 为只读角色，连 owner/admin 在保存模型、SMTP、OAuth 或 MCP 密钥后，接口与前端界面也都绝不回显明文凭据；所有密钥均使用 KIKO_AUTH_SECRET 加密存于数据库。"
   - q: "为什么 KIKO 默认全局保留 Referrer-Policy: no-referrer？"
-    a: "KIKO 的匿名任务详情链接（/tasks/<token>）和邀请链接（/invite/<token>）可能携带敏感 bearer 凭证。保持 no-referrer、no-store 与 X-Robots-Tag: noindex, nofollow, noarchive 可防止凭证通过外链跳转头或搜索引擎索引泄露。"
+    a: "KIKO 的任务分享链接（/tasks/<token>）和邀请链接（/invite/<token>）可能携带敏感 bearer 凭证。未登录打开任务分享链接仅返回任务状态与已发布的回告摘要，完整执行过程与产物需登录有权限的账号；同时保持 no-referrer、no-store 与 X-Robots-Tag: noindex, nofollow, noarchive 可防止凭证通过外链跳转头或搜索引擎索引泄露。"
   - q: "企业如何防止内部 MCP 配置被滥用于 SSRF 探测本机端口？"
     a: "自托管默认拒绝访问私网地址；仅当运维人员在 MCP 私网访问设置显式加入可信私网网段白名单时才放行，且环回地址（loopback）与链路本地地址（link-local）永不允许访问。"
 ---
@@ -58,7 +58,7 @@ faq:
 
 | 防护对象 | 平台内建措施 | 部署侧配合建议 |
 | :--- | :--- | :--- |
-| `/tasks/<token>` 任务分享链接 | `Cache-Control: no-store`、`Referrer-Policy: no-referrer`、`X-Robots-Tag: noindex, nofollow, noarchive` | Nginx/CDN/WAF 必须关闭该路径原始 URI 日志（见 [开源部署指南](/docs/self-hosted-deployment/)） |
+| `/tasks/<token>` 任务分享链接 | 未登录仅返回标题、状态与已确认送达的回告摘要，完整执行过程、产物下载与任务操作须登录具备访问权的账号；同时强制 `Cache-Control: no-store`、`Referrer-Policy: no-referrer`、`X-Robots-Tag: noindex, nofollow, noarchive` | Nginx/CDN/WAF 必须关闭该路径原始 URI 日志（见 [开源部署指南](/docs/self-hosted-deployment/)） |
 | `/invite/<token>` 工作区邀请 | 读取后立即从地址栏移除、仅存页面内存、不写 Storage/日志、上述同级安全响应头 | 避免在反向代理访问日志记录完整邀请 URL |
 | 内部协作与内部 MCP 路径 | 仅限内部 `KIKO_ENGINE_TOKEN` / `KIKO_HUB_TOKEN` 调用 | 必须在公网反向代理层返回 `403` 拦截 `/api/internal/v1/` 及 6 个内部 `/mcp/*` 前缀 |
 | 远程 MCP 出站请求 | 默认阻断私网、永久禁止 loopback 与 link-local | 如需访问企业内网 MCP，仅在「平台管理 → 插件集成」配置精确 CIDR |

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -13,15 +14,72 @@ import (
 	"time"
 
 	managercontroller "github.com/unrealm-ai/kikonow/backend/internal/manager/controller"
+	managerrepo "github.com/unrealm-ai/kikonow/backend/internal/manager/repository"
 	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 	"github.com/unrealm-ai/kikonow/backend/internal/platform/integration/skillasset"
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
 const taskDetailPagePath = "/api/v1/public/task-detail"
 
 type taskDetailPageClient struct {
-	mux   *http.ServeMux
-	token string
+	mux    *http.ServeMux
+	token  string
+	cookie string
+	noCSRF bool
+}
+
+func taskDetailTestMux(db *sql.DB, store *managerrepo.Store) *http.ServeMux {
+	m := &manager.Service{Store: store, CursorSecret: []byte(strings.Repeat("s", 32))}
+	auth := &service.AuthService{Store: &AuthStore{DB: db}}
+	mux := http.NewServeMux()
+	(&managercontroller.Server{
+		Service: m,
+		Origin:  "http://localhost",
+		Authenticate: func(ctx context.Context, token string) (string, error) {
+			v, err := auth.Me(ctx, token)
+			return v.ID, err
+		},
+	}).Routes(mux)
+	return mux
+}
+
+func taskDetailSessionCookieFor(t *testing.T, db *sql.DB, accountID string) (string, string) {
+	t.Helper()
+	raw := "task-detail-session-" + manager.NewID()
+	reviewExec(t, db, `INSERT INTO platform_sessions(token_hash,account_id,expires_at) VALUES($1,$2,$3)`,
+		service.HashToken(raw), accountID, time.Now().Add(time.Hour))
+	return "kiko_session=" + raw, raw
+}
+
+func taskDetailWorkspaceOwnerCookie(t *testing.T, db *sql.DB, workspaceID string) string {
+	t.Helper()
+	var owner string
+	if err := db.QueryRowContext(t.Context(), `SELECT user_id FROM platform_members WHERE workspace_id=$1 AND status='active' ORDER BY role='owner' DESC,user_id LIMIT 1`, workspaceID).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	cookie, _ := taskDetailSessionCookieFor(t, db, owner)
+	return cookie
+}
+
+func taskDetailOutsiderCookie(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	outsider := manager.NewID()
+	reviewExec(t, db, `INSERT INTO platform_accounts(id,email,name) VALUES($1,$2,'Outsider')`, outsider, "outsider-"+outsider+"@example.test")
+	cookie, _ := taskDetailSessionCookieFor(t, db, outsider)
+	return cookie
+}
+
+func assertTaskDetailErrorCode(t *testing.T, w *httptest.ResponseRecorder, wantCode string) {
+	t.Helper()
+	var body struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Error.Code != wantCode {
+		t.Fatalf("error code got %q (%v), want %q: %s", body.Error.Code, err, wantCode, w.Body)
+	}
 }
 
 func (c taskDetailPageClient) request(t *testing.T, method, path, key, body, cursor string, status int) *httptest.ResponseRecorder {
@@ -29,6 +87,12 @@ func (c taskDetailPageClient) request(t *testing.T, method, path, key, body, cur
 	r := httptest.NewRequest(method, taskDetailPagePath+path, strings.NewReader(body))
 	if c.token != "" {
 		r.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	if c.cookie != "" {
+		r.Header.Set("Cookie", c.cookie)
+		if method != http.MethodGet && method != http.MethodHead && !c.noCSRF {
+			r.Header.Set("X-CSRF-Protection", "1")
+		}
 	}
 	if key != "" {
 		r.Header.Set("Idempotency-Key", key)
@@ -60,19 +124,33 @@ func TestTaskDetailPageTokenLifecycleAndSilentInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	m := &manager.Service{Store: store, CursorSecret: []byte(strings.Repeat("s", 32))}
-	mux := http.NewServeMux()
-	(&managercontroller.Server{Service: m}).Routes(mux)
-	client := taskDetailPageClient{mux, grant.Token}
+	mux := taskDetailTestMux(db, store)
+	ownerCookie := taskDetailWorkspaceOwnerCookie(t, db, issue.Destination.WorkspaceID)
+	anon := taskDetailPageClient{mux: mux, token: grant.Token}
+	client := taskDetailPageClient{mux: mux, token: grant.Token, cookie: ownerCookie}
 	task, chat := grant.Grant.SessionID, grant.Grant.SourceChatSessionID
 	read := func() manager.TaskDetailSnapshot {
 		return detailResponse(t, client.request(t, "GET", "", "", "", "", 200))
 	}
-	if view := read(); view.Permission != "write" || !view.CanAppend || !view.CanStop {
+	if anonView := detailResponse(t, anon.request(t, "GET", "", "", "", "", 200)); anonView.DetailAccess != manager.TaskDetailAccessLoginRequired ||
+		anonView.Permission != "read" || anonView.CanAppend || anonView.CanStop || anonView.CanContinue || len(anonView.Artifacts) != 0 {
+		t.Fatalf("anonymous summary exposed controls or artifacts: %+v", anonView)
+	}
+	assertTaskDetailErrorCode(t, anon.request(t, "GET", "/execution", "", "", "", 401), "login_required")
+	assertTaskDetailErrorCode(t, anon.request(t, "GET", "/execution/stream", "", "", "", 401), "login_required")
+	assertTaskDetailErrorCode(t, anon.request(t, "POST", "/append", "anon-append", `{"text":"nope"}`, "", 401), "login_required")
+	assertTaskDetailErrorCode(t, anon.request(t, "POST", "/stop", "anon-stop", `{}`, "", 401), "login_required")
+	assertTaskDetailErrorCode(t, (taskDetailPageClient{mux: mux, token: grant.Token, cookie: ownerCookie, noCSRF: true}).request(t, "POST", "/append", "no-csrf", `{"text":"nope"}`, "", 403), "csrf_rejected")
+
+	if view := read(); view.DetailAccess != manager.TaskDetailAccessFull || view.Permission != "write" || !view.CanAppend || !view.CanStop {
 		t.Fatalf("initial writable task missing operations: %+v", view)
 	}
 	reviewExec(t, db, `INSERT INTO manager_session_events(workspace_id,session_id,seq,event)
  VALUES($1,$2,999,'{"type":"agent.tool_use","status":"running","input":{"path":"INTERNAL_EXECUTION_PATH"}}')`, issue.Destination.WorkspaceID, task)
+	anonStep := anon.request(t, "GET", "", "", "", "", 200)
+	if strings.Contains(anonStep.Body.String(), "正在执行一个步骤") || strings.Contains(anonStep.Body.String(), "INTERNAL_EXECUTION_PATH") {
+		t.Fatalf("anonymous summary must not include tool events or arguments: %s", anonStep.Body)
+	}
 	step := client.request(t, "GET", "", "", "", "", 200)
 	if !strings.Contains(step.Body.String(), "正在执行一个步骤") || strings.Contains(step.Body.String(), "INTERNAL_EXECUTION_PATH") {
 		t.Fatalf("private progress omitted or leaked a raw tool argument: %s", step.Body)
@@ -161,6 +239,11 @@ func TestTaskDetailPageTokenLifecycleAndSilentInput(t *testing.T) {
 	artifactID := manager.NewID()
 	reviewExec(t, db, `INSERT INTO manager_task_artifacts(id,turn_id,path,name,media_type,version,size_bytes)
  VALUES($1,$2,'private-path/result.txt','result.txt','text/plain',$3,$4)`, artifactID, turn, assetVersion, len(content))
+	w = anon.request(t, "GET", "", "", "", "", 200)
+	if anonView := detailResponse(t, w); len(anonView.Artifacts) != 0 || strings.Contains(w.Body.String(), "result.txt") {
+		t.Fatalf("anonymous summary exposed artifacts: %+v", anonView.Artifacts)
+	}
+	assertTaskDetailErrorCode(t, anon.request(t, "GET", "/artifacts/"+artifactID, "", "", "", 401), "login_required")
 	w = client.request(t, "GET", "", "", "", "", 200)
 	if view = detailResponse(t, w); len(view.Artifacts) != 1 || view.Artifacts[0].ID != artifactID || strings.Contains(w.Body.String(), "private-path") {
 		t.Fatalf("unexpected artifact projection: %v", view.Artifacts)
@@ -173,6 +256,8 @@ func TestTaskDetailPageTokenLifecycleAndSilentInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	client.request(t, "GET", "", "", "", "", 404)
+	anon.request(t, "GET", "/execution", "", "", "", 404)
+	anon.request(t, "GET", "/artifacts/"+artifactID, "", "", "", 404)
 }
 
 func TestTaskDetailGroupPageCanReadTaskArtifacts(t *testing.T) {
@@ -209,13 +294,35 @@ func TestTaskDetailGroupPageCanReadTaskArtifacts(t *testing.T) {
 	}
 	reviewExec(t, db, `INSERT INTO manager_task_artifacts(id,turn_id,path,name,media_type,version,size_bytes)
  VALUES($1,$2,'secret.pdf','task result.pdf','application/pdf',$3,$4)`, unpublished, turn, version, len(content))
-	m := &manager.Service{Store: store, CursorSecret: []byte(strings.Repeat("s", 32))}
-	mux := http.NewServeMux()
-	(&managercontroller.Server{Service: m}).Routes(mux)
-	client := taskDetailPageClient{mux, first.Token}
+	mux := taskDetailTestMux(db, store)
+	ownerCookie := taskDetailWorkspaceOwnerCookie(t, db, issue.Destination.WorkspaceID)
+	outsiderCookie := taskDetailOutsiderCookie(t, db)
+	anon := taskDetailPageClient{mux: mux, token: first.Token}
+	outsider := taskDetailPageClient{mux: mux, token: first.Token, cookie: outsiderCookie}
+	client := taskDetailPageClient{mux: mux, token: first.Token, cookie: ownerCookie}
+
+	anonW := anon.request(t, "GET", "", "", "", "", 200)
+	anonView := detailResponse(t, anonW)
+	if anonView.DetailAccess != manager.TaskDetailAccessLoginRequired || anonView.Permission != "read" ||
+		len(anonView.Activities) != 0 || len(anonView.Artifacts) != 0 || strings.Contains(anonW.Body.String(), "task result.pdf") {
+		t.Fatalf("anonymous group summary leaked execution or artifacts: %+v", anonView)
+	}
+	assertTaskDetailErrorCode(t, anon.request(t, "GET", "/artifacts/"+unpublished, "", "", "", 401), "login_required")
+	assertTaskDetailErrorCode(t, anon.request(t, "GET", "/execution", "", "", "", 401), "login_required")
+	assertTaskDetailErrorCode(t, anon.request(t, "POST", "/append", "anon-ro", `{"text":"nope"}`, "", 401), "login_required")
+
+	outsiderW := outsider.request(t, "GET", "", "", "", "", 200)
+	outsiderView := detailResponse(t, outsiderW)
+	if outsiderView.DetailAccess != manager.TaskDetailAccessForbidden || len(outsiderView.Activities) != 0 || len(outsiderView.Artifacts) != 0 {
+		t.Fatalf("outsider summary leaked execution or artifacts: %+v", outsiderView)
+	}
+	assertTaskDetailErrorCode(t, outsider.request(t, "GET", "/artifacts/"+unpublished, "", "", "", 403), "task_detail_access_denied")
+	assertTaskDetailErrorCode(t, outsider.request(t, "GET", "/execution", "", "", "", 403), "task_detail_access_denied")
+	assertTaskDetailErrorCode(t, outsider.request(t, "POST", "/append", "outsider-ro", `{"text":"nope"}`, "", 403), "task_detail_access_denied")
+
 	w := client.request(t, "GET", "", "", "", "", 200)
 	view := detailResponse(t, w)
-	if view.Permission != "read" || view.CanAppend || view.CanStop || view.CanContinue || len(view.Activities) != 1 || len(view.Artifacts) != 1 || view.Artifacts[0].ID != unpublished {
+	if view.DetailAccess != manager.TaskDetailAccessFull || view.Permission != "read" || view.CanAppend || view.CanStop || view.CanContinue || len(view.Activities) != 1 || len(view.Artifacts) != 1 || view.Artifacts[0].ID != unpublished {
 		t.Fatalf("read grant escapes its boundaries: %+v", view)
 	}
 	for _, forbidden := range []string{task, issue.Destination.WorkspaceID, first.Grant.ID, first.Token, "UNPUBLISHED", "fixture instruction"} {
@@ -236,8 +343,8 @@ func TestTaskDetailGroupPageCanReadTaskArtifacts(t *testing.T) {
  WHERE t.session_id=$4 LIMIT 1`, other, version, len(content), first.Grant.SourceChatSessionID)
 	client.request(t, "GET", "/artifacts/"+other, "", "", "", 404)
 	client.request(t, "GET", "/artifacts/"+manager.NewID(), "", "", "", 404)
-	taskDetailPageClient{mux, second.Token}.request(t, "GET", "/events", "", "", view.Cursor, 400)
-	taskDetailPageClient{mux, ""}.request(t, "GET", "", "", "", "", 401)
+	(taskDetailPageClient{mux: mux, token: second.Token, cookie: ownerCookie}).request(t, "GET", "/events", "", "", view.Cursor, 400)
+	(taskDetailPageClient{mux: mux}).request(t, "GET", "", "", "", "", 401)
 }
 
 func TestTaskDetailAuthenticatedWebControlRejectsPendingAction(t *testing.T) {
@@ -289,12 +396,10 @@ func TestTaskDetailSSEReconnectAndRevoke(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	m := &manager.Service{Store: store, CursorSecret: []byte(strings.Repeat("s", 32))}
-	mux := http.NewServeMux()
-	(&managercontroller.Server{Service: m}).Routes(mux)
+	mux := taskDetailTestMux(db, store)
 	api := httptest.NewServer(mux)
 	defer api.Close()
-	original := detailResponse(t, taskDetailPageClient{mux, grant.Token}.request(t, "GET", "", "", "", "", 200))
+	original := detailResponse(t, (taskDetailPageClient{mux: mux, token: grant.Token}).request(t, "GET", "", "", "", "", 200))
 	request, err := http.NewRequestWithContext(ctx, "GET", api.URL+taskDetailPagePath+"/events", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -476,11 +581,15 @@ func TestTaskDetailExecutionSSELiveResumeAndScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	reviewExec(t, db, `UPDATE manager_task_detail_grants SET full_execution=false WHERE id=$1`, legacy.Grant.ID)
-	m := &manager.Service{Store: store, CursorSecret: []byte(strings.Repeat("s", 32))}
-	mux := http.NewServeMux()
-	(&managercontroller.Server{Service: m}).Routes(mux)
-	taskDetailPageClient{mux, legacy.Token}.request(t, "GET", "/execution", "", "", "", 404)
-	client := taskDetailPageClient{mux, grant.Token}
+	mux := taskDetailTestMux(db, store)
+	ownerCookie := taskDetailWorkspaceOwnerCookie(t, db, issue.Destination.WorkspaceID)
+	outsiderCookie := taskDetailOutsiderCookie(t, db)
+	(taskDetailPageClient{mux: mux, token: legacy.Token}).request(t, "GET", "/execution", "", "", "", 404)
+	(taskDetailPageClient{mux: mux, token: legacy.Token, cookie: ownerCookie}).request(t, "GET", "/execution", "", "", "", 404)
+	assertTaskDetailErrorCode(t, (taskDetailPageClient{mux: mux, token: grant.Token}).request(t, "GET", "/execution", "", "", "", 401), "login_required")
+	assertTaskDetailErrorCode(t, (taskDetailPageClient{mux: mux, token: grant.Token}).request(t, "GET", "/execution/stream", "", "", "", 401), "login_required")
+	assertTaskDetailErrorCode(t, (taskDetailPageClient{mux: mux, token: grant.Token, cookie: outsiderCookie}).request(t, "GET", "/execution", "", "", "", 403), "task_detail_access_denied")
+	client := taskDetailPageClient{mux: mux, token: grant.Token, cookie: ownerCookie}
 	readHistory := func(path string) manager.EventPage {
 		t.Helper()
 		var history manager.EventPage
@@ -490,18 +599,19 @@ func TestTaskDetailExecutionSSELiveResumeAndScope(t *testing.T) {
 		return history
 	}
 	history := readHistory("/execution")
-	taskDetailPageClient{mux, peer.Token}.request(t, "GET", "/execution/stream", "", "", *history.ResumeCursor, 400)
+	(taskDetailPageClient{mux: mux, token: peer.Token, cookie: ownerCookie}).request(t, "GET", "/execution/stream", "", "", *history.ResumeCursor, 400)
 	api := httptest.NewServer(mux)
 	defer api.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
-	open := func(last string) *http.Response {
+	open := func(last, cookie string) *http.Response {
 		t.Helper()
 		r, e := http.NewRequestWithContext(ctx, "GET", api.URL+taskDetailPagePath+"/execution/stream", nil)
 		if e != nil {
 			t.Fatal(e)
 		}
 		r.Header.Set("Authorization", "Bearer "+grant.Token)
+		r.Header.Set("Cookie", cookie)
 		r.Header.Set("Last-Event-ID", last)
 		resp, e := api.Client().Do(r)
 		if e != nil {
@@ -540,7 +650,7 @@ func TestTaskDetailExecutionSSELiveResumeAndScope(t *testing.T) {
  INSERT INTO manager_session_events(workspace_id,session_id,seq,event)
  SELECT workspace_id,id,last_event_seq,jsonb_build_object('session_id',id,'seq',last_event_seq::text,'type',$2::text,'status',$3::text,'tool_use_id','test-tool','output',$4::text) FROM s`, grant.Grant.SessionID, event, status, tag)
 	}
-	first := open(*history.ResumeCursor)
+	first := open(*history.ResumeCursor, ownerCookie)
 	appendEvent("agent.tool_use", "running", "STEP ONE RUNNING")
 	id := find(bufio.NewReader(first.Body), "agent.tool_use", "STEP ONE RUNNING")
 	if id == "" {
@@ -551,7 +661,7 @@ func TestTaskDetailExecutionSSELiveResumeAndScope(t *testing.T) {
 	}
 	// Result is written only after the client has observed the running event.
 	appendEvent("agent.tool_result", "completed", "STEP ONE COMPLETE")
-	second := open(id)
+	second := open(id, ownerCookie)
 	defer func() { _ = second.Body.Close() }()
 	reader := bufio.NewReader(second.Body)
 	line, err := reader.ReadString('\n')
@@ -561,9 +671,128 @@ func TestTaskDetailExecutionSSELiveResumeAndScope(t *testing.T) {
 	find(reader, "agent.tool_result", "STEP ONE COMPLETE")
 	appendEvent("agent.tool_use", "running", "STEP TWO RUNNING")
 	find(reader, "agent.tool_use", "STEP TWO RUNNING")
+
+	// A separate logged-in session closes cleanly when that user logs out mid-stream.
+	var ownerID string
+	if err = db.QueryRowContext(ctx, `SELECT user_id FROM platform_members WHERE workspace_id=$1 AND status='active' ORDER BY role='owner' DESC,user_id LIMIT 1`, issue.Destination.WorkspaceID).Scan(&ownerID); err != nil {
+		t.Fatal(err)
+	}
+	logoutCookie, logoutRaw := taskDetailSessionCookieFor(t, db, ownerID)
+	logoutStream := open(id, logoutCookie)
+	defer func() { _ = logoutStream.Body.Close() }()
+	reviewExec(t, db, `DELETE FROM platform_sessions WHERE token_hash=$1`, service.HashToken(logoutRaw))
+	find(bufio.NewReader(logoutStream.Body), "stream.error", "login_required")
+
 	if err = store.RevokeTaskDetailGrant(ctx, grant.Grant.WorkspaceID, grant.Grant.ID); err != nil {
 		t.Fatal(err)
 	}
 	find(reader, "stream.error", "task_detail_link_unavailable")
 	client.request(t, "GET", "/execution", "", "", "", 404)
+}
+
+func TestTaskDetailPlanBPublishedSummaryAndMemberAccessMatrix(t *testing.T) {
+	db, store, issue := taskDetailGrantFixture(t, "group")
+	store.TriggerSecret = []byte(strings.Repeat("test", 12))
+	ctx := t.Context()
+	var taskID, agentID string
+	if err := db.QueryRowContext(ctx, `SELECT task_id,agent_id FROM manager_sessions WHERE id=$1`, issue.SessionID).Scan(&taskID, &agentID); err != nil {
+		t.Fatal(err)
+	}
+	// Send a confirmed task_detail:body delivery so the summary has published report text.
+	if _, err := store.QueueTaskDetailCard(ctx, *issue.Source, taskID, "群里已发送的阶段性回告正文"); err != nil {
+		t.Fatal(err)
+	}
+	claims, err := store.ClaimChannelDeliveries(ctx, 10, true, true, true, true)
+	if err != nil || len(claims) != 1 {
+		t.Fatalf("claim detail card: %d %v", len(claims), err)
+	}
+	out, err := store.AuthorizeChannelDelivery(ctx, claims[0].ID, claims[0].LeaseToken)
+	if err != nil || out.TaskDetailCard == nil {
+		t.Fatalf("authorize detail card: %v", err)
+	}
+	token := strings.TrimPrefix(out.TaskDetailCard.URL, "https://tasks.example.test/tasks/")
+	if err = store.CompleteChannelDelivery(ctx, claims[0].ID, manager.DeliveryCompletion{
+		LeaseToken: out.LeaseToken, TargetDigest: out.TargetDigest, Status: "sent",
+		EvidenceType: "send_response", ProviderMessageID: "msg-summary", EvidenceID: "msg-summary",
+		ProviderChatID: issue.Destination.ChatID, ProviderThreadID: issue.Destination.TopicID,
+		Presentation: manager.TaskDetailCardPresentation,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// Record internal tool events and an artifact that must stay hidden from anonymous & unauthorized callers.
+	reviewExec(t, db, `WITH s AS (UPDATE manager_sessions SET last_event_seq=last_event_seq+1 WHERE id=$1 RETURNING *)
+ INSERT INTO manager_session_events(workspace_id,session_id,seq,event)
+ SELECT workspace_id,id,last_event_seq,jsonb_build_object('session_id',id,'seq',last_event_seq::text,'type','agent.tool_use','status','running','tool_use_id','t1','name','bash','input',jsonb_build_object('cmd','SECRET_CMD')) FROM s`, issue.SessionID)
+	reviewExec(t, db, `WITH s AS (UPDATE manager_sessions SET last_event_seq=last_event_seq+1 WHERE id=$1 RETURNING *)
+ INSERT INTO manager_session_events(workspace_id,session_id,seq,event)
+ SELECT workspace_id,id,last_event_seq,jsonb_build_object('session_id',id,'seq',last_event_seq::text,'type','agent.tool_result','status','completed','tool_use_id','t1','output','SECRET_TOOL_OUTPUT') FROM s`, issue.SessionID)
+	var taskInput string
+	if err = db.QueryRowContext(ctx, `SELECT initial_input_id FROM manager_sessions WHERE id=$1`, issue.SessionID).Scan(&taskInput); err != nil {
+		t.Fatal(err)
+	}
+	turn := reviewStartTurn(t, db, issue.Destination.WorkspaceID, issue.SessionID, taskInput, manager.NewID(), 1)
+	reviewFinishTurn(t, db, issue.SessionID, taskInput, turn)
+	assets, err := skillasset.NewStore(ctx, skillasset.Config{LocalRoot: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.WorkAssets = assets
+	ver, err := assets.PutWorkFile(ctx, issue.Destination.WorkspaceID, []byte("confidential"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	artID := manager.NewID()
+	reviewExec(t, db, `INSERT INTO manager_task_artifacts(id,turn_id,path,name,media_type,version,size_bytes)
+ VALUES($1,$2,'secret.csv','secret.csv','text/csv',$3,12)`, artID, turn, ver)
+
+	mux := taskDetailTestMux(db, store)
+	// 1. Anonymous visitor: sees ONLY published report summary, no tool events, no artifacts; 401 on execution/artifacts.
+	anon := taskDetailPageClient{mux: mux, token: token}
+	anonRes := anon.request(t, "GET", "", "", "", "", 200)
+	anonView := detailResponse(t, anonRes)
+	if anonView.DetailAccess != manager.TaskDetailAccessLoginRequired || len(anonView.Artifacts) != 0 || len(anonView.Activities) != 1 ||
+		anonView.Activities[0].Kind != "published_result" || !strings.Contains(anonView.Activities[0].Text, "群里已发送的阶段性回告正文") {
+		t.Fatalf("unexpected anonymous summary: %+v", anonView)
+	}
+	for _, hidden := range []string{"SECRET_CMD", "SECRET_TOOL_OUTPUT", "secret.csv", "正在执行一个步骤", "开始执行"} {
+		if strings.Contains(anonRes.Body.String(), hidden) {
+			t.Fatalf("anonymous summary leaked %q: %s", hidden, anonRes.Body)
+		}
+	}
+	assertTaskDetailErrorCode(t, anon.request(t, "GET", "/execution", "", "", "", 401), "login_required")
+	assertTaskDetailErrorCode(t, anon.request(t, "GET", "/artifacts/"+artID, "", "", "", 401), "login_required")
+
+	// 2. Active workspace member allowed on the agent: full access.
+	allowedMember := manager.NewID()
+	reviewExec(t, db, `INSERT INTO platform_accounts(id,email,name) VALUES($1,$2,'Allowed Member')`, allowedMember, "allowed-"+allowedMember+"@example.test")
+	reviewExec(t, db, `INSERT INTO platform_members(workspace_id,user_id,role,status,version) VALUES($1,$2,'member','active',1)`, issue.Destination.WorkspaceID, allowedMember)
+	allowedCookie, _ := taskDetailSessionCookieFor(t, db, allowedMember)
+	memberClient := taskDetailPageClient{mux: mux, token: token, cookie: allowedCookie}
+	if view := detailResponse(t, memberClient.request(t, "GET", "", "", "", "", 200)); view.DetailAccess != manager.TaskDetailAccessFull || len(view.Artifacts) != 1 {
+		t.Fatalf("allowed workspace member should get full detail access: %+v", view)
+	}
+	if body := memberClient.request(t, "GET", "/execution", "", "", "", 200).Body.String(); !strings.Contains(body, "SECRET_TOOL_OUTPUT") {
+		t.Fatalf("allowed workspace member missing execution events: %s", body)
+	}
+	memberClient.request(t, "GET", "/artifacts/"+artID, "", "", "", 200)
+
+	// 3. Explicitly denied workspace member: summary only + 403 on execution/artifacts.
+	deniedMember := manager.NewID()
+	reviewExec(t, db, `INSERT INTO platform_accounts(id,email,name) VALUES($1,$2,'Denied Member')`, deniedMember, "denied-"+deniedMember+"@example.test")
+	reviewExec(t, db, `INSERT INTO platform_members(workspace_id,user_id,role,status,version) VALUES($1,$2,'member','active',1)`, issue.Destination.WorkspaceID, deniedMember)
+	reviewExec(t, db, `UPDATE platform_agents SET usage_config=jsonb_set(usage_config,'{access,deny}',jsonb_build_array(jsonb_build_object('channel','web','kind','user','id',$2::text))) WHERE id=$1`, agentID, deniedMember)
+	deniedCookie, _ := taskDetailSessionCookieFor(t, db, deniedMember)
+	deniedClient := taskDetailPageClient{mux: mux, token: token, cookie: deniedCookie}
+	if view := detailResponse(t, deniedClient.request(t, "GET", "", "", "", "", 200)); view.DetailAccess != manager.TaskDetailAccessForbidden || len(view.Artifacts) != 0 {
+		t.Fatalf("denied member must not get full detail access: %+v", view)
+	}
+	assertTaskDetailErrorCode(t, deniedClient.request(t, "GET", "/execution", "", "", "", 403), "task_detail_access_denied")
+	assertTaskDetailErrorCode(t, deniedClient.request(t, "GET", "/artifacts/"+artID, "", "", "", 403), "task_detail_access_denied")
+
+	// 4. Disabled workspace member: summary only + 403.
+	reviewExec(t, db, `UPDATE platform_members SET status='disabled' WHERE workspace_id=$1 AND user_id=$2`, issue.Destination.WorkspaceID, allowedMember)
+	if view := detailResponse(t, memberClient.request(t, "GET", "", "", "", "", 200)); view.DetailAccess != manager.TaskDetailAccessForbidden || len(view.Artifacts) != 0 {
+		t.Fatalf("disabled member must lose full detail access: %+v", view)
+	}
+	assertTaskDetailErrorCode(t, memberClient.request(t, "GET", "/execution", "", "", "", 403), "task_detail_access_denied")
 }
