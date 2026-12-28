@@ -188,8 +188,8 @@ func TestSteerCancellationUsesOnlyMatchingNativeRemovalProof(t *testing.T) {
 }
 
 func TestExecutionBudgets(t *testing.T) {
-	if executionBudget("task", false) != time.Hour || executionBudget("task", true) != 10*time.Minute ||
-		executionBudget("chat", false) != 10*time.Minute || steeringBudget != 10*time.Second {
+	if executionBudget("task", false) != 24*time.Hour || executionBudget("task", true) != time.Hour ||
+		executionBudget("chat", false) != time.Hour || executionBudget("chat", true) != time.Hour || steeringBudget != 10*time.Second {
 		t.Fatal("unexpected execution budgets")
 	}
 }

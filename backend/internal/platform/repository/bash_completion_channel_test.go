@@ -58,9 +58,46 @@ func TestBashCompletionChannelReplyStaysOnOriginalInbox(t *testing.T) {
 	reviewExec(t, db, `UPDATE manager_inputs SET status='processed',finished_at=now() WHERE id=$1`, continuation)
 	reviewExec(t, db, `UPDATE manager_sessions SET active_turn_id=NULL WHERE id=$1`, session)
 
-	for i := 0; i < 2; i++ {
-		must(store.MaterializeChannelReplies(ctx))
+	// Legacy accepted inputs from another conversation must not become
+	// authorization candidates merely because they share the binding. Seed
+	// representative historical rows without chat admission snapshots.
+	history, err := store.ReceiveChannel(ctx, inboundFixture(binding, "bash-history", "historical-sender"))
+	must(err)
+	must(store.ProcessChannelInbox(ctx, m))
+	reviewExec(t, db, `WITH history_inputs AS (
+ INSERT INTO manager_inputs(id,workspace_id,session_id,admission_epoch,seq,text,status,finished_at,created_at,channel_principal_id,channel_generation)
+ SELECT gen_random_uuid(),i.workspace_id,i.session_id,i.admission_epoch,i.seq+k,'Historical message','processed',
+ now()-interval '1 day',now()-interval '1 day',i.channel_principal_id,i.channel_generation
+ FROM manager_channel_inbox n JOIN manager_inputs i ON i.id=n.input_id
+ CROSS JOIN generate_series(1,128) k WHERE n.id=$1 RETURNING id,seq
+ )
+ INSERT INTO manager_channel_inbox(id,binding_id,connection_generation,identity_epoch,config_revision,rules_version,
+ provider_event_id,provider_message_id,fingerprint,principal_id,conversation_id,external_tenant_id,external_chat_id,
+ chat_type,sender_id,text,message_type,status,input_id,created_at,updated_at)
+ SELECT gen_random_uuid(),n.binding_id,n.connection_generation,n.identity_epoch,n.config_revision,n.rules_version,
+ 'legacy-event-'||i.seq,'legacy-message-'||i.seq,'legacy-fingerprint-'||i.seq,n.principal_id,n.conversation_id,
+ n.external_tenant_id,n.external_chat_id,n.chat_type,n.sender_id,n.text,n.message_type,'accepted',i.id,
+ now()-interval '1 day',now()-interval '1 day'
+ FROM manager_channel_inbox n CROSS JOIN history_inputs i WHERE n.id=$1`, history.ID)
+	reviewExec(t, db, `UPDATE manager_sessions s SET last_input_seq=(SELECT max(i.seq) FROM manager_inputs i WHERE i.session_id=s.id)
+ WHERE s.id=(SELECT i.session_id FROM manager_channel_inbox n JOIN manager_inputs i ON i.id=n.input_id WHERE n.id=$1)`, history.ID)
+
+	// Retain the real authorization predicates after filtering: revoking the
+	// originating actor before materialization must suppress this reply.
+	reviewExec(t, db, `UPDATE platform_channel_bindings SET access=access||'{"deny_ids":["sample-sender"]}' WHERE id=$1`, binding)
+	must(store.MaterializeSecondaryChannelReplies(ctx))
+	var denied int
+	must(db.QueryRowContext(ctx, `SELECT count(*) FROM manager_channel_deliveries WHERE kind='process_reply:'||$1::text`, turn).Scan(&denied))
+	if denied != 0 {
+		t.Fatal("revoked actor's Bash reply was materialized")
 	}
+	reviewExec(t, db, `UPDATE platform_channel_bindings SET access=access||'{"deny_ids":[]}' WHERE id=$1`, binding)
+
+	// Use the same secondary lane as production; only the live candidate
+	// should require the expensive authorization checks.
+	must(store.MaterializeSecondaryChannelReplies(ctx))
+	// A subsequent full sweep must not duplicate the already queued reply.
+	must(store.MaterializeChannelReplies(ctx))
 	var anchored, wronglyRouted int
 	must(db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE inbox_id=$1),count(*) FILTER (WHERE inbox_id=$2)
  FROM manager_channel_deliveries WHERE kind='process_reply:'||$3::text OR kind='artifact:'||$3::text||':'||$4::text`, first.ID, latest.ID, turn, artifact).Scan(&anchored, &wronglyRouted))

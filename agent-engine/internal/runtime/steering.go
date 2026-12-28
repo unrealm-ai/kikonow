@@ -33,8 +33,8 @@ func (s *steering) matchingUser(update harness.Event) *repository.Input {
 
 const (
 	steeringBudget      = 10 * time.Second
-	chatExecutionBudget = 10 * time.Minute
-	taskExecutionBudget = 60 * time.Minute
+	chatExecutionBudget = 60 * time.Minute
+	taskExecutionBudget = 24 * time.Hour
 )
 
 func executionBudget(mode string, restricted bool) time.Duration {

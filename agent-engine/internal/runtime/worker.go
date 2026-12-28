@@ -887,7 +887,8 @@ func (w *Worker) prompt(ctx context.Context, work repository.Work, turn reposito
 	if phase != nil {
 		failedStart = phase.failedStart
 	}
-	executionDeadline := time.Now().Add(executionBudget(work.Mode, confirmationOnly))
+	executionLimit := executionBudget(work.Mode, confirmationOnly)
+	executionDeadline := time.Now().Add(executionLimit)
 	defer cancel(nil)
 	steeringState := &steering{}
 	root := turn.Input
@@ -922,7 +923,7 @@ func (w *Worker) prompt(ctx context.Context, work repository.Work, turn reposito
 		case err := <-done:
 			return w.settlePromptResult(ctx, promptCtx, work, turn, writer, client, runner, phase, steeringState, runtimeDirectory, boundary, len(pending) > 0, parked, stopped, humanEnabled, workEnabled, err, confirmErr)
 		case <-check.C:
-			w.handlePromptTick(ctx, promptCtx, cancel, work, turn, client, &runner, phase, pending, steeringState, &executionDeadline, &refreshFailures, &stopped, &parked, &confirmErr)
+			w.handlePromptTick(ctx, promptCtx, cancel, work, turn, client, &runner, phase, pending, steeringState, executionLimit, &executionDeadline, &refreshFailures, &stopped, &parked, &confirmErr)
 		case <-ctx.Done():
 			cancel(nil)
 		}
@@ -979,7 +980,7 @@ func (w *Worker) settlePromptResult(ctx, promptCtx context.Context, work reposit
 	return status, code, summary
 }
 
-func (w *Worker) handlePromptTick(ctx, promptCtx context.Context, cancel context.CancelCauseFunc, work repository.Work, turn repository.Turn, client harnessClient, runner **integration.Runner, phase *chatToolPhase, pending map[string]nativeConfirmation, steeringState *steering, executionDeadline *time.Time, refreshFailures *int, stopped, parked *bool, confirmErr *error) {
+func (w *Worker) handlePromptTick(ctx, promptCtx context.Context, cancel context.CancelCauseFunc, work repository.Work, turn repository.Turn, client harnessClient, runner **integration.Runner, phase *chatToolPhase, pending map[string]nativeConfirmation, steeringState *steering, executionLimit time.Duration, executionDeadline *time.Time, refreshFailures *int, stopped, parked *bool, confirmErr *error) {
 	latest, err := w.Store.Refresh(ctx, work.Assignment)
 	if err != nil {
 		if errors.Is(err, repository.ErrStale) {
@@ -1011,7 +1012,9 @@ func (w *Worker) handlePromptTick(ctx, promptCtx context.Context, cancel context
 			cancel(promptFailure("confirmation_poll", *confirmErr))
 			return
 		}
-		*executionDeadline = time.Now().Add(chatExecutionBudget)
+		// A native confirmation pauses execution. On resumption keep the
+		// original turn type's execution budget, including restricted turns.
+		*executionDeadline = time.Now().Add(executionLimit)
 		if retire {
 			// Clear explicitly unconsumed steers before closing the native queue.
 			*confirmErr = w.finishSteering(promptCtx, work, turn, client, steeringState, false)
