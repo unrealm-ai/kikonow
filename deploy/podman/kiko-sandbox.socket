@@ -4,8 +4,9 @@ Description=Kiko sandbox placement socket
 [Socket]
 ListenStream=/run/kiko-sandbox/placement.sock
 SocketMode=0600
-SocketUser=1000
 DirectoryMode=0755
+# The Engine UID need not be present in the host's passwd database.
+ExecStartPost=/usr/bin/chown +1000 /run/kiko-sandbox/placement.sock
 
 [Install]
 WantedBy=sockets.target
