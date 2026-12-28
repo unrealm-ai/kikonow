@@ -435,6 +435,11 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		"zh-tw/templates/index.html":                  "<!doctype html><h1>AI 員工範本</h1>",
 		"zh-tw/templates/business-analyst/index.html": "<!doctype html><h1>營運數據分析師</h1>",
 		"zh-tw/templates/business-analyst.md":         "# 營運數據分析師\n",
+		"ar/index.html":                               "<!doctype html><html lang=\"ar\" dir=\"rtl\"><h1>KIKO العربية</h1>",
+		"ar/angel/index.html":                         "<!doctype html><html lang=\"ar\" dir=\"rtl\"><h1>برنامج KIKO للمؤسسات الرائدة</h1>",
+		"ar/templates/index.html":                     "<!doctype html><html lang=\"ar\" dir=\"rtl\"><h1>قوالب موظفي الذكاء الاصطناعي</h1>",
+		"ar/templates/business-analyst/index.html":    "<!doctype html><html lang=\"ar\" dir=\"rtl\"><h1>محلل بيانات الأعمال</h1>",
+		"ar/templates/business-analyst.md":            "# محلل بيانات الأعمال\n",
 	}
 	for rel, body := range files {
 		full := filepath.Join(dir, filepath.FromSlash(rel))
@@ -472,6 +477,9 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		{"/zh-tw", "/zh-tw/"},
 		{"/zh-tw/angel/index.html", "/zh-tw/angel/"},
 		{"/zh-tw/templates/business-analyst", "/zh-tw/templates/business-analyst/"},
+		{"/ar", "/ar/"},
+		{"/ar/angel/index.html", "/ar/angel/"},
+		{"/ar/templates/business-analyst", "/ar/templates/business-analyst/"},
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.req, nil))
@@ -511,6 +519,11 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		{"/zh-tw/templates/", "text/html; charset=utf-8", "AI 員工範本"},
 		{"/zh-tw/templates/business-analyst/", "text/html; charset=utf-8", "營運數據分析師"},
 		{"/zh-tw/templates/business-analyst.md", "text/markdown; charset=utf-8", "# 營運數據分析師"},
+		{"/ar/", "text/html; charset=utf-8", "KIKO العربية"},
+		{"/ar/angel/", "text/html; charset=utf-8", "برنامج KIKO للمؤسسات الرائدة"},
+		{"/ar/templates/", "text/html; charset=utf-8", "قوالب موظفي الذكاء الاصطناعي"},
+		{"/ar/templates/business-analyst/", "text/html; charset=utf-8", "محلل بيانات الأعمال"},
+		{"/ar/templates/business-analyst.md", "text/markdown; charset=utf-8", "# محلل بيانات الأعمال"},
 	} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
@@ -519,7 +532,7 @@ func TestWebFilesServesEnglishLandingAndPublicTemplates(t *testing.T) {
 		}
 	}
 
-	for _, missing := range []string{"/angel/missing/", "/en/angel/missing/", "/templates/missing/", "/en/templates/missing/", "/ko/angel/missing/", "/ko/templates/missing/", "/ja/angel/missing/", "/ja/templates/missing/", "/zh-tw/angel/missing/", "/zh-tw/templates/missing/"} {
+	for _, missing := range []string{"/angel/missing/", "/en/angel/missing/", "/templates/missing/", "/en/templates/missing/", "/ko/angel/missing/", "/ko/templates/missing/", "/ja/angel/missing/", "/ja/templates/missing/", "/zh-tw/angel/missing/", "/zh-tw/templates/missing/", "/ar/angel/missing/", "/ar/templates/missing/"} {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, missing, nil))
 		if w.Code != http.StatusNotFound {

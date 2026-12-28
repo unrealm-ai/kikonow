@@ -57,7 +57,7 @@ const CURATED_ROLES: readonly CuratedRole[] = [
 
 function shortName(item: HomeTemplate): string {
   const shortKey = item.key ? EN_SHORT_LABEL[item.key] : undefined;
-  if ((locale.value === 'en-US' || locale.value === 'ja-JP') && shortKey) return t(shortKey);
+  if ((locale.value === 'en-US' || locale.value === 'ja-JP' || locale.value === 'ar-SA') && shortKey) return t(shortKey);
   return item.name;
 }
 

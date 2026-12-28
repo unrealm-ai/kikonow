@@ -81,7 +81,7 @@ function businessCapability(group:FeishuPermissionGroup, appId:string):ChannelBu
     resourceAccessStatus:'unknown',
     statusDetail:[note,t('api.workforce.channel.resourceAccessUnverified'),
       ...states.map(p=>t('api.workforce.channel.scopePair',{scope:p.scope,status:p.status==='granted'?t('api.workforce.channel.scopeGranted'):p.status==='missing'?t('api.workforce.channel.scopeMissing'):p.status==='not_detected'?t('api.workforce.channel.scopeNotDetected'):t('api.workforce.channel.scopeUnconfirmed')}))
-    ].filter(Boolean).join(currentLocale.value === 'zh-CN' || currentLocale.value === 'zh-TW' ? '；' : '; ')
+    ].filter(Boolean).join(currentLocale.value === 'zh-CN' || currentLocale.value === 'zh-TW' ? '；' : currentLocale.value === 'ar-SA' ? '؛ ' : '; ')
   };
 }
 

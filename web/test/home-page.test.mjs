@@ -1128,7 +1128,7 @@ test('guest plaza paginates 25+ live official templates and restores cloud-only 
   }
 });
 
-test('officialCatalogTemplates and matchTemplates support Traditional Chinese (zh-TW) and Japanese (ja-JP) catalogs & queries', () => {
+test('officialCatalogTemplates and matchTemplates support Traditional Chinese (zh-TW), Japanese (ja-JP), and Arabic (ar-SA) catalogs & queries', () => {
   const zhTwTemplates = home.officialCatalogTemplates('zh-TW');
   assert.equal(zhTwTemplates.length, 7);
   const zhTwAnalyst = zhTwTemplates.find(t => t.key === 'business-analyst');
@@ -1144,9 +1144,20 @@ test('officialCatalogTemplates and matchTemplates support Traditional Chinese (z
   assert.equal(analyst.name, '経営データアナリスト');
   const hits = home.matchTemplates('議事録フォローとアクション管理', jaTemplates);
   assert.ok(hits.some(t => t.key === 'meeting-coordinator'), 'Japanese kana/kanji query should match meeting-coordinator');
+
+  const arTemplates = home.officialCatalogTemplates('ar-SA');
+  assert.equal(arTemplates.length, 7);
+  const arAnalyst = arTemplates.find(t => t.key === 'business-analyst');
+  assert.ok(arAnalyst);
+  assert.equal(arAnalyst.name, 'محلل بيانات الأعمال');
+  assert.equal(/[\u4e00-\u9fff]/.test(arTemplates.map(item => item.name + item.role).join('')), false);
+  const arHits = home.matchTemplates('استخلاص القرارات من محاضر الاجتماعات', arTemplates);
+  assert.ok(arHits.some(t => t.key === 'meeting-coordinator'), 'Arabic query should match meeting-coordinator');
+
   const parsed = home.parseHomeMedia(manifest);
   assert.ok(parsed.gallery.length > 0);
-  assert.ok(parsed.rows.flat().every(tile => tile.label['zh-TW']));
+  assert.ok(parsed.rows.flat().every(tile => tile.label['zh-TW'] && tile.label['ar-SA']));
   assert.ok(home.pickText(parsed.gallery[0].title, 'zh-TW').length > 0);
   assert.ok(/[\u3040-\u30ff]/.test(home.pickText(parsed.gallery[0].title, 'ja-JP')));
+  assert.ok(/[\u0600-\u06ff]/.test(home.pickText(parsed.gallery[0].title, 'ar-SA')));
 });

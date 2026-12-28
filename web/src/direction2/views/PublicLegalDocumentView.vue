@@ -25,7 +25,7 @@ import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import SessionMarkdown from '../components/SessionMarkdown.vue';
 import SiteContactModal from '../components/SiteContactModal.vue';
 import { formatDate, useI18n, withLangQuery } from '../i18n';
-import { naiveDateLocale, naiveLocale } from '../i18n/naive';
+import { naiveDateLocale, naiveLocale, naiveRtl } from '../i18n/naive';
 import { d2ThemeOverrides } from '../styles/theme-overrides';
 
 const props = defineProps<{ initialSlug: string }>();
@@ -142,7 +142,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <NConfigProvider :locale="naiveLocale" :date-locale="naiveDateLocale" :theme-overrides="d2ThemeOverrides">
+  <NConfigProvider :locale="naiveLocale" :date-locale="naiveDateLocale" :rtl="naiveRtl" :theme-overrides="d2ThemeOverrides">
     <div class="legal-page">
       <header class="legal-topbar">
         <div class="legal-topbar-inner">

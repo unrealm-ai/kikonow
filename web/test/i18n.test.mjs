@@ -37,7 +37,7 @@ const built = await esbuild.build({
   stdin: {
     contents: `
       export * from './src/direction2/i18n/index.ts';
-      export { naiveLocale, naiveDateLocale } from './src/direction2/i18n/naive.ts';
+      export { naiveLocale, naiveDateLocale, naiveRtl } from './src/direction2/i18n/naive.ts';
       export { localizedTemplateContent, localizedTemplateTag, resolveTemplateLocaleCopy } from './src/direction2/api/template-display.ts';
       export { renderInstruction } from './src/direction2/api/templates.ts';
       export { categories, resourceHighlights, resourceSummary, pluginConnectionLabel } from './src/direction2/api/resource-display.ts';
@@ -45,7 +45,7 @@ const built = await esbuild.build({
       export { default as AuthView } from './src/direction2/views/AuthView.vue';
       export { default as InvitationView } from './src/direction2/views/InvitationView.vue';
       export { createApp, h, nextTick } from 'vue';
-      export { NMessageProvider, NDialogProvider, zhCN, zhTW, enUS, jaJP } from 'naive-ui';
+      export { NMessageProvider, NDialogProvider, zhCN, zhTW, enUS, jaJP, arDZ } from 'naive-ui';
     `,
     resolveDir: webRoot,
     loader: 'ts',
@@ -86,9 +86,13 @@ const {
   availableLocales,
   isZh,
   isEn,
+  isAr,
+  isRtl,
+  documentDir,
   summaryLanguage,
   naiveLocale,
   naiveDateLocale,
+  naiveRtl,
   initLocale,
   setLocale,
   toggleLocale,
@@ -126,6 +130,7 @@ const {
   zhTW,
   enUS,
   jaJP,
+  arDZ,
 } = mod;
 
 function resetLocaleState(url = 'http://127.0.0.1:5173/') {
@@ -140,24 +145,29 @@ test('i18n dictionaries maintain 100% key, placeholder, and non-CJK parity acros
   const en = getMessagesForLocale('en-US');
   const ko = getMessagesForLocale('ko-KR');
   const ja = getMessagesForLocale('ja-JP');
+  const ar = getMessagesForLocale('ar-SA');
   const zhKeys = Object.keys(zh).sort();
   const zhTwKeys = Object.keys(zhTw).sort();
   const enKeys = Object.keys(en).sort();
   const koKeys = Object.keys(ko).sort();
   const jaKeys = Object.keys(ja).sort();
+  const arKeys = Object.keys(ar).sort();
 
   assert.ok(zhKeys.length >= 4000, `expected >= 4000 total i18n keys, got ${zhKeys.length}`);
   assert.deepEqual(zhTwKeys, zhKeys, 'zh-TW and zh-CN key sets must match identically');
   assert.deepEqual(enKeys, zhKeys, 'en-US and zh-CN key sets must match identically');
   assert.deepEqual(koKeys, zhKeys, 'ko-KR and zh-CN key sets must match identically');
   assert.deepEqual(jaKeys, zhKeys, 'ja-JP and zh-CN key sets must match identically');
+  assert.deepEqual(arKeys, zhKeys, 'ar-SA and zh-CN key sets must match identically');
 
   const placeholderRe = /\{([a-zA-Z0-9_]+)\}/g;
   const hanRe = /[\u4e00-\u9fff]/;
   const kanaRe = /[\u3040-\u30ff]/;
+  const arabicRe = /[\u0600-\u06ff]/;
   const allowedEnHanKeys = new Set(['common.lang.zh']);
   let jaKanaCount = 0;
   let zhTwHanCount = 0;
+  let arArabicCount = 0;
 
   for (const key of zhKeys) {
     assert.equal(typeof zh[key], 'string', `zh-CN[${key}] must be string`);
@@ -165,31 +175,38 @@ test('i18n dictionaries maintain 100% key, placeholder, and non-CJK parity acros
     assert.equal(typeof en[key], 'string', `en-US[${key}] must be string`);
     assert.equal(typeof ko[key], 'string', `ko-KR[${key}] must be string`);
     assert.equal(typeof ja[key], 'string', `ja-JP[${key}] must be string`);
+    assert.equal(typeof ar[key], 'string', `ar-SA[${key}] must be string`);
     assert.ok(zh[key].length > 0, `zh-CN[${key}] must be non-empty`);
     assert.ok(zhTw[key].length > 0, `zh-TW[${key}] must be non-empty`);
     assert.ok(en[key].length > 0, `en-US[${key}] must be non-empty`);
     assert.ok(ko[key].length > 0, `ko-KR[${key}] must be non-empty`);
     assert.ok(ja[key].length > 0, `ja-JP[${key}] must be non-empty`);
+    assert.ok(ar[key].length > 0, `ar-SA[${key}] must be non-empty`);
     if (kanaRe.test(ja[key])) jaKanaCount += 1;
     if (hanRe.test(zhTw[key])) zhTwHanCount += 1;
+    if (arabicRe.test(ar[key])) arArabicCount += 1;
 
     const zhParams = [...zh[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
     const zhTwParams = [...zhTw[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
     const enParams = [...en[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
     const koParams = [...ko[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
     const jaParams = [...ja[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
+    const arParams = [...ar[key].matchAll(placeholderRe)].map((m) => m[1]).sort();
     assert.deepEqual(zhTwParams, zhParams, `placeholder mismatch on key "${key}": zh=${zhParams} zh-TW=${zhTwParams}`);
     assert.deepEqual(enParams, zhParams, `placeholder mismatch on key "${key}": zh=${zhParams} en=${enParams}`);
     assert.deepEqual(koParams, zhParams, `placeholder mismatch on key "${key}": zh=${zhParams} ko=${koParams}`);
     assert.deepEqual(jaParams, zhParams, `placeholder mismatch on key "${key}": zh=${zhParams} ja=${jaParams}`);
+    assert.deepEqual(arParams, zhParams, `placeholder mismatch on key "${key}": zh=${zhParams} ar=${arParams}`);
 
     if (!allowedEnHanKeys.has(key)) {
       assert.equal(hanRe.test(en[key]), false, `unexpected Han character in en-US[${key}]: ${en[key]}`);
       assert.equal(hanRe.test(ko[key]), false, `unexpected Han character in ko-KR[${key}]: ${ko[key]}`);
+      assert.equal(hanRe.test(ar[key]), false, `unexpected Han character in ar-SA[${key}]: ${ar[key]}`);
     }
   }
   assert.ok(zhTwHanCount >= 3500, `expected >= 3500 Traditional Chinese dictionary entries with Han characters, got ${zhTwHanCount}`);
   assert.ok(jaKanaCount >= 3000, `expected >= 3000 Japanese dictionary entries with kana, got ${jaKanaCount}`);
+  assert.ok(arArabicCount >= 3000, `expected >= 3000 Arabic dictionary entries with Arabic script, got ${arArabicCount}`);
 });
 
 test('production web/src files contain no unintended hardcoded Chinese UI text', async () => {
@@ -203,6 +220,7 @@ test('production web/src files contain no unintended hardcoded Chinese UI text',
     ['direction2/i18n/index.ts', ["shortLabel: '中'", "label: '简体中文'", "shortLabel: '繁'", "label: '繁體中文'", "label: '日本語'"]],
     ['direction2/i18n/locales/en-US/common.ts', ["'lang.zh': '简体中文'"]],
     ['direction2/i18n/locales/ko-KR/common.ts', ["'lang.zh': '简体中文'"]],
+    ['direction2/i18n/locales/ar-SA/common.ts', ["'lang.zh': '简体中文'"]],
     ['direction2/product-brand.ts', ["export const productDescriptor = '企业级AI员工云平台'"]],
     // Canonical MIIT ICP filing number and registered legal entity defaults (restored verbatim in admin settings).
     ['direction2/api/site.ts', [
@@ -310,7 +328,7 @@ test('frontend buttons, links, CTA labels, and i18n action copy forbid decorativ
   const trailingArrowRe = /(?:\u2192|&rarr;|&#8594;|&#x2192;)\s*$/i;
   const violations = [];
 
-  for (const locale of ['zh-CN', 'zh-TW', 'en-US', 'ko-KR', 'ja-JP']) {
+  for (const locale of ['zh-CN', 'zh-TW', 'en-US', 'ko-KR', 'ja-JP', 'ar-SA']) {
     const dict = getMessagesForLocale(locale);
     for (const [key, value] of Object.entries(dict)) {
       if (trailingArrowRe.test(value)) {
@@ -388,7 +406,11 @@ test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation,
   assert.equal(isEn.value, false);
   assert.equal(summaryLanguage.value, 'zh');
   assert.equal(document.documentElement.lang, 'zh-CN');
+  assert.equal(document.documentElement.dir, 'ltr');
+  assert.equal(isRtl.value, false);
+  assert.equal(documentDir.value, 'ltr');
   assert.equal(naiveLocale.value, zhCN);
+  assert.deepEqual(naiveRtl.value, []);
   assert.equal(listSeparator(), '、');
   assert.equal(landingUrl(), '/about/');
   assert.equal(docsUrl('quickstart/'), '/docs/quickstart/');
@@ -433,6 +455,9 @@ test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation,
   assert.equal(normalizeLocale('zh-MO'), 'zh-TW');
   assert.equal(normalizeLocale('ja'), 'ja-JP');
   assert.equal(normalizeLocale('ja_JP'), 'ja-JP');
+  assert.equal(normalizeLocale('ar'), 'ar-SA');
+  assert.equal(normalizeLocale('ar-SA'), 'ar-SA');
+  assert.equal(normalizeLocale('ar_EG'), 'ar-SA');
   assert.equal(normalizeLocale(''), null);
 
   // Single-pass interpolation guards against double-interpolation and preserves missing placeholders.
@@ -449,7 +474,7 @@ test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation,
   assert.equal(formatNumber(12345), '12,345');
   assert.equal(compareLocaleText('alpha', 'beta') < 0, true);
 
-  // toggleLocale cycles en-US -> ko-KR -> ja-JP -> zh-CN -> zh-TW -> en-US.
+  // toggleLocale cycles en-US -> ko-KR -> ja-JP -> ar-SA -> zh-CN -> zh-TW -> en-US.
   assert.equal(toggleLocale(), 'ko-KR');
   assert.equal(currentLocale.value, 'ko-KR');
   assert.equal(docsUrl('quickstart/'), '/ko/docs/quickstart/');
@@ -459,7 +484,9 @@ test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation,
   assert.equal(toggleLocale(), 'ja-JP');
   assert.equal(currentLocale.value, 'ja-JP');
   assert.equal(document.documentElement.lang, 'ja');
+  assert.equal(document.documentElement.dir, 'ltr');
   assert.equal(naiveLocale.value, jaJP);
+  assert.deepEqual(naiveRtl.value, []);
   assert.equal(summaryLanguage.value, 'ja');
   assert.equal(listSeparator(), '、');
   assert.equal(landingUrl(), '/ja/');
@@ -467,8 +494,27 @@ test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation,
   assert.equal(blogUrl(), '/ja/blog/');
   assert.equal(templatesUrl('business-analyst/'), '/ja/templates/business-analyst/');
   assert.equal(withLangQuery('/login'), '/login?lang=ja');
+  assert.equal(toggleLocale(), 'ar-SA');
+  assert.equal(currentLocale.value, 'ar-SA');
+  assert.equal(isAr.value, true);
+  assert.equal(isRtl.value, true);
+  assert.equal(documentDir.value, 'rtl');
+  assert.equal(document.documentElement.lang, 'ar');
+  assert.equal(document.documentElement.dir, 'rtl');
+  assert.equal(naiveLocale.value, arDZ);
+  assert.ok(Array.isArray(naiveRtl.value) && naiveRtl.value.length > 0, 'ar-SA must activate Naive UI RTL styles');
+  assert.equal(summaryLanguage.value, 'ar');
+  assert.equal(listSeparator(), '، ');
+  assert.equal(landingUrl(), '/ar/');
+  assert.equal(docsUrl('quickstart/'), '/ar/docs/quickstart/');
+  assert.equal(blogUrl(), '/ar/blog/');
+  assert.equal(templatesUrl('business-analyst/'), '/ar/templates/business-analyst/');
+  assert.equal(withLangQuery('/login'), '/login?lang=ar');
   assert.equal(toggleLocale(), 'zh-CN');
   assert.equal(currentLocale.value, 'zh-CN');
+  assert.equal(isRtl.value, false);
+  assert.equal(document.documentElement.dir, 'ltr');
+  assert.deepEqual(naiveRtl.value, []);
   assert.equal(toggleLocale(), 'zh-TW');
   assert.equal(currentLocale.value, 'zh-TW');
   assert.equal(document.documentElement.lang, 'zh-TW');
@@ -555,6 +601,18 @@ test('template-display and resource-display overlay official English metadata wi
           packages: { core: { name: 'コアデリバリー', description: 'コア機能' } },
           examples: { first_task: { title: '初回トライアル', text: 'サンプル入力', output: 'サンプル出力' } },
         },
+        ar: {
+          name: 'محلل بيانات الأعمال',
+          role: 'توحيد جداول Excel ومطابقة السجلات.',
+          tags: ['تحليل البيانات', 'Excel'],
+          audience: 'مديرو العمليات',
+          deliverables: 'ملخص المؤشرات',
+          model_requirements: 'يتطلب نموذجًا مُتحققًا منه',
+          instruction_template: 'احسب وفق {{preference}}',
+          parameters: { preference: { label: 'معيار القياس', default: 'الإيرادات' } },
+          packages: { core: { name: 'التسليم الأساسي', description: 'القدرات الأساسية' } },
+          examples: { first_task: { title: 'التجربة الأولى', text: 'مثال إدخال', output: 'مثال إخراج' } },
+        },
       },
     },
   };
@@ -587,10 +645,12 @@ test('template-display and resource-display overlay official English metadata wi
       summary_zh_tw: '繁體中文簡介',
       summary_en: 'English summary',
       summary_ja: '日本語の概要',
+      summary_ar: 'ملخص عربي',
       highlights: '中文亮点',
       highlights_zh_tw: '繁體中文亮點',
       highlights_en: 'Web search, page extract',
       highlights_ja: 'Web検索・本文抽出',
+      highlights_ar: 'بحث الويب واستخراج الصفحات',
     },
   };
   assert.equal(resourceSummary(pluginItem, 'zh-TW'), '繁體中文簡介');
@@ -599,6 +659,8 @@ test('template-display and resource-display overlay official English metadata wi
   assert.equal(resourceHighlights(pluginItem, 'en'), 'Web search, page extract');
   assert.equal(resourceSummary(pluginItem, 'ja'), '日本語の概要');
   assert.equal(resourceHighlights(pluginItem, 'ja'), 'Web検索・本文抽出');
+  assert.equal(resourceSummary(pluginItem, 'ar'), 'ملخص عربي');
+  assert.equal(resourceHighlights(pluginItem, 'ar'), 'بحث الويب واستخراج الصفحات');
   assert.equal(resourceHighlights(pluginItem, 'zh'), '中文亮点');
   assert.equal(pluginConnectionLabel(pluginItem), 'Shared · Connected');
 
@@ -623,6 +685,17 @@ test('template-display and resource-display overlay official English metadata wi
   assert.equal(localizedTemplateTag('开箱即用', [], 'ja-JP'), 'すぐ使える');
   assert.equal(renderInstruction(jaContent, { preference: ['A', 'B'] }), 'A、Bで計算');
   assert.equal(categories.dev, 'エンジニアリング');
+
+  setLocale('ar-SA', { persist: false });
+  const arContent = localizedTemplateContent(tpl, 'ar-SA');
+  assert.equal(arContent.name, 'محلل بيانات الأعمال');
+  assert.equal(arContent.packages[0].name, 'التسليم الأساسي');
+  assert.equal(arContent.parameters[0].label, 'معيار القياس');
+  assert.equal(arContent.examples[0].title, 'التجربة الأولى');
+  assert.ok(/[\u0600-\u06ff]/.test(localizedTemplateTag('数据分析', [tpl], 'ar-SA')));
+  assert.ok(/[\u0600-\u06ff]/.test(localizedTemplateTag('开箱即用', [], 'ar-SA')));
+  assert.equal(renderInstruction(arContent, { preference: ['A', 'B'] }), 'احسب وفق A، B');
+  assert.ok(/[\u0600-\u06ff]/.test(categories.dev));
 });
 
 test('LanguageSwitcher, AuthView, and InvitationView update reactively between zh-CN and en-US', async () => {
@@ -706,6 +779,15 @@ test('LanguageSwitcher, AuthView, and InvitationView update reactively between z
   assert.equal(document.documentElement.lang, 'ja');
   assert.equal(win.localStorage.getItem(LOCALE_STORAGE_KEY), 'ja-JP');
   assert.ok(host.querySelector('a[href="/ja/docs/"]'), 'AuthView docs link must switch to /ja/docs/');
+
+  koSelect.value = 'ar-SA';
+  koSelect.dispatchEvent(new Event('change'));
+  await nextTick();
+  assert.equal(currentLocale.value, 'ar-SA');
+  assert.equal(document.documentElement.lang, 'ar');
+  assert.equal(document.documentElement.dir, 'rtl');
+  assert.equal(win.localStorage.getItem(LOCALE_STORAGE_KEY), 'ar-SA');
+  assert.ok(host.querySelector('a[href="/ar/docs/"]'), 'AuthView docs link must switch to /ar/docs/');
 
   app.unmount();
   host.remove();

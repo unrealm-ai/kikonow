@@ -26,6 +26,10 @@
     return ((document.documentElement && document.documentElement.lang) || '').toLowerCase().indexOf('ja') === 0;
   }
 
+  function isAr() {
+    return ((document.documentElement && document.documentElement.lang) || '').toLowerCase().indexOf('ar') === 0;
+  }
+
   function labels() {
     if (isZhTw()) {
       return {
@@ -92,6 +96,25 @@
         company: '運営会社',
         close: '閉じる',
         qrAlt: 'WeChat グループ QR コード'
+      };
+    }
+    if (isAr()) {
+      return {
+        fab: 'تواصل معنا',
+        title: 'تواصل معنا',
+        subtitle: 'امسح رمز QR للانضمام إلى مجموعة WeChat أو تواصل معنا مباشرة عبر القنوات التالية',
+        wechatGroup: 'مجموعة WeChat',
+        wechatHint: 'امسح الرمز عبر WeChat أو WeCom للانضمام',
+        contacts: 'قنوات التواصل',
+        kindEmail: 'البريد الإلكتروني',
+        kindPhone: 'الهاتف',
+        sendEmail: 'إرسال بريد',
+        callPhone: 'اتصال',
+        copy: 'نسخ',
+        copied: 'تم النسخ',
+        company: 'الشركة',
+        close: 'إغلاق',
+        qrAlt: 'رمز QR لمجموعة WeChat'
       };
     }
     return {
@@ -254,7 +277,9 @@
       '.kiko-sw-company a{color:#0f7656;text-decoration:none;font-weight:500}',
       '.kiko-sw-company a:hover{text-decoration:underline}',
       '.kiko-sw-mps-link{display:inline-flex;align-items:center;gap:4px}',
-      '@media (max-width:560px){.kiko-sw-fab{right:14px;bottom:16px;padding:9px 14px}}'
+      'html[dir="rtl"] .kiko-sw-fab{right:auto;left:22px}',
+      'html[dir="rtl"] .kiko-sw-val{direction:ltr;unicode-bidi:isolate}',
+      '@media (max-width:560px){.kiko-sw-fab{right:14px;bottom:16px;padding:9px 14px}html[dir="rtl"] .kiko-sw-fab{right:auto;left:14px}}'
     ].join('\n');
     document.head.appendChild(style);
   }
@@ -531,7 +556,7 @@
 
       legalDocs.forEach(function (doc) {
         var legalA = document.createElement('a');
-        legalA.href = '/legal/' + encodeURIComponent(doc.slug) + (zh ? '' : zhTw ? '?lang=zh-tw' : isKo() ? '?lang=ko' : isJa() ? '?lang=ja' : '?lang=en');
+        legalA.href = '/legal/' + encodeURIComponent(doc.slug) + (zh ? '' : zhTw ? '?lang=zh-tw' : isKo() ? '?lang=ko' : isJa() ? '?lang=ja' : isAr() ? '?lang=ar' : '?lang=en');
         legalA.textContent = (zh || zhTw) ? (doc.title_zh || doc.title_en) : (doc.title_en || doc.title_zh);
         legalA.setAttribute('data-kiko-site-legal', doc.slug);
         el.appendChild(legalA);

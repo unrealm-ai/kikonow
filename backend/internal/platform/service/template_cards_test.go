@@ -41,7 +41,7 @@ func TestBuiltinTemplateCardsCompleteAndAligned(t *testing.T) {
 		if card == nil {
 			t.Fatalf("missing template card for %q", entry.Key)
 		}
-		for _, locale := range []string{"zh-tw", "en", "ja"} {
+		for _, locale := range []string{"zh-tw", "en", "ja", "ar"} {
 			copyLocale, ok := card.Locales[locale]
 			if !ok {
 				t.Fatalf("template %q missing %s locale copy", entry.Key, locale)
@@ -69,6 +69,8 @@ func TestBuiltinTemplateCardsCompleteAndAligned(t *testing.T) {
 					wantTag = def.ZHTW
 				case "ja":
 					wantTag = def.JA
+				case "ar":
+					wantTag = def.AR
 				}
 				if !ok || tag != wantTag {
 					t.Fatalf("template %q %s tag[%d] = %q, want %q for canonical tag %q", entry.Key, locale, idx, tag, wantTag, entry.Content.Tags[idx])
@@ -161,6 +163,9 @@ func TestMatchingTemplateKeys(t *testing.T) {
 		{"營運數據分析師", []string{"business-analyst"}},
 		{"知識沉澱", []string{"feedback-analyst", "meeting-coordinator"}},
 		{"程式碼與儲存庫", []string{"release-assistant"}},
+		{"محلل بيانات الأعمال", []string{"business-analyst"}},
+		{"قاعدة المعرفة", []string{"feedback-analyst", "meeting-coordinator"}},
+		{"Git والشيفرة", []string{"release-assistant"}},
 	}
 	for _, tc := range cases {
 		got := MatchingTemplateKeys(tc.query)
@@ -185,6 +190,9 @@ func TestResourceCardsHighlightsEN(t *testing.T) {
 			if strings.TrimSpace(card.SummaryJA) == "" || strings.TrimSpace(card.HighlightsJA) == "" {
 				t.Fatalf("resource card %s/%s missing Japanese summary/highlights", kind, key)
 			}
+			if strings.TrimSpace(card.SummaryAR) == "" || strings.TrimSpace(card.HighlightsAR) == "" {
+				t.Fatalf("resource card %s/%s missing Arabic summary/highlights", kind, key)
+			}
 		}
 	}
 
@@ -200,6 +208,9 @@ func TestResourceCardsHighlightsEN(t *testing.T) {
 	if got := MatchingCardKeys("skill", "對帳差異表"); !slices.Contains(got, "reconciliation") {
 		t.Fatalf("MatchingCardKeys(skill, Traditional Chinese reconciliation) = %v, want reconciliation", got)
 	}
+	if got := MatchingCardKeys("skill", "فروقات التسوية"); !slices.Contains(got, "reconciliation") {
+		t.Fatalf("MatchingCardKeys(skill, Arabic reconciliation) = %v, want reconciliation", got)
+	}
 	if got := MatchingCardKeys("plugin", "sitemaps & crawling"); !slices.Contains(got, "tavily") {
 		t.Fatalf("MatchingCardKeys(plugin, sitemaps & crawling) = %v, want tavily", got)
 	}
@@ -211,5 +222,8 @@ func TestResourceCardsHighlightsEN(t *testing.T) {
 	}
 	if got := MatchingCardKeys("plugin", "安排客戶拜訪"); !slices.Contains(got, "amap") {
 		t.Fatalf("MatchingCardKeys(plugin, Traditional Chinese amap) = %v, want amap", got)
+	}
+	if got := MatchingCardKeys("plugin", "تخطيط زيارات العملاء"); !slices.Contains(got, "amap") {
+		t.Fatalf("MatchingCardKeys(plugin, Arabic amap) = %v, want amap", got)
 	}
 }

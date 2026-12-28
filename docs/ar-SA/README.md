@@ -1,5 +1,5 @@
 <h1 align="center" dir="ltr">
-  <a href="https://www.kikoteam.com/?lang=en"><img src="../../web/public/brand/mark.svg" alt="KIKO" height="40" valign="middle" /></a>&nbsp; KIKO · KIKONOW
+  <a href="https://www.kikoteam.com/?lang=ar"><img src="../../web/public/brand/mark.svg" alt="KIKO" height="40" valign="middle" /></a>&nbsp; KIKO · KIKONOW
 </h1>
 
 <p align="center" dir="rtl">
@@ -25,10 +25,10 @@
 </p>
 
 <p align="center" dir="rtl">
-  <a href="https://www.kikoteam.com/?lang=en">تجربة السحابة</a> ·
+  <a href="https://www.kikoteam.com/?lang=ar">تجربة السحابة</a> ·
   <a href="#البدء-السريع">البدء السريع</a> ·
-  <a href="https://www.kikoteam.com/en/templates/">القوالب</a> ·
-  <a href="https://www.kikoteam.com/en/docs/">التوثيق</a> ·
+  <a href="https://www.kikoteam.com/ar/templates/">القوالب</a> ·
+  <a href="https://www.kikoteam.com/ar/docs/">التوثيق</a> ·
   <a href="../deployment.md">دليل النشر</a> ·
   <a href="https://github.com/unrealm-ai/kikonow/issues">المشكلات (Issues)</a>
 </p>
@@ -43,12 +43,12 @@
 
 | القدرة | نظرة عامة | التوثيق |
 | --- | --- | --- |
-| **صندوق رمل سحابي لـ Harness** | عزل مؤسسي آمن وموثوق لبيئات Harness يعمل سحابيًا على مدار الساعة دون الحاجة إلى ربط حاسوب عمل شخصي | [المفاهيم الأساسية](https://www.kikoteam.com/en/docs/core-concepts/) · [أوضاع التنفيذ](../../sandbox-runner/docs/execution-modes.md) |
-| **محركات Harness مدمجة متعددة** | دعم أصيل لأبرز محركات Harness بما يشمل Pi وCodex وClaude Code وAGY وWorkBuddy | [محركات Harness المدمجة](../../agent-engine/docs/builtin-claude-code.md) · [Skills وMCP](https://www.kikoteam.com/en/docs/skills-and-mcp/) |
-| **دفع المهام طويلة الأمد استباقيًا** | استخدام بطاقات المهام للتسليم والمتابعة المستمرة لإنجاز الأعمال الممتدة عبر عدة أيام وفرق وأنظمة | [الموافقة البشرية (Human-in-the-Loop)](https://www.kikoteam.com/en/docs/human-in-the-loop/) · [دليل التعاون](../guides/channels-and-collaboration.md) |
-| **تكامل متعدد مع تطبيقات المراسلة المؤسسية** | تكامل أصيل مع Feishu (Lark) وDingTalk وWeCom وغيرها عبر اتصالات دائمة للرسائل الخاصة والمجموعات والتنسيق عبر المجموعات | [قنوات المراسلة](https://www.kikoteam.com/en/docs/im-channels/) · [دليل القنوات](../guides/channels-and-collaboration.md) |
-| **حلول قطاعية جاهزة للاستخدام** | قوالب أدوار جاهزة لتشغيل الأعمال والمحتوى ومتابعة المبيعات والتطوير الهندسي والتجارة الإلكترونية | [القوالب](https://www.kikoteam.com/en/templates/) · [دليل القدرات](../guides/employees-and-capabilities.md) |
-| **صلاحيات حسب السياق وحدود الأدوات** | تحديد حزم قدرات الموظف بشكل مستقل للرسائل الخاصة والمجموعات والمشغّلات، مع إعادة تشغيل كاملة لسجل التتبع (Trace) | [الأمان والحوكمة](https://www.kikoteam.com/en/docs/security-governance/) · [SECURITY.md](../../SECURITY.md) |
+| **صندوق رمل سحابي لـ Harness** | عزل مؤسسي آمن وموثوق لبيئات Harness يعمل سحابيًا على مدار الساعة دون الحاجة إلى ربط حاسوب عمل شخصي | [المفاهيم الأساسية](https://www.kikoteam.com/ar/docs/core-concepts/) · [أوضاع التنفيذ](../../sandbox-runner/docs/execution-modes.md) |
+| **محركات Harness مدمجة متعددة** | دعم أصيل لأبرز محركات Harness بما يشمل Pi وCodex وClaude Code وAGY وWorkBuddy | [محركات Harness المدمجة](../../agent-engine/docs/builtin-claude-code.md) · [Skills وMCP](https://www.kikoteam.com/ar/docs/skills-and-mcp/) |
+| **دفع المهام طويلة الأمد استباقيًا** | استخدام بطاقات المهام للتسليم والمتابعة المستمرة لإنجاز الأعمال الممتدة عبر عدة أيام وفرق وأنظمة | [الموافقة البشرية (Human-in-the-Loop)](https://www.kikoteam.com/ar/docs/human-in-the-loop/) · [دليل التعاون](../guides/channels-and-collaboration.md) |
+| **تكامل متعدد مع تطبيقات المراسلة المؤسسية** | تكامل أصيل مع Feishu (Lark) وDingTalk وWeCom وغيرها عبر اتصالات دائمة للرسائل الخاصة والمجموعات والتنسيق عبر المجموعات | [قنوات المراسلة](https://www.kikoteam.com/ar/docs/im-channels/) · [دليل القنوات](../guides/channels-and-collaboration.md) |
+| **حلول قطاعية جاهزة للاستخدام** | قوالب أدوار جاهزة لتشغيل الأعمال والمحتوى ومتابعة المبيعات والتطوير الهندسي والتجارة الإلكترونية | [القوالب](https://www.kikoteam.com/ar/templates/) · [دليل القدرات](../guides/employees-and-capabilities.md) |
+| **صلاحيات حسب السياق وحدود الأدوات** | تحديد حزم قدرات الموظف بشكل مستقل للرسائل الخاصة والمجموعات والمشغّلات، مع إعادة تشغيل كاملة لسجل التتبع (Trace) | [الأمان والحوكمة](https://www.kikoteam.com/ar/docs/security-governance/) · [SECURITY.md](../../SECURITY.md) |
 
 ## البدء السريع
 
@@ -113,7 +113,7 @@ cd kikonow
 
 ## المجتمع والدعم
 
-- **الروابط**: [kikoteam.com](https://www.kikoteam.com/?lang=en) · [التوثيق عبر الإنترنت](https://www.kikoteam.com/en/docs/) · [المدونة](https://www.kikoteam.com/en/blog/) · [فهرس وثائق المستودع](../README.md) · [برنامج Angel للمؤسسات](https://www.kikoteam.com/en/angel/)
+- **الروابط**: [kikoteam.com](https://www.kikoteam.com/?lang=ar) · [التوثيق عبر الإنترنت](https://www.kikoteam.com/ar/docs/) · [المدونة](https://www.kikoteam.com/ar/blog/) · [فهرس وثائق المستودع](../README.md) · [برنامج Angel للمؤسسات](https://www.kikoteam.com/ar/angel/)
 - **الملاحظات والبلاغات**: يرجى فتح تقارير الأخطاء أو طلبات الميزات عبر **[GitHub Issues](https://github.com/unrealm-ai/kikonow/issues)**.
 - **مجموعة المستخدمين**: امسح الرمز أدناه باستخدام WeChat أو WeCom للانضمام إلى **مجموعة مستخدمي KIKONOW الرسمية 1** (يمكن للنسخ المستضافة ذاتيًا تخصيص رمز QR ومعلومات التواصل من **إدارة المنصة / إعدادات الموقع**).
 

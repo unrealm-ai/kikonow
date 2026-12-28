@@ -5,7 +5,7 @@ import AuthView from '../AuthView.vue';
 import type { HomeTheme } from '../../api/home';
 import type { AuthSessionResponse } from '../../types';
 import { useI18n } from '../../i18n';
-import { naiveLocale, naiveDateLocale } from '../../i18n/naive';
+import { naiveLocale, naiveDateLocale, naiveRtl } from '../../i18n/naive';
 
 const props = withDefaults(
   defineProps<{
@@ -220,6 +220,7 @@ onUnmounted(() => {
           :theme-overrides="modalThemeOverrides"
           :locale="naiveLocale"
           :date-locale="naiveDateLocale"
+          :rtl="naiveRtl"
         >
           <AuthView
             :initial-tab="initialTab"

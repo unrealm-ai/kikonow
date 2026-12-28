@@ -6,10 +6,12 @@
       "summary_zh_tw": "檢查媒體格式、轉檔與擷取音軌，無須連接帳號。",
       "summary_en": "Inspect media, transcode files and extract audio without an account.",
       "summary_ja": "アカウント連携なしでメディア形式の確認、トランスコード、音声トラック抽出を行います。",
+      "summary_ar": "فحص تنسيقات الوسائط وتحويل ترميز الملفات واستخراج المسارات الصوتية دون الحاجة إلى ربط حساب.",
       "highlights": "媒体信息、转码",
       "highlights_zh_tw": "媒體資訊、轉檔",
       "highlights_en": "Media inspection and transcoding",
-      "highlights_ja": "メディア解析・トランスコード"
+      "highlights_ja": "メディア解析・トランスコード",
+      "highlights_ar": "فحص الوسائط وتحويل الترميز"
     },
     "github-files": {
       "category": "dev",
@@ -17,10 +19,12 @@
       "summary_zh_tw": "使用員工的個人存取權杖，透過原生 git 與 gh 操作 GitHub。",
       "summary_en": "Use native git and gh with the employee’s GitHub personal access token.",
       "summary_ja": "社員の個人アクセストークンを使い、ネイティブの git と gh で GitHub を操作します。",
+      "summary_ar": "تشغيل أوامر git وgh الأصلية للتعامل مع GitHub باستخدام رمز الوصول الشخصي الخاص بالموظف.",
       "highlights": "仓库读写、Issue 与 PR",
       "highlights_zh_tw": "儲存庫讀寫、Issue 與 PR",
       "highlights_en": "Repository operations, issues and PRs",
-      "highlights_ja": "リポジトリ操作・Issue・PR"
+      "highlights_ja": "リポジトリ操作・Issue・PR",
+      "highlights_ar": "إدارة المستودعات والمشكلات وطلبات الدمج (PR)"
     },
     "feishu-bot": {
       "category": "office",
@@ -28,10 +32,12 @@
       "summary_zh_tw": "以飛書自建應用程式身分存取獲授權資源，使用平台簽發的短期權杖。",
       "summary_en": "Use a short-lived tenant token to access resources granted to a Feishu app.",
       "summary_ja": "プラットフォーム発行の短期トークンを使い、Feishu アプリに許可されたリソースへアクセスします。",
+      "summary_ar": "الوصول إلى الموارد المصرح بها لتطبيق Feishu المخصص باستخدام رمز وصول قصير الأمد صادر عن المنصة.",
       "highlights": "应用身份、飞书资源",
       "highlights_zh_tw": "應用程式身分、飛書資源",
       "highlights_en": "App identity and Feishu resources",
-      "highlights_ja": "アプリ認証・Feishu リソース"
+      "highlights_ja": "アプリ認証・Feishu リソース",
+      "highlights_ar": "هوية التطبيق وموارد Feishu"
     }
   },
   "plugin": {
@@ -41,10 +47,12 @@
       "summary_zh_tw": "檢查媒體格式、轉檔與擷取音軌，無須連接帳號。",
       "summary_en": "Inspect media, transcode files and extract audio without an account.",
       "summary_ja": "アカウント連携なしでメディア形式の確認、トランスコード、音声トラック抽出を行います。",
+      "summary_ar": "فحص تنسيقات الوسائط وتحويل ترميز الملفات واستخراج المسارات الصوتية دون الحاجة إلى ربط حساب.",
       "highlights": "媒体信息、转码",
       "highlights_zh_tw": "媒體資訊、轉檔",
       "highlights_en": "Media inspection and transcoding",
-      "highlights_ja": "メディア解析・トランスコード"
+      "highlights_ja": "メディア解析・トランスコード",
+      "highlights_ar": "فحص الوسائط وتحويل الترميز"
     },
     "github-cli": {
       "category": "dev",
@@ -52,10 +60,12 @@
       "summary_zh_tw": "使用員工的個人存取權杖，透過原生 git 與 gh 操作 GitHub。",
       "summary_en": "Use native git and gh with the employee’s GitHub personal access token.",
       "summary_ja": "社員の個人アクセストークンを使い、ネイティブの git と gh で GitHub を操作します。",
+      "summary_ar": "تشغيل أوامر git وgh الأصلية للتعامل مع GitHub باستخدام رمز الوصول الشخصي الخاص بالموظف.",
       "highlights": "仓库读写、Issue 与 PR",
       "highlights_zh_tw": "儲存庫讀寫、Issue 與 PR",
       "highlights_en": "Repository operations, issues and PRs",
-      "highlights_ja": "リポジトリ操作・Issue・PR"
+      "highlights_ja": "リポジトリ操作・Issue・PR",
+      "highlights_ar": "إدارة المستودعات والمشكلات وطلبات الدمج (PR)"
     },
     "feishu-cli": {
       "category": "office",
@@ -63,10 +73,12 @@
       "summary_zh_tw": "以飛書自建應用程式身分存取獲授權資源，使用平台簽發的短期權杖。",
       "summary_en": "Use a short-lived tenant token to access resources granted to a Feishu app.",
       "summary_ja": "プラットフォーム発行の短期トークンを使い、Feishu アプリに許可されたリソースへアクセスします。",
+      "summary_ar": "الوصول إلى الموارد المصرح بها لتطبيق Feishu المخصص باستخدام رمز وصول قصير الأمد صادر عن المنصة.",
       "highlights": "应用身份、飞书资源",
       "highlights_zh_tw": "應用程式身分、飛書資源",
       "highlights_en": "App identity and Feishu resources",
-      "highlights_ja": "アプリ認証・Feishu リソース"
+      "highlights_ja": "アプリ認証・Feishu リソース",
+      "highlights_ar": "هوية التطبيق وموارد Feishu"
     }
   }
 }

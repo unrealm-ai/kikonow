@@ -106,6 +106,7 @@ var reservedLandingPageSegments = map[string]struct{}{
 	"about":            {},
 	"angel":            {},
 	"api":              {},
+	"ar":               {},
 	"assets":           {},
 	"blog":             {},
 	"brand":            {},

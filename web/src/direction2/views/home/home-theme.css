@@ -182,3 +182,18 @@
 
 /* Zero-specificity button reset for the homepage, plaza, and teleported drawer, so each component's own button rules win. */
 :where(.kiko-home, .kiko-plaza, .home-drawer-root) button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+
+html[dir='rtl'] .kiko-home,
+html[dir='rtl'] .kiko-plaza,
+html[dir='rtl'] .home-drawer-root {
+  --home-font: "IBM Plex Sans Arabic", "Noto Sans Arabic", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, system-ui, sans-serif;
+}
+html[dir='rtl'] .kiko-home code,
+html[dir='rtl'] .kiko-home pre,
+html[dir='rtl'] .kiko-plaza code,
+html[dir='rtl'] .kiko-plaza pre,
+html[dir='rtl'] .home-drawer-root code,
+html[dir='rtl'] .home-drawer-root pre {
+  direction: ltr;
+  unicode-bidi: isolate;
+}

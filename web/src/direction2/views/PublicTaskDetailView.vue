@@ -2,14 +2,14 @@
 import { NButton, NConfigProvider } from 'naive-ui';
 import { d2ThemeOverrides } from '../styles/theme-overrides';
 import { t } from '../i18n';
-import { naiveLocale, naiveDateLocale } from '../i18n/naive';
+import { naiveLocale, naiveDateLocale, naiveRtl } from '../i18n/naive';
 import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import TaskDetailPanel from '../components/TaskDetailPanel.vue';
 defineProps<{ token: string }>();
 </script>
 
 <template>
-  <NConfigProvider :locale="naiveLocale" :date-locale="naiveDateLocale" :theme-overrides="d2ThemeOverrides">
+  <NConfigProvider :locale="naiveLocale" :date-locale="naiveDateLocale" :rtl="naiveRtl" :theme-overrides="d2ThemeOverrides">
     <main class="public-task">
       <aside class="public-task-signin" :aria-label="t('tasks.public.signinAriaLabel')">
         <img src="/brand/mark.svg" alt="" width="24" height="24" />

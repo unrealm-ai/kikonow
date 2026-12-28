@@ -53,7 +53,7 @@ import { allPublicLegalDocuments, hasSiteContactInfo, loadSiteInfo } from './api
 import { legalDocumentPath, localizedLegalTitle } from './api/legal';
 import { provideWorkbenchFullscreen } from './composables/useWorkbenchFullscreen';
 import { useI18n } from './i18n';
-import { naiveLocale, naiveDateLocale } from './i18n/naive';
+import { naiveLocale, naiveDateLocale, naiveRtl } from './i18n/naive';
 import { d2ThemeOverrides, d2DarkThemeOverrides } from './styles/theme-overrides';
 
 const { t, locale, listSeparator, docsUrl, blogUrl } = useI18n();
@@ -1145,7 +1145,7 @@ function openApproval(id: string) {
 </script>
 
 <template>
-  <NConfigProvider :locale="naiveLocale" :date-locale="naiveDateLocale" :theme="isDark ? darkTheme : null" :theme-overrides="isDark ? d2DarkThemeOverrides : d2ThemeOverrides">
+  <NConfigProvider :locale="naiveLocale" :date-locale="naiveDateLocale" :rtl="naiveRtl" :theme="isDark ? darkTheme : null" :theme-overrides="isDark ? d2DarkThemeOverrides : d2ThemeOverrides">
     <NDialogProvider>
     <NMessageProvider placement="top" :container-style="{ top: isWorkbenchFullscreen ? '14px' : '62px' }">
       <InvitationView v-if="realPlatform && invitationToken" :token="invitationToken" :user="currentUser" :theme="homeTheme" @authenticated="handleAuthenticated" @session-invalidated="invalidateLocalSession" @completed="invitationCompleted" @signout="performLogout" />
@@ -1947,7 +1947,8 @@ function openApproval(id: string) {
   box-shadow: 0 1px 3px rgba(24, 23, 21, 0.035);
   display: flex;
   align-items: center;
-  padding: 3px 4px 3px 10px;
+  padding-block: 3px;
+  padding-inline: 10px 4px;
   gap: 6px;
   transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -2010,7 +2011,8 @@ function openApproval(id: string) {
   align-items: center;
   gap: 7px;
   height: 32px;
-  padding: 0 13px 0 5px;
+  padding-block: 0;
+  padding-inline: 5px 13px;
   border-radius: 999px;
   border: none;
   background: linear-gradient(135deg, #10B981 0%, #059669 100%);
@@ -2075,7 +2077,8 @@ function openApproval(id: string) {
   box-shadow: var(--id-focus-ring);
 }
 .reminder-pill-btn.has-pending {
-  padding: 0 8px 0 12px;
+  padding-block: 0;
+  padding-inline: 12px 8px;
   background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%);
   border-color: #F59E0B;
   box-shadow: 0 2px 8px rgba(245, 158, 11, 0.16);
@@ -2179,7 +2182,8 @@ function openApproval(id: string) {
   display: flex;
   flex: 1;
   min-height: 0;
-  padding: 2px 16px 16px 8px;
+  padding-block: 2px 16px;
+  padding-inline: 8px 16px;
   gap: 10px;
 }
 .d2-rail-nav {
@@ -2258,7 +2262,7 @@ function openApproval(id: string) {
 }
 .rail-kiko-dot {
   position: absolute;
-  right: -2px;
+  inset-inline-end: -2px;
   top: -2px;
   width: 9px;
   height: 9px;
@@ -2314,7 +2318,7 @@ function openApproval(id: string) {
   border: 1px solid transparent;
   background: transparent;
   width: 100%;
-  text-align: left;
+  text-align: start;
   font-family: inherit;
   display: flex;
   align-items: center;
@@ -2395,7 +2399,7 @@ function openApproval(id: string) {
 .rail-item::before {
   content: '';
   position: absolute;
-  left: 0;
+  inset-inline-start: 0;
   top: 50%;
   width: 3px;
   height: 18px;
@@ -2513,7 +2517,7 @@ function openApproval(id: string) {
 .unified-account-card {
   appearance: none;
   width: 100%;
-  text-align: left;
+  text-align: start;
   font-family: inherit;
   display: flex;
   align-items: center;
@@ -2937,19 +2941,24 @@ function openApproval(id: string) {
   .d2-rail-nav.collapsed {
     position: fixed;
     top: 0;
-    left: 0;
+    inset-inline-start: 0;
     bottom: 0;
     height: 100vh;
     width: 236px;
     padding: 12px 10px;
     background: var(--id-bg-surface);
-    border-right: 1px solid var(--id-border-subtle);
+    border-inline-end: 1px solid var(--id-border-subtle);
     z-index: 120;
     transform: translateX(-100%);
     transition: transform 0.2s ease;
     box-shadow: var(--id-shadow-drawer);
   }
-  .d2-rail-nav.mobile-open {
+  :global(html[dir='rtl']) .d2-rail-nav,
+  :global(html[dir='rtl']) .d2-rail-nav.collapsed {
+    transform: translateX(100%);
+  }
+  .d2-rail-nav.mobile-open,
+  :global(html[dir='rtl']) .d2-rail-nav.mobile-open {
     transform: translateX(0);
   }
   .d2-rail-nav .rail-nav-scroll,
@@ -2989,14 +2998,15 @@ function openApproval(id: string) {
   .d2-rail-nav.collapsed .rail-item {
     width: 100%;
     height: 40px;
-    padding: 0 12px 0 14px;
+    padding-block: 0;
+    padding-inline: 14px 12px;
     gap: 11px;
     border-radius: 11px;
     justify-content: flex-start;
   }
   .d2-rail-nav.collapsed .rail-item::before {
     display: block;
-    left: 3px;
+    inset-inline-start: 3px;
     height: 16px;
   }
   .d2-rail-nav.collapsed .rail-mcp-btn:not(.active),
@@ -3080,7 +3090,7 @@ function openApproval(id: string) {
     height: 30px;
   }
   .assistant-pill-btn {
-    padding-left: 5px;
+    padding-inline-start: 5px;
   }
   .search-kbd {
     display: none;

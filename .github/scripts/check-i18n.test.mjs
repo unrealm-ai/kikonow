@@ -78,12 +78,14 @@ test('repository passes all multi-language i18n checks (README, docs, landing, c
   assert.equal(result.sections.docs.stats.zh_docs, result.sections.docs.stats.en_docs);
   assert.equal(result.sections.docs.stats.zh_docs, result.sections.docs.stats.ko_docs);
   assert.equal(result.sections.docs.stats.zh_docs, result.sections.docs.stats.ja_docs);
+  assert.equal(result.sections.docs.stats.zh_docs, result.sections.docs.stats.ar_docs);
   assert.ok(result.sections.docs.stats.zh_blog >= 8);
   assert.equal(result.sections.docs.stats.zh_blog, result.sections.docs.stats['zh-tw_blog']);
   assert.equal(result.sections.docs.stats.zh_blog, result.sections.docs.stats.en_blog);
   assert.equal(result.sections.docs.stats.zh_blog, result.sections.docs.stats.ko_blog);
   assert.equal(result.sections.docs.stats.zh_blog, result.sections.docs.stats.ja_blog);
-  assert.equal(result.sections.landing.stats.pagesChecked, 10);
+  assert.equal(result.sections.docs.stats.zh_blog, result.sections.docs.stats.ar_blog);
+  assert.equal(result.sections.landing.stats.pagesChecked, 12);
   assert.ok(result.sections.landing.stats.reservedSegments >= 25);
   assert.ok(result.sections.catalog.stats.templates >= 7);
 });
@@ -193,14 +195,16 @@ test('checkDocsAndBlogI18n catches missing translationKey pairs and leaked Chine
     await fs.mkdir(path.join(dir, 'web/content/en/docs'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/ko/docs'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/ja/docs'), { recursive: true });
+    await fs.mkdir(path.join(dir, 'web/content/ar/docs'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/zh/blog'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/zh-tw/blog'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/en/blog'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/ko/blog'), { recursive: true });
     await fs.mkdir(path.join(dir, 'web/content/ja/blog'), { recursive: true });
+    await fs.mkdir(path.join(dir, 'web/content/ar/blog'), { recursive: true });
     await fs.writeFile(
       path.join(dir, 'web/content/site.config.json'),
-      JSON.stringify({ locales: { zh: {}, 'zh-tw': {}, en: {}, ko: {}, ja: {} } }),
+      JSON.stringify({ locales: { zh: {}, 'zh-tw': {}, en: {}, ko: {}, ja: {}, ar: {} } }),
       'utf8',
     );
     await fs.writeFile(
@@ -220,9 +224,10 @@ test('checkDocsAndBlogI18n catches missing translationKey pairs and leaked Chine
     );
     await fs.writeFile(path.join(dir, 'web/content/ko/docs/intro.md'), '---\ntitle: "소개"\ntranslationKey: "doc-intro"\n---\n\n한국어 내용.\n', 'utf8');
     await fs.writeFile(path.join(dir, 'web/content/ja/docs/intro.md'), '---\ntitle: "概要"\ntranslationKey: "doc-intro"\n---\n\n日本語の本文です。\n', 'utf8');
+    await fs.writeFile(path.join(dir, 'web/content/ar/docs/intro.md'), '---\ntitle: "مقدمة"\ntranslationKey: "doc-intro"\n---\n\nمحتوى عربي للمنصة.\n', 'utf8');
     assert.deepEqual(checkDocsAndBlogI18n(dir).errors, []);
 
-    // Add orphan zh blog post without ZH-TW/EN/KO/JA counterparts.
+    // Add orphan zh blog post without ZH-TW/EN/KO/JA/AR counterparts.
     await fs.writeFile(
       path.join(dir, 'web/content/zh/blog/orphan.md'),
       '---\ntitle: "孤儿文章"\ntranslationKey: "blog-orphan"\n---\n\n正文。\n',
@@ -233,6 +238,7 @@ test('checkDocsAndBlogI18n catches missing translationKey pairs and leaked Chine
     assert.ok(res.errors.some((e) => e.includes('has no English counterpart')), res.errors.join('\n'));
     assert.ok(res.errors.some((e) => e.includes('has no Korean counterpart')), res.errors.join('\n'));
     assert.ok(res.errors.some((e) => e.includes('has no Japanese counterpart')), res.errors.join('\n'));
+    assert.ok(res.errors.some((e) => e.includes('has no Arabic counterpart')), res.errors.join('\n'));
 
     // Add EN blog post with leaked bare Chinese text.
     await fs.writeFile(
@@ -263,6 +269,8 @@ test('checkLandingPagesI18n catches mirror drift and backend/web reserved segmen
       'web/content/ko/angel.html',
       'web/content/ja/landing.html',
       'web/content/ja/angel.html',
+      'web/content/ar/landing.html',
+      'web/content/ar/angel.html',
       'backend/internal/platform/service/landing_page_settings.go',
       'web/src/direction2/views/PlatformLandingPageSettings.vue',
     ]) {
@@ -291,6 +299,15 @@ test('checkLandingPagesI18n catches mirror drift and backend/web reserved segmen
     await fs.writeFile(path.join(dir, 'web/content/en/landing.html'), leaked, 'utf8');
     res = checkLandingPagesI18n(dir);
     assert.ok(res.errors.some((e) => e.includes('unexpected untranslated Chinese characters')), res.errors.join('\n'));
+    await fs.writeFile(path.join(dir, 'landing.en.html'), enLanding, 'utf8');
+    await fs.writeFile(path.join(dir, 'web/content/en/landing.html'), enLanding, 'utf8');
+
+    // Removing dir="rtl" from Arabic landing page fails RTL check.
+    const arLandingPath = path.join(dir, 'web/content/ar/landing.html');
+    const origArLanding = await fs.readFile(arLandingPath, 'utf8');
+    await fs.writeFile(arLandingPath, origArLanding.replace('<html lang="ar" dir="rtl">', '<html lang="ar">'), 'utf8');
+    res = checkLandingPagesI18n(dir);
+    assert.ok(res.errors.some((e) => e.includes('expected <html lang="ar" dir="rtl">')), res.errors.join('\n'));
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

@@ -241,14 +241,14 @@ function handleSelectChange(event: Event) {
 
 .kiko-lang-select-globe {
   position: absolute;
-  left: 11px;
+  inset-inline-start: 11px;
   pointer-events: none;
   color: inherit;
 }
 
 .kiko-lang-chevron {
   position: absolute;
-  right: 10px;
+  inset-inline-end: 10px;
   width: 12px;
   height: 12px;
   display: block;
@@ -269,7 +269,8 @@ function handleSelectChange(event: Event) {
   font-weight: 500;
   line-height: 1;
   border-radius: 999px;
-  padding: 0 28px 0 30px;
+  padding-block: 0;
+  padding-inline: 30px 28px;
   cursor: pointer;
   white-space: nowrap;
   transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 160ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -277,15 +278,16 @@ function handleSelectChange(event: Event) {
 
 .kiko-lang-switcher--compact .kiko-lang-select {
   font-size: 12px;
-  padding: 0 24px 0 28px;
+  padding-block: 0;
+  padding-inline: 28px 24px;
 }
 
 .kiko-lang-switcher--compact .kiko-lang-select-globe {
-  left: 9px;
+  inset-inline-start: 9px;
 }
 
 .kiko-lang-switcher--compact .kiko-lang-chevron {
-  right: 8px;
+  inset-inline-end: 8px;
 }
 
 .kiko-lang-switcher--menu .kiko-lang-select {

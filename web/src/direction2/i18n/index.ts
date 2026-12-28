@@ -6,6 +6,7 @@ import type {
   MessageDictionary,
   MessageParams,
   SetLocaleOptions,
+  TextDirection,
 } from './types';
 
 import zhCommon from './locales/zh-CN/common';
@@ -73,6 +74,19 @@ import jaSettings from './locales/ja-JP/settings';
 import jaApi from './locales/ja-JP/api';
 import jaHome from './locales/ja-JP/home';
 
+import arCommon from './locales/ar-SA/common';
+import arShell from './locales/ar-SA/shell';
+import arMarket from './locales/ar-SA/market';
+import arChat from './locales/ar-SA/chat';
+import arTasks from './locales/ar-SA/tasks';
+import arWorkforce from './locales/ar-SA/workforce';
+import arChannels from './locales/ar-SA/channels';
+import arTriggers from './locales/ar-SA/triggers';
+import arResources from './locales/ar-SA/resources';
+import arSettings from './locales/ar-SA/settings';
+import arApi from './locales/ar-SA/api';
+import arHome from './locales/ar-SA/home';
+
 export type {
   BuiltinLocale,
   LocaleCode,
@@ -80,6 +94,7 @@ export type {
   MessageDictionary,
   MessageParams,
   SetLocaleOptions,
+  TextDirection,
 };
 
 type PrefixedKeys<P extends string, T extends Record<string, string>> =
@@ -143,6 +158,15 @@ const BUILTIN_LOCALE_OPTIONS: readonly LocaleOption[] = [
     htmlLang: 'ja',
     intlLocale: 'ja-JP',
     summaryLang: 'ja',
+  },
+  {
+    code: 'ar-SA',
+    shortLabel: 'AR',
+    label: 'العربية',
+    htmlLang: 'ar',
+    intlLocale: 'ar-SA',
+    dir: 'rtl',
+    summaryLang: 'ar',
   },
 ];
 
@@ -229,6 +253,20 @@ const messageRegistry: Record<string, MessageDictionary> = {
     api: jaApi,
     home: jaHome,
   }),
+  'ar-SA': buildBundle({
+    common: arCommon,
+    shell: arShell,
+    market: arMarket,
+    chat: arChat,
+    tasks: arTasks,
+    workforce: arWorkforce,
+    channels: arChannels,
+    triggers: arTriggers,
+    resources: arResources,
+    settings: arSettings,
+    api: arApi,
+    home: arHome,
+  }),
 };
 
 const registryRevision = ref(0);
@@ -296,6 +334,7 @@ export function normalizeLocale(raw: string | null | undefined): LocaleCode | nu
   if (lower === 'en' || lower.startsWith('en-')) return 'en-US';
   if (lower === 'ko' || lower.startsWith('ko-')) return 'ko-KR';
   if (lower === 'ja' || lower.startsWith('ja-') || lower === 'jp') return 'ja-JP';
+  if (lower === 'ar' || lower.startsWith('ar-')) return 'ar-SA';
 
   const base = lower.split('-')[0];
   if (base) {
@@ -363,6 +402,9 @@ function readReferrerLocale(): LocaleCode | null {
     if (refUrl.pathname === '/ja' || refUrl.pathname.startsWith('/ja/')) {
       return 'ja-JP';
     }
+    if (refUrl.pathname === '/ar' || refUrl.pathname.startsWith('/ar/')) {
+      return 'ar-SA';
+    }
   } catch {
     return null;
   }
@@ -372,7 +414,9 @@ function readReferrerLocale(): LocaleCode | null {
 function syncDocumentLang(code: LocaleCode): void {
   try {
     if (typeof document !== 'undefined' && document.documentElement) {
-      document.documentElement.lang = getLocaleOption(code).htmlLang;
+      const opt = getLocaleOption(code);
+      document.documentElement.lang = opt.htmlLang;
+      document.documentElement.dir = opt.dir ?? 'ltr';
     }
   } catch {
     // Ignore non-DOM environments.
@@ -416,7 +460,12 @@ export const availableLocales: ComputedRef<LocaleOption[]> = computed(() => [
 
 export const isZh: ComputedRef<boolean> = computed(() => currentLocale.value === 'zh-CN');
 export const isEn: ComputedRef<boolean> = computed(() => currentLocale.value === 'en-US');
-export const summaryLanguage: ComputedRef<'zh' | 'zh-TW' | 'en' | 'ja'> = computed(
+export const isAr: ComputedRef<boolean> = computed(() => currentLocale.value === 'ar-SA');
+export const documentDir: ComputedRef<TextDirection> = computed(
+  () => getLocaleOption(currentLocale.value).dir ?? 'ltr',
+);
+export const isRtl: ComputedRef<boolean> = computed(() => documentDir.value === 'rtl');
+export const summaryLanguage: ComputedRef<'zh' | 'zh-TW' | 'en' | 'ja' | 'ar'> = computed(
   () => getLocaleOption(currentLocale.value).summaryLang,
 );
 
@@ -448,10 +497,12 @@ export function setLocale(next: LocaleCode, options: SetLocaleOptions = {}): Loc
                 : normalized === 'zh-TW'
                   ? 'zh-tw'
                   : normalized === 'ko-KR'
-                  ? 'ko'
-                  : normalized === 'ja-JP'
-                    ? 'ja'
-                    : normalized,
+                    ? 'ko'
+                    : normalized === 'ja-JP'
+                      ? 'ja'
+                      : normalized === 'ar-SA'
+                        ? 'ar'
+                        : normalized,
           );
           window.history.replaceState(window.history.state, '', url.toString());
         }
@@ -573,7 +624,9 @@ export function compareLocaleText(a: string, b: string): number {
 }
 
 export function listSeparator(): string {
-  return currentLocale.value === 'zh-CN' || currentLocale.value === 'zh-TW' || currentLocale.value === 'ja-JP' ? '、' : ', ';
+  if (currentLocale.value === 'zh-CN' || currentLocale.value === 'zh-TW' || currentLocale.value === 'ja-JP') return '、';
+  if (currentLocale.value === 'ar-SA') return '، ';
+  return ', ';
 }
 
 function normalizeSubPath(subPath: string): string {
@@ -585,6 +638,7 @@ export function landingUrl(locale: LocaleCode = currentLocale.value): string {
   if (locale === 'zh-TW') return '/zh-tw/';
   if (locale === 'ko-KR') return '/ko/';
   if (locale === 'ja-JP') return '/ja/';
+  if (locale === 'ar-SA') return '/ar/';
   return '/en/';
 }
 
@@ -598,7 +652,9 @@ export function docsUrl(subPath = '', locale: LocaleCode = currentLocale.value):
           ? '/ko/docs/'
           : locale === 'ja-JP'
             ? '/ja/docs/'
-            : '/en/docs/';
+            : locale === 'ar-SA'
+              ? '/ar/docs/'
+              : '/en/docs/';
   const clean = normalizeSubPath(subPath);
   return clean ? `${prefix}${clean}` : prefix;
 }
@@ -613,7 +669,9 @@ export function blogUrl(subPath = '', locale: LocaleCode = currentLocale.value):
           ? '/ko/blog/'
           : locale === 'ja-JP'
             ? '/ja/blog/'
-            : '/en/blog/';
+            : locale === 'ar-SA'
+              ? '/ar/blog/'
+              : '/en/blog/';
   const clean = normalizeSubPath(subPath);
   return clean ? `${prefix}${clean}` : prefix;
 }
@@ -628,7 +686,9 @@ export function templatesUrl(subPath = '', locale: LocaleCode = currentLocale.va
           ? '/ko/templates/'
           : locale === 'ja-JP'
             ? '/ja/templates/'
-            : '/en/templates/';
+            : locale === 'ar-SA'
+              ? '/ar/templates/'
+              : '/en/templates/';
   const clean = normalizeSubPath(subPath);
   return clean ? `${prefix}${clean}` : prefix;
 }
@@ -645,7 +705,9 @@ export function withLangQuery(url: string, locale: LocaleCode = currentLocale.va
             ? 'ko'
             : locale === 'ja-JP'
               ? 'ja'
-              : locale;
+              : locale === 'ar-SA'
+                ? 'ar'
+                : locale;
   const [withoutHash = '', hash = ''] = url.split('#');
   const sep = withoutHash.includes('?') ? '&' : '?';
   return `${withoutHash}${sep}lang=${encodeURIComponent(code)}${hash ? `#${hash}` : ''}`;
@@ -660,6 +722,9 @@ export function useI18n() {
     locale: currentLocale,
     isZh,
     isEn,
+    isAr,
+    isRtl,
+    documentDir,
     summaryLanguage,
     availableLocales,
     setLocale,

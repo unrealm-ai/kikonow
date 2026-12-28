@@ -56,6 +56,7 @@ const resources: Record<keyof typeof zh, string> = {
   'toolbar.langZhTw': '繁體中文',
   'toolbar.langEn': 'EN',
   'toolbar.langJa': '日本語',
+  'toolbar.langAr': 'アラビア語',
   'toolbar.loading': '読み込み中…',
   'toolbar.countPlugins': '{count} 個のプラグイン',
   'toolbar.countSkills': '{count} 件の Skill',

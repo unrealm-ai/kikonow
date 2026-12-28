@@ -54,15 +54,19 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
     assert.equal(res.counts.enPosts, res.counts.zhPosts, `expected enPosts (${res.counts.enPosts}) === zhPosts (${res.counts.zhPosts})`);
     assert.equal(res.counts.jaDocs, res.counts.zhDocs, `expected jaDocs (${res.counts.jaDocs}) === zhDocs (${res.counts.zhDocs})`);
     assert.equal(res.counts.jaPosts, res.counts.zhPosts, `expected jaPosts (${res.counts.jaPosts}) === zhPosts (${res.counts.zhPosts})`);
+    assert.equal(res.counts.arDocs, res.counts.zhDocs, `expected arDocs (${res.counts.arDocs}) === zhDocs (${res.counts.zhDocs})`);
+    assert.equal(res.counts.arPosts, res.counts.zhPosts, `expected arPosts (${res.counts.arPosts}) === zhPosts (${res.counts.zhPosts})`);
     assert.equal(res.counts.templates, 7, `expected 7 official templates, got ${res.counts.templates}`);
     assert.equal(res.counts.hasZhLanding, true, 'expected web/content/zh/landing.html to be emitted');
     assert.equal(res.counts.hasZhTwLanding, true, 'expected web/content/zh-tw/landing.html to be emitted');
     assert.equal(res.counts.hasEnLanding, true, 'expected web/content/en/landing.html to be emitted');
     assert.equal(res.counts.hasJaLanding, true, 'expected web/content/ja/landing.html to be emitted');
+    assert.equal(res.counts.hasArLanding, true, 'expected web/content/ar/landing.html to be emitted');
     assert.equal(res.counts.hasZhAngel, true, 'expected web/content/zh/angel.html to be emitted');
     assert.equal(res.counts.hasZhTwAngel, true, 'expected web/content/zh-tw/angel.html to be emitted');
     assert.equal(res.counts.hasEnAngel, true, 'expected web/content/en/angel.html to be emitted');
     assert.equal(res.counts.hasJaAngel, true, 'expected web/content/ja/angel.html to be emitted');
+    assert.equal(res.counts.hasArAngel, true, 'expected web/content/ar/angel.html to be emitted');
 
     // Verify essential files exist.
     const requiredFiles = [
@@ -137,6 +141,21 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
       'ja/templates/index.md',
       'ja/templates/business-analyst/index.html',
       'ja/templates/business-analyst.md',
+      'ar/index.html',
+      'ar/angel/index.html',
+      'ar/docs/index.html',
+      'ar/docs/index.md',
+      'ar/docs/overview/index.html',
+      'ar/docs/overview.md',
+      'ar/docs/quickstart/index.html',
+      'ar/blog/index.html',
+      'ar/blog/index.md',
+      'ar/blog/rss.xml',
+      'ar/blog/enterprise-ai-employee-platform-guide/index.html',
+      'ar/templates/index.html',
+      'ar/templates/index.md',
+      'ar/templates/business-analyst/index.html',
+      'ar/templates/business-analyst.md',
       'sitemap.xml',
       'llms.txt',
       'llms-full.txt',
@@ -156,8 +175,8 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
       }
     }
     await walk(tmpOut);
-    // 10 docs/blog indexes + 5 template indexes + 5*templates detail pages + about/index.html + zh-tw/index.html + en/index.html + ko/index.html + ja/index.html + angel/index.html + zh-tw/angel/index.html + en/angel/index.html + ko/angel/index.html + ja/angel/index.html + all articles
-    const expectedHtmlCount = res.pagesCount + 10 + 5 + res.counts.templates * 5 + 10;
+    // 12 docs/blog indexes + 6 template indexes + 6*templates detail pages + about/index.html + zh-tw/index.html + en/index.html + ko/index.html + ja/index.html + ar/index.html + angel/index.html + zh-tw/angel/index.html + en/angel/index.html + ko/angel/index.html + ja/angel/index.html + ar/angel/index.html + all articles
+    const expectedHtmlCount = res.pagesCount + 12 + 6 + res.counts.templates * 6 + 12;
     assert.equal(htmlFiles.length, expectedHtmlCount);
 
     const zhLandingPath = path.join(tmpOut, 'about', 'index.html');
@@ -166,11 +185,14 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
     const enLandingPath = path.join(tmpOut, 'en', 'index.html');
     const koLandingPath = path.join(tmpOut, 'ko', 'index.html');
     const jaLandingPath = path.join(tmpOut, 'ja', 'index.html');
+    const arLandingPath = path.join(tmpOut, 'ar', 'index.html');
     const zhAngelPath = path.join(tmpOut, 'angel', 'index.html');
     const zhTwAngelPath = path.join(tmpOut, 'zh-tw', 'angel', 'index.html');
     const enAngelPath = path.join(tmpOut, 'en', 'angel', 'index.html');
     const koAngelPath = path.join(tmpOut, 'ko', 'angel', 'index.html');
     const jaAngelPath = path.join(tmpOut, 'ja', 'angel', 'index.html');
+    const arAngelPath = path.join(tmpOut, 'ar', 'angel', 'index.html');
+    const arRootPrefix = `${path.join(tmpOut, 'ar')}${path.sep}`;
     for (const file of htmlFiles) {
       const html = await fs.readFile(file, 'utf8');
       assert.match(html, /<link rel="canonical" href="https:\/\/www\.kikoteam\.com\/(?:[^"]*\/)?"\s*\/?>/, file);
@@ -240,9 +262,20 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
         assert.match(html, /<html lang="ja">/, file);
         assert.match(html, /hreflang="ja" href="https:\/\/www\.kikoteam\.com\/ja\/angel\/"/, file);
         assert.match(html, /href="\/login\?lang=ja"/, file);
+      } else if (file === arLandingPath) {
+        assert.match(html, /<html lang="ar" dir="rtl">/, file);
+        assert.match(html, /hreflang="ar" href="https:\/\/www\.kikoteam\.com\/ar\/"/, file);
+        assert.match(html, /href="\/login\?lang=ar"/, file);
+      } else if (file === arAngelPath) {
+        assert.match(html, /<html lang="ar" dir="rtl">/, file);
+        assert.match(html, /hreflang="ar" href="https:\/\/www\.kikoteam\.com\/ar\/angel\/"/, file);
+        assert.match(html, /href="\/login\?lang=ar"/, file);
       } else {
+        if (file.startsWith(arRootPrefix)) {
+          assert.match(html, /<html lang="ar" dir="rtl">/, file);
+        }
         assert.match(html, /<link rel="alternate" type="text\/markdown"/, file);
-        assert.match(html, /class="k-lang-switch"[^>]*>(?:EN|中文|繁體|KO|한국어|JA|日本語)<\/a>/, `missing language switcher label in ${file}`);
+        assert.match(html, /class="k-lang-switch"[^>]*>(?:EN|中文|繁體|KO|한국어|JA|日本語|AR|العربية)<\/a>/, `missing language switcher label in ${file}`);
       }
     }
 
@@ -254,10 +287,11 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
       en: '/en/blog/enterprise-ai-employee-platform-guide/',
       ko: '/ko/blog/enterprise-ai-employee-platform-guide/',
       ja: '/ja/blog/enterprise-ai-employee-platform-guide/',
+      ar: '/ar/blog/enterprise-ai-employee-platform-guide/',
     };
-    const expectedDocs = { 'zh-CN': '/docs/quickstart/', 'zh-TW': '/zh-tw/docs/quickstart/', en: '/en/docs/quickstart/', ko: '/ko/docs/quickstart/', ja: '/ja/docs/quickstart/' };
-    const expectedIndex = { 'zh-CN': '/docs/', 'zh-TW': '/zh-tw/docs/', en: '/en/docs/', ko: '/ko/docs/', ja: '/ja/docs/' };
-    const expectedTemplate = { 'zh-CN': '/templates/business-analyst/', 'zh-TW': '/zh-tw/templates/business-analyst/', en: '/en/templates/business-analyst/', ko: '/ko/templates/business-analyst/', ja: '/ja/templates/business-analyst/' };
+    const expectedDocs = { 'zh-CN': '/docs/quickstart/', 'zh-TW': '/zh-tw/docs/quickstart/', en: '/en/docs/quickstart/', ko: '/ko/docs/quickstart/', ja: '/ja/docs/quickstart/', ar: '/ar/docs/quickstart/' };
+    const expectedIndex = { 'zh-CN': '/docs/', 'zh-TW': '/zh-tw/docs/', en: '/en/docs/', ko: '/ko/docs/', ja: '/ja/docs/', ar: '/ar/docs/' };
+    const expectedTemplate = { 'zh-CN': '/templates/business-analyst/', 'zh-TW': '/zh-tw/templates/business-analyst/', en: '/en/templates/business-analyst/', ko: '/ko/templates/business-analyst/', ja: '/ja/templates/business-analyst/', ar: '/ar/templates/business-analyst/' };
     const switchLinks = html => Object.fromEntries([...html.matchAll(/<a class="k-lang-switch" href="([^"]+)" hreflang="([^"]+)">/g)].map(([, href, lang]) => [lang, href]));
     async function assertMappedSwitches(expected) {
       for (const [locale, route] of Object.entries(expected)) {
@@ -271,8 +305,8 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
     }
     for (const expected of [expectedGuide, expectedDocs, expectedIndex, expectedTemplate]) await assertMappedSwitches(expected);
     for (const [routes, targets] of [
-      [['about/', 'zh-tw/', 'en/', 'ko/', 'ja/'], [['zh-TW', '/zh-tw/'], ['ko', '/ko/'], ['ja', '/ja/']]],
-      [['angel/', 'zh-tw/angel/', 'en/angel/', 'ko/angel/', 'ja/angel/'], [['zh-TW', '/zh-tw/angel/'], ['ko', '/ko/angel/'], ['ja', '/ja/angel/']]],
+      [['about/', 'zh-tw/', 'en/', 'ko/', 'ja/', 'ar/'], [['zh-TW', '/zh-tw/'], ['ko', '/ko/'], ['ja', '/ja/'], ['ar', '/ar/']]],
+      [['angel/', 'zh-tw/angel/', 'en/angel/', 'ko/angel/', 'ja/angel/', 'ar/angel/'], [['zh-TW', '/zh-tw/angel/'], ['ko', '/ko/angel/'], ['ja', '/ja/angel/'], ['ar', '/ar/angel/']]],
     ]) {
       for (const route of routes) {
         const html = await fs.readFile(path.join(tmpOut, route, 'index.html'), 'utf8');
@@ -290,24 +324,31 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
         const target = await fs.stat(path.join(tmpOut, href.slice(1), 'index.html'));
         assert.ok(target.isFile(), `missing language target ${href} from ${file}`);
       }
-      // Verify actual Traditional Chinese, Korean and Japanese content links (including .md mirrors and feeds).
-      for (const [, href] of html.matchAll(/href="(\/(?:zh-tw|ko|ja)\/(?:docs|blog|templates)(?:\/[^"#?]*)?)(?:[?#][^"]*)?"/g)) {
+      // Verify actual Traditional Chinese, Korean, Japanese, and Arabic content links (including .md mirrors and feeds).
+      for (const [, href] of html.matchAll(/href="(\/(?:zh-tw|ko|ja|ar)\/(?:docs|blog|templates)(?:\/[^"#?]*)?)(?:[?#][^"]*)?"/g)) {
         const target = href.endsWith('/') ? path.join(tmpOut, href.slice(1), 'index.html') : path.join(tmpOut, href.slice(1));
         assert.ok((await fs.stat(target)).isFile(), `missing localized content target ${href} from ${file}`);
       }
     }
 
-    // Verify EN pages route auth CTAs with ?lang=en and localize inline SVG blog diagrams.
+    // Verify EN and AR pages route auth CTAs with ?lang= and localize inline SVG blog diagrams.
     const enComparePost = await fs.readFile(path.join(tmpOut, 'en/blog/coze-dify-betteryeah-vs-kiko/index.html'), 'utf8');
     assert.match(enComparePost, /href="\/login\?lang=en"/);
     assert.match(enComparePost, /href="\/register\?lang=en"/);
     assert.match(enComparePost, /KIKO · Role AI Employees/);
     assert.equal(enComparePost.includes('岗位型 AI 员工'), false);
+    const arComparePost = await fs.readFile(path.join(tmpOut, 'ar/blog/coze-dify-betteryeah-vs-kiko/index.html'), 'utf8');
+    assert.match(arComparePost, /<html lang="ar" dir="rtl">/);
+    assert.match(arComparePost, /href="\/login\?lang=ar"/);
+    assert.match(arComparePost, /href="\/register\?lang=ar"/);
+    assert.match(arComparePost, /[\u0600-\u06ff]/);
+    assert.equal(arComparePost.includes('岗位型 AI 员工'), false);
 
     // Verify bidirectional hreflang on public template marketplace pages.
     const zhTplDetail = await fs.readFile(path.join(tmpOut, 'templates/business-analyst/index.html'), 'utf8');
     assert.match(zhTplDetail, /hreflang="zh-CN" href="https:\/\/www\.kikoteam\.com\/templates\/business-analyst\/"/);
     assert.match(zhTplDetail, /hreflang="en" href="https:\/\/www\.kikoteam\.com\/en\/templates\/business-analyst\/"/);
+    assert.match(zhTplDetail, /hreflang="ar" href="https:\/\/www\.kikoteam\.com\/ar\/templates\/business-analyst\/"/);
     assert.match(zhTplDetail, /"@type": "SoftwareApplication"/);
     const zhTwTplDetail = await fs.readFile(path.join(tmpOut, 'zh-tw/templates/business-analyst/index.html'), 'utf8');
     assert.match(zhTwTplDetail, /營運數據分析師/);
@@ -320,6 +361,10 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
     assert.match(jaTplDetail, /経営データアナリスト/);
     assert.match(jaTplDetail, /Excel 統合・数式検証/);
     assert.match(jaTplDetail, /href="\/login\?lang=ja"/);
+    const arTplDetail = await fs.readFile(path.join(tmpOut, 'ar/templates/business-analyst/index.html'), 'utf8');
+    assert.match(arTplDetail, /<html lang="ar" dir="rtl">/);
+    assert.match(arTplDetail, /[\u0600-\u06ff]/);
+    assert.match(arTplDetail, /href="\/login\?lang=ar"/);
 
     // If running inside full repo checkout (not Docker web-only build), verify root landing pages match web/content copies.
     for (const [rootName, webRel] of [
@@ -353,23 +398,27 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
     // Verify sitemap.xml contains expected count & xhtml:link alternates.
     const sitemap = await fs.readFile(path.join(tmpOut, 'sitemap.xml'), 'utf8');
     const locCount = (sitemap.match(/<loc>/g) || []).length;
-    assert.equal(locCount, res.pagesCount + 21 + 5 + res.counts.templates * 5); // /, /about/, /zh-tw/, /en/, /ko/, /ja/, /angel/, /zh-tw/angel/, /en/angel/, /ko/angel/, /ja/angel/, 10 docs/blog indexes, 5 template indexes, 35 template details, all articles
+    assert.equal(locCount, res.pagesCount + 25 + 6 + res.counts.templates * 6); // /, /about/, /zh-tw/, /en/, /ko/, /ja/, /ar/, /angel/, /zh-tw/angel/, /en/angel/, /ko/angel/, /ja/angel/, /ar/angel/, 12 docs/blog indexes, 6 template indexes, 42 template details, all articles
     assert.match(sitemap, /xmlns:xhtml="http:\/\/www\.w3\.org\/1999\/xhtml"/);
     assert.match(sitemap, /<loc>https:\/\/www\.kikoteam\.com\/about\/<\/loc>/);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/zh-tw\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/en\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/ja\//);
+    assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/ar\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/angel\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/zh-tw\/angel\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/en\/angel\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/ja\/angel\//);
+    assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/ar\/angel\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/templates\/business-analyst\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/zh-tw\/templates\/business-analyst\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/en\/templates\/business-analyst\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/ja\/templates\/business-analyst\//);
+    assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/ar\/templates\/business-analyst\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/zh-tw\/blog\/enterprise-ai-employee-platform-guide\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/en\/blog\/enterprise-ai-employee-platform-guide\//);
     assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/ja\/blog\/enterprise-ai-employee-platform-guide\//);
+    assert.match(sitemap, /https:\/\/www\.kikoteam\.com\/ar\/blog\/enterprise-ai-employee-platform-guide\//);
 
     // Verify RSS feeds list posts.
     const zhRss = await fs.readFile(path.join(tmpOut, 'blog/rss.xml'), 'utf8');
@@ -380,6 +429,8 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
     assert.equal((enRss.match(/<item>/g) || []).length, res.counts.enPosts);
     const jaRss = await fs.readFile(path.join(tmpOut, 'ja/blog/rss.xml'), 'utf8');
     assert.equal((jaRss.match(/<item>/g) || []).length, res.counts.jaPosts);
+    const arRss = await fs.readFile(path.join(tmpOut, 'ar/blog/rss.xml'), 'utf8');
+    assert.equal((arRss.match(/<item>/g) || []).length, res.counts.arPosts);
 
     // Verify llms.txt references docs, blog, en pages, and .md mirrors.
     const llms = await fs.readFile(path.join(tmpOut, 'llms.txt'), 'utf8');
