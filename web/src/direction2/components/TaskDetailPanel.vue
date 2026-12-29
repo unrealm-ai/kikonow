@@ -411,6 +411,7 @@ async function selectArtifactForPreview(file: TaskArtifact, reveal = true) {
   selectedArtifact.value = file;
   artifactViewMode.value = 'preview';
   const seq = ++previewSeq;
+  previewLoading.value = false;
   previewError.value = '';
   previewText.value = '';
   previewCsvRows.value = [];

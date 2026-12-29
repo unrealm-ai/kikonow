@@ -645,6 +645,34 @@ test('header badge and status summary consistently prioritize progress.phase ove
   }
 });
 
+for (const [file, hint] of [
+  [{ id: 'archive', name: 'bundle.zip', size: 128 }, /暂不支持浏览器内联渲染/],
+  [{ id: 'large', name: 'report.csv', size: 3 * 1024 * 1024 }, /文件超过 2 MB/],
+]) {
+  test(`switching to ${file.name} while a preview is loading immediately shows its download hint`, async () => {
+    const pending = Promise.withResolvers();
+    const artifacts = [{ id: 'slow', name: 'summary.md', size: 48 }, file];
+    const m = await mount(Detail, url => {
+      if (url.endsWith('/tasks/one')) return Response.json({ ...task(), artifacts });
+      if (url.endsWith('/artifacts/slow')) return pending.promise;
+    }, { presentation: 'page' });
+    try {
+      assert.ok(m.calls.some(c => c.url.endsWith('/artifacts/slow')));
+      const preview = m.host.querySelector('.artifact-preview-surface');
+      const row = [...m.host.querySelectorAll('.artifact-row-select')].find(el => el.textContent.includes(file.name));
+      row.click();
+      await nextTick();
+      assert.equal(preview.querySelector('.preview-title strong').textContent, file.name);
+      assert.match(preview.querySelector('.preview-body').textContent, hint);
+      pending.resolve(new Response('# Previous file'));
+      await wait();
+      assert.match(preview.querySelector('.preview-body').textContent, hint);
+      assert.doesNotMatch(preview.textContent, /Previous file/);
+      assert.ok(!m.calls.some(c => c.url.endsWith('/artifacts/' + file.id)));
+    } finally { await m.cleanup(); }
+  });
+}
+
 test('svg artifacts are download-only and never rendered as inline image previews', async () => {
   const artifacts = [
     { id: 'art-svg', name: 'architecture.svg', size: 128 },
