@@ -115,6 +115,7 @@ function discard() { wechatRebind.value = false; wechatImporting.value = false; 
 async function loadResources() {
   const current = epoch, w = activeWorkspaceId.value;
   controller?.abort(); controller = new AbortController(); const signal = controller.signal;
+  const isCurrent = () => current === epoch && w === activeWorkspaceId.value && !signal.aborted;
   resourcesLoading.value = true; resourcesError.value = '';
   skills.value = []; plugins.value = []; members.value = []; triggers.value = [];
   try {
@@ -129,13 +130,14 @@ async function loadResources() {
         ? platformRequest<XiaohongshuBinding[]>(xiaohongshuPath(w,props.employeeId) + '/bindings',{signal}).then(v => Array.isArray(v) ? v : undefined).catch(() => undefined)
         : Promise.resolve(undefined)
     ]);
-    if (current !== epoch || w !== activeWorkspaceId.value) return;
+    if (!isCurrent()) return;
     const boundSkills = form.value.skills.filter(b => !s.some(def => def.id===b.skill_id));
     const boundPlugins = form.value.plugins.filter(b => !p.some(def => def.id===b.plugin_id));
     const [extraSkills,extraPlugins]=await Promise.all([
       Promise.all(boundSkills.map(b=>boundResource(skillsApi.get(w,b.skill_id,signal)))),
       Promise.all(boundPlugins.map(b=>boundResource(pluginsApi.get(w,b.plugin_id,signal))))
     ]);
+    if (!isCurrent()) return;
     for(const def of extraSkills) if(def) s.push(def);
     for(const def of extraPlugins) if(def) p.push(def);
     const skillBindings=Object.fromEntries(packs.flatMap(pack=>pack.skills.map(b=>[b.skill_id,b.version_id])));
@@ -153,11 +155,14 @@ async function loadResources() {
         if(pin && pin!==def.version_id) for(const v of (await pluginsApi.versions(w,def.id)).items) versions[v.version_id]=v;
       })
     ]);
-    if(current!==epoch || signal.aborted)return;
+    if (!isCurrent()) return;
     skillPins.value=skillBindings; pluginPins.value=pluginBindings; skillNumbers.value=numbers; pluginVersions.value=versions;
     xhsAccounts.value = xhs; skills.value = s; plugins.value = p; members.value = m; templates.value = tmpl; triggers.value = tr.items;
-  } catch (e) { if (current === epoch) resourcesError.value = e instanceof Error ? e.message : t('resources.packages.error.loadResourcesFailed'); }
-  finally { if (current === epoch) resourcesLoading.value = false; }
+  } catch (e) {
+    if (isCurrent()) resourcesError.value = e instanceof Error ? e.message : t('resources.packages.error.loadResourcesFailed');
+  } finally {
+    if (isCurrent()) resourcesLoading.value = false;
+  }
 }
 function onlyGroupSelectors(scope: CapabilityPackage['conversation_scope']) {
   if (!scope) return scope;

@@ -264,6 +264,43 @@ test('A new package inherits the employee scope and enables all triggers by defa
     await m.cleanup();
   }
 });
+test('Applying an employee package template twice keeps only the latest resource load', async () => {
+  const template = {...packageItem, id: 'tmpl', name: 'Template A'};
+  let applying = false, previous, finish;
+  const m = await mount(PlatformPackagesPanel, {props: {employeeId: 'employee'}, handle(url, init, body) {
+    if (url.includes('/capability-package-templates?')) return Response.json(page([template]));
+    if (init.method === 'POST' && url.endsWith('/capability-packages')) return Response.json({...packageItem, ...body});
+    if (!applying || !url.includes('/skills?')) return;
+    if (previous) return new Promise(resolve => { finish = resolve; });
+    previous = init.signal;
+    return new Promise((_, reject) => previous.addEventListener('abort', () => reject(previous.reason), {once: true}));
+  }});
+  try {
+    button('新建能力包').click(); await pause();
+    const drawer = document.querySelector('.n-drawer');
+    const picker = drawer.querySelector('.package-template .n-base-selection');
+    picker.click(); await pause();
+    for (const key of ['ArrowDown', 'Enter']) {
+      picker.dispatchEvent(new window.KeyboardEvent('keydown', {key, bubbles:true, cancelable:true}));
+      await pause();
+    }
+    assert.equal(button('从模板填写').disabled, false);
+    applying = true;
+    button('从模板填写').click(); await pause();
+    button('从模板填写').click(); await pause();
+    assert.equal(previous.aborted, true);
+    assert.match(drawer.textContent, /正在读取资源与成员/);
+    finish(Response.json(page([{...skill, name: 'Current skill'}]))); await pause();
+    assert.match(drawer.textContent, /Current skill/);
+    assert.equal(button('保存能力包').disabled, false);
+    assert.ok(!drawer.querySelector('.resource-alert'));
+    button('保存能力包').click(); await pause();
+    const saves = m.calls.filter(c => c.init.method === 'POST' && c.url.endsWith('/capability-packages'));
+    assert.equal(saves.length, 1);
+    assert.equal(saves[0].body.name, template.name);
+    assert.deepEqual(saves[0].body.skills, template.skills);
+  } finally { await m.cleanup(); }
+});
 test('Employee package editor shows scene rules above its own handoff scope', async () => {
   const m = await mount(PlatformPackagesPanel, {props: {employeeId: 'employee'}});
   try {
