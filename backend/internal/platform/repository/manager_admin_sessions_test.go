@@ -78,6 +78,13 @@ func TestManagerAdminSessionsHTTPAndAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Seed an official model session configuration with empty-string model_profile_id
+	// to ensure PostgreSQL does not eagerly cast "" to uuid during JOIN evaluation.
+	officialModelID := manager.NewID()
+	reviewExec(t, db, `INSERT INTO platform_proxy_models(id,name,protocol,base_url,upstream_model_id,input_price_units,output_price_units,enabled,is_default,validated,version,tested_at,updated_by)
+		VALUES($1,'Official QA Model','chat_completions','https://official.example.test/v1','official-qa',10000000,40000000,true,false,true,1,now(),$2)`, officialModelID, adminID)
+	reviewExec(t, db, `UPDATE manager_sessions SET configuration = configuration || jsonb_build_object('platform_model_id',$2::text,'model_profile_id','') WHERE id=$1`, chat2.ID, officialModelID)
+
 	// Seed turns and reliable events on chat2 and task2 after initial session events.
 	turnChat2 := manager.NewID()
 	turnTask2 := manager.NewID()
@@ -226,6 +233,7 @@ func TestManagerAdminSessionsHTTPAndAuthorization(t *testing.T) {
 	if foundChat2 == nil || foundChat2.PreviewInput != "Why did my invoice fail?" ||
 		foundChat2.PreviewReply != "Your invoice failed because the tax ID was empty." ||
 		foundChat2.WorkspaceName != "Other Workspace" || foundChat2.AgentName != "Sales Bot" ||
+		foundChat2.ModelName != "Official QA Model" ||
 		foundChat2.AccountName != "Test User" || foundChat2.AccountContact != "tester@example.test" {
 		t.Fatalf("unexpected chat2 summary: %+v", foundChat2)
 	}

@@ -116,8 +116,8 @@ LEFT JOIN manager_task_spaces p ON p.id=s.task_space_id
 LEFT JOIN platform_channel_bindings cb ON cb.id=c.channel_binding_id
 LEFT JOIN platform_accounts acc ON acc.id=COALESCE(c.web_user_id, s.created_by, c.created_by, p.created_by)
 LEFT JOIN platform_account_wechat_identities wi ON wi.account_id=acc.id
-LEFT JOIN platform_proxy_models pm ON pg_input_is_valid(s.configuration->>'platform_model_id', 'uuid') AND pm.id=(s.configuration->>'platform_model_id')::uuid
-LEFT JOIN platform_model_profiles mp ON pg_input_is_valid(s.configuration->>'model_profile_id', 'uuid') AND mp.id=(s.configuration->>'model_profile_id')::uuid`
+LEFT JOIN platform_proxy_models pm ON pm.id=CASE WHEN pg_input_is_valid(s.configuration->>'platform_model_id', 'uuid') THEN (s.configuration->>'platform_model_id')::uuid END
+LEFT JOIN platform_model_profiles mp ON mp.id=CASE WHEN pg_input_is_valid(s.configuration->>'model_profile_id', 'uuid') THEN (s.configuration->>'model_profile_id')::uuid END`
 
 const adminSessionOutputColumns = `
   base.id, base.workspace_id, base.workspace_name, base.agent_id, base.agent_name,
