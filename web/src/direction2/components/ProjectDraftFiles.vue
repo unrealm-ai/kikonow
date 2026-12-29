@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import type { useProjectDraft } from '../composables/useProjectDraft';
 import { useI18n } from '../i18n';
 const { t } = useI18n();
-defineProps<{ draft: ReturnType<typeof useProjectDraft>; disabled: boolean; directory?: string }>();
+const props = defineProps<{ draft: ReturnType<typeof useProjectDraft>; disabled: boolean; addDisabled?: boolean; directory?: string }>();
+const pickDisabled = computed(() => props.disabled || props.addDisabled || (props.directory !== undefined && props.draft.pending.value));
 const picker = ref<HTMLInputElement>();
 </script>
 <template>
@@ -13,7 +14,7 @@ const picker = ref<HTMLInputElement>();
       class="pick"
       :aria-label="directory === undefined ? t('chat.draft.addAttachmentAria') : t('chat.draft.uploadFileAria')"
       :title="directory === undefined ? t('chat.draft.addAttachmentAria') : t('chat.draft.uploadToDirTitle', { dir: directory })"
-      :disabled="disabled || (directory !== undefined && draft.pending.value)"
+      :disabled="pickDisabled"
       @click="picker?.click()"
     >
       <svg
@@ -55,8 +56,9 @@ const picker = ref<HTMLInputElement>();
       type="file"
       multiple
       hidden
+      :disabled="pickDisabled"
       @change="
-        draft.enqueue(Array.from(picker?.files || []), directory);
+        if (!pickDisabled) draft.enqueue(Array.from(picker?.files || []), directory);
         if (picker) picker.value = '';
       "
     />

@@ -206,7 +206,7 @@ function selectFocus(title: string | undefined, fallbackKey: MessageKey, target:
 function revise(task: TaskRecord, file?: string) {
   selectFocus(task.title || undefined, 'chat.session.defaultTaskTitle', {task_id:task.task_id,...(file ? {artifact_id:file} : {})});
 }
-defineExpose({revise});
+defineExpose({ revise, canCompose });
 const composer = ref<InstanceType<typeof NInput> | null>(null);
 async function showOrigin(taskID: string) {
   if (props.dockedTasks) { emit('openTask',{kind:'task',id:taskID}); return; }

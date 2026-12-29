@@ -11,7 +11,7 @@ import { useI18n, type MessageKey } from '../i18n';
 import ProjectDraftFiles from './ProjectDraftFiles.vue';
 import SessionMarkdown from './SessionMarkdown.vue';
 const { t } = useI18n();
-const props = defineProps<{ workspace: string; conversation: string; readOnly: boolean; embedded?: boolean }>();
+const props = defineProps<{ workspace: string; conversation: string; readOnly: boolean; referenceDisabled?: boolean; embedded?: boolean }>();
 const emit = defineEmits<{ close: []; reference: [file: ProjectEntry] }>();
 const children = ref<Record<string, ProjectEntry[]>>({}),
   expanded = ref(new Set([''])),
@@ -227,7 +227,7 @@ defineExpose({ refresh, busy });
     <footer>
       <button
         class="wide"
-        :disabled="!selected || readOnly"
+        :disabled="!selected || readOnly || referenceDisabled"
         @click="selected && emit('reference', selected)"
       >
         {{ t('chat.files.referenceButton') }}

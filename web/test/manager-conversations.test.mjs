@@ -313,6 +313,50 @@ test('archived main chat remains readable and disabled inside active conversatio
  const m=await mount({override:(url,init)=>!init.method&&url.endsWith('/sessions/chat')?Response.json({...resource('chat'),lifecycle:'archived',accepts_input:false,input_block_reason:'session_archived'}):null});try{assert.match(m.host.textContent,/此会话已归档/);assert.match(m.host.textContent,/最近消息/);assert.equal(document.querySelector('textarea').disabled,true);assert.equal(button('新建会话'),undefined);}finally{await m.cleanup()}
 });
 
+test('an archived main chat blocks new attachments and references but keeps project files readable', async () => {
+  const m = await mount({override: url => {
+    if (url.endsWith('/sessions/chat')) return Response.json({
+      ...resource('chat'), lifecycle:'archived', accepts_input:false, input_block_reason:'session_archived',
+    });
+    if (url.endsWith('/attachments')) return Response.json({error:{message:'unexpected upload'}}, {status:409});
+    if (url.includes('/files?')) return Response.json({path:'', entries:[{kind:'file', name:'notes.txt', path:'notes.txt', size_bytes:5}]});
+    if (url.includes('/files/content?')) return new Response('notes');
+  }});
+  try {
+    const chat = m.host.querySelector('.chat-column');
+    const transfer = {types:['Files'], files:[new File(['draft'], 'draft.txt')]};
+    function drag(type) {
+      const event = new window.Event(type, {bubbles:true, cancelable:true});
+      Object.defineProperty(event, 'dataTransfer', {value:transfer});
+      chat.dispatchEvent(event);
+      return event;
+    }
+    drag('dragenter');
+    await nextTick();
+    const hinted = !!chat.querySelector('.drop-hint');
+    const drop = drag('drop');
+    const picker = chat.querySelector('input[type=file]');
+    Object.defineProperty(picker, 'files', {value:transfer.files});
+    picker.dispatchEvent(new window.Event('change', {bubbles:true}));
+    await pause();
+    assert.equal(m.calls.filter(c => c.url.endsWith('/attachments')).length, 0);
+    assert.equal(drop.defaultPrevented, true);
+    assert.equal(hinted, false);
+    assert.equal(button('添加附件').disabled, true);
+    assert.ok(!chat.querySelector('.chip'));
+
+    button('任务与文件').click();
+    await pause();
+    const tree = m.host.querySelector('.file-tree');
+    [...tree.querySelectorAll('nav button')].find(el => el.textContent.includes('notes.txt')).click();
+    await pause();
+    assert.equal(tree.querySelector('.preview-plain').textContent, 'notes');
+    assert.equal(tree.querySelector('.dl-btn').disabled, false);
+    assert.equal(button('上传文件').disabled, false);
+    assert.equal(button('引用到对话').disabled, true);
+  } finally { await m.cleanup(); }
+});
+
 const toolEvent = (changes = {}) => ({type:'agent.tool_result',session_id:'chat',seq:'11',tool_use_id:'tool-1',name:'task_delegation_create_session',status:'completed',input_state:'available',input:{title:'销售分析',instruction:'分析销售明细'},output_state:'available',output:{structuredContent:{structuredContent:{session_id:'task1',execution:{state:'queued'}}}},...changes});
 const reportEvent = (changes = {}) => ({type:'input.updated',session_id:'chat',seq:'12',message_id:'report',input_id:'report-input',turn_id:'report-turn',source_kind:'task_report',status:'processed',content:[{type:'text',text:'平台任务回报\n'+JSON.stringify({session_id:'task1',outcome:'completed',result:'# 原始分析\n总额 **3375**',background_process_count:0,queued_input_count:0,has_unknown_tool_results:false})}],...changes});
 test('closed task drawer shows only the linked active turn progress and measured counts', async()=>{

@@ -60,6 +60,7 @@ const locked=computed(()=>sending.value||chatSending.value||conversation.value?.
 const showTasks = ref(false), mobileChat = ref(false), taskFullscreen = ref(false);
 const detailTaskID = ref(''), detailTurnID = ref('');
 const chatPanel = ref<InstanceType<typeof ManagerSessionPanel>>();
+const canAttach = computed(() => filesAvailable.value && !locked.value && (!chatID.value || !!chatPanel.value?.canCompose));
 const inspector = ref<InstanceType<typeof SessionTaskInspector>>();
 const inspectDetails = ref(false);
 let autoSelect = true;
@@ -93,9 +94,21 @@ function toggleRightDrawer() {
   }
   switchRightTab(rightTab.value === 'files' && filesAvailable.value ? 'files' : 'tasks');
 }
-function dragFiles(e:DragEvent){return !!e.dataTransfer?.types.includes('Files')&&filesAvailable.value&&!locked.value;}
-function dragEnter(e:DragEvent){if(dragFiles(e)){e.preventDefault();dragDepth.value++;}}
-function dropFiles(e:DragEvent){dragDepth.value=0;if(!dragFiles(e))return;e.preventDefault();void draft.enqueue(Array.from(e.dataTransfer!.files));}
+watch(canAttach, allowed => { if (!allowed) dragDepth.value = 0; });
+function dragFiles(e: DragEvent) {
+  return e.dataTransfer?.types.includes('Files');
+}
+function dragEnter(e: DragEvent) {
+  if (!dragFiles(e)) return;
+  e.preventDefault();
+  if (canAttach.value) dragDepth.value++;
+}
+function dropFiles(e: DragEvent) {
+  dragDepth.value = 0;
+  if (!dragFiles(e)) return;
+  e.preventDefault();
+  if (canAttach.value) void draft.enqueue(Array.from(e.dataTransfer!.files));
+}
 let lastTaskRefresh = 0, loadedTaskPages = 1;
 let taskRefreshTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshAfterRequest = false;
@@ -594,7 +607,7 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
                 </button>
               </template>
               <template #attachments>
-                <ProjectDraftFiles v-if="filesAvailable" :draft="draft" :disabled="locked" />
+                <ProjectDraftFiles v-if="filesAvailable" :draft="draft" :disabled="locked" :add-disabled="!canAttach" />
               </template>
             </ManagerSessionPanel>
             <section v-else-if="conversation.lifecycle === 'active'" class="new-chat">
@@ -691,7 +704,7 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
               </button>
             </div>
           </header>
-          <ProjectFileTree v-if="treeMounted&&filesAvailable" v-show="showFiles" ref="tree" :key="conversation.id" :workspace="activeWorkspaceId" :conversation="conversation.id" :read-only="locked" embedded @close="closeRightDrawer()" @reference="draft.reference" />
+          <ProjectFileTree v-if="treeMounted&&filesAvailable" v-show="showFiles" ref="tree" :key="conversation.id" :workspace="activeWorkspaceId" :conversation="conversation.id" :read-only="locked" :reference-disabled="!canAttach" embedded @close="closeRightDrawer()" @reference="draft.reference" />
           <aside v-if="showTasks" class="tasks" :class="{ 'has-detail': taskID, 'is-fullscreen': taskFullscreen && !!taskID && !!detailTaskID }">
             <div class="task-list-heading">
               <div class="task-heading-row">
