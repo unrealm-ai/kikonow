@@ -28,9 +28,10 @@ window.HTMLElement.prototype.scrollIntoView = function scrollIntoView() {};
 const built = await esbuild.build({
   stdin: {
     contents: `export { default as Direction2App } from './src/direction2/Direction2App.vue';
+      export { default as HomeTopBar } from './src/direction2/views/home/HomeTopBar.vue';
       export * as home from './src/direction2/api/home';
       export { angelUrl, setLocale } from './src/direction2/i18n';
-      export { createApp, h, nextTick } from 'vue';`,
+      export { createApp, h, nextTick, ref } from 'vue';`,
     resolveDir: process.cwd(),
     loader: 'ts',
   },
@@ -50,7 +51,7 @@ const built = await esbuild.build({
   }],
 });
 
-const { Direction2App, home, angelUrl, setLocale, createApp, h, nextTick } =
+const { Direction2App, HomeTopBar, home, angelUrl, setLocale, createApp, h, nextTick, ref } =
   await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 const wait = async (ms = 50) => { await nextTick(); await new Promise(r => setTimeout(r, ms)); await nextTick(); };
 const manifest = JSON.parse(await fs.readFile('public/home-media/manifest.json', 'utf8'));
@@ -577,6 +578,40 @@ test('signed-in members on / get workspace data, restored work, and view=templat
     assert.ok(m.host.querySelector('form'));
   } finally {
     await m.cleanup();
+  }
+});
+
+test('signed-in mobile navigation exposes the assistant only when available and closes on selection', async () => {
+  setLocale('en-US', { persist: false });
+  const assistantAgentId = ref();
+  let opened = 0;
+  const workspaces = Array.from({ length: 25 }, (_, i) => ({ id: String(i), name: `Team ${i}` }));
+  const host = document.createElement('div');
+  const app = createApp(() => h(HomeTopBar, {
+    active: 'home', guest: false, theme: 'light', workspaces, currentWorkspace: workspaces[0],
+    assistantAgentId: assistantAgentId.value, onOpenAssistant: () => { opened++; },
+  }));
+  app.mount(host);
+  try {
+    const avatar = host.querySelector('.avatar-btn');
+    avatar.click();
+    await nextTick();
+    const menu = host.querySelector('.menu-mobile');
+    assert.ok(button(menu, 'Team 24'));
+    assert.equal(button(menu, 'KIKO Assistant'), undefined);
+
+    assistantAgentId.value = 'assistant-1';
+    await nextTick();
+    const shortcut = button(menu, 'KIKO Assistant');
+    assert.ok(shortcut, 'mobile menu includes the assistant when available');
+    shortcut.click();
+    await nextTick();
+    assert.equal(opened, 1);
+    assert.equal(avatar.getAttribute('aria-expanded'), 'false');
+    assert.equal(host.querySelector('.menu-mobile'), null);
+  } finally {
+    app.unmount();
+    setLocale('zh-CN', { persist: false });
   }
 });
 

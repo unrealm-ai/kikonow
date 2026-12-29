@@ -56,6 +56,10 @@ function openPlaza() {
   menu.value = '';
   emit('goPlaza');
 }
+function openAssistant() {
+  menu.value = '';
+  emit('openAssistant');
+}
 function openHome(section?: string) {
   menu.value = '';
   emit('goHome', section);
@@ -189,7 +193,7 @@ onUnmounted(() => {
           </div>
         </template>
         <template v-else>
-          <button v-if="assistantAgentId" type="button" class="chip" @click="emit('openAssistant')">{{ t('home.nav.assistant') }}</button>
+          <button v-if="assistantAgentId" type="button" class="chip" @click="openAssistant">{{ t('home.nav.assistant') }}</button>
           <button type="button" class="chip" :class="{ 'chip-amber': (pendingApprovals ?? 0) > 0 }" @click="go('tasks', 'approvals')">
             <span v-if="(pendingApprovals ?? 0) > 0" class="pulse" aria-hidden="true" />{{ t('home.nav.pending') }}
             <span class="tabular">{{ pendingApprovals ?? 0 }}</span>
@@ -205,6 +209,7 @@ onUnmounted(() => {
                 <button type="button" @click="openPlaza">{{ t('home.nav.templates') }}</button>
                 <button type="button" @click="go('employees')">{{ t('home.nav.myEmployees') }}</button>
                 <button type="button" @click="go('chat')">{{ t('home.nav.chat') }}</button>
+                <button v-if="assistantAgentId" type="button" @click="openAssistant">{{ t('home.nav.assistant') }}</button>
                 <button type="button" @click="go('tasks')">{{ t('home.nav.tasks') }}</button>
                 <button type="button" @click="go('tasks', 'approvals')">{{ t('home.nav.pending') }} {{ pendingApprovals ?? 0 }}</button>
                 <button type="button" @click="go('resources')">{{ t('home.nav.resources') }}</button>
@@ -269,7 +274,20 @@ onUnmounted(() => {
 .ws-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; background: var(--home-surface-2); border: 1px solid var(--home-line-2); color: var(--home-text); font-size: 13px; font-weight: 600; max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
 .ws-chip .dot { width: 8px; height: 8px; border-radius: 999px; background: var(--home-mint); flex: none; }
 .menu-anchor { position: relative; }
-.menu { position: absolute; top: calc(100% + 8px); inset-inline-start: 0; min-width: 200px; padding: 6px; border-radius: 14px; background: var(--home-surface-3); border: 1px solid var(--home-line-2); box-shadow: 0 24px 60px -16px var(--home-shadow); display: flex; flex-direction: column; z-index: 60; }
+.menu {
+  position: absolute; top: calc(100% + 8px); inset-inline-start: 0; z-index: 60;
+  min-width: min(200px, 100vw - 32px);
+  max-width: min(320px, 100vw - 32px);
+  /* Keep the last action reachable below the sticky 64px header. */
+  max-height: calc(100vh - 72px);
+  max-height: calc(100dvh - 72px - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: flex; flex-direction: column; padding: 6px; border-radius: 14px;
+  background: var(--home-surface-3); border: 1px solid var(--home-line-2); box-shadow: 0 24px 60px -16px var(--home-shadow);
+}
 .menu-right { inset-inline-start: auto; inset-inline-end: 0; }
 .menu button,
 .menu a { display: flex; align-items: center; gap: 8px; text-align: start; padding: 9px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; color: var(--home-text-1); text-decoration: none; transition: background-color 140ms var(--home-ease), color 140ms var(--home-ease); }
