@@ -26,3 +26,46 @@ test('Sharing refuses directed targets becoming mutual authorization',async()=>{
 test('Sharing mutual offers groups only and requires two groups',async()=>{const m=await mount();try{button('新增策略').click();await pause();await choose(0,'项目组 · 所选群两两双向');assert.equal(button('选入people'),undefined);button('选入groups').click();await pause();input('项目群策略');await pause();assert.equal(button('保存策略').disabled,true);assert.equal(m.calls.filter(c=>c.init.method==='POST'&&c.url.endsWith('/sharing-policies')).length,0)}finally{await m.cleanup()}});
 test('Sharing explicit delete retains version and confirmation',async()=>{const m=await mount((url,init)=>init.method==='DELETE'?new Response(null,{status:204}):undefined);try{button('删除策略').click();await pause();assert.equal(m.calls.filter(c=>c.init.method==='DELETE').length,0);[...document.querySelectorAll('.n-dialog button')].find(b=>b.textContent.trim()==='删除策略').click();await pause();assert.ok(m.calls.find(c=>c.init.method==='DELETE').url.endsWith('/p?version=3'));assert.match(document.body.textContent,/策略已删除/)}finally{await m.cleanup()}});
 test('Sharing stale delete confirmation cannot target a newer workspace',async()=>{const m=await mount();try{button('删除策略').click();await pause();m.workspace.value='other';await pause();[...document.querySelectorAll('.n-dialog button')].find(b=>b.textContent.trim()==='删除策略').click();await pause();assert.equal(m.calls.filter(c=>c.init.method==='DELETE').length,0)}finally{await m.cleanup()}});
+
+test('An uncertain create stays locked if the explicit policy refresh fails', async () => {
+  let reads = 0;
+  const m = await mount((url, init) => {
+    if (init.method === 'POST' && url.endsWith('/sharing-policies')) throw new Error('timeout');
+    if (url.includes('/sharing-policies?') && ++reads === 2) {
+      return Response.json({ error: { message: 'offline' } }, { status: 503 });
+    }
+  });
+  try {
+    button('新增策略').click();
+    await pause();
+    input('保留草稿');
+    await pause();
+    button('选入groups').click();
+    await pause();
+    await choose(1, '添加目标群或指定人');
+    button('选入people').click();
+    await pause();
+    button('保存策略').click();
+    await pause();
+
+    for (const attempt of [1, 2]) {
+      button('重新读取并核对策略').click();
+      await pause();
+      button('放弃修改').click();
+      await pause();
+      assert.equal(reads, attempt + 1);
+      if (attempt === 1) {
+        assert.match(document.body.textContent, /offline/);
+        assert.equal(button('新增策略').disabled, true);
+        assert.equal(button('保存策略').disabled, true);
+        assert.equal(document.querySelector('input[placeholder="策略名称"]').value, '保留草稿');
+      }
+    }
+
+    assert.equal(button('重新读取并核对策略'), undefined);
+    assert.equal(button('新增策略').disabled, false);
+    assert.equal(m.calls.filter(c => c.init.method === 'POST' && c.url.endsWith('/sharing-policies')).length, 1);
+  } finally {
+    await m.cleanup();
+  }
+});

@@ -70,12 +70,18 @@ async function resolveNames() {
     }
   }));
 }
-async function list() {
+async function list({ reconcile = false } = {}) {
   const g = generation, r = ++read; loading.value = true; error.value = '';
   try {
     const result = await sharingApi.list(props.workspace, props.employeeId, searchQuery.value, page.value, controller.signal);
     if (g !== generation || r !== read) return;
-    rows.value = result.items; total.value = result.total; void resolveNames();
+    rows.value = result.items; total.value = result.total;
+    // Only the latest explicit verification can unlock an uncertain write.
+    if (reconcile) {
+      uncertain.value = false;
+      dismiss();
+    }
+    void resolveNames();
   } catch (e) { if (g === generation && r === read) fail(e); }
   finally { if (g === generation && r === read) loading.value = false; }
 }
@@ -94,12 +100,19 @@ function edit(row?: SharingPolicy) {
   open.value = true; error.value = ''; void resolveNames();
 }
 function dismiss() { if (!busy.value) { open.value = false; draft.value = undefined; editing.value = undefined; } }
-function close() {
+function confirmDiscard(action: () => void) {
   if (busy.value) return;
   const g = generation;
-  if (!dirty.value) { dismiss(); return; }
-  dialog.warning({title: t('workforce.sharing.unsavedTitle'), content: t('workforce.sharing.unsavedContent'), positiveText: t('common.confirm.discard'), negativeText: t('common.confirm.stay'), onPositiveClick: () => { if (g === generation) dismiss(); }});
+  if (!dirty.value) { action(); return; }
+  dialog.warning({
+    title: t('workforce.sharing.unsavedTitle'),
+    content: t('workforce.sharing.unsavedContent'),
+    positiveText: t('common.confirm.discard'),
+    negativeText: t('common.confirm.stay'),
+    onPositiveClick: () => { if (g === generation && !busy.value) action(); },
+  });
 }
+function close() { confirmDiscard(dismiss); }
 function mode(value: 'directed' | 'mutual') {
   if (!draft.value || !writable.value) return;
   if (value === 'mutual' && draft.value.targets.length) { error.value = t('workforce.sharing.removeTargetsBeforeMutual'); return; }
@@ -144,7 +157,10 @@ function remove(row: SharingPolicy) {
     finally { if (g === generation) busy.value = false; }
   }});
 }
-function reload() { if (busy.value) return; open.value = false; draft.value = undefined; uncertain.value = false; void list(); }
+function reload() {
+  if (busy.value || loading.value || denied.value) return;
+  confirmDiscard(() => { void list({ reconcile: true }); });
+}
 watch(() => [props.workspace, props.employeeId, props.canManage], () => {
   clearPreview(); ++generation; ++read; ++resolution; controller.abort(); controller = new AbortController();
   rows.value = []; names.value = []; draft.value = undefined; editing.value = undefined; open.value = false; page.value = 1; searchText.value = ''; searchQuery.value = '';
@@ -171,7 +187,7 @@ onUnmounted(() => { clearPreview(); ++generation; controller.abort(); guard?.unr
     <NAlert v-if="error" type="error">{{ error }}</NAlert>
     <NAlert v-if="notice" type="info">{{ notice }}</NAlert>
     <NAlert v-if="denied" type="warning">{{ t('workforce.sharing.denied') }}</NAlert>
-    <NButton v-if="uncertain || (error && !denied)" size="small" style="align-self: flex-start;" :disabled="busy || loading" @click="reload">{{ t('workforce.sharing.reloadAction') }}</NButton>
+    <NButton v-if="!open && !denied && (uncertain || error)" size="small" style="align-self: flex-start;" :disabled="busy || loading" @click="reload">{{ t('workforce.sharing.reloadAction') }}</NButton>
     <p v-if="loading" role="status">{{ t('workforce.sharing.loading') }}</p>
     <div v-else-if="!denied" class="sharing-rules-grid">
       <div v-for="rule in rows" :key="rule.id" class="sharing-rule-card">
@@ -183,6 +199,9 @@ onUnmounted(() => { clearPreview(); ++generation; controller.abort(); guard?.unr
     </div>
     <NModal v-if="!denied" :show="open" preset="card" :title="t('workforce.sharing.modalTitle')" style="width: min(540px, 94vw);" :mask-closable="!busy" :closable="!busy" @update:show="value => { if (!value) close(); }">
       <NAlert v-if="error" type="error">{{ error }}</NAlert>
+      <NButton v-if="uncertain" size="small" type="warning" :loading="loading" :disabled="busy || loading" @click="reload">
+        {{ t('workforce.sharing.reloadAction') }}
+      </NButton>
       <NAlert v-if="hasHiddenChannels" type="info">{{ t('workforce.sharing.hiddenChannelsInfo') }}</NAlert>
       <div v-if="draft" class="sharing-rule-form"><NForm label-placement="top">
         <NFormItem :label="t('workforce.sharing.nameLabel')"><NInput v-model:value="draft.name" :disabled="!writable" maxlength="120" :placeholder="t('workforce.sharing.namePlaceholder')"/></NFormItem>

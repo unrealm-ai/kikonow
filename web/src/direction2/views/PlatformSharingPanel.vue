@@ -45,12 +45,17 @@ function failure(e: unknown) {
   error.value = e instanceof Error ? e.message : t('channels.shared.requestFailed');
   if (e instanceof D2ApiError && [401, 403].includes(e.status)) { denied.value = true; rows.value = []; draft.value = undefined; edges.value = undefined; }
 }
-async function list() {
+async function list({ reconcile = false } = {}) {
   const g = generation; loading.value = true; error.value = '';
   try {
     const r = await sharingApi.list(props.workspace, props.employeeId, appliedQuery.value, page.value, controller.signal);
     if (g !== generation) return;
     rows.value = r.items; total.value = r.total;
+    if (reconcile) {
+      draft.value = undefined;
+      editing.value = undefined;
+      uncertain.value = false;
+    }
   } catch (e) { if (g === generation) failure(e); }
   finally { if (g === generation) loading.value = false; }
 }
@@ -181,7 +186,7 @@ const sides = ['sources', 'targets'] as const;
 
     <template v-else>
       <div v-if="uncertain">
-        <NButton size="small" type="warning" :disabled="busy || loading" @click="confirm(() => { draft = undefined; editing = undefined; uncertain = false; void list(); })">{{ t('channels.sharing.reloadAndVerify') }}</NButton>
+        <NButton size="small" type="warning" :disabled="busy || loading" @click="confirm(() => { void list({ reconcile: true }); })">{{ t('channels.sharing.reloadAndVerify') }}</NButton>
       </div>
 
       <div class="panel-desc-bar">

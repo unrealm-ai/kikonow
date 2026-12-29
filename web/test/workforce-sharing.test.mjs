@@ -28,3 +28,41 @@ test('Original preview late response cannot survive draft edits or workspace swi
 function searchInput(value){const el=document.querySelector('input[placeholder="搜索共享规则名称"]');el.value=value;el.dispatchEvent(new window.Event('input',{bubbles:true}))}
 test('Original sharing name search and clear use read-only query and reset page',async()=>{const m=await mount(url=>url.includes('/sharing-policies?')?Response.json({items:[policy],total:41}):undefined);try{const page2=[...document.querySelectorAll('.n-pagination-item')].find(n=>n.textContent.trim()==='2');assert.ok(page2);page2.click();await pause();assert.ok(m.calls.some(c=>c.url.includes('page=2')));searchInput('  客服共享  ');await pause();button('搜索').click();await pause();const query=new URL(m.calls.filter(c=>c.url.includes('/sharing-policies?')).at(-1).url,'http://local');assert.equal(query.searchParams.get('q'),'客服共享');assert.equal(query.searchParams.get('page'),'1');button('清空搜索').click();await pause();const cleared=new URL(m.calls.filter(c=>c.url.includes('/sharing-policies?')).at(-1).url,'http://local');assert.equal(cleared.searchParams.get('q'),'');assert.equal(cleared.searchParams.get('page'),'1');assert.equal(m.calls.filter(c=>['PUT','DELETE'].includes(c.init.method)||c.init.method==='POST'&&!c.url.endsWith('/resolve')).length,0)}finally{await m.cleanup()}});
 test('Original sharing drops late search results and retains uncertain-write lock while searching',async()=>{let finish;const m=await mount((url,init)=>init.method==='PUT'?Response.json({error:{message:'结果未知'}},{status:503}):url.includes('q=old')?new Promise(r=>finish=r):url.includes('q=new')?Response.json({items:[],total:0}):undefined);try{button('编辑').click();await pause();input('改名');await pause();button('保存共享规则').click();await pause();assert.equal(button('保存共享规则').disabled,true);searchInput('old');await pause();button('搜索').click();await pause();searchInput('new');await pause();button('搜索').click();await pause();finish(Response.json({items:[policy],total:1}));await pause();assert.equal(document.querySelector('.sharing-rule-card'),null);assert.match(document.body.textContent,/没有匹配名称/);assert.equal(button('保存共享规则').disabled,true);assert.equal(m.calls.filter(c=>c.init.method==='PUT').length,1)}finally{await m.cleanup()}});
+
+test('Uncertain sharing save keeps the modal draft locked through failed reconciliation', async () => {
+  let reads = 0;
+  const m = await mount((url, init) => {
+    if (init.method === 'PUT') return Response.json({ error: { message: 'timeout' } }, { status: 503 });
+    if (url.includes('/sharing-policies?') && ++reads === 2) throw new Error('offline');
+  });
+  try {
+    button('编辑').click();
+    await pause();
+    input('保留草稿');
+    await pause();
+    button('保存共享规则').click();
+    await pause();
+
+    for (const attempt of [1, 2]) {
+      const reload = button('重新读取并核对策略');
+      assert.ok(reload?.closest('.n-modal'), 'the retry action must be reachable inside the modal');
+      reload.click();
+      await pause();
+      button('放弃修改').click();
+      await pause();
+      assert.equal(reads, attempt + 1);
+      if (attempt === 1) {
+        assert.match(document.body.textContent, /offline/);
+        assert.equal(document.querySelector('input[placeholder="例如：研发排查按需读取客服群历史"]').value, '保留草稿');
+        assert.equal(button('保存共享规则').disabled, true);
+        assert.equal(button('+ 新建共享规则').disabled, true);
+      }
+    }
+
+    assert.equal(button('重新读取并核对策略'), undefined);
+    assert.equal(button('+ 新建共享规则').disabled, false);
+    assert.equal(m.calls.filter(c => c.init.method === 'PUT').length, 1);
+  } finally {
+    await m.cleanup();
+  }
+});
