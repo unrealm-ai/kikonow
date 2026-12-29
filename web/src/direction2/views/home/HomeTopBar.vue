@@ -39,7 +39,10 @@ function toggleMenu(name: 'workspace' | 'account' | 'guest') {
   menu.value = menu.value === name ? '' : name;
 }
 function onDocumentClick(event: MouseEvent) {
-  if (menu.value && !(event.target as HTMLElement | null)?.closest('.menu-anchor')) menu.value = '';
+  // The toggle swaps its SVG before the click bubbles to document.
+  if (menu.value && !event.composedPath().some(node => node instanceof Element && node.classList.contains('menu-anchor'))) {
+    menu.value = '';
+  }
 }
 function onDocumentKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape' && menu.value) menu.value = '';

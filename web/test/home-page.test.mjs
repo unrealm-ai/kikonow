@@ -267,17 +267,31 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
   m = await mount(fetchImpl);
   try {
     await wait();
-    assert.match(m.host.textContent, /把最耗你的工作，交给专属 AI 员工/);
-    assert.match(m.host.textContent, /热门 AI 员工/);
+    assert.equal(m.host.querySelector('h1')?.textContent.trim(), '工作群里的 AI 员工');
+    assert.equal(m.host.querySelector('.roles')?.getAttribute('aria-label'), '热门 AI 员工');
     assert.equal(m.host.querySelector('#home-templates'), null, 'full template grid moved out of / onto /employees');
     assert.match(m.host.textContent, /经营数据分析师/);
-    assert.match(m.host.textContent, /先当一次老板/);
-    assert.ok(m.host.querySelector('.hero.is-orbit'), '/ renders the orbital employee hero');
-    assert.equal(m.host.querySelector('.hero-sub'), null, 'hero keeps the subtitle line removed');
+    assert.match(m.host.textContent, /看看 KIKO 怎么处理这些工作/);
+    assert.ok(m.host.querySelector('.landing .deck'), '/ opens the employee badge carousel');
+    assert.match(m.host.querySelector('.pitch')?.textContent, /数据分析师核对销售额/);
+    assert.deepEqual([...m.host.querySelectorAll('.landing .integrations strong')].map(el => el.textContent.trim()),
+      ['飞书', '钉钉', '企业微信', 'GitHub', 'MCP']);
     assert.equal(m.host.querySelector('.composer-hint'), null, 'composer keeps the keyboard shortcut hint removed');
     assert.doesNotMatch(m.host.textContent, /Enter 发送|Shift \+ Enter/);
     const orbitCards = [...m.host.querySelectorAll('.orbit-card')];
-    assert.equal(orbitCards.length, 12, 'orbital ring shows 12 distinct AI employee cards');
+    assert.equal(orbitCards.length, 5, 'the carousel shows five distinct employees at a time');
+    assert.equal(new Set(orbitCards.map(card => card.querySelector('img').src)).size, 5);
+    assert.ok(orbitCards.every(card => card.querySelector('img').src.endsWith('.webp')));
+    orbitCards[0].dispatchEvent(new window.MouseEvent('mouseenter'));
+    await nextTick();
+    assert.equal(m.host.querySelectorAll('.deck img[src$=".gif"]').length, 1);
+    orbitCards[1].dispatchEvent(new window.MouseEvent('mouseenter'));
+    await nextTick();
+    assert.equal(m.host.querySelector('.deck img[src$=".gif"]'), orbitCards[1].querySelector('img'));
+    assert.equal(m.host.querySelectorAll('.deck img[src$=".gif"]').length, 1);
+    orbitCards[1].dispatchEvent(new window.MouseEvent('mouseleave'));
+    await nextTick();
+    assert.equal(m.host.querySelectorAll('.deck img[src$=".gif"]').length, 0);
     assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, 'horizontal scrolling marquee is replaced');
     assert.ok(orbitCards.every(card => button(card, '招聘我')), 'every employee card exposes a 招聘我 button below it');
     assert.equal(angelUrl('zh-CN'), '/angel/');
@@ -365,8 +379,8 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
     await wait();
     assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null);
 
-    // Clicking 匹配员工并派活 → as a guest opens the floating auth modal directly on /.
-    const composerBtn = [...m.host.querySelectorAll('button')].find(b => b.textContent.includes('匹配员工并派活'));
+    // Matching as a guest opens the floating auth modal directly on /.
+    const composerBtn = button(m.host, '匹配 AI 员工');
     assert.ok(composerBtn, 'composer submit button exists');
     composerBtn.click();
     await wait();
@@ -377,7 +391,7 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
     assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'clicking backdrop closes modal');
 
     // Clicking a quick task chip previews matched employees locally without popping the modal yet.
-    button(m.host, '销售表对账出结论').click();
+    button(m.host, '核对销售表').click();
     await wait();
     assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'quick task chip previews locally');
     assert.match(m.host.textContent, /推荐的 AI 员工/);
@@ -469,7 +483,7 @@ test('guest typing a task and signing in via the floating modal restores matched
     textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
     await wait();
 
-    const submitBtn = [...m.host.querySelectorAll('button')].find(b => b.textContent.includes('匹配员工并派活'));
+    const submitBtn = button(m.host, '匹配 AI 员工');
     submitBtn.click();
     await wait();
     assert.equal(window.location.pathname, '/', 'submitting composer stays on /');
@@ -587,8 +601,12 @@ test('homepage copy switches to English without reloading', async () => {
   try {
     setLocale('en-US', { persist: false });
     await wait();
-    assert.match(m.host.textContent, /Hand your most draining work to a dedicated AI employee/);
-    assert.match(m.host.textContent, /Business Data Analyst/);
+    assert.equal(m.host.querySelector('h1')?.textContent.trim(), 'AI teammates in your group chat');
+    assert.equal(m.host.querySelector('.integrations')?.getAttribute('href'), '/en/docs/skills-and-mcp/');
+    assert.equal(m.host.querySelector('.faq summary')?.textContent, 'What can KIKO AI employees do?');
+    const analyst = m.host.querySelector('.deck button[title="Business Data Analyst"]');
+    assert.equal(analyst?.querySelector('strong')?.textContent, 'Data Analyst');
+    assert.match(analyst?.getAttribute('aria-label'), /Business Data Analyst/);
     assert.ok([...m.host.querySelectorAll('.orbit-card')].every(card => button(card, 'Hire me')), 'orbital hire buttons switch to English');
     assert.deepEqual(
       [...m.host.querySelectorAll('.header-nav--guest .nav-item')].map(el => el.textContent.trim()),
@@ -611,7 +629,7 @@ test('homepage copy switches to English without reloading', async () => {
       ],
       'English footer points to localized channels including /employees?lang=en and /en/angel/',
     );
-    assert.equal(/把最耗你的工作/.test(m.host.textContent), false);
+    assert.doesNotMatch(m.host.textContent, /工作群里的/);
     assert.equal(m.host.querySelector('.composer-hint'), null, 'English composer omits the keyboard shortcut hint');
     assert.doesNotMatch(m.host.textContent, /Enter to send|Shift \+ Enter/);
 
@@ -649,6 +667,34 @@ test('homepage copy switches to English without reloading', async () => {
     }
   } finally {
     setLocale('zh-CN', { persist: false });
+    await m.cleanup();
+  }
+});
+
+test('guest homepage shows job samples and matches the published FAQ markup', async () => {
+  const html = await fs.readFile('index.html', 'utf8');
+  const schema = html.match(/id="home-faq-schema">([^<]+)</)[1];
+  const questions = JSON.parse(schema).mainEntity;
+  window.history.replaceState(null, '', '/');
+  const m = await mount(async url => {
+    const u = String(url);
+    if (u.endsWith('/me')) return Response.json({ error: { code: 'unauthenticated' } }, { status: 401 });
+    if (u.includes('/public/official-agent-templates')) return servePublicOfficial(u);
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({});
+  });
+  try {
+    const roles = [...m.host.querySelectorAll('#home-samples .choices button')];
+    const coordinator = roles.find(role => role.textContent.includes('会议跟进专员'));
+    assert.ok(coordinator);
+    coordinator.click();
+    await nextTick();
+    assert.equal(m.host.querySelector('#home-samples h3')?.textContent, '会议跟进专员');
+    assert.match(m.host.querySelector('#home-samples article')?.textContent, /客户培训/);
+    assert.equal(m.host.querySelector('#home-selfhost code')?.textContent, home.SELF_HOST_COMMAND);
+    assert.deepEqual([...m.host.querySelectorAll('.faq summary')].map(el => el.textContent), questions.map(q => q.name));
+    assert.deepEqual([...m.host.querySelectorAll('.faq details p')].map(el => el.textContent), questions.map(q => q.acceptedAnswer.text));
+  } finally {
     await m.cleanup();
   }
 });
@@ -750,7 +796,8 @@ test('homepage spreads distinct v3 portraits across legacy-default custom templa
     assert.equal(orbitSrcs.length, 12, 'renders all 12 constellation cards');
     assert.equal(new Set(orbitSrcs).size, 12, `constellation portraits must all be distinct, got ${orbitSrcs.join(', ')}`);
     for (const src of orbitSrcs) {
-      assert.match(src, /^\/employee-avatars\/v3\/0(0[1-9]|[1-6][0-9]|7[0-2])\/front\.gif$/, `expected v3 gif portrait, got ${src}`);
+      assert.match(src, /^\/employee-avatars\/stills\/v3-0(0[1-9]|[1-6][0-9]|7[0-2])\.webp$/, `expected a static v3 portrait, got ${src}`);
+      await fs.access('public' + src);
     }
     const hotSrcs = [...m.host.querySelectorAll('#home-hot-rail .portrait img')].map(img => img.getAttribute('src'));
     assert.equal(hotSrcs.length, 12);

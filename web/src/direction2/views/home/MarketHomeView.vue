@@ -5,6 +5,9 @@ import D2EmployeeAvatar from '../../components/D2EmployeeAvatar.vue';
 import HomeTopBar from './HomeTopBar.vue';
 import HomeFooter from './HomeFooter.vue';
 import HomeEmployeeOrbit, { type HeroOrbitEmployee } from './HomeEmployeeOrbit.vue';
+import HomeFaq from './HomeFaq.vue';
+import HomeWorkSamples from './HomeWorkSamples.vue';
+import HomeConnections from './HomeConnections.vue';
 import HomeMissionTheater from './HomeMissionTheater.vue';
 import HomeTemplateDrawer from './HomeTemplateDrawer.vue';
 import { useI18n } from '../../i18n';
@@ -45,7 +48,8 @@ const emit = defineEmits<{
   logout: [];
 }>();
 
-const { t, locale } = useI18n();
+const { t, locale, docsUrl } = useI18n();
+const landing = computed(() => props.guest && !props.heroVariant);
 const message = useMessage();
 const root = ref<HTMLElement>();
 
@@ -242,7 +246,22 @@ function tryTemplate(item: HomeTemplate, text: string) {
 }
 function templateByKey(key: string) { return officialTemplates.value.find(item => item.key === key); }
 const contentEditor = computed(() => templateByKey('content-editor'));
-function openGalleryItem(key: string) { const item = key ? templateByKey(key) : undefined; if (item) openDrawer(item); }
+const galleryDialog = ref<HTMLDialogElement>();
+const selectedWork = ref<HomeMedia['gallery'][number]>();
+const workTemplate = computed(() => selectedWork.value && templateByKey(selectedWork.value.template));
+function openGalleryItem(item: HomeMedia['gallery'][number]) {
+  if (!landing.value) {
+    const template = templateByKey(item.template);
+    if (template) openDrawer(template);
+    return;
+  }
+  selectedWork.value = item;
+  galleryDialog.value?.showModal();
+}
+function previewWorkTemplate() {
+  galleryDialog.value?.close();
+  if (workTemplate.value) openDrawer(workTemplate.value);
+}
 
 // ---------- sections & media actions ----------
 function scrollToSection(id: string) {
@@ -287,7 +306,9 @@ async function copyCommand() {
 }
 function scrollRail(id: string, direction: 1 | -1) {
   const rail = root.value?.querySelector<HTMLElement>(`#${id}`);
-  rail?.scrollBy({ left: direction * rail.clientWidth * 0.8, behavior: 'smooth' });
+  if (!rail) return;
+  const rtl = getComputedStyle(rail).direction === 'rtl';
+  rail.scrollBy({ left: (rtl ? -direction : direction) * rail.clientWidth * 0.8, behavior: 'smooth' });
 }
 
 function go(view: string, param?: string, targetId?: string) { emit('navigate', view, param, targetId); }
@@ -395,7 +416,7 @@ const channels = computed(() => [
 </script>
 
 <template>
-  <div ref="root" class="kiko-home" :class="{ 'is-guest': guest }" :data-theme="theme">
+  <div ref="root" class="kiko-home" :class="{ 'is-guest': guest, 'is-landing': landing }" :data-theme="theme">
     <HomeTopBar
       active="home"
       :guest="guest"
@@ -431,22 +452,51 @@ const channels = computed(() => [
 
     <main>
       <!-- ================= hero ================= -->
-      <section id="home-top" class="hero" :class="heroVariant === 'backdrop' ? 'is-backdrop' : 'is-orbit'">
+      <section id="home-top" class="hero" :class="landing ? 'landing' : heroVariant === 'backdrop' ? 'is-backdrop' : 'is-orbit'">
         <div v-if="heroVariant === 'backdrop'" class="hero-backdrop" aria-hidden="true">
           <div class="hero-backdrop-art" />
           <div class="hero-backdrop-grid" />
           <div class="hero-backdrop-fade" />
         </div>
         <div class="hero-content">
-          <div class="wordmark" aria-hidden="true"><img :src="theme === 'dark' ? '/brand/mark-dark.svg' : '/brand/mark.svg'" alt="" /><span>KIKO</span></div>
-          <h1>{{ headline }}</h1>
+          <template v-if="landing">
+            <h1>{{ t('home.hero.title') }} <em>{{ t('home.hero.accent') }}</em></h1>
+            <p class="pitch">{{ t('home.hero.description') }}</p>
+            <a class="integrations" :title="t('home.hero.tools')" :href="docsUrl('skills-and-mcp/')">
+              <span>{{ t('home.hero.tools') }}</span>
+              <strong v-for="channel in channels" :key="channel.key">
+                <img :src="`/channel-logos/${channel.key}.png`" width="28" height="28" alt="" />{{ channel.label }}
+              </strong>
+              <strong><svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true">
+                <path d="M12 .7a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2.17c-3.21.69-3.89-1.37-3.89-1.37-.53-1.34-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.64 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.42.36.78 1.06.78 2.14v3.19c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z" />
+              </svg>GitHub</strong>
+              <strong><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m2 11 8-8a3 3 0 0 1 4.2 4.2l-6.5 6.5M5.5 14.5l10-10a3 3 0 0 1 4.3 4.3l-8 8a1.6 1.6 0 0 0 0 2.3l3 3M22 12l-6.6 6.6" /></svg>MCP</strong>
+            </a>
+            <div class="badge-browser">
+              <HomeEmployeeOrbit deck :templates="allTemplates" @preview="onOrbitPreview" @hire="onOrbitHire" />
+              <button type="button" class="badge-all" :title="t('home.nav.templates')" @click="emit('openPlaza')">
+                <span aria-hidden="true" />{{ t('home.hot.viewAll') }}
+              </button>
+            </div>
+          </template>
+          <template v-else>
+            <div class="wordmark" aria-hidden="true"><img :src="theme === 'dark' ? '/brand/mark-dark.svg' : '/brand/mark.svg'" alt="" /><span>KIKO</span></div>
+            <h1>{{ headline }}</h1>
+          </template>
 
+          <p v-if="landing && loadState.official === 'error'" class="state-line" role="status">
+            {{ t('home.market.loadFailed') }}
+            <button type="button" class="link-mint" @click="retryTemplates">{{ t('common.action.retry') }}</button>
+          </p>
           <div class="composer">
             <textarea
               ref="composerInput" v-model="prompt" rows="2" :aria-label="t('home.composer.aria')"
-              :placeholder="t('home.composer.placeholder')" @keydown="onComposerKey"
+              :placeholder="landing ? t('home.hero.placeholder') : t('home.composer.placeholder')" @keydown="onComposerKey"
             />
             <div class="composer-foot">
+              <button v-if="landing" type="button" class="play-demo" @click="focusScenario('complaints')">
+                <span aria-hidden="true" />{{ t('home.hero.demo') }}
+              </button>
               <button type="button" class="btn-mint" @click="runMatch">{{ t('home.composer.submit') }}</button>
             </div>
           </div>
@@ -463,7 +513,7 @@ const channels = computed(() => [
             <p v-if="!matches.length" class="match-note">{{ t('home.match.none') }}</p>
             <ul v-else class="match-list">
               <li v-for="item in matches" :key="item.id">
-                <D2EmployeeAvatar :name="item.name" :preset="item.avatar" :identity-key="item.id" size="md" rounded="square" />
+                <D2EmployeeAvatar still :name="item.name" :preset="item.avatar" :identity-key="item.id" size="md" rounded="square" />
                 <div class="match-text">
                   <strong>{{ item.name }}</strong>
                   <span>{{ item.role }}</span>
@@ -478,7 +528,7 @@ const channels = computed(() => [
           </div>
         </div>
         <HomeEmployeeOrbit
-          v-if="heroVariant !== 'backdrop'"
+          v-if="!landing && heroVariant !== 'backdrop'"
           :templates="allTemplates"
           :paused="matchOpen || authOpen"
           @preview="onOrbitPreview"
@@ -487,6 +537,8 @@ const channels = computed(() => [
       </section>
 
       <div class="container">
+        <HomeWorkSamples v-if="landing" :templates="officialTemplates" @preview="openDrawer" />
+
         <!-- ================= theater ================= -->
         <div id="home-theater" class="section">
           <HomeMissionTheater ref="theater" :guest="guest" :collapsible="!guest" @run-real="runReal" />
@@ -502,7 +554,7 @@ const channels = computed(() => [
           <p v-else-if="agentsState === 'ready' && !agents.length" class="state-line">{{ t('home.myTeam.empty') }}</p>
           <div v-else-if="agents.length" class="rail">
             <article v-for="agent in agents" :key="agent.id" class="team-card">
-              <D2EmployeeAvatar :name="agent.name" :preset="agent.avatar" :identity-key="agent.id" size="lg" rounded="square" />
+              <D2EmployeeAvatar still :name="agent.name" :preset="agent.avatar" :identity-key="agent.id" size="lg" rounded="square" />
               <div class="team-text">
                 <strong>{{ agent.name }}</strong>
                 <span>{{ agent.enabled ? agent.role : t('home.myTeam.disabled') }}</span>
@@ -513,7 +565,7 @@ const channels = computed(() => [
         </section>
 
         <!-- ================= hot employees ================= -->
-        <section v-if="hotTemplates.length" class="section" :aria-label="t('home.hot.title')">
+        <section v-if="!landing && hotTemplates.length" class="section" :aria-label="t('home.hot.title')">
           <div class="section-head">
             <h2>{{ t('home.hot.title') }}</h2>
             <button type="button" class="more-link" @click="emit('openPlaza')">{{ t('home.hot.viewAll') }}</button>
@@ -523,7 +575,7 @@ const channels = computed(() => [
             <div id="home-hot-rail" class="rail">
               <article v-for="item in hotTemplates" :key="item.id" class="portrait" @click="onCardClick($event, item)">
                 <div class="portrait-image">
-                  <D2EmployeeAvatar :name="item.name" :preset="item.avatar" :identity-key="item.id" size="xl" rounded="square" class="portrait-avatar" />
+                  <D2EmployeeAvatar still :name="item.name" :preset="item.avatar" :identity-key="item.id" size="xl" rounded="square" class="portrait-avatar" />
                   <span v-if="industryLabel(item)" class="portrait-chip">{{ industryLabel(item) }}</span>
                   <div class="portrait-overlay">
                     <button type="button" class="btn-mint" @click="hire(item)">{{ guest ? t('home.market.hireGuest') : t('home.market.hire') }}</button>
@@ -538,7 +590,7 @@ const channels = computed(() => [
         </section>
 
         <!-- ================= self-host banner ================= -->
-        <section id="home-selfhost" class="section">
+        <section v-if="!landing" id="home-selfhost" class="section">
           <div class="promo">
             <code class="promo-term"><span>$</span> git clone …/kikonow.git<br /><span>$</span> ./start.sh</code>
             <div class="promo-text">
@@ -561,18 +613,29 @@ const channels = computed(() => [
           <div class="rail-wrap">
             <button type="button" class="rail-arrow left" :aria-label="t('home.hot.prev')" @click="scrollRail('home-gallery-rail', -1)">‹</button>
             <div id="home-gallery-rail" class="rail">
-              <article v-for="item in media.gallery" :key="item.id" class="work" @click="openGalleryItem(item.template)">
-                <div class="work-image"><img :src="item.src" :alt="pickText(item.title, locale)" loading="lazy" /><span class="portrait-chip">{{ t('home.gallery.sample') }}</span></div>
+              <button v-for="item in media.gallery" :key="item.id" type="button" class="work" @click="openGalleryItem(item)">
+                <span class="work-image"><img :src="item.src" alt="" loading="lazy" /><span v-if="!landing" class="portrait-chip">{{ t('home.gallery.sample') }}</span></span>
                 <strong>{{ pickText(item.title, locale) }}</strong>
                 <span>{{ pickText(item.caption, locale) }}</span>
-              </article>
+              </button>
             </div>
             <button type="button" class="rail-arrow right" :aria-label="t('home.hot.next')" @click="scrollRail('home-gallery-rail', 1)">›</button>
           </div>
+          <dialog v-if="landing" ref="galleryDialog" class="work-dialog" aria-labelledby="work-title" @close="selectedWork = undefined" @click.self="galleryDialog?.close()">
+            <template v-if="selectedWork">
+              <button type="button" class="close-work" :aria-label="t('home.perk.close')" @click="galleryDialog?.close()">×</button>
+              <img :src="selectedWork.src" :alt="pickText(selectedWork.title, locale)" />
+              <div>
+                <strong id="work-title">{{ pickText(selectedWork.title, locale) }}</strong>
+                <button v-if="workTemplate" type="button" class="btn-mint" @click="previewWorkTemplate">{{ t('home.landing.details') }}</button>
+              </div>
+            </template>
+          </dialog>
         </section>
 
         <!-- ================= trust / custom ================= -->
-        <section v-if="guest" class="section">
+        <HomeConnections v-if="landing" />
+        <section v-else-if="guest" class="section">
           <div class="trust">
             <div class="trust-text">
               <h2>{{ t('home.trust.title') }}</h2>
@@ -595,6 +658,27 @@ const channels = computed(() => [
               <p>{{ t('home.custom.desc') }}</p>
             </div>
             <button type="button" class="btn-mint" @click="customEmployee">{{ t('home.custom.cta') }}</button>
+          </div>
+        </section>
+        <HomeFaq v-if="landing" />
+        <section v-if="landing" id="home-selfhost" class="section start">
+          <h2>{{ t('home.landing.start') }}</h2>
+          <div class="start-options">
+            <article class="cloud">
+              <h3>{{ t('home.landing.cloud') }}</h3>
+              <p>{{ t('home.landing.cloudBody') }}</p>
+              <button type="button" class="btn-mint" @click="emit('requestAuth', null, 'register')">{{ t('home.nav.signup') }}</button>
+            </article>
+            <article class="server">
+              <h3>{{ t('home.landing.server') }}</h3>
+              <p>{{ t('home.landing.serverBody') }}</p>
+              <code dir="ltr">{{ SELF_HOST_COMMAND }}</code>
+              <div class="server-links">
+                <button type="button" class="btn-mint" @click="copyCommand">{{ t('home.selfhost.copy') }}</button>
+                <a :href="docsUrl('self-hosted-deployment/')">{{ t('home.landing.guide') }}</a>
+                <a href="https://github.com/unrealm-ai/kikonow">GitHub</a>
+              </div>
+            </article>
           </div>
         </section>
       </div>
@@ -824,8 +908,13 @@ const channels = computed(() => [
 .portrait:hover .portrait-overlay, .portrait:focus-within .portrait-overlay { opacity: 1; }
 .portrait strong, .work strong { font-size: 15px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .portrait > span, .work > span { font-size: 13px; color: var(--home-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.work { width: 188px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; }
-.work-image { position: relative; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden; background: var(--home-media-bg); margin-bottom: 8px; }
+.work { width: 188px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; text-align: start; }
+.work-dialog { width: min(92vw, 540px); padding: 12px; margin: auto; border: none; border-radius: 20px; color: var(--home-text); background: var(--home-surface); }
+.work-dialog::backdrop { background: #09100ecc; }
+.work-dialog img { width: 100%; display: block; max-height: 70svh; object-fit: contain; border-radius: 12px; }
+.work-dialog div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 4px 4px; flex-wrap: wrap; }
+.close-work { position: absolute; inset-block-start: 18px; inset-inline-end: 18px; width: 36px; height: 36px; border-radius: 50%; color: white !important; background: #101716ed !important; font-size: 24px; }
+.work-image { display: block; position: relative; aspect-ratio: 3 / 4; border-radius: 16px; overflow: hidden; background: var(--home-media-bg); margin-bottom: 8px; }
 .work-image img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 500ms var(--home-ease); }
 .work:hover .work-image img { transform: scale(1.05); }
 
@@ -912,3 +1001,4 @@ const channels = computed(() => [
 </style>
 
 <style src="./home-theme.css"></style>
+<style scoped src="./guest-home.css"></style>

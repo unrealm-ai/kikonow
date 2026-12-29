@@ -512,7 +512,7 @@ onUnmounted(() => {
                 :aria-label="t('home.orbit.previewAria', { name: item.name })"
                 @click="openDrawer(item)"
               >
-                <D2EmployeeAvatar :name="item.name" :preset="item.avatar" :identity-key="item.id" size="lg" rounded="square" class="parade-avatar" />
+                <D2EmployeeAvatar still :name="item.name" :preset="item.avatar" :identity-key="item.id" size="lg" rounded="square" class="parade-avatar" />
               </button>
             </div>
             <button v-if="canManageAny" type="button" class="manage-link" @click="emit('navigate', 'templates')">
@@ -730,7 +730,7 @@ onUnmounted(() => {
           >
             <div class="emp-card-head">
               <div class="emp-portrait">
-                <D2EmployeeAvatar :name="item.name" :preset="item.avatar" :identity-key="item.id" size="xl" rounded="square" class="emp-avatar" />
+                <D2EmployeeAvatar still :name="item.name" :preset="item.avatar" :identity-key="item.id" size="xl" rounded="square" class="emp-avatar" />
               </div>
               <div class="emp-identity">
                 <h3>{{ item.name }}</h3>
