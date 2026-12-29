@@ -2,12 +2,14 @@ import type zh from '../zh-CN/home';
 
 const home: Record<keyof typeof zh, string> = {
   'nav.aria': 'التنقل في الصفحة الرئيسية',
-  'nav.templates': 'موظفو الذكاء الاصطناعي',
-  'nav.theater': 'عرض حي',
-  'nav.gallery': 'الأعمال',
-  'nav.selfhost': 'الاستضافة الذاتية',
+  'nav.plaza': 'موظفو الذكاء الاصطناعي',
+  'nav.product': 'المنتج',
   'nav.docs': 'التوثيق',
-  'nav.about': 'عن KIKO',
+  'nav.blog': 'المدونة',
+  'nav.angel': 'برنامج Angel',
+  'nav.github': 'GitHub',
+  'nav.mobileMenu': 'قائمة التنقل',
+  'nav.templates': 'موظفو الذكاء الاصطناعي',
   'nav.myEmployees': 'موظفيّ',
   'nav.chat': 'المحادثة',
   'nav.tasks': 'المهام',
@@ -22,7 +24,7 @@ const home: Record<keyof typeof zh, string> = {
   'nav.workspaceMenu': 'تبديل مساحة العمل',
   'nav.accountMenu': 'قائمة الحساب',
   'nav.login': 'تسجيل الدخول',
-  'nav.signup': 'ابدأ فريقك مجانًا',
+  'nav.signup': 'ابدأ مجانًا',
   'nav.pending': 'بانتظار قرارك',
   'nav.assistant': 'مساعد KIKO',
 
@@ -202,10 +204,13 @@ const home: Record<keyof typeof zh, string> = {
   'custom.prompt': 'ساعدني في إنشاء موظف ذكاء اصطناعي مخصّص: كل يوم جمعة يلخّص التقدم من كل مجموعة مشروع، ويستشيرني أولًا حول أي مخاطر تأخير، ثم يرسل التقرير الأسبوعي إلى الإدارة',
 
   'footer.company': 'Unrealm AI',
+  'footer.navAria': 'التنقل في التذييل',
+  'footer.employees': 'موظفو الذكاء الاصطناعي',
+  'footer.product': 'المنتج',
   'footer.docs': 'التوثيق',
   'footer.blog': 'المدونة',
+  'footer.angel': 'برنامج Angel',
   'footer.github': 'GitHub',
-  'footer.about': 'عن KIKO',
   'footer.contact': 'تواصل معنا',
 
   'drawer.aria': 'تفاصيل موظف الذكاء الاصطناعي',

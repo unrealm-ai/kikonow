@@ -29,7 +29,7 @@ const built = await esbuild.build({
   stdin: {
     contents: `export { default as Direction2App } from './src/direction2/Direction2App.vue';
       export * as home from './src/direction2/api/home';
-      export { setLocale } from './src/direction2/i18n';
+      export { angelUrl, setLocale } from './src/direction2/i18n';
       export { createApp, h, nextTick } from 'vue';`,
     resolveDir: process.cwd(),
     loader: 'ts',
@@ -50,7 +50,7 @@ const built = await esbuild.build({
   }],
 });
 
-const { Direction2App, home, setLocale, createApp, h, nextTick } =
+const { Direction2App, home, angelUrl, setLocale, createApp, h, nextTick } =
   await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 const wait = async (ms = 50) => { await nextTick(); await new Promise(r => setTimeout(r, ms)); await nextTick(); };
 const manifest = JSON.parse(await fs.readFile('public/home-media/manifest.json', 'utf8'));
@@ -280,7 +280,53 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
     assert.equal(orbitCards.length, 12, 'orbital ring shows 12 distinct AI employee cards');
     assert.equal(m.host.querySelectorAll('.mq-tile').length, 0, 'horizontal scrolling marquee is replaced');
     assert.ok(orbitCards.every(card => button(card, '招聘我')), 'every employee card exposes a 招聘我 button below it');
-    assert.equal(m.host.querySelector('a[href="/about/"]')?.textContent.trim(), '关于 KIKO');
+    assert.equal(angelUrl('zh-CN'), '/angel/');
+    assert.equal(angelUrl('zh-TW'), '/zh-tw/angel/');
+    assert.equal(angelUrl('en-US'), '/en/angel/');
+    assert.equal(angelUrl('ko-KR'), '/ko/angel/');
+    assert.equal(angelUrl('ja-JP'), '/ja/angel/');
+    assert.equal(angelUrl('ar-SA'), '/ar/angel/');
+    const guestHeaderNav = [...m.host.querySelectorAll('.header-nav--guest .nav-item')];
+    assert.deepEqual(
+      guestHeaderNav.map(el => el.textContent.trim()),
+      ['AI 员工', '产品介绍', '文档', '博客', '天使企业'],
+      'guest header exposes the 5 unified top-level channels without in-page scroll anchors',
+    );
+    assert.equal(m.host.querySelector('.home-header a[href="/about/"]')?.textContent.trim(), '产品介绍');
+    assert.equal(m.host.querySelector('.home-header a[href="/docs/"]')?.textContent.trim(), '文档');
+    assert.equal(m.host.querySelector('.home-header a[href="/blog/"]')?.textContent.trim(), '博客');
+    assert.equal(m.host.querySelector('.home-header a[href="/angel/"]')?.textContent.trim(), '天使企业');
+    assert.equal(m.host.querySelector('.home-header a[href="https://github.com/unrealm-ai/kikonow"]')?.textContent.trim(), 'GitHub');
+
+    const footerLinks = [...m.host.querySelectorAll('.home-footer nav a')];
+    assert.deepEqual(
+      footerLinks.slice(0, 6).map(a => [a.textContent.trim(), a.getAttribute('href')]),
+      [
+        ['AI 员工', '/employees'],
+        ['产品介绍', '/about/'],
+        ['文档', '/docs/'],
+        ['博客', '/blog/'],
+        ['天使企业', '/angel/'],
+        ['GitHub', 'https://github.com/unrealm-ai/kikonow'],
+      ],
+      'guest footer exposes all unified site channels in Chinese',
+    );
+
+    // Guest mobile menu exposes all 5 nav channels + GitHub link and closes cleanly on Escape.
+    const guestMenuTrigger = m.host.querySelector('[data-testid="home-guest-menu-trigger"]');
+    assert.ok(guestMenuTrigger, 'guest mobile menu trigger exists');
+    guestMenuTrigger.click();
+    await wait();
+    const guestMobileMenu = m.host.querySelector('[data-testid="home-guest-menu"]');
+    assert.ok(guestMobileMenu, 'guest mobile dropdown opens');
+    assert.deepEqual(
+      [...guestMobileMenu.querySelectorAll('button, a')].map(el => el.textContent.trim()),
+      ['AI 员工', '产品介绍', '文档', '博客', '天使企业', 'GitHub'],
+    );
+    document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await wait();
+    assert.equal(m.host.querySelector('[data-testid="home-guest-menu"]'), null, 'Escape closes guest mobile dropdown');
+
     assert.ok(requested.some(url => url.includes('/public/official-agent-templates')), 'guests load live public official templates');
     assert.ok(!requested.some(url => !url.includes('/public/') && url.includes('agent-templates')), 'guests must not call authenticated template APIs');
 
@@ -291,8 +337,8 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
     assert.match(m.host.textContent, /已按授权续跑完成/);
     assert.equal(requested.length, before);
 
-    // Clicking 免费开启团队 opens the floating auth modal in place on / without navigating to /register.
-    button(m.host, '免费开启团队').click();
+    // Clicking 免费开始 opens the floating auth modal in place on / without navigating to /register.
+    button(m.host, '免费开始').click();
     await wait();
     assert.equal(window.location.pathname, '/', 'header signup keeps the user on /');
     assert.ok(m.host.querySelector('.kiko-home.is-guest'), 'homepage stays mounted behind the floating auth modal');
@@ -543,12 +589,32 @@ test('homepage copy switches to English without reloading', async () => {
     assert.match(m.host.textContent, /Hand your most draining work to a dedicated AI employee/);
     assert.match(m.host.textContent, /Business Data Analyst/);
     assert.ok([...m.host.querySelectorAll('.orbit-card')].every(card => button(card, 'Hire me')), 'orbital hire buttons switch to English');
-    assert.ok(m.host.querySelector('a[href="/en/"]'), 'English about link points to /en/');
+    assert.deepEqual(
+      [...m.host.querySelectorAll('.header-nav--guest .nav-item')].map(el => el.textContent.trim()),
+      ['AI Employees', 'Product', 'Docs', 'Blog', 'Angel Program'],
+      'English guest header switches all 5 unified channels cleanly',
+    );
+    assert.equal(m.host.querySelector('.home-header a[href="/en/"]')?.textContent.trim(), 'Product');
+    assert.equal(m.host.querySelector('.home-header a[href="/en/docs/"]')?.textContent.trim(), 'Docs');
+    assert.equal(m.host.querySelector('.home-header a[href="/en/blog/"]')?.textContent.trim(), 'Blog');
+    assert.equal(m.host.querySelector('.home-header a[href="/en/angel/"]')?.textContent.trim(), 'Angel Program');
+    assert.deepEqual(
+      [...m.host.querySelectorAll('.home-footer nav a')].slice(0, 6).map(a => [a.textContent.trim(), a.getAttribute('href')]),
+      [
+        ['AI Employees', '/employees?lang=en'],
+        ['Product', '/en/'],
+        ['Docs', '/en/docs/'],
+        ['Blog', '/en/blog/'],
+        ['Angel Program', '/en/angel/'],
+        ['GitHub', 'https://github.com/unrealm-ai/kikonow'],
+      ],
+      'English footer points to localized channels including /employees?lang=en and /en/angel/',
+    );
     assert.equal(/把最耗你的工作/.test(m.host.textContent), false);
     assert.equal(m.host.querySelector('.composer-hint'), null, 'English composer omits the keyboard shortcut hint');
     assert.doesNotMatch(m.host.textContent, /Enter to send|Shift \+ Enter/);
 
-    button(m.host, 'Start your team free').click();
+    button(m.host, 'Start free').click();
     await wait();
     const modal = document.querySelector('[data-testid="home-auth-modal"]');
     assert.ok(modal, 'English signup button opens floating auth modal');
@@ -558,6 +624,27 @@ test('homepage copy switches to English without reloading', async () => {
     assert.equal(/[\u4e00-\u9fff]/.test(modal.textContent), false, 'English floating auth modal contains no Chinese text');
     modal.querySelector('[data-testid="home-auth-modal-close"]').click();
     await wait();
+
+    // Verify localized header/footer URLs across zh-TW, ko-KR, ja-JP, and ar-SA (RTL).
+    for (const [code, langQuery, prefix, expectedDir] of [
+      ['zh-TW', 'zh-tw', '/zh-tw', 'ltr'],
+      ['ko-KR', 'ko', '/ko', 'ltr'],
+      ['ja-JP', 'ja', '/ja', 'ltr'],
+      ['ar-SA', 'ar', '/ar', 'rtl'],
+    ]) {
+      setLocale(code, { persist: false });
+      await wait();
+      assert.equal(document.documentElement.dir, expectedDir, `${code} sets document dir=${expectedDir}`);
+      assert.ok(m.host.querySelector(`.home-header a[href="${prefix}/"]`), `${code} header product link -> ${prefix}/`);
+      assert.ok(m.host.querySelector(`.home-header a[href="${prefix}/docs/"]`), `${code} header docs link -> ${prefix}/docs/`);
+      assert.ok(m.host.querySelector(`.home-header a[href="${prefix}/blog/"]`), `${code} header blog link -> ${prefix}/blog/`);
+      assert.ok(m.host.querySelector(`.home-header a[href="${prefix}/angel/"]`), `${code} header angel link -> ${prefix}/angel/`);
+      assert.ok(
+        m.host.querySelector(`.home-footer a[href="/employees?lang=${langQuery}"]`),
+        `${code} footer employees link -> /employees?lang=${langQuery}`,
+      );
+      assert.ok(m.host.querySelector(`.home-footer a[href="${prefix}/angel/"]`), `${code} footer angel link -> ${prefix}/angel/`);
+    }
   } finally {
     setLocale('zh-CN', { persist: false });
     await m.cleanup();
@@ -595,7 +682,7 @@ test('homepage defaults to the light theme, switches to dark, and remembers the 
     document.querySelector('.home-drawer-root .close').click();
     await wait();
 
-    button(m.host, '免费开启团队').click();
+    button(m.host, '免费开始').click();
     await wait();
     assert.equal(document.querySelector('[data-testid="home-auth-modal-backdrop"]')?.dataset.theme, 'dark');
     document.querySelector('[data-testid="home-auth-modal-close"]').click();
@@ -778,7 +865,7 @@ test('floating auth modal supports email verification login, forgot password, an
   m = await mount(fetchImpl);
   try {
     await wait();
-    button(m.host, '免费开启团队').click();
+    button(m.host, '免费开始').click();
     await wait();
     const modal = document.querySelector('[data-testid="home-auth-modal"]');
     assert.ok(modal);
@@ -862,11 +949,13 @@ test('standalone AI Employee Plaza (/employees) works for guests, filters in zh/
   const m = await mount(fetchImpl);
   try {
     await wait();
-    // Clicking AI 员工广场 from / navigates cleanly to /employees.
-    button(m.host, 'AI 员工广场').click();
+    // Clicking AI 员工 from / navigates cleanly to /employees.
+    button(m.host, 'AI 员工').click();
     await wait(80);
     assert.equal(window.location.pathname, '/employees');
     assert.ok(m.host.querySelector('.kiko-plaza.is-guest'), '/employees renders guest AI Employee Plaza');
+    assert.equal(m.host.querySelector('.header-nav--guest .nav-item.is-active')?.textContent.trim(), 'AI 员工');
+    assert.equal(m.host.querySelector('.header-nav--guest .nav-item.is-active')?.getAttribute('aria-current'), 'page');
     assert.match(document.title, /AI 员工广场/);
     assert.ok(requested.some(u => u.includes('/public/official-agent-templates')), 'guest plaza fetches live public official templates');
     assert.ok(!requested.some(u => !u.includes('/public/') && u.includes('agent-templates')), 'guest plaza never calls authenticated template APIs');

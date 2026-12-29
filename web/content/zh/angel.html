@@ -115,7 +115,10 @@
   --line:#DCE2DD;
   --line-soft:#E7ECE8;
   --mint:#2BCF99;
+  --mint-hover:#22BC88;
+  --mint-ink:#071A13;
   --mint-deep:#0D6B4E;
+  --mint-wash:#E8F7F0;
   --amber:#9A5514;
   --dark:#08110F;
   --dark-line:#243430;
@@ -129,8 +132,9 @@
   --fs-sm:0.875rem;
 
   --ease:cubic-bezier(.22,1,.36,1);
+  --site-wrap:1240px;
   --wrap:1040px;
-  --pad:clamp(20px,5vw,48px);
+  --pad:clamp(20px,5vw,56px);
 }
 *,*::before,*::after{box-sizing:border-box}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
@@ -148,64 +152,161 @@ h1,h2{margin:0;font-weight:700;font-family:var(--font-serif);letter-spacing:-.02
 h3{margin:0;font-weight:700;font-family:var(--font-sans);font-size:var(--fs-body);line-height:1.45}
 p{margin:0}
 .wrap{width:100%;max-width:var(--wrap);margin:0 auto;padding:0 var(--pad)}
+.site-wrap{width:100%;max-width:var(--site-wrap);margin:0 auto;padding:0 var(--pad)}
 ::selection{background:var(--mint);color:var(--ink)}
 a:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--mint-deep);outline-offset:3px}
-section[id]{scroll-margin-top:84px}
+section[id]{scroll-margin-top:88px}
 
-/* ---------- header ---------- */
+/* ---------- unified sticky header ---------- */
 .site-head{
-  position:fixed;inset:0 0 auto 0;z-index:40;height:72px;
-  display:flex;align-items:center;
-  transition:background-color .22s var(--ease),box-shadow .22s var(--ease);
+  position:sticky;top:0;z-index:50;height:64px;
+  background:rgba(244,246,243,.86);
+  -webkit-backdrop-filter:blur(16px) saturate(140%);
+  backdrop-filter:blur(16px) saturate(140%);
+  border-bottom:1px solid rgba(220,226,221,.76);
+  transition:background-color .2s var(--ease),border-color .2s var(--ease);
 }
 .site-head.scrolled{
   background:rgba(244,246,243,.96);
-  -webkit-backdrop-filter:blur(14px) saturate(140%);
-  backdrop-filter:blur(14px) saturate(140%);
-  box-shadow:0 1px 0 var(--line);
+  border-bottom-color:var(--line);
 }
-.site-head .wrap{display:flex;align-items:center;justify-content:space-between;gap:20px}
-.brand{display:flex;align-items:center;gap:10px}
-.brand svg{height:28px;width:auto}
-.brand-name{font-size:1.3125rem;font-weight:700;letter-spacing:.12em;line-height:1}
-.brand-sub{font-size:var(--fs-sm);color:var(--muted);margin-left:4px}
-.head-actions{display:flex;align-items:center;gap:16px}
-.head-link{font-size:var(--fs-sm);color:var(--muted);white-space:nowrap;transition:color .18s var(--ease)}
-.head-link:hover{color:var(--ink)}
-.lang-link{
-  font-size:var(--fs-sm);font-weight:500;color:var(--ink-2);padding:3px 9px;
-  border:1px solid var(--line);border-radius:5px;line-height:1.4;white-space:nowrap;
-  transition:border-color .18s var(--ease),color .18s var(--ease),background-color .18s var(--ease);
+.head-inner{
+  width:100%;max-width:var(--site-wrap);height:100%;margin:0 auto;padding:0 var(--pad);
+  display:flex;align-items:center;justify-content:space-between;gap:20px;
 }
-.lang-link:hover{color:var(--ink);border-color:var(--ink);background:rgba(255,255,255,.7)}
+.head-left{display:flex;align-items:center;gap:28px;min-width:0;height:100%}
+.brand{display:inline-flex;align-items:center;gap:10px;flex:0 0 auto;color:var(--ink)}
+.brand svg{height:25px;width:auto}
+.brand-name{font-family:var(--font-sans);font-size:1.25rem;font-weight:800;letter-spacing:.06em;line-height:1}
+.site-nav{display:flex;align-items:center;gap:22px;height:100%;font-size:.875rem;font-weight:500;white-space:nowrap}
+.site-nav a{
+  position:relative;display:inline-flex;align-items:center;height:64px;
+  color:var(--muted);transition:color .16s var(--ease);
+}
+.site-nav a:hover{color:var(--ink)}
+.site-nav a.is-active{color:var(--ink);font-weight:600}
+.site-nav a.is-active::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:2px;
+  border-radius:2px 2px 0 0;background:var(--mint);
+}
+.head-actions{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.gh-link{
+  display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px;border-radius:999px;
+  font-size:.875rem;font-weight:500;color:var(--muted);white-space:nowrap;
+  transition:color .16s var(--ease),background-color .16s var(--ease);
+}
+.gh-link:hover{color:var(--ink);background:rgba(11,18,16,.05)}
+
+/* 6-locale dropdown */
+.lang-menu{position:relative}
+.lang-trigger{
+  display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 11px;
+  border:1px solid var(--line);border-radius:999px;background:transparent;
+  font-size:.8125rem;font-weight:600;color:var(--ink-2);line-height:1;white-space:nowrap;
+  cursor:pointer;list-style:none;
+  transition:border-color .16s var(--ease),color .16s var(--ease),background-color .16s var(--ease);
+}
+.lang-trigger::-webkit-details-marker{display:none}
+.lang-trigger:hover,.lang-menu[open] .lang-trigger{color:var(--ink);border-color:var(--ink);background:rgba(255,255,255,.8)}
+.lang-trigger .ico-chev{transition:transform .16s var(--ease);opacity:.7}
+.lang-menu[open] .ico-chev{transform:rotate(180deg)}
+.lang-dropdown{
+  position:absolute;top:calc(100% + 8px);right:0;min-width:152px;padding:6px;
+  border-radius:12px;background:var(--surface);border:1px solid var(--line);
+  box-shadow:0 18px 42px -16px rgba(11,18,16,.24);
+  display:flex;flex-direction:column;gap:2px;z-index:70;
+}
+.lang-dropdown .lang-link{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 11px;border-radius:8px;font-size:.8125rem;font-weight:500;
+  color:var(--ink-2);line-height:1.3;white-space:nowrap;
+  transition:background-color .15s var(--ease),color .15s var(--ease);
+}
+.lang-dropdown .lang-link:hover{background:var(--paper);color:var(--ink)}
+.lang-dropdown .lang-link[aria-current="page"]{background:var(--mint-wash);color:var(--mint-deep);font-weight:600}
+.lang-dropdown .lang-link[aria-current="page"]::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--mint);flex:0 0 auto}
+
+.login-link{
+  display:inline-flex;align-items:center;height:36px;padding:0 10px;
+  font-size:.875rem;font-weight:500;color:var(--ink-2);white-space:nowrap;
+  transition:color .16s var(--ease);
+}
+.login-link:hover{color:var(--ink)}
+.head-cta{
+  display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 16px;
+  border-radius:999px;background:var(--mint);color:var(--mint-ink);
+  font-size:.8125rem;font-weight:700;white-space:nowrap;
+  transition:background-color .16s var(--ease),transform .16s var(--ease);
+}
+.head-cta:hover{background:var(--mint-hover)}
+.head-cta:active{transform:scale(.98)}
+.nav-toggle{
+  display:none;align-items:center;justify-content:center;width:36px;height:36px;
+  border-radius:999px;border:1px solid var(--line);color:var(--ink);
+  transition:border-color .16s var(--ease),background-color .16s var(--ease);
+}
+.nav-toggle:hover{border-color:var(--ink);background:rgba(255,255,255,.7)}
+.nav-toggle .ico-close{display:none}
+.nav-toggle[aria-expanded="true"] .ico-open{display:none}
+.nav-toggle[aria-expanded="true"] .ico-close{display:block}
+
+/* mobile drawer */
+.mobile-nav{
+  position:fixed;top:64px;left:0;right:0;z-index:49;
+  background:rgba(244,246,243,.98);
+  -webkit-backdrop-filter:blur(16px) saturate(140%);
+  backdrop-filter:blur(16px) saturate(140%);
+  border-bottom:1px solid var(--line);
+  box-shadow:0 24px 48px -24px rgba(11,18,16,.28);
+  padding:14px var(--pad) 20px;
+}
+.mobile-nav[hidden]{display:none}
+.mobile-nav-list{display:flex;flex-direction:column;gap:4px}
+.mobile-nav-list a{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:11px 14px;border-radius:10px;font-size:.9375rem;font-weight:500;color:var(--ink-2);
+  transition:background-color .16s var(--ease),color .16s var(--ease);
+}
+.mobile-nav-list a:hover{background:rgba(11,18,16,.05);color:var(--ink)}
+.mobile-nav-list a.is-active{background:var(--mint-wash);color:var(--mint-deep);font-weight:600}
+.mobile-nav-foot{
+  margin-top:12px;padding-top:12px;border-top:1px solid var(--line);
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+}
+.mobile-nav-foot .gh-link,.mobile-nav-foot .login-link{display:inline-flex}
+.mobile-nav-foot .head-cta{margin-left:auto}
 
 .btn{
-  display:inline-flex;align-items:center;justify-content:center;gap:10px;
-  height:48px;padding:0 26px;border-radius:6px;background:var(--ink);color:#fff;
-  font-size:var(--fs-body);font-weight:600;white-space:nowrap;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  height:48px;padding:0 26px;border-radius:999px;background:var(--ink);color:#fff;
+  font-size:.9375rem;font-weight:600;white-space:nowrap;
   transition:background-color .2s var(--ease),transform .2s var(--ease);
 }
 .btn:hover{background:var(--mint-deep);transform:translateY(-1px)}
-.btn .arw{display:inline-block;transition:transform .2s var(--ease)}
-.btn:hover .arw{transform:translateX(3px)}
-.site-head .btn{height:38px;padding:0 16px;font-size:var(--fs-sm)}
-.btn-mint{background:var(--mint);color:var(--ink)}
-.btn-mint:hover{background:#fff;color:var(--ink)}
+.btn-mint{background:var(--mint);color:var(--mint-ink);font-weight:700}
+.btn-mint:hover{background:var(--mint-hover);color:var(--mint-ink)}
 
 /* ---------- hero ---------- */
 .hero{
-  padding:clamp(124px,15vw,168px) 0 clamp(64px,8vw,96px);
+  padding:clamp(54px,7.5vw,92px) 0 clamp(52px,6.5vw,76px);
   position:relative;text-align:center;
 }
 .hero::before{
-  content:"";position:absolute;inset:0 0 auto 0;height:620px;pointer-events:none;
+  content:"";position:absolute;inset:0 0 auto 0;height:560px;pointer-events:none;
   background:
     radial-gradient(760px 360px at 50% 0%,rgba(43,207,153,.19),transparent 70%),
     linear-gradient(180deg,rgba(255,255,255,.55),transparent 65%);
 }
 .hero-inner{position:relative;display:flex;flex-direction:column;align-items:center}
+.hero-kicker{
+  display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:999px;
+  border:1px solid var(--line);background:rgba(255,255,255,.82);
+  font-size:.8125rem;font-weight:600;color:var(--mint-deep);letter-spacing:.02em;
+  margin-bottom:22px;animation:fadeUp .65s var(--ease) both;
+}
+.kicker-dot{width:7px;height:7px;border-radius:50%;background:var(--mint);flex:0 0 auto}
 .hero h1{
-  font-size:clamp(2rem,6vw,4.75rem);
+  font-size:clamp(2rem,6vw,4.6rem);
   line-height:1.06;letter-spacing:-.025em;
 }
 .hero h1 .ln{display:block;overflow:hidden;padding-bottom:.07em}
@@ -213,11 +314,11 @@ section[id]{scroll-margin-top:84px}
 .hero h1 .ln:nth-child(2)>span{animation-delay:.08s}
 @keyframes rise{from{transform:translateY(105%)}to{transform:translateY(0)}}
 .hero-lead{
-  margin:24px auto 0;max-width:34em;color:var(--ink-2);
+  margin:22px auto 0;max-width:34em;color:var(--ink-2);
   text-wrap:balance;animation:fadeUp .7s var(--ease) .24s both;
 }
 .hero-cta{
-  margin-top:32px;animation:fadeUp .7s var(--ease) .34s both;
+  margin-top:30px;animation:fadeUp .7s var(--ease) .34s both;
 }
 @keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 
@@ -299,7 +400,7 @@ section[id]{scroll-margin-top:84px}
   background:var(--dark);color:#EDF3F0;border-radius:14px;
   padding:clamp(32px,4.5vw,52px);
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-  gap:clamp(28px,4vw,48px);align-items:center;
+  gap:clamp(28px,4vw,44px);align-items:center;
 }
 .apply-left h2{color:#fff;font-size:var(--fs-h2)}
 .apply-left p{margin-top:14px;color:var(--dark-muted);max-width:32em}
@@ -316,7 +417,8 @@ section[id]{scroll-margin-top:84px}
 .apply-sub a:hover{color:var(--mint);border-color:var(--mint)}
 
 .qr-panel{
-  border-left:1px solid var(--dark-line);padding-left:clamp(24px,3.2vw,40px);
+  background:rgba(255,255,255,.04);border:1px solid var(--dark-line);border-radius:12px;
+  padding:clamp(20px,2.6vw,28px);
   display:flex;align-items:center;gap:20px;
 }
 .qr-frame{
@@ -359,22 +461,51 @@ section[id]{scroll-margin-top:84px}
 .faq summary:hover{color:var(--mint-deep)}
 .faq p{padding:0 0 22px;color:var(--muted);font-size:var(--fs-body);max-width:44em;margin-top:-4px}
 
-/* ---------- minimal footer ---------- */
-.site-foot{border-top:1px solid var(--line);padding:32px 0;background:#EFF2EE}
-.foot-row{
-  display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;
-  font-size:var(--fs-sm);color:var(--muted);
+/* ---------- unified 4-column footer ---------- */
+.site-foot{border-top:1px solid var(--line);padding:52px 0 40px;background:#EFF2EE}
+.foot-top{display:grid;grid-template-columns:minmax(220px,1fr) auto;gap:40px 52px;align-items:start}
+.foot-brand{display:flex;align-items:flex-start;gap:12px}
+.foot-brand svg{height:30px;width:auto;margin-top:2px;flex:0 0 auto}
+.foot-brand .n{font-size:1.2rem;font-weight:800;letter-spacing:.08em;font-family:var(--font-sans);line-height:1.1}
+.foot-brand .t{font-size:var(--fs-sm);color:var(--muted);margin-top:6px;line-height:1.55;max-width:20em}
+.foot-links{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:28px 36px}
+.foot-col b{display:block;font-size:var(--fs-sm);font-weight:600;color:var(--ink);margin-bottom:10px}
+.foot-col a,.foot-col button{display:block;font-size:var(--fs-sm);color:var(--muted);padding:3.5px 0;text-align:left;transition:color .18s var(--ease)}
+.foot-col a:hover,.foot-col button:hover{color:var(--ink)}
+.foot-locales{
+  margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
+  display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;
+  font-size:.8125rem;color:var(--muted);
 }
-.foot-links{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
-.foot-links a{transition:color .18s var(--ease)}
-.foot-links a:hover{color:var(--ink)}
+.foot-locales a{color:var(--muted);transition:color .18s var(--ease)}
+.foot-locales a:hover{color:var(--ink)}
+.foot-bottom{
+  margin-top:16px;padding-top:16px;border-top:1px solid var(--line);
+  display:flex;justify-content:space-between;align-items:center;gap:14px 20px;flex-wrap:wrap;
+  font-size:.8125rem;color:var(--muted);
+}
+.foot-bottom p{max-width:52em}
+.foot-site-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+.foot-site-meta a{color:var(--muted);transition:color .18s var(--ease)}
+.foot-site-meta a:hover{color:var(--ink)}
 
 /* ---------- reveal ---------- */
 .rv{opacity:0;transform:translateY(14px);transition:opacity .6s var(--ease),transform .6s var(--ease)}
 .rv.in{opacity:1;transform:none}
 
 /* ---------- responsive ---------- */
+@media (max-width:1120px){
+  .head-left{gap:20px}
+  .site-nav{gap:16px}
+  .foot-top{grid-template-columns:1fr}
+}
+@media (max-width:1040px){
+  .head-actions .gh-link span{display:none}
+  .head-actions .gh-link{padding:0 8px}
+}
 @media (max-width:920px){
+  .site-nav{display:none}
+  .nav-toggle{display:inline-flex}
   .lanes{grid-template-columns:1fr}
   .steps{grid-template-columns:1fr;gap:22px}
   .seats-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -382,74 +513,126 @@ section[id]{scroll-margin-top:84px}
   .seat-cell:nth-child(2n){border-right:0}
   .seat-cell:last-child{border-bottom:0;grid-column:1 / -1;border-right:0}
   .apply-band{grid-template-columns:1fr}
-  .qr-panel{border-left:0;border-top:1px solid var(--dark-line);padding-left:0;padding-top:26px}
+  .foot-links{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:640px){
-  .brand-sub,.head-link{display:none}
-  .hero{padding-top:106px}
+  .hero{padding-top:42px}
   .hero h1{font-size:clamp(1.85rem,7.8vw,2.35rem);line-height:1.18}
   .qr-panel{flex-direction:column;align-items:flex-start}
+}
+@media (max-width:560px){
+  .head-inner{gap:10px}
+  .head-actions{gap:7px}
+  .head-actions .gh-link,.head-actions .login-link{display:none}
+  .head-cta{height:34px;padding:0 13px;font-size:.78rem}
+  .lang-trigger{height:34px;padding:0 9px}
+  .nav-toggle{width:34px;height:34px}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation-duration:.001ms!important;animation-delay:0ms!important;transition-duration:.001ms!important}
   .hero h1 .ln>span{transform:none}
-  .hero-lead,.hero-cta,.lanes,.rv{opacity:1;transform:none}
+  .hero-kicker,.hero-lead,.hero-cta,.lanes,.rv{opacity:1;transform:none}
 }
 </style>
 </head>
-<body>
+<body data-kiko-site-contact-fab="true">
 
 <header class="site-head" id="head">
-  <div class="wrap">
-    <a class="brand" href="/" aria-label="返回 KIKO 官网">
-      <svg viewBox="76 118 260 214" fill="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="gk-head" x1="118" y1="119" x2="194" y2="195" gradientUnits="userSpaceOnUse"><stop stop-color="#3BD8A5"/><stop offset="1" stop-color="#25C795"/></linearGradient>
-          <linearGradient id="gk-body" x1="88" y1="208" x2="255" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#39D6A2"/><stop offset=".56" stop-color="#2BCF99"/><stop offset="1" stop-color="#20BD89"/></linearGradient>
-          <linearGradient id="gk-over" x1="190" y1="228" x2="252" y2="326" gradientUnits="userSpaceOnUse"><stop stop-color="#20B987"/><stop offset=".58" stop-color="#159F73"/><stop offset="1" stop-color="#15966D"/></linearGradient>
-          <linearGradient id="gk-char" x1="229" y1="202" x2="322" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#242827"/><stop offset="1" stop-color="#101312"/></linearGradient>
-          <linearGradient id="gk-charh" x1="226" y1="125" x2="292" y2="194" gradientUnits="userSpaceOnUse"><stop stop-color="#252928"/><stop offset="1" stop-color="#111413"/></linearGradient>
-          <clipPath id="gk-clip"><path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z"/></clipPath>
-          <mask id="gk-mask" maskUnits="userSpaceOnUse" x="70" y="195" width="275" height="145">
-            <rect x="70" y="195" width="275" height="145" fill="#fff"/>
-            <path d="M216.2 220.1C246.1 244.7 263.4 282.5 265.1 329.2" fill="none" stroke="#000" stroke-width="4.2" stroke-linecap="round"/>
-          </mask>
-        </defs>
-        <circle cx="259.6" cy="160.2" r="37.8" fill="url(#gk-charh)"/>
-        <circle cx="156.6" cy="157.1" r="38.2" fill="url(#gk-head)"/>
-        <g mask="url(#gk-mask)">
-          <path d="M219.2 219.2C237.2 208.2 254.4 203.8 273.4 204.6C309.3 206.1 334.7 235.3 334.7 274.7V305.1C334.7 319.1 324.1 329.5 310.2 329.5H267.1C266.1 288.2 251.1 251.8 219.2 219.2Z" fill="url(#gk-char)"/>
-          <path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z" fill="url(#gk-body)"/>
-          <g clip-path="url(#gk-clip)"><path d="M212.2 224.1C240.2 246.2 258.6 280.1 262.5 316.7L263 330C246.7 319.2 227.6 313.1 208.2 313.1C190.6 313.1 175.5 319.8 162.7 325.9C165.7 292.5 179.3 258.5 199.1 237.6C203.2 233.2 207.6 228.7 212.2 224.1Z" fill="url(#gk-over)" opacity=".94"/></g>
-        </g>
-      </svg>
-      <span class="brand-name">KIKO</span>
-      <span class="brand-sub">天使企业 0 号共创计划</span>
-    </a>
+  <div class="head-inner">
+    <div class="head-left">
+      <a class="brand" href="/" aria-label="KIKO 首页">
+        <svg viewBox="76 118 260 214" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="gk-head" x1="118" y1="119" x2="194" y2="195" gradientUnits="userSpaceOnUse"><stop stop-color="#3BD8A5"/><stop offset="1" stop-color="#25C795"/></linearGradient>
+            <linearGradient id="gk-body" x1="88" y1="208" x2="255" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#39D6A2"/><stop offset=".56" stop-color="#2BCF99"/><stop offset="1" stop-color="#20BD89"/></linearGradient>
+            <linearGradient id="gk-over" x1="190" y1="228" x2="252" y2="326" gradientUnits="userSpaceOnUse"><stop stop-color="#20B987"/><stop offset=".58" stop-color="#159F73"/><stop offset="1" stop-color="#15966D"/></linearGradient>
+            <linearGradient id="gk-char" x1="229" y1="202" x2="322" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#242827"/><stop offset="1" stop-color="#101312"/></linearGradient>
+            <linearGradient id="gk-charh" x1="226" y1="125" x2="292" y2="194" gradientUnits="userSpaceOnUse"><stop stop-color="#252928"/><stop offset="1" stop-color="#111413"/></linearGradient>
+            <clipPath id="gk-clip"><path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z"/></clipPath>
+            <mask id="gk-mask" maskUnits="userSpaceOnUse" x="70" y="195" width="275" height="145">
+              <rect x="70" y="195" width="275" height="145" fill="#fff"/>
+              <path d="M216.2 220.1C246.1 244.7 263.4 282.5 265.1 329.2" fill="none" stroke="#000" stroke-width="4.2" stroke-linecap="round"/>
+            </mask>
+          </defs>
+          <circle cx="259.6" cy="160.2" r="37.8" fill="url(#gk-charh)"/>
+          <circle cx="156.6" cy="157.1" r="38.2" fill="url(#gk-head)"/>
+          <g mask="url(#gk-mask)">
+            <path d="M219.2 219.2C237.2 208.2 254.4 203.8 273.4 204.6C309.3 206.1 334.7 235.3 334.7 274.7V305.1C334.7 319.1 324.1 329.5 310.2 329.5H267.1C266.1 288.2 251.1 251.8 219.2 219.2Z" fill="url(#gk-char)"/>
+            <path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z" fill="url(#gk-body)"/>
+            <g clip-path="url(#gk-clip)"><path d="M212.2 224.1C240.2 246.2 258.6 280.1 262.5 316.7L263 330C246.7 319.2 227.6 313.1 208.2 313.1C190.6 313.1 175.5 319.8 162.7 325.9C165.7 292.5 179.3 258.5 199.1 237.6C203.2 233.2 207.6 228.7 212.2 224.1Z" fill="url(#gk-over)" opacity=".94"/></g>
+          </g>
+        </svg>
+        <span class="brand-name">KIKO</span>
+      </a>
+      <nav class="site-nav" aria-label="主导航">
+        <a href="/employees">AI 员工</a>
+        <a href="/about/">产品介绍</a>
+        <a href="/docs/">文档</a>
+        <a href="/blog/">博客</a>
+        <a class="is-active" href="/angel/" aria-current="page">天使企业</a>
+      </nav>
+    </div>
     <div class="head-actions">
-      <a class="head-link" href="/">返回官网</a>
-      <a class="lang-link" href="/zh-tw/angel/" hreflang="zh-TW" lang="zh-TW" aria-label="切换为繁体中文">繁體</a>
-      <a class="lang-link" href="/en/angel/" hreflang="en" lang="en" aria-label="Switch to English">EN</a>
-      <a class="lang-link" href="/ko/angel/" hreflang="ko" lang="ko" aria-label="Switch to Korean">KO</a>
-      <a class="lang-link" href="/ja/angel/" hreflang="ja" lang="ja" aria-label="Switch to Japanese">JA</a>
-      <a class="lang-link" href="/ar/angel/" hreflang="ar" lang="ar" aria-label="Switch to Arabic">AR</a>
-      <a class="btn" href="#apply">立即申请</a>
+      <a class="gh-link" href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        <span>GitHub</span>
+      </a>
+      <details class="lang-menu" id="langMenu">
+        <summary class="lang-trigger" aria-label="切换语言">
+          <svg class="ico-globe" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 0 0 18M12 3a13.5 13.5 0 0 1 0 18"/></svg>
+          <span>中文</span>
+          <svg class="ico-chev" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+        </summary>
+        <div class="lang-dropdown" role="menu" aria-label="选择语言">
+          <a class="lang-link" href="/angel/" hreflang="zh-CN" lang="zh-CN" aria-current="page">简体中文</a>
+          <a class="lang-link" href="/zh-tw/angel/" hreflang="zh-TW" lang="zh-TW">繁體中文</a>
+          <a class="lang-link" href="/en/angel/" hreflang="en" lang="en">English</a>
+          <a class="lang-link" href="/ko/angel/" hreflang="ko" lang="ko">한국어</a>
+          <a class="lang-link" href="/ja/angel/" hreflang="ja" lang="ja">日本語</a>
+          <a class="lang-link" href="/ar/angel/" hreflang="ar" lang="ar">العربية</a>
+        </div>
+      </details>
+      <a class="login-link" href="/login">登录</a>
+      <a class="head-cta" href="/register">免费开始</a>
+      <button type="button" class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="mobileNav" aria-label="打开导航菜单">
+        <svg class="ico-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="ico-close" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
     </div>
   </div>
 </header>
+
+<nav class="mobile-nav" id="mobileNav" aria-label="移动端主导航" hidden>
+  <div class="mobile-nav-list">
+    <a href="/employees">AI 员工</a>
+    <a href="/about/">产品介绍</a>
+    <a href="/docs/">文档</a>
+    <a href="/blog/">博客</a>
+    <a class="is-active" href="/angel/" aria-current="page">天使企业</a>
+  </div>
+  <div class="mobile-nav-foot">
+    <a class="gh-link" href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener noreferrer">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      <span>GitHub</span>
+    </a>
+    <a class="login-link" href="/login">登录</a>
+    <a class="head-cta" href="/register">免费开始</a>
+  </div>
+</nav>
 
 <main>
 
   <section class="hero">
     <div class="wrap hero-inner">
+      <p class="hero-kicker"><span class="kicker-dot" aria-hidden="true"></span>天使企业 0 号共创计划 · 限邀 5 席</p>
       <h1>
         <span class="ln"><span>诚邀 5 家天使企业，</span></span>
         <span class="ln"><span>从 Day 0 免费共创</span></span>
       </h1>
       <p class="hero-lead">面向 5 至 30 人成长型团队。免费陪跑 3 至 6 个月，创始团队与工程师一对一协助，一周把 AI 员工真正招进飞书、钉钉或企业微信。</p>
       <div class="hero-cta">
-        <a class="btn" href="#apply">申请天使企业席位</a>
+        <a class="btn btn-mint" href="#apply">申请天使企业席位</a>
       </div>
     </div>
   </section>
@@ -606,18 +789,84 @@ section[id]{scroll-margin-top:84px}
 </main>
 
 <footer class="site-foot">
-  <div class="wrap foot-row">
-    <span>© 2026 KIKO（KIKONOW，kikoteam.com）· 未知领域AI 旗下开源企业级 AI 员工云平台</span>
-    <div class="foot-links">
-      <a href="/">官网首页</a>
-      <a href="/templates/">模板市场</a>
-      <a href="/docs/">文档</a>
+  <div class="site-wrap">
+    <div class="foot-top">
+      <div class="foot-brand">
+        <svg viewBox="76 118 260 214" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="gk2-head" x1="118" y1="119" x2="194" y2="195" gradientUnits="userSpaceOnUse"><stop stop-color="#3BD8A5"/><stop offset="1" stop-color="#25C795"/></linearGradient>
+            <linearGradient id="gk2-body" x1="88" y1="208" x2="255" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#39D6A2"/><stop offset=".56" stop-color="#2BCF99"/><stop offset="1" stop-color="#20BD89"/></linearGradient>
+            <linearGradient id="gk2-over" x1="190" y1="228" x2="252" y2="326" gradientUnits="userSpaceOnUse"><stop stop-color="#20B987"/><stop offset=".58" stop-color="#159F73"/><stop offset="1" stop-color="#15966D"/></linearGradient>
+            <linearGradient id="gk2-char" x1="229" y1="202" x2="322" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#242827"/><stop offset="1" stop-color="#101312"/></linearGradient>
+            <linearGradient id="gk2-charh" x1="226" y1="125" x2="292" y2="194" gradientUnits="userSpaceOnUse"><stop stop-color="#252928"/><stop offset="1" stop-color="#111413"/></linearGradient>
+            <clipPath id="gk2-clip"><path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z"/></clipPath>
+            <mask id="gk2-mask" maskUnits="userSpaceOnUse" x="70" y="195" width="275" height="145">
+              <rect x="70" y="195" width="275" height="145" fill="#fff"/>
+              <path d="M216.2 220.1C246.1 244.7 263.4 282.5 265.1 329.2" fill="none" stroke="#000" stroke-width="4.2" stroke-linecap="round"/>
+            </mask>
+          </defs>
+          <circle cx="259.6" cy="160.2" r="37.8" fill="url(#gk2-charh)"/>
+          <circle cx="156.6" cy="157.1" r="38.2" fill="url(#gk2-head)"/>
+          <g mask="url(#gk2-mask)">
+            <path d="M219.2 219.2C237.2 208.2 254.4 203.8 273.4 204.6C309.3 206.1 334.7 235.3 334.7 274.7V305.1C334.7 319.1 324.1 329.5 310.2 329.5H267.1C266.1 288.2 251.1 251.8 219.2 219.2Z" fill="url(#gk2-char)"/>
+            <path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z" fill="url(#gk2-body)"/>
+            <g clip-path="url(#gk2-clip)"><path d="M212.2 224.1C240.2 246.2 258.6 280.1 262.5 316.7L263 330C246.7 319.2 227.6 313.1 208.2 313.1C190.6 313.1 175.5 319.8 162.7 325.9C165.7 292.5 179.3 258.5 199.1 237.6C203.2 233.2 207.6 228.7 212.2 224.1Z" fill="url(#gk2-over)" opacity=".94"/></g>
+          </g>
+        </svg>
+        <div>
+          <div class="n">KIKO</div>
+          <div class="t">企业级 AI 员工与数字员工协作平台</div>
+        </div>
+      </div>
+      <div class="foot-links">
+        <div class="foot-col">
+          <b>产品</b>
+          <a href="/">首页</a>
+          <a href="/employees">AI 员工</a>
+          <a href="/about/">产品介绍</a>
+          <a href="/angel/">天使企业</a>
+        </div>
+        <div class="foot-col">
+          <b>文档</b>
+          <a href="/docs/">文档中心</a>
+          <a href="/docs/quickstart/">5 分钟上手</a>
+          <a href="/docs/im-channels/">IM 渠道接入</a>
+          <a href="/docs/skills-and-mcp/">Skill 与 MCP</a>
+          <a href="/docs/self-hosted-deployment/">开源自托管部署</a>
+        </div>
+        <div class="foot-col">
+          <b>博客与目录</b>
+          <a href="/blog/">博客首页</a>
+          <a href="/blog/ai-digital-employee-guide-2026/">2026 选型指南</a>
+          <a href="/blog/rpa-vs-ai-digital-employee/">RPA vs AI 数字员工</a>
+          <a href="/blog/openclaw-vs-kiko-cloud/">OpenClaw 对比</a>
+          <a href="/templates/">模板目录</a>
+        </div>
+        <div class="foot-col">
+          <b>开源与联系</b>
+          <a href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/unrealm-ai/kikonow/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">安全说明</a>
+          <a href="https://github.com/unrealm-ai/kikonow/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">开源许可</a>
+          <a href="/llms.txt">llms.txt</a>
+          <button type="button" data-kiko-site-contact-trigger>联系我们</button>
+          <a href="https://weizhilingyu.com" target="_blank" rel="noopener noreferrer" data-kiko-site-company>杭州未知领域有限公司</a>
+        </div>
+      </div>
+    </div>
+    <div class="foot-locales" aria-label="其他语言版本">
       <a href="/zh-tw/angel/" hreflang="zh-TW" lang="zh-TW">繁體中文</a>
       <a href="/en/angel/" hreflang="en" lang="en">English</a>
       <a href="/ko/angel/" hreflang="ko" lang="ko">한국어</a>
       <a href="/ja/angel/" hreflang="ja" lang="ja">日本語</a>
       <a href="/ar/angel/" hreflang="ar" lang="ar">العربية</a>
-      <a href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener">GitHub</a>
+    </div>
+    <div class="foot-bottom">
+      <p>基于 KIKO Open Source License 发布，Apache 2.0 附加商业限制条款。第三方依赖与渠道商标归属见 NOTICE。</p>
+      <div class="foot-site-meta" data-kiko-site-meta>
+        <a href="mailto:public@weizhilingyu.com">public@weizhilingyu.com</a>
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">浙ICP备2023040519号-3</a>
+      </div>
+      <p>© 2026 KIKONOW</p>
     </div>
   </div>
 </footer>
@@ -651,6 +900,50 @@ section[id]{scroll-margin-top:84px}
   function onScroll(){ head.classList.toggle("scrolled", window.scrollY > 12); }
   onScroll();
   window.addEventListener("scroll", onScroll, { passive: true });
+
+  var langMenu = document.getElementById("langMenu");
+  if (langMenu) {
+    document.addEventListener("click", function(e){
+      if (langMenu.open && !langMenu.contains(e.target)) langMenu.open = false;
+    });
+    document.addEventListener("keydown", function(e){
+      if (e.key === "Escape" && langMenu.open) {
+        langMenu.open = false;
+        var sum = langMenu.querySelector("summary");
+        if (sum) sum.focus();
+      }
+    });
+  }
+
+  var navToggle = document.getElementById("navToggle");
+  var mobileNav = document.getElementById("mobileNav");
+  if (navToggle && mobileNav) {
+    function setMobileNav(open){
+      navToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      mobileNav.hidden = !open;
+    }
+    navToggle.addEventListener("click", function(e){
+      e.stopPropagation();
+      setMobileNav(mobileNav.hidden);
+    });
+    document.addEventListener("click", function(e){
+      if (!mobileNav.hidden && !mobileNav.contains(e.target) && !navToggle.contains(e.target)) {
+        setMobileNav(false);
+      }
+    });
+    document.addEventListener("keydown", function(e){
+      if (e.key === "Escape" && !mobileNav.hidden) {
+        setMobileNav(false);
+        navToggle.focus();
+      }
+    });
+    mobileNav.querySelectorAll("a").forEach(function(link){
+      link.addEventListener("click", function(){ setMobileNav(false); });
+    });
+    window.addEventListener("resize", function(){
+      if (window.innerWidth > 920 && !mobileNav.hidden) setMobileNav(false);
+    });
+  }
 
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var rv = [].slice.call(document.querySelectorAll(".rv"));
@@ -727,5 +1020,6 @@ section[id]{scroll-margin-top:84px}
   });
 })();
 </script>
+<script defer src="/brand/site-widget.js"></script>
 </body>
 </html>

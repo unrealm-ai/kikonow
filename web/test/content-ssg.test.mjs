@@ -331,38 +331,83 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
       }
     }
 
-    // Verify EN and AR pages route auth CTAs with ?lang= and localize inline SVG blog diagrams.
+    // Verify EN and AR pages route auth CTAs with ?lang=, interactive Home to /?lang=, unified 5-item nav, 6-locale dropdown, footer, and localize inline SVG blog diagrams.
     const enComparePost = await fs.readFile(path.join(tmpOut, 'en/blog/coze-dify-betteryeah-vs-kiko/index.html'), 'utf8');
-    assert.match(enComparePost, /href="\/login\?lang=en"/);
-    assert.match(enComparePost, /href="\/register\?lang=en"/);
+    assert.match(enComparePost, /class="k-brand" href="\/\?lang=en"/);
+    assert.match(enComparePost, /<nav class="k-breadcrumb"[^>]*>\s*<a href="\/\?lang=en">Home<\/a>/);
+    assert.match(enComparePost, /<a href="\/employees\?lang=en">AI Employees<\/a>/);
+    assert.match(enComparePost, /<a href="\/en\/">Product<\/a>/);
+    assert.match(enComparePost, /<a href="\/en\/docs\/">Docs<\/a>/);
+    assert.match(enComparePost, /<a href="\/en\/blog\/" class="is-active">Blog<\/a>/);
+    assert.match(enComparePost, /<a href="\/en\/angel\/">Angel Program<\/a>/);
+    assert.match(enComparePost, /class="k-gh-link" href="https:\/\/github\.com\/unrealm-ai\/kikonow"[^>]*><svg[^>]*>[\s\S]*?<\/svg><span>GitHub<\/span><\/a>/);
+    assert.match(enComparePost, /class="k-lang-menu"/);
+    assert.match(enComparePost, /class="k-mobile-nav"/);
+    assert.match(enComparePost, /href="\/login\?lang=en">Sign in<\/a>/);
+    assert.match(enComparePost, /class="k-btn-primary" href="\/register\?lang=en">Start free<\/a>/);
+    assert.match(enComparePost, /<h3>Product<\/h3>[\s\S]*?href="\/\?lang=en">Home<\/a>[\s\S]*?href="\/employees\?lang=en">AI Employees<\/a>[\s\S]*?href="\/en\/">Product<\/a>[\s\S]*?href="\/en\/angel\/">Angel Program<\/a>[\s\S]*?href="\/en\/templates\/">Template Catalog<\/a>/);
+    assert.match(enComparePost, /<h3>Resources &amp; Contact<\/h3>[\s\S]*?data-kiko-site-contact-trigger[\s\S]*?data-kiko-site-company[\s\S]*?\/llms\.txt[\s\S]*?\/sitemap\.xml[\s\S]*?\/en\/blog\/rss\.xml/);
+    assert.match(enComparePost, /data-kiko-site-meta/);
     assert.match(enComparePost, /KIKO · Role AI Employees/);
     assert.equal(enComparePost.includes('岗位型 AI 员工'), false);
+    const enPostJsonLd = JSON.parse(/<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/.exec(enComparePost)[1]);
+    const enPostBreadcrumbs = enPostJsonLd['@graph'].find((n) => n['@type'] === 'BreadcrumbList');
+    assert.equal(enPostBreadcrumbs.itemListElement[0].item, 'https://www.kikoteam.com/en/');
+
     const arComparePost = await fs.readFile(path.join(tmpOut, 'ar/blog/coze-dify-betteryeah-vs-kiko/index.html'), 'utf8');
     assert.match(arComparePost, /<html lang="ar" dir="rtl">/);
+    assert.match(arComparePost, /class="k-brand" href="\/\?lang=ar"/);
+    assert.match(arComparePost, /<a href="\/employees\?lang=ar">موظفو AI<\/a>/);
+    assert.match(arComparePost, /<a href="\/ar\/">المنتج<\/a>/);
+    assert.match(arComparePost, /<a href="\/ar\/blog\/" class="is-active">المدونة<\/a>/);
+    assert.match(arComparePost, /<a href="\/ar\/angel\/">برنامج Angel<\/a>/);
     assert.match(arComparePost, /href="\/login\?lang=ar"/);
     assert.match(arComparePost, /href="\/register\?lang=ar"/);
     assert.match(arComparePost, /[\u0600-\u06ff]/);
     assert.equal(arComparePost.includes('岗位型 AI 员工'), false);
 
-    // Verify bidirectional hreflang on public template marketplace pages.
+    // Verify all 6 locales route interactive Home, Employees, Product, Docs, Blog, and Angel correctly.
+    for (const [docRel, homeHref, empHref, prodHref, angelHref] of [
+      ['docs/index.html', '/', '/employees', '/about/', '/angel/'],
+      ['zh-tw/docs/index.html', '/?lang=zh-tw', '/employees?lang=zh-tw', '/zh-tw/', '/zh-tw/angel/'],
+      ['en/docs/index.html', '/?lang=en', '/employees?lang=en', '/en/', '/en/angel/'],
+      ['ko/docs/index.html', '/?lang=ko', '/employees?lang=ko', '/ko/', '/ko/angel/'],
+      ['ja/docs/index.html', '/?lang=ja', '/employees?lang=ja', '/ja/', '/ja/angel/'],
+      ['ar/docs/index.html', '/?lang=ar', '/employees?lang=ar', '/ar/', '/ar/angel/'],
+    ]) {
+      const html = await fs.readFile(path.join(tmpOut, docRel), 'utf8');
+      assert.ok(html.includes(`class="k-brand" href="${homeHref}"`), `expected brand href ${homeHref} in ${docRel}`);
+      assert.ok(html.includes(`href="${empHref}"`), `expected employees href ${empHref} in ${docRel}`);
+      assert.ok(html.includes(`href="${prodHref}"`), `expected product href ${prodHref} in ${docRel}`);
+      assert.ok(html.includes(`href="${angelHref}"`), `expected angel href ${angelHref} in ${docRel}`);
+    }
+
+    // Verify bidirectional hreflang on public template marketplace pages and AI Employees active state.
     const zhTplDetail = await fs.readFile(path.join(tmpOut, 'templates/business-analyst/index.html'), 'utf8');
     assert.match(zhTplDetail, /hreflang="zh-CN" href="https:\/\/www\.kikoteam\.com\/templates\/business-analyst\/"/);
     assert.match(zhTplDetail, /hreflang="en" href="https:\/\/www\.kikoteam\.com\/en\/templates\/business-analyst\/"/);
     assert.match(zhTplDetail, /hreflang="ar" href="https:\/\/www\.kikoteam\.com\/ar\/templates\/business-analyst\/"/);
     assert.match(zhTplDetail, /"@type": "SoftwareApplication"/);
+    assert.match(zhTplDetail, /<a href="\/employees" class="is-active">AI 员工<\/a>/);
     const zhTwTplDetail = await fs.readFile(path.join(tmpOut, 'zh-tw/templates/business-analyst/index.html'), 'utf8');
     assert.match(zhTwTplDetail, /營運數據分析師/);
     assert.match(zhTwTplDetail, /Excel 合併與公式校驗/);
+    assert.match(zhTwTplDetail, /<a href="\/employees\?lang=zh-tw" class="is-active">AI 員工<\/a>/);
     assert.match(zhTwTplDetail, /href="\/login\?lang=zh-tw"/);
     const enTplDetail = await fs.readFile(path.join(tmpOut, 'en/templates/business-analyst/index.html'), 'utf8');
     assert.match(enTplDetail, /Business Data Analyst/);
+    assert.match(enTplDetail, /class="k-brand" href="\/\?lang=en"/);
+    assert.match(enTplDetail, /<nav class="k-breadcrumb"[^>]*>\s*<a href="\/\?lang=en">Home<\/a>/);
+    assert.match(enTplDetail, /<a href="\/employees\?lang=en" class="is-active">AI Employees<\/a>/);
     assert.match(enTplDetail, /href="\/login\?lang=en"/);
     const jaTplDetail = await fs.readFile(path.join(tmpOut, 'ja/templates/business-analyst/index.html'), 'utf8');
     assert.match(jaTplDetail, /経営データアナリスト/);
     assert.match(jaTplDetail, /Excel 統合・数式検証/);
+    assert.match(jaTplDetail, /<a href="\/employees\?lang=ja" class="is-active">AI 社員<\/a>/);
     assert.match(jaTplDetail, /href="\/login\?lang=ja"/);
     const arTplDetail = await fs.readFile(path.join(tmpOut, 'ar/templates/business-analyst/index.html'), 'utf8');
     assert.match(arTplDetail, /<html lang="ar" dir="rtl">/);
+    assert.match(arTplDetail, /<a href="\/employees\?lang=ar" class="is-active">موظفو AI<\/a>/);
     assert.match(arTplDetail, /[\u0600-\u06ff]/);
     assert.match(arTplDetail, /href="\/login\?lang=ar"/);
 

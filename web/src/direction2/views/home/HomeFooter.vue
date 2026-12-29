@@ -12,13 +12,14 @@ import {
   siteInfo,
 } from '../../api/site';
 import { legalDocumentPath, localizedLegalTitle } from '../../api/legal';
-import { blogUrl, docsUrl, landingUrl, useI18n } from '../../i18n';
+import { angelUrl, blogUrl, docsUrl, landingUrl, useI18n, withLangQuery } from '../../i18n';
 import type { HomeTheme } from '../../api/home';
 
 defineProps<{ theme: HomeTheme }>();
 
 const { t, locale } = useI18n();
 const contactOpen = ref(false);
+const employeesHref = computed(() => (locale.value === 'zh-CN' ? '/employees' : withLangQuery('/employees')));
 const showFooterMeta = computed(() =>
   Boolean(siteInfo.value.contact_emails.length > 0 || siteInfo.value.contact_phone || hasSiteFilingInfo.value),
 );
@@ -47,11 +48,13 @@ onMounted(() => {
           <span v-else data-testid="home-site-company">{{ siteInfo.company_name }}</span>
         </template>
       </span>
-      <nav>
+      <nav :aria-label="t('home.footer.navAria')">
+        <a :href="employeesHref">{{ t('home.footer.employees') }}</a>
+        <a :href="landingUrl()">{{ t('home.footer.product') }}</a>
         <a :href="docsUrl()">{{ t('home.footer.docs') }}</a>
         <a :href="blogUrl()">{{ t('home.footer.blog') }}</a>
+        <a :href="angelUrl()">{{ t('home.footer.angel') }}</a>
         <a href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener noreferrer">{{ t('home.footer.github') }}</a>
-        <a :href="landingUrl()">{{ t('home.footer.about') }}</a>
         <a
           v-for="doc in footerLegalDocuments"
           :key="doc.slug"
@@ -116,7 +119,7 @@ onMounted(() => {
 .footer-brand strong { color: var(--home-text); letter-spacing: 0.06em; }
 .footer-company-link { color: inherit; text-decoration: none; }
 .footer-company-link:hover { color: var(--home-text); }
-.footer-inner nav { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; }
+.footer-inner nav { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
 .footer-inner nav a { color: inherit; text-decoration: none; }
 .footer-inner nav a:hover,
 .footer-community-btn:hover,

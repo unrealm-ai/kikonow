@@ -697,11 +697,19 @@ async function loadAllContent(webRoot, config, templateCatalog = { templates: []
     }
   }
 
-  const validTargets = new Set(['/', '/about/', '/login', '/register', '/llms.txt', '/llms-full.txt', '/sitemap.xml', '/robots.txt']);
+  const validTargets = new Set([
+    '/', '/about/', '/employees', '/login', '/register',
+    '/llms.txt', '/llms-full.txt', '/sitemap.xml', '/robots.txt',
+  ]);
   for (const locale of Object.keys(config.locales)) {
     const l = config.locales[locale];
     validTargets.add(localeHomePath(config, locale));
-    validTargets.add(`${l.prefix}/angel/`);
+    validTargets.add(localeInteractiveHomePath(config, locale));
+    validTargets.add(localeEmployeesPath(config, locale));
+    validTargets.add(localeAboutPath(config, locale));
+    validTargets.add(localeAngelPath(config, locale));
+    validTargets.add(localeAuthHref(locale, 'login'));
+    validTargets.add(localeAuthHref(locale, 'register'));
     for (const section of ['docs', 'blog', 'templates']) {
       const indexPath = l[`${section}Path`];
       validTargets.add(indexPath);
@@ -774,59 +782,113 @@ function localeHomePath(config, locale) {
   return config.locales[locale].homePath || (locale === 'zh' ? '/' : '/en/');
 }
 
+function localeInteractiveHomePath(config, locale) {
+  return config.locales[locale].interactiveHomePath || (locale === 'zh' ? '/' : `/?lang=${encodeURIComponent(locale)}`);
+}
+
+function localeEmployeesPath(config, locale) {
+  return config.locales[locale].employeesPath || (locale === 'zh' ? '/employees' : `/employees?lang=${encodeURIComponent(locale)}`);
+}
+
+function localeAboutPath(config, locale) {
+  return config.locales[locale].aboutPath || (locale === 'zh' ? '/about/' : `${config.locales[locale].prefix || ''}/`);
+}
+
+function localeAngelPath(config, locale) {
+  return config.locales[locale].angelPath || `${config.locales[locale].prefix || ''}/angel/`;
+}
+
 function localeAuthHref(locale, mode) {
   const base = mode === 'register' ? '/register' : '/login';
   return locale === 'zh' ? base : `${base}?lang=${encodeURIComponent(locale)}`;
 }
 
+const GITHUB_ICON_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>`;
+
+const GLOBE_ICON_SVG = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.8 12h18.4"/><path d="M12 2.5a14.5 14.5 0 0 1 3.8 9.5 14.5 14.5 0 0 1-3.8 9.5 14.5 14.5 0 0 1-3.8-9.5A14.5 14.5 0 0 1 12 2.5Z"/></svg>`;
+
 function renderHeader(config, locale, activeSection, alternates, showDocsMenu, showProgress) {
   const l = config.locales[locale];
   const ui = l.ui;
-  const homePath = localeHomePath(config, locale);
+  const interactiveHomePath = localeInteractiveHomePath(config, locale);
+  const employeesPath = localeEmployeesPath(config, locale);
+  const aboutPath = localeAboutPath(config, locale);
+  const angelPath = localeAngelPath(config, locale);
   const loginHref = localeAuthHref(locale, 'login');
   const registerHref = localeAuthHref(locale, 'register');
-  const templatesActive = activeSection === 'templates' ? ' class="is-active"' : '';
-  const docsActive = activeSection === 'docs' ? ' class="is-active"' : '';
-  const blogActive = activeSection === 'blog' ? ' class="is-active"' : '';
+  const navItems = [
+    { href: employeesPath, label: ui.navEmployees, active: activeSection === 'templates' },
+    { href: aboutPath, label: ui.navProduct, active: false },
+    { href: l.docsPath, label: ui.navDocs, active: activeSection === 'docs' },
+    { href: l.blogPath, label: ui.navBlog, active: activeSection === 'blog' },
+    { href: angelPath, label: ui.navAngel, active: false },
+  ];
   const menuBtn = showDocsMenu
     ? `<button type="button" class="k-menu-btn" data-k-drawer-open aria-expanded="false" aria-controls="k-docs-sidebar" aria-label="${escapeHtml(ui.docsMenu)}">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
         <span>${escapeHtml(ui.docsMenu)}</span>
       </button>`
     : '';
 
   // Language routes are authoritative translationKey pairs, not transformed slugs.
   // When a page lacks a translation, switch to that locale's section index.
-  const localeLabels = { zh: '中文', 'zh-tw': '繁體', en: 'EN', ko: 'KO', ja: 'JA', ar: 'AR' };
-  const localeSeg = `<div class="k-locale-seg" aria-label="Language">${Object.keys(config.locales).map((target) => {
-    const label = localeLabels[target] || target.toUpperCase();
-    if (target === locale) return `<span class="is-current">${escapeHtml(target === 'zh' ? '中' : target === 'zh-tw' ? '繁' : label)}</span>`;
-    const href = alternates?.[target] || config.locales[target][`${activeSection}Path`] || localeHomePath(config, target);
-    return `<a class="k-lang-switch" href="${escapeHtml(href)}" hreflang="${escapeHtml(config.locales[target].hreflang)}">${escapeHtml(label)}</a>`;
-  }).join('<span class="k-slash" aria-hidden="true">/</span>')}</div>`;
+  const localeLabels = { zh: '中文', 'zh-tw': '繁體', en: 'EN', ko: '한국어', ja: '日本語', ar: 'العربية' };
+  const localeShort = { zh: '中', 'zh-tw': '繁', en: 'EN', ko: 'KO', ja: 'JA', ar: 'AR' };
+  const localeMenuItems = Object.keys(config.locales)
+    .map((target) => {
+      const label = localeLabels[target] || target.toUpperCase();
+      if (target === locale) return `<span class="is-current" aria-current="true">${escapeHtml(label)}</span>`;
+      const href = alternates?.[target] || config.locales[target][`${activeSection}Path`] || localeHomePath(config, target);
+      return `<a class="k-lang-switch" href="${escapeHtml(href)}" hreflang="${escapeHtml(config.locales[target].hreflang)}">${escapeHtml(label)}</a>`;
+    })
+    .join('\n          ');
 
-  const templatesLink = l.templatesPath && ui.navTemplates
-    ? `\n        <a href="${escapeHtml(l.templatesPath)}"${templatesActive}>${escapeHtml(ui.navTemplates)}</a>`
-    : '';
+  const localeMenu = `<details class="k-lang-menu">
+        <summary class="k-lang-trigger" aria-label="${escapeHtml(ui.langMenuAria || 'Language')}" title="${escapeHtml(ui.langMenuAria || 'Language')}">
+          ${GLOBE_ICON_SVG}
+          <span>${escapeHtml(localeShort[locale] || locale.toUpperCase())}</span>
+        </summary>
+        <div class="k-lang-panel" role="region" aria-label="${escapeHtml(ui.langMenuAria || 'Language')}">
+          ${localeMenuItems}
+        </div>
+      </details>`;
+
+  const navLinksHtml = navItems
+    .map((item) => `<a href="${escapeHtml(item.href)}"${item.active ? ' class="is-active"' : ''}>${escapeHtml(item.label)}</a>`)
+    .join('\n        ');
+
+  const mobileNavHtml = `<details class="k-mobile-nav">
+        <summary class="k-mobile-nav-btn" aria-label="${escapeHtml(ui.navMenuAria || 'Menu')}">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </summary>
+        <div class="k-mobile-nav-panel" role="region" aria-label="${escapeHtml(ui.navMenuAria || 'Menu')}">
+          ${navItems
+            .map((item) => `<a href="${escapeHtml(item.href)}"${item.active ? ' class="is-active"' : ''}>${escapeHtml(item.label)}</a>`)
+            .join('\n          ')}
+          <div class="k-mobile-nav-divider" aria-hidden="true"></div>
+          <a href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer">${GITHUB_ICON_SVG}<span>${escapeHtml(ui.navGithub)}</span></a>
+          <a href="${escapeHtml(loginHref)}">${escapeHtml(ui.navLogin)}</a>
+        </div>
+      </details>`;
 
   return `<header class="k-header">
   <div class="k-header-inner">
     <div class="k-header-left">
       ${menuBtn}
-      <a class="k-brand" href="${escapeHtml(homePath)}" title="${escapeHtml(l.siteTitle)}">
+      <a class="k-brand" href="${escapeHtml(interactiveHomePath)}" title="${escapeHtml(l.siteTitle)}">
         <img src="${escapeHtml(config.logoMark)}" alt="KIKO" width="28" height="23" />
         <span>KIKO</span>
       </a>
-      <nav class="k-nav" aria-label="Primary">${templatesLink}
-        <a href="${escapeHtml(l.docsPath)}"${docsActive}>${escapeHtml(ui.navDocs)}</a>
-        <a href="${escapeHtml(l.blogPath)}"${blogActive}>${escapeHtml(ui.navBlog)}</a>
-        <a class="k-nav-ext" href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ui.navGithub)}</a>
+      <nav class="k-nav" aria-label="${escapeHtml(ui.navAria || 'Primary')}">
+        ${navLinksHtml}
       </nav>
     </div>
     <div class="k-header-right">
-      ${localeSeg}
+      <a class="k-gh-link" href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(ui.navGithub)}" title="${escapeHtml(ui.navGithub)}">${GITHUB_ICON_SVG}<span>${escapeHtml(ui.navGithub)}</span></a>
+      ${localeMenu}
       <a class="k-header-login" href="${escapeHtml(loginHref)}">${escapeHtml(ui.navLogin)}</a>
       <a class="k-btn-primary" href="${escapeHtml(registerHref)}">${escapeHtml(ui.navTry)}</a>
+      ${mobileNavHtml}
     </div>
   </div>
   ${showProgress ? '<div class="k-progress" data-k-progress aria-hidden="true"></div>' : ''}
@@ -881,23 +943,44 @@ function renderCtaBand(config, locale, ui) {
 </section>`;
 }
 
-function renderFooter(config, locale, localeDocs, localePosts) {
+function renderFooter(config, locale, activeSection, alternates, localeDocs, localePosts) {
   const l = config.locales[locale];
   const ui = l.ui;
-  const homePath = localeHomePath(config, locale);
-  const registerHref = localeAuthHref(locale, 'register');
+  const interactiveHomePath = localeInteractiveHomePath(config, locale);
+  const employeesPath = localeEmployeesPath(config, locale);
+  const aboutPath = localeAboutPath(config, locale);
+  const angelPath = localeAngelPath(config, locale);
   const topDocs = localeDocs.slice(0, 5);
   const topPosts = localePosts.slice(0, 5);
   const rssHref = `${l.prefix}/blog/rss.xml`;
+  const footerLocaleNames = { zh: '中文', 'zh-tw': '繁體', en: 'English', ko: '한국어', ja: '日本語', ar: 'العربية' };
+  const langLinksHtml = Object.keys(config.locales)
+    .filter((target) => target !== locale)
+    .map((target) => {
+      const href = alternates?.[target] || config.locales[target][`${activeSection}Path`] || localeHomePath(config, target);
+      const hreflang = config.locales[target].hreflang;
+      return `<a href="${escapeHtml(href)}" hreflang="${escapeHtml(hreflang)}" lang="${escapeHtml(hreflang)}">${escapeHtml(footerLocaleNames[target] || target)}</a>`;
+    })
+    .join('\n            ');
   return `<footer class="k-footer">
   <div class="k-wrap">
     <div class="k-footer-grid">
       <div class="k-footer-brand">
-        <a class="k-brand" href="${escapeHtml(homePath)}">
+        <a class="k-brand" href="${escapeHtml(interactiveHomePath)}">
           <img src="${escapeHtml(config.logoMark)}" alt="KIKO" width="26" height="21" />
           <span>KIKO</span>
         </a>
         <p>${escapeHtml(l.disambiguation)}</p>
+      </div>
+      <div class="k-footer-col">
+        <h3>${escapeHtml(ui.footerProduct)}</h3>
+        <ul>
+          <li><a href="${escapeHtml(interactiveHomePath)}">${escapeHtml(ui.navHome)}</a></li>
+          <li><a href="${escapeHtml(employeesPath)}">${escapeHtml(ui.navEmployees)}</a></li>
+          <li><a href="${escapeHtml(aboutPath)}">${escapeHtml(ui.navProduct)}</a></li>
+          <li><a href="${escapeHtml(angelPath)}">${escapeHtml(ui.navAngel)}</a></li>
+          ${l.templatesPath ? `<li><a href="${escapeHtml(l.templatesPath)}">${escapeHtml(ui.footerTemplates || ui.navTemplates)}</a></li>` : ''}
+        </ul>
       </div>
       <div class="k-footer-col">
         <h3>${escapeHtml(ui.footerDocs)}</h3>
@@ -909,31 +992,22 @@ function renderFooter(config, locale, localeDocs, localePosts) {
       <div class="k-footer-col">
         <h3>${escapeHtml(ui.footerBlog)}</h3>
         <ul>
-          <li><a href="${escapeHtml(l.blogPath)}">${escapeHtml(l.blogIndex.h1)}</a></li>
+          <li><a href="${escapeHtml(l.blogPath)}">${escapeHtml(ui.footerBlogHome || l.blogIndex.h1)}</a></li>
           ${topPosts.map((p) => `<li><a href="${escapeHtml(p.urlPath)}">${escapeHtml(p.title)}</a></li>`).join('\n          ')}
         </ul>
       </div>
       <div class="k-footer-col">
-        <h3>${escapeHtml(ui.footerAi)}</h3>
+        <h3>${escapeHtml(ui.footerResources)}</h3>
         <ul>
-          <li><a href="/llms.txt">llms.txt</a></li>
-          <li><a href="/llms-full.txt">llms-full.txt</a></li>
-          <li><a href="/sitemap.xml">sitemap.xml</a></li>
-          <li><a href="${escapeHtml(rssHref)}">${escapeHtml(ui.rssLabel)}</a></li>
-          <li><a href="${escapeHtml(l.docsPath)}index.md">docs/index.md</a></li>
-          ${l.templatesPath ? `<li><a href="${escapeHtml(l.templatesPath)}index.md">templates/index.md</a></li>` : ''}
-        </ul>
-      </div>
-      <div class="k-footer-col">
-        <h3>${escapeHtml(ui.footerLinks)}</h3>
-        <ul>
-          <li><a href="${escapeHtml(homePath)}">kikoteam.com</a></li>
-          ${l.templatesPath ? `<li><a href="${escapeHtml(l.templatesPath)}">${escapeHtml(ui.footerTemplates || ui.navTemplates)}</a></li>` : ''}
-          <li><a href="${escapeHtml(registerHref)}">${escapeHtml(ui.navTry)}</a></li>
-          <li><a href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+          <li><a href="${escapeHtml(config.githubUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(ui.navGithub)}</a></li>
           <li data-kiko-site-contact-wrap><button type="button" class="k-footer-link-btn" data-kiko-site-contact-trigger>${escapeHtml(ui.footerContact)}</button></li>
           <li data-kiko-site-company-wrap><a href="https://weizhilingyu.com" target="_blank" rel="noopener noreferrer" data-kiko-site-company>${escapeHtml(locale === 'zh' ? '杭州未知领域有限公司' : locale === 'zh-tw' ? '杭州未知領域有限公司' : config.org.nameEn)}</a></li>
-          ${Object.keys(config.locales).filter(target => target !== locale).map(target => `<li><a href="${escapeHtml(localeHomePath(config, target))}" hreflang="${escapeHtml(config.locales[target].hreflang)}">${escapeHtml({ zh: '中文站点', 'zh-tw': '繁體中文站', en: 'English site', ko: '한국어 사이트', ja: '日本語サイト', ar: 'الموقع العربي' }[target] || target)}</a></li>`).join('\n          ')}
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="/sitemap.xml">sitemap.xml</a></li>
+          <li><a href="${escapeHtml(rssHref)}">${escapeHtml(ui.rssLabel)}</a></li>
+          <li class="k-footer-langs">
+            ${langLinksHtml}
+          </li>
         </ul>
       </div>
     </div>
@@ -1028,7 +1102,7 @@ ${safeJsonLd(jsonLd)}
     ${renderHeader(config, locale, activeSection, alternates, showDocsMenu, showProgress)}
     ${mainHtml}
     ${includeCtaBand ? renderCtaBand(config, locale, ui) : ''}
-    ${renderFooter(config, locale, localeDocs, localePosts)}
+    ${renderFooter(config, locale, activeSection, alternates, localeDocs, localePosts)}
     <div class="k-backdrop" data-k-drawer-close aria-hidden="true"></div>
     <script defer src="/content-assets/site.js?v=${escapeHtml(assetHash.js)}"></script>
     <script defer src="/brand/site-widget.js"></script>
@@ -1935,7 +2009,7 @@ export async function buildContent({
   <main id="main-content" class="k-doc-main">
     <article class="k-doc-inner" data-k-article>
       <nav class="k-breadcrumb" aria-label="Breadcrumb">
-        <a href="${escapeHtml(localeHomePath(config, locale))}">${escapeHtml(ui.navHome)}</a>
+        <a href="${escapeHtml(localeInteractiveHomePath(config, locale))}">${escapeHtml(ui.navHome)}</a>
         <span aria-hidden="true">/</span>
         <a href="${escapeHtml(l.docsPath)}">${escapeHtml(ui.navDocs)}</a>
         <span aria-hidden="true">/</span>
@@ -2258,7 +2332,7 @@ export async function buildContent({
   <article data-k-article>
     <header class="k-post-hero k-reveal">
       <nav class="k-breadcrumb" aria-label="Breadcrumb">
-        <a href="${escapeHtml(localeHomePath(config, locale))}">${escapeHtml(ui.navHome)}</a>
+        <a href="${escapeHtml(localeInteractiveHomePath(config, locale))}">${escapeHtml(ui.navHome)}</a>
         <span aria-hidden="true">/</span>
         <a href="${escapeHtml(l.blogPath)}">${escapeHtml(ui.navBlog)}</a>
         <span aria-hidden="true">/</span>
@@ -2374,6 +2448,7 @@ export async function buildContent({
       if (templateCatalog.templates.length > 0 && l.templatesPath && l.templatesIndex) {
         const ti = l.templatesIndex;
         const homePath = localeHomePath(config, locale);
+        const interactiveHomePath = localeInteractiveHomePath(config, locale);
         const loginHref = localeAuthHref(locale, 'login');
         const tplCatList = l.templateCategories || [];
         const tplCatLabel = new Map(tplCatList.map((c) => [c.id, c.label]));
@@ -2602,7 +2677,7 @@ export async function buildContent({
           const detailMain = `<main id="main-content">
   <article class="k-tpl-detail k-reveal">
     <nav class="k-breadcrumb" aria-label="Breadcrumb">
-      <a href="${escapeHtml(homePath)}">${escapeHtml(ui.navHome)}</a>
+      <a href="${escapeHtml(interactiveHomePath)}">${escapeHtml(ui.navHome)}</a>
       <span aria-hidden="true">/</span>
       <a href="${escapeHtml(l.templatesPath)}">${escapeHtml(ui.navTemplates)}</a>
       <span aria-hidden="true">/</span>

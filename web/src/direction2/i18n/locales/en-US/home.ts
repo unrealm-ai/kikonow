@@ -2,12 +2,14 @@ import type zhHome from '../zh-CN/home';
 
 const home: Record<keyof typeof zhHome, string> = {
   'nav.aria': 'Homepage navigation',
-  'nav.templates': 'AI Employees',
-  'nav.theater': 'Live demo',
-  'nav.gallery': 'Work',
-  'nav.selfhost': 'Self-host',
+  'nav.plaza': 'AI Employees',
+  'nav.product': 'Product',
   'nav.docs': 'Docs',
-  'nav.about': 'About KIKO',
+  'nav.blog': 'Blog',
+  'nav.angel': 'Angel Program',
+  'nav.github': 'GitHub',
+  'nav.mobileMenu': 'Navigation menu',
+  'nav.templates': 'AI Employees',
   'nav.myEmployees': 'My employees',
   'nav.chat': 'Chat',
   'nav.tasks': 'Tasks',
@@ -22,7 +24,7 @@ const home: Record<keyof typeof zhHome, string> = {
   'nav.workspaceMenu': 'Switch workspace',
   'nav.accountMenu': 'Account menu',
   'nav.login': 'Sign in',
-  'nav.signup': 'Start your team free',
+  'nav.signup': 'Start free',
   'nav.pending': 'Awaiting you',
   'nav.assistant': 'KIKO Assistant',
 
@@ -202,10 +204,13 @@ const home: Record<keyof typeof zhHome, string> = {
   'custom.prompt': 'Help me create a dedicated AI employee: every Friday it summarizes progress from each project group, checks with me first about any delay risks, then sends the weekly report to management',
 
   'footer.company': 'Unrealm AI',
+  'footer.navAria': 'Footer navigation',
+  'footer.employees': 'AI Employees',
+  'footer.product': 'Product',
   'footer.docs': 'Docs',
   'footer.blog': 'Blog',
+  'footer.angel': 'Angel Program',
   'footer.github': 'GitHub',
-  'footer.about': 'About KIKO',
   'footer.contact': 'Contact Us',
 
   'drawer.aria': 'AI employee details',

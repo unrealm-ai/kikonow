@@ -2,12 +2,14 @@ import type zhHome from '../zh-CN/home';
 
 const home: Record<keyof typeof zhHome, string> = {
   'nav.aria': '홈페이지 탐색',
-  'nav.templates': 'AI 직원',
-  'nav.theater': '라이브 데모',
-  'nav.gallery': '업무 결과물',
-  'nav.selfhost': '셀프 호스팅',
+  'nav.plaza': 'AI 직원',
+  'nav.product': '제품 소개',
   'nav.docs': '문서',
-  'nav.about': 'KIKO 소개',
+  'nav.blog': '블로그',
+  'nav.angel': '엔젤 프로그램',
+  'nav.github': 'GitHub',
+  'nav.mobileMenu': '탐색 메뉴',
+  'nav.templates': 'AI 직원',
   'nav.myEmployees': '내 직원',
   'nav.chat': '대화',
   'nav.tasks': '작업',
@@ -22,7 +24,7 @@ const home: Record<keyof typeof zhHome, string> = {
   'nav.workspaceMenu': '워크스페이스 전환',
   'nav.accountMenu': '계정 메뉴',
   'nav.login': '로그인',
-  'nav.signup': '무료로 팀 시작하기',
+  'nav.signup': '무료 시작',
   'nav.pending': '확인 대기 중',
   'nav.assistant': 'KIKO 어시스턴트',
 
@@ -202,10 +204,13 @@ const home: Record<keyof typeof zhHome, string> = {
   'custom.prompt': '전담 AI 직원을 만들어 주세요. 매주 금요일마다 각 프로젝트 그룹의 진행 상황을 요약하고, 지연 위험이 있으면 먼저 저에게 확인한 뒤 경영진에게 주간 보고서를 발송하도록 설정하고 싶습니다',
 
   'footer.company': 'Unrealm AI',
+  'footer.navAria': '푸터 탐색',
+  'footer.employees': 'AI 직원',
+  'footer.product': '제품 소개',
   'footer.docs': '문서',
   'footer.blog': '블로그',
+  'footer.angel': '엔젤 프로그램',
   'footer.github': 'GitHub',
-  'footer.about': 'KIKO 소개',
   'footer.contact': '문의하기',
 
   'drawer.aria': 'AI 직원 세부 정보',

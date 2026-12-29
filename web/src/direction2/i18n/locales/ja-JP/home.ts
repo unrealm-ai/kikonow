@@ -2,12 +2,14 @@ import type zh from '../zh-CN/home';
 
 const home: Record<keyof typeof zh, string> = {
   'nav.aria': 'ホームナビゲーション',
-  'nav.templates': 'AI 社員広場',
-  'nav.theater': 'ライブデモ',
-  'nav.gallery': '実績',
-  'nav.selfhost': 'セルフホスト',
+  'nav.plaza': 'AI 社員',
+  'nav.product': '製品紹介',
   'nav.docs': 'ドキュメント',
-  'nav.about': 'KIKO について',
+  'nav.blog': 'ブログ',
+  'nav.angel': 'エンジェル企業',
+  'nav.github': 'GitHub',
+  'nav.mobileMenu': 'ナビゲーションメニュー',
+  'nav.templates': 'AI 社員広場',
   'nav.myEmployees': 'マイ AI 社員',
   'nav.chat': 'チャット',
   'nav.tasks': 'タスクセンター',
@@ -22,7 +24,7 @@ const home: Record<keyof typeof zh, string> = {
   'nav.workspaceMenu': 'ワークスペースを切り替え',
   'nav.accountMenu': 'アカウントメニュー',
   'nav.login': 'ログイン',
-  'nav.signup': '無料でチームを開始',
+  'nav.signup': '無料で開始',
   'nav.pending': '承認待ち',
   'nav.assistant': 'KIKO アシスタント',
 
@@ -202,10 +204,13 @@ const home: Record<keyof typeof zh, string> = {
   'custom.prompt': '専任の AI 社員を作成してください：毎週金曜日に各プロジェクトグループの進捗を集約し、遅延リスクがあれば先に私へ確認してから経営層向け週報を配信します',
 
   'footer.company': 'Unrealm AI',
+  'footer.navAria': 'フッターナビゲーション',
+  'footer.employees': 'AI 社員',
+  'footer.product': '製品紹介',
   'footer.docs': 'ドキュメント',
   'footer.blog': 'ブログ',
+  'footer.angel': 'エンジェル企業',
   'footer.github': 'GitHub',
-  'footer.about': 'KIKO について',
   'footer.contact': 'お問い合わせ',
 
   'drawer.aria': 'AI 社員の詳細',

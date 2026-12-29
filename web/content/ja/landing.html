@@ -31,7 +31,9 @@
 <meta property="og:locale" content="ja_JP">
 <meta property="og:locale:alternate" content="en_US">
 <meta property="og:locale:alternate" content="zh_CN">
+<meta property="og:locale:alternate" content="zh_TW">
 <meta property="og:locale:alternate" content="ko_KR">
+<meta property="og:locale:alternate" content="ar_SA">
 <meta property="og:url" content="https://www.kikoteam.com/ja/">
 <meta property="og:image" content="https://www.kikoteam.com/brand/og-cover.png">
 <meta property="og:image:width" content="1200">
@@ -167,10 +169,12 @@
   --line:#DCE2DD;
   --line-soft:#E7ECE8;
   --mint:#2BCF99;
+  --mint-hover:#22BC88;
+  --mint-ink:#071A13;
   --mint-deep:#0D6B4E;
   --mint-wash:#E8F7F0;
-  --amber:#A9611B;
-  --amber-wash:#FBF1E4;
+  --amber:#D99B43;
+  --amber-soft:#F5C06A;
   --dark:#08110F;
   --dark-2:#0E1A17;
   --dark-line:#243430;
@@ -203,55 +207,184 @@ p{margin:0;max-width:44em}
 ::selection{background:var(--mint);color:var(--ink)}
 a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--mint-deep);outline-offset:3px}
 
-/* ---------- header ---------- */
+/* ---------- unified sticky header ---------- */
 .site-head{
-  position:fixed;inset:0 0 auto 0;z-index:40;height:76px;
-  display:flex;align-items:center;
-  transition:background-color .25s var(--ease),box-shadow .25s var(--ease);
+  position:sticky;top:0;z-index:50;height:64px;
+  background:rgba(244,246,243,.86);
+  -webkit-backdrop-filter:blur(16px) saturate(140%);
+  backdrop-filter:blur(16px) saturate(140%);
+  border-bottom:1px solid rgba(220,226,221,.76);
+  transition:background-color .2s var(--ease),border-color .2s var(--ease);
 }
-.site-head.scrolled{background:rgba(244,246,243,.975);-webkit-backdrop-filter:blur(14px) saturate(140%);backdrop-filter:blur(14px) saturate(140%);box-shadow:0 1px 0 var(--line)}
-.site-head .wrap{display:flex;align-items:center;gap:20px}
-.brand{display:flex;align-items:center;gap:10px;flex:0 0 auto}
-.brand svg{height:30px;width:auto}
-.brand-name{font-family:var(--font-sans);font-size:1.375rem;font-weight:700;letter-spacing:.12em;line-height:1}
-.brand-sub{font-size:.8125rem;color:var(--muted);letter-spacing:.02em;margin-left:2px;align-self:flex-end;padding-bottom:1px}
-.site-nav{display:flex;align-items:center;gap:15px;margin-left:auto}
-.site-nav a{font-size:var(--fs-sm);color:var(--ink-2);position:relative;padding:4px 0;white-space:nowrap;transition:color .18s var(--ease)}
-.site-nav a::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--ink);transform:scaleX(0);transform-origin:left;transition:transform .24s var(--ease)}
+.site-head.scrolled{
+  background:rgba(244,246,243,.96);
+  border-bottom-color:var(--line);
+}
+.head-inner{
+  width:100%;max-width:var(--wrap);height:100%;margin:0 auto;padding:0 var(--pad);
+  display:flex;align-items:center;justify-content:space-between;gap:20px;
+}
+.head-left{display:flex;align-items:center;gap:28px;min-width:0;height:100%}
+.brand{display:inline-flex;align-items:center;gap:10px;flex:0 0 auto;color:var(--ink)}
+.brand svg{height:25px;width:auto}
+.brand-name{font-family:var(--font-sans);font-size:1.25rem;font-weight:800;letter-spacing:.06em;line-height:1}
+.site-nav{display:flex;align-items:center;gap:22px;height:100%;font-size:.875rem;font-weight:500;white-space:nowrap}
+.site-nav a{
+  position:relative;display:inline-flex;align-items:center;height:64px;
+  color:var(--muted);transition:color .16s var(--ease);
+}
 .site-nav a:hover{color:var(--ink)}
-.site-nav a:hover::after{transform:scaleX(1)}
-.head-actions{display:flex;align-items:center;gap:12px;flex:0 0 auto}
-.gh-link{font-size:var(--fs-sm);color:var(--muted);white-space:nowrap;transition:color .18s var(--ease)}
-.gh-link:hover{color:var(--ink)}
-.lang-group{display:inline-flex;align-items:center;gap:4px}
-.lang-link{
-  font-size:.8125rem;font-weight:500;color:var(--ink-2);padding:3px 7px;
-  border:1px solid var(--line);border-radius:5px;line-height:1.4;white-space:nowrap;
-  transition:border-color .18s var(--ease),color .18s var(--ease),background-color .18s var(--ease);
+.site-nav a.is-active{color:var(--ink);font-weight:600}
+.site-nav a.is-active::after{
+  content:"";position:absolute;left:0;right:0;bottom:0;height:2px;
+  border-radius:2px 2px 0 0;background:var(--mint);
 }
-.lang-link:hover{color:var(--ink);border-color:var(--ink);background:rgba(255,255,255,.7)}
-.lang-link[aria-current="page"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.head-actions{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+.gh-link{
+  display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px;border-radius:999px;
+  font-size:.875rem;font-weight:500;color:var(--muted);white-space:nowrap;
+  transition:color .16s var(--ease),background-color .16s var(--ease);
+}
+.gh-link:hover{color:var(--ink);background:rgba(11,18,16,.05)}
+.lang-menu{position:relative}
+.lang-trigger{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;height:36px;padding:0 11px;
+  border:1px solid var(--line);border-radius:999px;background:transparent;
+  font-size:.8125rem;font-weight:600;color:var(--ink-2);line-height:1;white-space:nowrap;
+  list-style:none;cursor:pointer;user-select:none;
+  transition:border-color .16s var(--ease),color .16s var(--ease),background-color .16s var(--ease);
+}
+.lang-trigger::-webkit-details-marker{display:none}
+.lang-trigger:hover,.lang-menu[open] .lang-trigger{color:var(--ink);border-color:var(--ink);background:rgba(255,255,255,.75)}
+.lang-trigger .ico-chev{transition:transform .16s var(--ease);opacity:.7}
+.lang-menu[open] .ico-chev{transform:rotate(180deg)}
+.lang-panel{
+  position:absolute;top:calc(100% + 8px);inset-inline-end:0;z-index:60;
+  min-width:148px;padding:6px;border-radius:12px;
+  background:rgba(255,255,255,.98);border:1px solid var(--line);
+  box-shadow:0 18px 40px -16px rgba(11,18,16,.24);
+  display:flex;flex-direction:column;gap:2px;
+}
+.lang-link{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:7px 11px;border-radius:8px;font-size:.8125rem;font-weight:500;
+  color:var(--ink-2);line-height:1.25;white-space:nowrap;
+  transition:background-color .14s var(--ease),color .14s var(--ease);
+}
+.lang-link:hover{background:rgba(11,18,16,.05);color:var(--ink)}
+.lang-link[aria-current="page"]{background:var(--mint-wash);color:var(--mint-deep);font-weight:600}
+.login-link{
+  display:inline-flex;align-items:center;height:36px;padding:0 10px;
+  font-size:.875rem;font-weight:500;color:var(--ink-2);white-space:nowrap;
+  transition:color .16s var(--ease);
+}
+.login-link:hover{color:var(--ink)}
+.head-cta{
+  display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 16px;
+  border-radius:999px;background:var(--mint);color:var(--mint-ink);
+  font-size:.8125rem;font-weight:700;white-space:nowrap;
+  transition:background-color .16s var(--ease),transform .16s var(--ease);
+}
+.head-cta:hover{background:var(--mint-hover)}
+.head-cta:active{transform:scale(.98)}
+.nav-toggle{
+  display:none;align-items:center;justify-content:center;width:36px;height:36px;
+  border-radius:999px;border:1px solid var(--line);color:var(--ink);
+  transition:border-color .16s var(--ease),background-color .16s var(--ease);
+}
+.nav-toggle:hover{border-color:var(--ink);background:rgba(255,255,255,.7)}
+.nav-toggle .ico-close{display:none}
+.nav-toggle[aria-expanded="true"] .ico-open{display:none}
+.nav-toggle[aria-expanded="true"] .ico-close{display:block}
+
+/* mobile drawer */
+.mobile-nav{
+  position:fixed;top:64px;left:0;right:0;z-index:49;
+  background:rgba(244,246,243,.98);
+  -webkit-backdrop-filter:blur(16px) saturate(140%);
+  backdrop-filter:blur(16px) saturate(140%);
+  border-bottom:1px solid var(--line);
+  box-shadow:0 24px 48px -24px rgba(11,18,16,.28);
+  padding:14px var(--pad) 20px;
+}
+.mobile-nav[hidden]{display:none}
+.mobile-nav-list{display:flex;flex-direction:column;gap:4px}
+.mobile-nav-list a{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:11px 14px;border-radius:10px;font-size:.9375rem;font-weight:500;color:var(--ink-2);
+  transition:background-color .16s var(--ease),color .16s var(--ease);
+}
+.mobile-nav-list a:hover{background:rgba(11,18,16,.05);color:var(--ink)}
+.mobile-nav-list a.is-active{background:var(--mint-wash);color:var(--mint-deep);font-weight:600}
+.mobile-nav-foot{
+  margin-top:12px;padding-top:12px;border-top:1px solid var(--line);
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+}
+.mobile-nav-foot .gh-link,.mobile-nav-foot .login-link{display:inline-flex}
+.mobile-nav-foot .head-cta{margin-inline-start:auto}
+
+/* ---------- shared buttons ---------- */
 .btn{
-  display:inline-flex;align-items:center;justify-content:center;gap:10px;
-  height:46px;padding:0 22px;border-radius:6px;background:var(--ink);color:#fff;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  height:44px;padding:0 22px;border-radius:999px;background:var(--ink);color:#fff;
   font-size:var(--fs-sm);font-weight:600;letter-spacing:.01em;white-space:nowrap;
   transition:background-color .2s var(--ease),transform .2s var(--ease);
 }
 .btn:hover{background:var(--mint-deep);transform:translateY(-1px)}
-.btn .arw{display:inline-block;transition:transform .2s var(--ease)}
-.btn:hover .arw{transform:translateX(3px)}
-.btn-lg{height:52px;padding:0 28px;font-size:var(--fs-body)}
-.site-head .btn{height:38px;padding:0 15px}
+.btn-mint-lg{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  height:48px;padding:0 26px;border-radius:999px;background:var(--mint);color:var(--mint-ink);
+  font-size:.9375rem;font-weight:700;white-space:nowrap;
+  transition:background-color .18s var(--ease),transform .18s var(--ease);
+}
+.btn-mint-lg:hover{background:var(--mint-hover);transform:translateY(-1px)}
+.btn-outline-lg{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  height:48px;padding:0 22px;border-radius:999px;
+  background:var(--surface);border:1px solid var(--line);color:var(--ink);
+  font-size:.9375rem;font-weight:600;white-space:nowrap;
+  transition:border-color .18s var(--ease),background-color .18s var(--ease),transform .18s var(--ease);
+}
+.btn-outline-lg:hover{border-color:var(--ink);background:#fff;transform:translateY(-1px)}
+.btn-outline{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  height:42px;padding:0 20px;border-radius:999px;
+  background:var(--surface);border:1px solid var(--line);color:var(--ink);
+  font-size:var(--fs-sm);font-weight:600;white-space:nowrap;
+  transition:border-color .18s var(--ease),background-color .18s var(--ease);
+}
+.btn-outline:hover{border-color:var(--ink);background:#fff}
+.btn-dark-ghost{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  height:48px;padding:0 22px;border-radius:999px;
+  border:1px solid var(--dark-line);color:#EDF3F0;background:rgba(255,255,255,.04);
+  font-size:.9375rem;font-weight:600;white-space:nowrap;
+  transition:border-color .18s var(--ease),background-color .18s var(--ease),color .18s var(--ease);
+}
+.btn-dark-ghost:hover{border-color:rgba(255,255,255,.45);background:rgba(255,255,255,.09);color:#fff}
+.text-link{
+  font-size:var(--fs-sm);font-weight:600;color:var(--mint-deep);
+  border-bottom:1px solid rgba(13,107,78,.35);padding-bottom:2px;white-space:nowrap;
+  transition:color .18s var(--ease),border-color .18s var(--ease);
+}
+.text-link:hover{color:var(--ink);border-color:var(--ink)}
 
 /* ---------- hero ---------- */
-.hero{padding:132px 0 0;position:relative}
+.hero{padding:clamp(54px,7vw,84px) 0 0;position:relative}
 .hero::before{
-  content:"";position:absolute;inset:0 0 auto 0;height:720px;pointer-events:none;
+  content:"";position:absolute;inset:0 0 auto 0;height:680px;pointer-events:none;
   background:
     radial-gradient(760px 360px at 50% 0%,rgba(43,207,153,.17),transparent 70%),
-    linear-gradient(180deg,rgba(255,255,255,.5),transparent 62%);
+    linear-gradient(180deg,rgba(255,255,255,.55),transparent 62%);
 }
 .hero-inner{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center}
+.hero-kicker{
+  display:inline-flex;align-items:center;gap:8px;padding:5px 14px;border-radius:999px;
+  border:1px solid var(--line);background:rgba(255,255,255,.82);
+  font-size:.8125rem;font-weight:600;color:var(--mint-deep);letter-spacing:.02em;
+  margin-bottom:22px;animation:fadeUp .65s var(--ease) both;
+}
+.kicker-dot{width:7px;height:7px;border-radius:50%;background:var(--mint);flex:0 0 auto}
 .hero h1{
   font-size:clamp(2.2rem,5.8vw,5.1rem);
   line-height:1.12;letter-spacing:-.02em;font-weight:700;max-width:16em;
@@ -261,16 +394,23 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 .hero h1 .ln:nth-child(2)>span{animation-delay:.1s}
 @keyframes rise{from{transform:translateY(106%)}to{transform:translateY(0)}}
 .hero-lead{
-  margin:24px auto 0;max-width:38em;color:var(--ink-2);font-size:var(--fs-body);
-  text-wrap:balance;animation:fadeUp .8s var(--ease) .34s both;
+  margin:22px auto 0;max-width:38em;color:var(--ink-2);font-size:var(--fs-body);
+  text-wrap:balance;animation:fadeUp .8s var(--ease) .28s both;
 }
-.hero-cta{margin-top:30px;display:flex;align-items:center;justify-content:center;gap:24px;flex-wrap:wrap;animation:fadeUp .8s var(--ease) .44s both}
-.hero-alt{font-size:var(--fs-sm);color:var(--muted);border-bottom:1px solid var(--line);padding-bottom:2px;transition:color .18s var(--ease),border-color .18s var(--ease)}
+.hero-cta{
+  margin-top:30px;display:flex;align-items:center;justify-content:center;
+  gap:14px 18px;flex-wrap:wrap;animation:fadeUp .8s var(--ease) .38s both;
+}
+.hero-alt{
+  font-size:var(--fs-sm);font-weight:500;color:var(--muted);
+  border-bottom:1px solid var(--line);padding-bottom:2px;margin-left:4px;
+  transition:color .18s var(--ease),border-color .18s var(--ease);
+}
 .hero-alt:hover{color:var(--ink);border-color:var(--ink)}
 @keyframes fadeUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 
 /* ---------- workbench mock ---------- */
-.wb-stage{margin-top:clamp(38px,5vw,58px);padding-bottom:clamp(56px,7vw,92px);animation:fadeUp 1s var(--ease) .55s both}
+.wb-stage{margin-top:clamp(38px,5vw,56px);padding-bottom:clamp(52px,6.5vw,84px);animation:fadeUp 1s var(--ease) .48s both}
 .workbench{
   background:var(--surface);border:1px solid var(--line);border-radius:12px;
   box-shadow:0 1px 0 rgba(11,18,16,.02),0 30px 70px -40px rgba(11,18,16,.35),0 2px 8px -4px rgba(11,18,16,.08);
@@ -299,7 +439,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 .wb-p-name{display:block;font-size:.875rem;font-weight:500;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wb-p-state{display:flex;align-items:center;gap:5px;font-size:.75rem;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dot{width:5px;height:5px;border-radius:50%;background:var(--mint);flex:0 0 auto}
-.dot.busy{background:var(--amber)}
+.dot.busy{background:#B56B24}
 .dot.idle{background:#AFC0B9}
 .wb-market{
   margin-top:auto;border-top:1px solid var(--line-soft);padding:13px 16px;
@@ -382,13 +522,49 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 .wb-actions button:hover{border-color:var(--ink);color:var(--ink)}
 .wb-note{margin-top:10px;font-size:.78rem;color:var(--muted);line-height:1.55}
 
-/* ---------- generic section ---------- */
-.sec{padding:clamp(76px,9vw,124px) 0}
-.sec-head{display:flex;flex-direction:column;gap:20px;margin-bottom:clamp(36px,4.5vw,56px)}
-.sec h2{font-size:clamp(1.85rem,3.8vw,3.1rem);line-height:1.22;letter-spacing:-.02em;max-width:17em;text-wrap:balance}
+/* ---------- sticky in-page sub-nav ---------- */
+.sub-nav{
+  position:sticky;top:64px;z-index:30;
+  background:rgba(244,246,243,.92);
+  -webkit-backdrop-filter:blur(12px) saturate(130%);
+  backdrop-filter:blur(12px) saturate(130%);
+  border-top:1px solid var(--line);
+  border-bottom:1px solid var(--line);
+}
+.sub-nav-track{
+  display:flex;align-items:center;gap:6px;padding:9px 0;
+  overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+}
+.sub-nav-track::-webkit-scrollbar{display:none}
+.sub-link{
+  display:inline-flex;align-items:center;gap:7px;padding:7px 14px;border-radius:999px;
+  font-size:.84375rem;font-weight:500;color:var(--muted);white-space:nowrap;flex:0 0 auto;
+  transition:background-color .18s var(--ease),color .18s var(--ease);
+}
+.sub-link:hover{color:var(--ink);background:rgba(11,18,16,.05)}
+.sub-link .sub-num{font-size:.75rem;font-weight:600;color:var(--mint-deep);opacity:.85}
+.sub-link.is-active{background:var(--ink);color:#fff}
+.sub-link.is-active .sub-num{color:var(--mint);opacity:1}
+
+/* ---------- generic section & consistent eyebrow ---------- */
+.sec{padding:clamp(72px,8.5vw,116px) 0;scroll-margin-top:120px}
+.sec-bordered{border-top:1px solid var(--line-soft)}
+.sec-head{display:flex;flex-direction:column;gap:18px;margin-bottom:clamp(34px,4.2vw,52px)}
+.sec-eyebrow{display:inline-flex;align-items:center;gap:10px;align-self:flex-start}
+.sec-num{
+  display:inline-flex;align-items:center;justify-content:center;
+  height:22px;padding:0 9px;border-radius:999px;
+  background:var(--mint-wash);color:var(--mint-deep);
+  font-size:.75rem;font-weight:700;letter-spacing:.04em;
+}
+.sec-tag{
+  font-size:.8125rem;font-weight:600;color:var(--muted);
+  letter-spacing:.06em;text-transform:uppercase;
+}
+.sec h2,.arch h2{font-size:clamp(1.85rem,3.8vw,3.1rem);line-height:1.22;letter-spacing:-.02em;max-width:17em;text-wrap:balance}
 .sec-lead{color:var(--muted);max-width:44em;text-wrap:pretty}
 
-/* ---------- lanes ---------- */
+/* ---------- 01 workflow lanes ---------- */
 .lanes{display:grid;grid-template-columns:1fr 116px 1fr;align-items:stretch}
 .lane{
   padding:clamp(22px,2.6vw,34px);border:1px solid var(--line);border-radius:10px;background:var(--surface);
@@ -413,7 +589,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 .mid-in i{background:#C3D0CA}
 .mid-in i::after{left:-1px;border-right:4px solid #C3D0CA}
 
-/* ---------- capability list ---------- */
+/* ---------- 02 capabilities ---------- */
 .caps{border-top:1px solid var(--line)}
 .cap{
   display:grid;grid-template-columns:minmax(220px,.95fr) minmax(0,1.65fr) 210px;gap:32px;
@@ -426,12 +602,18 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 .cap .meta{font-size:var(--fs-sm);color:#7B8B85;text-align:right;padding-top:2px}
 .cap:hover h3{color:var(--mint-deep)}
 
-/* ---------- architecture ---------- */
-.arch{background:var(--dark);color:#EDF3F0;padding:clamp(76px,9vw,124px) 0;position:relative;overflow:hidden}
+/* ---------- 03 architecture & security (dark) ---------- */
+.arch{
+  background:var(--dark);color:#EDF3F0;
+  padding:clamp(76px,9vw,120px) 0;position:relative;overflow:hidden;
+  scroll-margin-top:120px;
+}
 .arch::after{
-  content:"";position:absolute;inset:auto -10% -30% 40%;height:70%;
+  content:"";position:absolute;inset:auto -10% -25% 40%;height:65%;
   background:radial-gradient(closest-side,rgba(43,207,153,.14),transparent);pointer-events:none;
 }
+.arch .sec-num{background:rgba(43,207,153,.14);color:var(--mint)}
+.arch .sec-tag{color:var(--dark-muted)}
 .arch h2{color:#fff}
 .arch .sec-lead{color:var(--dark-muted)}
 .arch .sec-head{position:relative;z-index:1}
@@ -459,29 +641,71 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   border-left:5px solid #466258;border-top:3.5px solid transparent;border-bottom:3.5px solid transparent;
 }
 .conn span{position:absolute;top:calc(50% - 22px);left:0;right:0;text-align:center;font-size:.75rem;color:var(--dark-muted);letter-spacing:.02em}
-.arch-foot{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:28px;font-size:.8125rem;color:var(--dark-muted)}
+.arch-foot{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:26px;font-size:.8125rem;color:var(--dark-muted)}
 .arch-foot code{font-family:var(--font-mono);color:#CBD8D3;font-size:.8125rem}
 
-/* ---------- directory ---------- */
+/* integrated security boundary card inside #architecture */
+.arch-security{
+  position:relative;z-index:1;margin-top:clamp(36px,4.8vw,56px);
+  padding:clamp(24px,3.2vw,38px);border-radius:12px;
+  background:rgba(14,26,23,.92);
+  border:1px solid rgba(217,155,67,.34);
+  box-shadow:inset 0 1px 0 rgba(245,192,106,.12);
+}
+.sec-badge-amber{
+  display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:999px;
+  background:rgba(217,155,67,.14);color:var(--amber-soft);
+  font-size:.75rem;font-weight:600;letter-spacing:.04em;
+}
+.sec-badge-amber::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--amber-soft)}
+.arch-security h3{
+  margin-top:14px;color:#fff;font-family:var(--font-serif);
+  font-size:clamp(1.45rem,2.6vw,2.05rem);line-height:1.25;letter-spacing:-.015em;
+}
+.arch-security-lead{color:#B8C9C2;margin-top:12px;max-width:48em;font-size:.96875rem}
+.arch-security-lead b{color:#fff;font-weight:600}
+.arch-security-lead code{font-family:var(--font-mono);color:#DCE8E3;font-size:.875rem}
+.arch-rules{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;
+  margin-top:24px;padding-top:22px;border-top:1px solid var(--dark-line);
+}
+.arch-rules li{font-size:var(--fs-sm);color:var(--dark-muted);line-height:1.68}
+.arch-rules b{display:block;color:#EDF3F0;font-family:var(--font-sans);font-size:.96875rem;font-weight:600;margin-bottom:5px}
+.arch-rules .mono{color:#DCE8E3}
+.arch-security-more{
+  display:inline-flex;align-items:center;gap:8px;margin-top:22px;
+  font-size:var(--fs-sm);font-weight:600;color:var(--amber-soft);
+  border-bottom:1px solid rgba(245,192,106,.4);padding-bottom:2px;
+  transition:color .18s var(--ease),border-color .18s var(--ease);
+}
+.arch-security-more:hover{color:#fff;border-color:#fff}
+
+/* ---------- 04 ecosystem / catalog ---------- */
 .tabs{
-  display:inline-flex;border:1px solid var(--line);border-radius:7px;background:var(--surface);
-  padding:3px;gap:2px;margin-bottom:30px;flex-wrap:wrap;
+  display:inline-flex;border:1px solid var(--line);border-radius:999px;background:var(--surface);
+  padding:4px;gap:2px;margin-bottom:30px;flex-wrap:wrap;
 }
 .tabs button{
-  padding:8px 15px;border-radius:5px;font-size:var(--fs-sm);color:var(--muted);
+  padding:8px 16px;border-radius:999px;font-size:var(--fs-sm);font-weight:500;color:var(--muted);
   transition:background-color .18s var(--ease),color .18s var(--ease);white-space:nowrap;
 }
 .tabs button[aria-selected="true"]{background:var(--ink);color:#fff}
 .tabs button:hover:not([aria-selected="true"]){color:var(--ink);background:#F0F3F0}
-.tabs b{font-weight:500;opacity:.6;margin-left:6px;font-variant-numeric:tabular-nums}
+.tabs b{font-weight:600;opacity:.65;margin-left:6px;font-variant-numeric:tabular-nums}
 .catalog{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 40px;border-top:1px solid var(--line)}
 .catalog[hidden]{display:none}
 .cat-item{padding:15px 0;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:baseline;justify-content:space-between}
 .cat-item b{font-weight:500;font-size:.96875rem;color:var(--ink);letter-spacing:0}
 .cat-item span{font-size:.8125rem;color:#82928C;text-align:right;flex:0 0 auto}
-.cat-note{margin-top:22px;font-size:var(--fs-sm);color:var(--muted);max-width:56em}
+.catalog-cta{
+  margin-top:28px;padding:20px 24px;border-radius:12px;
+  background:var(--surface);border:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;gap:18px 28px;flex-wrap:wrap;
+}
+.catalog-cta p{font-size:var(--fs-sm);color:var(--muted);max-width:44em;line-height:1.7}
+.catalog-cta-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 
-/* ---------- deploy ---------- */
+/* ---------- 05 deploy & faq ---------- */
 .deploy-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(28px,4vw,64px);align-items:start}
 .term{background:var(--dark);border-radius:10px;padding:22px 24px;color:#D6E2DD;font-family:var(--font-mono);font-size:.8125rem;line-height:2.05}
 .term .l{display:block;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -500,30 +724,23 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   color:var(--mint-deep);padding-top:.4em;
 }
 .steps-x b{display:block;font-weight:600;font-size:var(--fs-body);letter-spacing:0;font-family:var(--font-sans)}
-.steps-x p{color:var(--muted);font-size:var(--fs-sm);margin-top:3px;line-height:1.65}
-.deploy-cta{margin-top:26px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.steps-x p{color:var(--muted);font-size:var(--fs-sm);margin-top:3px;line-height:1.68}
+.deploy-cta{margin-top:26px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .deploy-cta .hint{font-size:var(--fs-sm);color:var(--muted)}
 
-/* ---------- security ---------- */
-.security{
-  border:1px solid #E7DCC9;background:var(--amber-wash);border-radius:10px;
-  padding:clamp(26px,3.4vw,44px);
+.deploy-faq{
+  margin-top:clamp(48px,6vw,76px);padding-top:clamp(36px,4.5vw,52px);
+  border-top:1px solid var(--line);
 }
-.security h2{font-size:clamp(1.6rem,3.1vw,2.4rem);max-width:18em}
-.security p{color:#5B5445;margin-top:16px;max-width:46em}
-.security p b{color:var(--ink);font-weight:600}
-.rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px;margin-top:28px;border-top:1px solid #E7DCC9;padding-top:24px}
-.rules li{font-size:var(--fs-sm);color:#5B5445;line-height:1.68}
-.rules b{display:block;color:var(--ink);font-family:var(--font-sans);font-size:var(--fs-body);font-weight:600;margin-bottom:5px}
-.security .more{display:inline-flex;gap:8px;margin-top:26px;font-size:var(--fs-sm);color:var(--amber);border-bottom:1px solid rgba(169,97,27,.35);padding-bottom:2px}
-.security .more:hover{color:var(--ink);border-color:var(--ink)}
-
-/* ---------- faq ---------- */
+.deploy-faq-title{
+  font-family:var(--font-serif);font-size:clamp(1.5rem,2.8vw,2.2rem);
+  letter-spacing:-.015em;margin-bottom:22px;
+}
 .faq{border-top:1px solid var(--line)}
 .faq details{border-bottom:1px solid var(--line)}
 .faq summary{
   display:flex;align-items:center;justify-content:space-between;gap:24px;
-  padding:22px 0;cursor:pointer;list-style:none;font-family:var(--font-sans);
+  padding:20px 0;cursor:pointer;list-style:none;font-family:var(--font-sans);
   font-size:var(--fs-lg);font-weight:600;letter-spacing:0;
 }
 .faq summary::-webkit-details-marker{display:none}
@@ -535,35 +752,42 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   transition:transform .24s var(--ease),opacity .24s var(--ease);
 }
 .faq details[open] summary::after{transform:rotate(45deg);opacity:.35}
-.faq p{padding:0 0 24px;color:var(--muted);max-width:48em;margin-top:-6px}
+.faq p{padding:0 0 22px;color:var(--muted);max-width:48em;margin-top:-4px}
 .faq summary:hover{color:var(--mint-deep)}
 
 /* ---------- closing cta ---------- */
-.cta-band{background:var(--dark);color:#EDF3F0;padding:clamp(52px,6.5vw,84px) 0}
+.cta-band{background:var(--dark);color:#EDF3F0;padding:clamp(56px,6.8vw,88px) 0}
 .cta-inner{display:flex;align-items:flex-end;justify-content:space-between;gap:32px;flex-wrap:wrap}
-.cta-inner h2{color:#fff;font-size:clamp(1.6rem,3.4vw,2.55rem);line-height:1.25;letter-spacing:-.02em;max-width:16em}
+.cta-inner h2{color:#fff;font-size:clamp(1.65rem,3.4vw,2.55rem);line-height:1.25;letter-spacing:-.02em;max-width:16em}
 .cta-inner p{margin-top:14px;color:var(--dark-muted);max-width:38em}
-.cta-note{margin-top:14px;font-size:var(--fs-sm);color:var(--dark-muted)}
+.cta-note{margin-top:12px;font-size:var(--fs-sm);color:var(--dark-muted)}
 .cta-note a{color:var(--mint);border-bottom:1px solid rgba(43,207,153,.4);padding-bottom:1px;transition:color .18s var(--ease),border-color .18s var(--ease)}
 .cta-note a:hover{color:#fff;border-color:#fff}
-.btn-mint{background:var(--mint);color:var(--ink)}
-.btn-mint:hover{background:#fff;color:var(--ink)}
+.cta-meta{margin-top:10px;font-size:.8125rem;color:#7B9189}
+.cta-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 
-/* ---------- footer ---------- */
+/* ---------- unified 4-column footer ---------- */
 .site-foot{border-top:1px solid var(--line);padding:52px 0 40px;background:#EFF2EE}
-.foot-top{display:flex;justify-content:space-between;gap:32px;flex-wrap:wrap;align-items:flex-start}
-.foot-brand{display:flex;align-items:center;gap:12px}
-.foot-brand svg{height:34px;width:auto}
-.foot-brand .n{font-size:1.25rem;font-weight:700;letter-spacing:.12em;font-family:var(--font-sans);line-height:1}
-.foot-brand .t{font-size:var(--fs-sm);color:var(--muted);margin-top:5px}
-.foot-links{display:flex;gap:40px;flex-wrap:wrap}
-.foot-col b{display:block;font-size:var(--fs-sm);font-weight:600;margin-bottom:10px}
-.foot-col a,.foot-col button{display:block;font-size:var(--fs-sm);color:var(--muted);padding:3px 0;text-align:left;transition:color .18s var(--ease)}
+.foot-top{display:grid;grid-template-columns:minmax(220px,1fr) auto;gap:40px 52px;align-items:start}
+.foot-brand{display:flex;align-items:flex-start;gap:12px}
+.foot-brand svg{height:30px;width:auto;margin-top:2px;flex:0 0 auto}
+.foot-brand .n{font-size:1.2rem;font-weight:800;letter-spacing:.08em;font-family:var(--font-sans);line-height:1.1}
+.foot-brand .t{font-size:var(--fs-sm);color:var(--muted);margin-top:6px;line-height:1.55;max-width:22em}
+.foot-links{display:grid;grid-template-columns:repeat(4,minmax(130px,1fr));gap:28px 32px}
+.foot-col b{display:block;font-size:var(--fs-sm);font-weight:600;color:var(--ink);margin-bottom:10px}
+.foot-col a,.foot-col button{display:block;font-size:var(--fs-sm);color:var(--muted);padding:3.5px 0;text-align:left;transition:color .18s var(--ease)}
 .foot-col a:hover,.foot-col button:hover{color:var(--ink)}
+.foot-locales{
+  margin-top:34px;padding-top:16px;border-top:1px solid var(--line);
+  display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap;
+  font-size:.8125rem;color:var(--muted);
+}
+.foot-locales a{color:var(--muted);transition:color .18s var(--ease)}
+.foot-locales a:hover{color:var(--ink)}
 .foot-bottom{
-  margin-top:44px;padding-top:20px;border-top:1px solid var(--line);
-  display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;
-  font-size:var(--fs-sm);color:var(--muted);
+  margin-top:16px;padding-top:16px;border-top:1px solid var(--line);
+  display:flex;justify-content:space-between;align-items:center;gap:14px 20px;flex-wrap:wrap;
+  font-size:.8125rem;color:var(--muted);
 }
 .foot-bottom p{max-width:58em}
 .foot-site-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
@@ -575,39 +799,38 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 .rv.in{opacity:1;transform:none}
 
 /* ---------- responsive ---------- */
-@media (max-width:1180px){
-  .site-head .wrap{gap:14px}
-  .site-nav{gap:11px}
-  .brand-sub{display:none}
+@media (max-width:1160px){
+  .head-left{gap:18px}
+  .site-nav{gap:15px}
+  .head-actions .gh-link span{display:none}
+  .head-actions .gh-link{padding:0 8px}
 }
 @media (max-width:1120px){
   .workbench{grid-template-columns:224px minmax(0,1fr)}
   .wb-detail{display:none}
   .cap{grid-template-columns:minmax(190px,.85fr) minmax(0,1.65fr);gap:24px}
   .cap .meta{display:none}
+  .foot-top{grid-template-columns:1fr}
 }
-@media (max-width:980px){
+@media (max-width:920px){
   .site-nav{display:none}
-  .head-actions{margin-left:auto}
+  .nav-toggle{display:inline-flex}
   .lanes{grid-template-columns:1fr}
   .lanes-mid{flex-direction:row;padding:14px 0;gap:14px}
-  .lanes-mid .vl,.lanes-mid .vr{writing-mode:horizontal-tb;letter-spacing:.14em}
-  .lanes-mid .line{flex:1;width:auto;height:1px;background:repeating-linear-gradient(90deg,var(--line) 0 4px,transparent 4px 8px)}
   .flow{flex-direction:column}
   .conn{flex:0 0 40px}
   .conn::before{left:50%;right:auto;top:10%;bottom:10%;width:1px;height:auto;background:linear-gradient(180deg,var(--dark-line),#466258)}
   .conn::after{border:0;border-top:5px solid #466258;border-left:3.5px solid transparent;border-right:3.5px solid transparent;right:auto;left:calc(50% - 3.5px);top:auto;bottom:8%}
   .conn span{display:none}
-  .rules{grid-template-columns:1fr;gap:18px}
+  .arch-rules{grid-template-columns:1fr;gap:18px}
   .channels{gap:6px 18px}
   .channels i{display:none}
   .catalog{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px}
   .deploy-grid{grid-template-columns:1fr}
+  .foot-links{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:720px){
-  .hero{padding-top:112px}
-  .head-actions{gap:8px}
-  .gh-link{display:none}
+  .hero{padding-top:42px}
   .workbench{grid-template-columns:1fr;height:auto}
   .wb-rail{flex-direction:row;align-items:center;border-right:0;border-bottom:1px solid var(--line-soft);padding:8px 10px;gap:6px;overflow-x:auto}
   .wb-rail-head,.wb-market{display:none}
@@ -618,8 +841,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   .wb-rail{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}
   .wb-main-head .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .wb-main-head .s,.wb-live{display:none}
-  .tabs{display:grid;grid-template-columns:1fr 1fr;width:100%}
-  .tabs button{text-align:center}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;width:100%;border-radius:12px}
+  .tabs button{text-align:center;border-radius:8px}
   .wb-avatar{flex:0 0 24px;height:24px;font-size:.625rem}
   .wb-chat{height:340px;flex:none;padding:16px}
   .msg{max-width:96%}
@@ -630,15 +853,21 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   .cap{grid-template-columns:1fr;gap:10px;padding:22px 0;margin:0}
   .cap .meta{display:none}
   .faq summary{font-size:var(--fs-body);padding:18px 0}
-  .foot-links{gap:32px}
   .term{font-size:.8125rem;padding:18px}
-  .brand-sub{display:none}
+}
+@media (max-width:560px){
+  .head-inner{gap:10px}
+  .head-actions{gap:7px}
+  .head-actions .gh-link,.head-actions .login-link{display:none}
+  .head-cta{height:34px;padding:0 13px;font-size:.78rem}
+  .lang-trigger{height:34px;padding:0 9px}
+  .nav-toggle{width:34px;height:34px}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{animation-duration:.001ms!important;animation-delay:0ms!important;transition-duration:.001ms!important}
   .hero h1 .ln>span{transform:none}
-  .hero-lead,.hero-cta,.wb-stage{opacity:1}
+  .hero-kicker,.hero-lead,.hero-cta,.wb-stage{opacity:1}
   .rv{opacity:1;transform:none}
 }
 </style>
@@ -646,70 +875,102 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
 <body data-kiko-site-contact-fab="true">
 
 <header class="site-head" id="head">
-  <div class="wrap">
-    <a class="brand" href="#top" aria-label="KIKO ホーム">
-      <svg viewBox="76 118 260 214" fill="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="gk-head" x1="118" y1="119" x2="194" y2="195" gradientUnits="userSpaceOnUse"><stop stop-color="#3BD8A5"/><stop offset="1" stop-color="#25C795"/></linearGradient>
-          <linearGradient id="gk-body" x1="88" y1="208" x2="255" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#39D6A2"/><stop offset=".56" stop-color="#2BCF99"/><stop offset="1" stop-color="#20BD89"/></linearGradient>
-          <linearGradient id="gk-over" x1="190" y1="228" x2="252" y2="326" gradientUnits="userSpaceOnUse"><stop stop-color="#20B987"/><stop offset=".58" stop-color="#159F73"/><stop offset="1" stop-color="#15966D"/></linearGradient>
-          <linearGradient id="gk-char" x1="229" y1="202" x2="322" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#242827"/><stop offset="1" stop-color="#101312"/></linearGradient>
-          <linearGradient id="gk-charh" x1="226" y1="125" x2="292" y2="194" gradientUnits="userSpaceOnUse"><stop stop-color="#252928"/><stop offset="1" stop-color="#111413"/></linearGradient>
-          <clipPath id="gk-clip"><path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z"/></clipPath>
-          <mask id="gk-mask" maskUnits="userSpaceOnUse" x="70" y="195" width="275" height="145">
-            <rect x="70" y="195" width="275" height="145" fill="#fff"/>
-            <path d="M216.2 220.1C246.1 244.7 263.4 282.5 265.1 329.2" fill="none" stroke="#000" stroke-width="4.2" stroke-linecap="round"/>
-          </mask>
-        </defs>
-        <circle cx="259.6" cy="160.2" r="37.8" fill="url(#gk-charh)"/>
-        <circle cx="156.6" cy="157.1" r="38.2" fill="url(#gk-head)"/>
-        <g mask="url(#gk-mask)">
-          <path d="M219.2 219.2C237.2 208.2 254.4 203.8 273.4 204.6C309.3 206.1 334.7 235.3 334.7 274.7V305.1C334.7 319.1 324.1 329.5 310.2 329.5H267.1C266.1 288.2 251.1 251.8 219.2 219.2Z" fill="url(#gk-char)"/>
-          <path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z" fill="url(#gk-body)"/>
-          <g clip-path="url(#gk-clip)"><path d="M212.2 224.1C240.2 246.2 258.6 280.1 262.5 316.7L263 330C246.7 319.2 227.6 313.1 208.2 313.1C190.6 313.1 175.5 319.8 162.7 325.9C165.7 292.5 179.3 258.5 199.1 237.6C203.2 233.2 207.6 228.7 212.2 224.1Z" fill="url(#gk-over)" opacity=".94"/></g>
-        </g>
-      </svg>
-      <span class="brand-name">KIKO</span>
-      <span class="brand-sub">KIKONOW</span>
-    </a>
-    <nav class="site-nav" aria-label="メインナビゲーション">
-      <a href="#flow">仕組み</a>
-      <a href="#caps">機能</a>
-      <a href="#arch">構成</a>
-      <a href="#catalog">カタログ</a>
-      <a href="#deploy">導入</a>
-      <a href="/ja/templates/">テンプレート</a>
-      <a href="/ja/docs/">ドキュメント</a>
-      <a href="/ja/blog/">ブログ</a>
-      <a href="/ja/angel/">エンジェル企業</a>
-    </nav>
+  <div class="head-inner">
+    <div class="head-left">
+      <a class="brand" href="/?lang=ja" aria-label="KIKO ホーム">
+        <svg viewBox="76 118 260 214" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="gk-head" x1="118" y1="119" x2="194" y2="195" gradientUnits="userSpaceOnUse"><stop stop-color="#3BD8A5"/><stop offset="1" stop-color="#25C795"/></linearGradient>
+            <linearGradient id="gk-body" x1="88" y1="208" x2="255" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#39D6A2"/><stop offset=".56" stop-color="#2BCF99"/><stop offset="1" stop-color="#20BD89"/></linearGradient>
+            <linearGradient id="gk-over" x1="190" y1="228" x2="252" y2="326" gradientUnits="userSpaceOnUse"><stop stop-color="#20B987"/><stop offset=".58" stop-color="#159F73"/><stop offset="1" stop-color="#15966D"/></linearGradient>
+            <linearGradient id="gk-char" x1="229" y1="202" x2="322" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#242827"/><stop offset="1" stop-color="#101312"/></linearGradient>
+            <linearGradient id="gk-charh" x1="226" y1="125" x2="292" y2="194" gradientUnits="userSpaceOnUse"><stop stop-color="#252928"/><stop offset="1" stop-color="#111413"/></linearGradient>
+            <clipPath id="gk-clip"><path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z"/></clipPath>
+            <mask id="gk-mask" maskUnits="userSpaceOnUse" x="70" y="195" width="275" height="145">
+              <rect x="70" y="195" width="275" height="145" fill="#fff"/>
+              <path d="M216.2 220.1C246.1 244.7 263.4 282.5 265.1 329.2" fill="none" stroke="#000" stroke-width="4.2" stroke-linecap="round"/>
+            </mask>
+          </defs>
+          <circle cx="259.6" cy="160.2" r="37.8" fill="url(#gk-charh)"/>
+          <circle cx="156.6" cy="157.1" r="38.2" fill="url(#gk-head)"/>
+          <g mask="url(#gk-mask)">
+            <path d="M219.2 219.2C237.2 208.2 254.4 203.8 273.4 204.6C309.3 206.1 334.7 235.3 334.7 274.7V305.1C334.7 319.1 324.1 329.5 310.2 329.5H267.1C266.1 288.2 251.1 251.8 219.2 219.2Z" fill="url(#gk-char)"/>
+            <path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z" fill="url(#gk-body)"/>
+            <g clip-path="url(#gk-clip)"><path d="M212.2 224.1C240.2 246.2 258.6 280.1 262.5 316.7L263 330C246.7 319.2 227.6 313.1 208.2 313.1C190.6 313.1 175.5 319.8 162.7 325.9C165.7 292.5 179.3 258.5 199.1 237.6C203.2 233.2 207.6 228.7 212.2 224.1Z" fill="url(#gk-over)" opacity=".94"/></g>
+          </g>
+        </svg>
+        <span class="brand-name">KIKO</span>
+      </a>
+      <nav class="site-nav" aria-label="メインナビゲーション">
+        <a href="/employees?lang=ja">AI 社員</a>
+        <a class="is-active" href="/ja/" aria-current="page">製品紹介</a>
+        <a href="/ja/docs/">ドキュメント</a>
+        <a href="/ja/blog/">ブログ</a>
+        <a href="/ja/angel/">エンジェル企業</a>
+      </nav>
+    </div>
     <div class="head-actions">
-      <div class="lang-group" aria-label="言語選択">
-        <a class="lang-link" href="/about/" hreflang="zh-CN" lang="zh-CN" aria-label="簡体字中国語に切り替え">中</a>
-        <a class="lang-link" href="/zh-tw/" hreflang="zh-TW" lang="zh-TW" aria-label="繁体字中国語に切り替え">繁</a>
-        <a class="lang-link" href="/en/" hreflang="en" lang="en" aria-label="英語に切り替え">EN</a>
-        <a class="lang-link" href="/ko/" hreflang="ko" lang="ko" aria-label="韓国語に切り替え">KO</a>
-        <a class="lang-link" href="/ja/" hreflang="ja" lang="ja" aria-current="page">日本語</a>
-        <a class="lang-link" href="/ar/" hreflang="ar" lang="ar" aria-label="アラビア語に切り替え">AR</a>
-      </div>
-      <a class="gh-link" href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener">GitHub</a>
-      <a class="btn" href="/login?lang=ja">アプリを開く</a>
+      <a class="gh-link" href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+        <span>GitHub</span>
+      </a>
+      <details class="lang-menu" id="langMenu">
+        <summary class="lang-trigger" aria-label="言語を切り替え">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M1.8 8h12.4M8 1.8c1.7 1.8 2.6 3.9 2.6 6.2S9.7 12.4 8 14.2C6.3 12.4 5.4 10.3 5.4 8S6.3 3.6 8 1.8Z"/></svg>
+          <span>JA</span>
+          <svg class="ico-chev" viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg>
+        </summary>
+        <div class="lang-panel" role="menu">
+          <a class="lang-link" href="/about/" hreflang="zh-CN" lang="zh-CN">简体中文</a>
+          <a class="lang-link" href="/zh-tw/" hreflang="zh-TW" lang="zh-TW">繁體中文</a>
+          <a class="lang-link" href="/en/" hreflang="en" lang="en">English</a>
+          <a class="lang-link" href="/ko/" hreflang="ko" lang="ko">한국어</a>
+          <a class="lang-link" href="/ja/" hreflang="ja" lang="ja" aria-current="page">日本語</a>
+          <a class="lang-link" href="/ar/" hreflang="ar" lang="ar">العربية</a>
+        </div>
+      </details>
+      <a class="login-link" href="/login?lang=ja">ログイン</a>
+      <a class="head-cta" href="/register?lang=ja">無料で開始</a>
+      <button type="button" class="nav-toggle" id="navToggle" aria-expanded="false" aria-controls="mobileNav" aria-label="ナビゲーションメニューを開閉">
+        <svg class="ico-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="ico-close" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
     </div>
   </div>
 </header>
+
+<nav class="mobile-nav" id="mobileNav" aria-label="モバイルナビゲーション" hidden>
+  <div class="mobile-nav-list">
+    <a href="/employees?lang=ja">AI 社員</a>
+    <a class="is-active" href="/ja/" aria-current="page">製品紹介</a>
+    <a href="/ja/docs/">ドキュメント</a>
+    <a href="/ja/blog/">ブログ</a>
+    <a href="/ja/angel/">エンジェル企業</a>
+  </div>
+  <div class="mobile-nav-foot">
+    <a class="gh-link" href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener noreferrer">
+      <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
+      <span>GitHub</span>
+    </a>
+    <a class="login-link" href="/login?lang=ja">ログイン</a>
+    <a class="head-cta" href="/register?lang=ja">無料で開始</a>
+  </div>
+</nav>
 
 <main id="top">
 
   <section class="hero">
     <div class="wrap hero-inner">
+      <p class="hero-kicker"><span class="kicker-dot" aria-hidden="true"></span>製品紹介 · KIKONOW</p>
       <h1>
         <span class="ln"><span>すべての業務に、</span></span>
         <span class="ln"><span>専任の AI 同僚を</span></span>
       </h1>
-      <p class="hero-lead">職種ごとに役割を定義し、モデル・Skill・MCP ツールを紐付け。自社サーバーで運用し、チームチャットからそのまま業務を依頼。時間のかかる処理はバックグラウンドへ任せ、重要な判断だけ人が承認できます。</p>
+      <p class="hero-lead">職種ごとに役割を定義し、モデル・Skill・MCP ツールを紐付け。KIKO クラウドでも自社サーバーでのセルフホストでも稼働でき、チームチャットからそのまま業務を依頼。時間のかかる処理はバックグラウンドへ任せ、重要な判断だけ人が承認できます。</p>
       <div class="hero-cta">
-        <a class="btn btn-lg" href="/login?lang=ja">kikoteam.com を開く</a>
-        <a class="hero-alt" href="#deploy">またはローカルでセルフホスト</a>
+        <a class="btn-mint-lg" href="/register?lang=ja">無料で始める</a>
+        <a class="btn-outline-lg" href="/employees?lang=ja">AI 社員広場を見る</a>
+        <a class="hero-alt" href="#deploy">ローカルでセルフホスト</a>
       </div>
     </div>
 
@@ -755,8 +1016,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
           <div class="dir" id="taskDir">/workspace/q3-reconcile</div>
           <ol class="steps" id="taskSteps"></ol>
           <div class="wb-actions">
-            <button type="button">補足を追加</button>
-            <button type="button">タスクを停止</button>
+            <button type="button" id="wbAppendBtn">補足を追加</button>
+            <button type="button" id="wbToggleBtn">タスクを停止</button>
           </div>
           <p class="wb-note" id="taskNote">メイン会話はサンドボックスをブロックせず、タスクは隔離されたプロジェクトフォルダで実行されます。</p>
         </aside>
@@ -764,9 +1025,25 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
     </div>
   </section>
 
-  <section class="sec" id="flow">
+  <nav class="sub-nav" id="subNav" aria-label="ページ内目次">
+    <div class="wrap">
+      <div class="sub-nav-track">
+        <a class="sub-link is-active" href="#workflow" data-section="workflow" aria-current="location"><span class="sub-num mono">01</span><span>仕組み</span></a>
+        <a class="sub-link" href="#capabilities" data-section="capabilities"><span class="sub-num mono">02</span><span>コア機能</span></a>
+        <a class="sub-link" href="#architecture" data-section="architecture"><span class="sub-num mono">03</span><span>構成とセキュリティ</span></a>
+        <a class="sub-link" href="#catalog" data-section="catalog"><span class="sub-num mono">04</span><span>組み込みカタログ</span></a>
+        <a class="sub-link" href="#deploy" data-section="deploy"><span class="sub-num mono">05</span><span>導入と FAQ</span></a>
+      </div>
+    </div>
+  </nav>
+
+  <section class="sec" id="workflow">
     <div class="wrap">
       <div class="sec-head rv">
+        <div class="sec-eyebrow">
+          <span class="sec-num mono">01</span>
+          <span class="sec-tag">仕組み</span>
+        </div>
         <h2>会話は軽快に。実務はバックグラウンドで。</h2>
         <p class="sec-lead">すべてのセッションが 2 つの並列トラックで稼働します。フォアグラウンドで対話し、バックグラウンドで実行するため、2 万行のスプレッドシート集計中でもスレッドが止まりません。</p>
       </div>
@@ -797,9 +1074,13 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
     </div>
   </section>
 
-  <section class="sec" id="caps" style="padding-top:0">
+  <section class="sec sec-bordered" id="capabilities">
     <div class="wrap">
       <div class="sec-head rv">
+        <div class="sec-eyebrow">
+          <span class="sec-num mono">02</span>
+          <span class="sec-tag">コア機能</span>
+        </div>
         <h2>実務の委任に必要なすべてを一気通貫で</h2>
         <p class="sec-lead">単なるチャットにとどまらず、業務受付、進捗追跡、人の承認、成果物の引き渡しまでをひとつの連続したフローで結びます。</p>
       </div>
@@ -838,9 +1119,13 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
     </div>
   </section>
 
-  <section class="arch" id="arch">
+  <section class="arch" id="architecture">
     <div class="wrap">
       <div class="sec-head rv">
+        <div class="sec-eyebrow">
+          <span class="sec-num mono">03</span>
+          <span class="sec-tag">構成とセキュリティ</span>
+        </div>
         <h2>公開ドメインは 1 つだけ。その他はすべて社内網に閉じる。</h2>
         <p class="sec-lead">外部ネットワークに面するのは backend のみで、同梱の Web フロントエンドと API を提供します。アクティブなセッションはそれぞれ独立した agent-engine プロセスで隔離実行されます。</p>
       </div>
@@ -884,12 +1169,28 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
         <span>構成 <code>docker compose</code>（4 サービス）</span>
         <span>イメージ <code>ghcr.io/unrealm-ai/kikonow/*</code></span>
       </div>
+
+      <div class="arch-security rv">
+        <span class="sec-badge-amber">セキュリティ境界</span>
+        <h3>セキュリティ境界を明確にして運用する</h3>
+        <p class="arch-security-lead">現行の <code>sandbox-runner</code> は同一 OS アカウント上で永続プロジェクトディレクトリと子プロセスを実行する仕組みであり、<b>OS レベルまたはコンテナレベルの隔離は提供しません</b>。AI 社員が実行する Bash コマンドは <code>agent-engine</code> プロセスのファイルシステム権限とネットワーク権限を共有します。</p>
+        <ul class="arch-rules">
+          <li><b>信頼できるメンバーに限定</b>スクリプトやコードを実行する AI 社員は、まず信頼できる社内チームで試験運用し、不特定多数の外部ユーザーには公開しないでください。</li>
+          <li><b>内部ルートを遮断</b>リバースプロキシ側で <span class="mono">/api/internal/v1/</span> および <span class="mono">/mcp/*</span> への外部アクセスを必ずブロックしてください。</li>
+          <li><b>新規登録をロックダウン</b>初期管理者アカウントを速やかに取得し、外部メンバーを招待する前に SMTP メール送信の設定とメール認証を有効化してください。</li>
+        </ul>
+        <a class="arch-security-more" href="https://github.com/unrealm-ai/kikonow/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">セキュリティポリシー全文を読む</a>
+      </div>
     </div>
   </section>
 
   <section class="sec" id="catalog">
     <div class="wrap">
       <div class="sec-head rv">
+        <div class="sec-eyebrow">
+          <span class="sec-num mono">04</span>
+          <span class="sec-tag">組み込みカタログ</span>
+        </div>
         <h2>導入初日からそのまま働ける標準カタログ</h2>
         <p class="sec-lead">公式カタログは起動時に自動同期されます。職種テンプレートを選んでモデルを紐付けるだけで、白紙からプロンプトを書かずに業務の依頼を始められます。</p>
       </div>
@@ -956,13 +1257,23 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
         <div class="cat-item"><b>bash_list</b><span>プロセス一覧</span></div>
       </div>
 
-      <p class="cat-note">すべてのテンプレート、Skill、MCP プラグインはプラットフォーム上で自由に編集でき、自社ワークフローに合わせたバージョン管理付き能力パッケージとして再構成できます。<a href="/ja/templates/" style="color:var(--mint-deep);border-bottom:1px solid rgba(13,107,78,.35)">テンプレート一覧を見る</a></p>
+      <div class="catalog-cta rv">
+        <p>オープンソース版には 7 種の職種テンプレート、12 種の公式 Skill、13 種の MCP プラグイン、11 種のサンドボックスツールを標準同梱。クラウド版 kikoteam.com では 11 種以上の厳選ロールも利用でき、いずれも社内フローに合わせて編集・再パッケージ化できます。</p>
+        <div class="catalog-cta-actions">
+          <a class="btn-outline" href="/employees?lang=ja">AI 社員広場を見る</a>
+          <a class="text-link" href="/ja/templates/">オープンソーステンプレートを見る</a>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section class="sec" id="deploy" style="padding-top:0">
+  <section class="sec sec-bordered" id="deploy">
     <div class="wrap">
       <div class="sec-head rv">
+        <div class="sec-eyebrow">
+          <span class="sec-num mono">05</span>
+          <span class="sec-tag">導入と FAQ</span>
+        </div>
         <h2>1 コマンドで全スタックを起動</h2>
         <p class="sec-lead">ホストに必要なのは Docker と Compose v2 だけ。Go、Node.js、Python、PostgreSQL はすべてコンテナに同梱されており、手動でのランタイム構築は不要です。</p>
       </div>
@@ -999,51 +1310,33 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
             </li>
           </ol>
           <div class="deploy-cta">
-            <a class="btn" href="https://github.com/unrealm-ai/kikonow/blob/main/docs/deployment.md" target="_blank" rel="noopener">デプロイガイド</a>
+            <a class="btn" href="/ja/docs/self-hosted-deployment/">セルフホスト導入ガイド</a>
+            <a class="btn-outline" href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener noreferrer">GitHub リポジトリ</a>
             <span class="hint">macOS 13.3+ または Linux</span>
           </div>
         </div>
       </div>
-    </div>
-  </section>
 
-  <section class="sec" style="padding-top:0">
-    <div class="wrap">
-      <div class="security rv">
-        <h2>セキュリティ境界を明確にして運用する</h2>
-        <p>現行の <code>sandbox-runner</code> は同一 OS アカウント上で永続プロジェクトディレクトリと子プロセスを実行する仕組みであり、<b>OS レベルまたはコンテナレベルの隔離は提供しません</b>。AI 社員が実行する Bash コマンドは <code>agent-engine</code> プロセスのファイルシステム権限とネットワーク権限を共有します。</p>
-        <ul class="rules">
-          <li><b>信頼できるメンバーに限定</b>スクリプトやコードを実行する AI 社員は、まず信頼できる社内チームで試験運用し、不特定多数の外部ユーザーには公開しないでください。</li>
-          <li><b>内部ルートを遮断</b>リバースプロキシ側で <span class="mono">/api/internal/v1/</span> および <span class="mono">/mcp/*</span> への外部アクセスを必ずブロックしてください。</li>
-          <li><b>新規登録をロックダウン</b>初期管理者アカウントを速やかに取得し、外部メンバーを招待する前に SMTP メール送信の設定とメール認証を有効化してください。</li>
-        </ul>
-        <a class="more" href="https://github.com/unrealm-ai/kikonow/blob/main/SECURITY.md" target="_blank" rel="noopener">セキュリティポリシー全文を読む</a>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec" style="padding-top:0">
-    <div class="wrap">
-      <div class="sec-head rv" style="margin-bottom:18px">
-        <h2>導入前によくある質問</h2>
-      </div>
-      <div class="faq rv">
-        <details>
-          <summary>パブリックサーバーは必要ですか？</summary>
-          <p>いいえ、不要です。IM 連携は社内ネットワークからのアウトバウンド常時接続を利用するため、Feishu・DingTalk・WeCom のいずれも公開インバウンドポートを必要としません。ローカル起動時はデフォルトでループバックにバインドされ、チーム共有時は <code>backend</code> を社内ドメイン配下に配置するだけで利用できます。</p>
-        </details>
-        <details>
-          <summary>データとモデルへのリクエストはどこに送信されますか？</summary>
-          <p>プラットフォーム本体、データベース、セッションのプロジェクトディレクトリはすべて自社サーバーや社内ネットワーク内に留まります。モデルの推論リクエストは、セルフホストの推論サーバーやプライベート互換ゲートウェイを含め、お客様自身が設定したアップストリーム先にのみ送信されます。</p>
-        </details>
-        <details>
-          <summary>既製の SaaS チャットアシスタントと何が違いますか？</summary>
-          <p>AI 社員、能力パッケージ、権限設定、セッション成果物の完全な所有権を自社で保持できます。部門やグループ単位の権限制御のもとで、社内 MCP サーバー、非公開ドキュメント、イントラネットデータと接続可能です。一方、KIKO クラウドを利用しない場合はアップグレードやインフラ運用を自社で管理する構成になります。</p>
-        </details>
-        <details>
-          <summary>KIKO をマルチテナント SaaS として再販できますか？</summary>
-          <p>いいえ、できません。KIKO は商用追加条件付き Apache 2.0 ライセンスで提供されています。書面による許諾なく、KIKO またはその派生物をマルチテナント SaaS として商用提供すること、およびブランド表記を削除することは禁止されています。自社内のセルフホスト運用や単一顧客向けプライベートデプロイは許可されます。</p>
-        </details>
+      <div class="deploy-faq rv">
+        <h3 class="deploy-faq-title">導入前によくある質問</h3>
+        <div class="faq">
+          <details>
+            <summary>パブリックサーバーは必要ですか？</summary>
+            <p>いいえ、不要です。IM 連携は社内ネットワークからのアウトバウンド常時接続を利用するため、Feishu・DingTalk・WeCom のいずれも公開インバウンドポートを必要としません。ローカル起動時はデフォルトでループバックにバインドされ、チーム共有時は <code>backend</code> を社内ドメイン配下に配置するだけで利用できます。</p>
+          </details>
+          <details>
+            <summary>データとモデルへのリクエストはどこに送信されますか？</summary>
+            <p>プラットフォーム本体、データベース、セッションのプロジェクトディレクトリはすべて自社サーバーや社内ネットワーク内に留まります。モデルの推論リクエストは、セルフホストの推論サーバーやプライベート互換ゲートウェイを含め、お客様自身が設定したアップストリーム先にのみ送信されます。</p>
+          </details>
+          <details>
+            <summary>既製の SaaS チャットアシスタントと何が違いますか？</summary>
+            <p>AI 社員、能力パッケージ、権限設定、セッション成果物の完全な所有権を自社で保持できます。部門やグループ単位の権限制御のもとで、社内 MCP サーバー、非公開ドキュメント、イントラネットデータと接続可能です。一方、KIKO クラウドを利用しない場合はアップグレードやインフラ運用を自社で管理する構成になります。</p>
+          </details>
+          <details>
+            <summary>KIKO をマルチテナント SaaS として再販できますか？</summary>
+            <p>いいえ、できません。KIKO は商用追加条件付き Apache 2.0 ライセンスで提供されています。書面による許諾なく、KIKO またはその派生物をマルチテナント SaaS として商用提供すること、およびブランド表記を削除することは禁止されています。自社内のセルフホスト運用や単一顧客向けプライベートデプロイは許可されます。</p>
+          </details>
+        </div>
       </div>
     </div>
   </section>
@@ -1055,8 +1348,12 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
       <h2 id="cta-title">運用不要で始められるマネージドクラウド</h2>
       <p>kikoteam.com では同一プラットフォームをブラウザから即座に利用でき、ワークスペース単位で権限とデータを厳格に分離しています。</p>
       <p class="cta-note">5〜30 名規模のチームですか？ <a href="/ja/angel/">エンジェル企業共創プログラム（Day 0 からの無償伴走・5 社限定）</a>をご覧ください</p>
+      <p class="cta-meta">Unrealm AI が開発し、KIKO Open Source License（商用追加条件付き Apache 2.0）で公開しています。</p>
     </div>
-    <a class="btn btn-mint" href="/login?lang=ja">kikoteam.com を開く</a>
+    <div class="cta-actions">
+      <a class="btn-mint-lg" href="/register?lang=ja">無料で始める</a>
+      <a class="btn-dark-ghost" href="/login?lang=ja">ワークベンチにログイン</a>
+    </div>
   </div>
 </section>
 
@@ -1065,26 +1362,26 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
     <div class="foot-top">
       <div class="foot-brand">
         <svg viewBox="76 118 260 214" fill="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="gk2-head" x1="118" y1="119" x2="194" y2="195" gradientUnits="userSpaceOnUse"><stop stop-color="#3BD8A5"/><stop offset="1" stop-color="#25C795"/></linearGradient>
-          <linearGradient id="gk2-body" x1="88" y1="208" x2="255" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#39D6A2"/><stop offset=".56" stop-color="#2BCF99"/><stop offset="1" stop-color="#20BD89"/></linearGradient>
-          <linearGradient id="gk2-over" x1="190" y1="228" x2="252" y2="326" gradientUnits="userSpaceOnUse"><stop stop-color="#20B987"/><stop offset=".58" stop-color="#159F73"/><stop offset="1" stop-color="#15966D"/></linearGradient>
-          <linearGradient id="gk2-char" x1="229" y1="202" x2="322" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#242827"/><stop offset="1" stop-color="#101312"/></linearGradient>
-          <linearGradient id="gk2-charh" x1="226" y1="125" x2="292" y2="194" gradientUnits="userSpaceOnUse"><stop stop-color="#252928"/><stop offset="1" stop-color="#111413"/></linearGradient>
-          <clipPath id="gk2-clip"><path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z"/></clipPath>
-          <mask id="gk2-mask" maskUnits="userSpaceOnUse" x="70" y="195" width="275" height="145">
-            <rect x="70" y="195" width="275" height="145" fill="#fff"/>
-            <path d="M216.2 220.1C246.1 244.7 263.4 282.5 265.1 329.2" fill="none" stroke="#000" stroke-width="4.2" stroke-linecap="round"/>
-          </mask>
-        </defs>
-        <circle cx="259.6" cy="160.2" r="37.8" fill="url(#gk2-charh)"/>
-        <circle cx="156.6" cy="157.1" r="38.2" fill="url(#gk2-head)"/>
-        <g mask="url(#gk2-mask)">
-          <path d="M219.2 219.2C237.2 208.2 254.4 203.8 273.4 204.6C309.3 206.1 334.7 235.3 334.7 274.7V305.1C334.7 319.1 324.1 329.5 310.2 329.5H267.1C266.1 288.2 251.1 251.8 219.2 219.2Z" fill="url(#gk2-char)"/>
-          <path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z" fill="url(#gk2-body)"/>
-          <g clip-path="url(#gk2-clip)"><path d="M212.2 224.1C240.2 246.2 258.6 280.1 262.5 316.7L263 330C246.7 319.2 227.6 313.1 208.2 313.1C190.6 313.1 175.5 319.8 162.7 325.9C165.7 292.5 179.3 258.5 199.1 237.6C203.2 233.2 207.6 228.7 212.2 224.1Z" fill="url(#gk2-over)" opacity=".94"/></g>
-        </g>
-      </svg>
+          <defs>
+            <linearGradient id="gk2-head" x1="118" y1="119" x2="194" y2="195" gradientUnits="userSpaceOnUse"><stop stop-color="#3BD8A5"/><stop offset="1" stop-color="#25C795"/></linearGradient>
+            <linearGradient id="gk2-body" x1="88" y1="208" x2="255" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#39D6A2"/><stop offset=".56" stop-color="#2BCF99"/><stop offset="1" stop-color="#20BD89"/></linearGradient>
+            <linearGradient id="gk2-over" x1="190" y1="228" x2="252" y2="326" gradientUnits="userSpaceOnUse"><stop stop-color="#20B987"/><stop offset=".58" stop-color="#159F73"/><stop offset="1" stop-color="#15966D"/></linearGradient>
+            <linearGradient id="gk2-char" x1="229" y1="202" x2="322" y2="330" gradientUnits="userSpaceOnUse"><stop stop-color="#242827"/><stop offset="1" stop-color="#101312"/></linearGradient>
+            <linearGradient id="gk2-charh" x1="226" y1="125" x2="292" y2="194" gradientUnits="userSpaceOnUse"><stop stop-color="#252928"/><stop offset="1" stop-color="#111413"/></linearGradient>
+            <clipPath id="gk2-clip"><path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z"/></clipPath>
+            <mask id="gk2-mask" maskUnits="userSpaceOnUse" x="70" y="195" width="275" height="145">
+              <rect x="70" y="195" width="275" height="145" fill="#fff"/>
+              <path d="M216.2 220.1C246.1 244.7 263.4 282.5 265.1 329.2" fill="none" stroke="#000" stroke-width="4.2" stroke-linecap="round"/>
+            </mask>
+          </defs>
+          <circle cx="259.6" cy="160.2" r="37.8" fill="url(#gk2-charh)"/>
+          <circle cx="156.6" cy="157.1" r="38.2" fill="url(#gk2-head)"/>
+          <g mask="url(#gk2-mask)">
+            <path d="M219.2 219.2C237.2 208.2 254.4 203.8 273.4 204.6C309.3 206.1 334.7 235.3 334.7 274.7V305.1C334.7 319.1 324.1 329.5 310.2 329.5H267.1C266.1 288.2 251.1 251.8 219.2 219.2Z" fill="url(#gk2-char)"/>
+            <path d="M77 275.5C77 235.8 103.1 208.6 136.4 204.5C164.8 201 189.1 212.3 212.7 229.1C244.2 251.5 261.8 287.2 263 329.3C246.7 319.2 227.6 313.1 208.2 313.1C188.9 313.1 173.3 320.7 157.1 326.3C145.4 330.3 132.8 330 117.1 330H101.8C87.9 330 77 319.2 77 305.2V275.5Z" fill="url(#gk2-body)"/>
+            <g clip-path="url(#gk2-clip)"><path d="M212.2 224.1C240.2 246.2 258.6 280.1 262.5 316.7L263 330C246.7 319.2 227.6 313.1 208.2 313.1C190.6 313.1 175.5 319.8 162.7 325.9C165.7 292.5 179.3 258.5 199.1 237.6C203.2 233.2 207.6 228.7 212.2 224.1Z" fill="url(#gk2-over)" opacity=".94"/></g>
+          </g>
+        </svg>
         <div>
           <div class="n">KIKO</div>
           <div class="t">エンタープライズ AI 社員協業プラットフォーム</div>
@@ -1093,43 +1390,44 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
       <div class="foot-links">
         <div class="foot-col">
           <b>プロダクト</b>
-          <a href="/login?lang=ja">kikoteam.com</a>
-          <a href="/ja/templates/">テンプレート</a>
+          <a href="/?lang=ja">ホーム</a>
+          <a href="/employees?lang=ja">AI 社員</a>
+          <a href="/ja/">製品紹介</a>
           <a href="/ja/angel/">エンジェル企業</a>
-          <a href="#flow">仕組み</a>
-          <a href="#caps">機能</a>
-          <a href="#catalog">組み込みカタログ</a>
         </div>
         <div class="foot-col">
           <b>ドキュメント</b>
           <a href="/ja/docs/">ドキュメントトップ</a>
-          <a href="/ja/docs/overview/">プラットフォーム概要</a>
           <a href="/ja/docs/quickstart/">5 分クイックスタート</a>
-          <a href="https://github.com/unrealm-ai/kikonow/blob/main/docs/deployment.md" target="_blank" rel="noopener">デプロイガイド</a>
+          <a href="/ja/docs/im-channels/">IM チャネル連携</a>
+          <a href="/ja/docs/skills-and-mcp/">Skills &amp; MCP</a>
+          <a href="/ja/docs/self-hosted-deployment/">セルフホスト構築</a>
         </div>
         <div class="foot-col">
-          <b>ブログ・フィード</b>
+          <b>ブログ・カタログ</b>
           <a href="/ja/blog/">ブログトップ</a>
-          <a href="/ja/blog/enterprise-ai-employee-platform-guide/">導入ガイド</a>
-          <a href="/ja/blog/rss.xml">RSS フィード</a>
-          <a href="/llms.txt">llms.txt</a>
-          <a href="/llms-full.txt">llms-full.txt</a>
-          <a href="/sitemap.xml">sitemap.xml</a>
+          <a href="/ja/blog/enterprise-ai-employee-platform-guide/">導入選定ガイド</a>
+          <a href="/ja/blog/rpa-vs-ai-digital-employee/">RPA vs AI 社員</a>
+          <a href="/ja/blog/openclaw-vs-kiko-cloud/">OpenClaw 比較</a>
+          <a href="/ja/templates/">テンプレート一覧</a>
         </div>
         <div class="foot-col">
-          <b>プロジェクト</b>
-          <a href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener">GitHub</a>
+          <b>オープンソース・連絡先</b>
+          <a href="https://github.com/unrealm-ai/kikonow" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/unrealm-ai/kikonow/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">セキュリティ</a>
+          <a href="https://github.com/unrealm-ai/kikonow/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">ライセンス</a>
+          <a href="/llms.txt">llms.txt</a>
           <button type="button" data-kiko-site-contact-trigger>お問い合わせ</button>
-          <a href="https://github.com/unrealm-ai/kikonow/blob/main/SECURITY.md" target="_blank" rel="noopener">セキュリティ</a>
-          <a href="https://github.com/unrealm-ai/kikonow/blob/main/LICENSE" target="_blank" rel="noopener">ライセンス</a>
-          <a href="https://weizhilingyu.com" target="_blank" rel="noopener" data-kiko-site-company>Unrealm AI</a>
-          <a href="/about/" hreflang="zh-CN" lang="zh-CN">中</a>
-          <a href="/zh-tw/" hreflang="zh-TW" lang="zh-TW">繁體</a>
-          <a href="/en/" hreflang="en" lang="en">EN</a>
-          <a href="/ko/" hreflang="ko" lang="ko">KO</a>
-          <a href="/ar/" hreflang="ar" lang="ar">العربية</a>
+          <a href="https://weizhilingyu.com" target="_blank" rel="noopener noreferrer" data-kiko-site-company>Unrealm AI</a>
         </div>
       </div>
+    </div>
+    <div class="foot-locales" aria-label="その他の言語">
+      <a href="/about/" hreflang="zh-CN" lang="zh-CN">简体中文</a>
+      <a href="/zh-tw/" hreflang="zh-TW" lang="zh-TW">繁體中文</a>
+      <a href="/en/" hreflang="en" lang="en">English</a>
+      <a href="/ko/" hreflang="ko" lang="ko">한국어</a>
+      <a href="/ar/" hreflang="ar" lang="ar">العربية</a>
     </div>
     <div class="foot-bottom">
       <p>KIKO Open Source License（商用追加条件付き Apache 2.0）の下で公開されています。サードパーティ帰属表記は NOTICE をご覧ください。Unrealm AI が開発しており、化粧品ブランドの KIKO MILANO、第三者のバーチャルアバター、および kikoteam.com.br とは一切関係ありません。</p>
@@ -1151,6 +1449,98 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   function onScroll(){ head.classList.toggle("scrolled", window.scrollY > 12); }
   onScroll(); window.addEventListener("scroll", onScroll, {passive:true});
 
+  /* ---------------- language switcher ---------------- */
+  var langMenu = document.getElementById("langMenu");
+  if (langMenu) {
+    document.addEventListener("click", function(e){
+      if (langMenu.open && !langMenu.contains(e.target)) langMenu.open = false;
+    });
+    document.addEventListener("keydown", function(e){
+      if (e.key === "Escape" && langMenu.open) {
+        langMenu.open = false;
+        var trigger = langMenu.querySelector("summary");
+        if (trigger) trigger.focus();
+      }
+    });
+  }
+
+  /* ---------------- mobile navigation drawer ---------------- */
+  var navToggle = document.getElementById("navToggle");
+  var mobileNav = document.getElementById("mobileNav");
+  if (navToggle && mobileNav) {
+    function setMobileNav(open){
+      navToggle.setAttribute("aria-expanded", open ? "true" : "false");
+      mobileNav.hidden = !open;
+    }
+    navToggle.addEventListener("click", function(e){
+      e.stopPropagation();
+      if (langMenu && langMenu.open) langMenu.open = false;
+      setMobileNav(mobileNav.hidden);
+    });
+    document.addEventListener("click", function(e){
+      if (!mobileNav.hidden && !mobileNav.contains(e.target) && !navToggle.contains(e.target)) {
+        setMobileNav(false);
+      }
+    });
+    document.addEventListener("keydown", function(e){
+      if (e.key === "Escape" && !mobileNav.hidden) {
+        setMobileNav(false);
+        navToggle.focus();
+      }
+    });
+    mobileNav.querySelectorAll("a").forEach(function(link){
+      link.addEventListener("click", function(){ setMobileNav(false); });
+    });
+    window.addEventListener("resize", function(){
+      if (window.innerWidth > 920 && !mobileNav.hidden) setMobileNav(false);
+    });
+  }
+
+  /* ---------------- sticky sub-nav spy ---------------- */
+  var subLinks = [].slice.call(document.querySelectorAll(".sub-link[data-section]"));
+  var sections = subLinks.map(function(a){
+    return document.getElementById(a.getAttribute("data-section"));
+  }).filter(Boolean);
+
+  function setActiveSection(id){
+    subLinks.forEach(function(a){
+      var on = a.getAttribute("data-section") === id;
+      a.classList.toggle("is-active", on);
+      if (on) a.setAttribute("aria-current", "location");
+      else a.removeAttribute("aria-current");
+    });
+  }
+
+  if (sections.length) {
+    function pickActive(){
+      var nearBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40;
+      if (nearBottom) {
+        setActiveSection(sections[sections.length - 1].id);
+        return;
+      }
+      var current = sections[0].id;
+      for (var j = 0; j < sections.length; j++) {
+        if (sections[j].getBoundingClientRect().top <= 160) {
+          current = sections[j].id;
+        }
+      }
+      setActiveSection(current);
+    }
+
+    if ("IntersectionObserver" in window) {
+      var spyIo = new IntersectionObserver(pickActive, {rootMargin:"-140px 0px -55% 0px", threshold:[0, 0.25]});
+      sections.forEach(function(sec){ spyIo.observe(sec); });
+    }
+    pickActive();
+    window.addEventListener("scroll", pickActive, {passive:true});
+    subLinks.forEach(function(a){
+      a.addEventListener("click", function(){
+        setActiveSection(a.getAttribute("data-section"));
+      });
+    });
+  }
+
+  /* ---------------- reveal ---------------- */
   var rv = [].slice.call(document.querySelectorAll(".rv"));
   if (reduce || !("IntersectionObserver" in window)) {
     rv.forEach(function(el){ el.classList.add("in"); });
@@ -1222,6 +1612,8 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   var taskNote = document.getElementById("taskNote");
   var wbTitle = document.getElementById("wbTitle");
   var wbSub = document.getElementById("wbSub");
+  var wbAppendBtn = document.getElementById("wbAppendBtn");
+  var wbToggleBtn = document.getElementById("wbToggleBtn");
 
   function esc(s){ return String(s).replace(/[&<>]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;"}[c]; }); }
 
@@ -1280,8 +1672,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
       return '<li class="' + (i < p ? "on" : "") + '"><span class="n">' + String(i + 1).padStart(2, "0") + '</span>' +
         esc(s) + '<span class="d">' + (i < p ? sc.task.times[i] : "") + '</span></li>';
     }).join("");
-    var actBtn = document.querySelectorAll(".wb-actions button")[1];
-    if (actBtn) actBtn.textContent = p >= total ? "再実行" : "タスクを停止";
+    if (wbToggleBtn) wbToggleBtn.textContent = p >= total ? "再実行" : "タスクを停止";
     taskNote.textContent = p >= total
       ? "タスクが完了しました。成果物はレビュー・再実行・アーカイブのためセッションフォルダに保持されます。"
       : "メイン会話はサンドボックスをブロックせず、タスクは隔離されたプロジェクトフォルダで実行されます。";
@@ -1317,6 +1708,28 @@ a:focus-visible,button:focus-visible,input:focus-visible,summary:focus-visible{o
   roster.forEach(function(b){
     b.addEventListener("click", function(){ select(b.getAttribute("data-scene")); });
   });
+
+  if (wbAppendBtn) {
+    wbAppendBtn.addEventListener("click", function(){
+      var input = document.getElementById("chatInput");
+      if (input) input.focus();
+    });
+  }
+  if (wbToggleBtn) {
+    wbToggleBtn.addEventListener("click", function(){
+      var scene = state.current;
+      var total = scenes[scene].task.steps.length;
+      if (state.progress[scene] >= total) {
+        state.progress[scene] = 0;
+        renderChat("top"); renderTask();
+        startAuto(scene);
+      } else {
+        if (state.timers[scene]) { clearInterval(state.timers[scene]); state.timers[scene] = null; }
+        state.progress[scene] = total;
+        renderChat("bottom"); renderTask();
+      }
+    });
+  }
 
   document.getElementById("chatForm").addEventListener("submit", function(e){
     e.preventDefault();

@@ -642,6 +642,15 @@ export function landingUrl(locale: LocaleCode = currentLocale.value): string {
   return '/en/';
 }
 
+export function angelUrl(locale: LocaleCode = currentLocale.value): string {
+  if (locale === 'zh-CN') return '/angel/';
+  if (locale === 'zh-TW') return '/zh-tw/angel/';
+  if (locale === 'ko-KR') return '/ko/angel/';
+  if (locale === 'ja-JP') return '/ja/angel/';
+  if (locale === 'ar-SA') return '/ar/angel/';
+  return '/en/angel/';
+}
+
 export function docsUrl(subPath = '', locale: LocaleCode = currentLocale.value): string {
   const prefix =
     locale === 'zh-CN'
@@ -738,6 +747,7 @@ export function useI18n() {
     compareLocaleText,
     listSeparator,
     landingUrl,
+    angelUrl,
     docsUrl,
     blogUrl,
     templatesUrl,
