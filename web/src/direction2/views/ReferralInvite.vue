@@ -14,8 +14,14 @@ const linkInput = ref<HTMLTextAreaElement>();
 const url = computed(() => code.value ? new URL(`/r/${code.value}`, location.origin).href : '');
 let active = true;
 let refreshRequest: AbortController | undefined;
+let refreshPending = false;
 
 async function refresh() {
+  // A read racing first-time creation can still return an empty code.
+  if (loading.value) {
+    refreshPending = true;
+    return;
+  }
   refreshRequest?.abort();
   const request = refreshRequest = new AbortController();
   try {
@@ -35,6 +41,7 @@ async function showInvite() {
   open.value = true;
   error.value = notice.value = '';
   if (loading.value) return;
+  refreshRequest?.abort();
   loading.value = true;
   try {
     const result = await referralsApi.create();
@@ -46,6 +53,10 @@ async function showInvite() {
     if (active) error.value = e instanceof Error ? e.message : t('shell.referral.createFailed');
   } finally {
     loading.value = false;
+    if (active && refreshPending) {
+      refreshPending = false;
+      void refresh();
+    }
   }
 }
 async function copyInvite() {

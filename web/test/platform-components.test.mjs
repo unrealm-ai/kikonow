@@ -457,6 +457,58 @@ test('referral reward trigger has a gift icon and reward badge and still opens t
   }
 });
 
+for (const timing of ['before', 'during']) {
+  test(`referral refresh started ${timing} initial link creation cannot erase the new link`, async () => {
+    const code = 'caab2b4c-4c4a-45fe-8fc1-e26b2c715753';
+    const oldRead = Promise.withResolvers();
+    const create = Promise.withResolvers();
+    let reads = 0, writes = 0, created = false, enabled = true;
+    globalThis.fetch = async (url, init) => {
+      assert.equal(url, '/api/v1/referrals/me');
+      if (init.method === 'POST') {
+        writes++;
+        return create.promise;
+      }
+      reads++;
+      if (reads === 1) return Response.json({enabled});
+      if (!created) return oldRead.promise;
+      return Response.json(enabled ? {enabled, code} : {enabled});
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({render: () => h(ReferralInvite)});
+    const tick = async () => { await new Promise(resolve => setTimeout(resolve, 50)); await nextTick(); };
+    const refresh = () => document.dispatchEvent(new window.Event('visibilitychange'));
+    app.mount(host);
+    try {
+      await tick();
+      if (timing === 'before') refresh();
+      host.querySelector('.referral-trigger').click();
+      if (timing === 'during') refresh();
+      assert.equal(writes, 1);
+      created = true;
+      create.resolve(Response.json({enabled, code}));
+      await tick();
+      const input = document.querySelector('.referral-copy textarea');
+      const link = new URL('/r/' + code, window.location.origin).href;
+      assert.equal(input.value, link);
+      oldRead.resolve(Response.json({enabled:true}));
+      await tick();
+      assert.equal(input.value, link);
+      assert.equal(document.querySelector('.referral-copy button').disabled, false);
+      assert.equal(reads, 2);
+      enabled = false;
+      refresh();
+      await tick();
+      assert.ok(!host.querySelector('.referral-trigger'));
+      assert.equal(writes, 1);
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+}
+
 test('registration code send shows only the countdown after success, while submit still validates the code', async () => {
   let shouldFail = true;
   const sent = [];
