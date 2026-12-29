@@ -313,6 +313,48 @@ test('Dialog scheduling is under triggers, indicates its source, and allows only
     ]);
   } finally { await m.cleanup() }
 });
+test('Dialog scheduling isolates weekday and month day drafts by frequency and plan', async () => {
+  const base = {version:'1', status:'active', channel:'web', chat_type:'direct'};
+  const common = {timezone:'Asia/Shanghai', times:['09:00']};
+  const weekly = {...common, frequency:'weekly', weekdays:[3]};
+  const monthly = {...common, frequency:'monthly', month_days:[15, -1]};
+  const plans = [
+    {...base, schedule_id:'weekly', instruction:'更新项目周报', schedule:weekly},
+    {...base, schedule_id:'monthly', instruction:'更新项目月报', schedule:monthly},
+  ];
+  const m = await mount({handle:(url, init, body) => {
+    if (url.endsWith('/chat-schedules')) return Response.json({items:plans});
+    const plan = plans.find(p => url.endsWith('/chat-schedules/' + p.schedule_id));
+    return plan && init.method === 'PATCH' ? Response.json({...plan, version:'2', schedule:body.schedule}) : null;
+  }});
+  async function changeFrequency(direction) {
+    const frequency = document.querySelector('.n-base-selection');
+    frequency.click(); await pause();
+    for (const key of [direction, 'Enter']) {
+      frequency.dispatchEvent(new window.KeyboardEvent('keydown', {key, bubbles:true}));
+    }
+    await pause();
+  }
+  try {
+    await typeTab('会话定时任务');
+    button('改时间').click(); await pause();
+    await changeFrequency('ArrowDown');
+    assert.equal(document.querySelector('[placeholder="1, 15, -1"]').value, '');
+    fill('1, 15, -1', '1');
+    await changeFrequency('ArrowUp');
+    button('保存').click(); await pause();
+
+    const edit = [...document.querySelectorAll('button')].filter(b => b.textContent.trim() === '改时间');
+    edit[1].click(); await pause();
+    await changeFrequency('ArrowUp');
+    assert.equal(document.querySelector('[placeholder="1, 3, 5"]').value, '');
+    fill('1, 3, 5', '5');
+    await changeFrequency('ArrowDown');
+    button('保存').click(); await pause();
+    const patches = m.calls.filter(c => c.init.method === 'PATCH');
+    assert.deepEqual(patches.map(c => c.body.schedule), [weekly, monthly]);
+  } finally { await m.cleanup() }
+});
 test('Ordinary user cannot load dialog schedule configuration from the trigger panel',async()=>{
   const m=await mount({canManage:false});
   try {

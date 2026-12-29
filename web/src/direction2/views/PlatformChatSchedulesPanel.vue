@@ -16,7 +16,8 @@ const error = computed(() => !errorState.value ? '' : 'key' in errorState.value 
 const editorError = computed(() => !editorErrorState.value ? '' : 'key' in editorErrorState.value ? t(editorErrorState.value.key) : editorErrorState.value.raw);
 const editing = ref<ManagedChatSchedule>();
 const frequency = ref<ChatScheduleFrequency>('daily');
-const timezone = ref('Asia/Shanghai'), at = ref(''), times = ref('09:00'), days = ref('');
+const timezone = ref('Asia/Shanghai'), at = ref(''), times = ref('09:00');
+const weekdays = ref(''), monthDays = ref('');
 const interval = ref(1), minute = ref(0);
 let controller = new AbortController();
 const typeKeys: Record<ChatScheduleFrequency, MessageKey> = {
@@ -98,7 +99,8 @@ function open(row: ManagedChatSchedule) {
   const r = row.schedule;
   frequency.value = r.frequency; timezone.value = r.timezone || 'Asia/Shanghai';
   at.value = r.at || ''; times.value = r.times?.join(', ') || '09:00';
-  days.value = (r.frequency === 'weekly' ? r.weekdays : r.month_days)?.join(', ') || '';
+  weekdays.value = r.weekdays?.join(', ') || '';
+  monthDays.value = r.month_days?.join(', ') || '';
   interval.value = r.interval || 1; minute.value = r.minute || 0;
   editorErrorState.value = null; editing.value = row;
 }
@@ -113,8 +115,8 @@ function buildRule(): ChatScheduleRule {
     else r.minute = minute.value;
   } else {
     r.times = tokens(times.value);
-    if (r.frequency === 'weekly') r.weekdays = tokens(days.value).map(Number);
-    if (r.frequency === 'monthly') r.month_days = tokens(days.value).map(Number);
+    if (r.frequency === 'weekly') r.weekdays = tokens(weekdays.value).map(Number);
+    if (r.frequency === 'monthly') r.month_days = tokens(monthDays.value).map(Number);
   }
   return r;
 }
@@ -192,8 +194,8 @@ onUnmounted(() => controller.abort());
         </template>
         <template v-else>
           <NFormItem :label="t('chat.schedule.modal.times')"><NInput v-model:value="times" placeholder="09:00, 18:00" /></NFormItem>
-          <NFormItem v-if="frequency === 'weekly'" :label="t('chat.schedule.modal.weekdays')"><NInput v-model:value="days" placeholder="1, 3, 5" /></NFormItem>
-          <NFormItem v-if="frequency === 'monthly'" :label="t('chat.schedule.modal.monthDays')"><NInput v-model:value="days" placeholder="1, 15, -1" /></NFormItem>
+          <NFormItem v-if="frequency === 'weekly'" :label="t('chat.schedule.modal.weekdays')"><NInput v-model:value="weekdays" placeholder="1, 3, 5" /></NFormItem>
+          <NFormItem v-if="frequency === 'monthly'" :label="t('chat.schedule.modal.monthDays')"><NInput v-model:value="monthDays" placeholder="1, 15, -1" /></NFormItem>
         </template>
       </NForm>
       <template #footer>
