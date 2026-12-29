@@ -48,11 +48,9 @@ const selected = ref(props.selectedTaskId || ''),
   next = ref<string | null>(null),
   previous = ref<string[]>([]);
 let copyTimer: ReturnType<typeof setTimeout> | undefined;
-let generation = 0,
-  controller = new AbortController(),
-  timer: ReturnType<typeof setInterval> | undefined,
-  debounce: ReturnType<typeof setTimeout> | undefined,
-  busy = false;
+let request: AbortController | undefined;
+let timer: ReturnType<typeof setInterval> | undefined,
+  debounce: ReturnType<typeof setTimeout> | undefined;
 const filters = computed<TaskFilters>(() => ({
   cards_only: 'true',
   q: q.value.trim(),
@@ -144,28 +142,36 @@ const boardLanes = computed(() => {
     return { ...lane, items, count };
   });
 });
-async function load(silent = false) {
-  if (busy || document.hidden) return;
-  busy = true;
-  const g = generation;
-  if (!silent) loading.value = true;
+async function load(silent = false, turn?: { cursor: string; forward: boolean }) {
+  // A user action can supersede a poll while the pagination controls are enabled.
+  if (document.hidden || (request && (silent || loading.value))) return;
+  request?.abort();
+  request = new AbortController();
+  const { signal } = request;
+  const pageCursor = turn?.cursor ?? cursor.value;
+  loading.value = !silent;
   try {
     const page = await taskApi.list(
       activeWorkspaceId.value,
       filters.value,
-      cursor.value,
-      controller.signal,
+      pageCursor,
+      signal,
       true,
     );
-    if (g !== generation) return;
-    if (page.next_cursor && page.next_cursor === cursor.value)
+    if (signal.aborted) return;
+    if (page.next_cursor && page.next_cursor === pageCursor)
       throw new Error(t('tasks.shared.duplicateTaskCursor'));
+    if (turn) {
+      if (turn.forward) previous.value.push(cursor.value);
+      else previous.value.pop();
+      cursor.value = pageCursor;
+    }
     counts.value = page.status_counts || {};
     tasks.value = page.items;
     next.value = page.next_cursor;
     error.value = '';
   } catch (e) {
-    if (g === generation) {
+    if (!signal.aborted) {
       error.value = e instanceof Error ? e.message : t('tasks.list.error.loadFailed');
       if (e instanceof D2ApiError && [401, 403, 404].includes(e.status)) {
         counts.value = {};
@@ -174,17 +180,15 @@ async function load(silent = false) {
       }
     }
   } finally {
-    if (g === generation) {
-      busy = false;
+    if (!signal.aborted) {
+      request = undefined;
       loading.value = false;
     }
   }
 }
 function restart() {
-  generation++;
-  controller.abort();
-  controller = new AbortController();
-  busy = false;
+  request?.abort();
+  request = undefined;
   cursor.value = '';
   next.value = null;
   previous.value = [];
@@ -193,13 +197,8 @@ function restart() {
   void load();
 }
 function page(forward: boolean) {
-  if (busy) return;
-  if (forward && next.value) {
-    previous.value.push(cursor.value);
-    cursor.value = next.value;
-  } else if (!forward && previous.value.length)
-    cursor.value = previous.value.pop() || '';
-  void load();
+  const target = forward ? next.value : previous.value.at(-1);
+  if (target != null) void load(false, { cursor: target, forward });
 }
 function open(id: string) {
   drawerFullscreen.value = false;
@@ -243,8 +242,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', visibility);
 });
 onUnmounted(() => {
-  generation++;
-  controller.abort();
+  request?.abort();
   if (timer) clearInterval(timer);
   if (debounce) clearTimeout(debounce);
   if (copyTimer) clearTimeout(copyTimer);

@@ -268,6 +268,70 @@ test('task list reads Manager data with server search, paging and no legacy appr
   const m=await mount(List,url=>url.includes('/tasks?')?Response.json({items:[task(url.includes('cursor=next')?'two':'one')],next_cursor:url.includes('cursor=next')?null:'next'}):null);
   try {assert.match(m.host.textContent,/任务 one/);button('下一页').click();await wait();assert.match(m.host.textContent,/任务 two/);const input=m.host.querySelector('input');input.value='销售';input.dispatchEvent(new window.Event('input',{bubbles:true}));await wait(380);assert.ok(m.calls.some(c=>c.url.includes('q=%E9%94%80%E5%94%AE')&&!c.url.includes('cursor=next')));assert.ok(!m.calls.some(c=>/approvals|work-items|\/api\/workspaces/.test(c.url)));}finally{await m.cleanup();}
 });
+test('task pagination keeps the displayed page and its history when either direction fails', async () => {
+  let failNextRead = false;
+  const m = await mount(List, url => {
+    if (!url.includes('/tasks?')) return null;
+    if (failNextRead) {
+      failNextRead = false;
+      return Response.json({ error: { message: '暂时无法读取任务' } }, { status: 503 });
+    }
+    const second = url.includes('cursor=next');
+    return Response.json({ items: [task(second ? 'two' : 'one')], next_cursor: second ? null : 'next' });
+  });
+  try {
+    failNextRead = true;
+    button('下一页').click();
+    await wait();
+    assert.match(m.host.textContent, /暂时无法读取任务/);
+    assert.match(m.host.textContent, /任务 one/);
+    assert.equal(button('上一页').disabled, true);
+
+    button('下一页').click();
+    await wait();
+    assert.match(m.host.textContent, /任务 two/);
+    assert.doesNotMatch(m.host.textContent, /暂时无法读取任务/);
+    failNextRead = true;
+    button('上一页').click();
+    await wait();
+    assert.match(m.host.textContent, /暂时无法读取任务/);
+    assert.match(m.host.textContent, /任务 two/);
+    assert.equal(button('上一页').disabled, false);
+
+    button('上一页').click();
+    await wait();
+    assert.match(m.host.textContent, /任务 one/);
+    assert.equal(button('上一页').disabled, true);
+  } finally { await m.cleanup(); }
+});
+
+test('task pagination wins over a background refresh even if its response arrives late', async () => {
+  let finishRefresh;
+  let reads = 0;
+  const m = await mount(List, url => {
+    if (!url.includes('/tasks?')) return null;
+    if (url.includes('cursor=next')) return Response.json({ items: [task('two')], next_cursor: null });
+    if (++reads === 2) return new Promise(resolve => { finishRefresh = resolve; });
+    return Response.json({ items: [task('one')], next_cursor: 'next' });
+  });
+  try {
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await nextTick();
+    assert.ok(finishRefresh);
+    assert.equal(button('下一页').disabled, false);
+    button('下一页').click();
+    await wait();
+    assert.match(m.host.textContent, /任务 two/);
+
+    finishRefresh(Response.json({ items: [task('stale')], next_cursor: 'next' }));
+    await wait();
+    assert.match(m.host.textContent, /任务 two/);
+    assert.doesNotMatch(m.host.textContent, /任务 stale/);
+    assert.equal(button('下一页').disabled, true);
+    assert.equal(button('上一页').disabled, false);
+  } finally { await m.cleanup(); }
+});
+
 test('direct-linked task opens outside the loaded list and uses the common detail',async()=>{
   const m=await mount(List,()=>null,{selectedTaskId:'off-page'});
   try {assert.ok(document.querySelector('.task-detail-panel'));assert.match(document.body.textContent,/任务 off-page/);assert.ok(m.calls.some(c=>c.url.endsWith('/tasks/off-page')));assert.equal(Source.all.filter(s=>!s.closed).length,1);button('关闭任务详情').click();await wait();assert.ok(!m.calls.some(c=>c.url.endsWith('/stop')));}finally{await m.cleanup();}
