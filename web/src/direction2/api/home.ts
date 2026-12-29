@@ -252,8 +252,9 @@ export function takeHomeIntent(now = Date.now()): HomeIntent | undefined {
       };
     }
   }
-  if (value.kind === 'task' && typeof value.prompt === 'string' && value.prompt.trim()) {
-    const prompt = value.prompt.trim().slice(0, 2000);
+  if (value.kind === 'task' && typeof value.prompt === 'string') {
+    const prompt = value.prompt.trim();
+    if (!prompt) return undefined;
     return typeof value.templateKey === 'string' && value.templateKey ? { kind: 'task', prompt, templateKey: value.templateKey } : { kind: 'task', prompt };
   }
   if (value.kind === 'scenario' && isScenarioKey(value.scenario)) return { kind: 'scenario', scenario: value.scenario };

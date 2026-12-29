@@ -213,6 +213,13 @@ test('pre-sign-in intent is read once, validated, cleared, and expires', () => {
   home.saveHomeIntent({ kind: 'task', prompt: '  整理周报  ', templateKey: 'release-assistant' }, now);
   assert.deepEqual(home.takeHomeIntent(now + 1000), { kind: 'task', prompt: '整理周报', templateKey: 'release-assistant' });
   assert.equal(home.takeHomeIntent(now + 2000), undefined, 'intent must be consumed');
+  const prompt = 'a'.repeat(1999) + '📊\nKeep this final instruction.';
+  home.saveHomeIntent({ kind: 'task', prompt, templateKey: 'business-analyst' }, now);
+  assert.deepEqual(home.takeHomeIntent(now), { kind: 'task', prompt, templateKey: 'business-analyst' });
+  for (const invalid of ['   ', 42, null]) {
+    sessionStorage.setItem('kiko:home-intent', JSON.stringify({ kind: 'task', prompt: invalid, at: now }));
+    assert.equal(home.takeHomeIntent(now), undefined);
+  }
   home.saveHomeIntent({ kind: 'hire', templateKey: 'business-analyst' }, now);
   home.clearHomeIntent();
   assert.equal(home.takeHomeIntent(now + 1000), undefined, 'cleared intent must not survive');
@@ -465,7 +472,8 @@ test('guest typing a task and signing in via the floating modal restores matched
   try {
     await wait();
     const textarea = m.host.querySelector('textarea');
-    textarea.value = '把 3 份销售表对账并出晨会结论';
+    const prompt = '订单号,金额\n' + 'ABC,123\n'.repeat(260) + '📊 把 3 份销售表对账并出晨会结论';
+    textarea.value = prompt;
     textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
     await wait();
 
@@ -498,7 +506,7 @@ test('guest typing a task and signing in via the floating modal restores matched
     assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'modal closes after login');
     assert.equal(window.location.pathname, '/');
     assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'), 'user stays directly on signed-in homepage');
-    assert.equal(m.host.querySelector('textarea').value, '把 3 份销售表对账并出晨会结论', 'typed task is restored');
+    assert.equal(m.host.querySelector('textarea').value, prompt, 'the entire pasted task is restored after login');
     assert.match(m.host.querySelector('.match')?.textContent || '', /经营数据分析师/, 'matched server template populates once loaded');
   } finally {
     await m.cleanup();
