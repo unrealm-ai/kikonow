@@ -64,6 +64,7 @@ export function workflowFixture(c){
     case 'card-create-before-background':
     case 'delegate-default-code-review':
     case 'delegate-default-source-report':
+    case 'acceptance-style-issue-review':
     case 'delegate-explicit-direct': {
       currentCards=true;
       const background=!['card-create-before-direct','delegate-explicit-direct'].includes(c.id);

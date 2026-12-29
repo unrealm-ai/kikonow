@@ -1,6 +1,6 @@
 ---
 id: "file-unknown"
-tags: ["main-chat","create","file-report","synthetic-contract"]
+tags: ["acceptance-style","main-chat","create","file-report","synthetic-contract"]
 source: ["historical-50/file-unknown"]
 mock: "historical"
 body: "u"

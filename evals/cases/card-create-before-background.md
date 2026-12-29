@@ -1,6 +1,6 @@
 ---
 id: "card-create-before-background"
-tags: ["delegation-weight","main-chat", "synthetic-scenario", "card-create", "sub-session", "card-routing"]
+tags: ["acceptance-style","delegation-weight","main-chat", "synthetic-scenario", "card-create", "sub-session", "card-routing"]
 source: ["synthetic-workflow/card-create-before-background"]
 mock: "workflows"
 body: "u"

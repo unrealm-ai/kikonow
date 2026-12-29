@@ -1,6 +1,6 @@
 ---
 id: "delegate-default-source-report"
-tags: ["main-chat","synthetic-scenario","card-create","delegation-weight"]
+tags: ["acceptance-style","main-chat","synthetic-scenario","card-create","delegation-weight"]
 source: ["synthetic-delegation-weight/source-report"]
 mock: "workflows"
 body: "u"

@@ -80,6 +80,15 @@ func TestChatInteractionPolicyScenarios(t *testing.T) {
 	}
 }
 
+// Acceptance wording is a model-facing rule, not a runtime word filter.
+func TestChatAcceptanceUsesBusinessGoalAndPreservesStatusQuestions(t *testing.T) {
+	for _, phrase := range []string{"以用户的业务目标为中心", "不要描述内部执行机制或任务调度状态", "用户主动询问进度、发生异常或需要用户介入时", "按实际情况说明相关状态及影响", "按真实需求和回执灵活换词"} {
+		if !strings.Contains(PlatformChatInstruction, phrase) {
+			t.Errorf("missing acceptance contract %q", phrase)
+		}
+	}
+}
+
 func TestChatPrefersCardsBeforeChoosingWhereToExecute(t *testing.T) {
 	const rule = "其他明确交办的工作（包括有明确交付要求的轻量文本，即使主聊直办）在开工前用 `task_card_create` 建任务卡。"
 	cfg := HarnessConfig{Mode: "chat", ChatPromptSections: true}

@@ -1,6 +1,6 @@
 ---
 id: "delegate-default-code-review"
-tags: ["main-chat","synthetic-scenario","card-create","delegation-weight"]
+tags: ["acceptance-style","main-chat","synthetic-scenario","card-create","delegation-weight"]
 source: ["synthetic-delegation-weight/code-review"]
 mock: "workflows"
 body: "u"
