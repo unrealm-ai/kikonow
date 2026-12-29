@@ -117,7 +117,7 @@ async function loadResources() {
   controller?.abort(); controller = new AbortController(); const signal = controller.signal;
   const isCurrent = () => current === epoch && w === activeWorkspaceId.value && !signal.aborted;
   resourcesLoading.value = true; resourcesError.value = '';
-  skills.value = []; plugins.value = []; members.value = []; triggers.value = [];
+  members.value = []; triggers.value = [];
   try {
     const [s, p, m, tmpl, tr, packs, xhs] = await Promise.all([
       allPages(n => skillsApi.list(w, n, signal)),
@@ -177,6 +177,8 @@ function onlyGroupSelectors(scope: CapabilityPackage['conversation_scope']) {
 }
 function open(item?: CapabilityPackage) {
   discard(); selectorDenied.value = false; existing.value = item;
+  // Reapplying a template during a refresh still needs this editor's last known versions.
+  skills.value = []; plugins.value = []; templates.value = []; templateID.value = null;
   wechatBefore.value = [...(item?.wechat_binding_ids || [])];
   wechatSelection.value = [...wechatBefore.value];
   wechatAdded.value = wechatSelection.value.length > 0;

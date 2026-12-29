@@ -265,12 +265,19 @@ test('A new package inherits the employee scope and enables all triggers by defa
   }
 });
 test('Applying an employee package template twice keeps only the latest resource load', async () => {
-  const template = {...packageItem, id: 'tmpl', name: 'Template A'};
+  const template = {...packageItem, id: 'tmpl', name: 'Template A', plugins:[{plugin_id:'plugin', version_id:'pv1'}]};
+  const currentSkill = {...skill, current_version_id:'sv2', current_version:{...version, id:'sv2', sequence:2}};
+  const currentPlugin = {...plugin, version_id:'pv2', definition_version:2};
   let applying = false, previous, finish;
   const m = await mount(PlatformPackagesPanel, {props: {employeeId: 'employee'}, handle(url, init, body) {
     if (url.includes('/capability-package-templates?')) return Response.json(page([template]));
     if (init.method === 'POST' && url.endsWith('/capability-packages')) return Response.json({...packageItem, ...body});
-    if (!applying || !url.includes('/skills?')) return;
+    if (url.includes('/capability-packages?')) return Response.json(page([]));
+    if (url.includes('/plugins?')) return Response.json(page([currentPlugin]));
+    if (url.includes('/plugins/plugin/versions?')) return Response.json(page([currentPlugin, plugin]));
+    if (url.includes('/connection-source?')) return Response.json({source:'none', revision:1});
+    if (!url.includes('/skills?')) return;
+    if (!applying) return Response.json(page([currentSkill]));
     if (previous) return new Promise(resolve => { finish = resolve; });
     previous = init.signal;
     return new Promise((_, reject) => previous.addEventListener('abort', () => reject(previous.reason), {once: true}));
@@ -290,7 +297,7 @@ test('Applying an employee package template twice keeps only the latest resource
     button('从模板填写').click(); await pause();
     assert.equal(previous.aborted, true);
     assert.match(drawer.textContent, /正在读取资源与成员/);
-    finish(Response.json(page([{...skill, name: 'Current skill'}]))); await pause();
+    finish(Response.json(page([{...currentSkill, name: 'Current skill'}]))); await pause();
     assert.match(drawer.textContent, /Current skill/);
     assert.equal(button('保存能力包').disabled, false);
     assert.ok(!drawer.querySelector('.resource-alert'));
@@ -298,7 +305,8 @@ test('Applying an employee package template twice keeps only the latest resource
     const saves = m.calls.filter(c => c.init.method === 'POST' && c.url.endsWith('/capability-packages'));
     assert.equal(saves.length, 1);
     assert.equal(saves[0].body.name, template.name);
-    assert.deepEqual(saves[0].body.skills, template.skills);
+    assert.deepEqual(saves[0].body.skills, [{skill_id:'skill', version_id:'sv2'}]);
+    assert.deepEqual(saves[0].body.plugins, [{plugin_id:'plugin', version_id:'pv2'}]);
   } finally { await m.cleanup(); }
 });
 test('Employee package editor shows scene rules above its own handoff scope', async () => {
