@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { NAlert, NButton, NInput, NSelect } from 'naive-ui';
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { D2ApiError } from '../api/client';
 import { loadTrace, type TraceKind, type TraceReplay } from '../api/trace-replay';
 import { formatDateTime, t } from '../i18n';
 
@@ -52,7 +53,10 @@ async function query(session = '', offset = 0) {
     } : data;
   } catch (e) {
     if (request === current) {
-      result.value = undefined;
+      const transient = e instanceof TypeError ||
+        (e instanceof DOMException && e.name === 'TimeoutError') ||
+        (e instanceof D2ApiError && (e.status >= 500 || e.status === 408 || e.status === 429));
+      if (!offset || !transient) result.value = undefined;
       error.value = e instanceof Error ? e.message : t('tasks.trace.error.loadFailed');
     }
   } finally {
@@ -60,7 +64,7 @@ async function query(session = '', offset = 0) {
   }
 }
 
-watch(() => props.target, target => {
+watch([() => props.target, () => props.workspace], ([target]) => {
   request?.abort();
   request = undefined;
   selectedQuery = undefined;

@@ -72,3 +72,85 @@ test('Trace deep links select a source and replay paginated tool calls without i
     parent.remove();
   }
 });
+
+const tracePage = (text, next_offset) => Response.json({
+  sessions: [sessions[1]], session: sessions[1],
+  history: { state: 'ready', next_offset, entries: [entry(text, 'assistant', [{ kind: 'text', text }])] },
+});
+const traceError = status => Response.json({ error: { message: 'trace error ' + status } }, { status });
+
+async function mountLockedTrace(t, fetch) {
+  t.mock.method(globalThis, 'fetch', fetch);
+  const currentWorkspace = ref(workspace);
+  const target = ref('task:' + conv);
+  const parent = document.createElement('div');
+  document.body.appendChild(parent);
+  const app = createApp({ render: () => h(View, { locked: true, workspace: currentWorkspace.value, target: target.value }) });
+  t.after(() => { app.unmount(); parent.remove(); });
+  app.mount(parent);
+  await settle();
+  const more = () => [...parent.querySelectorAll('button')].find(button => button.textContent.trim() === '加载更多');
+  const entries = () => [...parent.querySelectorAll('article pre')].map(node => node.textContent);
+  assert.equal(parent.querySelector('form'), null);
+  assert.deepEqual(entries(), ['first']);
+  return { parent, more, entries, currentWorkspace, target };
+}
+
+test('Locked trace keeps its history and retries the same page after temporary failures', async t => {
+  const calls = [];
+  const { parent, more, entries } = await mountLockedTrace(t, async url => {
+    calls.push(Object.fromEntries(new URL(url, window.location.href).searchParams));
+    if (calls.length === 1) return tracePage('first', 72);
+    if (calls.length === 2) return traceError(503);
+    if (calls.length === 3) throw new TypeError('network unavailable');
+    return tracePage('second');
+  });
+  for (const error of [/trace error 503/, /network unavailable/]) {
+    more().click();
+    await settle();
+    assert.match(parent.textContent, error);
+    assert.deepEqual(entries(), ['first']);
+    assert.equal(more().disabled, false);
+  }
+  more().click();
+  await settle();
+  const page = { kind: 'task', id: conv, session: 'task-session', offset: '72' };
+  assert.deepEqual(calls.slice(1), [page, page, page]);
+  assert.deepEqual(entries(), ['first', 'second']);
+  assert.doesNotMatch(parent.textContent, /trace error|network unavailable/);
+  assert.equal(more(), undefined);
+});
+
+for (const status of [401, 403, 404]) {
+  test('Locked trace clears history when loading more returns ' + status, async t => {
+    const { parent, more, entries } = await mountLockedTrace(t, async url =>
+      url.includes('offset=') ? traceError(status) : tracePage('first', 72));
+    more().click();
+    await settle();
+    assert.ok(parent.textContent.includes('trace error ' + status));
+    assert.deepEqual(entries(), []);
+    assert.equal(more(), undefined);
+  });
+}
+
+test('Locked trace drops late pages on workspace changes and clears history on a failed new query', async t => {
+  let finishPage;
+  const { parent, more, entries, currentWorkspace, target } = await mountLockedTrace(t, async url => {
+    if (url.includes('offset=')) return new Promise(resolve => { finishPage = resolve; });
+    if (url.includes('kind=trigger')) return traceError(503);
+    if (url.includes('/workspaces/other/')) return tracePage('other workspace');
+    return tracePage('first', 72);
+  });
+  more().click();
+  await settle();
+  currentWorkspace.value = 'other';
+  await settle();
+  finishPage(tracePage('late'));
+  await settle();
+  assert.deepEqual(entries(), ['other workspace']);
+  target.value = 'trigger:' + conv;
+  await settle();
+  assert.match(parent.textContent, /trace error 503/);
+  assert.deepEqual(entries(), []);
+  assert.equal(more(), undefined);
+});
