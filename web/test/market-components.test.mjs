@@ -28,6 +28,7 @@ async function mount(role='owner',create,template=fixture,extraProps={},scenario
  if(url.includes('/skills?'))return Response.json({items:[{id:'skill',name:'分析数据',scope:'official',enabled:true,current_version_id:'sv1'}],total:1,page:1,page_size:20});
  if(url.includes('/plugins?'))return Response.json({items:[{id:'plugin',name:'内部系统',scope:'workspace',enabled:true,version_id:'pv2'}],total:1,page:1,page_size:20});
  if(url.includes('/model-profiles'))return list(scenario.models??[{id:'model-one',name:'Test',protocol:'chat_completions',enabled:true,validated:true,is_default:true}]);
+ if(scenario.employeeFetch)return scenario.employeeFetch(url,init);
  if(url.endsWith('/agents/employee-one/setup-status'))return Response.json({conversation_model:{available:true},task_model:{available:true},access_allowed:true,packages:[],issues:[],examples:[]});
  if(url.endsWith('/agents/employee-one/agent-templates')&&init.method==='POST'){
   workspaceTemplate={...fixture,id:'workspace-copy',scope:'workspace',content:{...fixture.content,name:'另存的员工'},status:'draft',is_listed:false,published_version_id:''};
@@ -62,7 +63,7 @@ async function mount(role='owner',create,template=fixture,extraProps={},scenario
  const onboardingCollapsed=ref(extraProps.onboardingCollapsed);
  const onboardingResetVersion=ref(extraProps.onboardingResetVersion);
  const app=createApp({render:()=>h(NMessageProvider,null,{default:()=>setup.value
-  ? h(Setup,{agent:{id:'employee-one',name:'另存的员工',version:3,config_version:7},canManage:true,canManageTemplates:true,onNavigate:(...a)=>{navigations.push(a);initialTab.value=a[1];setup.value=false;}})
+  ? h(Setup,{onDirty:scenario.onDirty,agent:{id:'employee-one',name:'另存的员工',version:3,config_version:7},canManage:true,canManageTemplates:true,onNavigate:(...a)=>{navigations.push(a);initialTab.value=a[1];setup.value=false;}})
   : h(AgentMarketView,{platformAdmin:false,...extraProps,initialTab:initialTab.value,onboardingCollapsed:onboardingCollapsed.value,onboardingResetVersion:onboardingResetVersion.value,onNavigate:(...a)=>navigations.push(a),onAssistantDemo:c=>demos.push(c),onOpenAssistant:()=>{assistantOpens+=1},onOnboardingCollapsed:res=>{collapsedEvents.push(res);onboardingCollapsed.value=res.collapsed;onboardingResetVersion.value=res.reset_version;}})})});app.provide('d2DraftGuard',{register:g=>guards.push(g),unregister:()=>{}});app.mount(host);await pause();
  return {calls,guards,navigations,demos,collapsedEvents,setOnboardingState(collapsed,resetVersion){onboardingCollapsed.value=collapsed;onboardingResetVersion.value=resetVersion;},get assistantOpens(){return assistantOpens},async cleanup(){app.unmount();host.remove();await pause()}};
 }
@@ -135,6 +136,74 @@ test('saving an existing employee lands directly in the workspace draft list', a
   assert.equal(button('用此模板创建'),undefined);
   assert.equal(m.calls.filter(c=>c.init.method==='POST').length,1);
  }finally{await m.cleanup()}
+});
+
+test('employee setup keeps plugin drafts mounted and refreshes readiness only after account changes', async () => {
+ const pins = ['feishu', 'notes'].map(id => ({plugin_id:id, version_id:id+'-v1'}));
+ const firstRefresh = Promise.withResolvers();
+ let reads = 0, writes = 0, dirty = false;
+ const account = (id, name, validated) => ({
+  id:'account-'+id, plugin_id:id, plugin_version_id:id+'-v1', name,
+  enabled:id !== 'feishu' || validated, validated, version:validated ? 2 : 1, tools:[],
+ });
+ const m = await mount('owner', undefined, fixture, {}, {fromEmployee:true, onDirty:v => { dirty = v; }, employeeFetch(url, init) {
+  if (url.endsWith('/setup-status')) {
+   // Bound reloads even if mounting a plugin starts another setup request.
+   if (++reads > writes + 1) throw new Error('Unexpected setup reload');
+   const response = Response.json({
+    conversation_model:{available:true}, task_model:{available:true}, access_allowed:true,
+    examples:[{key:'sync', title:'同步', text:'同步笔记', can_try:writes === 2}],
+    packages:[{id:'pkg', name:'办公', plugins:pins}],
+    issues:pins.slice(writes).map(pin => ({package_id:'pkg', resource_id:pin.plugin_id, code:'needs_connection'})),
+   });
+   return writes === 1 ? firstRefresh.promise.then(() => response) : response;
+  }
+  const id = url.match(/\/(?:plugins|plugin-accounts)\/([^/?]+)/)?.[1];
+  if (url.includes('/versions?')) {
+   const provider = id === 'feishu' ? {scope:'official', endpoint:'https://mcp.feishu.cn/mcp'} : {scope:'workspace'};
+   return Response.json({items:[{id, version_id:id+'-v1', name:id, auth_type:'bearer', enabled:true, ...provider}], page:1, total:1});
+  }
+  if (url.includes('/connection-source?')) {
+   return Response.json({source:'agent', revision:1, can_select_shared:true, account:account(id, id, false)});
+  }
+  if (init.method === 'PUT' && url.endsWith('/plugin-accounts/'+id)) {
+   writes++;
+   return Response.json(account(id, JSON.parse(init.body).name, true));
+  }
+  throw new Error('Unexpected request '+url);
+ }});
+ try {
+  assert.equal(reads, 1);
+  assert.equal(document.querySelectorAll('.setup-issue').length, 2);
+  const fields = () => [...document.querySelectorAll('.setup-panel .resource-fieldset')];
+  const edit = (input, value) => {
+   input.value = value;
+   input.dispatchEvent(new window.Event('input', {bubbles:true}));
+  };
+  edit(fields()[0].querySelector('input[aria-label="飞书 App ID"]'), 'fixture-app');
+  edit(fields()[0].querySelector('input[type=password]'), 'fixture-value');
+  edit(fields()[1].querySelector('input'), '笔记账号');
+  await nextTick();
+  assert.equal(dirty, true);
+  button('测试并保存账号', fields()[0]).click();
+  await pause();
+  assert.equal(reads, 2);
+  assert.equal(button('填写到对话中试用').disabled, true);
+  assert.equal(fields()[1].querySelector('input').value, '笔记账号');
+  button('测试并保存账号', fields()[1]).click();
+  await pause();
+  const saves = m.calls.filter(c => c.init.method === 'PUT');
+  assert.deepEqual(saves.map(c => c.url.split('/').at(-1)), ['feishu', 'notes']);
+  assert.equal(saves[1].body.name, '笔记账号');
+  assert.equal(dirty, false);
+  assert.match(document.querySelector('.setup-list').textContent, /当前接入条件已满足/);
+  firstRefresh.resolve();
+  await pause();
+  assert.equal(reads, 3);
+  assert.equal(button('填写到对话中试用').disabled, false);
+  assert.equal(m.calls.filter(c => c.url.includes('/connection-source?')).length, 2);
+  assert.match(document.querySelector('.setup-list').textContent, /当前接入条件已满足/);
+ } finally { firstRefresh.resolve(); await m.cleanup(); }
 });
 
 test('a member opening a draft link only reads published workspace templates', async()=>{

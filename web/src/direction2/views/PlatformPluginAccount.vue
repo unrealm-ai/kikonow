@@ -8,7 +8,7 @@ import { pluginsApi, type AuthType, type Plugin, type PluginAccount, type Connec
 import { currentLocale, t } from '../i18n';
 
 const props = defineProps<{ employeeId: string; plugin: Plugin; versionId: string; canManage: boolean; allowSourceChange?: boolean; authorizationId?: string | undefined; createAuthorization?: boolean; upgradeSelection?: boolean }>();
-const emit = defineEmits<{ account: [value: PluginAccount | undefined]; busy: [value: boolean]; dirty: [value: boolean]; upgradeAuthorization: [id: string] }>();
+const emit = defineEmits<{ account: [value: PluginAccount | undefined]; accountChanged: []; busy: [value: boolean]; dirty: [value: boolean]; upgradeAuthorization: [id: string] }>();
 const message = useMessage();
 const baselineName = ref('');
 const account = ref<PluginAccount>();
@@ -85,6 +85,10 @@ watch(authMethod, () => { secret.value = ''; replace.value = false; });
 let consent: {source: ConnectionOwner; version: number} | undefined;
 function refreshConsent(){if(consent)void load()}
 window.addEventListener('focus',refreshConsent);
+async function reloadAfterChange() {
+  emit('accountChanged');
+  await load();
+}
 async function changeSource(value:ConnectionOwner){
   const current=epoch;
   saving.value=true;emit('busy',true);
@@ -112,7 +116,7 @@ async function changeSource(value:ConnectionOwner){
       return;
     }
     await pluginsApi.setSource(activeWorkspaceId.value,props.employeeId,props.plugin.id,props.versionId,value,revision.value);
-    if(current===epoch)await load();
+    if (current === epoch) await reloadAfterChange();
   }
   catch(e){if(current===epoch)error.value=e instanceof Error?e.message:t('resources.pluginAccount.error.switchFailed')}
   finally{saving.value=false;emit('busy',false)}
@@ -128,7 +132,7 @@ async function selectShared(grant: string | null) {
   saving.value = true; emit('busy', true); error.value = '';
   try {
     await pluginsApi.setSource(activeWorkspaceId.value, props.employeeId, props.plugin.id, props.versionId, 'workspace', revision.value, grant);
-    if (current === epoch) await load();
+    if (current === epoch) await reloadAfterChange();
   } catch (e) {
     if (current === epoch) error.value = e instanceof Error ? e.message : t('resources.pluginAccount.error.switchFailed');
   } finally { saving.value = false; emit('busy', false); }
@@ -174,6 +178,7 @@ async function load() {
     if (a && consent && source.value === consent.source && a.version > consent.version) {
       consent = undefined;
       pendingAuthorization = '';
+      emit('accountChanged');
     }
     ready.value=true;account.value = a; name.value = a?.name ?? t('resources.pluginAccount.defaultName', { plugin: props.plugin.name }); emit('account', a);
   } catch (e) {
@@ -227,6 +232,8 @@ async function save() {
       controller.signal
     );
     if (current !== epoch) return;
+    emit('accountChanged');
+    appID.value = '';
     cliValues.value = {};
     if (pendingPrivate.value) {
       saving.value = false; emit('busy', false);
@@ -243,9 +250,16 @@ async function revoke() {
   const current = epoch; saving.value = true; emit('busy', true);
   try {
     await pluginsApi.revokeAccount(activeWorkspaceId.value, owner.value, props.plugin.id, account.value.version,props.versionId,source.value === 'workspace' ? account.value.authorization_id : undefined);
-    if (current === epoch) { emit('account', undefined); await load(); message.success(t('resources.pluginAccount.toast.revoked')); }
-  } catch (e) { if (current === epoch) { if(e instanceof D2ApiError && e.code==='upstream_revocation_unconfirmed') await load();error.value = e instanceof Error ? e.message : t('resources.pluginAccount.error.revokeFailed'); } }
-  finally { saving.value = false; emit('busy', false); }
+    if (current !== epoch) return;
+    emit('account', undefined);
+    await reloadAfterChange();
+    message.success(t('resources.pluginAccount.toast.revoked'));
+  } catch (e) {
+    if (current !== epoch) return;
+    // The local account was revoked even if the provider could not confirm it.
+    if (e instanceof D2ApiError && e.code === 'upstream_revocation_unconfirmed') await reloadAfterChange();
+    error.value = e instanceof Error ? e.message : t('resources.pluginAccount.error.revokeFailed');
+  } finally { saving.value = false; emit('busy', false); }
 }
 onUnmounted(() => { window.removeEventListener("focus",refreshConsent); ++epoch; controller?.abort(); cliValues.value = {}; secret.value = ''; emit('busy', false); emit('dirty', false); });
 </script>

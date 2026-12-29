@@ -14,28 +14,41 @@ const emit = defineEmits<{ updated: [value: Agent]; navigate: [target: string, p
 const { t } = useI18n();
 const message = useMessage(), setup = ref<Setup>(), error = ref(''), busy = ref(false), definitions = ref<{ plugin: Plugin; version: string }[]>([]);
 let epoch = 0;
+let setupRequest = 0;
+const readinessCurrent = ref(false);
 const accountDirty = ref<Record<string, boolean>>({});
 const accountBusy = ref<Record<string, boolean>>({});
 watch(() => Object.values(accountDirty.value).some(Boolean), v => emit('dirty', v));
 watch(() => busy.value || Object.values(accountBusy.value).some(Boolean), v => emit('busy', v));
 async function load() {
-  const current = ++epoch; const w = activeWorkspaceId.value; error.value = ''; setup.value = undefined; definitions.value = [];
+  const current = ++setupRequest;
+  const w = activeWorkspaceId.value;
+  error.value = '';
+  readinessCurrent.value = false;
   try {
     const s = await templatesApi.setup(w, props.agent.id);
+    if (current !== setupRequest) return;
     const defs: { plugin: Plugin; version: string }[] = [];
     const seen = new Set<string>();
     for (const p of s.packages) {
       for (const pin of p.plugins) {
         if (seen.has(pin.plugin_id)) continue;
         seen.add(pin.plugin_id);
+        // Preserve other account editors and their drafts when only readiness changes.
+        const existing = definitions.value.find(d => d.plugin.id === pin.plugin_id && d.version === pin.version_id);
+        if (existing) {
+          defs.push(existing);
+          continue;
+        }
         const versions = await pluginsApi.versions(w, pin.plugin_id);
+        if (current !== setupRequest) return;
         const plugin = versions.items.find(x => x.version_id === pin.version_id);
         if (plugin) defs.push({ plugin, version: pin.version_id });
       }
     }
-    if (current !== epoch) return;
     setup.value = s; definitions.value = defs;
-  } catch (e) { if (current === epoch) error.value = e instanceof Error ? e.message : t('market.setup.loadFailed'); }
+    readinessCurrent.value = true;
+  } catch (e) { if (current === setupRequest) error.value = e instanceof Error ? e.message : t('market.setup.loadFailed'); }
 }
 async function bindSelf() {
   if (!props.canManage || busy.value) return;
@@ -71,7 +84,7 @@ const labels = computed<Record<string, string>>(() => ({
 function statusLabel(code: string) {
   return labels.value[code] || code;
 }
-function canTry(ex: Example) { return !!setup.value && setup.value.access_allowed === true && setup.value.conversation_model.available === true && setup.value.task_model.available === true && ex.can_try === true; }
+function canTry(ex: Example) { return readinessCurrent.value && !!setup.value && setup.value.access_allowed === true && setup.value.conversation_model.available === true && setup.value.task_model.available === true && ex.can_try === true; }
 function tryTask(ex: Example) {
   if (!canTry(ex)) return;
   const text = ex.text;
@@ -80,8 +93,13 @@ function tryTask(ex: Example) {
   sessionStorage.setItem('kiko:template-trial:' + activeWorkspaceId.value + ':' + props.agent.id, rendered);
   emit('navigate', 'chat', undefined, props.agent.id);
 }
-watch(() => [activeWorkspaceId.value, props.agent.id, props.agent.version, props.agent.config_version], () => load(), { immediate: true });
-onUnmounted(() => { ++epoch; emit('dirty', false); emit('busy', false); });
+watch([activeWorkspaceId, () => props.agent.id, () => props.agent.version, () => props.agent.config_version], () => {
+  ++epoch;
+  setup.value = undefined;
+  definitions.value = [];
+  void load();
+}, { immediate: true });
+onUnmounted(() => { ++epoch; ++setupRequest; emit('dirty', false); emit('busy', false); });
 </script>
 
 <template>
@@ -93,6 +111,7 @@ onUnmounted(() => { ++epoch; emit('dirty', false); emit('busy', false); });
       {{ error }}
       <NButton size="small" style="margin-left: 8px;" @click="load()">{{ t('common.action.reload') }}</NButton>
     </NAlert>
+    <p v-if="!readinessCurrent && !error" class="field-note">{{ t('common.state.loading') }}</p>
     <template v-if="setup">
       <section v-if="setup.default_plugins?.length"><h4>{{ t('market.setup.defaultPluginsHeading') }}</h4>
         <p v-for="p in setup.default_plugins" :key="p.key">{{ p.name }} · {{ t('market.setup.officialPreset') }} · {{ statusLabel(p.status) }} <span v-if="p.edit_enabled">· {{ t('market.setup.supportsImageEdit') }}</span> <span v-if="p.credits_per_image">· {{ t('market.setup.creditsPerImage', { credits: Number(p.credits_per_image) }) }}</span><span v-if="p.credits_per_second">· {{ t('market.setup.creditsPerSecond', { credits: Number(p.credits_per_second) }) }}</span></p>
@@ -116,7 +135,7 @@ onUnmounted(() => { ++epoch; emit('dirty', false); emit('busy', false); });
 
       <NAlert v-if="agent.template_origin" type="info">{{ t('market.setup.templateOriginNote') }}</NAlert>
 
-      <div v-if="setup.packages.length" class="setup-list">
+      <div v-if="readinessCurrent && setup.packages.length" class="setup-list">
         <article v-for="p in setup.packages" :key="p.id" class="setup-card" :class="{ passed: !issues.some(i => i.package_id === p.id) }">
           <div class="setup-card-head">
             <strong>{{ p.name }}</strong>
@@ -139,7 +158,7 @@ onUnmounted(() => { ++epoch; emit('dirty', false); emit('busy', false); });
           :plugin="d.plugin"
           :version-id="d.version"
           :can-manage="canManage"
-          @account="() => load()"
+          @account-changed="load"
           @dirty="v => accountDirty[d.plugin.id] = v"
           @busy="v => accountBusy[d.plugin.id] = v"
         />
