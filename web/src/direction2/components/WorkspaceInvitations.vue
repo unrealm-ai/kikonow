@@ -78,6 +78,7 @@ watch(open, value => {
 let request = 0;
 async function load() {
   const seq = ++request;
+  rows.value = [];
   listError.value = ''; loading.value = true;
   try {
     const result = await workspaceSettings.invitations(props.workspace, page.value, signal);

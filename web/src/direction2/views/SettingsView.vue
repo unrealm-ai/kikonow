@@ -72,6 +72,7 @@ const canEdit = (m: MemberRow) => m.role !== 'owner' && (!realPlatform || (canMa
 let memberRequest = 0;
 async function loadMembers() {
   const seq = ++memberRequest;
+  members.value = [];
   memberError.value = ''; memberLoading.value = true;
   try {
     const result = await workspaceSettings.members(props.workspaceId, memberPage.value, signal);

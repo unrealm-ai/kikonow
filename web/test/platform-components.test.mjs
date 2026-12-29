@@ -273,6 +273,61 @@ test('Optional recipient field sends one shared invitation and retains its link 
 });
 
 
+for (const list of ['members', 'invitations']) {
+  test(`workspace ${list} never show the previous page's actions during a slow or failed page change`, async () => {
+    const pending = Promise.withResolvers();
+    const pages = [], writes = [];
+    const row = n => ({
+      id: String(n), email: `person${n}@example.test`, role: 'member',
+      ...(list === 'members'
+        ? {name: 'Member ' + n, status: 'active', version: 1, joined_at: '2026-11-19T12:00:00Z'}
+        : {kind: 'email', status: 'pending', delivery_status: 'failed', expires_at: '2030-01-01'}),
+    });
+    globalThis.fetch = async (url, init) => {
+      if (init.method && init.method !== 'GET') writes.push(url);
+      if (url.endsWith('/auth/options')) return Response.json({email_code_enabled:true});
+      if (url.includes('/' + list + '?')) {
+        const page = Number(new URL(url, window.location.href).searchParams.get('page'));
+        pages.push(page);
+        if (page === 1) return Response.json({items:Array.from({length:20}, (_, i) => row(i + 1)), total:21});
+        if (pages.length === 2) return pending.promise;
+        return Response.json({items:[row(21)], total:21});
+      }
+      if (url.includes('/members?') || url.includes('/invitations?')) return Response.json({items:[],total:0});
+      return Response.json({id:'w',name:'Team',role:'owner',version:1});
+    };
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp({render: () => h(NMessageProvider, null, {
+      default: () => h(SettingsView, {workspaceId:'w', user:{id:'owner'}, initialTab:'members'}),
+    })});
+    app.provide('d2DraftGuard', {register(){}, unregister(){}});
+    const tick = () => new Promise(resolve => setTimeout(resolve, 50));
+    app.mount(host);
+    try {
+      await tick();
+      const table = [...host.querySelectorAll('table')].find(el => el.textContent.includes('person1@example.test'));
+      assert.ok(table.querySelector('tbody button'));
+      [...host.querySelectorAll('.n-pagination-item')].find(el => el.textContent.trim() === '2').click();
+      await nextTick();
+      const actionsWhileLoading = table.querySelectorAll('tbody button').length;
+      pending.resolve(Response.json({error:{message:'Page unavailable'}}, {status:503}));
+      await tick();
+      assert.match(host.textContent, /Page unavailable/);
+      assert.equal(actionsWhileLoading, 0);
+      assert.ok(!table.querySelector('tbody button'));
+      assert.doesNotMatch(table.textContent, /person1@example/);
+      [...host.querySelectorAll('button')].find(el => el.textContent.trim() === '重试').click();
+      await tick();
+      assert.deepEqual(pages, [1, 2, 2]);
+      assert.match(table.textContent, /person21@example/);
+      assert.ok(table.querySelector('tbody button'));
+      assert.doesNotMatch(host.textContent, /Page unavailable/);
+      assert.deepEqual(writes, []);
+    } finally { app.unmount(); host.remove(); }
+  });
+}
+
 test('Member controls follow actor role and combined changes use one versioned PATCH',async()=>{
  const records=[
    {id:'owner',role:'owner',name:'Owner'}, {id:'admin',role:'admin',name:'Admin'}, {id:'member',role:'member',name:'Member'}
