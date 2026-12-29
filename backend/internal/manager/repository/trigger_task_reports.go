@@ -111,12 +111,12 @@ func (s *Store) admitTriggerReport(ctx context.Context, tx *sql.Tx, id string, t
 // Only the finished report turn may release this group's outbox entry. Web
 // and IM use the same stored reply for sending and subsequent card queries.
 func finishTriggerReport(ctx context.Context, tx *sql.Tx, id, input string) error {
-	var provider, status, text, reportInput string
+	var provider, status, text string
 	var live bool
-	err := tx.QueryRowContext(ctx, `SELECT n.target->>'provider',COALESCE(t.status,i.status),COALESCE(t.result_summary,''),i.text,manager_runtime_input_actor_allowed(i.id)
+	err := tx.QueryRowContext(ctx, `SELECT n.target->>'provider',COALESCE(t.status,i.status),COALESCE(t.result_summary,''),manager_runtime_input_actor_allowed(i.id)
  FROM manager_inputs i JOIN manager_trigger_notifications n ON n.id=i.notification_id
  LEFT JOIN manager_turns t ON t.id=i.turn_id AND t.input_id=i.id
- WHERE i.id=$2 AND n.id=$1 AND i.source_kind='task_report'`, id, input).Scan(&provider, &status, &text, &reportInput, &live)
+ WHERE i.id=$2 AND n.id=$1 AND i.source_kind='task_report'`, id, input).Scan(&provider, &status, &text, &live)
 	if err != nil {
 		return err
 	}
@@ -124,7 +124,6 @@ func finishTriggerReport(ctx context.Context, tx *sql.Tx, id, input string) erro
 		return cancelTriggerReport(ctx, tx, id, "report_unavailable")
 	}
 	body, format := taskReplyContent(provider, status, redactNoticeText(text))
-	body = prependResultNotice(triggerReportOrigin(reportInput), body)
 	_, err = tx.ExecContext(ctx, `UPDATE manager_trigger_notifications SET status='pending',text=$2,content_format=$3,updated_at=now() WHERE id=$1`, id, body, format)
 	return err
 }

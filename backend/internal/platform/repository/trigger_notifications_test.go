@@ -30,7 +30,7 @@ func expectedTriggerNotice(t *testing.T, prompt, body string) string {
 	if report.Trigger.DisplayTime == "" || !strings.Contains(report.Trigger.Event, report.Trigger.DisplayTime) {
 		t.Fatal("missing event time in admitted report", prompt)
 	}
-	return "[系统消息] " + report.Trigger.Event + "\n" + strings.TrimPrefix(body, "[系统消息]")
+	return body
 }
 
 func TestTriggerNotificationUsesAcceptedSource(t *testing.T) {
@@ -47,6 +47,7 @@ func TestTriggerNotificationUsesAcceptedSource(t *testing.T) {
 		channelTestRequire(t, err)
 		return binding
 	}
+	previousIssue := ""
 	check := func(receipt manager.TriggerReceipt, status string, want ...string) {
 		t.Helper()
 		if status == "rejected" {
@@ -58,11 +59,18 @@ func TestTriggerNotificationUsesAcceptedSource(t *testing.T) {
 		}
 		channelTestRequire(t, store.MaterializeTriggerNotifications(ctx))
 		channelTestRequire(t, store.MaterializeTriggerNotifications(ctx))
-		body := finishGroupReport(t, store, receipt.InputID, conv, "群回告")
+		modelReply := "群回告：" + want[0]
+		body := finishGroupReport(t, store, receipt.InputID, conv, modelReply)
+		if previousIssue != "" && strings.Contains(body, previousIssue) {
+			t.Fatalf("previous event mixed into report input: %q", body)
+		}
+		if strings.HasPrefix(want[0], "GitHub Issue #") {
+			previousIssue = want[0]
+		}
 		var count int
 		channelTestRequire(t, db.QueryRow(`SELECT count(*) FROM manager_trigger_notifications n
  JOIN manager_web_group_messages m ON m.id=n.web_message_id AND m.text=n.text
- WHERE n.source_input_id=$1 AND n.result_status=$2 AND n.status='sent' AND m.author_kind='assistant' AND m.text=$3`, receipt.InputID, status, expectedTriggerNotice(t, body, "群回告")).Scan(&count))
+ WHERE n.source_input_id=$1 AND n.result_status=$2 AND n.status='sent' AND m.author_kind='assistant' AND m.text=$3`, receipt.InputID, status, expectedTriggerNotice(t, body, modelReply)).Scan(&count))
 		if count != 1 {
 			t.Fatalf("expected one delivered notice, found %d", count)
 		}
@@ -81,7 +89,7 @@ func TestTriggerNotificationUsesAcceptedSource(t *testing.T) {
 	github := save("Issue", "webhook", `{"adapter":"github_issue","repositoryId":123,"repository":"acme/project","hookConfigured":true}`)
 	secret, err := store.GithubSetupSecret(ctx, w, actor, agent, github.ID)
 	channelTestRequire(t, err)
-	for i, status := range []string{"completed", "failed", "interrupted", "canceled", "rejected"} {
+	for i, status := range []string{"interrupted", "completed", "failed", "canceled", "rejected"} {
 		number := 97 + i
 		body := []byte(fmt.Sprintf(`{"action":"opened","repository":{"id":123,"full_name":"acme/project"},"issue":{"id":%d,"number":%d,"title":"Verify @all [links](https://example.test/)","body":"RAW_ISSUE_BODY"}}`, 500+i, number))
 		mac := hmac.New(sha256.New, []byte(secret))

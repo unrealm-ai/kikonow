@@ -23,7 +23,7 @@ const valid=(name,args={})=>({name,args,valid:true});
 
 test('curated Markdown bank replays all natural-intent cases',async()=>{
   const {cases,fixture,total,sourceCount}=loadSuite(),p=loadProfile();
-  assert.equal(total,65);assert.ok(sourceCount>=total);
+  assert.equal(total,66);assert.ok(sourceCount>=total);
   assert.equal(new Set(cases.map(c=>c.id)).size,total);
   assert.ok(cases.every(c=>!c.u?.includes("这个合成评测中")));
   assert.ok(loadSuite(['query']).cases.every(c=>c.tags.includes('query')));
@@ -193,7 +193,7 @@ test('checkout-local and preexisting output paths are rejected; dry run never us
     encoding:'utf8',env:{...process.env,KIKO_EVAL_BASE_URL:'invalid',KIKO_EVAL_API_KEY:'test-credential-not-a-key'},
   });
   const design=JSON.parse(stdout);
-  assert.equal(design.cases.length,65);assert.equal(design.mode,'dry-run');
+  assert.equal(design.cases.length,66);assert.equal(design.mode,'dry-run');
   assert.ok(!stdout.includes('test-credential-not-a-key'));
 });
 
@@ -437,7 +437,7 @@ test('source tiers are mutually exclusive and contract-only tests are not real c
   assert.ok(cases.every(c=>!c.tags.includes('real-workflow')));
   assert.throws(()=>loadSuite(['real-workflow']),/No cases match selected tags/);
   assert.equal(loadSuite(['synthetic-contract']).cases.length,12);
-  assert.equal(loadSuite(['synthetic-scenario']).cases.length,53);
+  assert.equal(loadSuite(['synthetic-scenario']).cases.length,54);
   assert.ok(loadSuite(['synthetic-contract']).cases.some(c=>c.id==='direct-math'));
 });
 
@@ -591,4 +591,15 @@ test('trusted notification reports use the shared template and preserve required
   assert.equal(replay.calls[0].receipt.exit_code,0);
   const copied=get('report-copied-header');
   assert.doesNotMatch(copied.fixture.input,/不为复述再查询或重复执行/);
+});
+
+test('current event report excludes unrelated history without dropping authorized tools',()=>{
+  const {fixture}=get('report-current-event-after-timeout');
+  assert.match(fixture.history[0].content,/#202/);
+  assert.match(fixture.input,/#206/);
+  assert.doesNotMatch(fixture.input,/#202/);
+  assert.equal(fixture.reportOnly,true);
+  assert.equal(fixture.reportToolAccess,true);
+  assert.deepEqual(fixture.checkAnswer('旧 #202 调查结果',[]),['unrelated_report_content']);
+  assert.deepEqual(fixture.checkAnswer('Issue #206 已提交 PR #207。',[]),[]);
 });

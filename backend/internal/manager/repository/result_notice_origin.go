@@ -122,45 +122,6 @@ func (v scheduledResultNotice) origin() resultNoticeOrigin {
 	return resultNoticeOrigin{label: label, displayTime: v.ScheduledFor}
 }
 
-// The report input is already authenticated and linked to the original Task.
-// Reuse its occurrence snapshot when rendering either an IM card or text.
-func scheduledReportOrigin(reportInput string) resultNoticeOrigin {
-	start := strings.IndexByte(reportInput, '{')
-	if start < 0 {
-		return resultNoticeOrigin{}
-	}
-	var report struct {
-		Schedule scheduledResultNotice `json:"scheduled_task"`
-	}
-	if json.Unmarshal([]byte(reportInput[start:]), &report) != nil {
-		return resultNoticeOrigin{}
-	}
-	return report.Schedule.origin()
-}
-
-// The event label was constructed by Manager from the accepted occurrence,
-// not supplied by the model. Use it for the delivered result as well as the
-// report input so Web and IM show the same trusted time and source.
-func triggerReportOrigin(reportInput string) resultNoticeOrigin {
-	start := strings.IndexByte(reportInput, '{')
-	if start < 0 {
-		return resultNoticeOrigin{}
-	}
-	var report struct {
-		Trigger triggerReportSource `json:"trigger"`
-	}
-	if json.Unmarshal([]byte(reportInput[start:]), &report) != nil {
-		return resultNoticeOrigin{}
-	}
-	// Already admitted reports using the previous format retain their delivery
-	// text; newly projected reports carry a trusted display_time snapshot.
-	event := report.Trigger.Event
-	if report.Trigger.DisplayTime == "" || event == "" {
-		return resultNoticeOrigin{}
-	}
-	return resultNoticeOrigin{label: event}
-}
-
 func (o resultNoticeOrigin) heading() string {
 	if o.label == "" {
 		return ""

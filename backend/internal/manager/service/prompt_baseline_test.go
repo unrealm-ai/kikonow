@@ -27,23 +27,24 @@ import (
 // and explicit lightweight exemptions (existing files / quick checks) from card creation.
 // The shared chat task-report guidance now defaults to concise result notices
 // while allowing authorized continuation and complete requested deliverables.
+// Report origin metadata is now input-only; normal outgoing text has no automatic heading.
 func TestHarnessPromptMigrationBaseline(t *testing.T) {
 	cases := []struct {
 		name string
 		set  func(*HarnessConfig)
 		want string
 	}{
-		{"chat private", func(c *HarnessConfig) { c.ChatCatalogPrivate = true }, "04d5c5afc72959a6cdcc0cac41d96a228fec6a5751bfb3bfab7d1868ca798859"},
-		{"chat channel group", func(c *HarnessConfig) { c.ChatCatalogGroup = true }, "04d5c5afc72959a6cdcc0cac41d96a228fec6a5751bfb3bfab7d1868ca798859"},
-		{"chat web group", func(c *HarnessConfig) { c.WebGroup = true }, "04d5c5afc72959a6cdcc0cac41d96a228fec6a5751bfb3bfab7d1868ca798859"},
-		{"chat report web", func(c *HarnessConfig) { c.ReportOnly = true }, "04d5c5afc72959a6cdcc0cac41d96a228fec6a5751bfb3bfab7d1868ca798859"},
+		{"chat private", func(c *HarnessConfig) { c.ChatCatalogPrivate = true }, "606a47ed1453c92f4d662bd641c1c67f5ca14c226a635285977544d2f0b88f6f"},
+		{"chat channel group", func(c *HarnessConfig) { c.ChatCatalogGroup = true }, "606a47ed1453c92f4d662bd641c1c67f5ca14c226a635285977544d2f0b88f6f"},
+		{"chat web group", func(c *HarnessConfig) { c.WebGroup = true }, "606a47ed1453c92f4d662bd641c1c67f5ca14c226a635285977544d2f0b88f6f"},
+		{"chat report web", func(c *HarnessConfig) { c.ReportOnly = true }, "606a47ed1453c92f4d662bd641c1c67f5ca14c226a635285977544d2f0b88f6f"},
 		{"chat report channel", func(c *HarnessConfig) {
 			c.ReportOnly = true
 			c.ChatCatalogChannel = true
 			c.TaskDetailCardEnabled = true
-		}, "04d5c5afc72959a6cdcc0cac41d96a228fec6a5751bfb3bfab7d1868ca798859"},
+		}, "606a47ed1453c92f4d662bd641c1c67f5ca14c226a635285977544d2f0b88f6f"},
 		{"chat confirmation only", func(c *HarnessConfig) { c.ConfirmationOnly = true }, "43b1326dc160cd11d73953fb98c947fe17c7249eded5366a64cb9584c80297e2"},
-		{"chat legacy", func(c *HarnessConfig) { c.ChatPromptSections = false }, "04d5c5afc72959a6cdcc0cac41d96a228fec6a5751bfb3bfab7d1868ca798859"},
+		{"chat legacy", func(c *HarnessConfig) { c.ChatPromptSections = false }, "606a47ed1453c92f4d662bd641c1c67f5ca14c226a635285977544d2f0b88f6f"},
 		{"task", func(c *HarnessConfig) { c.Mode = "task" }, "fba8a08a9d3102d44b6d1b9bfbde1b1b2c73fd3ff1e796c6c6a7ede552861d1e"},
 		{"task todo", func(c *HarnessConfig) { c.Mode = "task"; c.TodoStarted = true }, "6aaa905f93b61d8ec5fff2a9f5145120f5873e0922d7f1ae2cc5c883d663b1c7"},
 	}

@@ -15,7 +15,7 @@ import (
 	manager "github.com/unrealm-ai/kikonow/backend/internal/manager/service"
 )
 
-func TestScheduledTaskReportIMCardAndFallbackKeepOccurrence(t *testing.T) {
+func TestScheduledTaskReportIMCardAndFallbackUseModelBody(t *testing.T) {
 	t.Run("with_result_body", func(t *testing.T) {
 		const result = "Review completed."
 		testScheduledTaskReportDetail(t, result, "failed", result)
@@ -38,15 +38,16 @@ func testScheduledTaskReportDetail(t *testing.T, description, outcome, wantReply
 	reviewExec(t, db, `INSERT INTO manager_chat_schedule_runs(schedule_id,due,task_id,status)
  SELECT $1,$2,task_id,'accepted' FROM manager_sessions WHERE id=$3`, id, due, issue.SessionID)
 	task, report, turn := startDetailReport(t, db, store, issue)
-	const heading = "[系统消息] 定时任务 · Daily review · 2026-12-23 11:00:00"
+	var input string
+	channelTestRequire(t, db.QueryRow(`SELECT text FROM manager_inputs WHERE id=$1`, report.InputID).Scan(&input))
+	if !strings.Contains(input, `"scheduled_task":{"name":"Daily review","scheduled_for":"2026-12-23 11:00:00"}`) {
+		t.Fatalf("missing scheduled occurrence in input: %q", input)
+	}
 	got := callReportDetailTool(t, store, report, task, description)
 	if got["status"] != "accepted" {
 		t.Fatal(got)
 	}
-	wantCardBody := heading
-	if description != "" {
-		wantCardBody += "\n" + description
-	}
+	wantCardBody := description
 	_, err := store.QueueTaskDetailCard(t.Context(), report, task, description)
 	assertChannelError(t, err, "task_detail_delivery_pending")
 	finishReportDetailDelivery(t, store, outcome, wantCardBody)
@@ -62,7 +63,7 @@ func testScheduledTaskReportDetail(t *testing.T, description, outcome, wantReply
 	var body string
 	channelTestRequire(t, db.QueryRow(`SELECT count(*),COALESCE(max(text),'') FROM manager_channel_deliveries WHERE kind=$1`,
 		"task_reply:"+turn).Scan(&count, &body))
-	if count != 1 || body != heading+"\n"+wantReply {
+	if count != 1 || body != wantReply {
 		t.Fatalf("scheduled report reply: %d %q", count, body)
 	}
 }
