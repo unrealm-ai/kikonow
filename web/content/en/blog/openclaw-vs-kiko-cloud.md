@@ -65,6 +65,6 @@ Below is an objective breakdown of the trade-offs between **single-node open-sou
 
 Many teams worry about getting locked into cloud SaaS before private deployment — or sinking weeks into self-hosting only to discover the ops burden is too steep. Because **KIKO Cloud and KIKO Open Source share the same object model and Skill / MCP standards**:
 
-1. **Week 1**: Validate target roles and deliverable quality with zero ops on [kikoteam.com](/register).
+1. **Week 1**: Validate target roles and deliverable quality with zero ops on [kikoteam.com](/register?lang=en).
 2. **Weeks 2–4**: Refine working SOPs and maintain them as portable `SKILL.md` directories and remote HTTPS MCP (Model Context Protocol) servers.
 3. **Scale phase**: Stay on hassle-free managed cloud hosting, or spin up the identical stack on your own servers at any time using the [Self-Hosted & Production Deployment Guide](/en/docs/self-hosted-deployment/).

@@ -367,6 +367,19 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
       }
     }
 
+    // Check inline signup links independently of the header and footer CTAs.
+    for (const lang of ['zh-tw', 'en', 'ko', 'ja', 'ar', 'vi']) {
+      const signup = `/register?lang=${lang}`;
+      for (const slug of ['docs/quickstart', 'blog/openclaw-vs-kiko-cloud']) {
+        const route = `${lang}/${slug}`;
+        const html = await fs.readFile(path.join(tmpOut, route, 'index.html'), 'utf8');
+        const article = html.match(/<article\b[^>]*data-k-article[^>]*>[\s\S]*?<\/article>/)?.[0];
+        assert.ok(article?.includes(`href="${signup}"`), `missing inline ${signup} on ${route}`);
+        const mirror = await fs.readFile(path.join(tmpOut, `${route}.md`), 'utf8');
+        assert.ok(mirror.includes(`](${signup})`), `missing inline ${signup} in ${route}.md`);
+      }
+    }
+
     // Verify EN and AR pages route auth CTAs with ?lang=, interactive Home to /?lang=, unified 5-item nav, 7-locale dropdown, footer, and localize inline SVG blog diagrams.
     const enComparePost = await fs.readFile(path.join(tmpOut, 'en/blog/coze-dify-betteryeah-vs-kiko/index.html'), 'utf8');
     assert.match(enComparePost, /class="k-brand" href="\/\?lang=en"/);

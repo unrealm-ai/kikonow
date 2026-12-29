@@ -37,7 +37,7 @@ faq:
 
 ## 옵션 1: KIKO Cloud (운영 부담 없음)
 
-1. [https://www.kikoteam.com/register](/register)에서 회원가입합니다.
+1. [https://www.kikoteam.com/register](/register?lang=ko)에서 회원가입합니다.
 2. **AI 직원 마켓플레이스**를 열고 **3개의 내장 샘플 샌드박스**를 체험해 보세요:
    - 병렬 고객 불만 분류
    - 회의 후 실행 항목 후속 조치

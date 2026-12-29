@@ -37,7 +37,7 @@ Choose either **managed KIKO Cloud** (zero setup) or **open-source local Docker*
 
 ## Option 1: KIKO Cloud (Zero Ops)
 
-1. Register at [https://www.kikoteam.com/register](/register).
+1. Register at [https://www.kikoteam.com/register](/register?lang=en).
 2. Open the **AI Employee Marketplace** and try the **3 built-in sample sandboxes**:
    - Parallel customer-complaint triage
    - Post-meeting action-item follow-up
