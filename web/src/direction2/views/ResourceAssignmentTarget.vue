@@ -42,7 +42,7 @@ watch([employee,selected,packages],()=>{
   emit('target',{agent_id:employee.value,package_id:pack?.id || '',package_version:pack?.version || 0});
 });
 async function create() {
-  if(!name.value.trim() || creating.value) return;
+  if(!canCreate.value) return;
   creating.value=true; emit('busy',true); error.value='';
   try {
     const pack=await packagesApi.save(props.workspace,employee.value,{name:name.value.trim(),description:'',enabled:false,
@@ -53,6 +53,7 @@ async function create() {
   finally {creating.value=false;emit('busy',false);}
 }
 const locked=computed(()=>props.locked || creating.value || accountBusy.value || dirty.value);
+const canCreate=computed(()=>!locked.value && !loading.value && !!name.value.trim());
 </script>
 <template>
   <label class="resource-form-label">{{ t('resources.assignment.field.employee') }}
@@ -66,7 +67,7 @@ const locked=computed(()=>props.locked || creating.value || accountBusy.value ||
     <details><summary>{{ t('resources.packages.action.create') }}</summary>
       <p>{{ t('resources.assignment.newPackageHint') }}</p>
       <NInput v-model:value="name" :placeholder="t('resources.packages.form.name')" :disabled="locked"/>
-      <NButton :disabled="locked || !name.trim()" :loading="creating" @click="create">{{ t('resources.assignment.action.createAndSelect') }}</NButton>
+      <NButton :disabled="!canCreate" :loading="creating" @click="create">{{ t('resources.assignment.action.createAndSelect') }}</NButton>
     </details>
     <PlatformPluginAccount v-if="kind==='plugin' && selectedDefinition" :key="employee+selectedDefinition.version_id" :employee-id="employee" :plugin="selectedDefinition" :version-id="selectedDefinition.version_id" :can-manage="!props.locked"
       @account="value => account=value" @dirty="v=>{dirty=v;emit('dirty',v)}" @busy="v=>{accountBusy=v;emit('busy',v)}"/>

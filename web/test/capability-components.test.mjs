@@ -556,6 +556,40 @@ async function selectAssignment(label, value) {
   assert.ok(option, value); option.click(); await pause();
 }
 
+test('creating a package for a Skill assignment keeps the new selection after a slow employee lookup', async () => {
+  const pending = Promise.withResolvers();
+  const creates = [];
+  const m = await mount(PlatformSkillsPanel, {handle(url, init, body) {
+    if (url.includes('/skills?')) return Response.json(page([{...skill, scope:'official', listed:true}]));
+    if (url.includes('/skills/skill/agents?')) return Response.json(page([]));
+    if (url.includes('/workspaces/w/agents?')) return Response.json(page([{id:'employee', name:'Test employee'}]));
+    if (url.includes('/agents/employee/capability-packages?')) return pending.promise;
+    if (init.method === 'POST' && url.endsWith('/agents/employee/capability-packages')) {
+      creates.push(body);
+      return Response.json({...body, id:'new-package', version:1});
+    }
+    if (url.endsWith('/skills/skill/assign')) return Response.json({items:[{agent_id:'employee', package_id:'new-package', status:'assigned'}]});
+  }});
+  try {
+    button('查看详情').click(); await pause();
+    button('分配与管理').click(); await pause();
+    await selectAssignment('员工', 'Test employee');
+    document.querySelector('.catalog-sections fieldset details').open = true;
+    input('能力包名称', 'Reports'); await pause();
+    assert.equal(button('创建并选中').disabled, true);
+    assert.equal(creates.length, 0);
+    pending.resolve(Response.json(page([packageItem]))); await pause();
+    assert.equal(button('创建并选中').disabled, false);
+    button('创建并选中').click(); await pause();
+    assert.deepEqual(creates.map(c => c.name), ['Reports']);
+    assert.equal(button('确认分配').disabled, false);
+    button('确认分配').click(); await pause();
+    const assignment = m.calls.find(c => c.url.endsWith('/skills/skill/assign'));
+    assert.deepEqual(assignment.body.targets, [{agent_id:'employee', package_id:'new-package', package_version:1}]);
+    assert.equal(document.querySelector('fieldset [role=status]').textContent, '已分配');
+  } finally { await m.cleanup(); }
+});
+
 test('Assigning an official Skill pins the selected employee package without copying the Skill', async () => {
   const saved = {...skill, scope:'official', listed:true, assigned_agent_count:0};
   let status = 'cli_skill_conflict';
