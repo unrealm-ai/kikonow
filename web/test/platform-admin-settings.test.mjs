@@ -125,6 +125,88 @@ async function mount(handle) {
   };
 }
 
+const reviewImage = {
+  generation_id:'image-1', agent_name:'Studio', operation:'generate', status:'pending_review',
+  billing_status:'pending', credits_per_image:'5', charged_credits:null,
+};
+const resolvedImage = {
+  generation_id:'image-1', operation:'generate', status:'failed',
+  billing_status:'no_charge', credits_per_image:'5', charged_credits:'0',
+};
+
+async function mountReviews(handle, video = false) {
+  const m = await mount(r => {
+    if (r.url.endsWith('/image-generation') || r.url.endsWith('/video-generation')) {
+      return Response.json({version:0,enabled:false,credential_configured:false,base_url:'https://example.test',
+        upstream_model_id:'demo',max_concurrent_generations:4});
+    }
+    if (video && r.url.includes('/image-generations?')) return Response.json({items:[]});
+    return handle(r);
+  });
+  m.button('默认插件').click(); await wait();
+  if (video) { m.button('文生视频').click(); await wait(); }
+  const list = m.host.querySelector(video ? '.video-settings .records' : '.image-settings .records');
+  list.querySelector('article button').click(); await wait();
+  const input = list.querySelector('.resolve input');
+  input.value = 'reviewed';
+  input.dispatchEvent(new window.Event('input', {bubbles:true})); await wait();
+  return {...m, list};
+}
+
+test('generation review closes the draft only when the refreshed image is no longer pending', async () => {
+  let item = reviewImage;
+  const m = await mountReviews(() => Response.json({items:[item],next_cursor:''}));
+  try {
+    m.list.querySelector('.refresh').click(); await wait();
+    assert.equal(m.list.querySelector('.resolve input').value, 'reviewed');
+    item = {...item, ...resolvedImage};
+    m.list.querySelector('.refresh').click(); await wait();
+    assert.match(m.list.textContent, /零收费/);
+    assert.equal(m.list.querySelectorAll('article button').length, 0);
+    assert.ok(!m.list.querySelector('.resolve input'));
+    assert.deepEqual(m.errors, []);
+  } finally { await m.close(); }
+});
+
+test('generation review keeps the confirmed image result when the follow-up read fails', async () => {
+  let saved = false;
+  const m = await mountReviews(r => {
+    if (r.url === '/api/v1/image-generations/image-1/resolve' && r.method === 'POST') {
+      saved = true;
+      return Response.json(resolvedImage);
+    }
+    if (saved) throw Error('history offline');
+    return Response.json({items:[reviewImage],next_cursor:''});
+  });
+  try {
+    m.button('确认无产物，零收费关闭').click(); await wait();
+    assert.match(m.list.querySelector('[role="alert"]').textContent, /history offline/);
+    const row = m.list.querySelector('article');
+    assert.match(row.textContent, /Studio.*零收费.*实扣 0/s);
+    assert.ok(!row.querySelector('button'));
+    assert.deepEqual(m.errors, []);
+  } finally { await m.close(); }
+});
+
+test('generation review removes just the resolved video after a 204 even if refresh fails', async () => {
+  let saved = false;
+  const m = await mountReviews(r => {
+    if (r.url.endsWith('/reviews/video-1') && r.method === 'POST') {
+      saved = true;
+      return new Response(null, {status:204});
+    }
+    if (saved) throw Error('reviews offline');
+    return Response.json({items:[{generation_id:'video-1'}, {generation_id:'video-2'}]});
+  }, true);
+  try {
+    m.button('恢复原生成记录').click(); await wait();
+    assert.match(m.list.querySelector('[role="alert"]').textContent, /reviews offline/);
+    assert.deepEqual([...m.list.querySelectorAll('article code')].map(el => el.textContent), ['video-2']);
+    assert.equal(m.list.querySelectorAll('article button').length, 1);
+    assert.deepEqual(m.errors, []);
+  } finally { await m.close(); }
+});
+
 test('video drafts require a playable preview for the current model and survive switching plugins', async()=>{
   const path=root+'/default-plugins/video-generation';
   let config={version:2,enabled:true,credential_configured:true,base_url:'https://video.example',

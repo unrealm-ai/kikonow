@@ -34,6 +34,12 @@ const labels = computed<Record<string, string>>(() => ({
   pending: t('settings.genRecords.status.pending'),
   no_charge: t('settings.genRecords.status.noCharge'),
 }));
+function canResolve(item: Entry) {
+  return video.value || item.status === 'pending_review';
+}
+function selectedReview() {
+  return records.value.find((item) => item.generation_id === selected.value && canResolve(item));
+}
 async function refresh(more = false) {
   if (busy.value) return;
   busy.value = true;
@@ -51,6 +57,7 @@ async function refresh(more = false) {
     if (more && result.next_cursor && result.next_cursor === cursor.value)
       throw new Error(t('settings.genRecords.cursorStuck'));
     records.value = more ? [...records.value, ...result.items] : result.items;
+    if (selected.value && !selectedReview()) selected.value = reason.value = '';
     cursor.value = result.next_cursor || '';
     loaded.value = true;
   } catch (e) {
@@ -60,18 +67,23 @@ async function refresh(more = false) {
   }
 }
 async function resolve(action: 'reconcile' | 'close_no_charge') {
-  if (!selected.value || !reason.value.trim() || busy.value) return;
+  const item = selectedReview();
+  if (!item || !reason.value.trim() || busy.value) return;
   busy.value = true;
   error.value = '';
   try {
-    const id = encodeURIComponent(selected.value);
+    const id = encodeURIComponent(item.generation_id);
     const path = video.value
       ? '/platform/default-plugins/video-generation/reviews/' + id
       : '/image-generations/' + id + '/resolve';
-    await platformRequest(path, {
+    const result = await platformRequest<Entry | null>(path, {
       ...post({ action, reason: reason.value.trim() }),
       signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(20000)]),
     });
+    if (lifetime.signal.aborted) return;
+    // A failed follow-up read must not reopen a confirmed review.
+    if (video.value) records.value = records.value.filter((row) => row.generation_id !== item.generation_id);
+    else Object.assign(item, result);
     selected.value = reason.value = '';
   } catch (e) {
     if (!lifetime.signal.aborted) error.value = String(e);
@@ -117,7 +129,7 @@ onUnmounted(() => lifetime.abort());
         <code>{{ item.generation_id }}</code>
         <p v-if="video">{{ item.error_code }}</p>
         <button
-          v-if="video || item.status === 'pending_review'"
+          v-if="canResolve(item)"
           type="button"
           :disabled="busy"
           @click="
