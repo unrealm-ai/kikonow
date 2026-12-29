@@ -178,6 +178,32 @@ test('Codex commands match missing CLI, incompatible CLI, and login errors and c
  } finally { await m.cleanup(); }
 });
 
+test('Retrying a failed local Codex test keeps the configured effort if it is still available', async () => {
+ const local = {
+  ...profile, protocol:'codex_local', base_url:'', has_key:false,
+  codex_reasoning:{options:['medium', 'high'], default:'medium', configured_default:'high'}
+ };
+ for (const options of [['medium', 'high'], ['medium']]) {
+  let response = result('failed', 'unsupported');
+  const m = await mount({items:[local], testHandler:() => Response.json(response)});
+  try {
+   await edit();
+   button('测试连接').click();
+   await pause();
+   assert.equal(button('保存配置').disabled, true);
+   response = {...result('passed', 'unsupported'), codex_reasoning:{options, default:'medium'}};
+   button('测试连接').click();
+   await pause();
+   const effort = document.querySelector('[data-testid="codex-model-default-effort"]');
+   assert.match(effort.textContent, options.includes('high') ? /high/ : /跟随 Codex 默认（medium）/);
+   button('保存配置').click();
+   await pause();
+   const save = m.calls.find(c => c.init.method === 'PATCH');
+   assert.equal(save.body.codex_default_effort, options.includes('high') ? 'high' : undefined);
+  } finally { await m.cleanup(); }
+ }
+});
+
 test('Official models offer API protocols only and keep usage receipt and prices',async()=>{
  const calls=[];
  globalThis.fetch=async(url,init={})=>{

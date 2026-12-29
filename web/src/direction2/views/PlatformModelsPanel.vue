@@ -167,7 +167,7 @@ async function runTest() {
   try {
     const response = await modelProfilesApi.test(workspace, config(), existing.value, testController.signal);
     if (current !== testEpoch || workspace !== activeWorkspaceId.value || !show.value) return;
-    if (!response.codex_reasoning?.options.includes(defaultEffort.value)) defaultEffort.value = '';
+    if (response.text.status === 'passed' && !response.codex_reasoning?.options.includes(defaultEffort.value)) defaultEffort.value = '';
     result.value = response; now.value = Date.now();
   } catch (err) {
     if (current === testEpoch) testError.value = err instanceof Error && err.name === 'TimeoutError' ? t('resources.models.error.testTimeout') : err instanceof Error ? err.message : t('resources.models.error.testFailed');
