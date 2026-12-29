@@ -453,3 +453,81 @@ test('a stale Web submission reloads the list but never answers the replacement'
     host.remove();
   }
 });
+
+test('a late poll cannot reopen a confirmed request or restore its pending count', async () => {
+  const item = visibleRequest('pending-order', '是否发货？');
+  const counts = [];
+  let reads = 0;
+  let finishPoll;
+  let posts = 0;
+  globalThis.fetch = async (path, init = {}) => {
+    if (init.method === 'POST') {
+      posts++;
+      return Response.json({ id: item.id, state: 'approved' });
+    }
+    if (++reads === 2) return new Promise(resolve => { finishPoll = resolve; });
+    return historyResponse(reads === 1 ? item : visibleRequest('new-order', '新的订单'));
+  };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const app = createApp(Inbox, { workspace: 'w', onCount: n => counts.push(n) });
+  app.mount(host);
+  try {
+    await settle();
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await settle();
+    assert.ok(finishPoll);
+    [...host.querySelectorAll('.answers button')].find(b => b.textContent.trim() === '同意').click();
+    await settle();
+    assert.equal(posts, 1);
+    assert.equal(counts.at(-1), 0);
+    assert.ok(!host.querySelector('.answers'));
+
+    finishPoll(historyResponse(item));
+    await settle();
+    assert.equal(host.querySelectorAll('#approval-card-pending-order').length, 0);
+    assert.equal(counts.at(-1), 0);
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await settle();
+    assert.ok(host.querySelector('#approval-card-new-order .answers'));
+    assert.equal(counts.at(-1), 1);
+  } finally {
+    app.unmount();
+    host.remove();
+  }
+});
+
+test('the parent refresh and page controls cannot start a stale inbox read during an answer', async () => {
+  const item = visibleRequest('sending', '确认发货？');
+  let finishAnswer;
+  let reads = 0;
+  globalThis.fetch = async (path, init = {}) => {
+    if (init.method === 'POST') return new Promise(resolve => { finishAnswer = resolve; });
+    reads++;
+    return Response.json({ items: [item], total: 101 });
+  };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const app = createApp(Inbox, { workspace: 'w' });
+  const inbox = app.mount(host);
+  try {
+    await settle();
+    const button = label => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === label);
+    button('同意').click();
+    await settle();
+    assert.ok(finishAnswer);
+    inbox.refresh();
+    await settle();
+    assert.equal(reads, 1);
+    assert.equal(button('下一页').disabled, true);
+    finishAnswer(Response.json({ id: item.id, state: 'approved' }));
+    await settle();
+    assert.ok(!host.querySelector('.answers'));
+    inbox.refresh();
+    await settle();
+    assert.equal(reads, 2);
+  } finally {
+    app.unmount();
+    host.remove();
+  }
+});

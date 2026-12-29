@@ -213,10 +213,14 @@ function selectFilter(value: HistoryFilter) {
   void load();
 }
 function turnPage(delta: number) {
+  if (answering.value) return;
   offset.value += delta;
   void load();
 }
-defineExpose({ refresh: load });
+function refresh() {
+  if (!answering.value) return load();
+}
+defineExpose({ refresh });
 function showAnswer(item: DisplayItem, answer: HumanAnswerItem): string {
   const options = item.question?.questions?.find((q) => q.id === answer.questionId)?.options;
   const label = (id: string) => options?.find((opt) => opt.id === id)?.label ?? id;
@@ -224,6 +228,9 @@ function showAnswer(item: DisplayItem, answer: HumanAnswerItem): string {
 }
 async function answer(item: DisplayItem, decision: HumanDecision) {
   if (!canAnswer(item) || !item.question || answering.value || loading.value) return;
+  // A poll started before this answer may still contain the pending card.
+  reading?.abort();
+  reading = undefined;
   const { signal } = controller;
   answering.value = item.id;
   notice.value = '';
@@ -335,7 +342,7 @@ onUnmounted(() => {
   >
     <header v-if="!readOnly && !embedded" class="inbox-header">
       <h2>{{ t('tasks.inbox.title.actionable') }}</h2>
-      <NButton :loading="loading" :disabled="!!answering" @click="load()"
+      <NButton :loading="loading" :disabled="!!answering" @click="refresh"
         >{{ t('common.action.refresh') }}</NButton
       >
     </header>
@@ -552,12 +559,12 @@ onUnmounted(() => {
     <nav v-if="total > 100" class="task-page-nav">
       <NButton
         size="small"
-        :disabled="loading || offset === 0"
+        :disabled="!!answering || loading || offset === 0"
         @click="turnPage(-100)"
         >{{ t('common.action.prevPage') }}</NButton
       ><NButton
         size="small"
-        :disabled="loading || offset + 100 >= total"
+        :disabled="!!answering || loading || offset + 100 >= total"
         @click="turnPage(100)"
         >{{ t('common.action.nextPage') }}</NButton
       >
