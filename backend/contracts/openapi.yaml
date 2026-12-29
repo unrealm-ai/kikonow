@@ -253,6 +253,12 @@ paths:
     $ref: ./modules/manager/employee-debug.yaml#/collection
   /api/v1/workspaces/{workspace_id}/trace-replay:
     $ref: ./modules/manager/trace-replay.yaml#/replay
+  /api/v1/platform/sessions:
+    $ref: ./modules/manager/admin-sessions.yaml#/collection
+  /api/v1/platform/sessions/{session_id}:
+    $ref: ./modules/manager/admin-sessions.yaml#/item
+  /api/v1/platform/sessions/{session_id}/events:
+    $ref: ./modules/manager/admin-sessions.yaml#/events
   /api/v1/workspaces/{workspace_id}/tasks:
     $ref: ./modules/manager/tasks.yaml#/collection
   /api/v1/workspaces/{workspace_id}/tasks/{task_id}:

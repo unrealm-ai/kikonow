@@ -77,6 +77,7 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	s.sessionRoutes(mux)
 	s.taskRoutes(mux)
 	s.employeeDebugRoutes(mux)
+	s.adminSessionRoutes(mux)
 	mux.HandleFunc("GET /api/v1/workspaces/{workspace_id}/trace-replay", s.wrap("traceReplay", s.traceReplay))
 	s.internalRoutes(mux)
 }

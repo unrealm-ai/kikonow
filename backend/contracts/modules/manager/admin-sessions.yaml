@@ -1,0 +1,125 @@
+collection:
+  get:
+    operationId: listPlatformAdminSessions
+    description: Platform-admin read-only paginated listing of sessions across all workspaces, ordered by last_activity_at DESC, id DESC.
+    parameters:
+      - {name: account_id, in: query, description: Filter sessions associated with a user account., schema: {type: string, format: uuid}}
+      - {name: conversation_id, in: query, description: Filter sessions belonging to a conversation., schema: {type: string, format: uuid}}
+      - {name: q, in: query, description: Search by exact session/conversation/task UUID or title, workspace, employee, or user contact., schema: {type: string, maxLength: 120}}
+      - {name: mode, in: query, schema: {type: string, enum: [chat, task]}}
+      - {name: source, in: query, schema: {type: string, enum: [web, web_group, feishu, dingtalk, wecom, trigger, debug, workspace_mcp, task_space]}}
+      - {name: status, in: query, description: Latest turn status, or error for any session with failed/interrupted turns., schema: {type: string, enum: [running, completed, failed, interrupted, canceled, error]}}
+      - {name: from, in: query, description: Inclusive UTC RFC 3339 lower bound on last_activity_at., schema: {type: string, format: date-time}}
+      - {name: to, in: query, description: Exclusive UTC RFC 3339 upper bound on last_activity_at., schema: {type: string, format: date-time}}
+      - {name: cursor, in: query, schema: {type: string, maxLength: 4096}}
+      - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+    responses:
+      '200':
+        description: Stable last_activity_at DESC, id DESC page of platform sessions.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, next_cursor]
+              properties:
+                items: {type: array, items: {$ref: '#/AdminSessionSummary'}}
+                next_cursor: {type: [string, 'null']}
+      default: {$ref: './sessions.yaml#/responses/Error'}
+item:
+  parameters:
+    - {name: session_id, in: path, required: true, schema: {type: string, format: uuid}}
+  get:
+    operationId: getPlatformAdminSession
+    description: Platform-admin read-only session detail including sibling sessions in the same conversation and recorded turns.
+    responses:
+      '200':
+        description: Session summary, related conversation sessions, and turn summaries.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [session, related_sessions, turns]
+              properties:
+                session: {$ref: '#/AdminSessionSummary'}
+                related_sessions: {type: array, items: {$ref: '#/AdminRelatedSession'}}
+                turns: {type: array, items: {$ref: '#/AdminSessionTurn'}}
+      default: {$ref: './sessions.yaml#/responses/Error'}
+events:
+  parameters:
+    - {name: session_id, in: path, required: true, schema: {type: string, format: uuid}}
+  get:
+    operationId: listPlatformAdminSessionEvents
+    description: Platform-admin read-only paginated reliable event history for a session. Defaults to backward pagination (latest events in chronological order).
+    parameters:
+      - {name: turn_id, in: query, schema: {type: string, format: uuid}}
+      - {name: direction, in: query, schema: {type: string, enum: [forward, backward], default: backward}}
+      - {name: cursor, in: query, schema: {type: string, maxLength: 4096}}
+      - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+    responses:
+      '200':
+        description: Ordered reliable events for inspection.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, next_cursor]
+              properties:
+                items: {type: array, items: {type: object}}
+                next_cursor: {type: [string, 'null']}
+      default: {$ref: './sessions.yaml#/responses/Error'}
+AdminSessionSummary:
+  type: object
+  required: [id, workspace_id, workspace_name, agent_id, agent_name, mode, source, title, lifecycle, harness, model_name, turn_count, input_count, has_error, preview_input, preview_reply, created_at, last_activity_at]
+  properties:
+    id: {type: string, format: uuid}
+    workspace_id: {type: string, format: uuid}
+    workspace_name: {type: string}
+    agent_id: {type: string, format: uuid}
+    agent_name: {type: string}
+    conversation_id: {type: [string, 'null'], format: uuid}
+    task_id: {type: [string, 'null'], format: uuid}
+    task_space_id: {type: [string, 'null'], format: uuid}
+    mode: {type: string, enum: [chat, task]}
+    source: {type: string, enum: [web, web_group, feishu, dingtalk, wecom, trigger, debug, workspace_mcp, task_space]}
+    title: {type: string}
+    lifecycle: {type: string, enum: [active, archived]}
+    account_id: {type: [string, 'null'], format: uuid}
+    account_name: {type: string}
+    account_contact: {type: string}
+    harness: {type: string}
+    model_name: {type: string}
+    turn_count: {type: integer, minimum: 0}
+    input_count: {type: integer, minimum: 0}
+    latest_turn_status: {type: [string, 'null'], enum: [running, stopping, completed, failed, canceled, interrupted, null]}
+    has_error: {type: boolean}
+    preview_input: {type: string}
+    preview_reply: {type: string}
+    created_at: {type: string, format: date-time}
+    last_activity_at: {type: string, format: date-time}
+AdminRelatedSession:
+  type: object
+  required: [id, mode, title, lifecycle, turn_count, has_error, created_at, last_activity_at]
+  properties:
+    id: {type: string, format: uuid}
+    mode: {type: string, enum: [chat, task]}
+    task_id: {type: [string, 'null'], format: uuid}
+    title: {type: string}
+    lifecycle: {type: string, enum: [active, archived]}
+    turn_count: {type: integer, minimum: 0}
+    latest_turn_status: {type: [string, 'null']}
+    has_error: {type: boolean}
+    created_at: {type: string, format: date-time}
+    last_activity_at: {type: string, format: date-time}
+AdminSessionTurn:
+  type: object
+  required: [id, input_id, turn_no, status, has_unknown_tool_results, started_at]
+  properties:
+    id: {type: string, format: uuid}
+    input_id: {type: string, format: uuid}
+    turn_no: {type: string, pattern: '^[1-9][0-9]*$'}
+    status: {type: string, enum: [running, stopping, completed, failed, canceled, interrupted]}
+    result_summary: {type: [string, 'null']}
+    error: {type: [object, 'null']}
+    has_unknown_tool_results: {type: boolean}
+    started_at: {type: string, format: date-time}
+    finished_at: {type: [string, 'null'], format: date-time}
