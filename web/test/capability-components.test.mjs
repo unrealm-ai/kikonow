@@ -23,6 +23,63 @@ function input(placeholder,value){const el=[...document.querySelectorAll('input,
 function radio(text){[...document.querySelectorAll('.n-radio')].find(e=>e.textContent.trim()===text)?.click();}
 test('Skill offers ZIP, GitHub and Markdown and publishes import reference, not lossy prompt fields',async()=>{const m=await mount(PlatformSkillsPanel,{handle:(url,init)=>{if(init.method==='POST'&&url.endsWith('/skill-imports'))return Response.json({id:'import',technical_name:'test-skill',description:'Test',manifest,source:{type:'markdown'},expires_at:new Date(Date.now()+60000).toISOString()});if(init.method==='POST'&&url.endsWith('/skills'))return Response.json(skill);}});try{button('+ 导入技能').click();await pause();assert.deepEqual([...document.querySelectorAll('.n-radio')].map(e=>e.textContent.trim()),['ZIP','GitHub','Markdown']);radio('Markdown');await pause();input('粘贴包含 name / description 的 SKILL.md','---\nname: test-skill\ndescription: Test\n---\nBody');button('校验并预览').click();await pause();assert.match(document.body.textContent,/scripts\/run.py/);button('保存 Skill').click();await pause();const save=m.calls.find(c=>c.init.method==='POST'&&c.url.endsWith('/skills'));assert.equal(save.body.import_id,'import');assert.equal('promptTemplate' in save.body,false);assert.equal(save.init.credentials,'include');assert.equal(save.init.headers.get('X-CSRF-Protection'),'1');}finally{await m.cleanup();}});
 test('Editing import invalidates receipt; late import cannot resurrect editor after workspace change',async()=>{let finish;const m=await mount(PlatformSkillsPanel,{handle:(url,init)=>init.method==='POST'?new Promise(r=>finish=r):undefined});try{button('+ 导入技能').click();await pause();radio('Markdown');await pause();input('粘贴包含 name / description 的 SKILL.md','first');button('校验并预览').click();await pause();activeWorkspaceId.value='other';await pause();finish(Response.json({id:'late',technical_name:'STALE IMPORT',manifest,source:{},expires_at:new Date(Date.now()+60000).toISOString()}));await pause();assert.doesNotMatch(document.body.textContent,/STALE IMPORT/);assert.equal(button('保存 Skill'),undefined);}finally{await m.cleanup();}});
+test('a rejected Markdown file keeps the edited Skill text and invalidates the old preview', async () => {
+  const m = await mount(PlatformSkillsPanel, {handle(url) {
+    if (url.endsWith('/skill-imports')) return Response.json({
+      id:'preview', technical_name:'test-skill', manifest, source:{type:'markdown'},
+      expires_at:new Date(Date.now()+60_000).toISOString(),
+    });
+  }});
+  try {
+    button('+ 导入技能').click(); await pause();
+    radio('Markdown'); await pause();
+    const text = '---\nname: test-skill\ndescription: Test\n---\n手写的草稿';
+    input('粘贴包含 name / description 的 SKILL.md', text);
+    button('校验并预览').click(); await pause();
+    assert.equal(button('保存 Skill').disabled, false);
+    const picker = document.querySelector('.resource-file-input');
+    const editor = document.querySelector('.import-mode-block textarea');
+    for (const [data, error] of [[new Uint8Array(65537), /64 KiB/], [new Uint8Array([0xff]), /无法读取 UTF-8/]]) {
+      Object.defineProperty(picker, 'files', {configurable:true, value:[new File([data], 'SKILL.md')]});
+      picker.dispatchEvent(new window.Event('change', {bubbles:true}));
+      await pause();
+      assert.match(document.body.textContent, error);
+      assert.equal(editor.value, text);
+      assert.equal(button('保存 Skill').disabled, true);
+    }
+    button('校验并预览').click(); await pause();
+    const previews = m.calls.filter(call => call.url.endsWith('/skill-imports'));
+    assert.deepEqual(previews.map(call => call.body.markdown), [text, text]);
+    assert.equal(button('保存 Skill').disabled, false);
+  } finally { await m.cleanup(); }
+});
+
+test('a pending Markdown selection cannot validate the old draft or replace a later choice', async () => {
+  const m = await mount(PlatformSkillsPanel);
+  try {
+    button('+ 导入技能').click(); await pause();
+    radio('Markdown'); await pause();
+    input('粘贴包含 name / description 的 SKILL.md', 'first draft');
+    const picker = document.querySelector('.resource-file-input');
+    const editor = document.querySelector('.import-mode-block textarea');
+    async function choose(file) {
+      Object.defineProperty(picker, 'files', {configurable:true, value:[file]});
+      picker.dispatchEvent(new window.Event('change', {bubbles:true}));
+      await pause();
+    }
+    let finish;
+    await choose({size:12, arrayBuffer:() => new Promise(resolve => { finish = resolve; })});
+    assert.equal(button('校验并预览').disabled, true);
+    assert.equal(editor.value, 'first draft');
+    await choose(new File(['chosen Markdown'], 'SKILL.md'));
+    finish(new TextEncoder().encode('stale draft').buffer);
+    await pause();
+    assert.equal(editor.value, 'chosen Markdown');
+    assert.equal(button('校验并预览').disabled, false);
+    assert.ok(!m.calls.some(call => call.url.endsWith('/skill-imports')));
+  } finally { await m.cleanup(); }
+});
+
 test('Plugin resource editor has no secret field or fake connection validation',async()=>{const m=await mount(PlatformPluginsPanel);try{button('+ 新增插件').click();await pause();assert.equal(document.querySelector('input[type=password]'),null);assert.match(document.body.textContent,/账号密钥/);assert.match(document.body.textContent,/定义保存不表示服务已连接/);assert.equal(button('测试并保存账号'),undefined);}finally{await m.cleanup();}});
 test('Member cannot create resource or package; package retains pinned skill version',async()=>{let m=await mount(PlatformSkillsPanel,{role:'member'});try{assert.equal(button('+ 导入技能'),undefined);assert.equal(button('上传新版本'),undefined);}finally{await m.cleanup();}m=await mount(PlatformPackagesPanel,{props:{employeeId:'employee'},handle:(url,init,body)=>init.method==='PATCH'?Response.json({...packageItem,...body}):undefined});try{button('配置能力包').click();await pause();await pause();assert.match(document.body.textContent,/统一使用范围/);assert.match(document.body.textContent,/四渠道身份独立/);const name=document.querySelector('.n-drawer input');name.value='Renamed';name.dispatchEvent(new window.Event('input',{bubbles:true}));await pause();button('保存能力包').click();await pause();const save=m.calls.find(c=>c.init.method==='PATCH');assert.equal(save.body.skills,undefined);assert.equal(save.body.version,1);assert.ok(save.url.includes('/agents/employee/capability-packages/package'));}finally{await m.cleanup();}});
 

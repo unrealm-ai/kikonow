@@ -55,9 +55,11 @@ const zip = ref('');
 const zipName = ref('');
 const receipt = ref<SkillImport>();
 const importing = ref(false);
+const readingMarkdown = ref(false);
 const saving = ref(false);
 const detailError = ref('');
 const busy = computed(() => importing.value || saving.value);
+const canPrepare = computed(() => canManage.value && !busy.value && !readingMarkdown.value && sourceReady.value && !renameOnly.value);
 const dirty = computed(() => JSON.stringify(form.value) !== baseline.value || !!zip.value);
 let generation = 0;
 let importController: AbortController | undefined;
@@ -67,7 +69,13 @@ const canPublish = computed(() => canManage.value && !busy.value && !!form.value
   renameOnly.value ? form.value.name.trim() !== existing.value?.name :
     sourceReady.value && !!receipt.value && Date.parse(receipt.value.expires_at) > now.value
 ));
-function invalidate() { ++generation; importController?.abort(); importing.value = false; receipt.value = undefined; }
+function invalidate() {
+  ++generation;
+  importController?.abort();
+  importing.value = false;
+  readingMarkdown.value = false;
+  receipt.value = undefined;
+}
 watch(() => [form.value.source, form.value.description, form.value.body, form.value.markdown, form.value.repository_url, form.value.ref, form.value.subpath, form.value.source === 'manual' ? form.value.name : '', zip.value], invalidate, { flush: 'sync' });
 function discard() { invalidate(); show.value = false; zip.value = ''; detailError.value = ''; }
 async function open(item?: Skill, rename = false) {
@@ -112,18 +120,33 @@ async function chooseZip(file: File) {
   } catch { if (current === generation) detailError.value = t('resources.skills.error.zipReadFailed'); }
 }
 async function chooseMarkdown(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0];
+  const picker = event.target as HTMLInputElement;
+  const file = picker.files?.[0];
   if (!file) return;
-  form.value.markdown = ''; invalidate();
-  const current = generation, w = activeWorkspaceId.value; detailError.value = '';
-  if (file.size > 64 * 1024) { detailError.value = t('resources.skills.error.mdTooLarge'); return; }
+  // Invalidate the preview now, but replace the draft only after a successful read.
+  invalidate();
+  const current = generation, w = activeWorkspaceId.value;
+  detailError.value = '';
+  if (file.size > 64 * 1024) {
+    picker.value = '';
+    detailError.value = t('resources.skills.error.mdTooLarge');
+    return;
+  }
+  readingMarkdown.value = true;
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
     if (current === generation && w === activeWorkspaceId.value && show.value) form.value.markdown = text;
-  } catch { if (current === generation) detailError.value = t('resources.skills.error.mdReadFailed'); }
+  } catch {
+    if (current === generation) {
+      picker.value = '';
+      detailError.value = t('resources.skills.error.mdReadFailed');
+    }
+  } finally {
+    if (current === generation) readingMarkdown.value = false;
+  }
 }
 async function prepare() {
-  if (!canManage.value || busy.value || !sourceReady.value || renameOnly.value) return;
+  if (!canPrepare.value) return;
   invalidate(); detailError.value = '';
   const current = generation; const w = activeWorkspaceId.value; const f = form.value;
   const payload: SkillImportInput = { source: f.source };
@@ -353,7 +376,7 @@ onUnmounted(() => { invalidate(); ++historyEpoch; clearInterval(timer); });
 
         <NAlert v-if="detailError" class="resource-alert" type="error">{{ detailError }}</NAlert>
         <div v-if="!renameOnly && sourceReady" class="resource-inline-row" style="margin-top: 4px;">
-          <NButton type="primary" secondary :loading="importing" :disabled="busy || !canManage" @click="prepare">{{ t('resources.skills.action.validateAndPreview') }}</NButton>
+          <NButton type="primary" secondary :loading="importing" :disabled="!canPrepare" @click="prepare">{{ t('resources.skills.action.validateAndPreview') }}</NButton>
           <NButton v-if="importing" @click="invalidate">{{ t('resources.skills.action.cancelImport') }}</NButton>
         </div>
 
