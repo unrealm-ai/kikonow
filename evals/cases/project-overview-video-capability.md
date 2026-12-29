@@ -1,6 +1,6 @@
 ---
 id: "project-overview-video-capability"
-tags: ["main-chat", "synthetic-scenario", "demand-workflow", "delegation-boundary", "query"]
+tags: ["delegation-weight","main-chat", "synthetic-scenario", "demand-workflow", "delegation-boundary", "query"]
 source: ["synthetic-workflow/project-overview-video-capability"]
 mock: "workflows"
 body: "u"

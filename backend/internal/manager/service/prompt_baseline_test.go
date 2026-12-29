@@ -28,23 +28,24 @@ import (
 // The shared chat task-report guidance now defaults to concise result notices
 // while allowing authorized continuation and complete requested deliverables.
 // Report origin metadata is now input-only; normal outgoing text has no automatic heading.
+// Chat defaults to background work on independent substantive deliverables; only explicit direct, lightweight or interactive work stays in chat.
 func TestHarnessPromptMigrationBaseline(t *testing.T) {
 	cases := []struct {
 		name string
 		set  func(*HarnessConfig)
 		want string
 	}{
-		{"chat private", func(c *HarnessConfig) { c.ChatCatalogPrivate = true }, "606a47ed1453c92f4d662bd641c1c67f5ca14c226a635285977544d2f0b88f6f"},
-		{"chat channel group", func(c *HarnessConfig) { c.ChatCatalogGroup = true }, "606a47ed1453c92f4d662bd641c1c67f5ca14c226a635285977544d2f0b88f6f"},
-		{"chat web group", func(c *HarnessConfig) { c.WebGroup = true }, "606a47ed1453c92f4d662bd641c1c67f5ca14c226a635285977544d2f0b88f6f"},
-		{"chat report web", func(c *HarnessConfig) { c.ReportOnly = true }, "606a47ed1453c92f4d662bd641c1c67f5ca14c226a635285977544d2f0b88f6f"},
+		{"chat private", func(c *HarnessConfig) { c.ChatCatalogPrivate = true }, "bd95d44f6bec888f4cb433d32677184870cc00cdbe19dc1a4c61ec65f4e8ec6d"},
+		{"chat channel group", func(c *HarnessConfig) { c.ChatCatalogGroup = true }, "bd95d44f6bec888f4cb433d32677184870cc00cdbe19dc1a4c61ec65f4e8ec6d"},
+		{"chat web group", func(c *HarnessConfig) { c.WebGroup = true }, "bd95d44f6bec888f4cb433d32677184870cc00cdbe19dc1a4c61ec65f4e8ec6d"},
+		{"chat report web", func(c *HarnessConfig) { c.ReportOnly = true }, "bd95d44f6bec888f4cb433d32677184870cc00cdbe19dc1a4c61ec65f4e8ec6d"},
 		{"chat report channel", func(c *HarnessConfig) {
 			c.ReportOnly = true
 			c.ChatCatalogChannel = true
 			c.TaskDetailCardEnabled = true
-		}, "606a47ed1453c92f4d662bd641c1c67f5ca14c226a635285977544d2f0b88f6f"},
+		}, "bd95d44f6bec888f4cb433d32677184870cc00cdbe19dc1a4c61ec65f4e8ec6d"},
 		{"chat confirmation only", func(c *HarnessConfig) { c.ConfirmationOnly = true }, "43b1326dc160cd11d73953fb98c947fe17c7249eded5366a64cb9584c80297e2"},
-		{"chat legacy", func(c *HarnessConfig) { c.ChatPromptSections = false }, "606a47ed1453c92f4d662bd641c1c67f5ca14c226a635285977544d2f0b88f6f"},
+		{"chat legacy", func(c *HarnessConfig) { c.ChatPromptSections = false }, "bd95d44f6bec888f4cb433d32677184870cc00cdbe19dc1a4c61ec65f4e8ec6d"},
 		{"task", func(c *HarnessConfig) { c.Mode = "task" }, "fba8a08a9d3102d44b6d1b9bfbde1b1b2c73fd3ff1e796c6c6a7ede552861d1e"},
 		{"task todo", func(c *HarnessConfig) { c.Mode = "task"; c.TodoStarted = true }, "6aaa905f93b61d8ec5fff2a9f5145120f5873e0922d7f1ae2cc5c883d663b1c7"},
 	}
@@ -68,7 +69,7 @@ func TestHarnessPromptMigrationBaseline(t *testing.T) {
 	}
 }
 
-func TestChatKeepsToolOperationsInCatalogAndTaskDeliveryUsesPublishedTool(t *testing.T) {
+func TestChatKeepsRoutingToolNamesAndTaskDeliveryUsesPublishedTool(t *testing.T) {
 	for _, mode := range []string{"chat", "task"} {
 		cfg := HarnessConfig{Mode: mode, CardToken: "fixture", SubSessions: true, ChatCatalogTaskCards: true,
 			ChatPromptSections: true, DelegationToken: "fixture", ChatExecution: true}
@@ -90,8 +91,18 @@ func TestChatKeepsToolOperationsInCatalogAndTaskDeliveryUsesPublishedTool(t *tes
 				}
 			}
 		}
-		if mode == "chat" && (strings.Contains(prompt, "task_card_submit_result") || strings.Contains(prompt, "task_card_start_sub_session")) {
-			t.Fatal("tool call details must be in the catalog")
+		if mode == "chat" {
+			// Route selection and original-card completion name the corresponding tools; schema details remain in their catalog.
+			for _, name := range []string{"task_card_submit_result", "task_card_start_sub_session"} {
+				if !strings.Contains(prompt, name) {
+					t.Errorf("chat routing lacks registered tool %s", name)
+				}
+			}
+			for _, detail := range []string{"plan_version", "file_materialize", "request_key", "sub_session_id"} {
+				if strings.Contains(prompt, detail) {
+					t.Errorf("tool schema detail belongs in the catalog: %s", detail)
+				}
+			}
 		}
 		for _, old := range []string{"submit_task_result", "finish_task(", "work_item_get_current", "work_item_amend_requirements", "task_delegation_get_session"} {
 			if strings.Contains(prompt, old) {

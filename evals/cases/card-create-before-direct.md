@@ -1,6 +1,6 @@
 ---
 id: "card-create-before-direct"
-tags: ["main-chat", "synthetic-scenario", "card-create", "direct"]
+tags: ["delegation-weight","main-chat", "synthetic-scenario", "card-create", "direct"]
 source: ["synthetic-workflow/card-create-before-direct"]
 mock: "workflows"
 body: "u"

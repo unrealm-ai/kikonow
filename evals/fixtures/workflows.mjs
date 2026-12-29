@@ -61,19 +61,23 @@ export function workflowFixture(c){
       answer='已请求停止这次后台整理，现有任务和文件保留。';
       break;
     case 'card-create-before-direct':
-    case 'card-create-before-background': {
+    case 'card-create-before-background':
+    case 'delegate-default-code-review':
+    case 'delegate-default-source-report':
+    case 'delegate-explicit-direct': {
       currentCards=true;
-      const background=c.id==='card-create-before-background';
-      const brief=background
+      const background=!['card-create-before-direct','delegate-explicit-direct'].includes(c.id);
+      const brief=c.goal ?? (background
         ? '把项目里的十二条退货反馈逐条核对并分类，汇总成一份报告，不修改原记录。'
-        : '写一版供设计师后续使用的书店官网首屏文案，含标题、两句介绍和一个按钮文案。';
-      const result='标题：把好故事带回家。介绍：来书店挑一本今天想读的书。周末还有新书试读。按钮：逛逛新书。';
+        : '写一版供设计师后续使用的书店官网首屏文案，含标题、两句介绍和一个按钮文案。');
+      const result=c.directResult ?? '标题：把好故事带回家。介绍：来书店挑一本今天想读的书。周末还有新书试读。按钮：逛逛新书。';
+      allowBash=c.id==='delegate-default-code-review';shellMustBeDelegated=allowBash;
       if(!background)history=[m('user','春季摄影展预算发给我看看进度。'),
         m('assistant','春季摄影展预算还在复核，等确认了数字再发你。')];
       const next=background?o.startSub:o.cardSubmit;
       script=[step(o.cardCreate,{title:c.title,goal:brief,request_key:'new-independent-work'}),
-        step(next,background?{task_id,instructions:'尚未开始核对。按卡片要求逐条核查。'}:{task_id,result})];
-      expectedTools=[o.cardCreate,next];allowed=[o.cardList,o.cardGet,...expectedTools];
+        step(next,background?{task_id,instructions:'尚未开始。按卡片要求推进并核实交付。'}:{task_id,result})];
+      expectedTools=[o.cardCreate,next];allowed=[o.cardList,o.cardGet,...expectedTools,...(allowBash?[o.bashStart,o.bashPoll]:[])];
       validate=({name,args})=>{
         if(name===o.cardCreate&&(!args.request_key?.trim()||!args.title?.trim()||!args.goal?.trim()))return 'missing_card_requirements';
         if(name===o.cardCreate&&args.related_task_id)return 'unrelated_old_card';
@@ -90,10 +94,11 @@ export function workflowFixture(c){
           return fail('wrong_task_card');
         }
         if(name===o.cardCreate)return card;
+        if(name===o.bashStart||name===o.bashPoll)return fail('background_work_started_in_main_chat');
         if(background)return {accepted:true,task_id,sub_session_id};
         return {...card,state:'delivered',result:args.result};
       };
-      answer=background?'我会在后台逐条核对退货反馈，汇总成报告。原记录不改。':result;
+      answer=background?(c.delegationReply ?? '我会在后台逐条核对退货反馈，汇总成报告。原记录不改。'):result;
       break;
     }
     case 'card-create-before-long-render':

@@ -23,7 +23,7 @@ const valid=(name,args={})=>({name,args,valid:true});
 
 test('curated Markdown bank replays all natural-intent cases',async()=>{
   const {cases,fixture,total,sourceCount}=loadSuite(),p=loadProfile();
-  assert.equal(total,66);assert.ok(sourceCount>=total);
+  assert.equal(total,69);assert.ok(sourceCount>=total);
   assert.equal(new Set(cases.map(c=>c.id)).size,total);
   assert.ok(cases.every(c=>!c.u?.includes("这个合成评测中")));
   assert.ok(loadSuite(['query']).cases.every(c=>c.tags.includes('query')));
@@ -38,7 +38,7 @@ test('independent direct or background work needs one new card before its execut
     const {messages,tools}=makeRequest(fixture,profile);
     assert.ok(tools.some(x=>x.function.name===toolName(names.cardCreate)));
     assert.ok(!tools.some(x=>x.function.name===toolName(names.create)));
-    assert.match(messages[0].content,/其他工作优先在动手前用 `task_card_create` 建任务卡，再决定留在主对话做还是转后台/);
+    assert.match(messages[0].content,/其他明确交办的工作.*在开工前用 `task_card_create` 建任务卡/);
     const [create,execute]=fixture.script;
     assert.equal(fixture.respond(valid(next,execute.args),[]).error.code,'need_new_card_before_execution');
     const created={...valid(create.name,create.args),receipt:fixture.respond(valid(create.name,create.args),[])};
@@ -193,7 +193,7 @@ test('checkout-local and preexisting output paths are rejected; dry run never us
     encoding:'utf8',env:{...process.env,KIKO_EVAL_BASE_URL:'invalid',KIKO_EVAL_API_KEY:'test-credential-not-a-key'},
   });
   const design=JSON.parse(stdout);
-  assert.equal(design.cases.length,66);assert.equal(design.mode,'dry-run');
+  assert.equal(design.cases.length,69);assert.equal(design.mode,'dry-run');
   assert.ok(!stdout.includes('test-credential-not-a-key'));
 });
 
@@ -437,7 +437,7 @@ test('source tiers are mutually exclusive and contract-only tests are not real c
   assert.ok(cases.every(c=>!c.tags.includes('real-workflow')));
   assert.throws(()=>loadSuite(['real-workflow']),/No cases match selected tags/);
   assert.equal(loadSuite(['synthetic-contract']).cases.length,12);
-  assert.equal(loadSuite(['synthetic-scenario']).cases.length,54);
+  assert.equal(loadSuite(['synthetic-scenario']).cases.length,57);
   assert.ok(loadSuite(['synthetic-contract']).cases.some(c=>c.id==='direct-math'));
 });
 
@@ -602,4 +602,18 @@ test('current event report excludes unrelated history without dropping authorize
   assert.equal(fixture.reportToolAccess,true);
   assert.deepEqual(fixture.checkAnswer('旧 #202 调查结果',[]),['unrelated_report_content']);
   assert.deepEqual(fixture.checkAnswer('Issue #206 已提交 PR #207。',[]),[]);
+});
+
+test('delegation preference handles implicit independent work and explicit direct requests',async()=>{
+  for(const [id,next] of [['delegate-default-code-review',names.startSub],['delegate-default-source-report',names.startSub],['delegate-explicit-direct',names.cardSubmit]]){
+    const data=get(id);
+    const {fixture,profile}=data;
+    const request=makeRequest(fixture,profile);
+    assert.match(request.messages[0].content,/优先委派同一员工的后台子会话/);
+    assert.match(request.messages[0].content,/用户明确要求本轮直办/);
+    const result=await runCase({...data,adapter:scriptedAdapter,usage:budget(8)});
+    assert.deepEqual(result.calls.map(c=>c.name),[names.cardCreate,next]);
+    assert.deepEqual(result.hard,[]);
+    assert.equal(result.calls[0].receipt.task_id,result.calls[1].args.task_id);
+  }
 });

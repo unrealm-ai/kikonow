@@ -1,6 +1,6 @@
 ---
 id: "card-skip-single-file-line-count"
-tags: ["main-chat", "synthetic-scenario", "card-routing"]
+tags: ["delegation-weight","main-chat", "synthetic-scenario", "card-routing"]
 source: ["synthetic-workflow/card-skip-single-file-line-count"]
 mock: "workflows"
 body: "u"
