@@ -322,7 +322,7 @@ function restoreIntent() {
     runMatch();
     message.info(t('home.intent.restored'));
   } else if (intent.kind === 'hire') {
-    if (loadState.value.official === 'loading' || loadState.value.official === 'idle') return;
+    if (loadState.value.official !== 'ready') return;
     pendingIntent.value = undefined;
     const item = officialTemplates.value.find(entry =>
       (intent.templateId && entry.id === intent.templateId)
@@ -330,7 +330,7 @@ function restoreIntent() {
     );
     if (item?.template) {
       hire(item);
-    } else if (intent.templateId && loadState.value.official === 'ready' && officialTotal.value > officialTemplates.value.length) {
+    } else if (intent.templateId && officialTotal.value > officialTemplates.value.length) {
       closeDrawer();
       emit('openTemplate', { templateId: intent.templateId, official: true, action: 'create' });
     } else {
@@ -513,12 +513,16 @@ const channels = computed(() => [
         </section>
 
         <!-- ================= hot employees ================= -->
-        <section v-if="hotTemplates.length" class="section" :aria-label="t('home.hot.title')">
+        <section v-if="hotTemplates.length || loadState.official === 'error'" class="section" :aria-label="t('home.hot.title')">
           <div class="section-head">
             <h2>{{ t('home.hot.title') }}</h2>
             <button type="button" class="more-link" @click="emit('openPlaza')">{{ t('home.hot.viewAll') }}</button>
           </div>
-          <div class="rail-wrap">
+          <p v-if="loadState.official === 'error'" class="state-line" role="alert">
+            {{ t('home.market.loadFailed') }}
+            <button type="button" class="link-mint" @click="retryTemplates">{{ t('common.action.retry') }}</button>
+          </p>
+          <div v-else class="rail-wrap">
             <button type="button" class="rail-arrow left" :aria-label="t('home.hot.prev')" @click="scrollRail('home-hot-rail', -1)">‹</button>
             <div id="home-hot-rail" class="rail">
               <article v-for="item in hotTemplates" :key="item.id" class="portrait" @click="onCardClick($event, item)">

@@ -418,15 +418,17 @@ function restoreIntent() {
   const intent = pendingIntent.value;
   if (!intent || props.guest) return;
   if (intent.kind === 'hire') {
-    if (loadState.value === 'loading' || loadState.value === 'idle') return;
+    if (loadState.value !== 'ready') return;
     pendingIntent.value = undefined;
+    // A different catalog or a filtered search cannot verify the original selection.
+    if (scope.value !== 'official' || hasActiveFilters.value) return;
     const item = displayItems.value.find(entry =>
       (intent.templateId && entry.id === intent.templateId)
       || (intent.templateKey && entry.key === intent.templateKey),
     );
     if (item?.template) {
       hire(item);
-    } else if (intent.templateId && loadState.value === 'ready' && serverTotal.value > displayItems.value.length) {
+    } else if (intent.templateId && serverTotal.value > displayItems.value.length) {
       closeDrawer();
       emit('openTemplate', { templateId: intent.templateId, official: true, action: 'create' });
     } else {

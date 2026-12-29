@@ -1259,3 +1259,66 @@ test('officialCatalogTemplates and matchTemplates support Traditional Chinese (z
   assert.ok(/[\u3040-\u30ff]/.test(home.pickText(parsed.gallery[0].title, 'ja-JP')));
   assert.ok(/[\u0600-\u06ff]/.test(home.pickText(parsed.gallery[0].title, 'ar-SA')));
 });
+
+for (const [path, switchScope] of [['/', false], ['/employees', false], ['/employees', true]]) {
+  const title = switchScope
+    ? 'switching to workspace templates abandons a pending official hire after a failed read'
+    : `retrying the official catalog on ${path} recovers the hire selected before sign-in`;
+  test(title, async () => {
+    window.history.replaceState(null, '', path);
+    sessionStorage.clear();
+    setLocale('zh-CN', { persist: false });
+    const template = publicOfficialFixtures[1];
+    home.saveHomeIntent({ kind: 'hire', templateId: template.id });
+    const ws = { id: 'ws1', name: '增长团队', role: 'owner', version: 1 };
+    const user = { id: 'u1', name: '陈总', email: 'chen@example.test', email_verified: true };
+    let catalogReads = 0;
+    const details = [];
+    const m = await mount(async url => {
+      const u = String(url);
+      if (u.endsWith('/me')) return Response.json({ user, workspaces: [ws] });
+      if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1 });
+      if (u.endsWith('/workspaces/ws1')) return Response.json(ws);
+      if (u.includes('/official-agent-templates?')) {
+        if (++catalogReads === 1) return Response.json({ error: { message: 'offline' } }, { status: 503 });
+        return servePublicOfficial(u);
+      }
+      if (u.includes('/official-agent-templates/')) {
+        details.push(new URL(u, window.location.origin).pathname.split('/').at(-1));
+        return Response.json(template);
+      }
+      if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
+      if (u === '/home-media/manifest.json') return Response.json(manifest);
+      return Response.json({ items: [], total: 0 });
+    });
+    try {
+      await wait(100);
+      assert.equal(catalogReads, 1);
+      assert.deepEqual(details, []);
+      assert.doesNotMatch(document.body.textContent, /登录前选择的模板已不可用/);
+      const root = m.host.querySelector('.kiko-home, .kiko-plaza');
+      const retry = button(root, '重试');
+      assert.ok(retry, 'a failed catalog read must offer a retry');
+      if (path === '/') assert.ok(root.querySelector('#home-gallery-rail'), 'local gallery stays available');
+      if (switchScope) {
+        button(root, '工作区模板').click();
+        await wait();
+        assert.match(root.textContent, /工作区还没有已发布的模板/);
+        assert.doesNotMatch(document.body.textContent, /登录前选择的模板已不可用/);
+        button(root, '官方精选').click();
+        await wait();
+        assert.equal(catalogReads, 2);
+        assert.deepEqual(details, []);
+        assert.match(window.location.hash, /view=plaza/);
+        return;
+      }
+      retry.click();
+      await wait(160);
+      assert.match(window.location.hash, /view=templates/);
+      assert.deepEqual(details, [template.id], 'open the exact selected template once');
+      assert.equal(sessionStorage.getItem('kiko:home-intent'), null);
+    } finally {
+      await m.cleanup();
+    }
+  });
+}
