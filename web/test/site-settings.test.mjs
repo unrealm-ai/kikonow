@@ -346,6 +346,60 @@ test('MarketHomeView and AuthView display configured company, filings, emails, p
   }
 });
 
+const contactCases = [
+  { name: 'email only', emails: ['team@example.com'] },
+  { name: 'phone only', phone: '400-800-0000' },
+  { name: 'QR only', qr: '/brand/community-group-qr.jpg' },
+  { name: 'QR and email', qr: '/brand/community-group-qr.jpg', emails: ['team@example.com'], mixed: true },
+  { name: 'QR and phone', qr: '/brand/community-group-qr.jpg', phone: '400-800-0000', mixed: true },
+];
+
+function checkContactChannels(modal, { name, qr, emails, phone, mixed }) {
+  assert.ok(modal, name);
+  assert.equal(modal.querySelector('img')?.getAttribute('src'), qr, name);
+  assert.equal(modal.querySelector('a[href^="mailto:"]')?.getAttribute('href'), emails && `mailto:${emails[0]}`, name);
+  assert.equal(modal.querySelector('a[href^="tel:"]')?.getAttribute('href'), phone && `tel:${phone}`, name);
+  assert.equal(modal.querySelector('header p')?.textContent, mixed ? 'Scan to join our WeChat group or reach out directly' : undefined, name);
+}
+
+test('SiteContactModal offers both contact options only when both are available', async () => {
+  setLocale('en-US', { persist: false });
+  try {
+    for (const item of contactCases) {
+      const info = { wechat_group_qr: item.qr ?? '', contact_emails: item.emails ?? [], contact_phone: item.phone ?? '' };
+      const app = createApp(SiteContactModal, { show: true, info });
+      app.mount(document.createElement('div'));
+      try {
+        await nextTick();
+        checkContactChannels(document.querySelector('[data-testid="site-contact-modal"]'), item);
+      } finally {
+        app.unmount();
+      }
+    }
+  } finally {
+    setLocale('zh-CN', { persist: false });
+  }
+});
+
+test('static contact widget offers both contact options only when both are available', async () => {
+  const widgetSrc = await fs.readFile('public/brand/site-widget.js', 'utf8');
+  const init = new Function('window', 'document', 'navigator', 'fetch', 'URL', widgetSrc);
+  for (const item of contactCases) {
+    const w = new Window({ url: 'https://www.kikoteam.com/en/' });
+    try {
+      w.document.documentElement.lang = 'en';
+      w.document.body.setAttribute('data-kiko-site-contact-fab', 'true');
+      const info = { wechat_group_qr: item.qr ?? '', contact_emails: item.emails ?? [], contact_phone: item.phone ?? '' };
+      init(w, w.document, w.navigator, async () => Response.json(info), URL);
+      await wait();
+      w.document.querySelector('[data-testid="landing-site-contact-fab"]').click();
+      checkContactChannels(w.document.querySelector('[data-testid="site-contact-modal"]'), item);
+    } finally {
+      await w.happyDOM.abort();
+    }
+  }
+});
+
 test('SiteContactModal drops unsafe svg QR and javascript website URLs', async () => {
   setLocale('zh-CN', { persist: false });
   const host = document.createElement('div');

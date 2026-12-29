@@ -334,6 +334,7 @@
     injectStyles();
     var L = labels();
     var info = state.info;
+    var hasDirectContact = info.contact_emails.length > 0 || Boolean(info.contact_phone);
 
     var backdrop = document.createElement('div');
     backdrop.className = 'kiko-sw-backdrop';
@@ -354,10 +355,12 @@
     var titleWrap = document.createElement('div');
     var h2 = document.createElement('h2');
     h2.textContent = L.title;
-    var sub = document.createElement('p');
-    sub.textContent = L.subtitle;
     titleWrap.appendChild(h2);
-    titleWrap.appendChild(sub);
+    if (info.wechat_group_qr && hasDirectContact) {
+      var sub = document.createElement('p');
+      sub.textContent = L.subtitle;
+      titleWrap.appendChild(sub);
+    }
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.className = 'kiko-sw-close';
@@ -396,7 +399,7 @@
       body.appendChild(qrSec);
     }
 
-    if (info.contact_emails.length > 0 || info.contact_phone) {
+    if (hasDirectContact) {
       var cSec = document.createElement('section');
       cSec.className = 'kiko-sw-sec';
       var cTitle = document.createElement('h3');

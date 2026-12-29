@@ -41,13 +41,14 @@ const visibleEmails = computed(() =>
     .filter(email => isValidSiteEmail(email)),
 );
 const visiblePhone = computed(() => (activeInfo.value.contact_phone || '').trim());
+const hasDirectContact = computed(() => visibleEmails.value.length > 0 || Boolean(visiblePhone.value));
 const visibleCompanyName = computed(() => (activeInfo.value.company_name || '').trim());
 const visibleCompanyWebsite = computed(() => {
   const url = (activeInfo.value.company_website || '').trim();
   return isSafeSiteLink(url) ? url : '';
 });
 const hasAnyContent = computed(() =>
-  Boolean(visibleQr.value || visibleEmails.value.length > 0 || visiblePhone.value || visibleCompanyName.value || visibleCompanyWebsite.value),
+  Boolean(visibleQr.value || hasDirectContact.value || visibleCompanyName.value || visibleCompanyWebsite.value),
 );
 
 function close() {
@@ -131,7 +132,7 @@ onUnmounted(() => {
         <header class="kiko-site-contact-head">
           <div class="kiko-site-contact-title-group">
             <h2>{{ t('shell.siteContact.modalTitle') }}</h2>
-            <p>{{ t('shell.siteContact.modalSubtitle') }}</p>
+            <p v-if="visibleQr && hasDirectContact">{{ t('shell.siteContact.modalSubtitle') }}</p>
           </div>
           <button
             type="button"
@@ -160,7 +161,7 @@ onUnmounted(() => {
             </div>
           </section>
 
-          <section v-if="visibleEmails.length || visiblePhone" class="kiko-site-contact-section">
+          <section v-if="hasDirectContact" class="kiko-site-contact-section">
             <h3 class="kiko-site-contact-section-title">{{ t('shell.siteContact.contactsHeading') }}</h3>
             <div class="kiko-site-contact-list">
               <article v-for="(email, idx) in visibleEmails" :key="'e-' + idx" class="kiko-site-contact-card">
