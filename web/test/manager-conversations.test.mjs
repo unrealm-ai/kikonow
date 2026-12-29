@@ -684,6 +684,67 @@ for (const existing of [false, true]) {
   });
 }
 
+test('a terminal upload failure after send can be dismissed without losing the failed message state', async () => {
+  const previous = globalThis.XMLHttpRequest;
+  let active;
+  globalThis.XMLHttpRequest = class {
+    upload = {};
+    open() {}
+    setRequestHeader() {}
+    send() { active = this; }
+  };
+  const attachment = {id:'failed-file', name:'broken.txt', size_bytes:7};
+  let status = 'downloading';
+  const m = await mount({override: url => {
+    if (url.endsWith('/attachments')) return Response.json({id:attachment.id});
+    if (url.endsWith('/attachments/failed-file')) return Response.json({...attachment, status});
+    return null;
+  }});
+  try {
+    const picker = m.host.querySelector('.chat-column input[type=file]');
+    Object.defineProperty(picker, 'files', {value:[new File(['content'], attachment.name)]});
+    picker.dispatchEvent(new window.Event('change', {bubbles:true}));
+    await pause();
+    button('发送').click();
+    await pause();
+    FakeSource.all[0].emit({
+      ...event(11), type:'user.message', content:[], attachments:[{...attachment, status}]
+    });
+    await pause();
+    active.onerror();
+    active.onloadend();
+    await pause();
+    assert.match(m.host.querySelector('.attachment-link').textContent, /准备中/);
+    assert.equal(m.host.querySelector('.chat-column [aria-label="移除 broken.txt"]'), null);
+    button('重试').click();
+    await pause();
+    status = 'failed';
+    active.onerror();
+    active.onloadend();
+    await pause();
+    const chip = m.host.querySelector('.chat-column .chip');
+    assert.match(chip.textContent, /附件上传失败/);
+    assert.doesNotMatch(chip.textContent, /重试/);
+    const dismiss = chip.querySelector('[aria-label="移除 broken.txt"]');
+    assert.ok(dismiss);
+    const input = m.host.querySelector('.chat-column textarea');
+    input.value = 'next message';
+    input.dispatchEvent(new window.Event('input', {bubbles:true}));
+    await pause();
+    dismiss.click();
+    await pause();
+    assert.equal(m.host.querySelector('.chat-column .chip'), null);
+    assert.equal(input.value, 'next message');
+    assert.equal(button('发送').disabled, false);
+    assert.match(m.host.querySelector('.attachment-link').textContent, /附件不可用/);
+    assert.equal(m.host.querySelector('button.attachment-link'), null);
+    assert.equal(m.calls.filter(c => c.url.endsWith('/chat/inputs') && c.init.method === 'POST').length, 1);
+  } finally {
+    await m.cleanup();
+    globalThis.XMLHttpRequest = previous;
+  }
+});
+
 test('historical attachment without a path can check current status using its ID', async () => {
   const snapshot = {...event(11),type:'user.message',content:[],
     attachments:[{id:'saved-file',name:'report.txt',size_bytes:20,status:'downloading'}]};

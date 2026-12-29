@@ -1,5 +1,5 @@
 import { computed, ref, reactive, onScopeDispose } from 'vue';
-import { getChatAttachment, reserveChatAttachment, uploadProjectFile, type ProjectAttachment, type ProjectEntry } from '../api/project-files';
+import { getChatAttachment, reserveChatAttachment, uploadProjectFile, type ProjectEntry, type SessionAttachment } from '../api/project-files';
 import { t, type MessageKey } from '../i18n';
 
 class LocalizedDraftError extends Error {
@@ -33,7 +33,7 @@ export function useProjectDraft(
 ) {
   const items = ref<DraftFile[]>([]);
   const submitted = ref<DraftFile[]>([]);
-  const completed = ref<{ id: string; scope: UploadScope; file: ProjectAttachment }[]>([]);
+  const completed = ref<{ id: string; scope: UploadScope; file: SessionAttachment }[]>([]);
   const attempts = new Map<string, AbortController>();
   function current(item: Pick<DraftFile, 'scope'>) {
     const cur = scope();
@@ -50,7 +50,7 @@ export function useProjectDraft(
     for (const item of items.value) {
       // Changing conversations must not strand a message already received by the server:
       // after an unknown send result the browser may still have the file bytes.
-      if (asyncAttachments && item.attachmentId && item.status !== 'ready') {
+      if (asyncAttachments && item.attachmentId && item.status !== 'ready' && !item.terminal) {
         submitted.value.push(item);
       } else {
         attempts.get(item.key)?.abort();
@@ -86,17 +86,15 @@ export function useProjectDraft(
     item.error = '';
     item.errorKey = undefined;
     item.percent = 0;
+    const recordResult = (file: SessionAttachment) => {
+      if (!item.attachmentId) return;
+      completed.value = [...completed.value, { id: item.attachmentId, scope: target, file }].slice(-100);
+    };
     const ready = (path: string, name: string) => {
       item.path = path;
       item.name = name;
       item.status = 'ready';
-      if (item.attachmentId) {
-        completed.value = [...completed.value, {
-          id: item.attachmentId,
-          scope: target,
-          file: { path, name, size_bytes: source.size }
-        }].slice(-100);
-      }
+      recordResult({ path, name, size_bytes: source.size, status: 'ready' });
       delete item.source;
       submitted.value = submitted.value.filter((i) => i.key !== item.key);
       if (current(item)) onUploaded(item);
@@ -131,6 +129,7 @@ export function useProjectDraft(
           return;
         }
         if (state?.status === 'failed') {
+          recordResult(state);
           item.status = 'failed';
           item.terminal = true;
           item.errorKey = 'chat.draft.error.uploadTerminal';
@@ -187,6 +186,7 @@ export function useProjectDraft(
   function remove(key: string) {
     if (!asyncAttachments || items.value.some((i) => i.key === key)) attempts.get(key)?.abort();
     items.value = items.value.filter((i) => i.key !== key);
+    submitted.value = submitted.value.filter((i) => i.key !== key || !i.terminal);
   }
   return { items, uploads, uploadedAttachments, paths, attachmentIds, pending, unreserved, enqueue, reference, remove, retry: transfer, reset, clearSent };
 }

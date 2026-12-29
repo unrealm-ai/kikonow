@@ -7,7 +7,7 @@ import { managerApi, type SessionEvent } from '../api/manager';
 import type { PublicTaskDetailFlow } from '../composables/usePublicTaskDetail';
 import type { TaskArtifact } from '../api/public-task';
 import { useSessionEvents } from '../composables/useSessionEvents';
-import {downloadProjectFile,getChatAttachment,type ProjectAttachment,type SessionAttachment} from '../api/project-files';
+import {downloadProjectFile,getChatAttachment,type SessionAttachment} from '../api/project-files';
 import TaskCard from './TaskCard.vue';
 import PublishedArtifacts from './PublishedArtifacts.vue';
 import type { CardFocus } from '../api/tasks';
@@ -24,7 +24,7 @@ import { useI18n, type MessageKey } from '../i18n';
 import { clockTime, eventText, presentationRows, sessionStatus as status, taskReport, toolFailed, toolTaskTarget, type TaskNavigationTarget } from '../utils/session-presentation';
 import { classifyArtifact, formatArtifactSize } from '../utils/artifact-preview';
 const { t } = useI18n();
-const props = withDefaults(defineProps<{ workspace: string; sessionId: string; dockedTasks?: boolean; attachmentPaths?:string[]; attachmentIds?:string[]; attachmentPending?:boolean; attachmentLookup?:boolean; uploadedAttachments?:Record<string, ProjectAttachment>; title: string; subtitle?: string | undefined; agentAvatar?: string | undefined; assistantAvatar?: boolean | undefined; assistantAvatarBusy?: boolean | undefined; agentId?: string | undefined; task?: boolean; taskCenter?: boolean; stopDisabled?: boolean; hideStop?: boolean; readOnly?: boolean; tasks?: TaskRecord[]; initialProgress?: ReportedProgress | null | undefined; cardState?: TaskCardState['state'] | undefined; turnId?: string | undefined; embedded?: boolean; publicDetail?: PublicTaskDetailFlow | undefined; artifacts?: TaskArtifact[] | undefined; initialInputText?: string | undefined; initialInputTime?: string | undefined; selectedArtifactId?: string | undefined; composerDraft?: string | undefined }>(), { assistantAvatarBusy: undefined });
+const props = withDefaults(defineProps<{ workspace: string; sessionId: string; dockedTasks?: boolean; attachmentPaths?:string[]; attachmentIds?:string[]; attachmentPending?:boolean; attachmentLookup?:boolean; uploadedAttachments?:Record<string, SessionAttachment>; title: string; subtitle?: string | undefined; agentAvatar?: string | undefined; assistantAvatar?: boolean | undefined; assistantAvatarBusy?: boolean | undefined; agentId?: string | undefined; task?: boolean; taskCenter?: boolean; stopDisabled?: boolean; hideStop?: boolean; readOnly?: boolean; tasks?: TaskRecord[]; initialProgress?: ReportedProgress | null | undefined; cardState?: TaskCardState['state'] | undefined; turnId?: string | undefined; embedded?: boolean; publicDetail?: PublicTaskDetailFlow | undefined; artifacts?: TaskArtifact[] | undefined; initialInputText?: string | undefined; initialInputTime?: string | undefined; selectedArtifactId?: string | undefined; composerDraft?: string | undefined }>(), { assistantAvatarBusy: undefined });
 const emit = defineEmits<{ openActivity: [task: string]; cardCreated: [id: string]; assistantModelRequired: []; taskTargets: [targets: TaskNavigationTarget[]]; changed: []; sent: []; stopped: []; sending:[busy:boolean]; report:[]; close: []; openTask: [target: TaskNavigationTarget, turn?: string]; selectArtifact: [file: TaskArtifact]; downloadArtifact: [file: TaskArtifact] }>();
 const flow = useSessionEvents(toRef(props, 'workspace'), toRef(props, 'sessionId'), event => {
   if (props.dockedTasks && event.type === 'task.card_created' && event.task_id) emit('cardCreated', event.task_id);
@@ -170,7 +170,7 @@ onUnmounted(() => {
 function liveAttachment(file: SessionAttachment): SessionAttachment {
   if (!file.id || file.status === 'failed') return file;
   const uploaded = props.uploadedAttachments?.[file.id];
-  return uploaded ? { ...uploaded, id:file.id, status:'ready' } : refreshedAttachments.value[file.id] ?? file;
+  return uploaded ? { ...uploaded, id:file.id } : refreshedAttachments.value[file.id] ?? file;
 }
 async function downloadAttachment(file: SessionAttachment) {
   const conversation = session.value?.conversation_id, signal = downloads.signal;

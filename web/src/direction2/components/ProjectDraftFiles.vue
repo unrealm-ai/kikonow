@@ -69,7 +69,7 @@ const picker = ref<HTMLInputElement>();
         <button v-if="!f.terminal" type="button" :disabled="disabled" @click="draft.retry(f)">{{ t('common.action.retry') }}</button>
       </template>
       <button
-        v-if="draft.items.value.some((item) => item.key === f.key)"
+        v-if="f.terminal || draft.items.value.some((item) => item.key === f.key)"
         type="button"
         :disabled="disabled"
         :aria-label="t('chat.draft.removeAria', { name: f.name })"
