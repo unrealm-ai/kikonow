@@ -15,6 +15,7 @@ const kind = ref<string|null>(null);
 const from = ref(''), to = ref('');
 const employees = ref(new Map<string,string>()), models = ref(new Map<string,string>());
 let request: AbortController | undefined;
+let appliedFilters = new URLSearchParams();
 const statuses = computed<Record<Usage['status'], string>>(() => ({
   running: t('settings.credits.status.running'),
   usage_recorded: t('settings.credits.status.usageRecorded'),
@@ -56,7 +57,7 @@ function monthQuery() {
     to: new Date(now.getFullYear(),now.getMonth()+1,1).toISOString(), limit:'1'
   });
 }
-function filters(cursor: string) {
+function filters() {
   const q = new URLSearchParams();
   if (employee.value) q.set('agent_id',employee.value);
   if (model.value) q.set('model_id',model.value);
@@ -68,7 +69,6 @@ function filters(cursor: string) {
     end.setDate(end.getDate()+1);
     q.set('to',end.toISOString());
   }
-  if (cursor) q.set('cursor',cursor);
   return q;
 }
 function capture(u?: Usage) {
@@ -86,7 +86,10 @@ async function load(cursor = '') {
   error.value = '';
   if (!cursor) {next.value='';entries.value=[];calls.value=[];}
   try {
-    const q = filters(cursor);
+    // A cursor is only valid with the filters used for its first page.
+    if (!cursor) appliedFilters = filters();
+    const q = new URLSearchParams(appliedFilters);
+    if (cursor) q.set('cursor',cursor);
     if (mode==='ledger') {
       const page = await creditsApi.ledger(accountId,q,signal);
       if (signal.aborted) return;

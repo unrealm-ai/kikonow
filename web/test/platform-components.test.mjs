@@ -8,8 +8,8 @@ const window=new Window({url:'http://127.0.0.1:5173/'});
 for(const name of ['window','document','navigator','location','HTMLElement','Element','SVGElement','Node','Text','Comment','Image','InputEvent','MouseEvent','KeyboardEvent','HTMLInputElement','Document','MutationObserver','ResizeObserver','getComputedStyle','requestAnimationFrame','cancelAnimationFrame']){
  if(name==='window')globalThis.window=window;else if(window[name]!==undefined)Object.defineProperty(globalThis,name,{configurable:true,writable:true,value:typeof window[name]==='function'&&['getComputedStyle','requestAnimationFrame','cancelAnimationFrame'].includes(name)?window[name].bind(window):window[name]});
 }
-const built=await esbuild.build({stdin:{contents:"export {default as SettingsView} from './src/direction2/views/SettingsView.vue'; export {default as AuthView} from './src/direction2/views/AuthView.vue'; export {default as InvitationView} from './src/direction2/views/InvitationView.vue'; export {default as ReferralInvite} from './src/direction2/views/ReferralInvite.vue'; export {createApp,h,nextTick} from 'vue'; export {NMessageProvider} from 'naive-ui';",resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,format:'esm',platform:'node',define:{'import.meta.env.VITE_PLATFORM_REAL':'true','import.meta.env.DEV':'false'},plugins:[{name:'vue-test',setup(build){build.onLoad({filter:/\.vue$/},async({path})=>{const source=await fs.readFile(path,'utf8');const {descriptor}=parse(source);return {contents:compileScript(descriptor,{id:path,inlineTemplate:true}).content,loader:'ts'};});}}]});
-const {SettingsView,AuthView,InvitationView,ReferralInvite,createApp,h,NMessageProvider,nextTick}=await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
+const built=await esbuild.build({stdin:{contents:"export {default as MyCreditsView} from './src/direction2/views/MyCreditsView.vue'; export {default as SettingsView} from './src/direction2/views/SettingsView.vue'; export {default as AuthView} from './src/direction2/views/AuthView.vue'; export {default as InvitationView} from './src/direction2/views/InvitationView.vue'; export {default as ReferralInvite} from './src/direction2/views/ReferralInvite.vue'; export {createApp,h,nextTick} from 'vue'; export {NMessageProvider} from 'naive-ui';",resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,format:'esm',platform:'node',define:{'import.meta.env.VITE_PLATFORM_REAL':'true','import.meta.env.DEV':'false'},plugins:[{name:'vue-test',setup(build){build.onLoad({filter:/\.vue$/},async({path})=>{const source=await fs.readFile(path,'utf8');const {descriptor}=parse(source);return {contents:compileScript(descriptor,{id:path,inlineTemplate:true}).content,loader:'ts'};});}}]});
+const {MyCreditsView,SettingsView,AuthView,InvitationView,ReferralInvite,createApp,h,NMessageProvider,nextTick}=await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 async function render(inspection){
  globalThis.fetch=async()=>Response.json(inspection);
  const host=document.createElement('div');document.body.appendChild(host);
@@ -408,6 +408,72 @@ test('Password login shows the automatically issued email code field only after 
     host.remove();
   }
 });
+
+for (const [tab, endpoint] of [['积分流水', '/credit-ledger'], ['模型调用', '/model-usage']]) {
+  test(`My credits ${tab} keeps the applied filters for pagination until the user applies new ones`, async t => {
+    const queries = [];
+    let finishOldPage;
+    const original = new Date('2026-01-01T00:00:00').toISOString();
+    const changed = new Date('2026-02-01T00:00:00').toISOString();
+    t.mock.method(globalThis, 'fetch', async url => {
+      const {pathname, searchParams: query} = new URL(url, window.location.origin);
+      if (pathname.endsWith('/credit-wallet')) return Response.json({balance:'100'});
+      if (query.has('limit') || !pathname.endsWith(endpoint)) return Response.json({items:[], next_cursor:''});
+      queries.push(Object.fromEntries(query));
+      const cursor = query.get('cursor');
+      if (cursor && query.get('from') !== original) {
+        return Response.json({error:{code:'invalid_cursor', message:'账单游标无效'}}, {status:400});
+      }
+      const id = cursor || (query.get('from') === changed ? 'filtered' : 'first');
+      const usage = {
+        id, agent_id:'a', agent_name:id, model_id:'m', price_snapshot:{model_name:'Test'},
+        status:'settled', started_at:'2026-02-02T00:00:00Z', charge:'1'
+      };
+      const entry = {id, kind:'model_charge', amount:'-1', balance_after:'100', created_at:usage.started_at, usage};
+      const items = [endpoint === '/credit-ledger' ? entry : usage];
+      if (cursor === 'last') return new Promise(resolve => {
+        finishOldPage = () => resolve(Response.json({items, next_cursor:''}));
+      });
+      return Response.json({items, next_cursor:cursor ? 'last' : 'more'});
+    });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp(MyCreditsView, {accountId:'account'});
+    const wait = async () => { await new Promise(resolve => setImmediate(resolve)); await nextTick(); };
+    const click = async label => {
+      [...host.querySelectorAll('button')].find(b => b.textContent.trim() === label).click();
+      await wait();
+    };
+    try {
+      app.mount(host);
+      await wait();
+      await click(tab);
+      const start = host.querySelector('input[type=date]');
+      start.value = '2026-01-01';
+      start.dispatchEvent(new window.Event('input', {bubbles:true}));
+      await click('筛选');
+      const applied = queries.at(-1);
+      assert.equal(applied.from, original);
+      start.value = '2026-02-01';
+      start.dispatchEvent(new window.Event('input', {bubbles:true}));
+      await click('加载更多');
+      assert.deepEqual(queries.at(-1), {...applied, cursor:'more'});
+      assert.equal(host.querySelectorAll('tbody tr').length, 2);
+      assert.equal(start.value, '2026-02-01');
+      await click('加载更多');
+      assert.deepEqual(queries.at(-1), {...applied, cursor:'last'});
+      await click('筛选');
+      assert.deepEqual(queries.at(-1), {...applied, from:changed});
+      finishOldPage();
+      await wait();
+      assert.equal(host.querySelectorAll('tbody tr').length, 1);
+      assert.match(host.querySelector('tbody').textContent, /filtered/);
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+}
 
 test('referral reward trigger has a gift icon and reward badge and still opens the invitation dialog', async () => {
   const calls = [];
