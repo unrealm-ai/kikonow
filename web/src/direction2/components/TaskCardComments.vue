@@ -10,6 +10,8 @@ const emit = defineEmits<{ submitted: [] }>();
 const items = ref<WebCardComment[]>([]);
 const allowed = ref(false);
 const loaded = ref(false);
+const refreshing = ref(false);
+const loadError = ref('');
 const canStop = ref(false);
 const restartEdition = ref<number>();
 const stopPending = ref(false);
@@ -28,9 +30,11 @@ async function refresh() {
   controller.abort();
   controller = new AbortController();
   const mine = ++revision;
+  refreshing.value = true;
   try {
     const data = await taskApi.comments(props.workspace, props.taskId, controller.signal);
     if (mine !== revision) return;
+    loadError.value = '';
     items.value = data.items;
     allowed.value = data.can_comment;
     canStop.value = data.can_stop;
@@ -47,7 +51,10 @@ async function refresh() {
       stopPending.value = false;
       items.value = [];
       loaded.value = false;
-    } else error.value = cause instanceof Error ? cause.message : t('tasks.comments.error.loadFailed');
+      loadError.value = '';
+    } else loadError.value = cause instanceof Error ? cause.message : t('tasks.comments.error.loadFailed');
+  } finally {
+    if (mine === revision) refreshing.value = false;
   }
 }
 async function send() {
@@ -92,7 +99,7 @@ onBeforeUnmount(() => { revision++; clearTimeout(poll); controller.abort(); });
 </script>
 
 <template>
-  <section v-if="loaded || error" class="card-comments" :aria-label="t('tasks.comments.title')">
+  <section v-if="loaded || error || loadError" class="card-comments" :aria-label="t('tasks.comments.title')">
     <header class="actions"><h3>{{ t('tasks.comments.title') }}</h3>
       <NButton v-if="canStop" size="small" secondary type="error" :disabled="busy" @click="stop">{{ t('tasks.comments.action.stopTask') }}</NButton>
     </header>
@@ -113,6 +120,10 @@ onBeforeUnmount(() => { revision++; clearTimeout(poll); controller.abort(); });
         <NButton type="primary" size="small" attr-type="submit" :loading="busy" :disabled="busy || !text">{{ restartEdition ? t('tasks.comments.action.startNewRound') : t('tasks.comments.action.post') }}</NButton>
       </div>
     </form>
+    <p v-if="loadError" class="failure" role="alert">
+      {{ loadError }}
+      <NButton size="tiny" :disabled="busy || refreshing" :loading="refreshing" @click="refresh">{{ t('common.action.retry') }}</NButton>
+    </p>
     <p v-if="error" class="failure" role="alert">{{ error }}</p>
     <p v-else-if="notice" class="hint" role="status">{{ notice }}</p>
   </section>

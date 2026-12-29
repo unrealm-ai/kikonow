@@ -186,6 +186,62 @@ test('card-only Web access uses the same server controls for commenting, stoppin
     assert.ok(!button('开始新一轮'));
   } finally { await ro.cleanup(); }
 });
+test('a stopped card can retry a failed comments read to start a new round without reopening', async () => {
+  let reads = 0;
+  const m = await mount(Detail, url => {
+    if (url.endsWith('/tasks/one')) return Response.json({ ...task(), card_facts_only: true,
+      card: { edition: 1, version: '5', state: 'stopped', title: 'Report', required_files: [], files: [] } });
+    if (url.endsWith('/comments')) {
+      if (++reads === 1) throw Error('comments offline');
+      return Response.json({ items: [], can_comment: false, can_stop: false, restart_edition: 1 });
+    }
+  });
+  try {
+    assert.match(m.host.querySelector('.card-comments [role="alert"]').textContent, /comments offline/);
+    assert.ok(!button('开始新一轮'));
+    const retry = m.host.querySelector('.card-comments [role="alert"] button');
+    assert.ok(retry);
+    retry.click();
+    await wait();
+    assert.ok(button('开始新一轮'));
+    assert.ok(!m.host.querySelector('.card-comments [role="alert"]'));
+    assert.deepEqual(m.calls.filter(c => c.url.endsWith('/comments')).map(c => c.init.method || 'GET'), ['GET', 'GET']);
+  } finally { await m.cleanup(); }
+});
+
+test('a confirmed comment stays acknowledged when reloading fails and a new card version clears the read error', async () => {
+  let sent = false, version = '1';
+  const m = await mount(Detail, (url, init) => {
+    if (url.endsWith('/tasks/one')) return Response.json({ ...task(), card_facts_only: true,
+      card: { edition: 1, version, state: 'working', title: 'Report', required_files: [], files: [] } });
+    if (!url.endsWith('/comments')) return;
+    if (init.method === 'POST') {
+      sent = true;
+      return Response.json({ id: 'new', waiting_confirmation: false });
+    }
+    if (sent && version === '1') throw Error('comments unavailable');
+    const items = sent ? [{ id: 'new', text: 'Include totals', author: 'Sam', created_at: '2026-11-17T01:00:00Z', status: 'submitted' }] : [];
+    return Response.json({ items, can_comment: true, can_stop: true });
+  });
+  try {
+    const comments = m.host.querySelector('.card-comments');
+    const input = comments.querySelector('textarea');
+    input.value = 'Include totals';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await nextTick();
+    button('发表评论').click();
+    await wait();
+    assert.match(comments.textContent, /comments unavailable/);
+    assert.match(comments.textContent, /评论已发送/);
+    version = '2';
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await wait();
+    assert.match(comments.querySelector('.thread').textContent, /Include totals/);
+    assert.ok(!comments.querySelector('[role="alert"]'));
+    assert.equal(m.calls.filter(c => c.url.endsWith('/comments') && c.init.method === 'POST').length, 1);
+  } finally { await m.cleanup(); }
+});
+
 test('only trigger task cards expose a task space or load related cards', async () => {
   const makeCard = (id, origin, spaceId) => ({
     ...task(id),
