@@ -118,7 +118,10 @@ async function refresh() {
   const next: Record<string, ProjectEntry[]> = Object.create(null);
   try {
     for (const p of [...expanded.value].sort()) {
-      if (p && !next[p.slice(0, Math.max(0, p.lastIndexOf('/')))]?.some((e) => e.path === p)) continue;
+      if (p) {
+        const parent = p.slice(0, Math.max(0, p.lastIndexOf('/')));
+        if (!next[parent]?.some((entry) => entry.path === p && entry.kind === 'directory')) continue;
+      }
       next[p] = (await listProject(props.workspace, props.conversation, p, lifetime.signal)).entries;
     }
     if (version !== loadVersion || lifetime.signal.aborted) return;
@@ -127,7 +130,7 @@ async function refresh() {
     if (selected.value) {
       const latest = Object.values(next)
         .flat()
-        .find((e) => e.path === selected.value?.path);
+        .find((entry) => entry.path === selected.value?.path && entry.kind === 'file');
       selected.value = latest;
       if (latest) void loadPreview(latest);
     }

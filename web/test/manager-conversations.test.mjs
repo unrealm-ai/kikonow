@@ -1030,6 +1030,49 @@ test('a home demo request is not sent after demo permission is withdrawn',async(
  }finally{await m.cleanup()}
 });
 
+for (const originalKind of ['directory', 'file']) {
+  test(`project file refresh handles a replaced ${originalKind} at the same path`, async () => {
+    let kind = originalKind;
+    const reads = [];
+    const m = await mount({ override: url => {
+      if (url.includes('/files/content?')) return new Response('Report text');
+      if (!url.includes('/files?')) return null;
+      const path = new URL(url, window.location.href).searchParams.get('path');
+      reads.push(path);
+      if (path && kind !== 'directory') return Response.json({ error: { message: 'not a directory' } }, { status: 404 });
+      const entries = path
+        ? [{ kind: 'file', path: 'report.txt/part.csv', name: 'part.csv' }]
+        : [{ kind, path: 'report.txt', name: 'report.txt' }, { kind: 'file', path: 'notes.md', name: 'notes.md' }];
+      return Response.json({ path, entries });
+    } });
+    try {
+      button('任务与文件').click();
+      await pause();
+      const tree = m.host.querySelector('.file-tree');
+      const selectReport = () => [...tree.querySelectorAll('nav button')].find(b => b.textContent.includes('report.txt')).click();
+      selectReport();
+      await pause();
+      if (originalKind === 'directory') assert.match(tree.textContent, /part\.csv/);
+      else assert.match(tree.querySelector('.live-preview').textContent, /Report text/);
+
+      kind = originalKind === 'directory' ? 'file' : 'directory';
+      reads.length = 0;
+      button('刷新目录').click();
+      await pause();
+      assert.deepEqual(reads, [''], 'only directories in the new listing can be traversed');
+      assert.match(tree.querySelector('nav').textContent, /notes\.md/);
+      assert.doesNotMatch(tree.textContent, /part\.csv/);
+      assert.ok(!tree.querySelector('.live-preview, .dl-btn, [role=alert]'));
+      assert.equal(button('引用到对话').disabled, true);
+
+      selectReport();
+      await pause();
+      if (kind === 'directory') assert.match(tree.textContent, /part\.csv/);
+      else assert.match(tree.querySelector('.live-preview').textContent, /Report text/);
+    } finally { await m.cleanup(); }
+  });
+}
+
 test('unified drawer switches between project files with Markdown preview and session tasks', async () => {
  let largeRequested = false;
  let streamCancelled = false;
