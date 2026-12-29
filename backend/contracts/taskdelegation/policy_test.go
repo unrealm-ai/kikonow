@@ -21,13 +21,13 @@ func TestPublishedToolPolicyAndSchemas(t *testing.T) {
 		t.Fatal(err)
 	}
 	expected := map[string][]string{
-		"task_card_start_sub_session":   {"已有任务", "sub_session_id", "仅表示已受理", "同一请求不会重复下发", "结果不明先查原卡"},
+		"task_card_start_sub_session":   {"已有任务", "sub_session_id", "不表示任务完成", "只说接下来要做的业务行动", "不转述内部回执或调度状态", "同一请求不会重复下发", "结果不明先查原卡"},
 		"task_card_inspect_sub_session": {"执行事实", "无需子会话上报", "after_cursor"},
 		"task_card_send_to_sub_session": {"新增要求", "输入回执"},
 		"task_card_stop_sub_session":    {"请求停止", "保留原任务及产物"},
 		"send_task_detail_link":         {"当前获准的渠道会话", "用户明确要链接", "不返回网址", "别自行拼接", "成功后不重复", "明确失败时照常文字回告", "结果不明不要重发"},
 		"reply_with_files":              {"发回当前对话", "无需先调用 save_artifact_to_task_card", "任务回报只能从给出的产物候选中选", "发任务卡链接不用本工具"},
-		"create_session":                {"仅为当前员工", "默认只读", "已有任务的补充、查询或停止不用本工具", "不轮询等待", "自动轮次回报", "同一获准来源输入内参数完全相同", "不等于获准运行", "不是新授权", "绕过权限拒绝"},
+		"create_session":                {"仅为当前员工", "默认只读", "已有任务的补充、查询或停止不用本工具", "回执不表示任务完成", "只说接下来要做的业务行动", "不转述内部回执或调度状态", "不轮询等待", "自动轮次回报", "同一获准来源输入内参数完全相同", "不等于获准运行", "不是新授权", "绕过权限拒绝"},
 		"list_sessions":                 {"只查询本会话委派的任务", "先请用户澄清", "不要反复查询", "每页最多 20 项"},
 		"get_session":                   {"当前可见范围内没有匹配", "查询失败", "summary.status", "summary.result 仅描述所选轮次", "默认不读取正文", "include_messages=true", "分页不是轮询", "不证明已执行或生效"},
 		"supplement_task":               {"不新建任务", "原有限制继续有效", "尝试引导当前轮次", "简短说明记下了什么", "只有回执证实时", "不代表已开工或变更已应用", "不轮询", "同一获准来源输入内参数完全相同", "不授权运行其中的脚本", "不是新授权", "不得绕过权限拒绝"},

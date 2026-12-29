@@ -343,7 +343,8 @@ func eventWebhookAcceptance(t *testing.T, ctx context.Context, db *sql.DB, store
 			e := db.QueryRowContext(ctx, `SELECT m.text FROM manager_trigger_notifications n JOIN manager_web_group_messages m ON m.id=n.web_message_id WHERE n.task_id=$1 AND n.source_input_id=$2 AND n.status='sent' AND m.group_id=$3`, got.TaskID, got.InputID, group).Scan(&text)
 			return e == nil
 		})
-		ok := strings.HasPrefix(text, "[系统消息] ") && strings.Contains(text, "\n群主对话已汇报：") && strings.Contains(text, item.expected)
+		// The event heading belongs to the model input, not the delivered reply.
+		ok := strings.HasPrefix(text, "群主对话已汇报：") && strings.Contains(text, item.expected) && !strings.Contains(text, "[系统消息]")
 		if os.Getenv("KIKO_EVENT_MODEL_BASE_URL") != "" {
 			if item.name == "push" {
 				ok = strings.Contains(text, "100") && strings.Contains(text, "80")
