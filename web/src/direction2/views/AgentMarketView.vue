@@ -308,6 +308,8 @@ async function copyToWorkspace() {
   if (current !== epoch) return;
   panel.value = '';
   seenTemplatesById.value = {};
+  // action() only clears busy while the original scope is still active.
+  busy.value = false;
   official.value = false;
   q.value = ''; search.value = '';
   category.value = ''; industry.value = ''; selectedTags.value = [];

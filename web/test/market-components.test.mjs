@@ -120,8 +120,12 @@ test('workspace owner copies a built-in role as an independent workspace draft',
   assert.match(writes[0].url,/workspaces\/workspace-one\/agent-templates$/);
   assert.deepEqual(writes[0].body,{content:fixture.content});
   assert.ok(button('新建模板',document.querySelector('.template-toolbar')));
-  assert.ok(button('编辑模板'));
   assert.ok(m.calls.some(c=>c.url.includes('view=manage&status=draft')));
+  assert.equal(button('编辑模板').disabled,false);
+  assert.equal(m.guards[0].hasUnsaved(),false);
+  button('编辑模板').click();await pause();
+  assert.ok(m.calls.some(c=>c.url.endsWith('/agent-templates/workspace-copy?view=manage')));
+  assert.ok(drawerButton('保存草稿'));
  }finally{await m.cleanup()}
 });
 test('saving an existing employee lands directly in the workspace draft list', async()=>{
