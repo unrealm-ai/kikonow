@@ -284,6 +284,15 @@ function restoreActiveBuiltinDefault() {
   });
 }
 
+async function reload() {
+  const previous = draft.value?.documents;
+  await load(dirty.value);
+  const latest = draft.value?.documents;
+  if (!latest || latest === previous) return;
+  const slug = previous?.[activeIndex.value]?.slug;
+  activeIndex.value = Math.max(0, latest.findIndex(doc => doc.slug === slug));
+}
+
 function handleDiscard() {
   clearLocalStatus();
   discard();
@@ -558,7 +567,7 @@ defineExpose({ dirty, save: handleSave, discard: handleDiscard });
       </div>
 
       <footer class="editor-footer">
-        <NButton size="small" secondary :loading="busy === 'read'" @click="load(dirty)">
+        <NButton size="small" secondary :loading="busy === 'read'" @click="reload">
           {{ t('settings.shared.reloadLatest') }}
         </NButton>
         <div class="editor-footer-primary">

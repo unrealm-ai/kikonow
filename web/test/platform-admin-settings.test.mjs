@@ -812,6 +812,75 @@ test('Grouped settings use independent APIs and no longer show the assistant pro
   } finally { await m.close(); }
 });
 
+test('Settings reload preserves a phone edit without reverting updated contact emails', async () => {
+  let saved = {version:1, source:'database', contact_emails:['first@example.test'], contact_phone:'100'};
+  const m = await mount(req => {
+    if (req.url !== root + '/site-settings') throw new Error(req.url);
+    if (req.method === 'PATCH') {
+      if (req.body.expected_version !== saved.version) {
+        return Response.json({error:{code:'site_settings_version_conflict'}}, {status:409});
+      }
+      saved = {...saved, ...req.body, version:saved.version+1};
+    }
+    return Response.json(saved);
+  });
+  try {
+    m.button('站点配置').click(); await wait();
+    await m.edit('site-contact-phone', '200');
+    saved = {...saved, version:2, contact_emails:['new@example.test']};
+    await m.submit('.site-settings');
+    assert.equal(m.host.querySelector('[data-testid="site-save-btn"]').disabled, true);
+    m.button('读取最新版本').click(); await wait();
+    assert.equal(m.input('site-contact-phone').value, '200');
+    assert.equal(m.input('site-contact-email-0').value, 'new@example.test');
+    assert.equal(m.host.querySelector('[data-testid="site-save-btn"]').disabled, false);
+    assert.equal(m.requests.filter(r => r.method === 'PATCH').length, 1);
+    await m.submit('.site-settings');
+    assert.equal(saved.version, 3);
+    assert.deepEqual(saved.contact_emails, ['new@example.test']);
+    assert.equal(saved.contact_phone, '200');
+
+    await m.edit('site-contact-email-0', 'draft@example.test');
+    saved = {...saved, version:4, contact_phone:'300'};
+    m.button('读取最新版本').click(); await wait();
+    assert.equal(m.input('site-contact-email-0').value, 'draft@example.test');
+    assert.equal(m.input('site-contact-phone').value, '300');
+    assert.deepEqual(m.errors, []);
+  } finally { await m.close(); }
+});
+
+test('Settings reload updates untouched documents and keeps the selected document editable after list changes', async () => {
+  const doc = slug => ({slug, enabled:true, title_zh:slug, content_zh:'示例内容'});
+  let saved = {version:1, source:'database', enabled:false, documents:['terms','privacy','one','two'].map(doc)};
+  const m = await mount(req => {
+    if (req.url === '/api/v1/site') return Response.json({});
+    if (req.url !== root + '/legal-settings') throw new Error(req.url);
+    if (req.method === 'PATCH') saved = {...saved, ...req.body, version:saved.version+1};
+    return Response.json(saved);
+  });
+  try {
+    m.button('协议与政策').click(); await wait();
+    m.host.querySelector('[data-testid="legal-doc-tab-two"]').click();
+    m.host.querySelector('[data-testid="legal-enable-toggle"]').click(); await wait();
+    saved = {...saved, version:2, documents:saved.documents.filter(d => d.slug !== 'one')};
+    m.button('读取最新版本').click(); await wait();
+    assert.ok(!m.host.querySelector('[data-testid="legal-doc-tab-one"]'));
+    assert.equal(m.input('legal-doc-title-zh').value, 'two');
+    assert.equal(m.host.querySelector('[data-testid="legal-doc-tab-two"]').getAttribute('aria-selected'), 'true');
+
+    saved = {...saved, version:3, documents:saved.documents.filter(d => d.slug !== 'two')};
+    m.button('读取最新版本').click(); await wait();
+    assert.equal(m.host.querySelector('[data-testid="legal-doc-tab-terms"]').getAttribute('aria-selected'), 'true');
+    await m.edit('legal-doc-title-zh', '更新标题');
+    assert.equal(m.host.querySelector('[data-testid="legal-save-btn"]').disabled, false);
+    await m.submit('.legal-settings');
+    assert.equal(saved.expected_version, 3);
+    assert.equal(saved.enabled, true);
+    assert.deepEqual(saved.documents.map(d => d.title_zh), ['更新标题', 'privacy']);
+    assert.deepEqual(m.errors, []);
+  } finally { await m.close(); }
+});
+
 test('Platform timezone uses the database setting and submits the current version', async () => {
   const path=root+'/timezone-settings';
   let saved={version:0,timezone:'Asia/Shanghai'};

@@ -17,7 +17,12 @@ interface EditorOptions<S, D> {
 function rebase<D extends object>(existing: D, changed: D, next: D, sameField?: EditorOptions<never, D>['sameField']): D {
   const merged = { ...next };
   for (const key of Object.keys(changed) as Array<keyof D>) {
-    if (!(sameField ? sameField(key, existing, changed) : existing[key] === changed[key])) merged[key] = changed[key];
+    const before = existing[key], after = changed[key];
+    // A draft can clone a list without the user having edited it.
+    const unchanged = sameField
+      ? sameField(key, existing, changed)
+      : before === after || (Array.isArray(before) && Array.isArray(after) && JSON.stringify(before) === JSON.stringify(after));
+    if (!unchanged) merged[key] = after;
   }
   return merged;
 }
