@@ -245,6 +245,82 @@ test('Unified group candidates use cursor pagination beyond initial page',async(
 test('Candidate pagination loop discards candidates without deleting existing targets',async()=>{const m=await mount({handle:url=>url.includes('/selectors/groups?')?Response.json({items:[candidate('g')],next_cursor:'same'}):null});try{button('新增自动化任务').click();await pause();button('继续读取候选').click();await pause();assert.match(document.body.textContent,/候选分页游标重复/);assert.equal(button('继续读取候选'),undefined);assert.equal(button('选择'),undefined);assert.equal(button('移除此群'),undefined)}finally{await m.cleanup()}});
 test('Web employee-group metadata can be configured without reading operator membership or messages',async()=>{const m=await mount({handle:url=>url.includes('/selectors/groups?')?Response.json({items:[candidate('employee-group','web','员工加入但管理员未加入')],next_cursor:null}):null});try{button('新增自动化任务').click();await pause();assert.match(document.body.textContent,/管理员无需本人入群/);assert.match(document.body.textContent,/不授予读取群消息的权限/);button('选择').click();await pause();assert.ok(button('移除此群'));assert.equal(m.calls.some(c=>/\/messages|\/members/.test(c.url)),false);assert.deepEqual(m.calls.find(c=>c.url.endsWith('/trigger-group-candidates/resolve')).body,{provider:'web',candidate_id:'employee-group'})}finally{await m.cleanup()}});
 
+test('Trigger history keeps the displayed page and allows retry in either direction after a failed read', async () => {
+  const cursors = [];
+  let failNext = false;
+  const m = await mount({handle:url => {
+    if (!url.includes('/events?')) return;
+    const cursor = new URL(url, window.location.href).searchParams.get('cursor');
+    cursors.push(cursor);
+    if (failNext) {
+      failNext = false;
+      return Response.json({error:{message:'History unavailable'}}, {status:503});
+    }
+    const id = cursor ? 'older-event' : 'recent-event';
+    return Response.json({
+      items:[{id, event_id:id, action:'create_task', binding_version:'3', status:'accepted', received_at:trigger.created_at, receipt:null}],
+      next_cursor:cursor ? null : 'older',
+    });
+  }});
+  const checkPage = first => {
+    assert.match(document.querySelector('.history-records').textContent, first ? /recent-event/ : /older-event/);
+    assert.equal(button('上一页记录').disabled, first);
+    assert.equal(button('下一页记录').disabled, !first);
+  };
+  try {
+    await openTriggerRecord();
+    await pause();
+    for (const [action, fromFirst] of [['下一页记录', true], ['上一页记录', false]]) {
+      failNext = true;
+      button(action).click();
+      await pause();
+      assert.match(document.body.textContent, /History unavailable/);
+      checkPage(fromFirst);
+      button(action).click();
+      await pause();
+      assert.doesNotMatch(document.body.textContent, /History unavailable/);
+      checkPage(!fromFirst);
+    }
+    button('刷新触发记录').click();
+    await pause();
+    assert.deepEqual(cursors, [null, 'older', 'older', null, null, null]);
+    checkPage(true);
+  } finally { await m.cleanup(); }
+});
+
+test('Trigger history can be refreshed after a detail reload cancels pagination and fails', async () => {
+  const pending = Promise.withResolvers();
+  let firstPageReads = 0;
+  const m = await mount({handle:url => {
+    if (url.endsWith('/triggers/tr-1') && firstPageReads) {
+      return Response.json({error:{message:'Detail unavailable'}}, {status:503});
+    }
+    if (!url.includes('/events?')) return;
+    if (url.includes('cursor=older')) return pending.promise;
+    firstPageReads++;
+    const event = {id:'event', event_id:'recent-event', action:'create_task', binding_version:'3', status:'accepted', received_at:trigger.created_at, receipt:null};
+    return Response.json({items:[event], next_cursor:'older'});
+  }});
+  try {
+    await openTriggerRecord();
+    await pause();
+    button('下一页记录').click();
+    await pause();
+    assert.equal(button('刷新触发记录').disabled, true);
+    button('刷新接入与投递').click();
+    await pause();
+    assert.match(document.body.textContent, /Detail unavailable/);
+    assert.equal(button('刷新触发记录').disabled, false);
+    button('刷新触发记录').click();
+    await pause();
+    pending.resolve(Response.json({items:[], next_cursor:null}));
+    await pause();
+    assert.equal(firstPageReads, 2);
+    assert.match(document.querySelector('.history-records').textContent, /recent-event/);
+    assert.equal(button('下一页记录').disabled, false);
+  } finally { pending.resolve(Response.json({items:[], next_cursor:null})); await m.cleanup(); }
+});
+
 test('Closing trigger records discards late detail data and permits reopening', async () => {
   let finishFirstRead;
   const m = await mount({

@@ -293,7 +293,8 @@ async function detail(row: Trigger, initialCredential?: TriggerCredential) {
   detailController.abort(); detailController = new AbortController();
   if (selected.value?.id !== row.id || initialCredential) secret.value = initialCredential;
   selected.value = row; notifications.value = []; credentials.value = []; events.value = [];
-  cursor.value = ''; next.value = null; previous.value = []; eventError.value = ''; detailLoading.value = true;
+  cursor.value = ''; next.value = null; previous.value = []; eventError.value = '';
+  recordsLoading.value = false; detailLoading.value = true;
   try {
     const current = await triggersApi.get(props.workspace, props.employeeId, row.id, detailController.signal);
     if (g !== generation || d !== detailGeneration) return;
@@ -311,24 +312,26 @@ async function detail(row: Trigger, initialCredential?: TriggerCredential) {
   } catch (e) { if (g === generation && d === detailGeneration) fail(e); }
   finally { if (g === generation && d === detailGeneration) detailLoading.value = false; }
 }
-async function records() {
+async function records(target = cursor.value, history = previous.value) {
   if (!selected.value || !allowed.value) return;
   const g = generation, d = detailGeneration, rn = ++eventRead, id = selected.value.id;
   eventError.value = ''; recordsLoading.value = true;
   try {
-    const r = await triggersApi.events(props.workspace, props.employeeId, id, cursor.value, detailController.signal);
+    const r = await triggersApi.events(props.workspace, props.employeeId, id, target, detailController.signal);
     if (g !== generation || d !== detailGeneration || rn !== eventRead) return;
-    if (r.next_cursor && (r.next_cursor === cursor.value || previous.value.includes(r.next_cursor))) throw new Error(t('triggers.error.duplicateEventCursor'));
+    if (r.next_cursor && (r.next_cursor === target || history.includes(r.next_cursor))) throw new Error(t('triggers.error.duplicateEventCursor'));
+    cursor.value = target; previous.value = history;
     events.value = r.items; next.value = r.next_cursor;
   } catch (e) {
-    if (g === generation && d === detailGeneration) { if (rn !== eventRead) return; eventError.value = text(e); fail(e); }
+    if (g !== generation || d !== detailGeneration || rn !== eventRead) return;
+    eventError.value = text(e);
+    if (e instanceof D2ApiError && [401, 403].includes(e.status)) fail(e);
   } finally { if (g === generation && d === detailGeneration && rn === eventRead) recordsLoading.value = false; }
 }
 function page(forward: boolean) {
   if (busy.value || detailLoading.value || recordsLoading.value) return;
-  if (forward && next.value) { previous.value.push(cursor.value); cursor.value = next.value; }
-  else if (!forward && previous.value.length) cursor.value = previous.value.pop() || '';
-  void records();
+  if (forward && next.value) void records(next.value, [...previous.value, cursor.value]);
+  else if (!forward && previous.value.length) void records(previous.value.at(-1) ?? '', previous.value.slice(0, -1));
 }
 function credential(key?: string) {
   if (!selected.value || busy.value || credentialConfirming.value || !allowed.value) return;
@@ -578,7 +581,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller.abort(); detail
         :content-style="{ overflowY: 'auto' }"
       >
         <section v-if="selected" class="trigger-detail">
-          <NAlert v-if="error && error !== eventError" type="error">{{ error }}</NAlert>
+          <NAlert v-if="error" type="error">{{ error }}</NAlert>
           <NAlert v-if="notice" type="success">{{ notice }}</NAlert>
           <div v-if="selected.kind === 'webhook'" class="webhook-box">
             <p v-if="selectedSource" class="field-note">{{ t('triggers.detail.eventSource', { source: selectedSource }) }}</p>
@@ -611,7 +614,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller.abort(); detail
           <div class="flow-section">
             <div class="cs-header-flex">
               <h4 class="fs-title" style="border: 0; padding: 0;">{{ t('triggers.detail.eventsTitle') }}</h4>
-              <NButton size="tiny" secondary :disabled="busy || detailLoading || recordsLoading" @click="records">{{ t('triggers.detail.refreshEvents') }}</NButton>
+              <NButton size="tiny" secondary :disabled="busy || detailLoading || recordsLoading" @click="records()">{{ t('triggers.detail.refreshEvents') }}</NButton>
             </div>
             <NAlert v-if="eventError" type="error">{{ eventError }}</NAlert>
             <p v-if="!detailLoading && !events.length && !eventError" class="field-note">{{ t('triggers.detail.eventsEmpty') }}</p>
