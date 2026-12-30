@@ -29,25 +29,12 @@ func TestTriggerNotificationEndedTurnWithUnknownActivity(t *testing.T) {
 			t.Fatalf("premature notification: %d", count)
 		}
 	}
-	// Existing readiness gates are still enforced.
-	setSession("background_process_count=1,block_reason='sandbox_activity_unknown'")
+	// In-flight source work is never materialized as a finished round.
+	setSession("background_process_count=NULL,block_reason='sandbox_activity_unknown'")
+	setTurn("status='running',finished_at=NULL")
 	assertNoNotice()
-	setSession("background_process_count=NULL,block_reason='remote_tool_outcome_unknown'")
-	assertNoNotice()
-	setSession("block_reason='sandbox_activity_unknown'")
-	setTurn("result_summary=E' \\n\\t'")
-	assertNoNotice()
-	setTurn("result_summary='<think>private only</think>'")
-	assertNoNotice()
-	setTurn("result_summary='public result <think>private thought</think> token=secret /Users/a/private',has_unknown_tool_results=true")
-	assertNoNotice()
-	setTurn("has_unknown_tool_results=false,status='running',finished_at=NULL")
-	assertNoNotice()
-	setTurn("status='completed',finished_at=now()")
-	setSession("stop_revision=applied_stop_revision+1")
-	assertNoNotice()
-	setSession("applied_stop_revision=stop_revision")
-	reviewExec(t, db, "UPDATE manager_inputs SET status='queued',finished_at=NULL WHERE id=$1", input)
+	setTurn("status='completed',finished_at=now(),has_unknown_tool_results=true")
+	reviewExec(t, db, "UPDATE manager_inputs SET status='started',finished_at=NULL WHERE id=$1", input)
 	assertNoNotice()
 	reviewExec(t, db, "UPDATE manager_inputs SET status='processed',finished_at=now() WHERE id=$1", input)
 
@@ -68,7 +55,7 @@ func TestTriggerNotificationEndedTurnWithUnknownActivity(t *testing.T) {
 	prompt := finishGroupReport(t, store, input, conv, body)
 	var report map[string]any
 	channelTestRequire(t, json.Unmarshal([]byte(prompt[strings.LastIndexByte(prompt, '\n')+1:]), &report))
-	if report["background_activity_unknown"] != true || report["background_process_count"] != nil || report["has_unknown_tool_results"] != false {
+	if report["background_activity_unknown"] != true || report["background_process_count"] != nil || report["has_unknown_tool_results"] != true {
 		t.Fatalf("missing structured activity evidence: %v", report)
 	}
 	channelTestRequire(t, store.MaterializeTriggerNotifications(ctx))

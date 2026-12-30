@@ -282,13 +282,20 @@ func (w *Worker) prepareRunner(ctx context.Context, current repository.Work) (*i
 }
 
 func (w *Worker) refreshRunnerState(ctx context.Context, current *repository.Work, runner *integration.Runner, verifiedQuiet, verifiedSettled *bool, relay *processCompletionRelay) bool {
-	if runner == nil || (!current.PendingInput && *verifiedQuiet && sessionLocallyQuiet(*current)) {
+	if runner == nil || (!current.PendingInput && !current.PendingCardBoundary && *verifiedQuiet && sessionLocallyQuiet(*current)) {
 		return true
 	}
 	state, err := runner.State(ctx, current.SessionID)
 	// Transport of terminal evidence is independent of activity certainty or
 	// permission to execute another model turn (e.g. an unknown exit).
 	settled := err == nil && state.Verified && relay.flush(ctx, *current, runner, state.Completions)
+	if current.PendingCardBoundary && err == nil && state.Quiet() {
+		// Arbitrary Bash in this binding can write the shared project or use
+		// previously issued credentials. Other Sessions have separate bindings.
+		if settleErr := w.Store.AdvanceCardBoundaries(ctx, *current); settleErr != nil {
+			w.Log.WarnContext(ctx, "Card boundary reconciliation pending", "session_id", current.SessionID, "error", settleErr)
+		}
+	}
 	if !w.ready(ctx, current, state, err) {
 		*verifiedQuiet, *verifiedSettled = false, false
 		return false
@@ -303,7 +310,7 @@ func canAttemptClaim(current repository.Work) bool {
 }
 
 func idleReleasable(current repository.Work, lastWork time.Time, idle time.Duration, verifiedQuiet, verifiedSettled bool) bool {
-	if time.Since(lastWork) <= idle || current.PendingInput || current.ActiveTurnID != nil {
+	if time.Since(lastWork) <= idle || current.PendingInput || current.ActiveTurnID != nil || current.PendingCardBoundary {
 		return false
 	}
 	if verifiedQuiet && sessionLocallyQuiet(current) {
@@ -316,6 +323,9 @@ func idleReleasable(current repository.Work, lastWork time.Time, idle time.Durat
 }
 
 func workerWaitQuiet(current repository.Work, verifiedQuiet, verifiedSettled bool, relay *processCompletionRelay) bool {
+	if current.PendingCardBoundary {
+		return false
+	}
 	if verifiedQuiet || relay.backoffActive() {
 		return true
 	}
@@ -970,9 +980,9 @@ func (w *Worker) settlePromptResult(ctx, promptCtx context.Context, work reposit
 	}
 	switch boundary.kind(writer, stopped) {
 	case workBoundaryKind:
-		return w.finishWorkBoundary(ctx, writer, client, runner, boundary.id, boundaryError(err, confirmErr))
+		return w.finishWorkBoundary(ctx, writer, runner, boundary.id, boundaryError(err, confirmErr))
 	case humanBoundaryKind:
-		return w.finishHumanRequest(ctx, writer, client, runner, boundary.id, boundaryError(err, confirmErr))
+		return w.finishHumanRequest(ctx, writer, runner, boundary.id, boundaryError(err, confirmErr))
 	}
 	status, code, summary := w.finishPrompt(ctx, writer, client, steeringState, hasPending, parked, stopped, err, confirmErr)
 	if status == "failed" {

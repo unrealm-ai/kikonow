@@ -124,7 +124,11 @@ func (s *Service) admit(ctx context.Context, scope Scope, a Arguments, cliWait b
 // Bind the supplier request once at admission. Retries read its original fixed binding.
 func videoCard(ctx context.Context, tx *sql.Tx, input, session, selected string) (*string, *int, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT k.id,b.edition,COALESCE(ex.id,k.source_chat_session_id)=$2 AND k.card_edition=b.edition AND ed.state IN ('working','awaiting_files')
- FROM manager_task_card_inputs b JOIN manager_tasks k ON k.id=b.task_id JOIN manager_task_card_editions ed ON (ed.task_id,ed.edition)=(b.task_id,b.edition) LEFT JOIN manager_sessions ex ON ex.task_id=k.id
+ AND NOT EXISTS(SELECT FROM manager_task_card_handoffs h WHERE h.task_id=k.id AND h.state IN ('preparing','safe'))
+ AND NOT EXISTS(SELECT FROM manager_human_requests h WHERE h.card_task_id=k.id
+   AND h.card_gate_released_at IS NULL AND h.state IN ('preparing','pending','blocked','revised'))
+ FROM manager_task_card_inputs b JOIN manager_tasks k ON k.id=b.task_id JOIN manager_task_card_editions ed ON (ed.task_id,ed.edition)=(b.task_id,b.edition)
+ LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL
  WHERE b.input_id=$1 AND ($3='' OR k.id::text=$3) ORDER BY k.id LIMIT 2 FOR UPDATE OF k`, input, session, selected)
 	if err != nil {
 		return nil, nil, err

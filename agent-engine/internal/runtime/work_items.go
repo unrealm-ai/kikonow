@@ -21,27 +21,31 @@ func (w *Worker) fenceWorkBoundary(ctx context.Context, work repository.Work, tu
 	return id, w.Store.FenceWorkBoundary(ctx, work, turn.ID, id)
 }
 
-func (w *Worker) finishWorkBoundary(ctx context.Context, writer *eventWriter, client harnessClient, runner *integration.Runner, id string, problem error) (string, string, string) {
-	writer.flush("interrupted")
-	writer.finish()
-	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
-	defer cancel()
-	// A settled card handoff in the main chat retires just the turn. Keep a
-	// quiet shared chat runtime alive; legacy or noisy runtimes follow the
-	// established close/drain path and preserve its fail-closed checks.
-	if id != "" && writer.work.Mode == "chat" && problem == nil && writer.err == nil && id == writer.workBoundary {
-		card, err := w.Store.IsCardHandoff(finish, id)
-		if err == nil && card && w.closeQuietBoundaryRunner(finish, writer, runner) == nil {
-			quiet, quietErr := w.Store.CanRetireConfirmation(finish, writer.work, writer.turn.ID)
-			if quietErr == nil && quiet {
-				return "interrupted", "awaiting_work_commit", ""
-			}
-		}
-	}
-	if err := w.stopBoundaryRuntime(finish, writer, client, runner); err != nil || problem != nil || writer.err != nil || id == "" || id != writer.workBoundary {
+func (w *Worker) finishWorkBoundary(ctx context.Context, writer *eventWriter, runner *integration.Runner, id string, problem error) (string, string, string) {
+	if !w.retireCardTurn(ctx, writer, runner, id, writer.workBoundary, problem) {
 		return "interrupted", "work_boundary_unresolved", ""
 	}
 	return "interrupted", "awaiting_work_commit", ""
+}
+
+// A successful close only fences new work from the old Turn. The owning
+// worker reconciles the durable card intent after recording that Turn's end.
+func (w *Worker) retireCardTurn(ctx context.Context, writer *eventWriter, runner *integration.Runner, id, receipt string, problem error) bool {
+	writer.flush("interrupted")
+	writer.finish()
+	if problem != nil || writer.err != nil || id == "" || id != receipt {
+		return false
+	}
+	if runner == nil {
+		return true
+	}
+	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := runner.CloseWindow(finish, writer.work.SessionID, writer.turn.ID); err != nil {
+		w.Log.WarnContext(ctx, "Card turn window close unresolved", "turn_id", writer.turn.ID, "error", err)
+		return false
+	}
+	return true
 }
 
 const (

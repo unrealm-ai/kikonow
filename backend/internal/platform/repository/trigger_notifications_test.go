@@ -138,11 +138,12 @@ func TestTriggerNotificationUsesAcceptedSource(t *testing.T) {
 		Version: 1, EventID: "original-event", Action: "create_task", Description: "Check the record.",
 	})
 	channelTestRequire(t, err)
-	check(first, "completed", "original-event")
 	followup, err := signedTrigger(t, store, generic, *generic.InitialCredential, manager.TriggerCommand{
 		Version: 1, EventID: "followup-event", Action: "supplement_task", TaskID: first.TaskID, Description: "Check the new values.",
 	})
 	channelTestRequire(t, err)
+	// The first finished turn is reportable with its supplement already queued.
+	check(first, "completed", "original-event")
 	check(followup, "interrupted", "followup-event", "supplement_task")
 
 	schedule := save("Original schedule", "schedule", `{"cron":"* * * * *","timezone":"Asia/Shanghai","description":"Produce a report."}`)

@@ -33,7 +33,7 @@ type Work struct {
 	ActiveTurnID                                         *string
 	BackgroundCount                                      *int
 	BlockReason                                          *string
-	SteeringQueued, PendingInput                         bool
+	SteeringQueued, PendingInput, PendingCardBoundary    bool
 }
 type Input struct {
 	CreatedAt             time.Time
@@ -67,10 +67,13 @@ func (s *Store) Refresh(ctx context.Context, a Assignment) (Work, error) {
  AND NOT (s.mode='chat' AND c.channel_chat_type IS NOT DISTINCT FROM 'group' AND manager_ordinary_chat_source(root.id) AND `+otherGroupSpeaker+`)
  ORDER BY q.seq LIMIT 1),false),
  EXISTS(SELECT FROM manager_inputs q WHERE q.session_id=s.id AND q.status='queued' AND (s.mode<>'chat' OR q.trigger_agent_loop)),
- s.mode='chat' AND COALESCE(c.web_group_id IS NOT NULL OR c.channel_chat_type='group',false)
+ s.mode='chat' AND COALESCE(c.web_group_id IS NOT NULL OR c.channel_chat_type='group',false),
+ EXISTS(SELECT FROM manager_task_card_handoffs h WHERE h.source_session_id=s.id AND h.state='preparing' AND h.fenced_at IS NOT NULL)
+ OR EXISTS(SELECT FROM manager_human_requests h WHERE h.session_id=s.id AND h.state='preparing'
+ AND h.card_task_id IS NOT NULL AND h.card_gate_released_at IS NULL AND h.fenced_at IS NOT NULL)
  FROM manager_sessions s LEFT JOIN manager_conversations c ON c.id=s.conversation_id LEFT JOIN manager_task_spaces sp ON sp.id=s.task_space_id
  LEFT JOIN manager_turns active ON active.id=s.active_turn_id LEFT JOIN manager_inputs root ON root.id=active.input_id
- WHERE s.id=$1 AND s.engine_id=$2 AND s.assignment_id=$3 AND s.generation=$4`, a.SessionID, s.EngineID, a.AssignmentID, a.Generation).Scan(&v.WorkspaceID, &v.ConversationID, &v.TaskSpaceID, &v.TaskID, &v.TriggerID, &v.AgentID, &v.Mode, &v.NativeSessionID, &v.Lifecycle, &v.ParentLifecycle, &v.StopSeq, &v.StopRevision, &v.AppliedStopRevision, &v.ActiveTurnID, &v.BackgroundCount, &v.BlockReason, &v.LegacyTaskSandbox, &v.CardHandoffExecution, &v.ReportToChat, &v.SteeringQueued, &v.PendingInput, &v.ChatGroup)
+ WHERE s.id=$1 AND s.engine_id=$2 AND s.assignment_id=$3 AND s.generation=$4`, a.SessionID, s.EngineID, a.AssignmentID, a.Generation).Scan(&v.WorkspaceID, &v.ConversationID, &v.TaskSpaceID, &v.TaskID, &v.TriggerID, &v.AgentID, &v.Mode, &v.NativeSessionID, &v.Lifecycle, &v.ParentLifecycle, &v.StopSeq, &v.StopRevision, &v.AppliedStopRevision, &v.ActiveTurnID, &v.BackgroundCount, &v.BlockReason, &v.LegacyTaskSandbox, &v.CardHandoffExecution, &v.ReportToChat, &v.SteeringQueued, &v.PendingInput, &v.ChatGroup, &v.PendingCardBoundary)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, ErrStale
 	}
@@ -209,6 +212,8 @@ func (s *Store) Claim(ctx context.Context, w Work, newID string) (*Turn, error) 
  SELECT FROM manager_human_requests h JOIN manager_sessions card_session ON card_session.id=q.session_id
  WHERE h.card_task_id=COALESCE(q.focus_task_id,card_session.task_id) AND h.card_gate_released_at IS NULL AND h.state IN ('preparing','pending','blocked','revised')
  AND NOT (h.state='revised' AND h.id IS NOT DISTINCT FROM manager_correction_request(q.id)))
+ AND NOT EXISTS(SELECT FROM manager_task_card_handoffs h JOIN manager_sessions card_session ON card_session.id=q.session_id
+ WHERE h.task_id=COALESCE(q.focus_task_id,card_session.task_id) AND h.state IN ('preparing','safe'))
  AND work_assignment_id IS NULL AND work_submission_id IS NULL AND (human_request_id IS NOT NULL OR confirmation_request_id IS NOT NULL OR (q.process_completion_id IS NOT NULL AND manager_correction_request(q.id) IS NOT NULL) OR (SELECT required_actions='[]' FROM manager_sessions WHERE id=$1)) ORDER BY (human_request_id IS NULL),(confirmation_request_id IS NULL),seq LIMIT 1`, w.SessionID).Scan(&v.Input.ID, &v.Input.Seq, &v.Input.Text, &v.Input.SubmittedBy, &v.Input.ChannelPrincipalID, &v.Input.PrincipalType, &v.Input.NeedsContextReceipt, &v.Input.ProcessCompletion, &v.Input.ConfirmationRequestID, &v.Input.HumanRequestID, &v.Input.CreatedAt, &v.Input.CorrectionOnly)
 	if errors.Is(err, sql.ErrNoRows) {
 		if len(rejects) > 0 {

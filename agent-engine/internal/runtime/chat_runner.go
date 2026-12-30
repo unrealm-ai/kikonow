@@ -29,7 +29,7 @@ type chatRunnerWarmup struct {
 
 func mayWarmChat(work repository.Work) bool {
 	// Never bypass previous work recovery, pending stop, or unknown activity.
-	return work.Mode == "chat" && work.ConversationID != "" && work.ActiveTurnID == nil &&
+	return work.Mode == "chat" && work.ConversationID != "" && work.ActiveTurnID == nil && !work.PendingCardBoundary &&
 		work.Lifecycle == "active" && work.ParentLifecycle == "active" &&
 		work.StopRevision == work.AppliedStopRevision && sessionLocallyQuiet(work)
 }

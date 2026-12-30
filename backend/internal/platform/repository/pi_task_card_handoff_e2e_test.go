@@ -20,18 +20,22 @@ import (
 
 // Drive model decisions with a local fixture; execute the actual Pi, Runner,
 // Manager authorization, handoff commit, and recipient turn.
-func TestPiTaskCardHandoffEndToEnd(t *testing.T) { testPiTaskCardHandoff(t, false) }
+func TestPiTaskCardHandoffEndToEnd(t *testing.T) { testPiTaskCardHandoff(t, false, false) }
+
+func TestPiTaskCardHandoffWaitsForSourceBash(t *testing.T) {
+	testPiTaskCardHandoff(t, false, true)
+}
 
 func TestPiTaskCardHandoffBrowserAfterRestart(t *testing.T) {
 	if os.Getenv("KIKO_TEST_HANDOFF_BROWSER") == "" {
 		t.Skip("set KIKO_TEST_HANDOFF_BROWSER for browser acceptance")
 	}
-	testPiTaskCardHandoff(t, false)
+	testPiTaskCardHandoff(t, false, false)
 }
 
-func TestManagerRuntimeWorkAmendmentsEndToEnd(t *testing.T) { testPiTaskCardHandoff(t, true) }
+func TestManagerRuntimeWorkAmendmentsEndToEnd(t *testing.T) { testPiTaskCardHandoff(t, true, false) }
 
-func testPiTaskCardHandoff(t *testing.T, revise bool) {
+func testPiTaskCardHandoff(t *testing.T, revise, holdBash bool) {
 	if os.Getenv("KIKO_RUNTIME_E2E") != "1" {
 		t.Skip("set KIKO_RUNTIME_E2E=1 for actual Engine/Pi process acceptance")
 	}
@@ -55,6 +59,10 @@ func testPiTaskCardHandoff(t *testing.T, revise bool) {
 	const grant = "PI_HANDOFF_FACTS"
 	const changes = "PI_EXTRA_CHECK 再核对昨天的报表"
 	const revised = "PI_REVISED_REPORT"
+	var releaseBash string
+	if holdBash {
+		releaseBash = filepath.Join(t.TempDir(), "release-source-bash")
+	}
 	cardID := regexp.MustCompile(`"task_id"\s*:\s*"([0-9a-f-]{36})"`)
 	f.fixtureModel = func(w http.ResponseWriter, body map[string]any) bool {
 		var req runtimeRequest
@@ -143,6 +151,9 @@ func testPiTaskCardHandoff(t *testing.T, revise bool) {
 				humanTextStream(t, w, result)
 				return true
 			}
+		case strings.Contains(user, "PI_HANDOFF_OTHER"):
+			humanTextStream(t, w, "PI_OTHER_ROUND_COMPLETED")
+			return true
 		case strings.Contains(user, "PI_HANDOFF_START"):
 			if len(tools) == 0 {
 				return call("task_card_create", map[string]any{"title": "核对报表", "goal": requirement, "request_key": "pi-handoff-card"})
@@ -158,7 +169,19 @@ func testPiTaskCardHandoff(t *testing.T, revise bool) {
 				if !strings.Contains(tools[1], recipient) {
 					return fail("Pi recipient missing from authorized handoff directory")
 				}
+				if holdBash {
+					return call("bash_start", map[string]any{"command": fmt.Sprintf("while [ ! -f %q ]; do sleep 0.1; done", releaseBash), "yield_time_ms": 0})
+				}
 				return call("task_card_handoff", map[string]any{"task_id": sub[1], "target_employee_id": recipient, "summary": grant})
+			case 3:
+				if holdBash {
+					if !strings.Contains(tools[2], "running") {
+						return fail("source Bash did not start: " + tools[2])
+					}
+					return call("task_card_handoff", map[string]any{"task_id": sub[1], "target_employee_id": recipient, "summary": grant})
+				}
+				humanTextStream(t, w, "PI_HANDOFF_SENT")
+				return true
 			default:
 				humanTextStream(t, w, "PI_HANDOFF_SENT")
 				return true
@@ -238,6 +261,46 @@ func testPiTaskCardHandoff(t *testing.T, revise bool) {
 		browserPhase("begin", "")
 	} else {
 		f.api(t, client, "POST", route+"/inputs", map[string]string{"text": "PI_HANDOFF_START " + requirement}, "pi-handoff", 201)
+	}
+	if holdBash {
+		waitingBy := time.Now().Add(30 * time.Second)
+		var waiting bool
+		for time.Now().Before(waitingBy) {
+			err = f.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM manager_task_card_handoffs h
+ JOIN manager_turns t ON t.id=h.source_turn_id JOIN manager_sessions s ON s.id=h.source_session_id
+ WHERE s.id=$1 AND h.state='preparing' AND h.destination_session_id IS NULL
+ AND t.finished_at IS NOT NULL AND s.background_process_count>0)`, sid).Scan(&waiting)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if waiting {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if !waiting {
+			t.Fatal("source turn did not end with the card waiting for its live Bash")
+		}
+		f.api(t, client, "POST", route+"/inputs", map[string]string{"text": "PI_HANDOFF_OTHER"}, "pi-other-round", 201)
+		waitingBy = time.Now().Add(30 * time.Second)
+		for time.Now().Before(waitingBy) {
+			err = f.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM manager_turns t
+ JOIN manager_task_card_handoffs h ON h.source_session_id=t.session_id
+ WHERE t.session_id=$1 AND t.result_summary='PI_OTHER_ROUND_COMPLETED' AND h.state='preparing')`, sid).Scan(&waiting)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if waiting {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if !waiting {
+			t.Fatal("unrelated chat turn did not finish while the handoff was waiting")
+		}
+		if err = os.WriteFile(releaseBash, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var destination, status, cardState, cardResult, task string
 	requested := false

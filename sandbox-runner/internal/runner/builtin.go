@@ -22,20 +22,31 @@ import (
 	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
-type window struct {
+// Keep credentials that are only valid while a window is open together.
+type windowGrants struct {
 	CLIGrant       string `json:"cli_grant,omitempty"`
-	Revision       int64  `json:"control_revision"`
-	AssignmentID   string `json:"assignment_id"`
-	Generation     int64  `json:"generation"`
-	HarnessID      string `json:"harness_instance_id"`
-	TurnID         string `json:"turn_id"`
-	Open           bool   `json:"open"`
-	Token          string `json:"access_token"`
 	KikoCLIGrant   string `json:"kiko_cli_grant,omitempty"`
 	WecomCLIGrant  string `json:"wecom_cli_grant,omitempty"`
 	FeishuCLIGrant string `json:"feishu_cli_grant,omitempty"`
 	FeishuCLIAppID string `json:"feishu_cli_app_id,omitempty"`
 }
+
+type window struct {
+	Revision     int64  `json:"control_revision"`
+	AssignmentID string `json:"assignment_id"`
+	Generation   int64  `json:"generation"`
+	HarnessID    string `json:"harness_instance_id"`
+	TurnID       string `json:"turn_id"`
+	Open         bool   `json:"open"`
+	Token        string `json:"access_token"`
+	windowGrants
+}
+
+func (w window) closed(revision int64) window {
+	w.Revision, w.Open, w.windowGrants = revision, false, windowGrants{}
+	return w
+}
+
 type processCompletion struct {
 	ProcessID    string `json:"process_id"`
 	OriginTurnID string `json:"origin_turn_id"`
@@ -238,9 +249,7 @@ func (b *binding) call(ctx context.Context, path string, v any) (activity, error
 	return out, err
 }
 func (b *binding) stop(ctx context.Context) (activity, error) {
-	b.window.Revision++
-	b.window.Open = false
-	b.window.KikoCLIGrant, b.window.WecomCLIGrant, b.window.FeishuCLIGrant, b.window.FeishuCLIAppID = "", "", "", ""
+	b.window = b.window.closed(b.window.Revision + 1)
 	out, err := b.call(ctx, "/stop", b.window)
 	if err != nil {
 		return out, err

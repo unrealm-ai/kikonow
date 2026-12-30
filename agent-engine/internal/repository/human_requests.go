@@ -10,12 +10,6 @@ import (
 
 var errHumanResumeScopeChanged = errors.New("human continuation scope changed")
 
-func (s *Store) IsCardConfirmation(ctx context.Context, id string) (bool, error) {
-	var yes bool
-	err := s.DB.QueryRowContext(ctx, `SELECT card_task_id IS NOT NULL FROM manager_human_requests WHERE id=$1`, id).Scan(&yes)
-	return yes, err
-}
-
 func (s *Store) HumanRequestToFence(ctx context.Context, w Work, turn string) (string, error) {
 	var id string
 	err := s.DB.QueryRowContext(ctx, `SELECT r.id FROM manager_human_requests r JOIN manager_sessions s ON s.id=r.session_id
@@ -43,8 +37,7 @@ func (s *Store) FenceHumanRequest(ctx context.Context, w Work, turn, request str
 	})
 }
 
-// Settle the question in the same commit as the old Turn. A fence without
-// confirmed Pi exit and quiet tool processes is kept blocked for reconciliation.
+// Retire the source Turn before a card confirmation can become answerable.
 func settleHumanRequest(ctx context.Context, tx *sql.Tx, w Work, turn, status, code string) error {
 	state, message := "blocked", "执行停稳需核对"
 	switch {
@@ -55,7 +48,7 @@ func settleHumanRequest(ctx context.Context, tx *sql.Tx, w Work, turn, status, c
 	}
 	var id string
 	err := tx.QueryRowContext(ctx, `UPDATE manager_human_requests SET state=$3 WHERE session_id=$1 AND turn_id=$2
- AND state='preparing' RETURNING id`, w.SessionID, turn, state).Scan(&id)
+ AND state='preparing' AND ($3<>'pending' OR card_task_id IS NULL) RETURNING id`, w.SessionID, turn, state).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}

@@ -163,6 +163,101 @@ func TestVideoGenerationAdmissionAndRecovery(t *testing.T) {
 	_, err = svc.Run(ctx, scope, args)
 	wantCode(err, "capability_forbidden")
 
+	t.Run("late completion settles without mutating the original card edition", func(t *testing.T) {
+		late, err := signedTrigger(t, store, trigger, credential, manager.TriggerCommand{Version: 1, EventID: "video-late-edition", Action: "create_task", Description: "generate a clip"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lateIdentity, _ := startVideoTestTurn(t, store, workspace, late)
+		lateCfg, _, err := store.HarnessConfig(ctx, lateIdentity.EngineID, late.SessionID, lateIdentity.AssignmentID, 1, late.InputID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lateScope := videogen.Scope{DelegationIdentity: lateIdentity, Input: late.InputID, Version: lateCfg.Configuration.Capabilities.DefaultPlugins[0].VersionID}
+		result, err := svc.Run(ctx, lateScope, videogen.Arguments{Prompt: "The previous edition", Seconds: 1, Key: "late-edition"})
+		if err != nil || result.Status != "pending_review" {
+			t.Fatal(result, err)
+		}
+		reviewExec(t, db, "UPDATE manager_task_card_editions SET state='awaiting_files' WHERE task_id=$1 AND edition=1", late.TaskID)
+		reviewExec(t, db, "INSERT INTO manager_task_card_editions(task_id,edition,requirements) VALUES($1,2,'replacement')", late.TaskID)
+		reviewExec(t, db, "UPDATE manager_tasks SET card_edition=2 WHERE id=$1", late.TaskID)
+		if err = svc.Resolve(ctx, actor, result.ID, videogen.Resolution{Action: "close_no_charge", Reason: "No recoverable output"}); err != nil {
+			t.Fatal(err)
+		}
+		if err = replacement.Reconcile(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var notified bool
+		var unchanged, queued int
+		err = db.QueryRowContext(ctx, `SELECT g.notified,
+ (SELECT count(*) FROM manager_task_card_editions WHERE task_id=$2 AND edition=1 AND state='awaiting_files'),
+ (SELECT count(*) FROM manager_inputs WHERE video_generation_id=g.id)
+ FROM platform_video_generations g WHERE g.id=$1`, result.ID, late.TaskID).Scan(&notified, &unchanged, &queued)
+		if err != nil || !notified || unchanged != 1 || queued != 0 {
+			t.Fatalf("late video settlement: notified=%t original edition untouched=%d queued=%d err=%v", notified, unchanged, queued, err)
+		}
+	})
+
+	t.Run("late completion cannot wake a different employee after handoff", func(t *testing.T) {
+		late, err := signedTrigger(t, store, trigger, credential, manager.TriggerCommand{Version: 1, EventID: "video-late-handoff", Action: "create_task", Description: "generate a clip"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lateIdentity, turn := startVideoTestTurn(t, store, workspace, late)
+		lateCfg, _, err := store.HarnessConfig(ctx, lateIdentity.EngineID, late.SessionID, lateIdentity.AssignmentID, 1, late.InputID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lateScope := videogen.Scope{DelegationIdentity: lateIdentity, Input: late.InputID, Version: lateCfg.Configuration.Capabilities.DefaultPlugins[0].VersionID}
+		result, err := svc.Run(ctx, lateScope, videogen.Arguments{Prompt: "Old owner's clip", Seconds: 1, Key: "late-handoff"})
+		if err != nil || result.Status != "pending_review" {
+			t.Fatal(result, err)
+		}
+		var model string
+		if err = db.QueryRowContext(ctx, "SELECT model_profile_id FROM platform_agents WHERE id=$1", employee).Scan(&model); err != nil {
+			t.Fatal(err)
+		}
+		receiver, err := agents.Create(ctx, workspace, actor, service.AgentCreate{Name: "New video handler", ModelProfileID: model})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request, err := store.CardHandoffTool(ctx, manager.HumanRuntimeScope{Identity: lateIdentity, InputID: late.InputID},
+			"card_handoff_prepare", manager.WorkArguments{TargetEmployeeID: receiver.ID, Summary: "Original video request recorded", OperationID: "late-video"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		boundary := request.(map[string]string)["id"]
+		// Exercise a stale generation record discovered after an accepted
+		// boundary. The production handoff transaction still transfers the card.
+		reviewExec(t, db, `UPDATE manager_turns SET status='interrupted',finished_at=now(),error='{"code":"awaiting_work_commit"}' WHERE id=$1`, turn)
+		reviewExec(t, db, "UPDATE manager_inputs SET status='processed',finished_at=now() WHERE id=$1", late.InputID)
+		reviewExec(t, db, "UPDATE manager_sessions SET active_turn_id=NULL WHERE id=$1", late.SessionID)
+		reviewExec(t, db, "UPDATE manager_task_card_handoffs SET state='safe',fenced_at=now() WHERE id=$1", boundary)
+		if err = store.ReconcileCardHandoffs(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var destination string
+		if err = db.QueryRowContext(ctx, "SELECT destination_session_id FROM manager_task_card_handoffs WHERE id=$1 AND state='committed'", boundary).Scan(&destination); err != nil {
+			t.Fatal(err)
+		}
+		reviewExec(t, db, "UPDATE manager_task_card_editions SET state='awaiting_files' WHERE task_id=$1 AND edition=1", late.TaskID)
+		if err = svc.Resolve(ctx, actor, result.ID, videogen.Resolution{Action: "close_no_charge", Reason: "No recoverable output"}); err != nil {
+			t.Fatal(err)
+		}
+		if err = replacement.Reconcile(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var notified, waiting bool
+		var inputs int
+		err = db.QueryRowContext(ctx, `SELECT g.notified,ed.state='awaiting_files',
+ (SELECT count(*) FROM manager_inputs WHERE session_id=$2)
+ FROM platform_video_generations g JOIN manager_task_card_editions ed ON (ed.task_id,ed.edition)=(g.card_task_id,g.card_edition)
+ WHERE g.id=$1`, result.ID, destination).Scan(&notified, &waiting, &inputs)
+		if err != nil || !notified || !waiting || inputs != 1 {
+			t.Fatalf("old owner callback: notified=%t card untouched=%t recipient inputs=%d err=%v", notified, waiting, inputs, err)
+		}
+	})
+
 	t.Run("CLI returns settled video after its turn exits without a second callback", func(t *testing.T) {
 		task, err := signedTrigger(t, store, trigger, credential, manager.TriggerCommand{Version: 1, EventID: "video-cli", Action: "create_task", Description: "generate video using Bash"})
 		if err != nil {

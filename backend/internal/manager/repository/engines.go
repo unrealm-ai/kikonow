@@ -115,9 +115,9 @@ func (s *Store) dispatchCandidates(ctx context.Context) ([]dispatchCandidate, er
 			LEFT JOIN manager_task_spaces p ON p.id=s.task_space_id
 		LEFT JOIN manager_engines old ON old.id=s.engine_id
 			WHERE ((old.sandbox_mode='process' AND old.last_seen_at<=now()-interval '15 seconds') OR `+unassignedRecovery+` OR (s.lifecycle='active' AND COALESCE(c.lifecycle,p.lifecycle)='active'
-		AND ((`+expiredConfirmation+`) OR (s.engine_id IS NULL AND EXISTS (
+		AND ((`+expiredConfirmation+`) OR (s.engine_id IS NULL AND (`+pendingCardBoundary+` OR EXISTS (
 			SELECT 1 FROM manager_inputs i WHERE i.session_id=s.id AND i.status='queued' AND i.trigger_agent_loop AND
-			i.work_assignment_id IS NULL AND i.work_submission_id IS NULL AND (s.required_actions='[]' OR i.confirmation_request_id IS NOT NULL OR i.human_request_id IS NOT NULL OR (i.process_completion_id IS NOT NULL AND manager_correction_request(i.id) IS NOT NULL)))))))
+			i.work_assignment_id IS NULL AND i.work_submission_id IS NULL AND (s.required_actions='[]' OR i.confirmation_request_id IS NOT NULL OR i.human_request_id IS NOT NULL OR (i.process_completion_id IS NOT NULL AND manager_correction_request(i.id) IS NOT NULL))))))))
 		ORDER BY (s.created_at,s.id)<=($1::timestamptz,$2::uuid),s.created_at,s.id LIMIT 100`, afterTime, afterID)
 	if err != nil {
 		return nil, &DispatchFailure{Step: "query_candidates", Cause: err}

@@ -330,8 +330,12 @@ func (s *Store) dispatchCardHandoff(ctx context.Context, tx *sql.Tx, h cardHando
 	err := tx.QueryRowContext(ctx, `SELECT s.mode,k.card_title,COALESCE(k.task_space_id::text,''),COALESCE(k.handoff_task_space_id::text,''),
  COALESCE(s.created_by,(SELECT m.user_id FROM platform_members m WHERE m.workspace_id=s.workspace_id AND m.role='owner' AND m.status='active' LIMIT 1))::text,
  a.admission_epoch,s.lifecycle='active' AND COALESCE(cv.lifecycle,space.lifecycle)='active' AND s.card_released_at IS NULL AND s.stop_revision=h.source_stop_revision AND s.applied_stop_revision=s.stop_revision
- AND s.background_process_count=0 AND s.block_reason IS NULL AND t.status='interrupted' AND t.error->>'code'='awaiting_work_commit'
- AND NOT t.has_unknown_tool_results AND e.state IN ('working','awaiting_files')
+ AND t.status='interrupted' AND t.error->>'code'='awaiting_work_commit'
+ AND (NOT t.has_unknown_tool_results OR (
+   EXISTS(SELECT FROM manager_capability_calls c WHERE c.turn_id=t.id)
+   AND NOT EXISTS(SELECT FROM manager_session_events ev WHERE ev.session_id=s.id
+     AND ev.event->>'turn_id'=t.id::text AND ev.event->>'type'='agent.tool_result' AND ev.event->>'status'='unknown')))
+ AND e.state IN ('working','awaiting_files')
  AND NOT EXISTS(SELECT FROM manager_capability_calls active WHERE active.turn_id=t.id AND active.status IN ('authorized','unknown'))
  AND CASE WHEN h.target_lifecycle_epoch IS NOT NULL THEN
    a.enabled AND a.chat_lifecycle_epoch=h.target_lifecycle_epoch

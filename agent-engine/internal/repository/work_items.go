@@ -6,12 +6,6 @@ import (
 	"errors"
 )
 
-func (s *Store) IsCardHandoff(ctx context.Context, id string) (bool, error) {
-	var card bool
-	err := s.DB.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM manager_task_card_handoffs WHERE id=$1)`, id).Scan(&card)
-	return card, err
-}
-
 func (s *Store) WorkBoundaryToFence(ctx context.Context, w Work, turn string) (string, error) {
 	var id string
 	err := s.DB.QueryRowContext(ctx, `SELECT h.id FROM manager_task_card_handoffs h JOIN manager_sessions s ON s.id=h.source_session_id
@@ -42,12 +36,10 @@ func settleWorkBoundary(ctx context.Context, tx *sql.Tx, w Work, turn, status, c
 		state = "cancelled"
 	}
 	if code == "awaiting_work_commit" {
-		state = "safe"
+		state = "preparing"
 	}
-	// A card boundary retires the turn without adding session-wide required actions.
-	_, err := tx.ExecContext(ctx, `UPDATE manager_task_card_handoffs h SET state=CASE WHEN $3='safe' AND (
- h.fenced_at IS NULL OR NOT EXISTS(SELECT FROM manager_sessions s WHERE s.id=$1 AND s.background_process_count=0 AND s.block_reason IS NULL)
- OR EXISTS(SELECT FROM manager_capability_calls c WHERE c.turn_id=h.source_turn_id AND c.status IN ('authorized','unknown')))
- THEN 'blocked' ELSE $3 END WHERE h.source_session_id=$1 AND h.source_turn_id=$2 AND h.state='preparing'`, w.SessionID, turn, state)
+	_, err := tx.ExecContext(ctx, `UPDATE manager_task_card_handoffs SET state=CASE
+ WHEN $3='preparing' AND fenced_at IS NULL THEN 'blocked' ELSE $3 END
+ WHERE source_session_id=$1 AND source_turn_id=$2 AND state='preparing'`, w.SessionID, turn, state)
 	return err
 }

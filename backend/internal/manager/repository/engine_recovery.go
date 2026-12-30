@@ -80,6 +80,13 @@ func (s *Store) releaseLostPodman(ctx context.Context, where string, args ...any
 
 const unassignedRecovery = `(s.engine_id IS NULL AND (s.active_turn_id IS NOT NULL OR s.stop_revision>s.applied_stop_revision) AND s.generation>0)`
 
+// A completed card boundary still needs a worker to reconcile the old
+// Runner ledger, even when the Session has no queued model input.
+const pendingCardBoundary = `(EXISTS(SELECT FROM manager_task_card_handoffs h
+ WHERE h.source_session_id=s.id AND h.state='preparing' AND h.fenced_at IS NOT NULL)
+ OR EXISTS(SELECT FROM manager_human_requests r WHERE r.session_id=s.id AND r.state='preparing'
+ AND r.card_task_id IS NOT NULL AND r.card_gate_released_at IS NULL AND r.fenced_at IS NOT NULL))`
+
 type dispatchInput struct {
 	id        string
 	createdAt time.Time
@@ -87,10 +94,10 @@ type dispatchInput struct {
 
 func (t *sessionTx) needsAssignment() (bool, *dispatchInput, error) {
 	var current *string
-	var recoverWork, expiredProcess bool
+	var recoverWork, expiredProcess, pendingCard bool
 	if err := t.tx.QueryRowContext(t.ctx, `SELECT s.engine_id,`+unassignedRecovery+`,
-		COALESCE(e.sandbox_mode='process' AND e.last_seen_at<=now()-interval '15 seconds',false)
-		FROM manager_sessions s LEFT JOIN manager_engines e ON e.id=s.engine_id WHERE s.id=$1`, t.target.Session).Scan(&current, &recoverWork, &expiredProcess); err != nil {
+		COALESCE(e.sandbox_mode='process' AND e.last_seen_at<=now()-interval '15 seconds',false),`+pendingCardBoundary+`
+		FROM manager_sessions s LEFT JOIN manager_engines e ON e.id=s.engine_id WHERE s.id=$1`, t.target.Session).Scan(&current, &recoverWork, &expiredProcess, &pendingCard); err != nil {
 		return false, nil, err
 	}
 	if expiredProcess {
@@ -104,7 +111,13 @@ func (t *sessionTx) needsAssignment() (bool, *dispatchInput, error) {
 		return true, nil, nil
 	}
 	session := t.state.Session
-	if !t.state.AgentEnabled || t.state.OwnerLifecycle != "active" || session.Lifecycle != "active" || session.Execution.QueuedInputCount == 0 {
+	if !t.state.AgentEnabled || t.state.OwnerLifecycle != "active" || session.Lifecycle != "active" {
+		return false, nil, nil
+	}
+	if pendingCard {
+		return true, nil, nil
+	}
+	if session.Execution.QueuedInputCount == 0 {
 		return false, nil, nil
 	}
 	// One live trigger is enough to reserve an Engine. Claim will settle any

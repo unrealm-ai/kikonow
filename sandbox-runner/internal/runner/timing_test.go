@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -78,5 +79,57 @@ func TestWarmBindingDiagnosticsSeparatePrepareAndWindow(t *testing.T) {
 		if strings.Contains(text, secret) {
 			t.Errorf("private endpoint or token present in timing logs")
 		}
+	}
+}
+
+func TestCloseWindowAndStopDiscardAllGrants(t *testing.T) {
+	for _, stopFirst := range []bool{false, true} {
+		name := "close"
+		if stopFirst {
+			name = "stop"
+		}
+		t.Run(name, func(t *testing.T) {
+			session, turn := uuid(), uuid()
+			opened := window{Revision: 3, AssignmentID: uuid(), Generation: 1, HarnessID: uuid(), TurnID: turn, Open: true, Token: strings.Repeat("x", 64),
+				windowGrants: windowGrants{CLIGrant: "fixture", KikoCLIGrant: "fixture", WecomCLIGrant: "fixture", FeishuCLIGrant: "fixture", FeishuCLIAppID: "fixture"}}
+			attempts := 0
+			b := &binding{window: opened, done: make(chan struct{}), client: &http.Client{Transport: timingTransport(func(r *http.Request) (*http.Response, error) {
+				attempts++
+				var supplied map[string]json.RawMessage
+				if err := json.NewDecoder(r.Body).Decode(&supplied); err != nil {
+					t.Fatal(err)
+				}
+				for key := range supplied {
+					if strings.Contains(key, "grant") || key == "feishu_cli_app_id" {
+						t.Fatalf("closed %s sends %s", r.URL.Path, key)
+					}
+				}
+				if string(supplied["open"]) != "false" || string(supplied["turn_id"]) != strconv.Quote(turn) {
+					t.Fatalf("wrong closed window: %v", supplied)
+				}
+				if attempts == 1 {
+					return &http.Response{StatusCode: 503, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"verified":true}`))}, nil
+			})}}
+			s := &server{bindings: map[string]*binding{session: b}}
+			req := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"turn_id":"`+turn+`"}`))
+			req.SetPathValue("session_id", session)
+			first := s.closeWindow
+			if stopFirst {
+				first = s.stop
+			}
+			if _, err := first(req); err == nil {
+				t.Fatal("expected the first management request to fail")
+			}
+			retry := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"turn_id":"`+turn+`"}`))
+			retry.SetPathValue("session_id", session)
+			if _, err := s.closeWindow(retry); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.stop(retry); err != nil || attempts != 3 {
+				t.Fatalf("stop retry: attempts=%d, err=%v", attempts, err)
+			}
+		})
 	}
 }

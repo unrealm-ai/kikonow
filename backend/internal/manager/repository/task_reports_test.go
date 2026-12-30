@@ -69,3 +69,16 @@ func TestTaskCardReportUsesCommittedEditionState(t *testing.T) {
 		})
 	}
 }
+
+func TestTaskReportWhileBackgroundIsRunning(t *testing.T) {
+	count := 1
+	raw := taskReportText(reportSource{status: "completed", text: "本轮已有摘要", background: &count}, service.TaskResult{})
+	var body map[string]any
+	if err := json.Unmarshal([]byte(raw[strings.LastIndexByte(raw, '\n')+1:]), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["outcome"] != "running" || body["background_process_count"] != float64(1) ||
+		!strings.Contains(raw, "后台操作仍在运行") || !strings.Contains(raw, "本轮已有摘要") {
+		t.Fatalf("unexpected report for ongoing background work: %s", raw)
+	}
+}

@@ -18,6 +18,7 @@ const ordinaryTaskResult = `i.work_submission_id IS NULL
  AND NOT EXISTS(SELECT FROM manager_human_requests h JOIN manager_inputs parent ON parent.id=h.authority_input_id
  WHERE h.id=i.human_request_id AND parent.work_submission_id IS NOT NULL)
  AND COALESCE(t.error->>'code','') NOT IN ('awaiting_work_commit','work_boundary_unresolved')
+ AND NOT EXISTS(SELECT FROM manager_human_requests h WHERE h.turn_id=t.id AND h.card_task_id IS NOT NULL AND h.state='preparing')
  AND NOT EXISTS(SELECT FROM manager_work_events e WHERE e.turn_id=t.id AND e.kind IN ('completed','failed'))`
 
 type reportSource struct {
@@ -309,9 +310,13 @@ func taskReportText(src reportSource, r service.TaskResult) string {
 			preview += "\n本轮执行摘要：" + redactNoticeText(summary)
 		}
 	}
+	if outcome == "completed" && src.background != nil && *src.background > 0 {
+		outcome = "running"
+		preview = "本轮模型已结束，后台操作仍在运行。\n" + preview
+	}
 	body["outcome"] = outcome
 	switch outcome {
-	case "completed", "card_superseded", "card_working", "card_awaiting_files", "card_review", "card_stopped":
+	case "completed", "running", "card_superseded", "card_working", "card_awaiting_files", "card_review", "card_stopped":
 		text := []rune(preview)
 		if len(text) > reportPreviewLimit {
 			text = text[:reportPreviewLimit]

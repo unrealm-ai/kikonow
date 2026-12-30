@@ -28,14 +28,14 @@ func taskVideoStatuses(ctx context.Context, tx *sql.Tx, id string) ([]service.Ta
 // NotifyVideo delivers one result to its original session, in the same transaction
 // that marks the generation notified. Its authority follows the original input.
 func (s *Store) NotifyVideo(ctx context.Context, tx *sql.Tx, id, status string) error {
-	var workspace, session, conversation, source, mode, turn string
-	err := tx.QueryRowContext(ctx, `SELECT s.workspace_id,s.id,coalesce(s.conversation_id::text,''),i.id,s.mode,coalesce(i.turn_id::text,'')
+	var workspace, session, conversation, source, mode, turn, agent string
+	err := tx.QueryRowContext(ctx, `SELECT s.workspace_id,s.id,coalesce(s.conversation_id::text,''),i.id,s.mode,coalesce(i.turn_id::text,''),s.agent_id
  FROM platform_video_generations g JOIN manager_inputs i ON i.id=g.input_id JOIN manager_sessions s ON s.id=g.session_id JOIN platform_agents a ON a.id=s.agent_id
  LEFT JOIN manager_conversations c ON c.id=s.conversation_id LEFT JOIN manager_task_spaces p ON p.id=s.task_space_id
  WHERE g.id=$1 AND s.lifecycle='active' AND coalesce(c.lifecycle,p.lifecycle)='active' AND s.stop_revision=g.stop_revision
  AND s.stop_revision=s.applied_stop_revision AND manager_execution_epoch_matches(i.id,a.admission_epoch) AND manager_runtime_input_actor_allowed(i.id)
  AND NOT EXISTS(SELECT FROM manager_human_requests h WHERE h.id=i.human_request_id AND h.state='revised')
- AND i.work_assignment_id IS NULL AND i.notification_id IS NULL FOR UPDATE OF s`, id).Scan(&workspace, &session, &conversation, &source, &mode, &turn)
+ AND i.work_assignment_id IS NULL AND i.notification_id IS NULL FOR UPDATE OF s`, id).Scan(&workspace, &session, &conversation, &source, &mode, &turn, &agent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -44,19 +44,55 @@ func (s *Store) NotifyVideo(ctx context.Context, tx *sql.Tx, id, status string) 
 	}
 	var card cardBinding
 	var cliWait bool
+	var delegated *string
 	if err = tx.QueryRowContext(ctx, "SELECT COALESCE(card_task_id::text,''),COALESCE(card_edition,0),cli_wait FROM platform_video_generations WHERE id=$1", id).Scan(&card.ID, &card.Edition, &cliWait); err != nil {
 		return err
 	}
 	if card.ID != "" {
-		// The worker may hold its session while publishing an event to the
-		// source chat we already locked. Pin the card and its worker before
-		// publishing files. On contention the reconciler releases the lease.
-		if _, err = tx.ExecContext(ctx, "SELECT id FROM manager_tasks WHERE id=$1 FOR UPDATE NOWAIT", card.ID); err != nil {
+		// Serialize with handoff, edition changes and confirmation before
+		// publishing or admitting a continuation of the original request.
+		var owner, currentEdition, writable bool
+		err = tx.QueryRowContext(ctx, `SELECT COALESCE(ex.id,k.source_chat_session_id) IS NOT DISTINCT FROM $3::uuid,
+ k.card_edition=$2,ed.state IN ('working','awaiting_files')
+ AND NOT EXISTS(SELECT FROM manager_task_card_handoffs h WHERE h.task_id=k.id AND h.state IN ('preparing','safe')),
+ CASE WHEN k.source_chat_session_id=$3 AND ex.agent_id=$4 AND NOT ex.card_handoff_execution THEN ex.id END
+ FROM manager_tasks k JOIN manager_task_card_editions ed ON (ed.task_id,ed.edition)=(k.id,$2)
+ LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL
+ WHERE k.id=$1 FOR UPDATE OF k NOWAIT`, card.ID, card.Edition, session, agent).Scan(&owner, &currentEdition, &writable, &delegated)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil || !owner && delegated == nil {
+			return err // The provider and billing record can still finish.
+		}
+		if !currentEdition {
+			// A revision by the same owner retains a successfully generated
+			// artifact on the old edition as history, with no continuation.
+			if status == "ready" {
+				_, err = s.recordCardVideo(ctx, tx, workspace, turn, id, card)
+				return err
+			}
+			return nil
+		}
+		waiting, err := cardWaitingForConfirmation(ctx, tx, card.ID)
+		if err != nil {
 			return err
 		}
-		if _, err = tx.ExecContext(ctx, `SELECT id FROM manager_sessions
- WHERE task_id=$1 AND card_released_at IS NULL AND lifecycle='active' FOR UPDATE NOWAIT`, card.ID); err != nil {
-			return err
+		if !writable || waiting {
+			return nil // The provider and billing record can still finish.
+		}
+		if delegated != nil {
+			// A same-employee delegation can continue the original request.
+			// A cross-employee handoff cannot inherit this callback.
+			var current string
+			err = tx.QueryRowContext(ctx, `SELECT id FROM manager_sessions
+ WHERE id=$1 AND lifecycle='active' AND card_released_at IS NULL FOR UPDATE NOWAIT`, *delegated).Scan(&current)
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
 		}
 	}
 	if status == "failed" && card.ID != "" {
@@ -77,28 +113,21 @@ func (s *Store) NotifyVideo(ctx context.Context, tx *sql.Tx, id, status string) 
 		return nil
 	}
 	if mode == "chat" {
-		if err = s.publishChatVideo(ctx, tx, workspace, session, conversation, source, turn, id, status, card); err != nil {
+		if err = s.publishChatVideo(ctx, tx, workspace, session, conversation, source, turn, id, status, card); err != nil || delegated == nil {
 			return err
 		}
-		if card.ID == "" {
-			return nil
-		}
-	} else if card.ID != "" && status == "ready" {
-		if _, err = s.recordCardVideo(ctx, tx, workspace, turn, id, card); err != nil {
-			return err
-		}
-	}
-	if card.ID != "" {
-		// A late file stays on its original edition. Wake a worker only if that
-		// same edition still has work and the receiving session is authorized.
-		err = tx.QueryRowContext(ctx, `SELECT ex.id,CASE WHEN ex.id=$3 THEN $4::uuid ELSE ex.initial_input_id END FROM manager_tasks k
- JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL JOIN manager_task_card_editions ed ON (ed.task_id,ed.edition)=(k.id,k.card_edition)
- WHERE k.id=$1 AND ed.edition=$2 AND ed.state='working' AND ex.lifecycle='active' AND ex.stop_revision=ex.applied_stop_revision
- AND (ex.id=$3 OR ex.stop_revision=0) AND manager_runtime_input_actor_allowed(ex.initial_input_id) FOR UPDATE OF k,ex`, card.ID, card.Edition, session, source).Scan(&session, &source)
+		err = tx.QueryRowContext(ctx, `SELECT ex.id,ex.initial_input_id
+ FROM manager_sessions ex JOIN manager_task_card_editions ed ON ed.task_id=ex.task_id
+ WHERE ex.id=$1 AND ed.edition=$2 AND ed.state='working' AND ex.stop_revision=0
+ AND ex.applied_stop_revision=0 AND manager_runtime_input_actor_allowed(ex.initial_input_id)`, *delegated, card.Edition).Scan(&session, &source)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
+			return err
+		}
+	} else if card.ID != "" && status == "ready" {
+		if _, err = s.recordCardVideo(ctx, tx, workspace, turn, id, card); err != nil {
 			return err
 		}
 	}
