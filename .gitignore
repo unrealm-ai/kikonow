@@ -53,3 +53,12 @@ __pycache__/
 
 # Local conversation-derived evaluation data
 /eval-internal/
+
+# macOS native client (XcodeGen output, Xcode & SwiftPM local build state)
+macos/*.xcodeproj/
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
