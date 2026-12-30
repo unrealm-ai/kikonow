@@ -236,6 +236,7 @@ const shellError = ref('');
 const currentUser = ref<UserProfile | null>(null);
 const canOpenPlatformAdmin = computed(() => realPlatform && currentUser.value?.isPlatformAdmin === true);
 const assistantEntry = ref<AssistantEntry>();
+const assistantUnavailable = ref(false);
 const localFirstRunToken = realPlatform ? takeLocalFirstRunToken() : '';
 const assistantOpenRequest = ref(0);
 const assistantDemo = ref<{card: AssistantCard; workspace: string; agent: string; key: string}>();
@@ -257,6 +258,7 @@ watch([activeWorkspaceId, shellStatus, () => currentUser.value?.id, currentView]
   const controller = new AbortController();
   let retry: ReturnType<typeof setTimeout> | undefined;
   onCleanup(() => { controller.abort(); if (retry) clearTimeout(retry); });
+  assistantUnavailable.value = false;
   if (!realPlatform || !workspace || status !== 'ready') { assistantEntry.value = undefined; return; }
   if (_old?.[0] !== workspace || _old?.[2] !== currentUser.value?.id) assistantEntry.value = undefined;
   async function refresh() {
@@ -264,9 +266,12 @@ watch([activeWorkspaceId, shellStatus, () => currentUser.value?.id, currentView]
       const value = await assistantApi.entry(workspace, controller.signal);
       if (controller.signal.aborted) return;
       assistantEntry.value = value;
+      assistantUnavailable.value = !value.agent_id && !value.pending;
       if (value.pending) retry = setTimeout(refresh, 2500);
     } catch {
-      if (!controller.signal.aborted) assistantEntry.value = undefined;
+      if (controller.signal.aborted) return;
+      assistantEntry.value = undefined;
+      assistantUnavailable.value = true;
     }
   }
   void refresh();
@@ -1701,6 +1706,7 @@ function openApproval(id: string) {
                 :workspaces="workspaces"
                 :current-workspace="currentWorkspace"
                 :assistant-agent-id="assistantEntry?.agent_id"
+                :assistant-unavailable="assistantUnavailable"
                 :platform-admin="currentUser?.isPlatformAdmin === true"
                 :pending-approvals="pendingApprovalsCount"
                 @go-home="openSignedInHome"

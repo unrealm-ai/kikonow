@@ -487,8 +487,21 @@ test('signed-out visitors on / see the shared homepage, keep their choice throug
   }
 });
 
-test('guest typing a task and signing in via the floating modal restores matched templates in place on /', async () => {
-  window.history.replaceState(null, '', '/');
+test('guest typing a task and signing in via the floating modal restores matched templates in place on /', () =>
+  signInWithTask('/'));
+
+test('guest plaza task returns to the home composer after sign-in without an assistant', () =>
+  signInWithTask('/employees', Response.json({ pending: false, cards: [] })));
+
+test('guest plaza task returns to the home composer when the assistant lookup fails', () =>
+  signInWithTask('/employees', Response.json({ error: { message: 'Unavailable' } }, { status: 503 })));
+
+test('guest plaza task opens the assistant chat when the lookup succeeds', () =>
+  signInWithTask('/employees', Response.json({ agent_id: 'a1', cards: [] }), 'a1'));
+
+async function signInWithTask(path, assistantResponse, expectedAgent) {
+  window.history.replaceState(null, '', path);
+  let finishLookup;
   sessionStorage.clear();
   setLocale('zh-CN', { persist: false });
   let signedIn = false;
@@ -511,7 +524,10 @@ test('guest typing a task and signing in via the floating modal restores matched
     if (u.includes('/official-agent-templates')) return Response.json({ items: [official], total: 1, page: 1, page_size: 50 });
     if (u.includes('/agent-templates')) return Response.json({ items: [], total: 0, page: 1, page_size: 50 });
     if (u.includes('/agents?')) return Response.json({ items: [], total: 0, page: 1, page_size: 20 });
-    if (u.includes('/assistant')) return Response.json({ pending: false, cards: [] });
+    if (u.includes('/assistant')) {
+      if (assistantResponse && !finishLookup) return new Promise(resolve => { finishLookup = resolve; });
+      return assistantResponse?.clone() ?? Response.json({ pending: false, cards: [] });
+    }
     if (u.includes('/human-requests/summary')) return Response.json({ pending: 0 });
     if (u.includes('/referral-settings')) return Response.json({ enabled: false, version: 0 });
     if (u === '/home-media/manifest.json') return Response.json(manifest);
@@ -519,16 +535,22 @@ test('guest typing a task and signing in via the floating modal restores matched
   });
   try {
     await wait();
-    const textarea = m.host.querySelector('textarea');
+    if (path === '/employees') {
+      m.host.querySelector('[data-testid="plaza-employee-card"]').click();
+      await wait();
+    }
+    const textarea = path === '/employees'
+      ? document.querySelector('.home-drawer-root.open textarea')
+      : m.host.querySelector('textarea');
     const prompt = '订单号,金额\n' + 'ABC,123\n'.repeat(260) + '📊 把 3 份销售表对账并出晨会结论';
     textarea.value = prompt;
     textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
     await wait();
 
-    const submitBtn = button(m.host, '匹配 AI 员工');
+    const submitBtn = path === '/employees' ? button(document, '登录后派活') : button(m.host, '匹配 AI 员工');
     submitBtn.click();
     await wait();
-    assert.equal(window.location.pathname, '/', 'submitting composer stays on /');
+    assert.equal(window.location.pathname, path, 'submitting the task keeps the current route');
     const modal = document.querySelector('[data-testid="home-auth-modal"]');
     assert.ok(modal, 'floating auth modal opens with task context');
     assert.equal(modal.querySelector('[data-testid="home-auth-context-hint"]'), null);
@@ -552,14 +574,24 @@ test('guest typing a task and signing in via the floating modal restores matched
     await wait(160);
 
     assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null, 'modal closes after login');
+    if (assistantResponse) {
+      assert.ok(m.host.querySelector('.kiko-plaza:not(.is-guest)'), 'wait for the workspace assistant lookup before leaving the plaza');
+      finishLookup(assistantResponse.clone());
+      await wait(140);
+    }
+    assert.equal(sessionStorage.getItem('kiko:home-intent'), null, 'the task is consumed once');
+    if (expectedAgent) {
+      assert.equal(window.location.hash, `#/?ws=ws1&view=chat&emp=${expectedAgent}`);
+      return;
+    }
     assert.equal(window.location.pathname, '/');
-    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'), 'user stays directly on signed-in homepage');
+    assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'), 'the signed-in homepage is visible');
     assert.equal(m.host.querySelector('textarea').value, prompt, 'the entire pasted task is restored after login');
     assert.match(m.host.querySelector('.match')?.textContent || '', /经营数据分析师/, 'matched server template populates once loaded');
   } finally {
     await m.cleanup();
   }
-});
+}
 
 test('signed-in members on / get workspace data, restored work, and view=templates management', async () => {
   window.history.replaceState(null, '', '/#/?ws=ws1&view=market');

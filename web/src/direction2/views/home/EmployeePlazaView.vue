@@ -20,6 +20,7 @@ import {
   fromAgentTemplate,
   officialCatalogCounts,
   readHomeTheme,
+  saveHomeIntent,
   saveHomeTheme,
   takeHomeIntent,
   type HomeIntent,
@@ -35,6 +36,7 @@ const props = defineProps<{
   workspaces?: WorkspaceInfo[] | undefined;
   currentWorkspace?: WorkspaceInfo | null | undefined;
   assistantAgentId?: string | undefined;
+  assistantUnavailable?: boolean | undefined;
   platformAdmin?: boolean | undefined;
   pendingApprovals?: number | undefined;
 }>();
@@ -435,12 +437,18 @@ function restoreIntent() {
       message.warning(t('home.intent.templateMissing'));
     }
   } else if (intent.kind === 'task') {
-    if (!props.assistantAgentId) return;
+    if (!props.assistantAgentId && !props.assistantUnavailable) return;
     pendingIntent.value = undefined;
-    emit('openAssistant', intent.prompt);
+    if (props.assistantAgentId) {
+      emit('openAssistant', intent.prompt);
+    } else {
+      // Let the home composer restore the draft without sending it.
+      saveHomeIntent(intent);
+      emit('goHome');
+    }
   }
 }
-watch(() => [loadState.value, props.assistantAgentId] as const, () => restoreIntent());
+watch(() => [loadState.value, props.assistantAgentId, props.assistantUnavailable] as const, () => restoreIntent());
 
 // ---------- scroll state ----------
 const scrolledDown = ref(false);
