@@ -54,6 +54,48 @@ test('a rejected Markdown file keeps the edited Skill text and invalidates the o
   } finally { await m.cleanup(); }
 });
 
+test('a pending ZIP selection cannot be interrupted by preview or an earlier read', async () => {
+  const m = await mount(PlatformSkillsPanel, {handle(url) {
+    if (url.endsWith('/skill-imports')) return Response.json({
+      id:'preview', technical_name:'test-skill', manifest, source:{type:'zip'},
+      expires_at:new Date(Date.now()+60_000).toISOString(),
+    });
+  }});
+  try {
+    button('+ 导入技能').click(); await pause();
+    radio('ZIP'); await pause();
+    const picker = document.querySelector('input[type="file"][accept=".zip"]');
+    async function choose(name) {
+      let finish;
+      const file = new File(['PK'], name, {type:'application/zip'});
+      file.arrayBuffer = () => new Promise(resolve => { finish = resolve; });
+      Object.defineProperty(picker, 'files', {configurable:true, value:[file]});
+      picker.dispatchEvent(new window.Event('change', {bubbles:true}));
+      await pause();
+      assert.equal(typeof finish, 'function');
+      return finish;
+    }
+    const first = await choose('old.zip');
+    const latest = await choose('chosen.zip');
+    first(new Uint8Array([1,2]).buffer);
+    await pause();
+    const preview = button('校验并预览');
+    preview.click();
+    await pause();
+    assert.doesNotMatch(document.body.textContent, /请选择 ZIP 文件/);
+    assert.equal(preview.disabled, true);
+    assert.ok(!m.calls.some(call => call.url.endsWith('/skill-imports')));
+    latest(new Uint8Array([80,75]).buffer);
+    await pause();
+    assert.match(document.body.textContent, /chosen\.zip/);
+    assert.equal(preview.disabled, false);
+    preview.click();
+    await pause();
+    const imports = m.calls.filter(call => call.url.endsWith('/skill-imports'));
+    assert.deepEqual(imports.map(call => call.body), [{source:'zip', zip_base64:'UEs='}]);
+  } finally { await m.cleanup(); }
+});
+
 test('a pending Markdown selection cannot validate the old draft or replace a later choice', async () => {
   const m = await mount(PlatformSkillsPanel);
   try {

@@ -55,11 +55,11 @@ const zip = ref('');
 const zipName = ref('');
 const receipt = ref<SkillImport>();
 const importing = ref(false);
-const readingMarkdown = ref(false);
+const readingFile = ref(false);
 const saving = ref(false);
 const detailError = ref('');
 const busy = computed(() => importing.value || saving.value);
-const canPrepare = computed(() => canManage.value && !busy.value && !readingMarkdown.value && sourceReady.value && !renameOnly.value);
+const canPrepare = computed(() => canManage.value && !busy.value && !readingFile.value && sourceReady.value && !renameOnly.value);
 const dirty = computed(() => JSON.stringify(form.value) !== baseline.value || !!zip.value);
 let generation = 0;
 let importController: AbortController | undefined;
@@ -73,7 +73,7 @@ function invalidate() {
   ++generation;
   importController?.abort();
   importing.value = false;
-  readingMarkdown.value = false;
+  readingFile.value = false;
   receipt.value = undefined;
 }
 watch(() => [form.value.source, form.value.description, form.value.body, form.value.markdown, form.value.repository_url, form.value.ref, form.value.subpath, form.value.source === 'manual' ? form.value.name : '', zip.value], invalidate, { flush: 'sync' });
@@ -113,11 +113,16 @@ async function chooseZip(file: File) {
   zip.value = ''; zipName.value = ''; invalidate();
   const current = generation; const w = activeWorkspaceId.value; detailError.value = '';
   if (file.size > 20 * 1024 * 1024) { detailError.value = t('resources.skills.error.zipTooLarge'); return; }
+  readingFile.value = true;
   try {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (current !== generation || w !== activeWorkspaceId.value || !show.value) return;
     zip.value = bytesBase64(bytes); zipName.value = file.name;
-  } catch { if (current === generation) detailError.value = t('resources.skills.error.zipReadFailed'); }
+  } catch {
+    if (current === generation) detailError.value = t('resources.skills.error.zipReadFailed');
+  } finally {
+    if (current === generation) readingFile.value = false;
+  }
 }
 async function chooseMarkdown(event: Event) {
   const picker = event.target as HTMLInputElement;
@@ -132,7 +137,7 @@ async function chooseMarkdown(event: Event) {
     detailError.value = t('resources.skills.error.mdTooLarge');
     return;
   }
-  readingMarkdown.value = true;
+  readingFile.value = true;
   try {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
     if (current === generation && w === activeWorkspaceId.value && show.value) form.value.markdown = text;
@@ -142,7 +147,7 @@ async function chooseMarkdown(event: Event) {
       detailError.value = t('resources.skills.error.mdReadFailed');
     }
   } finally {
-    if (current === generation) readingMarkdown.value = false;
+    if (current === generation) readingFile.value = false;
   }
 }
 async function prepare() {
