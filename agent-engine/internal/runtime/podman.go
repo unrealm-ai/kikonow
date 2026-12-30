@@ -130,7 +130,7 @@ func (p *Podman) Check(ctx context.Context) error {
 		if p.imageID == "" {
 			p.imageID = id
 			p.feishuCLI = featureErr == nil && feature == "authsidecar-v1"
-			p.wecomCLI = wecomErr == nil && wecom == "token-v1"
+			p.wecomCLI = wecomErr == nil && wecom == "proxy-v1"
 		}
 		p.mu.Unlock()
 	}

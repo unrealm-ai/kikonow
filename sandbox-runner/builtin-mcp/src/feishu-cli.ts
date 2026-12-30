@@ -16,7 +16,14 @@ const REQUEST_HEADERS = [
   'x-lark-proxy-auth-header',
 ];
 
-const RESPONSE_HEADERS = ['content-type', 'mcp-session-id', 'mcp-protocol-version', 'x-tt-logid'];
+const RESPONSE_HEADERS = [
+  'content-type',
+  'content-disposition',
+  'content-range',
+  'mcp-session-id',
+  'mcp-protocol-version',
+  'x-tt-logid',
+];
 
 // Matches the Backend relay limit: 30 MB files plus multipart overhead.
 export function feishuCLIRequestBodyLimit(method: string | undefined, url: string | undefined) {
@@ -47,6 +54,7 @@ export async function relayFeishuCLI(
   backend: string,
   grant: string,
   payload: Buffer,
+  current: () => boolean,
 ): Promise<void> {
   const uri = request.url ?? '';
   const path = uri.split('?')[0] ?? '';
@@ -75,6 +83,11 @@ export async function relayFeishuCLI(
     signal,
     ...(method === 'GET' || method === 'HEAD' ? {} : { body: new Uint8Array(payload) }),
   });
+  if (!current()) {
+    await upstream.body?.cancel();
+    response.writeHead(403).end();
+    return;
+  }
   response.writeHead(
     upstream.status,
     Object.fromEntries(

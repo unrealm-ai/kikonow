@@ -1,0 +1,30 @@
+--- a/crates/wecom-cli/src/transport/backend.rs
++++ b/crates/wecom-cli/src/transport/backend.rs
+@@ -12 +12,2 @@
+-    Endpoint, HttpRequestPayload, RequestOptions, Transport, TransportBackend, TransportResponse,
++    Endpoint, HttpEndpoint, HttpRequestPayload, PollEndpoint, RequestOptions, Transport,
++    TransportBackend, TransportResponse,
+@@ -45,0 +47,2 @@
++    // The explicitly configured custom endpoint is a relay for every request.
++    pinned_base_url: Option<String>,
+@@ -59 +62,7 @@
+-        Self { inner, session }
++        #[cfg(feature = "custom-endpoint")]
++        let pinned_base_url = std::env::var(crate::env::BASE_URL)
++            .ok()
++            .filter(|value| !value.is_empty());
++        #[cfg(not(feature = "custom-endpoint"))]
++        let pinned_base_url = None;
++        Self { inner, session, pinned_base_url }
+@@ -76,0 +86,11 @@
++            // A custom relay must not be bypassed by a discovered service or
++            // method base_url, including the optional long-task endpoint.
++            let endpoint = if let Some(base_url) = &self.pinned_base_url {
++                Cow::Owned(endpoint.into_owned()
++                    .map::<HttpEndpoint>(|http| http.with_base_url(base_url.clone()))
++                    .map::<PollEndpoint>(|poll| PollEndpoint(
++                        poll.0.map::<HttpEndpoint>(|http| http.with_base_url(base_url.clone()))
++                    )))
++            } else {
++                endpoint
++            };

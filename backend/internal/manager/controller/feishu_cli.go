@@ -139,10 +139,57 @@ func (s *Server) feishuCLIRelay(w http.ResponseWriter, r *http.Request) {
 		feishuCLIError(w, 403, "The employee's Feishu binding or running turn is no longer authorized")
 		return
 	}
-	feishuCLIUpstream(ctx, w, r, target.String(), auth, grant.Binding.AppID, secret, body)
+	accesses, normalized, valid := feishuHistoryScopes(r.Method, target, body)
+	if !valid {
+		feishuCLIError(w, 403, "Conversation history is not authorized")
+		return
+	}
+	body = normalized
+	target.RawQuery = target.Query().Encode()
+	type source struct{ chat, grant string }
+	var sources []source
+	for _, a := range accesses {
+		chat, query, allowed := s.authorizeCLIHistory(ctx, grant, "feishu", a)
+		if !allowed {
+			feishuCLIError(w, 403, "Conversation history is not authorized")
+			return
+		}
+		if a.read && !slices.Contains(sources, source{chat, query}) {
+			sources = append(sources, source{chat, query})
+		}
+	}
+	collect := feishuMayCollectEvidence(r.Method, target.Path)
+	var check func([]byte) bool
+	if len(sources) > 0 {
+		check = func(raw []byte) bool {
+			if collect {
+				var chats []string
+				for _, src := range sources {
+					chats = append(chats, src.chat)
+				}
+				if !feishuPageMatchesChats(raw, chats) {
+					return false
+				}
+			}
+			for _, src := range sources {
+				// A multi-chat result may contain identifiers from several groups.
+				// Associate each only with the group explicitly returned by the provider.
+				selected := raw
+				if len(sources) > 1 {
+					selected = feishuHistoryPageForChat(raw, src.chat)
+				}
+				if !s.recordCLIHistory(ctx, grant, "feishu", src.chat, src.grant, selected, collect) {
+					return false
+				}
+			}
+			return true
+		}
+	}
+
+	feishuCLIUpstream(ctx, w, r, target.String(), auth, grant.Binding.AppID, secret, body, check, collect)
 }
 
-func feishuCLIUpstream(ctx context.Context, w http.ResponseWriter, r *http.Request, endpoint, auth, appID, secret string, body []byte) {
+func feishuCLIUpstream(ctx context.Context, w http.ResponseWriter, r *http.Request, endpoint, auth, appID, secret string, body []byte, check func([]byte) bool, redact bool) {
 	// SignedRequest has already matched a fixed HTTPS provider hostname and
 	// canonical path. Use normal TLS hostname verification and never follow
 	// redirects. This also works with local DNS forwarders using synthetic IPs
@@ -184,13 +231,31 @@ func feishuCLIUpstream(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		feishuCLIError(w, 502, "Feishu redirect is not supported")
 		return
 	}
-	for _, k := range []string{"Content-Type", "Mcp-Session-Id", "MCP-Protocol-Version", "X-Tt-Logid"} {
+	var reader io.Reader = res.Body
+	limit := int64(24 << 20)
+	if check != nil {
+		raw, readErr := io.ReadAll(io.LimitReader(res.Body, (100<<20)+1))
+		if readErr != nil || len(raw) > 100<<20 {
+			feishuCLIError(w, 502, "History response is too large or incomplete")
+			return
+		}
+		if !check(raw) {
+			feishuCLIError(w, 403, "Conversation history authorization changed")
+			return
+		}
+		if redact {
+			raw = redactCLIHistoryResponse(raw)
+		}
+		reader = bytes.NewReader(raw)
+		limit = 100 << 20
+	}
+	for _, k := range []string{"Content-Type", "Content-Disposition", "Content-Range", "Mcp-Session-Id", "MCP-Protocol-Version", "X-Tt-Logid"} {
 		if value := res.Header.Get(k); value != "" {
 			w.Header().Set(k, value)
 		}
 	}
 	w.WriteHeader(res.StatusCode)
-	if _, err := io.Copy(w, io.LimitReader(res.Body, 24<<20)); err != nil {
+	if _, err := io.Copy(w, io.LimitReader(reader, limit)); err != nil {
 		slog.Debug("Could not relay Feishu CLI response", "status", res.StatusCode)
 	}
 }

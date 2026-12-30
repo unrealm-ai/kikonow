@@ -83,7 +83,9 @@ func destinationAllowed(host, route, auth, method string) bool {
 	switch pieces[0] {
 	case "im":
 		return allowsChatRequest(method, route)
-	case "message", "moments", "bot", "auth", "authen", "application", "tenant", "admin", "security_and_compliance":
+	case "message":
+		return method == http.MethodPost && route == "/open-apis/message/v4/batch_send"
+	case "moments", "bot", "auth", "authen", "application", "tenant", "admin", "security_and_compliance":
 		return false
 	case "search":
 		// The official drive +search shortcut accepts app identity. Limit
@@ -95,15 +97,22 @@ func destinationAllowed(host, route, auth, method string) bool {
 }
 
 func allowsChatRequest(method, route string) bool {
-	switch route {
-	case "/open-apis/im/v1/chats":
-		return method == http.MethodGet
-	case "/open-apis/im/v2/chats/search", "/open-apis/im/v1/messages", "/open-apis/im/v1/images", "/open-apis/im/v1/files":
-		// Allow discovery, new sends, and media uploads, not message reads.
-		return method == http.MethodPost
-	default:
-		return false
+	// Message history routes are authorized against the live conversation in
+	// the relay, not against CLI arguments. All other supported IM operations
+	// retain the provider's own authorization.
+	if route == "/open-apis/im/v1/messages" || strings.HasPrefix(route, "/open-apis/im/v1/messages/") {
+		return true
 	}
+	if route == "/open-apis/im/v1/chats" || strings.HasPrefix(route, "/open-apis/im/v1/chats/") {
+		return true
+	}
+	if method == http.MethodGet && strings.HasPrefix(route, "/open-apis/im/v1/files/") && strings.HasSuffix(route, "/folder") {
+		return true
+	}
+	if strings.HasPrefix(route, "/open-apis/im/v1/pins/") || route == "/open-apis/im/v1/pins" || strings.HasPrefix(route, "/open-apis/im/v1/threads/") {
+		return true
+	}
+	return method == http.MethodPost && (route == "/open-apis/im/v2/chats/search" || route == "/open-apis/im/v1/images" || route == "/open-apis/im/v1/files")
 }
 
 // RequestBodyLimit leaves room for Feishu's 30 MB file plus multipart overhead.

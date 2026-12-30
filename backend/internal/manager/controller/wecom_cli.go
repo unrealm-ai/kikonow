@@ -1,9 +1,13 @@
 package controller
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -55,7 +59,7 @@ func (s *Server) wecomCLICredential(ctx context.Context, grant feishuCLIGrant) (
 	return credential, err == nil
 }
 
-func (s *Server) wecomCLIToken(w http.ResponseWriter, r *http.Request) {
+func (s *Server) wecomCLIRelay(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	raw, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	grant, valid := decodeFeishuGrant(s.EngineToken+":wecom-cli", raw, time.Now())
@@ -72,11 +76,182 @@ func (s *Server) wecomCLIToken(w http.ResponseWriter, r *http.Request) {
 		feishuCLIError(w, http.StatusForbidden, "The employee's WeCom binding or running turn is no longer authorized")
 		return
 	}
-	token, err := integration.IssueWecomCLIToken(r.Context(), credential)
-	if err != nil {
-		feishuCLIError(w, http.StatusBadGateway, "WeCom robot authorization failed")
+	route := strings.TrimPrefix(r.URL.EscapedPath(), "/api/internal/v1/wecom-cli")
+	if !wecomRouteAllowed(r.Method, route) || r.URL.RawQuery != "" {
+		feishuCLIError(w, 403, "WeCom CLI cannot access this interface")
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]string{"token": token}) //nolint:errcheck // There is no safe retry after starting a credential response.
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 100<<20))
+	if err != nil {
+		feishuCLIError(w, 413, "WeCom CLI request too large")
+		return
+	}
+	a := wecomHistoryAccess(route, body)
+	if a.read {
+		if r.Header.Get("X-Long-Poll-TaskId") != "" {
+			feishuCLIError(w, 403, "History polling requires an authorized source")
+			return
+		}
+		var outer struct {
+			Payload string `json:"payload"`
+		}
+		var inner map[string]json.RawMessage
+		if json.Unmarshal(body, &outer) != nil || json.Unmarshal([]byte(outer.Payload), &inner) != nil {
+			feishuCLIError(w, 400, "Invalid history request")
+			return
+		}
+		normalized, err := json.Marshal(inner)
+		if err != nil {
+			feishuCLIError(w, 400, "Invalid history request")
+			return
+		}
+		body, err = json.Marshal(map[string]string{"payload": string(normalized)})
+		if err != nil {
+			feishuCLIError(w, 400, "Invalid history request")
+			return
+		}
+	}
+	officeSource := route
+	var officeRefs []string
+	if !a.read {
+		store, ok := s.Engines.(channelCLIHistoryStore)
+		if !ok {
+			feishuCLIError(w, 403, "WeCom authorization unavailable")
+			return
+		}
+		normalized, fields, parsed := canonicalizeWecomPayload(body)
+		if !parsed && route != "/service/discovery" && route != "/remote_doc/get" && route != "/file/upload" && r.Header.Get("X-Long-Poll-TaskId") == "" {
+			feishuCLIError(w, 400, "Invalid WeCom business request envelope")
+			return
+		}
+		if parsed {
+			body = normalized
+			officeRefs = wecomOfficeMediaRefs(fields)
+		}
+		if route == "/media/download" && (!parsed || len(officeRefs) == 0) {
+			feishuCLIError(w, 403, "Media source not authorized. Re-query the permitted source.")
+			return
+		}
+		for _, ref := range officeRefs {
+			if !s.wecomMediaAllowed(r.Context(), grant, ref) {
+				feishuCLIError(w, 403, "Media source not authorized. Re-query the permitted source.")
+				return
+			}
+		}
+		taskID := r.Header.Get("X-Long-Poll-TaskId")
+		if route == "/task/query" {
+			if taskID != "" || !parsed || json.Unmarshal(fields["taskid"], &taskID) != nil || taskID == "" {
+				feishuCLIError(w, 403, "Unknown provider task")
+				return
+			}
+		}
+		if taskID != "" {
+			origin, e := store.ChannelCLIOfficeResource(r.Context(), grant.Identity, grant.Binding.ID, "poll:"+taskID)
+			if e != nil || route != "/task/query" && origin != route {
+				feishuCLIError(w, 403, "Provider task is not authorized")
+				return
+			}
+			officeSource = origin
+		}
+	}
+	chat, query, allowed := s.authorizeCLIHistory(r.Context(), grant, "wecom", a)
+	if !allowed {
+		feishuCLIError(w, 403, "Conversation history is not authorized")
+		return
+	}
+	token, err := integration.IssueWecomCLIToken(r.Context(), credential)
+	if err != nil {
+		feishuCLIError(w, 502, "WeCom robot authorization failed")
+		return
+	}
+	var check func([]byte) bool
+	if a.read {
+		check = func(result []byte) bool {
+			if wecomHistoryLongTask(result) {
+				return false
+			}
+			return s.recordCLIHistory(r.Context(), grant, "wecom", chat, query, result, route == "/chat/messages/list")
+		}
+	} else {
+		check = func(result []byte) bool {
+			for _, ref := range officeRefs {
+				if !s.wecomMediaAllowed(r.Context(), grant, ref) {
+					return false
+				}
+			}
+			if _, ok := s.wecomCLICredential(r.Context(), grant); !ok {
+				return false
+			}
+			resources := wecomOfficeResources(officeSource, result)
+			if len(resources) == 0 {
+				return true
+			}
+			store, ok := s.Engines.(channelCLIHistoryStore)
+			return ok && store.ChannelCLIOfficeEvidence(r.Context(), grant.Identity, grant.Binding.ID, officeSource, resources) == nil
+		}
+	}
+	client := &http.Client{Timeout: 60 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	defer client.CloseIdleConnections()
+	forwardWecomCLI(w, r, client, "https://qyapi.weixin.qq.com/cli"+route, token, body, check, route == "/chat/messages/list")
+}
+
+func forwardWecomCLI(w http.ResponseWriter, r *http.Request, client *http.Client, endpoint, token string, body []byte, check func([]byte) bool, redact bool) {
+	out, err := http.NewRequestWithContext(r.Context(), r.Method, endpoint, bytes.NewReader(body))
+	if err != nil {
+		feishuCLIError(w, 502, "WeCom request unavailable")
+		return
+	}
+	for _, k := range []string{"Content-Type", "Accept", "Range", "X-Long-Poll-TaskId"} {
+		if v := r.Header.Get(k); v != "" {
+			out.Header.Set(k, v)
+		}
+	}
+	out.Header.Set("Authorization", "Bearer "+token)
+	res, err := client.Do(out)
+	if err != nil {
+		feishuCLIError(w, 502, "WeCom request failed")
+		return
+	}
+	defer res.Body.Close() //nolint:errcheck // Response body is checked before exposure.
+	if res.StatusCode >= 300 && res.StatusCode < 400 {
+		feishuCLIError(w, 502, "WeCom redirect is not supported")
+		return
+	}
+	result, err := io.ReadAll(io.LimitReader(res.Body, (100<<20)+1))
+	if err != nil || len(result) > 100<<20 {
+		feishuCLIError(w, 502, "WeCom response too large or incomplete")
+		return
+	}
+	if bytes.Contains(result, []byte(token)) {
+		feishuCLIError(w, 502, "Invalid provider credential response")
+		return
+	}
+	if check != nil && !check(result) {
+		feishuCLIError(w, 403, "WeCom resource authorization changed")
+		return
+	}
+	if redact {
+		result = redactCLIHistoryResponse(result)
+	}
+	for _, k := range []string{"Content-Type", "Content-Disposition", "Content-Range", "Accept-Ranges"} {
+		if v := res.Header.Get(k); v != "" {
+			w.Header().Set(k, v)
+		}
+	}
+	w.WriteHeader(res.StatusCode)
+	_, _ = w.Write(result) //nolint:errcheck // The response has already started.
+}
+
+func wecomRouteAllowed(method, route string) bool {
+	if method != "POST" && method != "GET" || !strings.HasPrefix(route, "/") || strings.ContainsAny(route, "%\\") || path.Clean(route) != route {
+		return false
+	}
+	switch route {
+	case "/service/discovery", "/remote_doc/get", "/file/upload", "/task/query":
+		return true
+	case "/chat/groups/list", "/chat/messages/list", "/message/files/get", "/message/send", "/message/aibot/send", "/message/aibot/sessions/list":
+		return method == "POST"
+	}
+	family, _, _ := strings.Cut(strings.TrimPrefix(route, "/"), "/")
+	return slices.Contains([]string{"calendar", "contact", "disk", "doc", "mail", "media", "meeting", "sheet", "smartpage", "smartsheet", "todo", "slide"}, family)
 }

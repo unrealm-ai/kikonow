@@ -399,16 +399,15 @@ paths:
                         assignment_id: {type: string, format: uuid}
                         generation: {type: string, pattern: '^[1-9][0-9]*$'}
         default: {$ref: '#/components/responses/Error'}
-  /api/internal/v1/wecom-cli/token:
+  /api/internal/v1/wecom-cli/{provider_path}:
+    parameters:
+      - {name: provider_path, in: path, required: true, schema: {type: string}, description: Canonical official WeCom CLI route.}
     post:
-      operationId: issueBoundWecomCLIToken
-      description: Requires the signed WeCom grant for the running input. Exchanges only the pinned robot credentials. Returns a no-store, secret response for the CLI child; never returns the Bot ID or Secret.
+      operationId: relayBoundWecomCLI
+      description: Requires the signed grant for the running Input. Backend injects the provider token upstream only and enforces current conversation history permissions.
       responses:
         '200':
-          description: Short-lived WeCom CLI access token.
-          content:
-            application/json:
-              schema: {type: object, required: [token], properties: {token: {type: string}}}
+          description: Authorized provider response.
         default: {$ref: '#/components/responses/Error'}
   /api/internal/v1/sessions/{session_id}/harness-config:
     parameters:
