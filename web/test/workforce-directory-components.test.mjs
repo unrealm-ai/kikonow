@@ -14,6 +14,49 @@ const candidate={ref:refValue,display_name:'真实姓名',status:'active',select
 async function mount(handle=()=>undefined,provider='web'){const calls=[],picked=[],workspace=ref('w');globalThis.fetch=async(url,init={})=>{calls.push(url);return await handle(url,init)||Response.json(url.endsWith('/resolve')?{items:[candidate]}:{items:[candidate],next_cursor:null})};const host=document.createElement('div');document.body.append(host);const app=createApp({render:()=>h(View,{sources:[{sourceType:provider,connectionId:provider==='web'?'':'binding',label:provider,connected:true}],realContext:{workspace:workspace.value,employeeId:'a',purpose:'usage'},selectedIds:[],selectedTargets:[],onPick:value=>picked.push(value)})});app.mount(host);await pause();return{calls,picked,workspace,async cleanup(){app.unmount();host.remove();await pause()}}}
 test('Original directory UI uses real selector and retains metadata on pick',async()=>{const m=await mount();try{assert.ok(document.querySelector('.unified-dir-picker'));assert.match(document.body.textContent,/真实姓名/);assert.doesNotMatch(document.body.textContent,/共 1 人/);document.querySelector('.udp-row').click();await pause();assert.equal(m.picked.length,1);assert.deepEqual(m.picked[0].principal.usageSelector,{channel:'web',kind:'user',id:'u'});assert.ok(m.calls.every(url=>url.startsWith('/api/v1/')));assert.ok(m.calls.some(url=>url.endsWith('/people/resolve')))}finally{await m.cleanup()}});
 test('Directory denies candidate invalidated between display and click',async()=>{const m=await mount(url=>url.endsWith('/resolve')?Response.json({items:[{...candidate,selectable:false,disabled_reason:'账号已停用'}]}):undefined);try{document.querySelector('.udp-row').click();await pause();assert.equal(m.picked.length,0);assert.match(document.body.textContent,/账号已停用/)}finally{await m.cleanup()}});
+test('Directory pagination keeps the last search until the user submits a new query', async () => {
+  const requests = [];
+  const m = await mount(url => {
+    const params = new URL(url, window.location.href).searchParams;
+    const query = params.get('q'), cursor = params.get('cursor');
+    requests.push([query, cursor]);
+    const name = cursor ? '团队第二页成员' : query || '所有成员';
+    return Response.json({
+      items:[{...candidate, display_name:name, ref:{...refValue, external_id:cursor || 'first'}}],
+      next_cursor:query === '团队' && !cursor ? 'next' : null,
+    });
+  });
+  const button = text => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === text);
+  const input = document.querySelector('.udp-toolbar input');
+  const edit = async value => {
+    input.value = value;
+    input.dispatchEvent(new window.Event('input', {bubbles:true}));
+    await nextTick();
+  };
+  try {
+    await edit('团队');
+    button('搜索').click();
+    await pause();
+    await edit('新成员');
+    button('下一页').click();
+    await pause();
+    assert.match(document.body.textContent, /团队第二页成员/);
+    assert.equal(input.value, '新成员');
+    assert.deepEqual(requests, [['', null], ['团队', null], ['团队', 'next']]);
+
+    button('搜索').click();
+    await pause();
+    assert.equal(document.querySelector('.udp-name').textContent, '新成员');
+    assert.deepEqual(requests.slice(3), [['新成员', null]]);
+    assert.ok(!button('上一页'));
+
+    m.workspace.value = 'other';
+    await pause();
+    assert.equal(document.querySelector('.udp-toolbar input').value, '');
+    assert.deepEqual(requests.slice(4), [['', null]]);
+  } finally { await m.cleanup(); }
+});
+
 test('Directory late response cannot leak into a different workspace',async()=>{let finish;const m=await mount(url=>url.includes('/workspaces/w/')?new Promise(resolve=>finish=resolve):Response.json({items:[],next_cursor:null}));try{m.workspace.value='new';await pause();finish(Response.json({items:[candidate],next_cursor:null}));await pause();assert.doesNotMatch(document.body.textContent,/真实姓名/)}finally{await m.cleanup()}});
 
 for(const provider of ['feishu','dingtalk'])test(provider+' department drilldown uses scoped users and children with truthful failed-sync snapshot',async()=>{const m=await mount(url=>{if(url.endsWith('/directory'))return Response.json({status:'failed',snapshot_version:12,complete:true,synced_at:'2026-11-19T01:00:00Z',expires_at:'2099-01-01T00:00:00Z',error_code:'upstream_timeout'});const u=new URL(url,'http://test');return Response.json({items:u.pathname.endsWith('/departments')&&!u.searchParams.get('parent_id')?[{ref:{...refValue,kind:'department',provider,binding_id:'binding',external_id:'dept'},display_name:'研发部',status:'active',selectable:true}]:[],snapshot_version:12,next_cursor:null})},provider);try{assert.match(document.body.textContent,/快照版本：12/);assert.match(document.body.textContent,/上次完整快照仍在有效期内/);[...document.querySelectorAll('button')].find(b=>b.textContent==='查看子部门和人员').click();await pause();assert.ok(m.calls.some(u=>u.includes('department_id=dept')));assert.ok(m.calls.some(u=>u.includes('parent_id=dept')));assert.match(document.querySelector('[aria-label="部门路径"]').textContent,/研发部/);[...document.querySelectorAll('button')].find(b=>b.textContent==='全部部门').click();await pause();assert.doesNotMatch(document.querySelector('[aria-label="部门路径"]').textContent,/研发部/);}finally{await m.cleanup()}});

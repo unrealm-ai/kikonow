@@ -67,6 +67,7 @@ const verifying = ref(false);
 const verificationRequests = new Map<string,string>();
 const activeKey = ref('');
 const searchQuery = ref('');
+let appliedQuery = '';
 const departmentTrail=ref<{id:string;name:string}[]>([]);
 const directoryStatus=ref<FeishuDirectoryStatus>();
 const statusError=ref('');
@@ -76,8 +77,16 @@ const verificationPoll = setInterval(() => {
   if (!document.hidden && verification.value?.status === 'pending') void checkVerification();
 }, 4000);
 const previousSnapshotValid=computed(()=>directoryStatus.value?.complete===true && !!directoryStatus.value.expires_at && Date.parse(directoryStatus.value.expires_at)>now.value && directoryStatus.value.status!=='invalidated');
-function enterDepartment(d:ChannelDirectoryDepartment){departmentTrail.value.push({id:d.refId||d.id,name:d.name});searchQuery.value='';page.value=1;reader.reset();void fetchDirectoryPage();}
-function breadcrumb(index:number){departmentTrail.value=departmentTrail.value.slice(0,index);searchQuery.value='';page.value=1;reader.reset();void fetchDirectoryPage();}
+function enterDepartment(d: ChannelDirectoryDepartment) {
+  departmentTrail.value.push({ id: d.refId || d.id, name: d.name });
+  searchQuery.value = '';
+  handleSearchTrigger();
+}
+function breadcrumb(index: number) {
+  departmentTrail.value = departmentTrail.value.slice(0, index);
+  searchQuery.value = '';
+  handleSearchTrigger();
+}
 
 const page = ref(1);
 const loading = ref(false);
@@ -143,14 +152,14 @@ async function fetchDirectoryPage() {
   try {
     let res: ConnectionDirectoryQueryResult;
     const params = {
-      q: searchQuery.value.trim() || undefined,
+      q: appliedQuery || undefined,
       page: expectedPage,
       pageSize: props.pageSize,
       snapshotVersion: expectedPage > 1 && pinnedSnapshotVersion.value ? pinnedSnapshotVersion.value : undefined
     };
     if (props.realContext) {
       realController.abort(); realController = new AbortController();
-      res = await reader.page(props.realContext, src.sourceType, src.connectionId, searchQuery.value.trim(), expectedPage, props.includeDepartments || ['feishu','dingtalk'].includes(src.sourceType), realController.signal,departmentTrail.value.at(-1)?.id);
+      res = await reader.page(props.realContext, src.sourceType, src.connectionId, appliedQuery, expectedPage, props.includeDepartments || ['feishu','dingtalk'].includes(src.sourceType), realController.signal,departmentTrail.value.at(-1)?.id);
       if(src.sourceType==='feishu'||src.sourceType==='dingtalk'){
         try {const status=await feishuDirectoryApi.status(props.realContext.workspace,props.realContext.employeeId,realController.signal,src.sourceType);if(reqSeq===dirFetchSeq){directoryStatus.value=status;statusError.value='';}}
         catch(e){if(reqSeq===dirFetchSeq){directoryStatus.value=undefined;statusError.value=e instanceof Error?e.message:t('channels.directoryPicker.statusReadFailed');}}
@@ -184,28 +193,37 @@ async function fetchDirectoryPage() {
   }
 }
 
-watch(() => [props.realContext?.workspace, props.realContext?.employeeId], () => {
-  departmentTrail.value=[];directoryStatus.value=undefined;statusError.value='';reader.reset(); realController.abort(); page.value=1; verification.value=undefined; verifying.value=false; verificationRequests.clear(); stopSyncJobPoll(); syncing.value=false;
-});
+watch([activeKey, () => props.realContext?.workspace, () => props.realContext?.employeeId], () => {
+  stopSyncJobPoll();
+  realController.abort();
+  verification.value = undefined;
+  verifying.value = false;
+  verificationRequests.clear();
+  syncing.value = false;
+  departmentTrail.value = [];
+  directoryStatus.value = undefined;
+  statusError.value = '';
+  reader.reset();
+  searchQuery.value = '';
+  appliedQuery = '';
+  pinnedSnapshotVersion.value = '';
+  page.value = 1;
+}, { flush: 'sync' });
 
 watch([activeSource, page, () => props.realContext?.workspace, () => props.realContext?.employeeId], () => {
   fetchDirectoryPage();
 }, { immediate: true });
 
 function selectSource(src: DirectorySourceOption) {
-  stopSyncJobPoll(); realController.abort(); verification.value = undefined; verifying.value=false; verificationRequests.clear();
-  syncing.value = false;
-  departmentTrail.value=[];directoryStatus.value=undefined;statusError.value='';
   activeKey.value = `${src.sourceType}::${src.connectionId}`;
-  searchQuery.value = '';
-  pinnedSnapshotVersion.value = '';
-  page.value = 1;
 }
 
 function handleSearchTrigger() {
+  appliedQuery = searchQuery.value.trim();
+  reader.reset();
   pinnedSnapshotVersion.value = '';
-  page.value = 1;
-  fetchDirectoryPage();
+  if (page.value === 1) void fetchDirectoryPage();
+  else page.value = 1;
 }
 
 async function handleManualSync(simulateFailure = false) {
