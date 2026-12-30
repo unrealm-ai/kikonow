@@ -52,8 +52,9 @@ const (
 )
 
 type Event struct {
-	Kind EventKind
-	Text string
+	Usage *TokenUsage
+	Kind  EventKind
+	Text  string
 	// Root and steered user messages are matched only on exact text.
 	UserTextKnown     bool
 	Interrupted       bool

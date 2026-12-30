@@ -88,6 +88,7 @@ func projectMessage(u Update) (e harness.Event, ok bool) {
 		}
 	case "assistant":
 		e.Kind = harness.AssistantMessage
+		e.Usage = messageUsage(m["usage"])
 		e.Commentary, _ = u["intermediate"].(bool)
 		e.ContinuesWithTool = m["stopReason"] == "toolUse"
 		e.Interrupted = m["stopReason"] == "error" || m["stopReason"] == "aborted" || m["stopReason"] == "length"

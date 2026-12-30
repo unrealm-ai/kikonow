@@ -125,6 +125,9 @@ func TestWebPrivateSeparatesSavedArtifactFromReplyAttachment(t *testing.T) {
 	if _, _, err := store.SessionArtifact(ctx, w, actor, v.ID, video); err == nil {
 		t.Fatal("attachment leaked before its reply finished")
 	}
+	if page, err := m.SessionArtifacts(ctx, w, actor, v.ID, "", 10); err != nil || len(page.Items) != 0 {
+		t.Fatalf("unpublished files leaked or list failed: %v %v", page, err)
+	}
 	reviewExec(t, db, `UPDATE manager_turns SET status='completed',finished_at=now() WHERE id=$1`, turn)
 	reviewExec(t, db, `WITH next AS (UPDATE manager_sessions SET last_event_seq=last_event_seq+1 WHERE id=$1 RETURNING last_event_seq)
  INSERT INTO manager_session_events(workspace_id,session_id,seq,event)
@@ -135,6 +138,25 @@ func TestWebPrivateSeparatesSavedArtifactFromReplyAttachment(t *testing.T) {
 	}
 	if _, data, err := store.SessionArtifact(ctx, w, actor, v.ID, video); err != nil || string(data) != "fixture public-video.mp4" {
 		t.Fatal(string(data), err)
+	}
+	page, err := m.SessionArtifacts(ctx, w, actor, v.ID, "", 10)
+	if err != nil || len(page.Items) != 1 || page.Items[0].ID != video {
+		t.Fatalf("list and download visibility disagree: %v %v", page, err)
+	}
+	if _, err = m.SessionArtifacts(ctx, w, manager.NewID(), v.ID, "", 10); err == nil {
+		t.Fatal("list crossed users")
+	}
+	reviewExec(t, db, `UPDATE manager_turns SET usage='{"input_tokens":4,"output_tokens":8,"cache_read_tokens":1,"cache_write_tokens":0}' WHERE id=$1`, turn)
+	report, err := m.SessionReport(ctx, w, actor, v.ID)
+	if err != nil || report.Usage.State != "complete" || *report.Usage.Input != 4 || report.Metrics.Turns != 1 {
+		t.Fatalf("missing session totals: %+v %v", report, err)
+	}
+	if _, err = m.SessionReport(ctx, w, manager.NewID(), v.ID); err == nil {
+		t.Fatal("report crossed users")
+	}
+	m.OutputScope = w + "/" + agent
+	if _, err = m.SessionOutput(ctx, w, actor, v.ID, "draft.txt"); err == nil {
+		t.Fatal("private chat project exposed as a task output")
 	}
 	if _, _, err := store.SessionArtifact(ctx, w, manager.NewID(), v.ID, video); err == nil {
 		t.Fatal("another user downloaded the private reply attachment")

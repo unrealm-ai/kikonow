@@ -67,6 +67,7 @@ func (e *eventWriter) update(u harness.Event) {
 		e.text.WriteString(u.Text)
 		return
 	case harness.AssistantMessage:
+		e.turn.Usage.Observe(u.Usage)
 		e.endMessage(u)
 		return
 	case harness.ToolStarted, harness.ToolUpdated, harness.ToolFinished:

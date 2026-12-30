@@ -1,0 +1,82 @@
+report:
+  parameters: &scope
+    - {name: workspace_id, in: path, required: true, schema: {type: string, format: uuid}}
+    - {name: session_id, in: path, required: true, schema: {type: string, format: uuid}}
+  get:
+    operationId: getSessionReport
+    description: Read-only session snapshot for an authenticated viewer authorized to read this session. Safe to retry. Missing counters and first-token timestamps stay null.
+    responses:
+      '200':
+        description: Current report. Elapsed wall time includes gaps between turns.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [session_id, status, usage, metrics]
+              properties:
+                session_id: {type: string, format: uuid}
+                status: {type: string}
+                usage:
+                  type: object
+                  required: [source, state, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens]
+                  properties:
+                    source: {enum: [turn]}
+                    state: {enum: [complete, partial, unavailable]}
+                    partial: {type: boolean}
+                    input_tokens: &count {type: [integer, 'null'], minimum: 0}
+                    output_tokens: *count
+                    cache_read_tokens: *count
+                    cache_write_tokens: *count
+                metrics:
+                  type: object
+                  required: [turn_count, elapsed_ms, first_message_ms, first_token_ms]
+                  properties:
+                    turn_count: {type: integer}
+                    elapsed_ms: *count
+                    first_message_ms: *count
+                    first_token_ms: *count
+      default: {$ref: './sessions.yaml#/responses/Error'}
+artifacts:
+  parameters: *scope
+  get:
+    operationId: listSessionArtifacts
+    description: Published files visible through the session download policy. Requires authentication. Safe to retry. Ascending creation time and UUID, with an identity-bound cursor.
+    parameters:
+      - {in: query, name: cursor, schema: {type: string}}
+      - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 200}}
+    responses:
+      '200':
+        description: Visible published files, excluding unpublished work files.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items, next_cursor]
+              properties:
+                next_cursor: {type: [string, 'null']}
+                items:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      artifact_id: {type: string, format: uuid}
+                      version: {type: string}
+                      name: {type: string}
+                      size_bytes: {type: integer}
+                      media_type: {type: string}
+                      created_at: {type: string, format: date-time}
+      default: {$ref: './sessions.yaml#/responses/Error'}
+outputs:
+  parameters: *scope
+  get:
+    operationId: getSessionOutput
+    description: Opt-in isolated task output, creator only. Safe to retry, current bytes may change across turns.
+    parameters:
+      - {in: path, name: name, required: true, schema: {type: string, pattern: '^[A-Za-z0-9_-]{1,120}[.](txt|md|py|js|csv|json)$'}}
+    responses:
+      '200': {description: Ordinary file up to 2 MiB, content: {application/octet-stream: {schema: {type: string, format: binary}}}}
+      '206': {description: Requested byte range}
+      '404': {description: Only output_missing proves absence after scope and storage checks. Other 404 responses hide unavailable scopes.}
+      '409': {description: Unstable or unsafe output}
+      '413': {description: Output too large}
+      default: {$ref: './sessions.yaml#/responses/Error'}

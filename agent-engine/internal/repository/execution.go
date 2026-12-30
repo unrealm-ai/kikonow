@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/unrealm-ai/kikonow/agent-engine/internal/harness"
 )
 
 var ErrStale = errors.New("execution assignment is no longer current")
@@ -47,6 +49,7 @@ type Input struct {
 	Seq                   int64
 }
 type Turn struct {
+	Usage  *harness.TurnUsage `json:"-"`
 	ID     string
 	Number int64
 	Input  Input
@@ -429,7 +432,7 @@ func (s *Store) completeTurn(ctx context.Context, w Work, t Turn, status, code, 
 		if _, err := tx.ExecContext(ctx, `UPDATE manager_capability_calls SET status='unknown',error_code='turn_finished_without_receipt',finished_at=now() WHERE turn_id=$1 AND status='authorized'`, t.ID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE manager_turns SET status=$2,error=$3,result_summary=NULLIF($4,''),finished_at=now(),has_unknown_tool_results=has_unknown_tool_results OR EXISTS(SELECT 1 FROM manager_capability_calls WHERE turn_id=$1 AND status IN ('authorized','unknown')) WHERE id=$1`, t.ID, status, failure, strings.ReplaceAll(summary, "\x00", "\uFFFD")); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE manager_turns SET status=$2,error=$3,usage=COALESCE($5::jsonb,usage),result_summary=NULLIF($4,''),finished_at=now(),has_unknown_tool_results=has_unknown_tool_results OR EXISTS(SELECT 1 FROM manager_capability_calls WHERE turn_id=$1 AND status IN ('authorized','unknown')) WHERE id=$1`, t.ID, status, failure, strings.ReplaceAll(summary, "\x00", "\uFFFD"), t.Usage.JSON()); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE manager_inputs SET status='processed',finished_at=now(),context_state=CASE WHEN context_state='pending' THEN 'unknown' ELSE context_state END WHERE turn_id=$1 AND status='started'`, t.ID); err != nil {

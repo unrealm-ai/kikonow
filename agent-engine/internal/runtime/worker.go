@@ -524,6 +524,7 @@ func (w *Worker) execute(ctx context.Context, current repository.Work, turn repo
 		}
 		w.logPromptFailure(ctx, current, turn, promptFailure(timings.stage, err), nil)
 	} else {
+		turn.Usage = new(hruntime.TurnUsage)
 		status, code, summary = w.prompt(ctx, current, turn, client, runner, phase, plan.nativeRuntimeDirectory,
 			renderPromptInput(current, cfg, turn.Input), plan.humanBoundary, plan.workBoundary, cfg.ConfirmationOnly, plan.allowCommentary)
 	}

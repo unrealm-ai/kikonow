@@ -1,5 +1,16 @@
 # API 接口设计
 
+## 会话报告 / Session reports
+
+在 `/api/v1/workspaces/{workspace_id}/sessions/{session_id}` 下，通过 GET `report` 读取最近轮次状态和会话累计用量，GET `artifacts` 按时间和 ID 分页返回当前可下载的已发布产物。未发布文件不在清单内。
+仅在专用测试实例设置 `KIKO_SESSION_OUTPUT_SCOPE=<workspace_uuid>/<agent_uuid>` 开启 GET `outputs/{name}`。默认关闭。仅创建人可读取单一独立任务的根目录普通文本文件（最大 2 MiB）。共享目录、私聊、渠道和运行中的任务不可读。仅 `404 output_missing` 证明本次检查时目标不存在。文件随轮次变化，复查时应保留原始快照。
+
+计数为会话内非缓存输入、输出、读缓存、写缓存。缺失为 `unavailable`，覆盖不全为 `partial`。旧记录不回填。首条消息耗时独立于首 token，缺失时返回 null。接口只读，重试时重新鉴权。
+
+Under `/api/v1/workspaces/{workspace_id}/sessions/{session_id}`, GET `report` returns the latest turn status and aggregate usage. GET `artifacts` pages through downloadable published files in creation order. For dedicated test deployments only, set `KIKO_SESSION_OUTPUT_SCOPE=<workspace_uuid>/<agent_uuid>` to enable GET `outputs/{name}` for the creator of a settled, single-session task. Default off. Only regular root text files up to 2 MiB are eligible. Shared, private chat and channel projects are excluded. Only `404 output_missing` confirms absence at that instant. Keep your own copy for later review.
+
+Noncached input, output, cache reads and cache writes are separate counters. Missing and incomplete usage are marked `unavailable` and `partial`. No historical backfill. First message latency is distinct from first token latency. Unknown timings are null. GET requests recheck access on every retry.
+
 状态：入口分区与命名约定沿用已确认方案；本页已按 2026-11-15 的[会话底座需求](../../docs/product/agent-sessions.md)收敛资源与操作范围。2026-11-16 已实现 Platform 邮箱认证、工作区、成员和邀请，契约见 [OpenAPI](../contracts/openapi.yaml)，行为和运行配置见 [Platform 身份设计](platform-auth.md)。Manager Conversation/Session、Engine 内部接口及 task_delegation 已接通；其余后续范围须按各专项文档区分，不表示全部上线。
 
 backend 职责见[组件说明](../README.md)，通用 HTTP、认证、幂等及分页规则见[后端开发规则](../../docs/rules/backend.md)。产品语义由需求维护，本页仅维护到 backend 的映射。

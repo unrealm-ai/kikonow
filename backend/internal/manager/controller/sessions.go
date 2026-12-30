@@ -14,6 +14,9 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 	for route, op := range routes {
 		mux.HandleFunc(route, s.wrap(route, op))
 	}
+	mux.HandleFunc("GET "+base+"/{session_id}/report", s.wrap("getSessionReport", s.sessionReport))
+	mux.HandleFunc("GET "+base+"/{session_id}/artifacts", s.wrap("listSessionArtifacts", s.sessionArtifacts))
+	mux.HandleFunc("GET "+base+"/{session_id}/outputs/{name}", s.wrap("getSessionOutput", s.sessionOutput))
 	mux.HandleFunc("GET "+base+"/{session_id}/events/stream", s.streamEvents)
 }
 func workspace(r *http.Request) string { return r.PathValue("workspace_id") }

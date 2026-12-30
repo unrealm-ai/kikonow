@@ -42,11 +42,15 @@ func workspaceMCPInlineCardArtifact(taskScoped bool) string {
  WHERE ca.artifact_id=f.id AND k.card_title IS NOT NULL` + filter + ")"
 }
 
-func (s *Store) SessionArtifact(ctx context.Context, w, actor, session, id string) (service.Artifact, []byte, error) {
+func publishedSessionArtifact() string {
 	// The link and permitted Web members see MCP question results. Those
 	// advertise published card files even if not sent as a chat attachment.
 	chatFiles := `(` + webReplyArtifactVisible + ` OR (c.workspace_mcp AND ` + workspaceMCPInlineCardArtifact(false) + `))`
-	query := `SELECT f.id,f.version,f.name,f.media_type,f.size_bytes` + sessionFrom + ` JOIN manager_task_artifacts f ON f.id=$4 WHERE s.workspace_id=$1 AND ` + sessionRead(ctx, actor) + ` AND s.id=$3 AND manager_web_chat_allowed(c,$2) AND ((s.mode='chat' AND ` + chatFiles + `) OR (s.mode='task' AND EXISTS(SELECT FROM manager_task_card_artifacts ca JOIN manager_turns origin ON origin.id=f.turn_id WHERE ca.artifact_id=f.id AND ca.task_id=s.task_id AND origin.session_id=s.id)))`
+	return ` AND manager_web_chat_allowed(c,$2) AND ((s.mode='chat' AND ` + chatFiles + `) OR (s.mode='task' AND EXISTS(SELECT FROM manager_task_card_artifacts ca JOIN manager_turns origin ON origin.id=f.turn_id WHERE ca.artifact_id=f.id AND ca.task_id=s.task_id AND origin.session_id=s.id)))`
+}
+
+func (s *Store) SessionArtifact(ctx context.Context, w, actor, session, id string) (service.Artifact, []byte, error) {
+	query := `SELECT f.id,f.version,f.name,f.media_type,f.size_bytes` + sessionFrom + ` JOIN manager_task_artifacts f ON f.id=$4 WHERE s.workspace_id=$1 AND ` + sessionRead(ctx, actor) + ` AND s.id=$3` + publishedSessionArtifact()
 	return s.readPublishedArtifact(ctx, w, query, actor, session, id)
 }
 
