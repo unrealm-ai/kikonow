@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref,watch} from 'vue';
+import {onUnmounted,ref,watch} from 'vue';
 import {NAlert,NButton,NDrawer,NDrawerContent} from 'naive-ui';
 import {activeWorkspaceId} from '../api/client';
 import {pluginsApi,type Plugin,type PluginAccount} from '../api/capabilities';
@@ -11,7 +11,10 @@ const items=ref<PluginAccount[]>([]), target=ref<Plugin>(),error=ref(''),loading
 const selectedAuthorization = ref<string>();
 const creatingAuthorization = ref(false);
 let epoch=0;
+let selectionEpoch = 0;
 function openNew() {
+  ++selectionEpoch;
+  error.value = '';
   target.value = props.plugin;
   selectedAuthorization.value = undefined;
   creatingAuthorization.value = true;
@@ -29,12 +32,30 @@ async function load(){
  catch(e){if(current===epoch)error.value=e instanceof Error?e.message:t('resources.sharedConnections.error.loadFailed')}
  finally{if(current===epoch)loading.value=false}
 }
-async function edit(a:PluginAccount){
- const current=epoch;
- try{const versions=await pluginsApi.versions(activeWorkspaceId.value,a.plugin_id);if(current===epoch){target.value=versions.items.find(p=>p.version_id===a.plugin_version_id); selectedAuthorization.value=a.authorization_id; creatingAuthorization.value=false;}}
- catch(e){if(current===epoch)error.value=e instanceof Error?e.message:t('resources.sharedConnections.error.versionFailed')}
+async function edit(account: PluginAccount) {
+  const selection = ++selectionEpoch;
+  error.value = '';
+  try {
+    const versions = await pluginsApi.versions(activeWorkspaceId.value, account.plugin_id);
+    if (selection !== selectionEpoch) return;
+    target.value = versions.items.find(p => p.version_id === account.plugin_version_id);
+    selectedAuthorization.value = account.authorization_id;
+    creatingAuthorization.value = false;
+  } catch (e) {
+    if (selection === selectionEpoch) {
+      error.value = e instanceof Error ? e.message : t('resources.sharedConnections.error.versionFailed');
+    }
+  }
 }
-watch(()=>[activeWorkspaceId.value,props.plugin],()=>{target.value=undefined;selectedAuthorization.value=undefined;creatingAuthorization.value=false;items.value=[];void load()},{immediate:true});
+watch(() => [activeWorkspaceId.value, props.plugin], () => {
+  ++selectionEpoch;
+  target.value = undefined;
+  selectedAuthorization.value = undefined;
+  creatingAuthorization.value = false;
+  items.value = [];
+  void load();
+}, { immediate: true });
+onUnmounted(() => { ++epoch; ++selectionEpoch; });
 </script>
 <template>
 <NDrawer :show="true" :width="'min(580px,95vw)'" @update:show="emit('close')">

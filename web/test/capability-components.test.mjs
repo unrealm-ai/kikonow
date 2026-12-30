@@ -172,6 +172,51 @@ test('A new private GitHub grant keeps the shared account active while consent i
   } finally {window.open=originalOpen; await m.cleanup();}
 });
 
+for (const staleFailure of [false, true]) {
+  test(`shared connections ignore the first selection's ${staleFailure ? 'error' : 'result'} after choosing a second row`, async () => {
+    const accounts = ['A', 'B'].map(id => ({
+      id, name: `连接 ${id}`, authorization_id: `grant-${id}`, plugin_id: plugin.id, plugin_version_id: plugin.version_id,
+      version: 1, enabled: true, validated: true, tools: [],
+    }));
+    const versions = [];
+    const opened = [];
+    const m = await mount(PlatformPluginsPanel, {handle: url => {
+      if (url.endsWith('/plugin-accounts')) return Response.json({items: accounts});
+      if (url.includes('/plugins/plugin/versions?')) {
+        const request = Promise.withResolvers();
+        versions.push(request);
+        return request.promise;
+      }
+      if (url.includes('/plugin-accounts/plugin?')) {
+        const id = new URL(url, window.location.origin).searchParams.get('authorization_id');
+        opened.push(id);
+        return Response.json(accounts.find(a => a.authorization_id === id));
+      }
+    }});
+    try {
+      button('空间连接').click();
+      await pause();
+      function manage(name) {
+        const row = [...document.querySelectorAll('.resource-detail-row')].find(el => el.querySelector('strong')?.textContent === name);
+        row.querySelector('button').click();
+      }
+      manage('连接 A');
+      manage('连接 B');
+      await pause();
+      assert.equal(versions.length, 2);
+      versions[0].resolve(staleFailure
+        ? Response.json({error: {code: 'unavailable', message: '连接 A 版本不可用'}}, {status: 503})
+        : Response.json(page([plugin])));
+      await pause();
+      assert.doesNotMatch(document.body.textContent, /连接 A 版本不可用/);
+      versions[1].resolve(Response.json(page([plugin])));
+      await pause();
+      assert.deepEqual(opened, ['grant-B']);
+      assert.ok([...document.querySelectorAll('.resource-form-label input')].some(input => input.value === '连接 B'));
+    } finally { await m.cleanup(); }
+  });
+}
+
 test('Catalog cards share the selected summary with details and keep authored workspace copy', async () => {
   const official = {...plugin, id:'git', name:'GitHub', scope:'official', assigned_agent_count:2,
     shared_connection_state:'revoked', card:{category:'dev',summary_zh:'读取仓库改动',summary_en:'Read repository changes',highlights:'PR 和提交记录'}};
