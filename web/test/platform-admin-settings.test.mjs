@@ -95,6 +95,7 @@ async function mount(handle) {
   return {
     host,requests,errors,
     saveSection: () => admin.save(),
+    discardSection: () => admin.discard(),
     button(label) {
       const button = [...host.querySelectorAll('button')].find(node => node.textContent.trim() === label);
       assert.ok(button, label);
@@ -939,6 +940,113 @@ test('Landing page settings validate suffix and HTML, preview full URL, and hand
       path_suffix: 'concurrent',
       html: '<!doctype html><html><body><h1>Updated</h1></body></html>',
     });
+    assert.deepEqual(m.errors, []);
+  } finally { await m.close(); }
+});
+
+async function mountLandingEditor() {
+  const saved = {version: 1, enabled: false, path_suffix: 'welcome', html: '<p>saved</p>'};
+  const m = await mount(request => {
+    if (request.url !== root + '/landing-page-settings') throw new Error(request.url);
+    if (request.method === 'PATCH') {
+      saved.html = request.body.html;
+      saved.version++;
+    }
+    return Response.json(saved);
+  });
+  m.button('落地页').click();
+  await wait();
+  const input = m.host.querySelector('.landing-html-actions input[type=file]');
+  function selectFile(name, contents) {
+    const file = {name, size: 100, text: async () => contents};
+    Object.defineProperty(input, 'files', {configurable: true, value: [file]});
+    input.dispatchEvent(new window.Event('change', {bubbles: true}));
+  }
+  return {...m, saved, selectFile, html: () => m.input('platform-landing-html').value};
+}
+
+test('Landing HTML imports ignore late files and errors after a newer selection or edit', async () => {
+  const m = await mountLandingEditor();
+  try {
+    const slow = Promise.withResolvers();
+    m.selectFile('first.html', slow.promise);
+    m.selectFile('second.html', '<p>new</p>');
+    await wait();
+    slow.resolve('<p>old</p>');
+    await wait();
+    assert.equal(m.html(), '<p>new</p>');
+    assert.match(m.host.textContent, /已载入 second\.html/);
+
+    const unreadable = Promise.withResolvers();
+    m.selectFile('broken.html', unreadable.promise);
+    await m.edit('platform-landing-html', '<p>typed</p>');
+    unreadable.reject(new Error('read failed'));
+    await wait();
+    assert.equal(m.html(), '<p>typed</p>');
+    assert.doesNotMatch(m.host.textContent, /读取 HTML 文件失败|已载入/);
+    assert.deepEqual(m.errors, []);
+  } finally { await m.close(); }
+});
+
+test('Landing HTML imports cannot replace a cleared or discarded draft', async () => {
+  const m = await mountLandingEditor();
+  try {
+    const first = Promise.withResolvers();
+    m.selectFile('first.html', first.promise);
+    assert.equal(await m.saveSection(), false);
+    m.button('清空').click();
+    first.resolve('<p>old</p>');
+    await wait();
+    assert.equal(m.html(), '');
+
+    const second = Promise.withResolvers();
+    m.selectFile('second.html', second.promise);
+    m.discardSection();
+    second.resolve('<p>ignored</p>');
+    await wait();
+    assert.equal(m.html(), '<p>saved</p>');
+    assert.doesNotMatch(m.host.textContent, /已载入/);
+    assert.deepEqual(m.errors, []);
+  } finally { await m.close(); }
+});
+
+test('Landing HTML imports stop prompting for a save when a reload confirms the same HTML', async () => {
+  const m = await mountLandingEditor();
+  try {
+    m.selectFile('updated.html', '<p>updated</p>');
+    await wait();
+    assert.match(m.host.textContent, /已载入 updated\.html/);
+    m.saved.html = '<p>updated</p>';
+    m.saved.version++;
+    m.button('读取最新版本').click();
+    await wait();
+    assert.equal(m.button('保存落地页设置').disabled, true);
+    assert.doesNotMatch(m.host.textContent, /请点击保存后生效/);
+    assert.deepEqual(m.errors, []);
+  } finally { await m.close(); }
+});
+
+test('Landing HTML imports prevent saving old content until the selected file is ready', async () => {
+  const m = await mountLandingEditor();
+  try {
+    await m.edit('platform-landing-html', '<p>draft</p>');
+    const pending = Promise.withResolvers();
+    m.selectFile('latest.html', pending.promise);
+    await wait();
+    await m.submit('[aria-label="落地页配置"]');
+    assert.deepEqual(m.requests.filter(r => r.method === 'PATCH').map(r => r.body.html), []);
+    assert.equal(await m.saveSection(), false);
+    assert.equal(m.button('保存落地页设置').disabled, true);
+    assert.equal(m.button('读取最新版本').disabled, true);
+
+    pending.resolve('<p>latest</p>');
+    await wait();
+    assert.match(m.host.textContent, /已载入 latest\.html/);
+    assert.equal(await m.saveSection(), true);
+    await wait();
+    assert.deepEqual(m.requests.filter(r => r.method === 'PATCH').map(r => r.body.html), ['<p>latest</p>']);
+    assert.match(m.host.textContent, /已保存并生效/);
+    assert.doesNotMatch(m.host.textContent, /请点击保存后生效/);
     assert.deepEqual(m.errors, []);
   } finally { await m.close(); }
 });

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 import { NAlert, NButton, NCheckbox, NForm, NFormItem, NInput, NModal } from 'naive-ui';
 import { platformSettings, type LandingPageSettings } from '../api/platform-settings';
 import { useVersionedPlatformSettings } from '../composables/useVersionedPlatformSettings';
@@ -65,7 +65,9 @@ function validate(d: Draft): string | undefined {
   return undefined;
 }
 
-const { snapshot, draft, busy, error, notice, conflict, dirty, edit, load, save, discard } =
+const {
+  snapshot, draft, busy, error, notice, conflict, dirty: draftDirty, edit, load, save: saveDraft, discard: discardDraft,
+} =
   useVersionedPlatformSettings<LandingPageSettings, Draft>({
     read: platformSettings.landingPage,
     write: (d, current, signal) => {
@@ -89,6 +91,8 @@ const { snapshot, draft, busy, error, notice, conflict, dirty, edit, load, save,
   });
 
 const fileInput = ref<HTMLInputElement>();
+const pendingFile = shallowRef<File>();
+const dirty = computed(() => draftDirty.value || Boolean(pendingFile.value));
 const fileError = ref('');
 const fileInfo = ref('');
 const previewOpen = ref(false);
@@ -116,9 +120,13 @@ function editSuffix(path_suffix: string) {
   fileError.value = '';
   edit({ path_suffix });
 }
-function editHtml(html: string) {
+function resetFileSelection() {
+  pendingFile.value = undefined;
   fileError.value = '';
   fileInfo.value = '';
+}
+function editHtml(html: string) {
+  resetFileSelection();
   edit({ html });
 }
 function triggerFileUpload() {
@@ -130,13 +138,15 @@ async function onFileSelected(event: Event) {
   const file = input.files?.[0];
   input.value = '';
   if (!file || busy.value) return;
-  fileError.value = '';
+  resetFileSelection();
   if (file.size > MAX_HTML_BYTES) {
     fileError.value = t('settings.landing.errorFileTooLarge', { name: file.name, size: formatBytes(file.size) });
     return;
   }
+  pendingFile.value = file;
   try {
     const text = await file.text();
+    if (pendingFile.value !== file) return;
     const bytes = htmlBytes(text);
     if (bytes > MAX_HTML_BYTES) {
       fileError.value = t('settings.landing.errorFileEncodedTooLarge', { name: file.name, size: formatBytes(bytes) });
@@ -149,14 +159,18 @@ async function onFileSelected(event: Event) {
     edit({ html: text });
     fileInfo.value = t('settings.landing.fileLoadedNotice', { name: file.name, size: formatBytes(bytes) });
   } catch {
-    fileError.value = t('settings.landing.errorFileReadFailed');
+    if (pendingFile.value === file) fileError.value = t('settings.landing.errorFileReadFailed');
+  } finally {
+    if (pendingFile.value === file) pendingFile.value = undefined;
   }
 }
-function clearHtml() {
-  if (busy.value) return;
-  fileError.value = '';
-  fileInfo.value = '';
-  edit({ html: '' });
+async function save() {
+  if (pendingFile.value) return false;
+  return saveDraft();
+}
+function discard() {
+  resetFileSelection();
+  discardDraft();
 }
 async function copyUrl(url: string) {
   if (!url || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
@@ -169,7 +183,10 @@ async function copyUrl(url: string) {
 }
 
 onMounted(() => void load());
-onUnmounted(() => clearTimeout(copyTimer));
+onUnmounted(() => {
+  pendingFile.value = undefined;
+  clearTimeout(copyTimer);
+});
 defineExpose({ dirty, save, discard });
 </script>
 
@@ -196,7 +213,7 @@ defineExpose({ dirty, save, discard });
     <NAlert v-if="error" type="error" role="alert">{{ error }}</NAlert>
     <NAlert v-if="fileError" type="error" role="alert">{{ fileError }}</NAlert>
     <NAlert v-if="notice" type="success" role="status">{{ notice }}</NAlert>
-    <NAlert v-if="fileInfo" type="info" role="status">{{ fileInfo }}</NAlert>
+    <NAlert v-if="fileInfo && draft?.html !== snapshot?.html" type="info" role="status">{{ fileInfo }}</NAlert>
 
     <div v-if="!draft && busy === 'read'" class="editor-loading-state">
       <span>{{ t('settings.landing.loading') }}</span>
@@ -267,8 +284,8 @@ defineExpose({ dirty, save, discard });
               @change="onFileSelected"
             />
             <NButton size="tiny" secondary :disabled="Boolean(busy)" @click="triggerFileUpload">{{ t('settings.landing.uploadButton') }}</NButton>
-            <NButton size="tiny" secondary :disabled="Boolean(busy) || !draft.html.trim()" @click="previewOpen = true">{{ t('settings.landing.previewButton') }}</NButton>
-            <NButton v-if="draft.html" size="tiny" quaternary :disabled="Boolean(busy)" @click="clearHtml">{{ t('common.action.clear') }}</NButton>
+            <NButton size="tiny" secondary :disabled="Boolean(busy || pendingFile) || !draft.html.trim()" @click="previewOpen = true">{{ t('settings.landing.previewButton') }}</NButton>
+            <NButton v-if="draft.html" size="tiny" quaternary :disabled="Boolean(busy)" @click="editHtml('')">{{ t('common.action.clear') }}</NButton>
           </div>
         </div>
         <NInput
@@ -286,9 +303,9 @@ defineExpose({ dirty, save, discard });
       </div>
 
       <footer class="editor-footer">
-        <NButton size="small" secondary :loading="busy === 'read'" @click="load(dirty)">{{ t('settings.shared.reloadLatest') }}</NButton>
+        <NButton size="small" secondary :disabled="Boolean(pendingFile)" :loading="busy === 'read'" @click="load(dirty)">{{ t('settings.shared.reloadLatest') }}</NButton>
         <div class="editor-footer-primary">
-          <NButton size="small" :disabled="!dirty || conflict" :loading="busy === 'write'" type="primary" attr-type="submit">
+          <NButton size="small" :disabled="!dirty || conflict || Boolean(pendingFile)" :loading="busy === 'write' || Boolean(pendingFile)" type="primary" attr-type="submit">
             {{ t('settings.landing.saveButton') }}
           </NButton>
         </div>
