@@ -43,6 +43,38 @@ func TestFeishuWholeOrganizationAvailability(t *testing.T) {
 	}
 }
 
+func TestFeishuAvailabilityScheduleMigrationPreservesPendingLease(t *testing.T) {
+	const previous = "000187_wecom_permission_health.sql"
+	db, workspace, owner, model := legacyModelFixtureThrough(t, previous)
+	ctx := t.Context()
+	agent, binding, lease := service.NewID(), service.NewID(), service.NewID()
+	reviewExec(t, db, `INSERT INTO platform_agents(id,workspace_id,name,model_profile_id,version,config_version,admission_epoch,creator_account_id)
+		VALUES($1,$2,'Existing employee',$3,1,1,1,$4)`, agent, workspace, model, owner)
+	reviewExec(t, db, `INSERT INTO platform_channel_bindings(id,workspace_id,agent_id,provider,enabled,connection_generation,rules_version,config_revision,app_id,credential_ciphertext,trigger,history,access)
+		VALUES($1,$2,$3,'feishu',true,1,1,1,'cli_existing',''::bytea,'{}','{}','{}')`, binding, workspace, agent)
+	reviewExec(t, db, `INSERT INTO platform_feishu_permission_checks(binding_id,connection_generation,diagnostics,next_check_at,lease_token,lease_until,availability_status,availability_requested_by)
+		VALUES($1,1,'{"ready":true}',now()+interval '5 minutes',$2,now()+interval '90 seconds','applying',$3)`, binding, lease, owner)
+
+	applyTestMigrations(t, ctx, db, previous, "000188_feishu_availability_schedule.sql")
+	store := NewChannelStore(db)
+	if claim, err := store.ClaimFeishuAvailabilityCheck(ctx); err != nil || claim != nil {
+		t.Fatalf("claimed work during the prior version's active lease: %v, %v", claim, err)
+	}
+	reviewExec(t, db, `UPDATE platform_feishu_permission_checks SET lease_until=now() WHERE binding_id=$1`, binding)
+	setup := &service.FeishuSetupService{Channels: &service.ChannelService{Store: store}}
+	checkFeishuAvailability(t, setup, true)
+	b := service.ChannelBinding{ID: binding, Generation: 1}
+	if status, err := store.FeishuAvailabilityStatus(ctx, b); err != nil || status != "uncertain" {
+		t.Fatalf("in-flight write recovery: status = %q, error = %v", status, err)
+	}
+	if d, err := store.FeishuPermissionDiagnostics(ctx, b); err != nil || d == nil || !d.Ready {
+		t.Fatalf("diagnostic lost during approval recovery: %v, %v", d, err)
+	}
+	if claim, err := store.ClaimFeishuPermissionCheck(ctx); err != nil || claim != nil {
+		t.Fatalf("approval recovery moved the diagnostic schedule: %v, %v", claim, err)
+	}
+}
+
 func testFeishuAvailability(t *testing.T, mode string) {
 	t.Helper()
 	db, _, _, workshop, actor, employee, cookie := managerFixture(t)
@@ -144,11 +176,19 @@ func testFeishuAvailability(t *testing.T, mode string) {
 	if status() != wantBeforeGrant || len(provider.applied) != 0 {
 		t.Fatal("unexpected queued availability before any provider write", status(), provider.applied)
 	}
-	checkFeishuAvailability(t, serviceFor())
+	checkFeishuAvailability(t, serviceFor(), !skipWrite)
 	if status() != wantBeforeGrant || len(provider.applied) != 0 {
 		t.Fatal("attempted write before a qualifying provider authorization")
 	}
+	checkFeishuAvailability(t, serviceFor(), false)
 	provider.scopes[service.FeishuAppAvailabilityScope] = "granted"
+	if mode == "supplement" {
+		// A diagnostic poll must not apply the approved configuration or
+		// interfere with the independent Backend approval schedule.
+		if checked, err := setup.CheckNextBinding(ctx); err != nil || !checked || status() != "waiting_permission" || len(provider.applied) != 0 {
+			t.Fatal("diagnostic poll advanced an approval", checked, err, status(), provider.applied)
+		}
+	}
 	if mode == "rotated" {
 		secret := "new-fixture-secret"
 		rotated, err := channels.PutProvider(ctx, workshop, actor, employee, "feishu", service.ChannelPut{
@@ -165,15 +205,15 @@ func testFeishuAvailability(t *testing.T, mode string) {
 			t.Fatal(err)
 		}
 	}
-	check := func() {
+	check := func(wantDue bool) {
 		t.Helper()
-		if _, err := db.ExecContext(ctx, `UPDATE platform_feishu_permission_checks SET next_check_at=now() WHERE binding_id=$1`, binding.ID); err != nil {
+		if _, err := db.ExecContext(ctx, `UPDATE platform_feishu_permission_checks SET availability_next_check_at=now() WHERE binding_id=$1`, binding.ID); err != nil {
 			t.Fatal(err)
 		}
-		checkFeishuAvailability(t, serviceFor())
+		checkFeishuAvailability(t, serviceFor(), !skipWrite && wantDue)
 	}
-	check()
-	check() // a completed or interrupted operation must not replay
+	check(mode != "rotated")
+	check(false) // a completed or interrupted operation must not replay
 	wantStatus, wantWrites := "applied", 1
 	switch mode {
 	case "rotated", "already_granted", "already_requested":
@@ -192,9 +232,9 @@ func testFeishuAvailability(t *testing.T, mode string) {
 	}
 }
 
-func checkFeishuAvailability(t *testing.T, s *service.FeishuSetupService) {
+func checkFeishuAvailability(t *testing.T, s *service.FeishuSetupService, wantDue bool) {
 	t.Helper()
-	if found, err := s.CheckNextBinding(t.Context()); err != nil || !found {
-		t.Fatal("no due availability observation", found, err)
+	if found, err := s.CheckNextAvailability(t.Context()); err != nil || found != wantDue {
+		t.Fatalf("availability due = %t, want %t, error = %v", found, wantDue, err)
 	}
 }

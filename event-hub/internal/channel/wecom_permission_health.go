@@ -38,18 +38,7 @@ type WecomPermissionWorker struct {
 
 func (*WecomPermissionWorker) Recover(context.Context, *election.Session) error { return nil }
 func (w *WecomPermissionWorker) Run(ctx context.Context, _ *election.Session) error {
-	ticker := time.NewTicker(15 * time.Second)
-	defer ticker.Stop()
-	for {
-		if err := w.poll(ctx); err != nil && ctx.Err() == nil && w.Logger != nil {
-			w.Logger.Warn("Wecom permission health pending", "event", "wecom.permission_health_retry")
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-ticker.C:
-		}
-	}
+	return runPermissionChecks(ctx, 15*time.Second, w.poll, w.Logger, "wecom.permission_health_retry")
 }
 
 func (w *WecomPermissionWorker) poll(ctx context.Context) error {

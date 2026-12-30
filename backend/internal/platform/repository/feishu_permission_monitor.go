@@ -10,15 +10,24 @@ import (
 	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
+const feishuCheckCandidate = `
+		SELECT c.binding_id FROM platform_feishu_permission_checks c JOIN platform_channel_bindings b ON b.id=c.binding_id
+		WHERE b.enabled AND c.connection_generation=b.connection_generation
+		AND (c.lease_until IS NULL OR c.lease_until<=now())
+`
+
 func (s *ChannelStore) ClaimFeishuPermissionCheck(ctx context.Context) (*service.FeishuPermissionClaim, error) {
+	return s.claimFeishuCheck(ctx, feishuCheckCandidate+`
+		AND c.next_check_at<=now()
+		ORDER BY c.next_check_at,c.binding_id LIMIT 1 FOR UPDATE OF c SKIP LOCKED`)
+}
+
+// Both jobs use the same binding lease, including during a rolling upgrade
+// when an older Backend may still process diagnostics and availability together.
+func (s *ChannelStore) claimFeishuCheck(ctx context.Context, candidate string) (*service.FeishuPermissionClaim, error) {
 	token := service.NewID()
 	var status, actor string
-	b, err := scanChannel(s.DB.QueryRowContext(ctx, `WITH candidate AS (
-		SELECT c.binding_id FROM platform_feishu_permission_checks c JOIN platform_channel_bindings b ON b.id=c.binding_id
-		WHERE b.enabled AND c.connection_generation=b.connection_generation AND c.next_check_at<=now()
-		AND (c.lease_until IS NULL OR c.lease_until<=now())
-		ORDER BY c.next_check_at,c.binding_id LIMIT 1 FOR UPDATE OF c SKIP LOCKED
-	), claimed AS (
+	b, err := scanChannel(s.DB.QueryRowContext(ctx, `WITH candidate AS (`+candidate+`), claimed AS (
 		UPDATE platform_feishu_permission_checks c SET lease_token=$1,lease_until=now()+interval '90 seconds'
 		FROM candidate WHERE c.binding_id=candidate.binding_id
 		RETURNING c.binding_id,c.connection_generation AS claimed_generation,c.availability_status,c.availability_requested_by

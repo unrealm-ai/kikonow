@@ -13,9 +13,23 @@ func (t *setupTx) QueueFeishuAvailability(ctx context.Context, b service.Channel
 	err := t.tx.QueryRowContext(ctx, `UPDATE platform_feishu_permission_checks
 		SET availability_requested_by=CASE WHEN availability_status IN ('waiting_permission','applying') THEN availability_requested_by ELSE $3::uuid END,
 		availability_status=CASE WHEN availability_status IN ('waiting_permission','applying') THEN availability_status ELSE 'waiting_permission' END,
-		next_check_at=now()
+		availability_next_check_at=now(),next_check_at=now()
 		WHERE binding_id=$1 AND connection_generation=$2 RETURNING availability_status`, b.ID, b.Generation, actor).Scan(&status)
 	return status, err
+}
+
+func (s *ChannelStore) ClaimFeishuAvailabilityCheck(ctx context.Context) (*service.FeishuPermissionClaim, error) {
+	return s.claimFeishuCheck(ctx, feishuCheckCandidate+`
+		AND c.availability_status IN ('waiting_permission','applying') AND c.availability_next_check_at<=now()
+		ORDER BY c.availability_next_check_at,c.binding_id LIMIT 1 FOR UPDATE OF c SKIP LOCKED`)
+}
+
+func (s *ChannelStore) FinishFeishuAvailabilityCheck(ctx context.Context, claim service.FeishuPermissionClaim) error {
+	_, err := s.DB.ExecContext(ctx, `UPDATE platform_feishu_permission_checks
+		SET availability_next_check_at=now()+interval '30 seconds',lease_token=NULL,lease_until=NULL
+		WHERE binding_id=$1 AND connection_generation=$2 AND lease_token=$3 AND lease_until>now()`,
+		claim.Binding.ID, claim.Binding.Generation, claim.Token)
+	return err
 }
 
 func (s *ChannelStore) FeishuAvailabilityStatus(ctx context.Context, b service.ChannelBinding) (string, error) {

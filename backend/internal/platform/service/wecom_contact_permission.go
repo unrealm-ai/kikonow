@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 )
@@ -175,5 +176,7 @@ func (s *WecomContactsService) observeContactPermission(ctx context.Context, b C
 	// The permission observation is best effort and never changes search semantics.
 	budget, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	_ = s.PermissionHealth.Observe(budget, WecomPermissionObservation{BindingID: b.ID, Generation: b.Generation, Revision: b.Revision, Capability: "contacts", ProviderCode: code})
+	if err := s.PermissionHealth.Observe(budget, WecomPermissionObservation{BindingID: b.ID, Generation: b.Generation, Revision: b.Revision, Capability: "contacts", ProviderCode: code}); err != nil && ctx.Err() == nil {
+		slog.WarnContext(ctx, "WeCom contact permission observation unavailable", "event", "wecom.permission_observation_failed", "capability", "contacts")
+	}
 }

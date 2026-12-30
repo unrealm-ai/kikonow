@@ -21,9 +21,9 @@ func startFeishuSetup(ctx context.Context, s *service.FeishuSetupService, log *s
 	}
 	initial := runChannelMaintenance(child, time.Second, func() { s.AdvanceBackground(child, onError) })
 	registrations := runChannelMaintenance(child, 5*time.Second, func() { s.AdvanceScheduledChecks(child, onError) })
-	bindings := runChannelMaintenance(child, 5*time.Second, func() {
+	availability := runChannelMaintenance(child, 5*time.Second, func() {
 		for i := 0; i < 8 && child.Err() == nil; i++ {
-			worked, err := s.CheckNextBinding(child)
+			worked, err := s.CheckNextAvailability(child)
 			if err != nil && child.Err() == nil {
 				onError(err)
 			}
@@ -32,7 +32,7 @@ func startFeishuSetup(ctx context.Context, s *service.FeishuSetupService, log *s
 			}
 		}
 	})
-	return func() { cancel(); <-initial; <-registrations; <-bindings }
+	return func() { cancel(); <-initial; <-registrations; <-availability }
 }
 
 func startDingTalkSetup(ctx context.Context, s *service.DingTalkSetupService, log *slog.Logger) func() {

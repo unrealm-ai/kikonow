@@ -5059,6 +5059,7 @@ CREATE TABLE public.platform_feishu_permission_checks (
     lease_until timestamp with time zone,
     availability_status text DEFAULT ''::text NOT NULL,
     availability_requested_by uuid,
+    availability_next_check_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT platform_feishu_permission_checks_availability_status_check CHECK ((availability_status = ANY (ARRAY[''::text, 'waiting_permission'::text, 'applying'::text, 'applied'::text, 'failed'::text, 'uncertain'::text])))
 );
 
@@ -9846,6 +9847,13 @@ CREATE INDEX platform_directory_users_name ON public.platform_channel_directory_
 --
 
 CREATE INDEX platform_email_challenges_email_purpose ON public.platform_email_challenges USING btree (email, purpose, created_at DESC);
+
+
+--
+-- Name: platform_feishu_availability_due; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX platform_feishu_availability_due ON public.platform_feishu_permission_checks USING btree (availability_next_check_at, binding_id) WHERE (availability_status = ANY (ARRAY['waiting_permission'::text, 'applying'::text]));
 
 
 --

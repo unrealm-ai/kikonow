@@ -229,6 +229,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	mux := http.NewServeMux()
 	controller.ChannelInternalRoutes(mux, channels, hubToken)
 	controller.WecomGroupRefreshInternalRoutes(mux, wecomGroupStore, hubToken)
+	controller.FeishuPermissionCheckInternalRoutes(mux, feishuSetup, hubToken)
 	controller.WecomPermissionHealthInternalRoutes(mux, wecomPermissionStore, hubToken)
 	(mpcontroller.Proxy{WakeVideos: func() {
 		select {

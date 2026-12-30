@@ -38,7 +38,7 @@ New QR registrations request the full application-scope profile in one confirmat
 
 范围状态为 waiting_permission、applying、applied、failed 或 uncertain。发送前持久化 applying。发送结果未知或进程崩溃遗留 applying 视为 uncertain，需要在飞书后台核对。基础接入可先完成，后台继续检查待审批的范围权限。员工使用名单由统一使用策略管理。
 
-绑定的 GET 返回独立的权限诊断及目录状态。权限检查任务在保存或更新凭据时创建，按连接代次和租约发布结果，扫码和手填共用。权限就绪时每五分钟重新观测，基础权限未就绪时按三十秒重试。已刷新范围由独立目录快照提供，外部读取确认为拒绝时淘汰旧证据。
+绑定的 GET 返回独立的权限诊断及目录状态。保存或更新凭据后，当选的 Event Hub 每五秒调用 Backend 内部接口领取并执行到期的只读诊断，无需等待长连接验证。按连接代次和租约发布结果，扫码和手填共用。权限就绪时每五分钟重新观测，基础权限未就绪或应用可用范围待审批时每三十秒重试。已刷新范围由独立目录快照提供，外部读取确认为拒绝时淘汰旧证据。
 
 ## 已绑定应用补权限
 
@@ -63,6 +63,10 @@ The app's availability and its directory scope are independent. New QR registrat
 
 Backend waits for Feishu to grant the permission and then sets only `is_visible_to_all=true` on the linked app. Existing Feishu exclusions and KIKO employee access rules are preserved. The permissions dialog distinguishes waiting, applying, applied, and unconfirmed outcomes. Changing credentials, disabling, or replacing a binding invalidates any old request. KIKO does not automatically replay an update when its outcome is unknown.
 
-部署时由 Event Hub 先应用迁移 162，再启动新版 Backend；不回填已有绑定的扩大范围请求。
+Backend 单独推进排队的应用可用范围审批和配置写入。待审批请求每三十秒复查，遇到回执未知的写入继续按原状态机处理。两类作业共用绑定租约，分别记录到期时间。
 
-On deployment, Event Hub must apply migration 162 before starting the new Backend. Existing bindings are not backfilled with availability requests.
+部署时先升级 Event Hub，由它应用迁移 188，再升级 Backend。已保存的诊断、审批请求、状态和在途租约继续有效。只读诊断由新版 Event Hub 发起。
+
+The elected Event Hub polls Backend for read-only checks every five seconds. Each binding remains on its five-minute interval when ready and thirty-second interval when required permissions or app-availability approval are pending. Backend advances queued approvals and configuration writes on a separate schedule. Both jobs share a binding lease.
+
+Upgrade Event Hub first to apply migration 188, then upgrade Backend. Existing diagnoses, approvals, and in-flight leases are preserved.

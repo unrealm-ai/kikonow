@@ -56,6 +56,7 @@ func newWork(dsn string, logger *slog.Logger) (app.Work, error) {
 		work = app.WorkGroup{
 			channels,
 			app.Supervise("shared_group_history", &channel.SharedGroupHistoryWorker{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}, logger),
+			app.Supervise("feishu_permission_checks", &channel.FeishuPermissionWorker{Backend: channels.Backend, Logger: logger}, logger),
 			app.Supervise("wecom_permission_health", &channel.WecomPermissionWorker{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}, logger),
 			app.Supervise("wecom_group_refresh", &channel.WecomGroupRefreshWorker{Backend: channels.Backend, Lookup: channels.Current, Logger: logger}, logger),
 			app.Supervise("task_reports", &scheduler.TaskReports{Backend: channels.Backend, Logger: logger}, logger),

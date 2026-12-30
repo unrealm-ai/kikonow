@@ -2,11 +2,15 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/unrealm-ai/kikonow/backend/internal/platform/controller"
 	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
 )
 
@@ -43,11 +47,40 @@ func TestFeishuPermissionObservationsFollowCredentialGeneration(t *testing.T) {
 	ctx := context.Background()
 	provider := &setupProvider{ready: true}
 	setup := service.FeishuSetupService{Channels: channels, Provider: provider}
+	mux := http.NewServeMux()
+	token := strings.Repeat("t", 32)
+	controller.FeishuPermissionCheckInternalRoutes(mux, &setup, token)
+	poll := func(bearer, origin, body string, wantStatus int, wantBody string) {
+		t.Helper()
+		request := httptest.NewRequest(http.MethodPost, "/api/internal/v1/feishu-permission-checks/run-next", strings.NewReader(body))
+		request.Header.Set("Authorization", "Bearer "+bearer)
+		request.Header.Set("Origin", origin)
+		response := httptest.NewRecorder()
+		mux.ServeHTTP(response, request)
+		if response.Code != wantStatus {
+			t.Fatalf("got HTTP %d %q, want %d %q", response.Code, response.Body.String(), wantStatus, wantBody)
+		}
+		if wantStatus == http.StatusOK {
+			if strings.TrimSpace(response.Body.String()) != wantBody {
+				t.Fatalf("body = %q, want %q", response.Body.String(), wantBody)
+			}
+			return
+		}
+		var payload struct {
+			Error map[string]string `json:"error"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil || payload.Error["code"] != wantBody ||
+			payload.Error["message"] == "" || payload.Error["request_id"] == "" || payload.Error["request_id"] != response.Header().Get("X-Request-ID") {
+			t.Fatalf("invalid error response %q: %v", response.Body.String(), err)
+		}
+	}
+	poll("wrong-token", "", "{}", http.StatusUnauthorized, "unauthenticated")
+	poll(token, "https://example.invalid", "{}", http.StatusUnauthorized, "unauthenticated")
+	poll(token, "", `{"unexpected":true}`, http.StatusBadRequest, "invalid_request")
 	// The fixture has a different bot/tenant. Read-only evidence for an
 	// unexpected installation must not make permissions ready.
-	if worked, err := setup.CheckNextBinding(ctx); err != nil || !worked {
-		t.Fatal(worked, err)
-	}
+	poll(token, "", "{}", http.StatusOK, `{"checked":true}`)
+	poll(token, "", "{}", http.StatusOK, `{"checked":false}`)
 	read := func() service.ChannelBinding {
 		t.Helper()
 		value, err := channels.ObservedProvider(ctx, binding.WorkspaceID, actor, binding.AgentID, "feishu")
@@ -79,7 +112,8 @@ func TestFeishuPermissionObservationsFollowCredentialGeneration(t *testing.T) {
 	if got := read(); got.PermissionDiagnostics != nil || got.Generation == oldClaim.Binding.Generation {
 		t.Fatal("old credential evidence survived rotation", got.PermissionDiagnostics)
 	}
-	if worked, err := setup.CheckNextBinding(ctx); err != nil || !worked || read().PermissionDiagnostics == nil {
-		t.Fatal(worked, err)
+	poll(token, "", "{}", http.StatusOK, `{"checked":true}`)
+	if read().PermissionDiagnostics == nil {
+		t.Fatal("current credential evidence was not published after rotation")
 	}
 }

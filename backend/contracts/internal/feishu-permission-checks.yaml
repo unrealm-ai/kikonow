@@ -1,0 +1,28 @@
+runNext:
+  post:
+    operationId: runNextFeishuPermissionCheck
+    security: [{hubBearer: []}]
+    description: >
+      The elected Event Hub triggers one due Feishu binding diagnostic. Backend
+      claims the binding with a lease, reads Feishu permissions and publishes
+      observations for the current credential generation. The endpoint never
+      advances approval work or writes Feishu configuration. A later poll after
+      cancellation or a lost response can claim only due work with no live lease.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: {type: object, additionalProperties: false}
+    responses:
+      '200':
+        description: Whether this poll processed a due diagnostic.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [checked]
+              properties:
+                checked: {type: boolean}
+      '400': {$ref: './openapi.yaml#/components/responses/Error'}
+      '401': {$ref: './openapi.yaml#/components/responses/Error'}
+      '503': {$ref: './openapi.yaml#/components/responses/Error'}

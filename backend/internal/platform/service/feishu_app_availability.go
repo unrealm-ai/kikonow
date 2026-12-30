@@ -11,6 +11,12 @@ type feishuAppAvailabilityProvider interface {
 	ExpandAppAvailability(context.Context, string, string, func() error) error
 }
 
+type feishuAvailabilityStore interface {
+	ClaimFeishuAvailabilityCheck(context.Context) (*FeishuPermissionClaim, error)
+	FinishFeishuAvailabilityCheck(context.Context, FeishuPermissionClaim) error
+	SetFeishuAvailability(context.Context, FeishuPermissionClaim, string, string) error
+}
+
 func requestsAppAvailability(profile *FeishuPermissionProfile) bool {
 	return profile != nil && slices.ContainsFunc(profile.Groups, func(group FeishuPermissionGroup) bool {
 		return slices.Contains(group.Scopes, FeishuAppAvailabilityScope)
@@ -22,7 +28,25 @@ func sameFeishuBinding(live, prior ChannelBinding) bool {
 		live.Generation == prior.Generation && live.IdentityEpoch == prior.IdentityEpoch
 }
 
-func (s *FeishuSetupService) advanceFeishuAvailability(ctx context.Context, store feishuPermissionStore, claim FeishuPermissionClaim, identityMismatch bool) error {
+// CheckNextAvailability advances an explicit app-availability request on Backend.
+func (s *FeishuSetupService) CheckNextAvailability(ctx context.Context) (bool, error) {
+	store, ok := s.Channels.Store.(feishuAvailabilityStore)
+	if !ok {
+		return false, nil
+	}
+	claim, err := store.ClaimFeishuAvailabilityCheck(ctx)
+	if err != nil || claim == nil {
+		return false, err
+	}
+	call, cancel := context.WithTimeout(ctx, 65*time.Second)
+	defer cancel()
+	err = s.advanceFeishuAvailability(call, store, *claim)
+	finish, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer stop()
+	return true, errors.Join(err, store.FinishFeishuAvailabilityCheck(finish, *claim))
+}
+
+func (s *FeishuSetupService) advanceFeishuAvailability(ctx context.Context, store feishuAvailabilityStore, claim FeishuPermissionClaim) error {
 	switch claim.Availability {
 	case "applying":
 		// Another worker dispatched this before its lease expired. Do not
@@ -35,7 +59,7 @@ func (s *FeishuSetupService) advanceFeishuAvailability(ctx context.Context, stor
 
 	inventoryProvider, ok := s.Provider.(feishuSupplementProvider)
 	updater, supported := s.Provider.(feishuAppAvailabilityProvider)
-	if !ok || !supported || identityMismatch {
+	if !ok || !supported {
 		return store.SetFeishuAvailability(ctx, claim, "waiting_permission", "failed")
 	}
 	b := claim.Binding
@@ -46,6 +70,14 @@ func (s *FeishuSetupService) advanceFeishuAvailability(ctx context.Context, stor
 	inventory, err := inventoryProvider.PermissionInventory(ctx, b.AppID, secret)
 	if err != nil || inventory[FeishuAppAvailabilityScope] != "granted" {
 		return nil
+	}
+	// Confirm the installation before attempting a configuration write.
+	diagnostics, err := s.diagnoseBinding(ctx, b)
+	if err != nil {
+		return err
+	}
+	if diagnostics.ErrorCode == "feishu_identity_mismatch" {
+		return store.SetFeishuAvailability(ctx, claim, "waiting_permission", "failed")
 	}
 
 	dispatched := false

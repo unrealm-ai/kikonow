@@ -38,7 +38,7 @@ func WecomPermissionHealthInternalRoutes(m *http.ServeMux, store service.WecomPe
 		return func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Cache-Control", "no-store")
-			if len(token) < 32 || r.Header.Get("Cookie") != "" || r.Header.Get("Origin") != "" || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+			if !hubPermissionCheckAuthorized(r, token) {
 				w.WriteHeader(401)
 				return
 			}
@@ -91,4 +91,9 @@ func WecomPermissionHealthInternalRoutes(m *http.ServeMux, store service.WecomPe
 	m.HandleFunc("POST "+base+"/authorize-history", h("authorize-history"))
 	m.HandleFunc("POST "+base+"/complete", h("complete"))
 	m.HandleFunc("POST "+base+"/observe", h("observe"))
+}
+
+func hubPermissionCheckAuthorized(r *http.Request, token string) bool {
+	return len(token) >= 32 && r.Header.Get("Cookie") == "" && r.Header.Get("Origin") == "" &&
+		subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) == 1
 }

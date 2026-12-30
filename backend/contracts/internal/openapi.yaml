@@ -131,6 +131,8 @@ paths:
     $ref: ./shared-group-history.yaml#/authorize
   /api/internal/v1/shared-group-history/{id}/complete:
     $ref: ./shared-group-history.yaml#/complete
+  /api/internal/v1/feishu-permission-checks/run-next:
+    $ref: ./feishu-permission-checks.yaml#/runNext
   /api/internal/v1/wecom-permission-health/claim:
     $ref: ./wecom-permission-health.yaml#/claim
   /api/internal/v1/wecom-permission-health/authorize-history:
