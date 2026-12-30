@@ -518,6 +518,40 @@ test('background process remains running and tool tabs support keyboard navigati
  const m=await mount({override:url=>url.includes('/events?')?Response.json({items:[toolEvent({name:'bash_start',input:{command:'long-running-job'},output:{structuredContent:{state:'running',chunks:[],exit_code:null}}})],next_cursor:null,resume_cursor:'H'}):null});
  try{const card=m.host.querySelector('.tool-card');assert.match(card.textContent,/后台运行中/);assert.doesNotMatch(card.textContent,/执行成功/);card.querySelector('.tool-details').open=true;const output=card.querySelectorAll('[role=tab]')[1];output.focus();output.dispatchEvent(new window.KeyboardEvent('keydown',{key:'ArrowLeft',bubbles:true}));await pause();assert.equal(document.activeElement.textContent,'输入');assert.equal(card.querySelector('[role=tab][aria-selected=true]').textContent,'输入');assert.match(card.querySelector('[role=tabpanel]').textContent,/long-running-job/);}finally{await m.cleanup()}
 });
+test('refresh keeps a collapsed upload folder only while its parent still lists it as a directory', async () => {
+  let kind = 'directory';
+  const reads = [];
+  const m = await mount({override: url => {
+    if (!url.includes('/files?')) return null;
+    const path = new URL(url, window.location.href).searchParams.get('path');
+    reads.push(path);
+    const entries = path === '' ? [{kind:'directory', name:'reports', path:'reports'}]
+      : path === 'reports' ? [{kind, name:'daily', path:'reports/daily'}] : [];
+    return Response.json({path, entries});
+  }});
+  try {
+    button('任务与文件').click();
+    await pause();
+    const tree = m.host.querySelector('.file-tree');
+    const target = () => tree.querySelector('.tree-dir-hint').textContent;
+    for (const name of ['reports', 'daily', 'daily']) {
+      [...tree.querySelectorAll('nav button')].find(b => b.textContent.includes(name)).click();
+      await pause();
+    }
+    assert.match(target(), /project\/reports\/daily$/);
+    reads.length = 0;
+    button('刷新目录').click();
+    await pause();
+    assert.deepEqual(reads, ['', 'reports']);
+    assert.match(target(), /project\/reports\/daily$/);
+
+    kind = 'file';
+    button('刷新目录').click();
+    await pause();
+    assert.match(target(), /project$/);
+  } finally { await m.cleanup(); }
+});
+
 test('sidebar retry keeps the key and destination after a lost upload response', async () => {
   const previous = globalThis.XMLHttpRequest;
   const attempts = [];
@@ -556,6 +590,9 @@ test('sidebar retry keeps the key and destination after a lost upload response',
     const tree = m.host.querySelector('.file-tree');
     const select = label => [...tree.querySelectorAll('nav button')].find(b => b.textContent.includes(label)).click();
     select('outputs');
+    await pause();
+    select('outputs');
+    button('刷新目录').click();
     await pause();
     const picker = tree.querySelector('input[type=file]');
     Object.defineProperty(picker,'files',{value:[new File(['data'],'report.csv')]});

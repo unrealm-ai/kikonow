@@ -123,7 +123,11 @@ async function refresh() {
     }
     if (version !== loadVersion || lifetime.signal.aborted) return;
     children.value = next;
-    if (current.value && !next[current.value]) current.value = '';
+    // A collapsed upload target is listed by its parent even when its contents were not fetched.
+    if (current.value) {
+      const parent = current.value.slice(0, Math.max(0, current.value.lastIndexOf('/')));
+      if (!next[parent]?.some(entry => entry.kind === 'directory' && entry.path === current.value)) current.value = '';
+    }
     if (selected.value) {
       const latest = Object.values(next)
         .flat()
