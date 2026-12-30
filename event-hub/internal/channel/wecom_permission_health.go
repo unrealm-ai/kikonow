@@ -98,9 +98,9 @@ func wecomPermissionProbes(j wecomPermissionJob, now time.Time) []wecomPermissio
 	return []wecomPermissionProbe{
 		{"groups", "chat", "groups", "list", []string{"/chat/groups/list"}, []string{"chats"}, dateRange},
 		{"messages", "chat", "messages", "list", []string{"/chat/messages/list"}, []string{"messages"}, map[string]any{"chat_id": j.ChatID, "begin_time": begin, "end_time": end}},
-		{"contacts", "contact", "users", "search", []string{"/contact/users/search", "/contact/search", "/contact/get_userlist"}, []string{"users", "users_count"}, map[string]any{"keywords": []string{keyword}}},
-		{"documents", "doc", "", "search", []string{"/doc/search", "/doc/search_doc"}, []string{"docs", "doc_list", "docs_count"}, map[string]any{"keywords": []string{keyword}, "search_scope": "title", "limit": 1}},
-		{"meetings", "meeting", "", "list", []string{"/meeting/list", "/meeting/get_meeting_list"}, []string{"meetings", "meeting_ids", "meetings_count"}, map[string]any{"begin_time": begin, "end_time": end, "limit": 1}},
+		{"contacts", "contact", "users", "search", []string{"/contact/users/search", "/contact/search", "/contact/get_userlist"}, []string{"users"}, map[string]any{"keywords": []string{keyword}}},
+		{"documents", "doc", "", "search", []string{"/doc/search", "/doc/search_doc"}, []string{"docs", "doc_list"}, map[string]any{"keywords": []string{keyword}, "search_scope": "title", "limit": 1}},
+		{"meetings", "meeting", "", "list", []string{"/meeting/list", "/meeting/get_meeting_list"}, []string{"meetings", "meeting_ids"}, map[string]any{"begin_time": begin, "end_time": end, "limit": 1}},
 		{"calendar", "calendar", "schedules", "list", []string{"/calendar/schedules/list", "/calendar/get_schedule_list", "/schedule/get_schedule_list", "/schedule/list"}, []string{"schedules", "schedule_list"}, dateRange},
 		{"todos", "todo", "", "list", []string{"/todo/list", "/todo/get_todo_list", "/todo/list_todo"}, []string{"items", "todos"}, map[string]any{"limit": 1}},
 	}
@@ -180,25 +180,84 @@ func probeWecomPermission(ctx context.Context, h wecomHistoryHTTP, token string,
 	if err := h.call(ctx, path, p.payload, token, &data); err != nil {
 		return wecomPermissionOutcome(err)
 	}
-	// Do not consider an arbitrary object, null, or schema response successful.
-	for _, key := range p.resultFields {
-		raw, ok := data[key]
-		if !ok {
-			continue
+	return wecomPermissionDataOutcome(p, data)
+}
+
+// The gateway result can itself contain a provider status (for example,
+// document search). Check it before inspecting any data fields.
+func wecomPermissionDataOutcome(p wecomPermissionProbe, data map[string]json.RawMessage) wecomPermissionResult {
+	unavailable := wecomPermissionResult{Status: "unavailable"}
+	var code *int
+	if raw, ok := data["errcode"]; ok {
+		if json.Unmarshal(raw, &code) != nil || code == nil {
+			return unavailable
 		}
-		var items []json.RawMessage
-		if json.Unmarshal(raw, &items) == nil && items != nil {
-			return wecomPermissionResult{Status: "available"}
-		}
-		if key == "users_count" || key == "docs_count" || key == "meetings_count" {
-			var count int
-			if json.Unmarshal(raw, &count) == nil && count == 0 && string(raw) == "0" {
-				return wecomPermissionResult{Status: "available"}
-			}
+		if *code != 0 {
+			return wecomPermissionOutcome(wecomHistoryError{providerCode: code})
 		}
 	}
-	return wecomPermissionResult{Status: "unavailable"}
+	if wecomPermissionResultAvailable(p, data, code != nil) {
+		return wecomPermissionResult{Status: "available"}
+	}
+	return unavailable
 }
+
+// Some real read responses omit empty arrays and return only an explicit zero
+// count. Recognize the concrete response shape for each capability, not an
+// arbitrary *_count field or generic success object.
+func wecomPermissionResultAvailable(p wecomPermissionProbe, data map[string]json.RawMessage, explicitSuccess bool) bool {
+	if p.key == "meetings" && hasWecomMeetingLists(data) {
+		// The current meeting list API separates created and attended meetings.
+		// Both lists need evidence; a positive count without its list is not
+		// sufficient, even if the other count is zero.
+		return wecomPermissionCollection(data, []string{"created_meetings"}, "created_meetings_count") &&
+			wecomPermissionCollection(data, []string{"attended_meetings"}, "attended_meetings_count")
+	}
+	countField := map[string]string{
+		"groups": "chats_count", "messages": "messages_count", "contacts": "users_count",
+		"documents": "docs_count", "meetings": "meetings_count",
+		"calendar": "schedule_list_count", "todos": "items_count",
+	}[p.key]
+	if wecomPermissionCollection(data, p.resultFields, countField) {
+		return true
+	}
+	// Document search may return only its explicit business success status
+	// when there are no matches. Do not use this fallback for other methods
+	// or when search data is present but malformed.
+	if p.key != "documents" || !explicitSuccess || hasWecomPermissionFields(data, p.resultFields...) || hasWecomPermissionFields(data, countField) {
+		return false
+	}
+	var message string
+	return json.Unmarshal(data["errmsg"], &message) == nil && message == "ok"
+}
+
+func hasWecomMeetingLists(data map[string]json.RawMessage) bool {
+	return hasWecomPermissionFields(data, "created_meetings", "created_meetings_count", "attended_meetings", "attended_meetings_count")
+}
+
+func hasWecomPermissionFields(data map[string]json.RawMessage, keys ...string) bool {
+	for _, key := range keys {
+		if _, ok := data[key]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+func wecomPermissionCollection(data map[string]json.RawMessage, listFields []string, countField string) bool {
+	for _, key := range listFields {
+		var items []json.RawMessage
+		if json.Unmarshal(data[key], &items) == nil && items != nil {
+			return true
+		}
+	}
+	// A malformed or null list is not evidence of an empty collection.
+	if hasWecomPermissionFields(data, listFields...) || countField == "" {
+		return false
+	}
+	return string(data[countField]) == "0"
+}
+
 func wecomPermissionOutcome(err error) wecomPermissionResult {
 	result := wecomPermissionResult{Status: "unavailable"}
 	var failure wecomHistoryError

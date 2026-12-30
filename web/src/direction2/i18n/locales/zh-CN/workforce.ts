@@ -54,6 +54,7 @@ const workforce = {
   'wecom.health.title': "业务权限检测",
   'wecom.health.refresh': "立即检测",
   'wecom.health.reauthorize': "部分权限需要重新授权，请进入企微机器人权限管理，授权后点击立即检测。",
+  'wecom.health.authorizeAction': "前往企微授权",
   'wecom.health.requestFailed': "权限状态暂无法读取，可稍后重试。",
   'wecom.health.checking': "正在检测业务权限…",
   'wecom.health.scope': "每 6 小时只读检测。可用仅代表对应读取接口通过，不代表写入或所有资源均已授权。",

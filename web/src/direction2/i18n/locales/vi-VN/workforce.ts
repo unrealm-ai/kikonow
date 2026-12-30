@@ -56,6 +56,7 @@ const workforce: Record<keyof typeof zh, string> = {
   'wecom.health.title': "Kiểm tra quyền nghiệp vụ",
   'wecom.health.refresh': "Kiểm tra ngay",
   'wecom.health.reauthorize': "Một số quyền cần cấp lại. Mở quản lý quyền bot WeCom, cấp lại quyền rồi kiểm tra.",
+  'wecom.health.authorizeAction': "Mở phần cấp quyền WeCom",
   'wecom.health.requestFailed': "Không thể tải trạng thái quyền. Vui lòng thử lại sau.",
   'wecom.health.checking': "Đang kiểm tra quyền nghiệp vụ…",
   'wecom.health.scope': "Kiểm tra chỉ đọc mỗi 6 giờ. Khả dụng chỉ xác nhận thao tác đọc tương ứng, không bảo đảm quyền ghi hoặc mọi tài nguyên.",

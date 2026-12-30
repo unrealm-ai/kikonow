@@ -17,7 +17,7 @@ import { useWorkforcePorts } from '../../api/workforce-ports';
 import { activeWorkspaceId } from '../../api/client';
 import { realPlatform } from '../../api/platform';
 import type { ChannelRebindImpact } from '../../api/feishu';
-import { beginWeComRegistration } from '../../api/wecom-registration';
+import { beginWeComRegistration, WECOM_BOT_MANAGEMENT_URL } from '../../api/wecom-registration';
 import { buildManualCredPayload, validateManualCredentials } from '../../utils/workforce';
 import { listSeparator, t } from '../../i18n';
 import {
@@ -1151,8 +1151,6 @@ async function testFeishuRulesMatch() {
   }
 }
 
-const wecomBotManagementURL = 'https://work.weixin.qq.com/wework_admin/frame#/aiHelper/list?from=manage_tools&tab=manage';
-
 const channelOnboarding = computed(() => ({
   wecom: {
     title: t('workforce.channels.onboardingWecomTitle'),
@@ -1265,7 +1263,7 @@ defineExpose({ resetQrState, stopQrTimers });
           </div>
           <div class="clb-actions">
             <NButton v-if="realPlatform && canManage && isActiveTab" tag="a" size="tiny" secondary
-              :href="wecomBotManagementURL" target="_blank" rel="noopener noreferrer">
+              :href="WECOM_BOT_MANAGEMENT_URL" target="_blank" rel="noopener noreferrer">
               {{ t('workforce.channels.permissionSupplementAction') }}
             </NButton>
             <NButton v-if="!realPlatform" size="tiny" secondary @click="retestChannel(wecomChannel)">{{ t('workforce.channels.checkConnAction') }}</NButton>

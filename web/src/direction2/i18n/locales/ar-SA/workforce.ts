@@ -56,6 +56,7 @@ const workforce: Record<keyof typeof zh, string> = {
   'wecom.health.title': "فحص أذونات العمل",
   'wecom.health.refresh': "افحص الآن",
   'wecom.health.reauthorize': "تحتاج بعض الأذونات إلى إعادة التفويض. افتح إدارة أذونات روبوت WeCom وأعد التفويض ثم افحص مجددًا.",
+  'wecom.health.authorizeAction': "فتح إدارة أذونات WeCom",
   'wecom.health.requestFailed': "تعذر تحميل حالة الأذونات. حاول لاحقًا.",
   'wecom.health.checking': "جارٍ فحص أذونات العمل…",
   'wecom.health.scope': "فحص للقراءة فقط كل 6 ساعات. المتاح يؤكد عملية القراءة المحددة ولا يضمن الكتابة أو الوصول إلى جميع الموارد.",

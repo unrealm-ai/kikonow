@@ -54,6 +54,7 @@ const workforce = {
   'wecom.health.title': "業務權限檢測",
   'wecom.health.refresh': "立即檢測",
   'wecom.health.reauthorize': "部分權限需要重新授權，請進入企微機器人權限管理，授權後點擊立即檢測。",
+  'wecom.health.authorizeAction': "前往企微授權",
   'wecom.health.requestFailed': "暫時無法讀取權限狀態，請稍後重試。",
   'wecom.health.checking': "正在檢測業務權限…",
   'wecom.health.scope': "每 6 小時唯讀檢測。可用僅代表對應讀取介面通過，不代表寫入或所有資源均已授權。",

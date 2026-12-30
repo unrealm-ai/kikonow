@@ -56,6 +56,7 @@ const workforce: Record<keyof typeof zh, string> = {
   'wecom.health.title': "Business permissions",
   'wecom.health.refresh': "Check now",
   'wecom.health.reauthorize': "Some permissions require reauthorization. Open WeCom bot permission management, authorize again, then check now.",
+  'wecom.health.authorizeAction': "Open WeCom authorization",
   'wecom.health.requestFailed': "Permission status could not be loaded. Try again later.",
   'wecom.health.checking': "Checking business permissions…",
   'wecom.health.scope': "Read-only checks every 6 hours. Available confirms the corresponding read operation, not write access or all resources.",

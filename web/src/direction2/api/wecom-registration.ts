@@ -1,6 +1,7 @@
 // Protocol reference: TencentCloudADP/adp-chat-client, client/packages/wecom-aibot-sdk.
 // Keep this adapter separate from the server-side @wecom/aibot-node-sdk transport.
 export const WECOM_REGISTRATION_ORIGIN = 'https://work.weixin.qq.com';
+export const WECOM_BOT_MANAGEMENT_URL = `${WECOM_REGISTRATION_ORIGIN}/wework_admin/frame#/aiHelper/list?from=manage_tools&tab=manage`;
 export const WECOM_REGISTRATION_SOURCE = 'kikoteam';
 export const WECOM_REGISTRATION_TIMEOUT_MS = 5 * 60_000;
 

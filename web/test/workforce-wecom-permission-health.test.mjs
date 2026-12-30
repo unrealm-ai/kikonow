@@ -26,14 +26,23 @@ test('business permission expiration and recheck remain scoped to the binding',a
  const host=document.createElement('div');document.body.append(host);
  const app=createApp({render:()=>h(View,scope.value)});app.mount(host);
  const result=(status,revision=2)=>({binding_id:'b',connection_generation:1,config_revision:revision,checking:false,results:{messages:{status,provider_error_code:status==='expired'?850003:undefined}}});
+ const authLink=()=>host.querySelector('.wecom-health-authorization a');
+ const assertAuthLink=()=>{
+  const link=authLink();assert.ok(link);
+  assert.equal(link.textContent,'前往企微授权');
+  assert.equal(link.href,'https://work.weixin.qq.com/wework_admin/frame#/aiHelper/list?from=manage_tools&tab=manage');
+  assert.equal(link.target,'_blank');assert.equal(link.rel,'noopener noreferrer');
+ };
  try{
-  await flush();assert.equal(pending.length,1);pending[0].resolve(result('expired'));await flush();
+  await flush();assert.equal(pending.length,1);assert.equal(authLink(),null);pending[0].resolve(result('expired'));await flush();
   assert.match(host.textContent,/已过期，需重新授权/);
-  assert.match(host.textContent,/部分权限需要重新授权/);
+  assert.match(host.textContent,/部分权限需要重新授权/);assertAuthLink();
   host.querySelector('button').click();await flush();assert.equal(pending[1].args[3],true);
   scope.value={...scope.value,revision:3};await flush();assert.equal(pending[1].args[2].aborted,true);
-  pending[1].resolve(result('expired'));await flush();assert.doesNotMatch(host.textContent,/部分权限需要重新授权/);
-  pending[2].resolve(result('unsupported',3));await flush();assert.match(host.textContent,/当前企业不支持/);assert.doesNotMatch(host.textContent,/部分权限需要重新授权/);
-  host.querySelector('button').click();await flush();pending[3].resolve(result('available',3));await flush();assert.match(host.textContent,/可用/);assert.doesNotMatch(host.textContent,/当前企业不支持/);
+  pending[1].resolve(result('expired'));await flush();assert.doesNotMatch(host.textContent,/部分权限需要重新授权/);assert.equal(authLink(),null);
+  pending[2].resolve(result('unsupported',3));await flush();assert.match(host.textContent,/当前企业不支持/);assert.doesNotMatch(host.textContent,/部分权限需要重新授权/);assert.equal(authLink(),null);
+  host.querySelector('button').click();await flush();pending[3].resolve(result('denied',3));await flush();assert.match(host.textContent,/未授权/);assertAuthLink();
+  host.querySelector('button').click();await flush();pending[4].resolve(result('available',3));await flush();assert.match(host.textContent,/可用/);assert.doesNotMatch(host.textContent,/当前企业不支持/);assert.equal(authLink(),null);
+  host.querySelector('button').click();await flush();pending[5].resolve(result('unavailable',3));await flush();assert.match(host.textContent,/检测失败/);assert.equal(authLink(),null);
  }finally{app.unmount();host.remove();delete globalThis.wecomHealth;}
 });

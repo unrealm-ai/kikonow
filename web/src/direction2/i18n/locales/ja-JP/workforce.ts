@@ -56,6 +56,7 @@ const workforce: Record<keyof typeof zh, string> = {
   'wecom.health.title': "業務権限の確認",
   'wecom.health.refresh': "今すぐ確認",
   'wecom.health.reauthorize': "一部の権限は再承認が必要です。WeCom ボットの権限管理で再承認した後、再確認してください。",
+  'wecom.health.authorizeAction': "WeCom の権限管理を開く",
   'wecom.health.requestFailed': "権限状態を取得できません。後で再試行してください。",
   'wecom.health.checking': "業務権限を確認中…",
   'wecom.health.scope': "6 時間ごとの読み取り専用確認です。利用可能は対象の読み取り操作のみを示し、書き込みや全リソースの権限は保証しません。",

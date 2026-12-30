@@ -56,6 +56,7 @@ const workforce: Record<keyof typeof zh, string> = {
   'wecom.health.title': "업무 권한 확인",
   'wecom.health.refresh': "지금 확인",
   'wecom.health.reauthorize': "일부 권한의 재승인이 필요합니다. WeCom 봇 권한 관리에서 재승인한 뒤 다시 확인하세요.",
+  'wecom.health.authorizeAction': "WeCom 권한 관리 열기",
   'wecom.health.requestFailed': "권한 상태를 불러올 수 없습니다. 나중에 다시 시도하세요.",
   'wecom.health.checking': "업무 권한 확인 중…",
   'wecom.health.scope': "6시간마다 읽기 전용으로 확인합니다. 사용 가능은 해당 읽기 작업에만 적용되며 쓰기나 모든 리소스 권한을 보장하지 않습니다.",
