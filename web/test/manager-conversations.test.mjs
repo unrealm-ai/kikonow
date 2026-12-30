@@ -102,6 +102,53 @@ test('returning to a source Conversation reads its exact identity without creati
 test('one task detail stream at a time, main stays connected; closing never stops task',async()=>{
  const m=await mount();try{button('任务与文件').click();await pause();button('会话任务 (2)').click();await pause();[...document.querySelectorAll('button')].find(b=>b.textContent.includes('task1')).click();await pause();assert.equal(FakeSource.all.filter(s=>!s.closed).length,2);[...document.querySelectorAll('button')].find(b=>b.textContent.includes('task2')).click();await pause();assert.equal(FakeSource.all.filter(s=>!s.closed).length,2);assert.equal(FakeSource.all.find(s=>s.url.includes('/task1/')).closed,true);button('关闭任务详情').click();await pause();assert.equal(FakeSource.all.filter(s=>!s.closed).length,1);assert.ok(!m.calls.some(c=>c.url.endsWith('/stop')));}finally{await m.cleanup()}
 });
+for (const refreshFails of [false, true]) {
+ test(`retrying earlier chat history clears only the page error (session refresh failed=${refreshFails})`, async () => {
+  let reads = 0, finishPage, failSnapshot = false;
+  const m = await mount({override: url => {
+   if (failSnapshot && url.endsWith('/sessions/chat')) {
+    return Response.json({error:{message:'Session refresh failed'}}, {status:503});
+   }
+   if (!url.includes('/chat/events?')) return;
+   if (!url.includes('cursor=older')) {
+    return Response.json({items:[event(10,'chat','Recent message')], next_cursor:'older', resume_cursor:'H'});
+   }
+   if (++reads === 1) return Response.json({error:{message:'Earlier history failed'}}, {status:503});
+   return new Promise(resolve => {
+    finishPage = () => resolve(Response.json({items:[event(1,'chat','Earlier message')], next_cursor:null}));
+   });
+  }});
+  try {
+   const notice = () => m.host.querySelector('.session-notices [role="alert"]')?.textContent ?? '';
+   button('加载更早历史消息').click();
+   await pause();
+   assert.match(notice(), /Earlier history failed/);
+   if (refreshFails) {
+    FakeSource.all[0].emit(event(11,'chat','Live update'));
+    await pause();
+    assert.match(m.host.textContent, /Live update/);
+    assert.match(notice(), /Earlier history failed/);
+   }
+   button('加载更早历史消息').click();
+   await pause();
+   assert.equal(reads, 2);
+   if (refreshFails) {
+    failSnapshot = true;
+    FakeSource.all[0].emit({type:'session.updated', session_id:'chat', seq:'12'});
+    await pause();
+    assert.match(notice(), /Session refresh failed/);
+   }
+   finishPage();
+   await pause();
+   assert.match(m.host.textContent, /Earlier message/);
+   assert.match(m.host.textContent, /Recent message/);
+   assert.equal(button('加载更早历史消息'), undefined);
+   assert.equal(FakeSource.all.length, 1);
+   if (refreshFails) assert.match(notice(), /Session refresh failed/);
+   else assert.equal(notice(), '');
+  } finally { await m.cleanup(); }
+ });
+}
 test('old pages never rewind SSE cursor; duplicate events and message snapshots merge',async()=>{
  const m=await mount({override:(url)=>url.includes('/events?')?Response.json(url.includes('cursor=older')?{items:[event(1)],next_cursor:null,resume_cursor:'H'}:{items:[event(10)],next_cursor:'older',resume_cursor:'H'}):null});try{const stream=FakeSource.all[0];stream.emit(event(11),'H11');stream.emit(event(11),'H11');await pause();button('加载更早历史消息').click();await pause();assert.equal(FakeSource.all.length,1);assert.equal(m.host.querySelectorAll('article').length,3);assert.match(stream.url,/after=H/);}finally{await m.cleanup()}
  const e=event(1);assert.equal(mergeEvents([e],[e],'chat').length,1);assert.throws(()=>mergeEvents([],[e],'other'));assert.equal(projectEvents([e,{...e,seq:'2',type:'input.updated',content:[{type:'text',text:'更新'}]}]).length,1);

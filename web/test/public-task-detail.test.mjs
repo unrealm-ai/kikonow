@@ -383,6 +383,7 @@ test('public task detail renders sequential stream and inline markdown/csv artif
 
 test('public task detail unifies progress.phase status, keeps svg download-only, and preserves waterfall scroll state', async () => {
   let scrollHeight = 800;
+  let earliestReads = 0;
   let initialExecutionRelease;
   const initial = detail({
     status: 'idle',
@@ -414,6 +415,7 @@ test('public task detail unifies progress.phase status, keeps svg download-only,
       });
     }
     if (url === path + '/execution?cursor=pub-older-2') {
+      if (++earliestReads === 1) return Response.json({error:{code:'unavailable'}}, {status:503});
       scrollHeight += 240;
       return Response.json({
         items: [eventRow('agent.message', '1', { message_id: 'm1', content: [{ type: 'text', text: '最早一条输出' }] })],
@@ -507,14 +509,18 @@ test('public task detail unifies progress.phase status, keeps svg download-only,
     assert.equal(scroller.scrollTop, 445);
 
     installRowGeometry();
-    // Manual button fallback still loads pub-older-2
-    const olderBtn = button(host, '加载更早历史消息');
-    assert.ok(olderBtn);
-    olderBtn.click();
+    // A failed older page can be retried without restarting the execution stream.
+    button(host, '加载更早历史消息').click();
     await pause(80);
-    assert.ok(calls.some(c => c.url.endsWith('/execution?cursor=pub-older-2')));
+    assert.match(host.textContent, /无法读取更早的执行记录/);
+    assert.equal(scroller.scrollTop, 445);
+    button(host, '加载更早历史消息').click();
+    await pause(80);
+    assert.equal(earliestReads, 2);
+    assert.equal(calls.filter(c => c.url === path + '/execution/stream').length, 1);
     assert.match(host.textContent, /最早一条输出/);
     assert.equal(scroller.scrollTop, 685);
+    assert.equal(host.querySelector('.session-notices [role="alert"]')?.textContent, undefined);
   } finally {
     app.unmount();
     host.remove();

@@ -18,16 +18,20 @@ export function useSessionEvents(workspace: Ref<string>, sessionID: Ref<string>,
   const session = shallowRef<ManagerSession | null>(null);
   const loading = ref(false), loadingOlder = ref(false);
   const errorState = ref<LocalizedText>(null);
+  const olderError = ref<LocalizedText>(null);
   const connectionState = ref<LocalizedText>(null);
-  const error = computed(() => !errorState.value ? '' : 'key' in errorState.value ? t(errorState.value.key) : errorState.value.raw);
+  const error = computed(() => {
+    const state = errorState.value ?? olderError.value;
+    return !state ? '' : 'key' in state ? t(state.key) : state.raw;
+  });
   const connection = computed(() => !connectionState.value ? '' : 'key' in connectionState.value ? t(connectionState.value.key) : connectionState.value.raw);
   const olderCursor = ref<string | null>(null);
   let reconnectDelay = 2000;
   let refreshAgain = false;
   let generation = 0, controller: AbortController | null = null, source: EventSource | null = null;
   let retry: ReturnType<typeof setTimeout> | null = null, refreshPending = false;
-  function setError(e: unknown, fallback: MessageKey) {
-    errorState.value = e instanceof LocalizedStreamError
+  function setError(e: unknown, fallback: MessageKey, target = errorState) {
+    target.value = e instanceof LocalizedStreamError
       ? { key: e.key }
       : e instanceof Error
         ? { raw: e.message }
@@ -42,7 +46,7 @@ export function useSessionEvents(workspace: Ref<string>, sessionID: Ref<string>,
     retry = null; refreshPending = false; refreshAgain = false;
     loading.value = loadingOlder.value = false;
   }
-  function clearHistory() { events.value = []; session.value = null; olderCursor.value = null; }
+  function clearHistory() { events.value = []; session.value = null; olderCursor.value = null; olderError.value = null; }
   function stop(e: unknown, clear = false) {
     close();
     if (clear) clearHistory();
@@ -205,7 +209,10 @@ export function useSessionEvents(workspace: Ref<string>, sessionID: Ref<string>,
       const previous = events.value, cursor = olderCursor.value;
       const overlaps = page.items.some(item => item.seq === previous.at(-1)?.seq);
       events.value = mergeEvents(overlaps ? previous : [], page.items, id);
-      if (!overlaps) olderCursor.value = page.next_cursor;
+      if (!overlaps) {
+        olderCursor.value = page.next_cursor;
+        olderError.value = null;
+      }
       errorState.value = null; connectionState.value = null;
       if (live?.value !== false && resume) {
         if (failures >= 3) {
@@ -236,6 +243,7 @@ export function useSessionEvents(workspace: Ref<string>, sessionID: Ref<string>,
         }
         events.value = mergeEvents(events.value, page.items, id);
         olderCursor.value = page.next_cursor;
+        olderError.value = null;
         if (!previous.length) break;
         if (page.items.some(item => item.seq === previous.at(-1)?.seq)) {
           events.value = mergeEvents(previous, events.value, id);
@@ -245,7 +253,7 @@ export function useSessionEvents(workspace: Ref<string>, sessionID: Ref<string>,
     } catch (e) {
       if (g !== generation) return;
       if (e instanceof D2ApiError && [401,403,404].includes(e.status)) stop(e, true);
-      else setError(e, 'chat.stream.error.loadOlderFailed');
+      else setError(e, 'chat.stream.error.loadOlderFailed', olderError);
     } finally { if (g === generation) loadingOlder.value = false; }
   }
   watch(turnID ? [workspace, sessionID, turnID] : [workspace, sessionID], () => { void load(); }, { immediate: true });

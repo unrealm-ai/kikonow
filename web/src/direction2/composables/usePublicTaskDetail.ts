@@ -76,7 +76,11 @@ export function usePublicTaskDetail(token: string) {
   const errorKey = ref<MessageKey | ''>(''), connectionKey = ref<MessageKey | ''>(''), executionErrorKey = ref<MessageKey | ''>('');
   const error = computed(() => (errorKey.value ? t(errorKey.value) : ''));
   const connection = computed(() => (connectionKey.value ? t(connectionKey.value) : ''));
-  const executionError = computed(() => (executionErrorKey.value ? t(executionErrorKey.value) : ''));
+  const olderFailed = ref(false);
+  const executionError = computed(() => {
+    if (executionErrorKey.value) return t(executionErrorKey.value);
+    return olderFailed.value ? t('tasks.publicStream.message.loadOlderFailed') : '';
+  });
   const detailAccess = computed(() => task.value?.detail_access ?? null);
   const events = shallowRef<SessionEvent[]>([]), olderCursor = ref<string | null>(null), loadingOlder = ref(false);
   let executionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -98,6 +102,7 @@ export function usePublicTaskDetail(token: string) {
     session = '';
     olderCursor.value = null;
     loadingOlder.value = false;
+    olderFailed.value = false;
     executionErrorKey.value = '';
   }
 
@@ -235,6 +240,7 @@ export function usePublicTaskDetail(token: string) {
       if (recover) { events.value = []; session = ''; }
       merge(page.items);
       olderCursor.value = page.next_cursor;
+      olderFailed.value = false;
       void execution(g, eg, signal, page.resume_cursor, recover ? 3 : 0);
     } catch (err) {
       if (g !== generation || eg !== executionGeneration) return;
@@ -255,12 +261,13 @@ export function usePublicTaskDetail(token: string) {
       if (page.next_cursor === id) throw new Error(t('tasks.publicStream.error.historyDuplicateCursor'));
       merge(page.items);
       olderCursor.value = page.next_cursor;
+      olderFailed.value = false;
     } catch (err) {
       if (g !== generation || eg !== executionGeneration) return;
       if (isLoginRequired(err)) restrictAccess('login_required');
       else if (isAccessDenied(err)) restrictAccess('forbidden');
       else if (isLinkUnavailable(err)) deny();
-      else executionErrorKey.value = 'tasks.publicStream.message.loadOlderFailed';
+      else olderFailed.value = true;
     } finally { if (g === generation && eg === executionGeneration) loadingOlder.value = false; }
   }
 
