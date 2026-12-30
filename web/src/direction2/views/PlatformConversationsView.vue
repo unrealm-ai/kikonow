@@ -16,7 +16,7 @@ import { useWorkbenchFullscreen } from '../composables/useWorkbenchFullscreen';
 import TaskDetailPanel from '../components/TaskDetailPanel.vue';
 import { activeWorkspaceId, D2ApiError } from '../api/client';
 import { agentsApi, type Agent } from '../api/agents';
-import { managerApi, type Conversation, type ManagerSession } from '../api/manager';
+import { managerApi, type Conversation } from '../api/manager';
 import { taskApi, type TaskRecord } from '../api/tasks';
 import { useI18n, type MessageKey } from '../i18n';
 import { taskCardState, sessionStatus, workItemProgress, type TaskNavigationTarget } from '../utils/session-presentation';
@@ -314,17 +314,24 @@ async function firstSend() {
   if (!firstRequest || firstRequest.text !== firstText.value || JSON.stringify(firstRequest.paths)!==JSON.stringify(draft.paths.value) || JSON.stringify(firstRequest.ids)!==JSON.stringify(draft.attachmentIds.value)) firstRequest = { paths:[...draft.paths.value], ids:[...draft.attachmentIds.value], text: firstText.value, key: crypto.randomUUID(), inputKey: crypto.randomUUID() };
   const request = firstRequest; sending.value = true; errorState.value = null;
   try {
-    let session: ManagerSession;
-    try { session = await managerApi.createChat(w, cid, request.text, request.key, signal, request.paths, request.ids); }
-    catch (e) {
+    let sessionId: string;
+    try {
+      sessionId = (await managerApi.createChat(w, cid, request.text, request.key, signal, request.paths, request.ids)).id;
+    } catch (e) {
       if (g !== generation) return;
       if (!(e instanceof D2ApiError) || e.code !== 'chat_session_exists') throw e;
       const c = await managerApi.conversation(w, cid, signal); if (g !== generation) return; if (!c.chat_session_id) throw new LocalizedViewError('chat.platform.error.chatNotReadable');
       await managerApi.input(w, c.chat_session_id, request.text, request.inputKey, signal,'steer',request.paths,request.ids);
-      if (g !== generation) return;
-      session = await managerApi.session(w, c.chat_session_id, signal);
+      // The input was accepted. ManagerSessionPanel owns history and snapshot retries.
+      sessionId = c.chat_session_id;
     }
-    if (g !== generation) return; modelRequired.value = false; chatID.value = session.id; markStarted(selected.value); firstText.value = ''; draft.clearSent(); firstRequest = null;
+    if (g !== generation) return;
+    modelRequired.value = false;
+    chatID.value = sessionId;
+    markStarted(selected.value);
+    firstText.value = '';
+    draft.clearSent();
+    firstRequest = null;
   } catch (e) { if (g === generation) showSendError(e, 'chat.platform.error.sendUnknown'); }
   finally { if (g === generation) sending.value = false; }
 }
@@ -344,17 +351,17 @@ async function sendDemo(card: AssistantCard, key: string) {
       if (g === generation) modelRequired.value = false;
       return;
     }
-    let session: ManagerSession;
-    try { session = await managerApi.createChat(w, cid, card.input, key, signal); }
+    let sessionId: string;
+    try { sessionId = (await managerApi.createChat(w, cid, card.input, key, signal)).id; }
     catch (e) {
       if (g !== generation) return;
       if (!(e instanceof D2ApiError) || e.code !== 'chat_session_exists') throw e;
       const c = await managerApi.conversation(w, cid, signal);
       if (!c.chat_session_id || g !== generation) return;
       await managerApi.input(w, c.chat_session_id, card.input, key, signal, 'queue');
-      session = await managerApi.session(w, c.chat_session_id, signal);
+      sessionId = c.chat_session_id;
     }
-    if (g === generation) { modelRequired.value = false; chatID.value = session.id; markStarted(selected.value); }
+    if (g === generation) { modelRequired.value = false; chatID.value = sessionId; markStarted(selected.value); }
   } catch (e) {
     if (g === generation) showSendError(e, 'chat.platform.error.demoSendUnconfirmed');
   } finally {

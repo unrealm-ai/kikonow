@@ -987,6 +987,43 @@ const assistantProps={selectedEmployeeId:'a',assistantEntry:{agent_id:'a',cards:
 const homeDemoRequest=(key)=>({card:assistantSample,agent:'a',workspace:'w',key});
 const demoWrites=(m)=>m.calls.filter(c=>c.init.method==='POST'&&/\/(sessions|inputs)$/.test(c.url));
 
+for (const demo of [false, true]) {
+  test(`accepted ${demo ? 'home demo' : 'first message'} after a chat creation conflict retries only the failed read`, async () => {
+    let snapshots = 0;
+    const m = await mount({chat: null, props: demo ? assistantProps : {}, override: (url, init) => {
+      if (url.endsWith('/sessions') && init.method === 'POST') {
+        return Response.json({error: {code: 'chat_session_exists', message: 'exists'}}, {status: 409});
+      }
+      if (url.endsWith('/conversations/c')) return Response.json({id: 'c', agent_id: 'a', chat_session_id: 'chat'});
+      if (url.endsWith('/sessions/chat') && ++snapshots === 1) {
+        return Response.json({error: {code: 'unavailable', message: '会话暂不可用'}}, {status: 503});
+      }
+    }});
+    try {
+      if (demo) {
+        m.updateProps({assistantDemo: homeDemoRequest('home-conflict')});
+      } else {
+        const input = m.host.querySelector('.new-chat textarea');
+        input.value = 'draft to send once';
+        input.dispatchEvent(new window.Event('input', {bubbles: true}));
+        await pause();
+        button('发送').click();
+      }
+      await pause();
+      assert.equal(snapshots, 1);
+      assert.equal(m.calls.filter(c => c.url.endsWith('/sessions/chat/inputs')).length, 1);
+      assert.ok(!m.host.querySelector('.new-chat'), 'the input was accepted and must not be offered for resubmission');
+      assert.match(m.host.textContent, /会话暂不可用/);
+      button('重新加载').click();
+      await pause();
+      assert.equal(snapshots, 2);
+      assert.match(m.host.textContent, /最近消息/);
+      assert.equal(demoWrites(m).length, 2, 'only the original creation attempt and accepted input');
+      assert.equal(m.host.querySelector('.chat-column textarea').value, '');
+    } finally { await m.cleanup(); }
+  });
+}
+
 test('assistant navigation opens ordinary chat without demos, while a home card sends one sample',async()=>{
  for(const chat of [null,'chat']){
   const consumed=[];
