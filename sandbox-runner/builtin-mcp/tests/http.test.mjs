@@ -356,23 +356,23 @@ test('Feishu file uploads cross the Runner relay without truncation', supported,
   ]);
 });
 
-test('the WeCom token endpoint only serves the live authorized window', supported, async (t) => {
+test('the WeCom command relay only serves the live authorized window', supported, async (t) => {
   const grant = `${'a'.repeat(48)}.${'b'.repeat(43)}`;
   let calls = 0;
   const upstream = createServer((req, res) => {
     assert.equal(req.method, 'POST');
-    assert.equal(req.url, '/api/internal/v1/wecom-cli/token');
+    assert.equal(req.url, '/api/internal/v1/wecom-cli/doc/search');
     assert.equal(req.headers.authorization, 'Bearer ' + grant);
     calls++;
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ token: 'fixture-token' }));
+    res.end(JSON.stringify({ result: 'fixture-response' }));
   });
   upstream.listen(0, '127.0.0.1');
   await once(upstream, 'listening');
   t.after(() => upstream.close());
   const f = await fixture(t, { wecomCLIBackend: 'http://127.0.0.1:' + upstream.address().port });
   const requestToken = (token = grant) =>
-    fetch(new URL('/wecom-cli/token', f.url), {
+    fetch(new URL('/wecom-cli/doc/search', f.url), {
       method: 'POST',
       headers: { authorization: 'Bearer ' + token },
     });
@@ -385,7 +385,7 @@ test('the WeCom token endpoint only serves the live authorized window', supporte
   const result = await requestToken();
   assert.equal(result.status, 200);
   assert.equal(result.headers.get('cache-control'), 'no-store');
-  assert.deepEqual(await result.json(), { token: 'fixture-token' });
+  assert.deepEqual(await result.json(), { result: 'fixture-response' });
   const mcp = await f.client(f.window.access_token);
   const bash = await mcp.callTool({
     name: 'bash_start',
@@ -401,7 +401,7 @@ test('the WeCom token endpoint only serves the live authorized window', supporte
     `import { runWecomCLI } from ${JSON.stringify(wrapper.href)};
        const result = await runWecomCLI(['doc', 'search'], process.env, fetch, (bin, args, opts) => {
          const good = bin.endsWith('/wecom-cli-native') && args.join(' ') === 'doc search' &&
-           opts.env.WECOM_CLI_ACCESS_TOKEN === 'fixture-token' && !opts.env.KIKO_WECOM_CLI_GRANT &&
+           opts.env.WECOM_CLI_ACCESS_TOKEN === process.env.KIKO_WECOM_CLI_GRANT && !opts.env.KIKO_WECOM_CLI_GRANT &&
            !process.env.WECOM_CLI_ACCESS_TOKEN;
          return { status: good ? 0 : 1 };
        });
@@ -419,7 +419,7 @@ test('the WeCom token endpoint only serves the live authorized window', supporte
     202,
   );
   assert.equal((await requestToken()).status, 403);
-  assert.equal(calls, 2);
+  assert.equal(calls, 1);
 });
 
 test('the managed Bash window grants Feishu only to the current turn', supported, async (t) => {

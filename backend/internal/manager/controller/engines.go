@@ -19,7 +19,7 @@ import (
 
 func (s *Server) internalRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/api/internal/v1/feishu-cli/{upstream...}", s.feishuCLIRelay)
-	mux.HandleFunc("POST /api/internal/v1/wecom-cli/token", s.wecomCLIToken)
+	mux.HandleFunc("/api/internal/v1/wecom-cli/", s.wecomCLIRelay)
 	mux.HandleFunc("/mcp/plugin-connections/{connection_id}", s.pluginRelay)
 	mux.HandleFunc("POST /api/internal/v1/task-results/callback", s.internal(s.taskResult))
 	mux.HandleFunc("POST /api/internal/v1/sessions/{session_id}/process-completions", s.internal(s.processCompletions))

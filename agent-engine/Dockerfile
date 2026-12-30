@@ -62,12 +62,18 @@ RUN npm run build && node dist/catalog.js --all >/tmp/generated-builtin-catalog.
     node -e "const f=require('node:fs'); if(!f.readFileSync('/tmp/generated-builtin-catalog.json').equals(f.readFileSync('/tmp/expected-builtin-catalog.json'))) process.exit(1)" && \
     npm prune --omit=dev --no-audit --no-fund
 
-FROM node:24.18.1-trixie-slim AS wecom-cli-build
-ARG WECOM_CLI_VERSION=1.3.5
-RUN npm install --prefix /opt/wecom --no-audit --no-fund --ignore-scripts "@wecom/cli@$WECOM_CLI_VERSION" \
-    && arch="$(node -p 'process.arch')" \
+# Pinned official WeCom CLI source; custom-endpoint keeps provider tokens in Backend.
+FROM rust:1.95-trixie AS wecom-cli-build
+WORKDIR /src/wecom
+COPY agent-engine/patches/wecom-cli-pinned-relay.patch /tmp/wecom-relay.patch
+RUN curl -fsSL https://codeload.github.com/WecomTeam/wecom-cli/tar.gz/a4f7071cc0195624c3ce41ffb847f2ddc90a2b5c -o /tmp/wecom.tar.gz \
+    && echo "19ee1a6d8fdbcd03a0f61c30cd6f1ff04338194af91b58951dcc8ab6f4f4c674  /tmp/wecom.tar.gz" | sha256sum -c - \
+    && tar -xzf /tmp/wecom.tar.gz --strip-components=1 \
+    && patch -p1 < /tmp/wecom-relay.patch \
+    && cargo build --locked --release -p wecom-cli --features custom-endpoint \
     && mkdir -p /out \
-    && install -m 755 "/opt/wecom/node_modules/@wecom/cli-linux-$arch/bin/wecom-cli" /out/wecom-cli
+    && install -m 755 target/release/wecom-cli /out/wecom-cli \
+    && install -m 644 LICENSE /out/wecom-cli.LICENSE
 
 # Keep the unmodified native Claude Code binary and its upstream notices in
 # a separate, pinned Engine-only layer. No package lifecycle scripts run.
@@ -115,11 +121,12 @@ COPY --from=runner-build /out/sandbox-runner ./sandbox-runner/bin/sandbox-runner
 COPY --from=feishu-cli-build /out/cli /opt/kikonow/bin/lark-cli-authsidecar
 COPY --chmod=755 sandbox-runner/bin-lark-cli.sh /usr/local/bin/lark-cli
 COPY --from=wecom-cli-build /out/wecom-cli /opt/kikonow/bin/wecom-cli-native
+COPY --from=wecom-cli-build /out/wecom-cli.LICENSE /opt/kikonow/bin/wecom-cli.LICENSE
 COPY sandbox-runner/wecom-cli-wrapper.mjs /opt/kikonow/bin/wecom-cli-wrapper.mjs
 COPY --chmod=755 sandbox-runner/bin-wecom-cli.sh /usr/local/bin/wecom-cli
 COPY --from=kiko-cli-build /out/kiko /opt/kikonow/backend/bin/kiko
 RUN ln -s /opt/kikonow/backend/bin/kiko /usr/local/bin/kiko && wecom-cli --version && kiko --version
-LABEL io.kikonow.feishu-cli=authsidecar-v1 io.kikonow.wecom-cli=token-v1 io.kikonow.kiko-cli=v1
+LABEL io.kikonow.feishu-cli=authsidecar-v1 io.kikonow.wecom-cli=proxy-v1 io.kikonow.kiko-cli=v1
 COPY --from=node-build /src/agent-engine/node_modules ./agent-engine/node_modules
 WORKDIR /opt/kikonow/sandbox-runner/builtin-mcp
 COPY --from=node-build /src/sandbox-runner/builtin-mcp/package.json ./

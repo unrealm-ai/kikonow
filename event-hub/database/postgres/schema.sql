@@ -276,6 +276,49 @@ $$;
 
 
 --
+-- Name: manager_channel_cli_history_cleanup(); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.manager_channel_cli_history_cleanup() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+ DELETE FROM manager_channel_cli_history_resources WHERE input_id=NEW.id;
+ RETURN NEW;
+END;
+$$;
+
+
+--
+-- Name: manager_channel_cli_history_record_read(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.manager_channel_cli_history_record_read(grant_id uuid, source_input uuid) RETURNS boolean
+    LANGUAGE plpgsql
+    AS $$
+ DECLARE g manager_group_history_grants%ROWTYPE;
+ BEGIN
+ SELECT * INTO g FROM manager_group_history_grants WHERE id=grant_id AND input_id=source_input;
+ IF NOT FOUND THEN RETURN false; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended('sharing-lineage:'||g.workspace_id::text,0));
+ IF NOT manager_shared_history_grant_allowed(g.id) OR
+ (manager_sharing_scope_key(g.source_ref)<>manager_sharing_scope_key(g.target_ref) AND EXISTS (
+ SELECT 1 FROM manager_group_sharing_lineage l WHERE l.workspace_id=g.workspace_id AND l.destination_key=manager_sharing_scope_key(g.source_ref)
+ AND l.source_key<>manager_sharing_scope_key(g.target_ref) AND NOT EXISTS (
+ SELECT 1 FROM manager_group_history_grants ancestor WHERE ancestor.input_id=g.input_id AND manager_sharing_scope_key(ancestor.source_ref)=l.source_key
+ AND manager_sharing_scope_key(ancestor.target_ref)=manager_sharing_scope_key(g.target_ref) AND manager_shared_history_grant_allowed(ancestor.id)
+ ))) THEN RETURN false; END IF;
+ INSERT INTO manager_group_sharing_lineage(workspace_id,destination_key,source_key,source_ref)
+ VALUES(g.workspace_id,manager_sharing_scope_key(g.target_ref),manager_sharing_scope_key(g.source_ref),g.source_ref) ON CONFLICT DO NOTHING;
+ INSERT INTO manager_group_sharing_lineage(workspace_id,destination_key,source_key,source_ref)
+ SELECT g.workspace_id,manager_sharing_scope_key(g.target_ref),l.source_key,l.source_ref FROM manager_group_sharing_lineage l
+ WHERE l.workspace_id=g.workspace_id AND l.destination_key=manager_sharing_scope_key(g.source_ref) ON CONFLICT DO NOTHING;
+ RETURN true;
+ END;
+$$;
+
+
+--
 -- Name: manager_channel_group_allowed(uuid, bigint, text, text, text); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2601,6 +2644,25 @@ CREATE TABLE public.manager_capability_calls (
     CONSTRAINT manager_capability_calls_native_tool_call_id_check CHECK (((length(native_tool_call_id) >= 1) AND (length(native_tool_call_id) <= 256))),
     CONSTRAINT manager_capability_calls_status_check CHECK ((status = ANY (ARRAY['denied'::text, 'authorized'::text, 'succeeded'::text, 'failed'::text, 'unknown'::text]))),
     CONSTRAINT manager_capability_calls_tool_name_check CHECK (((length(tool_name) >= 1) AND (length(tool_name) <= 200)))
+);
+
+
+--
+-- Name: manager_channel_cli_history_resources; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_channel_cli_history_resources (
+    input_id uuid NOT NULL,
+    provider text NOT NULL,
+    binding_id uuid NOT NULL,
+    source_kind text NOT NULL,
+    source_ref text NOT NULL,
+    grant_id uuid,
+    resource_id_hash text NOT NULL,
+    CONSTRAINT manager_channel_cli_history_resources_check CHECK (((source_kind = 'history'::text) OR ((provider = 'wecom'::text) AND (grant_id IS NULL)))),
+    CONSTRAINT manager_channel_cli_history_resources_provider_check CHECK ((provider = ANY (ARRAY['feishu'::text, 'wecom'::text]))),
+    CONSTRAINT manager_channel_cli_history_resources_resource_id_hash_check CHECK ((resource_id_hash ~ '^[a-f0-9]{64}$'::text)),
+    CONSTRAINT manager_channel_cli_history_resources_source_kind_check CHECK ((source_kind = ANY (ARRAY['history'::text, 'office'::text])))
 );
 
 
@@ -6606,6 +6668,14 @@ ALTER TABLE ONLY public.manager_capability_calls
 
 
 --
+-- Name: manager_channel_cli_history_resources manager_channel_cli_history_resources_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_channel_cli_history_resources
+    ADD CONSTRAINT manager_channel_cli_history_resources_pkey PRIMARY KEY (input_id, provider, binding_id, source_kind, source_ref, resource_id_hash);
+
+
+--
 -- Name: manager_channel_deliveries manager_channel_deliveries_inbox_id_kind_key; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9185,6 +9255,13 @@ CREATE INDEX manager_card_following ON public.manager_task_card_followers USING 
 
 
 --
+-- Name: manager_channel_cli_history_resource_lookup; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_channel_cli_history_resource_lookup ON public.manager_channel_cli_history_resources USING btree (input_id, provider, binding_id, resource_id_hash);
+
+
+--
 -- Name: manager_channel_conversation_unique; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -10333,6 +10410,13 @@ CREATE TRIGGER immutable_owner BEFORE UPDATE OF workspace_id ON public.platform_
 
 
 --
+-- Name: manager_inputs manager_channel_cli_history_cleanup_input; Type: TRIGGER; Schema: public; Owner: -
+--
+
+CREATE TRIGGER manager_channel_cli_history_cleanup_input AFTER UPDATE OF status ON public.manager_inputs FOR EACH ROW WHEN (((old.status = 'started'::text) AND (new.status <> 'started'::text))) EXECUTE FUNCTION public.manager_channel_cli_history_cleanup();
+
+
+--
 -- Name: manager_channel_deliveries manager_channel_delivery_wake; Type: TRIGGER; Schema: public; Owner: -
 --
 
@@ -10527,6 +10611,30 @@ ALTER TABLE ONLY public.manager_artifact_selections
 
 ALTER TABLE ONLY public.manager_capability_calls
     ADD CONSTRAINT manager_capability_calls_workspace_id_session_id_turn_id_fkey FOREIGN KEY (workspace_id, session_id, turn_id) REFERENCES public.manager_turns(workspace_id, session_id, id);
+
+
+--
+-- Name: manager_channel_cli_history_resources manager_channel_cli_history_resources_binding_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_channel_cli_history_resources
+    ADD CONSTRAINT manager_channel_cli_history_resources_binding_id_fkey FOREIGN KEY (binding_id) REFERENCES public.platform_channel_bindings(id) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_channel_cli_history_resources manager_channel_cli_history_resources_grant_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_channel_cli_history_resources
+    ADD CONSTRAINT manager_channel_cli_history_resources_grant_id_fkey FOREIGN KEY (grant_id) REFERENCES public.manager_group_history_grants(id) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_channel_cli_history_resources manager_channel_cli_history_resources_input_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_channel_cli_history_resources
+    ADD CONSTRAINT manager_channel_cli_history_resources_input_id_fkey FOREIGN KEY (input_id) REFERENCES public.manager_inputs(id) ON DELETE CASCADE;
 
 
 --

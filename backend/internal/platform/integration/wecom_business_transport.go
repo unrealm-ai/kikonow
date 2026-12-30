@@ -300,8 +300,8 @@ var wecomCLIAuthClient = &http.Client{
 	},
 }
 
-// IssueWecomCLIToken exchanges a verified binding's credentials without
-// returning its Bot ID or Secret to the CLI.
+// IssueWecomCLIToken exchanges a verified binding's credentials for the
+// trusted Backend relay. Never return the provider credential or token to a CLI child.
 func IssueWecomCLIToken(ctx context.Context, credential string) (string, error) {
 	token, _, err := wecomBusinessToken(ctx, wecomCLIAuthClient, credential)
 	return token, err

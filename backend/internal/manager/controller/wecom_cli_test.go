@@ -1,6 +1,8 @@
 package controller
 
 import (
+	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -68,8 +70,50 @@ func TestWecomCLIGrantRequiresAnAdmittedBinding(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/internal/v1/wecom-cli/token", nil)
 	req.Header.Set("Authorization", "Bearer "+encodeFeishuGrant(key, found))
 	w := httptest.NewRecorder()
-	s.wecomCLIToken(w, req)
+	s.wecomCLIRelay(w, req)
 	if w.Code != http.StatusUnauthorized || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("invalid token endpoint response", w.Code)
+	}
+}
+
+func TestWecomProviderRelayPreservesFileBytesAndNeverReturnsToken(t *testing.T) {
+	const token = "real-provider-token-fixture"
+	const grant = "synthetic-execution-grant"
+	const payload = "--boundary\r\nfile-fixture"
+	file := []byte("%PDF-1.4\n\x00binary\xff")
+	response := file
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+token || r.Header.Get("Range") != "bytes=0-31" || r.Header.Get("Content-Type") != "multipart/form-data; boundary=boundary" {
+			t.Error("incorrect provider request headers")
+		}
+		data, _ := io.ReadAll(r.Body)
+		if string(data) != payload {
+			t.Error("multipart altered")
+		}
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", `attachment; filename="fixture.pdf"`)
+		w.Header().Set("Content-Range", "bytes 0-15/16")
+		w.WriteHeader(206)
+		_, _ = w.Write(response)
+	}))
+	defer upstream.Close()
+	call := func(check func([]byte) bool) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "http://runner.example/wecom-cli/file/upload", strings.NewReader(payload))
+		r.Header.Set("Authorization", "Bearer "+grant)
+		r.Header.Set("Range", "bytes=0-31")
+		r.Header.Set("Content-Type", "multipart/form-data; boundary=boundary")
+		w := httptest.NewRecorder()
+		forwardWecomCLI(w, r, upstream.Client(), upstream.URL, token, []byte(payload), check, false)
+		return w
+	}
+	if w := call(func(raw []byte) bool { return bytes.Equal(raw, file) }); w.Code != 206 || !bytes.Equal(w.Body.Bytes(), file) || w.Header().Get("Content-Range") != "bytes 0-15/16" {
+		t.Fatal("file relay altered", w.Code, w.Body.String())
+	}
+	if w := call(func([]byte) bool { return false }); w.Code != 403 || bytes.Contains(w.Body.Bytes(), file) {
+		t.Fatal("revoked authorization exposed bytes")
+	}
+	response = []byte(token)
+	if w := call(nil); w.Code != 502 || strings.Contains(w.Body.String(), token) {
+		t.Fatal("provider token leaked")
 	}
 }
