@@ -271,10 +271,25 @@ function focusScenario(key: ScenarioKey) {
   theater.value?.focusScenario(key);
   scrollToSection('home-theater');
 }
+
+let lastRoleSuggestion = '';
+let rolePreview: ReturnType<typeof message.info> | undefined;
+function closeRolePreview() {
+  rolePreview?.destroy();
+  rolePreview = undefined;
+}
+watch([prompt, () => props.authOpen], closeRolePreview);
 function onOrbitPreview(employee: HeroOrbitEmployee) {
+  closeRolePreview();
   if (employee.template) { openDrawer(employee.template); return; }
   if (employee.scenario) { focusScenario(employee.scenario); return; }
   if (employee.hirePrompt) {
+    if (prompt.value.trim() && prompt.value !== lastRoleSuggestion) {
+      rolePreview = message.info(employee.hirePrompt, { duration: 8000, closable: true });
+      return;
+    }
+    dismissMatch();
+    lastRoleSuggestion = employee.hirePrompt;
     prompt.value = employee.hirePrompt;
     composerInput.value?.focus();
   }
@@ -401,6 +416,7 @@ onMounted(() => {
   }
 });
 onUnmounted(() => {
+  closeRolePreview();
   mediaAbort?.abort(); dataAbort?.abort();
   document.removeEventListener('scroll', onAnyScroll, { capture: true });
   if (perkTimer) clearTimeout(perkTimer);

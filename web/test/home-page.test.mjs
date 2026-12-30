@@ -671,6 +671,49 @@ test('homepage copy switches to English without reloading', async () => {
   }
 });
 
+test('previewing a role without a published template preserves the guest task when opening sign-in', async () => {
+  window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
+  setLocale('zh-CN', { persist: false });
+  const m = await mount(async url => {
+    const u = String(url);
+    if (u.endsWith('/me')) return Response.json({ error: { code: 'unauthenticated' } }, { status: 401 });
+    if (u.includes('/public/official-agent-templates')) return servePublicOfficial(u, []);
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({});
+  });
+  try {
+    const input = m.host.querySelector('.composer textarea');
+    const finance = m.host.querySelector('.deck button[title="财务对账助理"]');
+    const legal = m.host.querySelector('.deck button[title="合同初审助理"]');
+    assert.ok(input && finance && legal);
+    finance.click();
+    await nextTick();
+    const financeSuggestion = input.value;
+    assert.match(financeSuggestion, /财务对账助理/);
+    legal.click();
+    await nextTick();
+    assert.match(input.value, /合同初审助理/, 'an unedited suggestion can still be replaced');
+
+    const draft = '请只核对合同附表中的交付日期，并列出超过三天的延期。';
+    input.value = draft;
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await nextTick();
+    finance.click();
+    await wait();
+    assert.equal(input.value, draft);
+    assert.ok(document.body.textContent.includes(financeSuggestion), 'show the role preview separately');
+    assert.equal(sessionStorage.getItem('kiko:home-intent'), null);
+
+    button(m.host, '匹配 AI 员工').click();
+    await wait();
+    assert.equal(JSON.parse(sessionStorage.getItem('kiko:home-intent')).prompt, draft);
+  } finally {
+    home.clearHomeIntent();
+    await m.cleanup();
+  }
+});
+
 test('guest homepage shows job samples and matches the published FAQ markup', async () => {
   const html = await fs.readFile('index.html', 'utf8');
   const schema = html.match(/id="home-faq-schema">([^<]+)</)[1];
