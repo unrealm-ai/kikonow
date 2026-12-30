@@ -442,6 +442,38 @@ test('Directory pages twenty records without model or employee detail fanout; de
  const m=await mount({total:41,overrides:{listEmployees:async page=>Array.from({length:page===3?1:20},(_,i)=>employee({id:`p${page}-${i}`,name:`第${page}页员工${i}`})),getEmployee:async()=>{throw new Error('该员工配置暂不可用')}}});
  try{assert.equal(document.querySelectorAll('article.emp-card').length,20);assert.equal(m.calls.some(c=>c.name==='getEmployee'),false);assert.equal(m.requests.some(r=>r.url.includes('model-profiles')),false);button('下一页').click();await pause();assert.match(document.body.textContent,/第 2 页/);assert.match(document.body.textContent,/第2页员工0/);button('管理配置').click();await pause();assert.match(document.body.textContent,/员工配置读取失败/);assert.equal(document.querySelectorAll('article.emp-card').length,20);assert.equal(m.calls.filter(c=>c.name==='getEmployee').length,1);button('下一页').click();await pause();assert.equal(document.querySelectorAll('article.emp-card').length,1);assert.ok(button('下一页').disabled);assert.ok(m.requests.filter(r=>r.url.includes('/agents?')).every(r=>r.url.includes('page_size=20')));assert.deepEqual(m.errors,[]);}finally{await m.cleanup()}
 });
+test('Directory keeps the displayed page on failure and retries the requested page without skipping employees', async () => {
+  const pending = Promise.withResolvers();
+  const pages = [];
+  const m = await mount({total: 41, overrides: {listEmployees: async page => {
+    pages.push(page);
+    if (pages.length === 2) await pending.promise;
+    return [employee({id: `p${page}`, name: `第${page}页员工`})];
+  }}});
+  try {
+    button('下一页').click();
+    await pause();
+    const loadingLabel = document.body.textContent.match(/第 \d+ 页/)?.[0];
+    pending.reject(new Error('目录暂不可用'));
+    await pause();
+
+    assert.ok(document.querySelector('.wf-inline-error'));
+    assert.equal(document.querySelector('.ec-name').textContent, '第1页员工');
+    assert.match(document.body.textContent, /第 1 页/);
+    assert.equal(loadingLabel, '第 1 页');
+    assert.ok(button('上一页').disabled);
+    assert.ok(!button('下一页').disabled);
+
+    document.querySelector('.wf-inline-error button').click();
+    await pause();
+    assert.deepEqual(pages, [1, 2, 2]);
+    assert.match(document.body.textContent, /第 2 页/);
+    assert.equal(document.querySelector('.ec-name').textContent, '第2页员工');
+    assert.ok(!document.querySelector('.wf-inline-error'));
+    assert.deepEqual(m.errors, []);
+  } finally { await m.cleanup(); }
+});
+
 test('Deep link loads selected employee outside current directory page and late detail cannot cross workspace',async()=>{
  let finish;const m=await mount({props:{selectedEmployeeId:'outside',initialTab:'persona'},overrides:{getEmployee:async id=>activeWorkspaceId.value==='workspace-1'?new Promise(r=>finish=()=>r(employee({id,name:'旧工作区详情'}))):employee({id,name:'当前工作区详情'})}});
  try{assert.ok(m.calls.some(c=>c.name==='getEmployee'&&c.args[0]==='outside'));activeWorkspaceId.value='workspace-2';await pause();finish();await pause();assert.equal(document.querySelector('.emp-name-input input').value,'当前工作区详情');assert.doesNotMatch(document.body.textContent,/旧工作区详情/);assert.deepEqual(m.errors,[]);}finally{await m.cleanup()}
@@ -453,7 +485,9 @@ test('Directory renders when management lookup is unavailable and never enables 
 
 test('Confirmed creation resets directory to page one; optional read failure cannot reclassify write',async()=>{
  let fail=false;const m=await mount({total:41,overrides:{listEmployees:async page=>{if(fail)throw new Error('员工列表刷新暂不可用');return [employee({name:`page${page}`})]},getEmployee:async()=>{throw new Error('配置刷新暂不可用')}}});
- try{button('下一页').click();await pause();assert.match(document.body.textContent,/第 2 页/);fail=true;const directory=components(m.app._instance.subTree).find(c=>'filteredEmployees' in c.props);assert.ok(directory);directory.emit('created',employee({id:'confirmed-new',name:'已确认新员工'}));await pause();assert.match(document.body.textContent,/第 1 页/);assert.match(document.body.textContent,/刷新数据失败/);assert.match(document.body.textContent,/员工配置读取失败/);assert.doesNotMatch(document.body.textContent,/创建 AI 员工失败/);assert.equal(m.calls.filter(c=>c.name==='listEmployees').at(-1).args[0],1);assert.equal(m.calls.some(c=>c.name==='createEmployee'),false);assert.deepEqual(m.errors,[]);}finally{await m.cleanup()}
+ try{button('下一页').click();await pause();assert.match(document.body.textContent,/第 2 页/);fail=true;const directory=components(m.app._instance.subTree).find(c=>'filteredEmployees' in c.props);assert.ok(directory);directory.emit('created',employee({id:'confirmed-new',name:'已确认新员工'}));await pause();assert.match(document.body.textContent,/第 1 页/);
+   assert.doesNotMatch(document.body.textContent, /page2/);
+   assert.match(document.body.textContent,/刷新数据失败/);assert.match(document.body.textContent,/员工配置读取失败/);assert.doesNotMatch(document.body.textContent,/创建 AI 员工失败/);assert.equal(m.calls.filter(c=>c.name==='listEmployees').at(-1).args[0],1);assert.equal(m.calls.some(c=>c.name==='createEmployee'),false);assert.deepEqual(m.errors,[]);}finally{await m.cleanup()}
 });
 test('Accepted basic save arriving after workspace change does not overwrite new employee or show failure',async()=>{
  let finish;const m=await mount({props:{selectedEmployeeId:'employee-1',initialTab:'persona'},overrides:{updateEmployeeBasics:async()=>new Promise(r=>finish=()=>r(employee({name:'旧空间已保存',version:8}))),getEmployee:async()=>employee({name:activeWorkspaceId.value==='workspace-1'?'原名字':'新空间名字'})}});

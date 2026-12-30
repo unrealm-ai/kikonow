@@ -114,6 +114,7 @@ const canCreate=computed(()=>!realPlatform || ['owner','admin','member'].include
 // 远程目录与名录状态
 const employees = ref<DigitalEmployee[]>([]);
 const employeePage=ref(1),employeeTotal=ref(0);
+let failedEmployeePage = 1;
 const statusCounts = ref<AgentStatusCounts>();
 let directoryRequest: AbortController | undefined;
 const detailLoading=ref(false),detailError=ref('');
@@ -123,7 +124,9 @@ async function loadCreateModels(){
  try{const rows=await workforcePlatformResources.listModels(w);if(w===activeWorkspaceId.value)modelsCatalog.value=rows.map(m=>({...m,enabled:m.selectable}));}
  catch(e){if(w===activeWorkspaceId.value)message.warning(e instanceof Error?e.message:t('workforce.view.modelsLoadFailed'));}
 }
-function changeEmployeePage(page:number){employeePage.value=page;void loadWorkforceData(false);}
+function changeEmployeePage(page: number) {
+  void loadWorkforceData(false, page);
+}
 const directoryUsers = ref<ChannelDirectoryUser[]>([]);
 const directoryDepartments = ref<ChannelDirectoryDepartment[]>([]);
 const channelSyncSources = ref<ChannelSyncSourceDetail[]>([]);
@@ -602,8 +605,11 @@ async function executeToggleEmployeeStatus(newStatus: 'active' | 'disabled') {
 }
 
 function handleEmployeeCreated(newEmp: DigitalEmployee) {
-  if(realPlatform){employeePage.value=1;void loadWorkforceData(false);}
-  else employees.value.unshift(newEmp);
+  if (realPlatform) {
+    if (employeePage.value !== 1) employees.value = [];
+    employeePage.value = 1;
+    void loadWorkforceData(false);
+  } else employees.value.unshift(newEmp);
   void openEmployeeDetail(newEmp, 'channels');
 }
 
@@ -618,7 +624,7 @@ const loadError = ref('');
 let workforceLoadSequence = 0;
 let workforceDisposed = false;
 
-async function loadWorkforceData(openInitial=true) {
+async function loadWorkforceData(openInitial = true, requestedPage = employeePage.value) {
   const sequence=++workforceLoadSequence, workspaceId=activeWorkspaceId.value;
   const current=()=>!workforceDisposed&&sequence===workforceLoadSequence&&workspaceId===activeWorkspaceId.value;
   isLoading.value = true;
@@ -628,16 +634,17 @@ async function loadWorkforceData(openInitial=true) {
       directoryRequest?.abort();
       directoryRequest = new AbortController();
       const filter = selectedFilter.value;
-      const page = await getWorkforceEmployeePage(workspaceId, employeePage.value, directoryRequest.signal, {
+      const page = await getWorkforceEmployeePage(workspaceId, requestedPage, directoryRequest.signal, {
         search: searchQuery.value.trim(),
         ...(filter === 'all' ? {} : {enabled: filter === 'active'})
       });
       if (!current()) return;
       const lastPage = Math.max(1, Math.ceil(page.total / page.page_size));
-      if (employeePage.value > lastPage) {
+      if (requestedPage > lastPage) {
         changeEmployeePage(lastPage);
         return;
       }
+      employeePage.value = page.page;
       employees.value = page.items;
       employeeTotal.value = page.total;
       statusCounts.value = page.status_counts;
@@ -688,6 +695,7 @@ async function loadWorkforceData(openInitial=true) {
   } catch (err) {
     if(!current())return;
     const msg = err instanceof Error ? err.message : t('workforce.view.loadDataFailed');
+    failedEmployeePage = requestedPage;
     loadError.value = msg;
     message.error(msg);
   } finally {
@@ -1086,7 +1094,7 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
     <template v-else>
       <div v-if="loadError" class="wf-inline-error" role="alert">
         <span>{{ t('workforce.view.inlineRefreshError', { error: loadError }) }}</span>
-        <NButton size="tiny" secondary @click="loadWorkforceData()">{{ t('common.action.retry') }}</NButton>
+        <NButton size="tiny" secondary @click="changeEmployeePage(failedEmployeePage)">{{ t('common.action.retry') }}</NButton>
       </div>
 
       <NAlert v-if="detailError" type="warning">{{ t('workforce.view.detailErrorBanner', { error: detailError }) }}</NAlert>
