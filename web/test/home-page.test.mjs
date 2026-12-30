@@ -178,6 +178,39 @@ test('work descriptions match relevant templates in Chinese and English', () => 
   assert.ok(home.matchTemplates('对账', zh, 2).length <= 2);
 });
 
+test('signed-in homepage matches Korean workspace roles by name and inflected Hangul queries', async () => {
+  window.history.replaceState(null, '', '/#/?ws=ws1&view=market');
+  sessionStorage.clear();
+  setLocale('ko-KR', { persist: false });
+  const ws = { id: 'ws1', name: '팀', role: 'owner', version: 1 };
+  const template = {
+    ...publicOfficialFixtures[0], id: 'ws-minutes', scope: 'workspace', builtin_key: '', card: {},
+    content: { ...publicOfficialFixtures[0].content, name: '회의록 담당자', role: '결정 사항 기록' },
+  };
+  const m = await mount(async url => {
+    const u = String(url);
+    if (u.endsWith('/me')) return Response.json({ user: { id: 'u1', name: 'Kim', email: 'user@example.test', email_verified: true }, workspaces: [ws] });
+    if (u.includes('/workspaces?')) return Response.json({ items: [ws], total: 1 });
+    if (u.includes('/agent-templates?')) return Response.json({ items: [template], total: 1, page: 1, page_size: 50 });
+    if (u === '/home-media/manifest.json') return Response.json(manifest);
+    return Response.json({ items: [], total: 0 });
+  });
+  try {
+    const input = m.host.querySelector('textarea');
+    for (const query of ['회의록 담당자', '회의록을 작성해 주세요'.normalize('NFD')]) {
+      input.value = query;
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      await nextTick();
+      button(m.host, 'AI 직원 찾기').click();
+      await nextTick();
+      assert.equal(m.host.querySelector('.match-list .match-text strong')?.textContent, template.content.name);
+    }
+  } finally {
+    await m.cleanup();
+    setLocale('zh-CN', { persist: false });
+  }
+});
+
 test('media manifest keeps valid local entries and drops hotlinks or unknown actions', () => {
   const parsed = home.parseHomeMedia(manifest);
   assert.equal(parsed.rows.length, 2);

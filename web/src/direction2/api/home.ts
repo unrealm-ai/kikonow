@@ -105,13 +105,13 @@ export function fromAgentTemplate(template: AgentTemplate, locale: LocaleCode): 
 /** Template opened from the homepage in the full template page. */
 export interface HomeTemplateLaunch { templateId: string; official: boolean; action: 'detail' | 'create' }
 
-/** Han and Kana bigrams plus Latin and Arabic words, including accented Vietnamese text. */
+/** Han, Kana and Hangul bigrams plus Latin and Arabic words, including accented Vietnamese text. */
 export function matchTokens(text: string): string[] {
   const lower = text.normalize('NFC').toLowerCase();
   const tokens = new Set<string>();
   for (const word of lower.match(/[\p{Script=Latin}0-9][\p{Script=Latin}\p{M}0-9+#.-]*/gu) ?? []) if (word.length >= 2) tokens.add(word);
   for (const word of lower.match(/[\u0600-\u06ff]+/g) ?? []) if (word.length >= 2) tokens.add(word);
-  for (const run of lower.match(/[\u4e00-\u9fff\u3040-\u30ff]+/g) ?? []) {
+  for (const run of lower.match(/[\u4e00-\u9fff\u3040-\u30ff]+|\p{Script=Hangul}+/gu) ?? []) {
     if (run.length === 1) tokens.add(run);
     for (let i = 0; i + 1 < run.length; i++) tokens.add(run.slice(i, i + 2));
   }
