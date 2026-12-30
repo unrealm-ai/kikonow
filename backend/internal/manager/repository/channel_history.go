@@ -14,7 +14,7 @@ import (
 // The caller holds the Conversation row lock. Reserve one immutable interval
 // per authorized event before provider I/O. Successful Input admission, not
 // model execution or a native context receipt, advances the boundary.
-func prepareChannelHistory(ctx context.Context, tx *sql.Tx, inbox string, config []byte, provider, messageType string) (bool, error) {
+func prepareChannelHistory(ctx context.Context, tx *sql.Tx, inbox string, config []byte) (bool, error) {
 	var h struct {
 		Enabled bool `json:"enabled"`
 		Limit   int  `json:"limit"`
@@ -50,9 +50,6 @@ func prepareChannelHistory(ctx context.Context, tx *sql.Tx, inbox string, config
 		reason = "missing_trigger_time"
 	case !h.Enabled:
 		reason = "history_disabled"
-	case provider == "wecom" && messageType == "mixed":
-		// The current WeCom history reader can anchor only text records.
-		reason = "wecom_mixed_history_anchor_unavailable"
 	}
 	var snapshot any
 	status = "pending"
@@ -281,7 +278,7 @@ func validateHistorySnapshotItems(items []service.ChannelHistoryItem, provider, 
 		valid := item.MessageID != "" && len(item.MessageID) <= 256 && item.RecordKey == "" && item.MessageID != trigger && item.MessageID != previous && item.CreatedAtMS >= previousAt && item.CreatedAtMS <= cutoff
 		if provider == "wecom" {
 			key = item.RecordKey
-			valid = item.MessageID == "" && len(key) > 0 && len(key) <= 256 && item.SenderType == "unknown" && item.SenderIDType == "" && len(item.Mentions) == 0 && item.CreatedAtMS >= cutoff-7*86400000 && item.CreatedAtMS <= cutoff+1000
+			valid = item.MessageID == "" && len(key) > 0 && len(key) <= 256 && item.SenderType == "unknown" && item.SenderIDType == "" && len(item.Mentions) == 0 && item.CreatedAtMS >= cutoff-7*86400000 && item.CreatedAtMS%1000 == 0 && item.CreatedAtMS < cutoff/1000*1000 && (previousAt == 0 || item.CreatedAtMS > previousAt/1000*1000)
 		}
 		if !valid || seen[key] || len(item.SenderID) > 256 || len(item.SenderType) > 64 || len(item.MessageType) > 64 || item.CreatedAtMS <= 0 || size > 32768 {
 			return service.Fail("invalid_argument", 400, "历史范围无效")

@@ -11,9 +11,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/unrealm-ai/kikonow/event-hub/internal/channelhistory"
@@ -29,6 +29,20 @@ type wecomHistoryRecord struct {
 	Text   struct {
 		Content string `json:"content"`
 	} `json:"text"`
+	File struct {
+		Name string `json:"file_name"`
+	} `json:"file"`
+	Mixed struct {
+		Items []struct {
+			Type string `json:"msg_type"`
+			Text struct {
+				Content string `json:"content"`
+			} `json:"text"`
+			File struct {
+				Name string `json:"file_name"`
+			} `json:"file"`
+		} `json:"items"`
+	} `json:"mixed"`
 }
 type wecomHistoryPage struct {
 	Messages []wecomHistoryRecord `json:"messages"`
@@ -182,41 +196,55 @@ func parseWecomHistoryTime(raw string) (int64, error) {
 	return t.UnixMilli(), nil
 }
 
-func wecomMentionName(text string) string {
-	if !strings.HasPrefix(text, "@") || strings.Count(text, "@") != 1 {
-		return ""
-	}
-	name := text[1:]
-	for i, r := range name {
-		if unicode.IsSpace(r) {
-			name = name[:i]
-			break
+// History file identifiers are not stable authorization or attachment URLs.
+// Preserve their names/types as quoted metadata, never fetch file bodies here.
+func wecomHistoryText(record wecomHistoryRecord) string {
+	file := func(name string) string {
+		name = strings.TrimSpace(strings.Map(func(r rune) rune {
+			if r < 32 || r == 127 {
+				return ' '
+			}
+			return r
+		}, name))
+		if len([]rune(name)) > 256 {
+			name = string([]rune(name)[:256])
 		}
-		if r < 32 {
-			return ""
+		if name == "" {
+			return "[文件，未读取正文]"
+		}
+		return fmt.Sprintf("[文件：%q，未读取正文]", name)
+	}
+	switch record.Type {
+	case "text":
+		return record.Text.Content
+	case "file":
+		return file(record.File.Name)
+	case "mixed":
+		var parts []string
+		for _, item := range record.Mixed.Items {
+			switch item.Type {
+			case "text":
+				parts = append(parts, item.Text.Content)
+			case "file":
+				parts = append(parts, file(item.File.Name))
+			default:
+				parts = append(parts, "[非文本消息，未读取附件内容]")
+			}
+		}
+		if len(parts) > 0 {
+			return strings.Join(parts, "\n")
 		}
 	}
-	if name == "" || utf8.RuneCountInString(name) > 100 {
-		return ""
-	}
-	return name
+	return "[非文本消息，未读取附件内容]"
 }
-func wecomMentions(text, name string) bool {
-	for _, token := range strings.Fields(text) {
-		if token == "@"+name {
-			return true
-		}
-	}
-	return false
-}
+
 func fetchWecomHistory(ctx context.Context, b Binding, j channelhistory.Job, gate channelhistory.Gate) (channelhistory.Snapshot, error) {
 	client := &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return fetchWecomHistoryWithHTTP(ctx, b, j, gate, client, wecomAPIOrigin, time.Now())
 }
 func fetchWecomHistoryWithHTTP(ctx context.Context, b Binding, j channelhistory.Job, gate channelhistory.Gate, client *http.Client, origin string, now time.Time) (channelhistory.Snapshot, error) {
 	empty := channelhistory.Snapshot{JobID: j.ID, TriggerID: j.TriggerID, Messages: []channelhistory.Message{}}
-	name := wecomMentionName(j.TriggerText)
-	if !validWecomHistoryJob(b, j, name) {
+	if !validWecomHistoryJob(b, j) {
 		return empty, wecomHistoryError{code: "wecom_recent_context_unavailable", step: "validate_request"}
 	}
 	if gate == nil {
@@ -227,12 +255,10 @@ func fetchWecomHistoryWithHTTP(ctx context.Context, b Binding, j channelhistory.
 	}
 	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	h := wecomHistoryHTTP{client: client, origin: origin, gate: gate, job: j}
-	token, err := h.connect(ctx, b, "messages")
-	if err != nil {
-		return empty, err
-	}
-	end := (j.TriggerTimeMS + 999) / 1000 * 1000
+	// Provider history timestamps have only second precision. The authenticated
+	// callback supplies a receive timestamp, not a history message identifier.
+	// Exclude both boundary seconds; messages in them cannot be ordered safely.
+	end := j.TriggerTimeMS / 1000 * 1000
 	start := end - 7*86400000 + 60000
 	minimum := (now.UnixMilli()+999)/1000*1000 - 7*86400000 + 60000
 	if minimum > start {
@@ -241,6 +267,24 @@ func fetchWecomHistoryWithHTTP(ctx context.Context, b Binding, j channelhistory.
 	if start >= end {
 		return empty, wecomHistoryError{code: "wecom_recent_context_out_of_range", step: "validate_request"}
 	}
+	if j.PreviousTriggerTimeMS > 0 {
+		lower := j.PreviousTriggerTimeMS/1000*1000 + 1000
+		if lower >= end {
+			if err := gate(ctx, j); err != nil {
+				return empty, err
+			}
+			return wecomHistorySnapshot(empty, []channelhistory.Message{}, false)
+		}
+		if lower > start {
+			start = lower
+		}
+	}
+	h := wecomHistoryHTTP{client: client, origin: origin, gate: gate, job: j}
+	token, err := h.connect(ctx, b, "messages")
+	if err != nil {
+		return empty, err
+	}
+
 	var cursor string
 	seen := map[string]bool{}
 	descending := []channelhistory.Message{}
@@ -266,28 +310,18 @@ func fetchWecomHistoryWithHTTP(ctx context.Context, b Binding, j channelhistory.
 			if e != nil || at < start || at > end || !validWecomID(record.UserID) || record.Type == "" || len(record.Type) > 64 || len(record.Name) > 256 {
 				return empty, wecomHistoryError{code: "wecom_history_invalid_record", step: "validate_history"}
 			}
-			text := record.Text.Content
-			if record.Type != "text" {
-				text = "[非文本消息，未读取附件内容]"
-			}
+			text := wecomHistoryText(record)
 			descending = append(descending, channelhistory.Message{RecordKey: fmt.Sprintf("page:%d:record:%d", pageNumber, index), SenderID: record.UserID, SenderName: record.Name, SenderType: "unknown", TimeMS: at, Type: record.Type, Text: text})
 		}
-		selected, done, e := selectWecomRecent(descending, j, name, !*page.HasMore)
+		selected, done, e := selectWecomRecent(descending, j, !*page.HasMore)
 		if e != nil {
 			return empty, e
 		}
 		if done {
-			empty.Messages = selected
-			raw, e := json.Marshal(selected)
-			if e != nil {
-				return empty, e
-			}
-			hash := sha256.Sum256(raw)
-			empty.Digest = hex.EncodeToString(hash[:])
 			if err = gate(ctx, j); err != nil {
 				return empty, err
 			}
-			return empty, nil
+			return wecomHistorySnapshot(empty, selected, *page.HasMore || len(wecomBeforeBoundary(descending, j)) > j.Limit)
 		}
 		if !*page.HasMore {
 			break
@@ -295,44 +329,54 @@ func fetchWecomHistoryWithHTTP(ctx context.Context, b Binding, j channelhistory.
 		seen[page.Cursor] = true
 		cursor = page.Cursor
 	}
-	return empty, wecomHistoryError{code: "wecom_recent_anchor_unavailable", step: "match_trigger"}
+	// The bounded page budget is exhausted; return only the already authorized
+	// records, rather than discard useful context or fetch indefinitely.
+	selected, _, e := selectWecomRecent(descending, j, true)
+	if e != nil {
+		return empty, e
+	}
+	if err = gate(ctx, j); err != nil {
+		return empty, err
+	}
+	return wecomHistorySnapshot(empty, selected, true)
 }
-func selectWecomRecent(rows []channelhistory.Message, j channelhistory.Job, name string, exhausted bool) ([]channelhistory.Message, bool, error) {
-	anchor := -1
-	covered := exhausted
-	for i, row := range rows {
-		delta := row.TimeMS - j.TriggerTimeMS
-		if row.Text == j.TriggerText && wecomMentionName(row.Text) == name && delta >= -5000 && delta <= 5000 {
-			if anchor >= 0 {
-				return nil, false, wecomHistoryError{code: "wecom_recent_anchor_ambiguous", step: "match_trigger"}
-			}
-			anchor = i
-		}
-		if row.TimeMS < j.TriggerTimeMS-5000 {
-			covered = true
+
+func wecomHistorySnapshot(snapshot channelhistory.Snapshot, items []channelhistory.Message, truncated bool) (channelhistory.Snapshot, error) {
+	raw, err := json.Marshal(items)
+	if err != nil {
+		return snapshot, err
+	}
+	hash := sha256.Sum256(raw)
+	snapshot.Messages = items
+	snapshot.Digest = hex.EncodeToString(hash[:])
+	snapshot.Truncated = truncated
+	return snapshot, nil
+}
+
+func wecomBeforeBoundary(rows []channelhistory.Message, j channelhistory.Job) []channelhistory.Message {
+	upper := j.TriggerTimeMS / 1000 * 1000
+	lower := int64(0)
+	if j.PreviousTriggerTimeMS > 0 {
+		lower = j.PreviousTriggerTimeMS / 1000 * 1000
+	}
+	out := make([]channelhistory.Message, 0, len(rows))
+	for _, row := range rows {
+		if row.TimeMS < upper && row.TimeMS > lower {
+			out = append(out, row)
 		}
 	}
-	if !covered || anchor < 0 {
+	// Provider pages have newest pages first, records ascending within a page.
+	// Keep provider order for equal-second records; don't collapse identical text.
+	sort.SliceStable(out, func(i, j int) bool { return out[i].TimeMS > out[j].TimeMS })
+	return out
+}
+
+func selectWecomRecent(rows []channelhistory.Message, j channelhistory.Job, exhausted bool) ([]channelhistory.Message, bool, error) {
+	before := wecomBeforeBoundary(rows, j)
+	if len(before) < j.Limit && !exhausted {
 		return nil, false, nil
 	}
-	before := rows[anchor+1:]
-	boundary := -1
-	for i, row := range before {
-		if wecomMentions(row.Text, name) {
-			boundary = i
-			break
-		}
-	}
-	if boundary < 0 && len(before) < j.Limit && !exhausted {
-		return nil, false, nil
-	}
-	count := len(before)
-	if boundary >= 0 && boundary < count {
-		count = boundary
-	}
-	if count > j.Limit {
-		count = j.Limit
-	}
+	count := min(len(before), j.Limit)
 	out := make([]channelhistory.Message, 0, count)
 	size, runes := 0, 0
 	for i := count - 1; i >= 0; i-- {
@@ -418,6 +462,6 @@ func listWecomRecentGroups(ctx context.Context, b Binding, range_ *WecomGroupRan
 	return out, nil
 }
 
-func validWecomHistoryJob(b Binding, j channelhistory.Job, name string) bool {
-	return b.Provider == "wecom" && j.Mode == "wecom_recent" && j.ThreadID == "" && j.ChatID != "" && j.TenantID == b.Credentials.AppID && name != "" && j.TriggerTimeMS > 0 && j.Limit >= 1 && j.Limit <= 100
+func validWecomHistoryJob(b Binding, j channelhistory.Job) bool {
+	return b.Enabled && b.Provider == "wecom" && j.Mode == "wecom_recent" && j.ThreadID == "" && j.ChatID != "" && j.TenantID == b.Credentials.AppID && j.TriggerTimeMS > 0 && j.Limit >= 1 && j.Limit <= 100 && ((j.PreviousTriggerID == "" && j.PreviousTriggerTimeMS == 0) || (j.PreviousTriggerID != "" && j.PreviousTriggerID != j.TriggerID && j.PreviousTriggerTimeMS > 0 && j.PreviousTriggerTimeMS <= j.TriggerTimeMS))
 }

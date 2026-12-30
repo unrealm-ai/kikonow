@@ -42,7 +42,7 @@ func TestEmployeeScopedGroupAndThreadRouting(t *testing.T) {
 					EventV2Base: &larkevent.EventV2Base{Header: &larkevent.EventHeader{EventID: "event", AppID: binding.Credentials.AppID, TenantKey: "tenant"}},
 					Event: &larkim.P2MessageReceiveV1Data{
 						Sender:  &larkim.EventSender{SenderId: &larkim.UserId{OpenId: ptr("sender")}, SenderType: ptr(tc.senderType)},
-						Message: &larkim.EventMessage{MessageId: ptr("message"), ParentId: ptr("trusted-parent"), ChatId: ptr("chat"), ChatType: ptr(tc.chat), ThreadId: ptr(tc.thread), MessageType: ptr("text"), Content: ptr(string(content))},
+						Message: &larkim.EventMessage{MessageId: ptr("message"), ParentId: ptr("trusted-parent"), RootId: ptr("unrelated-root"), ChatId: ptr("chat"), ChatType: ptr(tc.chat), ThreadId: ptr(tc.thread), MessageType: ptr("text"), Content: ptr(string(content))},
 					},
 				}
 				if tc.mention != "" {
@@ -62,6 +62,9 @@ func TestEmployeeScopedGroupAndThreadRouting(t *testing.T) {
 				}
 				if got.ReplyMessageID != wantQuote {
 					t.Fatalf("quote escaped the main private conversation: %+v", got)
+				}
+				if got.Quote == nil || got.Quote.MessageID != "trusted-parent" || got.Quote.Text != "" {
+					t.Fatal("parent reference lost or fabricated", got.Quote)
 				}
 				if got.ThreadID != tc.thread || got.BindingID != binding.ID {
 					t.Fatalf("lost routing identity: %+v", got)

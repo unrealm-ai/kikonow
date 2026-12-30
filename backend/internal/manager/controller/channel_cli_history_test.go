@@ -113,3 +113,74 @@ func TestWecomOfficeMediaIssuanceAndReferenceClassification(t *testing.T) {
 		t.Fatal(fields)
 	}
 }
+
+func TestFeishuInitialQuoteLookupRequiresExactProviderChat(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{"/open-apis/im/v1/messages/om_quoted", true},
+		{"/open-apis/im/v1/messages/mget?message_ids=om_quoted", true},
+		{"/open-apis/im/v1/messages/om_quoted/resources/file_fixture", false},
+		{"/open-apis/im/v1/messages/om_quoted/read_users", false},
+	} {
+		u, _ := url.Parse(tc.path)
+		a, _, ok := feishuHistoryScopes("GET", u, nil)
+		if !ok || len(a) != 1 || a[0].quotedLookup != tc.want {
+			t.Fatal(tc, a)
+		}
+	}
+	required := map[string]string{"om_quoted": "oc_current"}
+	requested := map[string]bool{"om_quoted": true}
+	for _, tc := range []struct {
+		body string
+		want bool
+	}{
+		{`{"code":0,"data":{"items":[{"message_id":"om_quoted","chat_id":"oc_current"}]}}`, true},
+		{`{"code":0,"data":{"items":[{"message_id":"om_quoted","chat_id":"oc_other"}]}}`, false},
+		{`{"code":0,"data":{"items":[{"message_id":"om_quoted"}]}}`, false},
+		{`{"code":0,"data":{"items":[{"message_id":"om_other","chat_id":"oc_current"}]}}`, false},
+		{`{"code":0,"data":{"items":[{"message_id":"om_root","chat_id":"oc_current","body":{"content":"{\"file_key\":\"file_root\",\"file_name\":\"report.pdf\"}"}}]}}`, false},
+		{`{"code":0,"data":{"items":[{"message_id":"om_quoted","chat_id":"oc_current","body":{"content":"{\"file_key\":\"file_direct_parent\",\"file_name\":\"report.pdf\"}"}}]}}`, true},
+		{`{"code":0,"data":{"items":[]}}`, false},
+		{`{"code":999,"msg":"provider denied"}`, true},
+	} {
+		if feishuQuotedMessagesMatch([]byte(tc.body), required, requested) != tc.want {
+			t.Fatal(tc)
+		}
+	}
+}
+
+func TestFeishuQuoteOnlyRoutesAndMixedEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		method, path, body string
+		lookup, attachment bool
+	}{
+		{"GET", "/open-apis/im/v1/messages/om_parent", "", true, false},
+		{"GET", "/open-apis/im/v1/messages/om_parent/resources/file_parent", "", false, true},
+		{"POST", "/open-apis/im/v1/messages/om_parent/forward", "", false, false},
+		{"POST", "/open-apis/im/v1/messages/om_parent/merge_forward", "", false, false},
+		{"POST", "/open-apis/im/v1/messages/merge_forward", `{"message_id_list":["om_parent"]}`, false, false},
+		{"GET", "/open-apis/im/v1/messages?container_id_type=thread&container_id=omt_parent", "", false, false},
+		{"POST", "/open-apis/im/v1/threads/omt_parent/forward", "", false, false},
+	} {
+		u, _ := url.Parse(tc.path)
+		a, _, ok := feishuHistoryScopes(tc.method, u, []byte(tc.body))
+		if !ok || len(a) != 1 || !a[0].read || a[0].quotedLookup != tc.lookup || a[0].quotedAttachment != tc.attachment {
+			t.Fatal(tc, a, ok)
+		}
+	}
+	quotes := map[string]string{"om_parent": "oc_group"}
+	requested := map[string]bool{"om_parent": true, "om_normal": true}
+	good := []byte(`{"code":0,"data":{"items":[{"message_id":"om_parent","chat_id":"oc_group","thread_id":"omt_quote"},{"message_id":"om_normal","chat_id":"oc_group","thread_id":"omt_normal"}]}}`)
+	if !feishuQuotedMessagesMatch(good, quotes, requested) {
+		t.Fatal("valid mixed result denied")
+	}
+	if got := cliHistoryResources("feishu", feishuHistoryWithoutQuotes(good, quotes)); !reflect.DeepEqual(got, []string{"om_normal", "thread:omt_normal"}) {
+		t.Fatal("quote-only message/thread leaked into ordinary proof", got)
+	}
+	bad := []byte(`{"code":0,"data":{"items":[{"message_id":"om_parent","chat_id":"oc_other"},{"message_id":"om_normal","chat_id":"oc_group"}]}}`)
+	if feishuQuotedMessagesMatch(bad, quotes, requested) {
+		t.Fatal("repeat lookup accepted foreign parent")
+	}
+}

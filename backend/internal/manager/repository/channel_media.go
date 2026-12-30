@@ -49,6 +49,9 @@ const mediaMaxAttempts = 3
 // Claiming a lease consumes one download-and-store attempt. Lost workers
 // cannot evade the budget: an expired final lease is reconciled, not reclaimed.
 func (s *Store) ClaimMedia(ctx context.Context, mgr *service.Service) (*service.MediaJob, error) {
+	if err := s.discardObsoleteMedia(ctx); err != nil {
+		return nil, err
+	}
 	if err := s.reconcileExpiredMedia(ctx, mgr); err != nil {
 		return nil, err
 	}
@@ -69,6 +72,25 @@ func (s *Store) ClaimMedia(ctx context.Context, mgr *service.Service) (*service.
 	}
 	err = json.Unmarshal(raw, &j.MediaReference)
 	return &j, err
+}
+
+// Drop encrypted locators only for accepted media that can never become
+// claimable again: archived conversation or a permanently older identity /
+// connection generation. Temporary disabled/permission/network states may
+// recover and must not be converted into terminal failures.
+func (s *Store) discardObsoleteMedia(ctx context.Context) error {
+	_, err := s.DB.ExecContext(ctx, `WITH obsolete AS (
+ SELECT m.inbox_id,m.ordinal FROM manager_channel_media m
+ JOIN manager_channel_inbox n ON n.id=m.inbox_id
+ JOIN platform_channel_bindings b ON b.id=n.binding_id
+ JOIN manager_conversations c ON c.id=n.conversation_id
+ WHERE n.status='accepted' AND m.path IS NULL AND m.error_code IS NULL
+ AND (m.lease_until IS NULL OR m.lease_until<=now())
+ AND (c.lifecycle='archived' OR n.identity_epoch<b.identity_epoch OR n.connection_generation<b.connection_generation)
+ ORDER BY n.created_at,m.ordinal FOR UPDATE OF m SKIP LOCKED LIMIT 32
+ ) UPDATE manager_channel_media m SET locator='{}'::jsonb,error_code='unavailable',lease_token=NULL,lease_until=NULL
+ FROM obsolete o WHERE (m.inbox_id,m.ordinal)=(o.inbox_id,o.ordinal)`)
+	return err
 }
 
 type mediaSettlement struct {

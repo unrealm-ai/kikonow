@@ -216,3 +216,45 @@ func TestChannelMediaReconcilesPublishedFileAfterFinalLeaseExpires(t *testing.T)
 		t.Fatal("recovered attachment not delivered to inbox", state)
 	}
 }
+
+func TestAcceptedObsoleteMediaLocatorIsDiscarded(t *testing.T) {
+	for _, state := range []string{"archived", "old_generation", "temporary_disabled"} {
+		t.Run(state, func(t *testing.T) {
+			db, m, store, _, _, _, binding := channelManagerFixture(t)
+			ctx := t.Context()
+			v := inboundFixture(binding, "media-obsolete", "alice")
+			v.MessageType = "file"
+			v.Text = ""
+			v.Media = []manager.MediaReference{{Kind: "file", Name: "report.pdf", Locator: "encrypted-fixture"}}
+			box, err := store.ReceiveChannel(ctx, v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = store.ProcessChannelInbox(ctx, m); err != nil {
+				t.Fatal(err)
+			}
+			switch state {
+			case "archived":
+				reviewExec(t, db, `UPDATE manager_conversations SET lifecycle='archived', archived_at=now() WHERE id=(SELECT conversation_id FROM manager_channel_inbox WHERE id=$1)`, box.ID)
+			case "old_generation":
+				reviewExec(t, db, `UPDATE platform_channel_bindings SET connection_generation=connection_generation+1 WHERE id=$1`, binding)
+			case "temporary_disabled":
+				reviewExec(t, db, `UPDATE platform_channel_bindings SET enabled=false WHERE id=$1`, binding)
+			}
+			if job, err := store.ClaimMedia(ctx, m); err != nil || job != nil {
+				t.Fatal("obsolete/disabled media became claimable", job, err)
+			}
+			var locator, code string
+			if err = db.QueryRow(`SELECT locator::text,COALESCE(error_code,'') FROM manager_channel_media WHERE inbox_id=$1`, box.ID).Scan(&locator, &code); err != nil {
+				t.Fatal(err)
+			}
+			if state == "temporary_disabled" {
+				if !strings.Contains(locator, "encrypted-fixture") || code != "" {
+					t.Fatal("recoverable locator discarded")
+				}
+			} else if locator != "{}" || code != "unavailable" {
+				t.Fatal("obsolete locator retained", code)
+			}
+		})
+	}
+}

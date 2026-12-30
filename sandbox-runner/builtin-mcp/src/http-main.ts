@@ -66,7 +66,7 @@ try {
   const { createFileTools } = await import('./files.js');
   const { startHttp } = await import('./http.js');
   const importsMS = elapsed(importsStarted);
-  phase = 'initialization';
+  phase = 'process_store_initialization';
   let stop = () => {};
   const stopped = new Promise<void>((resolve) => {
     stop = resolve;
@@ -80,14 +80,17 @@ try {
   const guard = new StateGuard(config.state_directory, config.cwd);
   let worker: InstanceType<typeof FileWorker> | undefined;
   try {
+    phase = 'state_guard_initialization';
     const guardStarted = performance.now();
     await guard.initialize();
     const guardMS = elapsed(guardStarted);
+    phase = 'file_worker_initialization';
     const fileWorkerStarted = performance.now();
     const tools = createFileTools(config.cwd, guard);
     worker = new FileWorker(config, log);
     const workerTiming = await worker.connect(tools, config.cwd);
     const fileWorkerMS = elapsed(fileWorkerStarted);
+    phase = 'http_initialization';
     const httpReadyStarted = performance.now();
     const host = await startHttp({
       config,

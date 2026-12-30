@@ -17,6 +17,21 @@ type ChannelMessageMetadata struct {
 	SenderIDType   string           `json:"sender_id_type,omitempty"`
 	Mentions       []ChannelMention `json:"mentions,omitempty"`
 	QuotedText     string           `json:"quoted_text,omitempty"`
+	Quote          *ChannelQuote    `json:"quote,omitempty"`
+}
+
+// ChannelQuote keeps only provider-supplied display metadata and local
+// attachment ordinals. It is not a human-confirmation or sender identity.
+type ChannelQuote struct {
+	MessageID   string            `json:"message_id,omitempty"`
+	MessageType string            `json:"message_type,omitempty"`
+	Text        string            `json:"text,omitempty"`
+	Attachments []QuoteAttachment `json:"attachments,omitempty"`
+}
+type QuoteAttachment struct {
+	Kind    string `json:"kind"`
+	Name    string `json:"name,omitempty"`
+	Ordinal *int   `json:"ordinal,omitempty"`
 }
 
 type MediaReference struct {
@@ -56,6 +71,7 @@ type ChannelInbound struct {
 	SenderID             string           `json:"sender_id"`
 	Text                 string           `json:"text"`
 	QuotedText           string           `json:"quoted_text,omitempty"`
+	Quote                *ChannelQuote    `json:"quote,omitempty"`
 	MessageType          string           `json:"message_type"`
 	BotMentioned         bool             `json:"bot_mentioned"`
 	Mentions             []ChannelMention `json:"mentions,omitempty"`

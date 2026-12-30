@@ -66,6 +66,18 @@ func TestManagerRichChannelInputUsesNormalPermissionPath(t *testing.T) {
 			if err := s.ProcessChannelInbox(ctx, m); err != nil {
 				t.Fatal(err)
 			}
+			if test.provider == "wecom" {
+				jobs, err := s.ClaimChannelHistory(ctx, 1)
+				if err != nil || len(jobs) != 1 {
+					t.Fatal("admitted mixed message did not request group history", jobs, err)
+				}
+				if err = s.CompleteChannelHistory(ctx, jobs[0].ID, manager.ChannelHistoryCompletion{LeaseToken: jobs[0].LeaseToken, Snapshot: manager.ChannelHistorySnapshot{Status: "complete", Items: []manager.ChannelHistoryItem{}}}); err != nil {
+					t.Fatal(err)
+				}
+				if err = s.ProcessChannelInbox(ctx, m); err != nil {
+					t.Fatal(err)
+				}
+			}
 			var text, raw, kind, reason string
 			if err := db.QueryRow(`SELECT i.text,n.text,n.message_type,j.snapshot->>'error_code' FROM manager_channel_inbox n JOIN manager_inputs i ON n.input_id=i.id JOIN manager_channel_history_jobs j ON j.inbox_id=n.id WHERE n.provider_event_id=$1`, v.ProviderEventID).Scan(&text, &raw, &kind, &reason); err != nil {
 				t.Fatal(err)
@@ -74,7 +86,7 @@ func TestManagerRichChannelInputUsesNormalPermissionPath(t *testing.T) {
 			wantReason := "history_disabled"
 			if test.provider == "wecom" {
 				want += "\n\n[用户引用的内容，原始身份未核验]\n" + test.quoted
-				wantReason = "wecom_mixed_history_anchor_unavailable"
+				wantReason = ""
 			}
 			if text != want || raw != v.Text || kind != test.kind || reason != wantReason {
 				t.Fatal(text, raw, kind, reason)

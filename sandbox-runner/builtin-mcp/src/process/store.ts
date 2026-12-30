@@ -10,9 +10,10 @@ import {
   openSync,
   readFileSync,
   renameSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { CallToolResult } from '@modelcontextprotocol/server';
 import type {
@@ -147,6 +148,72 @@ function decode<T>(row: Record<string, SQLOutputValue> | undefined): T | undefin
   return JSON.parse(row.body) as T;
 }
 
+// Only the two known historical storage layouts may be upgraded. An arbitrary
+// absolute path, even with matching IDs, is not evidence of a valid relocation.
+export function processStoreScopes(config: ProcessConfig): {
+  scope: string;
+  legacyScopes: ReadonlySet<string>;
+} {
+  const stateDir = resolve(config.state_directory);
+  const makeScope = (directory: string) =>
+    JSON.stringify([
+      config.workspace_id,
+      config.session_id,
+      config.environment_instance_id,
+      directory,
+    ]);
+  const scope = makeScope(stateDir);
+  const scopedSuffix = join(
+    'workspaces',
+    config.workspace_id,
+    'environments',
+    config.environment_instance_id,
+    'sessions',
+    config.session_id,
+    'runner',
+    'processes',
+  );
+  const legacySuffix = join(
+    'workspaces',
+    config.workspace_id,
+    'sessions',
+    config.session_id,
+    'runner',
+    'processes',
+  );
+  const legacyScopes = new Set<string>();
+  if (stateDir.endsWith(sep + scopedSuffix)) {
+    const prefix = stateDir.slice(0, -scopedSuffix.length);
+    legacyScopes.add(makeScope(join(prefix, legacySuffix)));
+    // Container storage root was renamed from kikoteam to kikonow. Leave
+    // custom roots and the reverse direction untouched.
+    if (prefix === '/mnt/kikonow/') {
+      legacyScopes.add(makeScope(join('/mnt/kikoteam', scopedSuffix)));
+      legacyScopes.add(makeScope(join('/mnt/kikoteam', legacySuffix)));
+    }
+  }
+  return { scope, legacyScopes };
+}
+
+function replaceWitness(witness: string, scope: string, directory: string): void {
+  // Exclusive creation avoids following a preexisting temporary-file link.
+  const tmp = `${witness}.${randomBytes(16).toString('hex')}.tmp`;
+  const fd = openSync(tmp, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600);
+  try {
+    try {
+      writeFileSync(fd, scope);
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(tmp, witness);
+    syncDirectory(directory);
+  } catch (error) {
+    if (existsSync(tmp)) unlinkSync(tmp);
+    throw error;
+  }
+}
+
 export class ProcessStore {
   private readonly db: DatabaseSync;
   private broken = false;
@@ -162,42 +229,8 @@ export class ProcessStore {
       );
       // The EXCLUSIVE connection retains its lock between transactions. A
       // second Server cannot observe or modify this store until we close it.
-      const stateDir = resolve(config.state_directory);
-      const scope = JSON.stringify([
-        config.workspace_id,
-        config.session_id,
-        config.environment_instance_id,
-        stateDir,
-      ]);
-      const scopedSuffix = join(
-        'workspaces',
-        config.workspace_id,
-        'environments',
-        config.environment_instance_id,
-        'sessions',
-        config.session_id,
-        'runner',
-        'processes',
-      );
-      let legacyScope: string | undefined;
-      if (stateDir.endsWith(scopedSuffix)) {
-        const prefix = stateDir.slice(0, -scopedSuffix.length);
-        legacyScope = JSON.stringify([
-          config.workspace_id,
-          config.session_id,
-          config.environment_instance_id,
-          join(
-            prefix,
-            'workspaces',
-            config.workspace_id,
-            'sessions',
-            config.session_id,
-            'runner',
-            'processes',
-          ),
-        ]);
-      }
-      let migratedLegacy = false;
+      const { scope, legacyScopes } = processStoreScopes(config);
+      let storedWitness: string | undefined;
       this.transaction(() => {
         if (fresh) {
           this.db.exec(SCHEMA);
@@ -208,14 +241,23 @@ export class ProcessStore {
         const version = this.get('SELECT value FROM meta WHERE key=?', 'version')?.value;
         const storedScope = this.get('SELECT value FROM meta WHERE key=?', 'scope')?.value;
         if (version !== '1' && version !== '2') throw new StoreFailure();
+        if (
+          typeof storedScope !== 'string' ||
+          (storedScope !== scope && !legacyScopes.has(storedScope))
+        )
+          throw new StoreFailure();
+        // Read and validate the witness under the SQLite exclusive lock before
+        // changing the DB. A current DB with a known legacy witness is exactly
+        // the interruption window after a committed scope migration.
+        storedWitness = existsSync(witness) ? readFileSync(witness, 'utf8') : undefined;
+        if (
+          storedWitness !== undefined &&
+          storedWitness !== storedScope &&
+          !(storedScope === scope && legacyScopes.has(storedWitness))
+        )
+          throw new StoreFailure();
         if (storedScope !== scope) {
-          if (legacyScope && storedScope === legacyScope) {
-            // One-way upgrade from pre-environment workspaces/<W>/sessions/<sid>/runner layout.
-            this.run('UPDATE meta SET value=? WHERE key=?', scope, 'scope');
-            migratedLegacy = true;
-          } else {
-            throw new StoreFailure();
-          }
+          this.run('UPDATE meta SET value=? WHERE key=?', scope, 'scope');
         }
         if (version === '1') {
           this.run('INSERT INTO meta VALUES (?, ?)', 'activity_revision', '0');
@@ -232,41 +274,10 @@ export class ProcessStore {
       const key = this.get('SELECT value FROM meta WHERE key=?', 'cursor_key')?.value;
       if (typeof key !== 'string' || !/^[0-9a-f]{64}$/.test(key)) throw new StoreFailure();
       this.key = Buffer.from(key, 'hex');
-      if (!existsSync(witness)) {
-        const fd = openSync(
-          witness,
-          constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY,
-          0o600,
-        );
-        try {
-          writeFileSync(fd, scope);
-          fsyncSync(fd);
-        } finally {
-          closeSync(fd);
-        }
-        syncDirectory(config.state_directory);
-      } else {
-        const storedWitness = readFileSync(witness, 'utf8');
-        if (storedWitness !== scope) {
-          if (migratedLegacy && legacyScope && storedWitness === legacyScope) {
-            const tmp = `${witness}.tmp`;
-            const fd = openSync(
-              tmp,
-              constants.O_CREAT | constants.O_TRUNC | constants.O_WRONLY,
-              0o600,
-            );
-            try {
-              writeFileSync(fd, scope);
-              fsyncSync(fd);
-            } finally {
-              closeSync(fd);
-            }
-            renameSync(tmp, witness);
-            syncDirectory(config.state_directory);
-          } else {
-            throw new StoreFailure();
-          }
-        }
+      if (storedWitness !== scope) {
+        // The database migration is durable first; creating or replacing the
+        // witness is atomic and restartable if the process exits between them.
+        replaceWitness(witness, scope, config.state_directory);
       }
     } catch (error) {
       this.db.close();

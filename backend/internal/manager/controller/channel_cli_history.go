@@ -14,14 +14,19 @@ type channelCLIHistoryStore interface {
 	ChannelCLIHistory(context.Context, service.DelegationIdentity, string, string, string) (string, error)
 	ChannelCLIHistoryEvidence(context.Context, service.DelegationIdentity, string, string, string, string, []string) error
 	ChannelCLIHistoryResource(context.Context, service.DelegationIdentity, string, string, string) (string, string, error)
+	ChannelCLIQuotedMessage(context.Context, service.DelegationIdentity, string, string) (string, string, error)
+	ChannelCLIQuoteEvidence(context.Context, service.DelegationIdentity, string, string) error
+	ChannelCLIQuoteAttachment(context.Context, service.DelegationIdentity, string, string) (string, string, error)
 	ChannelCLIOfficeEvidence(context.Context, service.DelegationIdentity, string, string, []string) error
 	ChannelCLIOfficeResource(context.Context, service.DelegationIdentity, string, string) (string, error)
 }
 
 type cliHistoryAccess struct {
-	chat, resource string
-	read           bool
-	valid          bool
+	chat, resource   string
+	read             bool
+	valid            bool
+	quotedLookup     bool
+	quotedAttachment bool
 }
 
 func feishuHistoryAccess(method string, target *url.URL) cliHistoryAccess {
@@ -39,7 +44,7 @@ func feishuHistoryAccess(method string, target *url.URL) cliHistoryAccess {
 			return cliHistoryAccess{chat: q.Get("container_id"), read: true, valid: valid && q.Get("container_id_type") == "chat"}
 		}
 		if len(p) > 1 && (method == "GET" || (method == "POST" && len(p) == 3 && (p[2] == "forward" || p[2] == "merge_forward"))) {
-			return cliHistoryAccess{resource: p[1], read: true, valid: strings.HasPrefix(p[1], "om_")}
+			return cliHistoryAccess{resource: p[1], read: true, valid: strings.HasPrefix(p[1], "om_"), quotedLookup: method == "GET" && len(p) == 2, quotedAttachment: method == "GET" && len(p) == 4 && p[2] == "resources" && p[3] != ""}
 		}
 	}
 	return cliHistoryAccess{valid: true}
@@ -71,6 +76,9 @@ func feishuHistoryScopes(method string, target *url.URL, body []byte) ([]cliHist
 			ids = append(ids, strings.Split(v, ",")...)
 		}
 		valid := byIDs(ids)
+		for i := range accesses {
+			accesses[i].quotedLookup = true
+		}
 		return accesses, body, valid
 	}
 	if method == "GET" && strings.HasPrefix(route, "/open-apis/im/v1/files/") && strings.HasSuffix(route, "/folder") {
@@ -573,4 +581,75 @@ func feishuPageMatchesChats(raw []byte, chats []string) bool {
 		}
 	}
 	return true
+}
+
+// Unlike ordinary previously-proven IDs, an initial quote lookup requires
+// exact provider response identity, including an explicit chat_id.
+func feishuQuotedMessagesMatch(raw []byte, required map[string]string, requested map[string]bool) bool {
+	if len(required) == 0 {
+		return true
+	}
+	var page struct {
+		Code *int `json:"code"`
+		Data struct {
+			Items []struct {
+				ID     string `json:"message_id"`
+				ChatID string `json:"chat_id"`
+			} `json:"items"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(raw, &page) != nil || page.Code == nil {
+		return false
+	}
+	if *page.Code != 0 {
+		return len(page.Data.Items) == 0
+	}
+	seen := map[string]bool{}
+	for _, item := range page.Data.Items {
+		if !requested[item.ID] || seen[item.ID] {
+			return false
+		}
+		seen[item.ID] = true
+		if chat, ok := required[item.ID]; ok && (item.ChatID == "" || item.ChatID != chat) {
+			return false
+		}
+	}
+	for id := range required {
+		if !seen[id] {
+			return false
+		}
+	}
+	return true
+}
+
+// Exclude quote-only messages (and their thread IDs) from ordinary history
+// evidence even when an mget returns a mixture from the same chat.
+func feishuHistoryWithoutQuotes(raw []byte, quotes map[string]string) []byte {
+	if len(quotes) == 0 {
+		return raw
+	}
+	var page struct {
+		Code *int `json:"code"`
+		Data struct {
+			Items []json.RawMessage `json:"items"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(raw, &page) != nil || page.Code == nil {
+		return nil
+	}
+	kept := make([]json.RawMessage, 0, len(page.Data.Items))
+	for _, item := range page.Data.Items {
+		var m struct {
+			ID string `json:"message_id"`
+		}
+		if json.Unmarshal(item, &m) != nil {
+			return nil
+		}
+		if _, quoted := quotes[m.ID]; !quoted {
+			kept = append(kept, item)
+		}
+	}
+	page.Data.Items = kept
+	out, _ := json.Marshal(page)
+	return out
 }

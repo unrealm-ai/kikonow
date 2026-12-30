@@ -124,8 +124,12 @@ func (t *sessionTx) channelInputText(input service.Input) (string, error) {
 		}
 		text = renderGroupMessage(name, text, mentions)
 	}
-	if metadata.QuotedText != "" {
-		text += prompts.Fill("input/channel-quote", map[string]string{"quoted_text": redactTaskDetailBearer(metadata.QuotedText)})
+	quote := channelQuoteText(metadata.Quote, actor.InboxID)
+	if quote == "" && metadata.QuotedText != "" {
+		quote = redactTaskDetailBearer(metadata.QuotedText)
+	}
+	if quote != "" {
+		text += prompts.Fill("input/channel-quote", map[string]string{"quoted_text": quote})
 	}
 	return text, nil
 }

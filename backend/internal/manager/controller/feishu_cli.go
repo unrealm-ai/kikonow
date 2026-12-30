@@ -148,35 +148,88 @@ func (s *Server) feishuCLIRelay(w http.ResponseWriter, r *http.Request) {
 	target.RawQuery = target.Query().Encode()
 	type source struct{ chat, grant string }
 	var sources []source
+	requiredQuotes := map[string]string{}
+	quoteDownloads := map[string]bool{}
+	requestedIDs := map[string]bool{}
 	for _, a := range accesses {
+		if a.quotedLookup {
+			requestedIDs[a.resource] = true
+		}
 		chat, query, allowed := s.authorizeCLIHistory(ctx, grant, "feishu", a)
+		if !allowed && (a.quotedLookup || a.quotedAttachment) && a.valid {
+			if store, ok := s.Engines.(channelCLIHistoryStore); ok {
+				var err error
+				if a.quotedLookup {
+					chat, query, err = store.ChannelCLIQuotedMessage(ctx, grant.Identity, grant.Binding.ID, a.resource)
+					if err == nil {
+						requiredQuotes[a.resource] = chat
+					}
+				} else {
+					chat, query, err = store.ChannelCLIQuoteAttachment(ctx, grant.Identity, grant.Binding.ID, a.resource)
+					if err == nil {
+						quoteDownloads[a.resource] = true
+					}
+				}
+				allowed = err == nil
+			}
+		}
 		if !allowed {
 			feishuCLIError(w, 403, "Conversation history is not authorized")
 			return
 		}
-		if a.read && !slices.Contains(sources, source{chat, query}) {
+		if _, quoteOnly := requiredQuotes[a.resource]; a.read && !quoteOnly && !quoteDownloads[a.resource] && !slices.Contains(sources, source{chat, query}) {
 			sources = append(sources, source{chat, query})
 		}
 	}
 	collect := feishuMayCollectEvidence(r.Method, target.Path)
 	var check func([]byte) bool
-	if len(sources) > 0 {
+	if len(sources) > 0 || len(requiredQuotes) > 0 || len(quoteDownloads) > 0 {
 		check = func(raw []byte) bool {
-			if collect {
+			if !feishuQuotedMessagesMatch(raw, requiredQuotes, requestedIDs) {
+				return false
+			}
+			if len(requiredQuotes) > 0 || len(quoteDownloads) > 0 {
+				store, ok := s.Engines.(channelCLIHistoryStore)
+				if !ok {
+					return false
+				}
+				if _, ok = s.feishuCLICredential(ctx, grant); !ok {
+					return false
+				}
+				for message := range quoteDownloads {
+					if _, _, err := store.ChannelCLIQuoteAttachment(ctx, grant.Identity, grant.Binding.ID, message); err != nil {
+						return false
+					}
+				}
+				for message := range requiredQuotes {
+					// Provider errors have no item and may not issue download evidence.
+					if !slices.Contains(cliHistoryResources("feishu", raw), message) {
+						if _, _, err := store.ChannelCLIQuotedMessage(ctx, grant.Identity, grant.Binding.ID, message); err != nil {
+							return false
+						}
+						continue
+					}
+					if err := store.ChannelCLIQuoteEvidence(ctx, grant.Identity, grant.Binding.ID, message); err != nil {
+						return false
+					}
+				}
+			}
+			ordinaryRaw := feishuHistoryWithoutQuotes(raw, requiredQuotes)
+			if collect && len(sources) > 0 {
 				var chats []string
 				for _, src := range sources {
 					chats = append(chats, src.chat)
 				}
-				if !feishuPageMatchesChats(raw, chats) {
+				if !feishuPageMatchesChats(ordinaryRaw, chats) {
 					return false
 				}
 			}
 			for _, src := range sources {
 				// A multi-chat result may contain identifiers from several groups.
 				// Associate each only with the group explicitly returned by the provider.
-				selected := raw
+				selected := ordinaryRaw
 				if len(sources) > 1 {
-					selected = feishuHistoryPageForChat(raw, src.chat)
+					selected = feishuHistoryPageForChat(ordinaryRaw, src.chat)
 				}
 				if !s.recordCLIHistory(ctx, grant, "feishu", src.chat, src.grant, selected, collect) {
 					return false

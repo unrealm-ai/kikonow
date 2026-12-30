@@ -438,7 +438,7 @@ func TestWecomMixedAndQuoteOverSocket(t *testing.T) {
 		f.push(t, incoming)
 		select {
 		case got := <-f.inbound:
-			if (test.kind == "mixed" && (len(got.Media) != 1 || strings.Contains(got.Media[0].Locator, "media-key"))) || got.MessageID != test.id || got.MessageType != test.kind || got.Text != test.text || got.QuotedText != test.quote || got.ControlEligible || got.SenderID != "user" || got.ChatType != "direct" || got.ThreadID != "" {
+			if (test.kind == "mixed" && (len(got.Media) != 1 || strings.Contains(got.Media[0].Locator, "media-key"))) || got.MessageID != test.id || got.MessageType != test.kind || got.Text != test.text || got.QuotedText != test.quote || got.Quote == nil || got.Quote.MessageType != "text" || got.Quote.Text != test.quote || got.Quote.MessageID != "" || got.ControlEligible || got.SenderID != "user" || got.ChatType != "direct" || got.ThreadID != "" {
 				t.Fatal(got)
 			}
 		case <-time.After(3 * time.Second):
@@ -459,5 +459,96 @@ func TestWecomBeforeDispatchRevocation(t *testing.T) {
 		if frame.Cmd != "aibot_subscribe" {
 			t.Fatal("revoked send reached transport", frame)
 		}
+	}
+}
+
+func TestWecomQuoteAttachmentSealedAndUnavailablePlaceholder(t *testing.T) {
+	b := Binding{ID: "binding", Provider: "wecom", Generation: 1, Credentials: Credentials{AppID: "bot"}}
+	incoming := wecomIncoming("current", "req-current", "请分析引用")
+	body := incoming["body"].(map[string]any)
+	body["quote"] = json.RawMessage(`{"msgtype":"file","msgid":"actual-quote-id","file":{"name":"报告.pdf","url":"https://fixture.invalid/secret-download","aeskey":"secret-key"}}`)
+	raw, err := json.Marshal(incoming)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frame wecomFrame
+	if err = json.Unmarshal(raw, &frame); err != nil {
+		t.Fatal(err)
+	}
+	in, _, err := normalizeWecom(b, frame, time.Now())
+	if err != nil || in.Quote == nil || in.Quote.MessageID != "actual-quote-id" || in.Quote.MessageType != "file" || len(in.Media) != 1 || len(in.Quote.Attachments) != 1 || in.Quote.Attachments[0].Ordinal == nil || *in.Quote.Attachments[0].Ordinal != 0 || in.ControlEligible {
+		t.Fatal("quote metadata or media job missing", err)
+	}
+	if in.Quote.Attachments[0].Name != "报告.pdf" {
+		t.Fatal("filename lost")
+	}
+	sealed, err := sealMedia(in, "fixture-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire, err := json.Marshal(sealed)
+	if err != nil || strings.Contains(string(wire), "secret-download") || strings.Contains(string(wire), "secret-key") {
+		t.Fatal("unsealed quote locator in wire payload", err)
+	}
+	// The original message and its quote may both contain attachments. Their
+	// ordinals must be independent and decryption must be bound to each ordinal.
+	body["msgtype"] = "mixed"
+	body["mixed"] = json.RawMessage(`{"msg_item":[{"msgtype":"text","text":{"content":"分析附件"}},{"msgtype":"file","file":{"name":"新上传.pdf","url":"https://fixture.invalid/current-download","aeskey":"current-key"}}]}`)
+	raw, _ = json.Marshal(incoming)
+	_ = json.Unmarshal(raw, &frame)
+	mixed, _, err := normalizeWecom(b, frame, time.Now())
+	if err != nil || len(mixed.Media) != 2 || mixed.Media[0].Name != "新上传.pdf" || mixed.Media[1].Name != "报告.pdf" || mixed.Quote == nil || *mixed.Quote.Attachments[0].Ordinal != 1 {
+		t.Fatal("quote did not preserve mixed attachment ordinals", err)
+	}
+	mixed, err = sealMedia(mixed, "fixture-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	backend := Backend{Token: "fixture-secret"}
+	job := MediaJob{MediaReference: mixed.Media[1], BindingID: b.ID, Generation: b.Generation, MessageID: mixed.MessageID, Ordinal: 1}
+	if locator, err := backend.openMediaLocator(job); err != nil || locator.Key != "https://fixture.invalid/secret-download" {
+		t.Fatal("quote locator could not be opened", err)
+	}
+	job.Ordinal = 0
+	if _, err := backend.openMediaLocator(job); err == nil {
+		t.Fatal("quote locator was not bound to ordinal")
+	}
+	body["msgtype"] = "text"
+	delete(body, "mixed")
+	body["quote"] = json.RawMessage(`{"msgtype":"file","file":{"name":"附件.pdf","url":"https://fixture.invalid/no-key"}}`)
+	raw, _ = json.Marshal(incoming)
+	_ = json.Unmarshal(raw, &frame)
+	missing, _, err := normalizeWecom(b, frame, time.Now())
+	if err != nil || missing.Quote == nil || len(missing.Quote.Attachments) != 1 || missing.Quote.Attachments[0].Ordinal != nil || len(missing.Media) != 0 {
+		t.Fatal("missing locator key was guessed", err)
+	}
+}
+
+// The public WeCom plugin issue #81 supplies this redacted callback structure:
+// quote.mixed.msg_item includes an image followed by text, with no quote ID.
+func TestWecomPublicMixedQuoteContract(t *testing.T) {
+	b := Binding{ID: "binding", Provider: "wecom", Generation: 1, Credentials: Credentials{AppID: "bot"}}
+	incoming := wecomIncoming("current", "req-current", "解释这个引用")
+	body := incoming["body"].(map[string]any)
+	body["quote"] = json.RawMessage(`{"msgtype":"mixed","mixed":{"msg_item":[{"msgtype":"image","image":{"url":"https://fixture.invalid/quote-image","aeskey":"fixture-aes-key"}},{"msgtype":"text","text":{"content":"这是引用图片的说明"}}]}}`)
+	raw, err := json.Marshal(incoming)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frame wecomFrame
+	if err = json.Unmarshal(raw, &frame); err != nil {
+		t.Fatal(err)
+	}
+	in, _, err := normalizeWecom(b, frame, time.Now())
+	if err != nil || in.Quote == nil || in.Quote.MessageID != "" || in.Quote.MessageType != "mixed" || in.Quote.Text != "[引用附件 1]\n这是引用图片的说明" || len(in.Quote.Attachments) != 1 || in.Quote.Attachments[0].Ordinal == nil || *in.Quote.Attachments[0].Ordinal != 0 || len(in.Media) != 1 || in.ControlEligible {
+		t.Fatal("mixed quote fields, order or identity lost", err)
+	}
+	in, err = sealMedia(in, "fixture-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire, err := json.Marshal(in)
+	if err != nil || strings.Contains(string(wire), "quote-image") || strings.Contains(string(wire), "fixture-aes-key") {
+		t.Fatal("quote download credentials leaked", err)
 	}
 }

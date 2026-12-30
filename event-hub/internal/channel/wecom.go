@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -110,6 +111,88 @@ func wecomQuotedText(raw json.RawMessage, textLen int) string {
 	return strings.TrimSpace(text)
 }
 
+// The quote is supplied inside the authenticated callback. Metadata is not
+// a sender/confirmation proof; only actual provided download locators become
+// encrypted media work for the original authorized Inbox.
+func wecomQuote(raw json.RawMessage, textLen int, media *[]MediaReference) *ChannelQuote {
+	var q struct {
+		MessageID string `json:"msgid"`
+		wecomMediaNode
+		Text  wecomTextContent `json:"text"`
+		Voice wecomTextContent `json:"voice"`
+		Mixed json.RawMessage  `json:"mixed"`
+	}
+	if json.Unmarshal(raw, &q) != nil || q.Type == "" || len(q.Type) > 64 {
+		return nil
+	}
+	out := &ChannelQuote{MessageType: q.Type, Text: wecomQuotedText(raw, textLen)}
+	if validWecomID(q.MessageID) {
+		out.MessageID = q.MessageID
+	}
+	nodes := []wecomMediaNode{q.wecomMediaNode}
+	if q.Type == "mixed" {
+		var mixed struct {
+			Items []struct {
+				wecomMediaNode
+				Text wecomTextContent `json:"text"`
+			} `json:"msg_item"`
+		}
+		if json.Unmarshal(q.Mixed, &mixed) == nil && len(mixed.Items) <= 256 {
+			nodes = nil
+			var parts []string
+			attachments := 0
+			for _, item := range mixed.Items {
+				switch item.Type {
+				case "text":
+					if item.Text.Content != "" {
+						parts = append(parts, item.Text.Content)
+					}
+				case "image", "file":
+					if attachments < 32 {
+						nodes = append(nodes, item.wecomMediaNode)
+						attachments++
+						parts = append(parts, fmt.Sprintf("[引用附件 %d]", attachments))
+					}
+				}
+			}
+			text := strings.Join(parts, "\n")
+			if len(text)+textLen <= 65536 && !strings.ContainsRune(text, 0) {
+				out.Text = strings.TrimSpace(text)
+			}
+		}
+	}
+	for _, item := range nodes {
+		if len(out.Attachments) >= 32 {
+			break
+		}
+		n := item.Image
+		if item.Type == "file" {
+			n = item.File
+		} else if item.Type != "image" {
+			continue
+		}
+		name := n.FileName
+		if name == "" {
+			name = n.FileNameSnake
+		}
+		if name == "" {
+			name = n.Name
+		}
+		a := QuoteAttachment{Kind: item.Type, Name: cleanMediaName(name)}
+		// No guessed media ID, URL or key. The existing encrypted Inbox media
+		// path is usable only when both actual locator and AES key were supplied.
+		if len(*media) < 32 && n.URL != "" && n.AESKey != "" {
+			if refs := mediaRef(item.Type, name, n.URL, n.AESKey); len(refs) == 1 {
+				ordinal := len(*media)
+				a.Ordinal = &ordinal
+				*media = append(*media, refs...)
+			}
+		}
+		out.Attachments = append(out.Attachments, a)
+	}
+	return out
+}
+
 func normalizeWecom(b Binding, f wecomFrame, now time.Time) (Inbound, wecomReply, error) {
 	v := Inbound{LogProvider: "wecom", LogCallbackID: f.Headers.ReqID, BindingID: b.ID, Generation: b.Generation, Revision: b.Revision, RulesVersion: b.RulesVersion, SenderIDType: "user_id", TenantID: b.Credentials.AppID, BotID: b.Credentials.AppID, ProviderDirected: true, CreatedAtMS: now.UnixMilli(), Mentions: []Mention{}}
 	var body struct {
@@ -166,7 +249,10 @@ func normalizeWecom(b Binding, f wecomFrame, now time.Time) (Inbound, wecomReply
 	if !validWecomID(v.ChatID) || strings.TrimSpace(v.Text) == "" && len(v.Media) == 0 || len(v.Text) > 65536 || strings.ContainsRune(v.Text, 0) {
 		return v, wecomReply{}, errors.New("wecom_unsupported_message")
 	}
-	v.QuotedText = wecomQuotedText(body.Quote, len(v.Text))
+	v.Quote = wecomQuote(body.Quote, len(v.Text), &v.Media)
+	if v.Quote != nil {
+		v.QuotedText = v.Quote.Text
+	}
 	var original map[string]json.RawMessage
 	if v.ChatType == "direct" && v.MessageType == "text" && json.Unmarshal(f.Body, &original) == nil {
 		v.ControlEligible = true

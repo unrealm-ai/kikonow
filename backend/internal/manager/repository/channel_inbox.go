@@ -78,6 +78,10 @@ func (s *Store) ReceiveChannel(ctx context.Context, v service.ChannelInbound) (o
 	if v.QuotedText != "" && provider != "wecom" {
 		return out, service.Fail("invalid_argument", 400, "渠道不支持引用正文")
 	}
+	metadata.Quote, err = validateChannelQuote(v, provider)
+	if err != nil {
+		return out, err
+	}
 	if v.ControlEligible && provider != "wecom" {
 		return out, service.Fail("invalid_argument", 400, "渠道不支持该控制事件")
 	}
@@ -317,7 +321,7 @@ func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.
 		return e
 	}
 	if kind == "group" {
-		waiting, e := prepareChannelHistory(ctx, tx, w.ID, history, provider, w.MessageType)
+		waiting, e := prepareChannelHistory(ctx, tx, w.ID, history)
 		if e != nil {
 			return e
 		}

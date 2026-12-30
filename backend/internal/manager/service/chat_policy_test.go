@@ -89,6 +89,31 @@ func TestChatAcceptanceUsesBusinessGoalAndPreservesStatusQuestions(t *testing.T)
 	}
 }
 
+// A public progress update carries new information; this is shared prompt guidance,
+// not a hard message-count limit or delivery filter.
+func TestChatProgressGuidanceAvoidsToolNarrationAndUnchangedFailureRetries(t *testing.T) {
+	for _, confirmationOnly := range []bool{false, true} {
+		prompt := prompts.ChatPolicy(confirmationOnly)
+		for _, phrase := range []string{
+			"每一段公开回复都应给用户带来新的、有用的信息",
+			"不要逐步播报工具调用、重复进度或重复承诺",
+			"可以静默连续调用多个工具",
+			"有实质性业务进展、重要异常或需要用户介入、回答用户主动询问或提交最终结果",
+			"不循环重复同一失败调用",
+			"不换用依赖同一不可用能力的工具重复尝试",
+			"有新的可核实依据或可行的独立路径时再推进",
+			"如果本轮已经回过，结尾不再重复",
+		} {
+			if !strings.Contains(prompt, phrase) {
+				t.Errorf("confirmationOnly=%v missing progress guidance %q", confirmationOnly, phrase)
+			}
+		}
+		if strings.Index(prompt, "每一段公开回复") > strings.Index(prompt, "读多份资料时") {
+			t.Fatalf("confirmationOnly=%v general rule must precede examples", confirmationOnly)
+		}
+	}
+}
+
 func TestChatPrefersCardsBeforeChoosingWhereToExecute(t *testing.T) {
 	const rule = "其他明确交办的工作（包括有明确交付要求的轻量文本，即使主聊直办）在开工前用 `task_card_create` 建任务卡。"
 	cfg := HarnessConfig{Mode: "chat", ChatPromptSections: true}

@@ -150,10 +150,7 @@ func fetchSharedWecomHistory(ctx context.Context, b Binding, s sharedHistorySour
 		if at < j.StartMS || at >= j.EndMS {
 			continue
 		}
-		text := m.Text.Content
-		if m.Type != "text" {
-			text = "[非文本消息，未读取附件内容]"
-		}
+		text := wecomHistoryText(m)
 		hash := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%d", j.ID, j.Cursor, i)))
 		out.Items = append(out.Items, sharedHistoryItem{ID: "query-record-" + hex.EncodeToString(hash[:]), SenderID: m.UserID, SenderName: m.Name, SenderType: "unknown", CreatedAtMS: at, Text: text, MessageType: m.Type})
 	}

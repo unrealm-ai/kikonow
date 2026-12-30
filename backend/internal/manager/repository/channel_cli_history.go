@@ -237,3 +237,57 @@ func (s *Store) ChannelCLIOfficeResource(ctx context.Context, id service.Delegat
 	}
 	return route, nil
 }
+
+// A provider-authenticated Feishu parent_id in the exact current Input
+// permits a one-message lookup, not an attachment or forward. The relay must
+// independently verify the returned message's chat before exposing content
+// or issuing resource evidence.
+func (s *Store) ChannelCLIQuotedMessage(ctx context.Context, id service.DelegationIdentity, binding, message string) (string, string, error) {
+	input, err := s.SharedHistoryInput(ctx, id)
+	if err != nil {
+		return "", "", err
+	}
+	var chat string
+	err = s.DB.QueryRowContext(ctx, `SELECT c.external_chat_id FROM manager_inputs i
+ JOIN manager_sessions s ON s.id=i.session_id
+ JOIN manager_conversations c ON c.id=s.conversation_id
+ JOIN manager_channel_inbox n ON n.input_id=i.id AND n.conversation_id=c.id
+ JOIN platform_channel_bindings b ON b.id=c.channel_binding_id AND b.id=n.binding_id
+ WHERE i.id=$1 AND s.id=$2 AND b.id=$3 AND b.provider='feishu'
+ AND n.status='accepted' AND n.message_metadata->'quote'->>'message_id'=$4
+ AND n.principal_id=i.channel_principal_id AND n.external_chat_id=c.external_chat_id AND n.external_tenant_id=b.external_tenant_id AND n.chat_type=c.channel_chat_type AND n.thread_id=c.channel_thread_id AND n.identity_epoch=b.identity_epoch
+ AND n.connection_generation=b.connection_generation AND manager_input_actor_allowed(i.id)`, input, id.SessionID, binding, message).Scan(&chat)
+	if err != nil {
+		return "", "", service.Fail("history_resource_forbidden", 403, "引用消息不属于当前已授权输入")
+	}
+	grant, err := s.ChannelCLIHistory(ctx, id, "feishu", binding, chat)
+	return chat, grant, err
+}
+
+// A separate, domain-separated hash namespace within the existing transient
+// evidence table. No CLI route can directly supply this synthetic resource.
+// It grants only message-scoped attachment download for the current quote.
+func quoteResource(message string) string { return "quote-attachment:" + message }
+
+func (s *Store) ChannelCLIQuoteEvidence(ctx context.Context, id service.DelegationIdentity, binding, message string) error {
+	chat, grant, err := s.ChannelCLIQuotedMessage(ctx, id, binding, message)
+	if err != nil {
+		return err
+	}
+	return s.ChannelCLIHistoryEvidence(ctx, id, "feishu", binding, chat, grant, []string{quoteResource(message)})
+}
+
+func (s *Store) ChannelCLIQuoteAttachment(ctx context.Context, id service.DelegationIdentity, binding, message string) (string, string, error) {
+	chat, grant, err := s.ChannelCLIQuotedMessage(ctx, id, binding, message)
+	if err != nil {
+		return "", "", err
+	}
+	provedChat, provedGrant, err := s.ChannelCLIHistoryResource(ctx, id, "feishu", binding, quoteResource(message))
+	if err != nil {
+		return "", "", err
+	}
+	if provedChat != chat || provedGrant != grant {
+		return "", "", service.Fail("history_resource_forbidden", 403, "引用附件来源未验证")
+	}
+	return chat, grant, nil
+}

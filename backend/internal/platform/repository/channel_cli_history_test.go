@@ -186,3 +186,66 @@ func TestNativeWecomCLIGroupAndFreshMediaIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNativeFeishuCurrentQuotedMessageLookupIsNotAttachmentEvidence(t *testing.T) {
+	api, b, _, refs := sharingFixture(t)
+	db := api.Store.(*GroupSharingStore).DB
+	ctx := context.Background()
+	store := &managerrepo.Store{DB: db}
+	reviewExec(t, db, `UPDATE platform_channel_bindings SET access='{"mode":"all"}' WHERE id=$1`, b.ID)
+	run, input := sharingConversationRun(t, db, b, refs[0], "chat")
+	reviewExec(t, db, `INSERT INTO manager_channel_inbox(id,binding_id,connection_generation,identity_epoch,config_revision,rules_version,provider_event_id,provider_message_id,fingerprint,principal_id,conversation_id,external_tenant_id,external_chat_id,chat_type,sender_id,text,message_type,status,input_id,message_metadata)
+ SELECT $1,b.id,b.connection_generation,b.identity_epoch,b.config_revision,b.rules_version,'current-event','om_current','fixture',i.channel_principal_id,c.id,b.external_tenant_id,c.external_chat_id,c.channel_chat_type,p.external_user_id,'引用','text','accepted',i.id,'{"quote":{"message_id":"om_parent"}}'
+ FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id JOIN manager_conversations c ON c.id=s.conversation_id JOIN manager_channel_principals p ON p.id=i.channel_principal_id JOIN platform_channel_bindings b ON b.id=c.channel_binding_id WHERE i.id=$2`, service.NewID(), input)
+	chat, grant, err := store.ChannelCLIQuotedMessage(ctx, run, b.ID, "om_parent")
+	if err != nil || chat != refs[0].ExternalID || grant == "" {
+		t.Fatal(chat, grant, err)
+	}
+	for _, unrelated := range []string{"om_unrelated", "om_root"} {
+		if _, _, err = store.ChannelCLIQuotedMessage(ctx, run, b.ID, unrelated); err == nil {
+			t.Fatal("unquoted root or unrelated message allowed")
+		}
+	}
+	if _, _, err = store.ChannelCLIHistoryResource(ctx, run, "feishu", b.ID, "om_parent"); err == nil {
+		t.Fatal("quote-only evidence allowed raw attachment")
+	}
+	if _, _, err = store.ChannelCLIQuoteAttachment(ctx, run, b.ID, "om_parent"); err == nil {
+		t.Fatal("quote allowed download before verified provider message")
+	}
+	// The controller must verify exact provider chat and message before issuing
+	// this separate attachment-only proof.
+	if err = store.ChannelCLIQuoteEvidence(ctx, run, b.ID, "om_parent"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = store.ChannelCLIQuoteAttachment(ctx, run, b.ID, "om_parent"); err != nil {
+		t.Fatal(err)
+	}
+	for _, resource := range []string{"om_parent", "om_root", "thread:fixture"} {
+		if _, _, err = store.ChannelCLIHistoryResource(ctx, run, "feishu", b.ID, resource); err == nil {
+			t.Fatal("quote proof upgraded into general history", resource)
+		}
+	}
+	if _, _, err = store.ChannelCLIQuoteAttachment(ctx, run, b.ID, "om_root"); err == nil {
+		t.Fatal("root attachment gained quote authority")
+	}
+	if _, _, err = store.ChannelCLIQuotedMessage(ctx, run, b.ID, "om_parent"); err != nil {
+		t.Fatal("repeat lookup lost scoped authority", err)
+	}
+	// An ordinary, independently authorized history query still grants the
+	// general resource proof exactly as before, including this parent.
+	if err = store.ChannelCLIHistoryEvidence(ctx, run, "feishu", b.ID, chat, grant, []string{"om_parent", "thread:fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, resource := range []string{"om_parent", "thread:fixture"} {
+		if _, _, err = store.ChannelCLIHistoryResource(ctx, run, "feishu", b.ID, resource); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reviewExec(t, db, `UPDATE manager_inputs SET status='processed',finished_at=now() WHERE id=$1`, input)
+	if _, _, err = store.ChannelCLIQuotedMessage(ctx, run, b.ID, "om_parent"); err == nil {
+		t.Fatal("ended input reused quote authority")
+	}
+	if _, _, err = store.ChannelCLIQuoteAttachment(ctx, run, b.ID, "om_parent"); err == nil {
+		t.Fatal("ended input reused quote download proof")
+	}
+}

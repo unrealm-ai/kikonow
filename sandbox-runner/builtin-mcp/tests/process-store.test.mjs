@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtemp, mkdir, rm, symlink, link, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, symlink, link, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ProcessStore } from '../dist/process/store.js';
+import { DatabaseSync } from 'node:sqlite';
+import { ProcessStore, processStoreScopes } from '../dist/process/store.js';
 import { OutputDecoder, ProcessOutput } from '../dist/process/output.js';
 import { CursorCodec } from '../dist/process/identity.js';
 import { StateGuard } from '../dist/state-guard.js';
@@ -122,4 +123,157 @@ test('state guard rejects direct, symlink, hardlink and ancestor traversal while
   await assert.rejects(guard.arguments('find', { path: '/' }));
   await link(database, join(f.cwd, 'hardlink'));
   await assert.rejects(guard.refresh());
+});
+
+function scopedConfig(config, prefix) {
+  return {
+    ...config,
+    state_directory: join(
+      prefix,
+      'workspaces',
+      config.workspace_id,
+      'environments',
+      config.environment_instance_id,
+      'sessions',
+      config.session_id,
+      'runner',
+      'processes',
+    ),
+  };
+}
+
+function legacyLayout(config, prefix) {
+  return join(
+    prefix,
+    'workspaces',
+    config.workspace_id,
+    'sessions',
+    config.session_id,
+    'runner',
+    'processes',
+  );
+}
+
+function scopeAt(config, directory) {
+  return JSON.stringify([
+    config.workspace_id,
+    config.session_id,
+    config.environment_instance_id,
+    directory,
+  ]);
+}
+
+async function rewriteScope(config, dbScope, witnessScope) {
+  const db = new DatabaseSync(join(config.state_directory, 'processes.sqlite'));
+  try {
+    db.prepare("UPDATE meta SET value=? WHERE key='scope'").run(dbScope);
+  } finally {
+    db.close();
+  }
+  await writeFile(join(config.state_directory, 'initialized'), witnessScope);
+}
+
+test('known container-root rename and old layout are the only permitted path aliases', async (t) => {
+  const f = await fixture(t);
+  const current = scopedConfig(f.config, '/mnt/kikonow');
+  const legacy = scopedConfig(f.config, '/mnt/kikoteam');
+  const actual = processStoreScopes(current);
+  assert.equal(actual.scope, scopeAt(current, current.state_directory));
+  assert.deepEqual(
+    actual.legacyScopes,
+    new Set([
+      scopeAt(current, legacyLayout(current, '/mnt/kikonow')),
+      scopeAt(current, legacy.state_directory),
+      scopeAt(current, legacyLayout(current, '/mnt/kikoteam')),
+    ]),
+  );
+  assert.ok(!processStoreScopes(legacy).legacyScopes.has(actual.scope));
+  const custom = scopedConfig(f.config, f.root);
+  assert.deepEqual(
+    processStoreScopes(custom).legacyScopes,
+    new Set([scopeAt(custom, legacyLayout(custom, f.root))]),
+  );
+  assert.equal(
+    processStoreScopes({
+      ...current,
+      state_directory: current.state_directory.replace('/workspaces/', '/otherworkspaces/'),
+    }).legacyScopes.size,
+    0,
+  );
+});
+
+test('legacy process scope migrates without losing key, ledger or output; interrupted witness replacement resumes', async (t) => {
+  const f = await fixture(t);
+  const config = scopedConfig(f.config, f.root);
+  const oldScope = scopeAt(config, legacyLayout(config, f.root));
+  const newScope = scopeAt(config, config.state_directory);
+  const record = {
+    process_id: 'preserved-process',
+    created_at: new Date().toISOString(),
+    state: 'exited',
+    output_generation: 'generation',
+    first_seq: 0,
+    next_seq: 0,
+    retained_bytes: 0,
+    output_expired: false,
+    output_closed: true,
+    group_quiescent: true,
+  };
+  const initial = new ProcessStore(config);
+  const key = Buffer.from(initial.key);
+  initial.transaction(() => {
+    initial.putProcess(record);
+    initial.putOperation({ operation_id: 'preserved-operation', phase: 'prepared' });
+  });
+  const output = new ProcessOutput(initial, new CursorCodec(initial.key, 'test-scope'));
+  const cursor = output.cursor(record, { seq: 0, offset: 0 });
+  initial.append(record, 'stdout', Buffer.from('preserved'), 'preserved', false, 1024);
+  initial.close();
+  await rewriteScope(config, oldScope, oldScope);
+  const migrated = new ProcessStore(config);
+  assert.deepEqual(migrated.key, key);
+  assert.equal(migrated.operation('preserved-operation').phase, 'prepared');
+  const saved = migrated.process(record.process_id);
+  const migratedOutput = new ProcessOutput(migrated, new CursorCodec(migrated.key, 'test-scope'));
+  assert.equal(migratedOutput.page(saved, cursor, 1024).chunks[0].text, 'preserved');
+  migrated.close();
+  assert.equal(await readFile(join(config.state_directory, 'initialized'), 'utf8'), newScope);
+  // Simulate power loss after DB COMMIT but before filesystem witness replacement.
+  await rewriteScope(config, newScope, oldScope);
+  const recovered = new ProcessStore(config);
+  assert.deepEqual(recovered.key, key);
+  assert.equal(recovered.operation('preserved-operation').phase, 'prepared');
+  recovered.close();
+  assert.equal(await readFile(join(config.state_directory, 'initialized'), 'utf8'), newScope);
+  const reopened = new ProcessStore(config);
+  reopened.close();
+});
+
+test('scope migration refuses unrelated paths, IDs and conflicting witness without changing the database', async (t) => {
+  const f = await fixture(t);
+  const config = scopedConfig(f.config, f.root);
+  const oldScope = scopeAt(config, legacyLayout(config, f.root));
+  const current = scopeAt(config, config.state_directory);
+  const arbitraryScope = scopeAt(config, join(f.root, 'other', 'processes'));
+  const otherSession = scopeAt({ ...config, session_id: 'another' }, legacyLayout(config, f.root));
+  new ProcessStore(config).close();
+  for (const [dbScope, witnessScope] of [
+    [arbitraryScope, arbitraryScope],
+    [otherSession, otherSession],
+    [oldScope, arbitraryScope],
+    [oldScope, current],
+    [current, arbitraryScope],
+  ]) {
+    await rewriteScope(config, dbScope, witnessScope);
+    assert.throws(() => new ProcessStore(config));
+    const db = new DatabaseSync(join(config.state_directory, 'processes.sqlite'), {
+      readOnly: true,
+    });
+    try {
+      assert.equal(db.prepare("SELECT value FROM meta WHERE key='scope'").get().value, dbScope);
+    } finally {
+      db.close();
+    }
+    assert.equal(await readFile(join(config.state_directory, 'initialized'), 'utf8'), witnessScope);
+  }
 });

@@ -46,6 +46,21 @@ type MediaJob struct {
 	Provider         string `json:"provider"`
 	MessageID        string `json:"message_id"`
 }
+
+// Quote metadata is presentation only. Parent identity and confirmation
+// reply_message_id are deliberately separate.
+type ChannelQuote struct {
+	MessageID   string            `json:"message_id,omitempty"`
+	MessageType string            `json:"message_type,omitempty"`
+	Text        string            `json:"text,omitempty"`
+	Attachments []QuoteAttachment `json:"attachments,omitempty"`
+}
+type QuoteAttachment struct {
+	Kind    string `json:"kind"`
+	Name    string `json:"name,omitempty"`
+	Ordinal *int   `json:"ordinal,omitempty"`
+}
+
 type Inbound struct {
 	FeishuTriggerMatched bool `json:"-"`
 
@@ -73,6 +88,7 @@ type Inbound struct {
 	Text             string           `json:"text"`
 	ReplyMessageID   string           `json:"reply_message_id,omitempty"`
 	QuotedText       string           `json:"quoted_text,omitempty"`
+	Quote            *ChannelQuote    `json:"quote,omitempty"`
 	MessageType      string           `json:"message_type"`
 	ThreadID         string           `json:"thread_id,omitempty"`
 	CreatedAtMS      int64            `json:"created_at_ms"`
@@ -104,8 +120,11 @@ func normalize(b Binding, f *Filter, e *larkim.P2MessageReceiveV1) (Inbound, boo
 	v.SenderIDType = "open_id"
 	v.MessageType = value(m.MessageType)
 	v.ThreadID = value(m.ThreadId)
-	if v.ChatType == "p2p" && v.ThreadID == "" {
-		v.ReplyMessageID = value(m.ParentId)
+	if parent := value(m.ParentId); parent != "" {
+		v.Quote = &ChannelQuote{MessageID: parent}
+		if v.ChatType == "p2p" && v.ThreadID == "" {
+			v.ReplyMessageID = parent
+		}
 	}
 	if value(m.CreateTime) != "" {
 		var err error

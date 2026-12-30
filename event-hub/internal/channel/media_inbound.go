@@ -43,6 +43,7 @@ type mediaNode struct {
 	URL                 string `json:"url"`
 	AESKey              string `json:"aeskey"`
 	FileName            string `json:"fileName"`
+	FileNameSnake       string `json:"file_name"`
 	Name                string `json:"name"`
 }
 
