@@ -98,7 +98,7 @@ async function save() {
     editing.value = false;
     form.value = blank();
     notice.value = t('settings.models.savedNotice');
-    await load();
+    void load();
   } catch (e) {
     if (!request.signal.aborted) formError.value = e instanceof Error ? e.message : t('settings.shared.saveFailed');
   } finally { if (!request.signal.aborted) busy.value = false; }

@@ -178,6 +178,47 @@ test('Codex commands match missing CLI, incompatible CLI, and login errors and c
  } finally { await m.cleanup(); }
 });
 
+test('Opening another official model during the post-save refresh leaves the new drawer editable',async()=>{
+ const saved=Promise.withResolvers(), refresh=Promise.withResolvers();
+ const model={...profile,upstream_model_id:'m',prices:{input:'120',output:'450'}};
+ const writes=[];
+ let reads=0;
+ globalThis.fetch=async(url,init={})=>{
+  if(init.method==='PATCH' || init.method==='POST'){
+   writes.push({url,body:JSON.parse(init.body)});
+   return saved.promise;
+  }
+  if(++reads===1)return Response.json({items:[model],total:1});
+  return refresh.promise;
+ };
+ const host=document.createElement('div'); document.body.appendChild(host);
+ const app=createApp({render:()=>h(OfficialModelsView)});
+ app.mount(host);
+ try {
+  await pause();
+  button('编辑').click(); await pause();
+  await inputValue('official-model-name','Updated model');
+  button('保存').click(); await pause();
+  assert.equal(button('取消').disabled,true);
+  saved.resolve(Response.json({}));
+  await pause();
+  assert.equal(reads,2);
+  assert.match(host.textContent,/官方模型已保存/);
+  button('添加官方模型').click(); await pause();
+  assert.equal(document.getElementById('official-model-name').value,'');
+  await inputValue('official-model-name','New draft');
+  refresh.resolve(Response.json({items:[{...model,name:'Updated model'}],total:1}));
+  await pause();
+  assert.match(host.textContent,/Updated model/);
+  assert.equal(document.getElementById('official-model-name').disabled,false);
+  assert.equal(document.getElementById('official-model-name').value,'New draft');
+  assert.equal(button('取消').disabled,false);
+  assert.equal(button('保存').disabled,false);
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].body.name,'Updated model');
+ } finally { app.unmount(); host.remove(); await pause(); }
+});
+
 test('Official models offer API protocols only and keep usage receipt and prices',async()=>{
  const calls=[];
  globalThis.fetch=async(url,init={})=>{
