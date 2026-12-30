@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -56,15 +57,22 @@ func (h wecomHistoryHTTP) post(ctx context.Context, path string, payload any, to
 	}
 	resp, err := h.client.Do(req)
 	if err != nil {
-		return nil, errors.New("wecom_history_unavailable")
+		reason := "transport_error"
+		var networkError net.Error
+		if errors.Is(err, context.Canceled) {
+			reason = "canceled"
+		} else if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &networkError) && networkError.Timeout()) {
+			reason = "timeout"
+		}
+		return nil, wecomHistoryError{code: "wecom_history_unavailable", step: path, reason: reason}
 	}
 	defer func() { _ = resp.Body.Close() }() //nolint:errcheck // Read errors are handled below.
 	if resp.StatusCode != 200 {
-		return nil, errors.New("wecom_history_unavailable")
+		return nil, wecomHistoryError{code: "wecom_history_unavailable", step: path, reason: "http_status", httpStatus: resp.StatusCode}
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, (4<<20)+1))
 	if err != nil || len(raw) > 4<<20 {
-		return nil, errors.New("wecom_history_invalid_response")
+		return nil, wecomHistoryError{code: "wecom_history_invalid_response", step: path, reason: "invalid_response", httpStatus: resp.StatusCode}
 	}
 	return raw, nil
 }
@@ -81,8 +89,11 @@ func (h wecomHistoryHTTP) call(ctx context.Context, path string, payload any, to
 		Code    *int   `json:"errcode"`
 		Results string `json:"results_json"`
 	}
-	if json.Unmarshal(raw, &envelope) != nil || envelope.Code == nil || *envelope.Code != 0 {
-		return errors.New("wecom_history_provider_error")
+	if json.Unmarshal(raw, &envelope) != nil || envelope.Code == nil {
+		return wecomHistoryError{code: "wecom_history_provider_error", step: path, reason: "invalid_envelope", httpStatus: http.StatusOK}
+	}
+	if *envelope.Code != 0 {
+		return wecomHistoryError{code: "wecom_history_provider_error", step: path, reason: "provider_error", httpStatus: http.StatusOK, providerCode: envelope.Code, providerLayer: "envelope"}
 	}
 	var result struct {
 		Result string `json:"result"`
@@ -90,8 +101,14 @@ func (h wecomHistoryHTTP) call(ctx context.Context, path string, payload any, to
 			Code int `json:"code"`
 		} `json:"error"`
 	}
-	if json.Unmarshal([]byte(envelope.Results), &result) != nil || (result.Error != nil && result.Error.Code != 0) || json.Unmarshal([]byte(result.Result), out) != nil {
-		return errors.New("wecom_history_invalid_result")
+	if json.Unmarshal([]byte(envelope.Results), &result) != nil {
+		return wecomHistoryError{code: "wecom_history_invalid_result", step: path, reason: "invalid_result", httpStatus: http.StatusOK}
+	}
+	if result.Error != nil && result.Error.Code != 0 {
+		return wecomHistoryError{code: "wecom_history_invalid_result", step: path, reason: "provider_error", httpStatus: http.StatusOK, providerCode: &result.Error.Code, providerLayer: "result"}
+	}
+	if json.Unmarshal([]byte(result.Result), out) != nil {
+		return wecomHistoryError{code: "wecom_history_invalid_result", step: path, reason: "invalid_result", httpStatus: http.StatusOK}
 	}
 	return nil
 }
@@ -113,8 +130,14 @@ func (h wecomHistoryHTTP) connect(ctx context.Context, b Binding, resource strin
 		Code  *int   `json:"errcode"`
 		Token string `json:"token"`
 	}
-	if json.Unmarshal(raw, &auth) != nil || auth.Code == nil || *auth.Code != 0 || auth.Token == "" || len(auth.Token) > 8192 || strings.ContainsAny(auth.Token, "\x00\r\n\t ") {
-		return "", errors.New("wecom_history_authentication_failed")
+	if json.Unmarshal(raw, &auth) != nil || auth.Code == nil {
+		return "", wecomHistoryError{code: "wecom_history_authentication_failed", step: "/cgi-bin/aibot/cli/get_cli_config", reason: "invalid_envelope", httpStatus: http.StatusOK}
+	}
+	if *auth.Code != 0 {
+		return "", wecomHistoryError{code: "wecom_history_authentication_failed", step: "/cgi-bin/aibot/cli/get_cli_config", reason: "provider_error", httpStatus: http.StatusOK, providerCode: auth.Code, providerLayer: "envelope"}
+	}
+	if auth.Token == "" || len(auth.Token) > 8192 || strings.ContainsAny(auth.Token, "\x00\r\n\t ") {
+		return "", wecomHistoryError{code: "wecom_history_authentication_failed", step: "/cgi-bin/aibot/cli/get_cli_config", reason: "invalid_token", httpStatus: http.StatusOK}
 	}
 	var discovery struct {
 		Base      string `json:"base_url"`
@@ -130,7 +153,7 @@ func (h wecomHistoryHTTP) connect(ctx context.Context, b Binding, resource strin
 	}
 	method := discovery.Resources[resource].Methods["list"]
 	if (discovery.Base != "" && discovery.Base != wecomAPIOrigin+"/cli") || method.Method != "POST" || method.Path != "/chat/"+resource+"/list" {
-		return "", errors.New("wecom_history_discovery_mismatch")
+		return "", wecomHistoryError{code: "wecom_history_discovery_mismatch", step: "/cli/service/discovery"}
 	}
 	if cacheable {
 		putCachedWecomCLIToken(b.Credentials.AppID, b.Credentials.AppSecret, resource, auth.Token, time.Now())
@@ -146,7 +169,7 @@ func wecomHistoryTime(at int64) string {
 func parseWecomHistoryTime(raw string) (int64, error) {
 	t, err := time.ParseInLocation("2006-01-02 15:04:05", raw, wecomBeijing)
 	if err != nil || t.Format("2006-01-02 15:04:05") != raw {
-		return 0, errors.New("wecom_history_invalid_time")
+		return 0, wecomHistoryError{code: "wecom_history_invalid_time", step: "validate_history"}
 	}
 	return t.UnixMilli(), nil
 }
@@ -186,10 +209,10 @@ func fetchWecomHistoryWithHTTP(ctx context.Context, b Binding, j channelhistory.
 	empty := channelhistory.Snapshot{JobID: j.ID, TriggerID: j.TriggerID, Messages: []channelhistory.Message{}}
 	name := wecomMentionName(j.TriggerText)
 	if !validWecomHistoryJob(b, j, name) {
-		return empty, errors.New("wecom_recent_context_unavailable")
+		return empty, wecomHistoryError{code: "wecom_recent_context_unavailable", step: "validate_request"}
 	}
 	if gate == nil {
-		return empty, errors.New("wecom_history_authorization_missing")
+		return empty, wecomHistoryError{code: "wecom_history_authorization_missing", step: "validate_request"}
 	}
 	if err := gate(ctx, j); err != nil {
 		return empty, err
@@ -208,7 +231,7 @@ func fetchWecomHistoryWithHTTP(ctx context.Context, b Binding, j channelhistory.
 		start = minimum
 	}
 	if start >= end {
-		return empty, errors.New("wecom_recent_context_out_of_range")
+		return empty, wecomHistoryError{code: "wecom_recent_context_out_of_range", step: "validate_request"}
 	}
 	var cursor string
 	seen := map[string]bool{}
@@ -226,14 +249,14 @@ func fetchWecomHistoryWithHTTP(ctx context.Context, b Binding, j channelhistory.
 			return empty, err
 		}
 		if page.HasMore == nil || page.Messages == nil || len(descending)+len(page.Messages) > 10000 || (*page.HasMore && (page.Cursor == "" || seen[page.Cursor])) || len(page.Cursor) > 8192 {
-			return empty, errors.New("wecom_history_invalid_page")
+			return empty, wecomHistoryError{code: "wecom_history_invalid_page", step: "validate_history"}
 		}
 		// Provider pages are ascending; reverse each page before appending older pages.
 		for index := len(page.Messages) - 1; index >= 0; index-- {
 			record := page.Messages[index]
 			at, e := parseWecomHistoryTime(record.Time)
 			if e != nil || at < start || at > end || !validWecomID(record.UserID) || record.Type == "" || len(record.Type) > 64 || len(record.Name) > 256 {
-				return empty, errors.New("wecom_history_invalid_record")
+				return empty, wecomHistoryError{code: "wecom_history_invalid_record", step: "validate_history"}
 			}
 			text := record.Text.Content
 			if record.Type != "text" {
@@ -264,7 +287,7 @@ func fetchWecomHistoryWithHTTP(ctx context.Context, b Binding, j channelhistory.
 		seen[page.Cursor] = true
 		cursor = page.Cursor
 	}
-	return empty, errors.New("wecom_recent_anchor_unavailable")
+	return empty, wecomHistoryError{code: "wecom_recent_anchor_unavailable", step: "match_trigger"}
 }
 func selectWecomRecent(rows []channelhistory.Message, j channelhistory.Job, name string, exhausted bool) ([]channelhistory.Message, bool, error) {
 	anchor := -1
@@ -273,7 +296,7 @@ func selectWecomRecent(rows []channelhistory.Message, j channelhistory.Job, name
 		delta := row.TimeMS - j.TriggerTimeMS
 		if row.Text == j.TriggerText && wecomMentionName(row.Text) == name && delta >= -5000 && delta <= 5000 {
 			if anchor >= 0 {
-				return nil, false, errors.New("wecom_recent_anchor_ambiguous")
+				return nil, false, wecomHistoryError{code: "wecom_recent_anchor_ambiguous", step: "match_trigger"}
 			}
 			anchor = i
 		}
@@ -308,7 +331,7 @@ func selectWecomRecent(rows []channelhistory.Message, j channelhistory.Job, name
 		size += len(before[i].Text)
 		runes += utf8.RuneCountInString(before[i].Text)
 		if size > 128*1024 || runes > 32768 {
-			return nil, false, errors.New("wecom_recent_context_too_large")
+			return nil, false, wecomHistoryError{code: "wecom_recent_context_too_large", step: "validate_history"}
 		}
 		out = append(out, before[i])
 	}
@@ -338,7 +361,7 @@ func ListWecomRecentGroups(ctx context.Context, b Binding, range_ *WecomGroupRan
 func listWecomRecentGroups(ctx context.Context, b Binding, range_ *WecomGroupRange, authorize func(context.Context) error, client *http.Client, origin string, now time.Time) (WecomRecentGroups, error) {
 	out := WecomRecentGroups{Items: []WecomRecentGroup{}}
 	if authorize == nil || !b.Enabled || b.Provider != "wecom" || b.TenantID != b.Credentials.AppID {
-		return out, errors.New("wecom_group_scope_invalid")
+		return out, wecomHistoryError{code: "wecom_group_scope_invalid", step: "validate_group_list"}
 	}
 	r := WecomGroupRange{EndMS: now.UnixMilli() / 1000 * 1000}
 	r.BeginMS = r.EndMS - 7*86400000 + 60000
@@ -346,7 +369,7 @@ func listWecomRecentGroups(ctx context.Context, b Binding, range_ *WecomGroupRan
 		r = *range_
 	}
 	if r.BeginMS < now.UnixMilli()-7*86400000 || r.EndMS > now.UnixMilli()+1000 || r.EndMS <= r.BeginMS || r.BeginMS%1000 != 0 || r.EndMS%1000 != 0 || len(r.Cursor) > 8192 || strings.ContainsAny(r.Cursor, "\x00\r\n") {
-		return out, errors.New("wecom_group_range_invalid")
+		return out, wecomHistoryError{code: "wecom_group_range_invalid", step: "validate_group_list"}
 	}
 	if err := authorize(ctx); err != nil {
 		return out, err
@@ -372,11 +395,11 @@ func listWecomRecentGroups(ctx context.Context, b Binding, range_ *WecomGroupRan
 		return out, err
 	}
 	if page.Groups == nil || page.HasMore == nil || len(page.Groups) > 10000 || len(page.Cursor) > 8192 || (*page.HasMore && (page.Cursor == "" || page.Cursor == r.Cursor)) {
-		return out, errors.New("wecom_group_page_invalid")
+		return out, wecomHistoryError{code: "wecom_group_page_invalid", step: "validate_group_list"}
 	}
 	for _, g := range page.Groups {
 		if !validWecomID(g.ID) || len(g.Name) > 1024 {
-			return out, errors.New("wecom_group_invalid")
+			return out, wecomHistoryError{code: "wecom_group_invalid", step: "validate_group_list"}
 		}
 	}
 	out.Items = page.Groups

@@ -136,6 +136,9 @@ func (w *SharedGroupHistoryWorker) readSharedHistory(ctx context.Context, j shar
 	}
 	status := "completed"
 	if err != nil {
+		if source.Provider == "wecom" {
+			logWecomHistoryFailure(ctx, w.Logger, "shared_history", j.ID, source.BindingID, err)
+		}
 		status = "failed"
 		page = sharedHistoryPage{Items: []sharedHistoryItem{}, Coverage: "unavailable"}
 	}

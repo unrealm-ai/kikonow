@@ -103,6 +103,9 @@ func processHistory(ctx context.Context, b *Backend, lookup func(string) (Bindin
 	if err != nil && (err.Error() == "history_binding_changed" || err.Error() == "history_authorization_mismatch" || err.Error() == "history_authorization_revoked") {
 		return nil
 	}
+	if err != nil && binding.Provider == "wecom" {
+		logWecomHistoryFailure(ctx, b.Logger, "recent_context", j.ID, binding.ID, err)
+	}
 	result := historyResult{Status: "unavailable", Items: []historyItem{}, ErrorCode: "history_unavailable"}
 	if err == nil {
 		result.Status = "complete"

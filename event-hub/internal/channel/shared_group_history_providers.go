@@ -116,7 +116,7 @@ func fetchSharedWecomHistory(ctx context.Context, b Binding, s sharedHistorySour
 	h := wecomHistoryHTTP{client: &http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, origin: wecomAPIOrigin, gate: wrapped}
 	out := sharedHistoryPage{Items: []sharedHistoryItem{}, Coverage: "recent_query_local_ids"}
 	if j.StartMS < time.Now().UnixMilli()-604800000 {
-		return out, errors.New("wecom_history_range_expired")
+		return out, wecomHistoryError{code: "wecom_history_range_expired", step: "validate_history"}
 	}
 	if gate != nil {
 		if e := gate(ctx); e != nil {
@@ -136,12 +136,12 @@ func fetchSharedWecomHistory(ctx context.Context, b Binding, s sharedHistorySour
 		return out, e
 	}
 	if page.HasMore == nil || page.Messages == nil || len(page.Messages) > 10000 {
-		return out, errors.New("wecom_history_page_invalid")
+		return out, wecomHistoryError{code: "wecom_history_page_invalid", step: "validate_history"}
 	}
 	for i := len(page.Messages) - 1; i >= 0; i-- {
 		m := page.Messages[i]
 		if !validWecomID(m.UserID) || len(m.Name) > 256 || m.Type == "" || len(m.Type) > 64 {
-			return out, errors.New("wecom_history_record_invalid")
+			return out, wecomHistoryError{code: "wecom_history_record_invalid", step: "validate_history"}
 		}
 		at, e := parseWecomHistoryTime(m.Time)
 		if e != nil {
@@ -158,11 +158,11 @@ func fetchSharedWecomHistory(ctx context.Context, b Binding, s sharedHistorySour
 		out.Items = append(out.Items, sharedHistoryItem{ID: "query-record-" + hex.EncodeToString(hash[:]), SenderID: m.UserID, SenderName: m.Name, SenderType: "unknown", CreatedAtMS: at, Text: text, MessageType: m.Type})
 	}
 	if len(out.Items) > 500 {
-		return out, errors.New("wecom_history_page_budget_exceeded")
+		return out, wecomHistoryError{code: "wecom_history_page_budget_exceeded", step: "validate_history"}
 	}
 	if *page.HasMore {
 		if page.Cursor == "" || page.Cursor == j.Cursor || len(page.Cursor) > 8192 {
-			return out, errors.New("wecom_history_cursor_invalid")
+			return out, wecomHistoryError{code: "wecom_history_cursor_invalid", step: "validate_history"}
 		}
 		out.Next = page.Cursor
 	}

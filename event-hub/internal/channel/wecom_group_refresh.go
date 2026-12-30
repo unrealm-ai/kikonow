@@ -102,6 +102,7 @@ func (w *WecomGroupRefreshWorker) refresh(ctx context.Context, j wecomGroupJob, 
 	}
 	status := "completed"
 	if err != nil {
+		logWecomHistoryFailure(ctx, w.Logger, "group_refresh", j.ID, j.BindingID, err)
 		status = "failed"
 		items = []WecomRecentGroup{}
 	}
@@ -129,21 +130,21 @@ func collectWecomGroups(ctx context.Context, b Binding, list wecomGroupsList, ga
 			}
 		}
 		if len(out) > 10000 {
-			return nil, errors.New("wecom_group_budget_exceeded")
+			return nil, wecomHistoryError{code: "wecom_group_budget_exceeded", step: "validate_group_list"}
 		}
 		if page.Next == nil {
 			return out, nil
 		}
 		if page.Next.Cursor == "" || cursors[page.Next.Cursor] {
-			return nil, errors.New("wecom_group_cursor_invalid")
+			return nil, wecomHistoryError{code: "wecom_group_cursor_invalid", step: "validate_group_list"}
 		}
 		if next != nil && (next.BeginMS != page.Next.BeginMS || next.EndMS != page.Next.EndMS) {
-			return nil, errors.New("wecom_group_range_changed")
+			return nil, wecomHistoryError{code: "wecom_group_range_changed", step: "validate_group_list"}
 		}
 		cursors[page.Next.Cursor] = true
 		next = page.Next
 	}
-	return nil, errors.New("wecom_group_page_budget_exceeded")
+	return nil, wecomHistoryError{code: "wecom_group_page_budget_exceeded", step: "validate_group_list"}
 }
 
 type wecomRefreshItem struct {

@@ -1,10 +1,12 @@
 package channel
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"github.com/unrealm-ai/kikonow/event-hub/internal/channelhistory"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,7 +14,7 @@ import (
 )
 
 func TestHistoryAuthorizationAndFallback(t *testing.T) {
-	for _, scenario := range []string{"ok", "fetch_failed", "revoked", "mutated", "completion_expired"} {
+	for _, scenario := range []string{"ok", "fetch_failed", "wecom_provider_failed", "revoked", "mutated", "completion_expired"} {
 		t.Run(scenario, func(t *testing.T) {
 			j := channelhistory.Job{TenantID: "tenant", ID: "job", LeaseToken: "lease", BindingID: "b", Generation: 1, Revision: 1, RulesVersion: 1, ChatID: "chat", TriggerID: "trigger", TriggerTimeMS: 1000, Limit: 10, Mode: "since_last_trigger"}
 			fetched, completed := false, false
@@ -47,7 +49,7 @@ func TestHistoryAuthorizationAndFallback(t *testing.T) {
 					t.Error(e)
 				}
 				want := "complete"
-				if scenario == "fetch_failed" {
+				if scenario == "fetch_failed" || scenario == "wecom_provider_failed" {
 					want = "unavailable"
 				}
 				if v.LeaseToken != "lease" || v.Snapshot.Status != want {
@@ -62,8 +64,13 @@ func TestHistoryAuthorizationAndFallback(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
+			var logs bytes.Buffer
+			b.Logger = slog.New(slog.NewJSONHandler(&logs, nil))
 			lookup := func(string) (Binding, bool) {
 				b := fixtureBinding()
+				if scenario == "wecom_provider_failed" {
+					b.Provider = "wecom"
+				}
 				b.History.Enabled = true
 				b.TenantID = "tenant"
 				return b, true
@@ -76,9 +83,16 @@ func TestHistoryAuthorizationAndFallback(t *testing.T) {
 				if scenario == "fetch_failed" {
 					return channelhistory.Snapshot{}, errors.New("provider unavailable")
 				}
+				if scenario == "wecom_provider_failed" {
+					code := 853006
+					return channelhistory.Snapshot{}, wecomHistoryError{code: "wecom_history_provider_error", step: "/cli/chat/messages/list", reason: "provider_error", providerCode: &code}
+				}
 				return channelhistory.Snapshot{JobID: j.ID, TriggerID: j.TriggerID, Messages: []channelhistory.Message{}, Digest: "digest"}, nil
 			}
 			e = processHistory(context.Background(), b, lookup, fetch, j)
+			if scenario == "wecom_provider_failed" && (!strings.Contains(logs.String(), `"provider_error_code":853006`) || !strings.Contains(logs.String(), `"operation":"recent_context"`)) {
+				t.Fatal("worker lost provider diagnostics")
+			}
 			if scenario == "mutated" {
 				if e == nil || fetched || completed {
 					t.Fatal("changed authority accepted")
