@@ -322,6 +322,7 @@ test('task navigation reuses the session input, stop and archive commands', asyn
 });
 test('task center renames with the server revision and withdraws only eligible queued records', async () => {
   const root = '/api/v1/workspaces/w/sessions/s-one';
+  const pendingRename = Promise.withResolvers();
   let title = '任务 one', revision = '7', canRename = true, withdrawn = false;
   const m = await mount(List, (url, init) => {
     if (url === root && init.method === 'PATCH') {
@@ -330,7 +331,7 @@ test('task center renames with the server revision and withdraws only eligible q
       title = body.title;
       revision = '8';
       canRename = false;
-      return Response.json({id:'s-one', title, revision});
+      return pendingRename.promise.then(() => Response.json({id:'s-one', title, revision}));
     }
     if (url === root + '/inputs/queued/withdraw' && init.method === 'POST') {
       withdrawn = true;
@@ -360,7 +361,11 @@ test('task center renames with the server revision and withdraws only eligible q
     input.dispatchEvent(new window.Event('input',{bubbles:true}));
     await nextTick();
     button('保存标题').click();
+    await nextTick();
+    const locked = input.disabled;
+    pendingRename.resolve();
     await wait();
+    assert.equal(locked, true, 'pending save must not accept edits that will be discarded');
     assert.match(document.querySelector('.task-summary h2').textContent,/对账任务/);
     assert.ok(button('修改标题').disabled);
     const patch = m.calls.find(c=>c.url===root && c.init.method==='PATCH');
@@ -379,6 +384,47 @@ test('task center renames with the server revision and withdraws only eligible q
     const post = m.calls.find(c=>c.url===root+'/inputs/queued/withdraw');
     assert.equal(post.init.method,'POST');
     assert.equal(post.init.headers.get('X-CSRF-Protection'),'1');
+  } finally { await m.cleanup(); }
+});
+
+test('withdrawing a queued input keeps the unsaved task title and its original revision', async () => {
+  const root = '/api/v1/workspaces/w/sessions/s-one';
+  let withdrawn = false;
+  const m = await mount(List, (url, init) => {
+    if (url === root + '/inputs/queued/withdraw' && init.method === 'POST') {
+      withdrawn = true;
+      return Response.json({id:'queued', status:'canceled'});
+    }
+    if (url.includes('/inputs?')) {
+      const item = {id:'queued', seq:'1', delivery_mode:'queue', status:withdrawn ? 'canceled' : 'queued', text:'排队输入'};
+      return Response.json({items:[item], next_cursor:null});
+    }
+    if (withdrawn && url.endsWith('/tasks/one')) {
+      return Response.json({...task(), revision:'2', title:'其他人刚刚改过的标题'});
+    }
+    if (url === root && init.method === 'PATCH') {
+      return Response.json({error:{code:'session_revision_conflict', message:'标题已变更'}}, {status:409});
+    }
+  }, {selectedTaskId:'one'});
+  try {
+    button('输入记录').click();
+    button('修改标题').click();
+    await nextTick();
+    const input = document.querySelector('.rename input');
+    input.value = '整理周报';
+    input.dispatchEvent(new window.Event('input', {bubbles:true}));
+    button('撤回此输入').click();
+    await wait();
+    assert.match(document.body.textContent, /输入已撤回/);
+    assert.match(document.querySelector('.task-summary h2').textContent, /其他人刚刚改过的标题/);
+    assert.equal(document.querySelector('.rename input')?.value, '整理周报');
+    assert.equal(m.calls.filter(c => c.init.method === 'PATCH').length, 0);
+
+    button('保存标题').click();
+    await wait();
+    const patches = m.calls.filter(c => c.init.method === 'PATCH');
+    assert.deepEqual(patches.map(c => JSON.parse(c.init.body)), [{title:'整理周报', expected_revision:'1'}]);
+    assert.equal(document.querySelector('.rename input')?.value, '整理周报');
   } finally { await m.cleanup(); }
 });
 

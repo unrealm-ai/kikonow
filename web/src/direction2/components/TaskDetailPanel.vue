@@ -316,7 +316,7 @@ async function action(kind: 'rename' | 'archive' | 'withdraw', input = '') {
     else if (kind === 'archive') await taskApi.archive(props.workspaceId, d.session_id);
     else await taskApi.withdraw(props.workspaceId, d.session_id, input);
     if (g !== generation) return;
-    renameOpen.value = false;
+    if (kind !== 'withdraw') renameOpen.value = false;
     notice.value = kind === 'archive' ? t('tasks.detail.notice.archived') : kind === 'withdraw' ? t('tasks.detail.notice.withdrawn') : t('tasks.detail.notice.renamed');
     await commandAccepted();
   } catch (e) {
@@ -625,9 +625,9 @@ onUnmounted(() => {
 
     <!-- Inline Rename Bar & Lightweight Runtime Banners -->
     <div v-if="renameOpen && recordsEditable && detail" class="rename rename-strip">
-      <NInput v-model:value="title" size="small" maxlength="200" :placeholder="t('tasks.detail.rename.placeholder')" />
+      <NInput v-model:value="title" size="small" :disabled="busy" maxlength="200" :placeholder="t('tasks.detail.rename.placeholder')" />
       <NButton size="small" type="primary" :disabled="!canRename || !title.trim() || busy" @click="action('rename')">{{ t('tasks.detail.rename.save') }}</NButton>
-      <NButton size="small" @click="renameOpen = false">{{ t('common.action.cancel') }}</NButton>
+      <NButton size="small" :disabled="busy" @click="renameOpen = false">{{ t('common.action.cancel') }}</NButton>
     </div>
 
     <div v-if="visibleError" class="banner error" role="alert">
