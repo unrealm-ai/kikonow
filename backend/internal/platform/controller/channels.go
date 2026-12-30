@@ -17,6 +17,7 @@ func (s *Server) channelRoutes(m *http.ServeMux) {
 	s.channelDirectoryRoutes(m)
 	s.channelGroupDiscoveryRoutes(m)
 	s.wecomGroupRefreshRoutes(m)
+	s.wecomPermissionHealthRoutes(m)
 	s.channelObservedChatRoutes(m)
 	p := "/api/v1/workspaces/{workspace_id}/agents/{agent_id}/channels/{provider}"
 	m.HandleFunc("POST "+p+"/test-connection", s.wrap("POST "+p+"/test-connection", s.channelTestCredentials))

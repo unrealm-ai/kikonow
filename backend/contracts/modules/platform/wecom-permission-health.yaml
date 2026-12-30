@@ -1,0 +1,212 @@
+{
+  "health": {
+    "parameters": [
+      {
+        "name": "workspace_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      {
+        "name": "agent_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    ],
+    "get": {
+      "operationId": "getWecomPermissionHealth",
+      "security": [
+        {
+          "sessionCookie": []
+        }
+      ],
+      "description": "Read-only provider permission health. Does not change bot connection or persist upstream contents. Scoped to current binding revision.",
+      "responses": {
+        "200": {
+          "description": "Current permission health fact",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/schemas/View"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input"
+        },
+        "401": {
+          "description": "Invalid identity"
+        },
+        "403": {
+          "description": "Permission denied"
+        },
+        "404": {
+          "description": "Resource unavailable"
+        },
+        "409": {
+          "description": "Binding or lease changed"
+        },
+        "503": {
+          "description": "Dependency unavailable"
+        }
+      }
+    },
+    "post": {
+      "operationId": "refreshWecomPermissionHealth",
+      "security": [
+        {
+          "sessionCookie": []
+        }
+      ],
+      "description": "Read-only provider permission health. Does not change bot connection or persist upstream contents. Scoped to current binding revision.",
+      "responses": {
+        "200": {
+          "description": "Current permission health fact",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/schemas/View"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Invalid input"
+        },
+        "401": {
+          "description": "Invalid identity"
+        },
+        "403": {
+          "description": "Permission denied"
+        },
+        "404": {
+          "description": "Resource unavailable"
+        },
+        "409": {
+          "description": "Binding or lease changed"
+        },
+        "503": {
+          "description": "Dependency unavailable"
+        }
+      },
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {},
+              "required": []
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "View": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "binding_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "connection_generation": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "config_revision": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "checking": {
+          "type": "boolean"
+        },
+        "results": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "groups": {
+              "$ref": "#/schemas/Result"
+            },
+            "messages": {
+              "$ref": "#/schemas/Result"
+            },
+            "contacts": {
+              "$ref": "#/schemas/Result"
+            },
+            "documents": {
+              "$ref": "#/schemas/Result"
+            },
+            "meetings": {
+              "$ref": "#/schemas/Result"
+            },
+            "calendar": {
+              "$ref": "#/schemas/Result"
+            },
+            "todos": {
+              "$ref": "#/schemas/Result"
+            }
+          },
+          "required": [
+            "groups",
+            "messages",
+            "contacts",
+            "documents",
+            "meetings",
+            "calendar",
+            "todos"
+          ]
+        }
+      },
+      "required": [
+        "binding_id",
+        "connection_generation",
+        "config_revision",
+        "checking",
+        "results"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "not_checked",
+            "available",
+            "expired",
+            "denied",
+            "unsupported",
+            "authentication_failed",
+            "unavailable"
+          ]
+        },
+        "provider_error_code": {
+          "type": "integer"
+        },
+        "checked_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "last_check_failed_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "status"
+      ]
+    }
+  }
+}

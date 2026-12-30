@@ -103,15 +103,20 @@ func (w *WecomGroupRefreshWorker) refresh(ctx context.Context, j wecomGroupJob, 
 	status := "completed"
 	if err != nil {
 		logWecomHistoryFailure(ctx, w.Logger, "group_refresh", j.ID, j.BindingID, err)
+
 		status = "failed"
 		items = []WecomRecentGroup{}
 	}
 	// Only complete bounded snapshots are persisted. Provider cursors remain internal.
-	return w.Backend.request(ctx, "POST", path+"/complete", struct {
+	completionErr := w.Backend.request(ctx, "POST", path+"/complete", struct {
 		LeaseToken string             `json:"lease_token"`
 		Status     string             `json:"status"`
 		Items      []wecomRefreshItem `json:"items"`
 	}{j.LeaseToken, status, wecomRefreshItems(items)}, nil)
+	if completionErr == nil && err != nil {
+		w.Backend.observeWecomPermission(ctx, binding, "groups", err)
+	}
+	return completionErr
 }
 func collectWecomGroups(ctx context.Context, b Binding, list wecomGroupsList, gate func(context.Context) error) ([]WecomRecentGroup, error) {
 	out := []WecomRecentGroup{}

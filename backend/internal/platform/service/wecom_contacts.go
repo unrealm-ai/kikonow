@@ -48,10 +48,11 @@ type WecomContactStore interface {
 	GetWecomVerification(context.Context, ChannelBinding, string, string, bool) (WecomVerification, error)
 }
 type WecomContactsService struct {
-	Channels        *ChannelService
-	Store           WecomContactStore
-	Provider        WecomContactProvider
-	permissionCache wecomContactPermissionCache
+	Channels         *ChannelService
+	Store            WecomContactStore
+	Provider         WecomContactProvider
+	permissionCache  wecomContactPermissionCache
+	PermissionHealth WecomPermissionHealthStore
 }
 
 func (s *WecomContactsService) binding(ctx context.Context, w, actor, a string) (ChannelBinding, error) {
@@ -84,6 +85,7 @@ func (s *WecomContactsService) Search(ctx context.Context, w, actor, a, q string
 	defer cancel()
 	v, e := s.Provider.Search(call, b.AppID, secret, q)
 	if e != nil {
+		s.observeContactPermission(ctx, b, e)
 		return WecomContactSearch{}, e
 	}
 	if len(v.Items) > 100 {

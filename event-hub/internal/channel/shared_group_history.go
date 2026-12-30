@@ -138,13 +138,18 @@ func (w *SharedGroupHistoryWorker) readSharedHistory(ctx context.Context, j shar
 	if err != nil {
 		if source.Provider == "wecom" {
 			logWecomHistoryFailure(ctx, w.Logger, "shared_history", j.ID, source.BindingID, err)
+
 		}
 		status = "failed"
 		page = sharedHistoryPage{Items: []sharedHistoryItem{}, Coverage: "unavailable"}
 	}
-	return w.Backend.request(ctx, "POST", path+"/complete", struct {
+	completionErr := w.Backend.request(ctx, "POST", path+"/complete", struct {
 		LeaseToken string            `json:"lease_token"`
 		Status     string            `json:"status"`
 		Page       sharedHistoryPage `json:"page"`
 	}{j.LeaseToken, status, page}, nil)
+	if completionErr == nil && source.Provider == "wecom" && err != nil {
+		w.Backend.observeWecomPermission(ctx, binding, "messages", err)
+	}
+	return completionErr
 }

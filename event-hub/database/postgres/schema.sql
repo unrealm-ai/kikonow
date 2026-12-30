@@ -6402,6 +6402,24 @@ CREATE TABLE public.platform_wecom_identity_mappings (
 
 
 --
+-- Name: platform_wecom_permission_health; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_wecom_permission_health (
+    binding_id uuid NOT NULL,
+    connection_generation bigint NOT NULL,
+    config_revision bigint NOT NULL,
+    identity_epoch bigint NOT NULL,
+    results jsonb DEFAULT '{}'::jsonb NOT NULL,
+    next_check_at timestamp with time zone DEFAULT now() NOT NULL,
+    lease_token uuid,
+    lease_until timestamp with time zone,
+    CONSTRAINT platform_wecom_permission_health_check CHECK (((lease_token IS NULL) = (lease_until IS NULL))),
+    CONSTRAINT platform_wecom_permission_health_results_check CHECK ((jsonb_typeof(results) = 'object'::text))
+);
+
+
+--
 -- Name: platform_wecom_verification_attempts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -9000,6 +9018,14 @@ ALTER TABLE ONLY public.platform_wecom_identity_mappings
 
 ALTER TABLE ONLY public.platform_wecom_identity_mappings
     ADD CONSTRAINT platform_wecom_identity_mappings_pkey PRIMARY KEY (binding_id, identity_epoch, connection_generation, search_user_id);
+
+
+--
+-- Name: platform_wecom_permission_health platform_wecom_permission_health_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_wecom_permission_health
+    ADD CONSTRAINT platform_wecom_permission_health_pkey PRIMARY KEY (binding_id);
 
 
 --
@@ -14053,6 +14079,14 @@ ALTER TABLE ONLY public.platform_wecom_identity_mappings
 
 ALTER TABLE ONLY public.platform_wecom_identity_mappings
     ADD CONSTRAINT platform_wecom_identity_mappings_verification_id_fkey FOREIGN KEY (verification_id) REFERENCES public.platform_wecom_verifications(id);
+
+
+--
+-- Name: platform_wecom_permission_health platform_wecom_permission_health_binding_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_wecom_permission_health
+    ADD CONSTRAINT platform_wecom_permission_health_binding_id_fkey FOREIGN KEY (binding_id) REFERENCES public.platform_channel_bindings(id) ON DELETE CASCADE;
 
 
 --

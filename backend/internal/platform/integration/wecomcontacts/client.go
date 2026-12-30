@@ -36,7 +36,13 @@ func codeError(code int) error {
 	switch code {
 	case 40001, 40014, 853004:
 		return fail("authentication_failed")
-	case 48002, 850002, 851008, 853006:
+	case 850003:
+		return fail("authorization_expired")
+	case 850002:
+		return fail("authorization_required")
+	case 853006:
+		return fail("enterprise_unsupported")
+	case 48002, 851008:
 		return fail("authorization_denied")
 	default:
 		return fail("unavailable")

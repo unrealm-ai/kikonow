@@ -82,17 +82,20 @@ func (s *WecomContactsService) probeContactPermission(ctx context.Context, b Cha
 	// Do not retain or expose any matches. An empty valid response still
 	// confirms the exact same provider operation as an ordinary search.
 	_, err = s.Provider.Search(call, b.AppID, secret, wecomProbeKeyword)
+	if err != nil {
+		s.observeContactPermission(ctx, b, err)
+	}
 	if err == nil {
 		return "available"
 	}
 	var provider *Error
 	if errors.As(err, &provider) {
 		switch provider.Code {
-		case "wecom_contacts_authorization_denied":
+		case "wecom_contacts_authorization_denied", "wecom_contacts_authorization_required", "wecom_contacts_authorization_expired":
 			return "denied"
 		case "wecom_contacts_authentication_failed":
 			return "authentication_failed"
-		case "wecom_contacts_unsupported":
+		case "wecom_contacts_unsupported", "wecom_contacts_enterprise_unsupported":
 			return "unsupported"
 		}
 	}
@@ -146,4 +149,31 @@ func (c *wecomContactPermissionCache) get(ctx context.Context, key wecomContactP
 	entry.done = nil
 	c.mu.Unlock()
 	return result, nil
+}
+
+// Store only exact, provider-confirmed permission failures; resource-specific
+// denied results must not mark the entire capability as expired.
+func (s *WecomContactsService) observeContactPermission(ctx context.Context, b ChannelBinding, err error) {
+	if s.PermissionHealth == nil {
+		return
+	}
+	var provider *Error
+	if !errors.As(err, &provider) {
+		return
+	}
+	var code int
+	switch provider.Code {
+	case "wecom_contacts_authorization_expired":
+		code = 850003
+	case "wecom_contacts_authorization_required":
+		code = 850002
+	case "wecom_contacts_enterprise_unsupported":
+		code = 853006
+	default:
+		return
+	}
+	// The permission observation is best effort and never changes search semantics.
+	budget, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	_ = s.PermissionHealth.Observe(budget, WecomPermissionObservation{BindingID: b.ID, Generation: b.Generation, Revision: b.Revision, Capability: "contacts", ProviderCode: code})
 }

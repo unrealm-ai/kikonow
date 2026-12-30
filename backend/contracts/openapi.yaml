@@ -65,6 +65,8 @@ paths:
     $ref: ./modules/platform/group-sharing.yaml#/item
   /api/v1/workspaces/{workspace_id}/agents/{agent_id}/sharing-policies/preview:
     $ref: ./modules/platform/group-sharing.yaml#/preview
+  /api/v1/workspaces/{workspace_id}/agents/{agent_id}/channels/wecom/permission-health:
+    $ref: ./modules/platform/wecom-permission-health.yaml#/health
   /api/v1/workspaces/{workspace_id}/agents/{agent_id}/channels/wecom/groups/refresh:
     $ref: ./modules/platform/wecom-group-refresh.yaml#/refresh
   /api/v1/workspaces/{workspace_id}/agents/{agent_id}/channels/wecom/groups/refresh/{id}:

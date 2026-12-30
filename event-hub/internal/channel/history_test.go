@@ -36,6 +36,10 @@ func TestHistoryAuthorizationAndFallback(t *testing.T) {
 					}
 					return
 				}
+				if r.URL.Path == wecomHealthPath+"/observe" && scenario == "wecom_provider_failed" {
+					w.WriteHeader(http.StatusOK)
+					return
+				}
 				if !strings.HasSuffix(r.URL.Path, "/complete") {
 					t.Error("unexpected path")
 					return

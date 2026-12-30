@@ -32,6 +32,7 @@ type Server struct {
 	PeopleSelectors           *service.PeopleSelectorService
 	GroupSelectors            *service.GroupSelectorService
 	WecomGroups               *service.WecomGroupRefresh
+	WecomPermissionHealth     *service.WecomPermissionHealth
 	ChannelGroups             *service.ChannelGroupDiscovery
 	AgentUsage                *service.AgentUsageService
 	WebGroups                 *service.WebGroupService

@@ -119,6 +119,33 @@ func (h wecomHistoryHTTP) connect(ctx context.Context, b Binding, resource strin
 			return tok, nil
 		}
 	}
+	token, err := h.issueToken(ctx, b)
+	if err != nil {
+		return "", err
+	}
+	var discovery struct {
+		Base      string `json:"base_url"`
+		Resources map[string]struct {
+			Methods map[string]struct {
+				Method string `json:"http_method"`
+				Path   string `json:"path"`
+			} `json:"methods"`
+		} `json:"resources"`
+	}
+	if err = h.call(ctx, "/cli/service/discovery", map[string]string{"service": "chat"}, token, &discovery); err != nil {
+		return "", err
+	}
+	method := discovery.Resources[resource].Methods["list"]
+	if (discovery.Base != "" && discovery.Base != wecomAPIOrigin+"/cli") || method.Method != "POST" || method.Path != "/chat/"+resource+"/list" {
+		return "", wecomHistoryError{code: "wecom_history_discovery_mismatch", step: "/cli/service/discovery"}
+	}
+	if cacheable {
+		putCachedWecomCLIToken(b.Credentials.AppID, b.Credentials.AppSecret, resource, token, time.Now())
+	}
+	return token, nil
+}
+
+func (h wecomHistoryHTTP) issueToken(ctx context.Context, b Binding) (string, error) {
 	now := time.Now().Unix()
 	nonce := wireID("cli_")
 	hash := sha256.Sum256([]byte(fmt.Sprintf("%s%s%d%s", b.Credentials.AppSecret, b.Credentials.AppID, now, nonce)))
@@ -138,25 +165,6 @@ func (h wecomHistoryHTTP) connect(ctx context.Context, b Binding, resource strin
 	}
 	if auth.Token == "" || len(auth.Token) > 8192 || strings.ContainsAny(auth.Token, "\x00\r\n\t ") {
 		return "", wecomHistoryError{code: "wecom_history_authentication_failed", step: "/cgi-bin/aibot/cli/get_cli_config", reason: "invalid_token", httpStatus: http.StatusOK}
-	}
-	var discovery struct {
-		Base      string `json:"base_url"`
-		Resources map[string]struct {
-			Methods map[string]struct {
-				Method string `json:"http_method"`
-				Path   string `json:"path"`
-			} `json:"methods"`
-		} `json:"resources"`
-	}
-	if err = h.call(ctx, "/cli/service/discovery", map[string]string{"service": "chat"}, auth.Token, &discovery); err != nil {
-		return "", err
-	}
-	method := discovery.Resources[resource].Methods["list"]
-	if (discovery.Base != "" && discovery.Base != wecomAPIOrigin+"/cli") || method.Method != "POST" || method.Path != "/chat/"+resource+"/list" {
-		return "", wecomHistoryError{code: "wecom_history_discovery_mismatch", step: "/cli/service/discovery"}
-	}
-	if cacheable {
-		putCachedWecomCLIToken(b.Credentials.AppID, b.Credentials.AppSecret, resource, auth.Token, time.Now())
 	}
 	return auth.Token, nil
 }

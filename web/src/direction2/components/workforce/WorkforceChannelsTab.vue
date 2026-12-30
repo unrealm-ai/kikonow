@@ -2,7 +2,7 @@
 import { copyText } from '../../utils/clipboard';
 import WorkforceConnectionStatus from './WorkforceConnectionStatus.vue';
 import WorkforceStatusHelp from './WorkforceStatusHelp.vue';
-import WorkforceWecomContactPermission from './WorkforceWecomContactPermission.vue';
+import WorkforceWecomPermissionHealth from './WorkforceWecomPermissionHealth.vue';
 import { computed, onUnmounted, ref, watch } from 'vue';
 import {
   NAlert, NButton, NCheckbox, NForm, NFormItem, NInput, NModal,
@@ -1261,10 +1261,6 @@ defineExpose({ resetQrState, stopQrTimers });
             <D2ChannelLogo platform="wecom" :size="20" />
             <span class="clb-title">{{ t('workforce.channels.wecomStatusTitle') }}</span>
             <WorkforceConnectionStatus :connected="wecomChannel.connectionState === 'connected'" :status-text="wecomChannel.statusText" :error-code="wecomChannel.connectionErrorCode" :real-backend="realPlatform"/>
-            <WorkforceWecomContactPermission v-if="realPlatform && canManage && isActiveTab"
-              :workspace="activeWorkspaceId" :employee="employee.id" :binding="wecomChannel.connectionId"
-              :generation="wecomChannel.connectionGeneration" :revision="wecomChannel.configRevision"
-              :eligible="wecomChannel.status !== 'disabled' && wecomChannel.identityConfirmed === true && !wecomChannel.configurationChanged" />
             <span class="clb-appid">BotID: <code>{{ wecomChannel.botId || t('workforce.channels.unsetValue') }}</code></span>
           </div>
           <div class="clb-actions">
@@ -1279,6 +1275,10 @@ defineExpose({ resetQrState, stopQrTimers });
             </NButton>
           </div>
         </div>
+        <WorkforceWecomPermissionHealth v-if="realPlatform && canManage && isActiveTab"
+          :workspace="activeWorkspaceId" :employee="employee.id" :binding="wecomChannel.connectionId"
+          :generation="wecomChannel.connectionGeneration" :revision="wecomChannel.configRevision"
+          :eligible="wecomChannel.status !== 'disabled' && wecomChannel.identityConfirmed === true && !wecomChannel.configurationChanged" />
         <p v-if="realPlatform && wecomChannel.connectionState === 'connected' && wecomChannel.identityConfirmed === false" class="field-note">
           {{ t('workforce.channels.wecomIdentityPrompt') }}
         </p>

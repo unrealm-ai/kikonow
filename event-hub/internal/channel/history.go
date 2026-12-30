@@ -105,7 +105,9 @@ func processHistory(ctx context.Context, b *Backend, lookup func(string) (Bindin
 	}
 	if err != nil && binding.Provider == "wecom" {
 		logWecomHistoryFailure(ctx, b.Logger, "recent_context", j.ID, binding.ID, err)
+
 	}
+	providerFailure := err
 	result := historyResult{Status: "unavailable", Items: []historyItem{}, ErrorCode: "history_unavailable"}
 	if err == nil {
 		result.Status = "complete"
@@ -136,6 +138,9 @@ func processHistory(ctx context.Context, b *Backend, lookup func(string) (Bindin
 		// The snapshot deadline can pass after authorization. Manager already
 		// owns recovery of an expired lease; this is not an elected-term error.
 		return nil
+	}
+	if err == nil && binding.Provider == "wecom" && providerFailure != nil {
+		b.observeWecomPermission(ctx, binding, "messages", providerFailure)
 	}
 	return err
 }

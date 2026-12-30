@@ -66,3 +66,11 @@ Messaging, attachments, and authorized group history use the original channel tr
 - **DingTalk:** Binding provides the existing channel features without auto-mounting approval or meeting lookup. Documents, Sheets, AI Tables, Wiki, Calendar, Minutes, and To-dos use DingTalk-hosted MCP. Each product needs its own authorized URL and uses the authorizing user and organization, not the bot or application credentials. KIKO uses every tool and its schema as advertised by the authorized connection, without maintaining a tool-name allowlist.
 
 A new credential generation invalidates old requests. The existing new-binding and permission-supplement list includes the directory, chat discovery, bot send, and messaging resource scopes. Feishu still decides which recipients are visible and reachable.
+
+### 企微业务权限巡检 / WeCom business permission health
+
+业务授权与机器人长连接状态独立。Event Hub 每 15 秒领取最多一条到期检查，Backend 按绑定、连接代次、配置版本及身份代次持久化各只读操作的检测状态。首次身份验证或换绑后立即满足领取条件，正常完成后间隔 6 小时；未执行完的办公探测 10 分钟后补查。页面管理员可以立即复检。群历史只对当前仍获准且七天内已成功受理过消息的群做最小时间范围的只读请求，并在请求前复验租约和群权限；没有合格群时不推断消息权限。通讯录与文档用固定测试关键词，会议、待办、日程查询受限页/时间范围；不写入、不发送消息，不保存上游业务正文。
+
+明确的 850003（授权过期）、850002（未授权）、853006（企业不支持）分别标示，网络或协议不符不伪装成授权错误。临时检查失败不会覆盖已确认的授权异常；最近失败时间单独展示。实际 Hub 群历史/列表请求和 Backend 联系人搜索中的明确权限拒绝补充状态，不阻塞消息或查询原有回执。办公 CLI 授权以周期检测为准，读取成功不等于写入权限或任意资源授权。仅员工管理权限可查看和触发复检。
+
+Permission health is independent of bot connectivity. The elected Hub claims revision-fenced read-only checks; Backend persists only per-operation status, error codes and timestamps. Checks run after verified binding/rebinding, every six hours, or on a manager-requested refresh. Group history requires a currently authorized recent accepted group and a fresh authorization check before requesting data. No results, message bodies, or credentials are retained. Explicit permission denial, expiration and organization restrictions are distinguished from transient failures; a transient failure preserves previously confirmed authorization problems. A successful read does not establish write access or access to every resource.
