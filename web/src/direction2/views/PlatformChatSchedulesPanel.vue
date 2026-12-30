@@ -96,7 +96,7 @@ async function refresh() {
 }
 function open(row: ManagedChatSchedule) {
   const r = row.schedule;
-  frequency.value = r.frequency; timezone.value = r.timezone || 'Asia/Shanghai';
+  frequency.value = r.frequency; timezone.value = r.timezone || '';
   at.value = r.at || ''; times.value = r.times?.join(', ') || '09:00';
   days.value = (r.frequency === 'weekly' ? r.weekdays : r.month_days)?.join(', ') || '';
   interval.value = r.interval || 1; minute.value = r.minute || 0;
@@ -106,7 +106,9 @@ function tokens(value: string) {
   return value.split(/[,，、\s]+/).filter(Boolean);
 }
 function buildRule(): ChatScheduleRule {
-  const r: ChatScheduleRule = { frequency: frequency.value, timezone: timezone.value.trim() || 'Asia/Shanghai' };
+  const r: ChatScheduleRule = { frequency: frequency.value };
+  const zone = timezone.value.trim();
+  if (zone) r.timezone = zone;
   if (r.frequency === 'once') r.at = at.value.trim();
   else if (r.frequency === 'hourly') {
     if (interval.value > 1) r.interval = interval.value;
@@ -184,7 +186,7 @@ onUnmounted(() => controller.abort());
       <NAlert v-if="editorError" type="error">{{ editorError }}</NAlert>
       <NForm label-placement="top" :disabled="busy">
         <NFormItem :label="t('chat.schedule.modal.frequency')"><NSelect v-model:value="frequency" :options="options" /></NFormItem>
-        <NFormItem :label="t('chat.schedule.modal.timezone')"><NInput v-model:value="timezone" placeholder="Asia/Shanghai" /></NFormItem>
+        <NFormItem :label="t('chat.schedule.modal.timezone')"><NInput v-model:value="timezone" :placeholder="editing?.schedule.timezone || 'Asia/Shanghai'" /></NFormItem>
         <NFormItem v-if="frequency === 'once'" :label="t('chat.schedule.modal.onceAt')"><NInput v-model:value="at" placeholder="2026-12-01T09:00:00+08:00" /></NFormItem>
         <template v-else-if="frequency === 'hourly'">
           <NFormItem :label="t('chat.schedule.modal.intervalHours')"><NInputNumber v-model:value="interval" :min="1" :max="168" /></NFormItem>

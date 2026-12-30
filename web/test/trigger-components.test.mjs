@@ -274,6 +274,37 @@ test('Closing trigger records discards late detail data and permits reopening', 
   }
 });
 
+test('editing a chat schedule with a blank timezone keeps its original local time zone', async () => {
+  let plan = {
+    schedule_id: 'plan', version: '1', instruction: '发送简报', status: 'active', channel: 'web', chat_type: 'direct',
+    schedule: {frequency: 'daily', times: ['09:00'], timezone: 'America/New_York'},
+  };
+  const m = await mount({handle: (url, init, body) => {
+    if (url.endsWith('/chat-schedules')) return Response.json({items: [plan]});
+    if (url.endsWith('/chat-schedules/plan') && init.method === 'PATCH') {
+      plan = {...plan, version: '2', schedule: {timezone: plan.schedule.timezone, ...body.schedule}};
+      return Response.json(plan);
+    }
+    return null;
+  }});
+  try {
+    await typeTab('会话定时任务');
+    button('改时间').click();
+    await pause();
+    const zone = [...document.querySelectorAll('input')].find(input => input.value === 'America/New_York');
+    assert.ok(zone);
+    zone.value = '   ';
+    zone.dispatchEvent(new window.Event('input', {bubbles: true}));
+    assert.equal(zone.placeholder, 'America/New_York');
+    fill('09:00, 18:00', '17:00');
+    button('保存').click();
+    await pause();
+    const patches = m.calls.filter(c => c.init.method === 'PATCH');
+    assert.deepEqual(patches.map(c => c.body), [{version: '1', schedule: {frequency: 'daily', times: ['17:00']}}]);
+    assert.match(document.querySelector('.schedule-meta').textContent, /17:00.*America\/New_York/);
+  } finally { await m.cleanup(); }
+});
+
 test('Dialog scheduling is under triggers, indicates its source, and allows only update and enable/disable', async () => {
   let plan = {schedule_id:'plan', version:'1', instruction:'更新项目周报', status:'active', channel:'feishu', chat_type:'group', source_label:'项目群', next_due:'2026-12-02T01:00:00Z', schedule:{frequency:'weekly',times:['09:00'],weekdays:[3],timezone:'Asia/Shanghai'}, recent_runs:[
     {due:'2026-11-25T01:00:00Z',status:'skipped',reason:'missed_while_offline'},
