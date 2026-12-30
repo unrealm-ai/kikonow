@@ -26,6 +26,7 @@ const emit = defineEmits<{
 
 const items = ref<AdminSessionSummary[]>([]);
 const nextCursor = ref('');
+let appliedListQuery = new URLSearchParams();
 const loading = ref(false);
 const error = ref('');
 
@@ -114,7 +115,7 @@ function statusDisplay(latest: AdminSessionTurnStatus | null, hasError: boolean)
 const formatTimestamp = (value: string) =>
   formatDateTime(value, { dateStyle: 'medium', timeStyle: 'short' }, value);
 
-function buildListQuery(cursor: string): URLSearchParams {
+function buildListQuery(): URLSearchParams {
   const params = new URLSearchParams({ limit: '20' });
   if (props.accountFilter?.id) params.set('account_id', props.accountFilter.id);
   if (q.value.trim()) params.set('q', q.value.trim());
@@ -127,7 +128,6 @@ function buildListQuery(cursor: string): URLSearchParams {
     end.setDate(end.getDate() + 1);
     params.set('to', end.toISOString());
   }
-  if (cursor) params.set('cursor', cursor);
   return params;
 }
 
@@ -142,8 +142,12 @@ async function loadList(cursor = '') {
     nextCursor.value = '';
   }
   try {
-    const page = await adminSessionsApi.list(buildListQuery(cursor), signal);
+    // A cursor belongs to the filters that produced it, even if the form has since changed.
+    const query = cursor ? new URLSearchParams(appliedListQuery) : buildListQuery();
+    if (cursor) query.set('cursor', cursor);
+    const page = await adminSessionsApi.list(query, signal);
     if (signal.aborted) return;
+    if (!cursor) appliedListQuery = query;
     if (cursor && page.next_cursor && page.next_cursor === cursor) {
       throw new Error(t('settings.sessions.cursorStuck'));
     }

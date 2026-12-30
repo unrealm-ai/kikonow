@@ -376,6 +376,63 @@ test('admin jumps from user row to Session Inspector, inspects messages & tools,
   }
 });
 
+test('session inspector paginates the applied filters while the next search is being edited', async () => {
+  setLocale('zh-CN');
+  const searches = [];
+  const m = await mountAdmin(req => {
+    if (req.url.includes('/accounts?')) return Response.json({ items: [], total: 0 });
+    if (req.url.startsWith('/api/v1/platform/sessions?')) {
+      const params = new URL(req.url, window.location.origin).searchParams;
+      searches.push(Object.fromEntries(params));
+      if (params.has('cursor')) {
+        if (params.get('q') !== 'invoice' || params.has('from')) {
+          return Response.json({ error: { code: 'invalid_cursor', message: '分页游标无效' } }, { status: 400 });
+        }
+        return Response.json({ items: [taskSummary], next_cursor: null });
+      }
+      return params.get('q') === 'diagnostic'
+        ? Response.json({ items: [taskSummary], next_cursor: null })
+        : Response.json({ items: [chatSummary], next_cursor: 'page-2' });
+    }
+    return Response.json({ items: [], next_cursor: null });
+  });
+
+  try {
+    m.button(t('settings.admin.navSessions')).click();
+    await wait();
+    const search = m.host.querySelector('.inspector-search-row input');
+    const from = m.host.querySelector('.inspector-filters-row input[type="date"]');
+    function typeQuery(value) {
+      search.value = value;
+      search.dispatchEvent(new window.Event('input', { bubbles: true }));
+    }
+    typeQuery('invoice');
+    m.button(t('settings.sessions.filterApply')).click();
+    await wait();
+
+    typeQuery('diagnostic');
+    from.value = '2026-12-28';
+    from.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await wait();
+
+    m.button(t('settings.shared.loadMore')).click();
+    await wait();
+    assert.deepEqual(searches[2], { limit: '20', q: 'invoice', cursor: 'page-2' });
+    assert.ok(m.host.textContent.includes(chatSummary.title));
+    assert.ok(m.host.textContent.includes(taskSummary.title));
+    assert.equal(search.value, 'diagnostic');
+
+    m.button(t('settings.sessions.filterApply')).click();
+    await wait();
+    assert.deepEqual(searches[3], { limit: '20', q: 'diagnostic', from: new Date('2026-12-28T00:00:00').toISOString() });
+    assert.ok(!m.host.textContent.includes(chatSummary.title));
+    assert.ok(m.host.textContent.includes(taskSummary.title));
+    assert.deepEqual(m.errors, []);
+  } finally {
+    await m.close();
+  }
+});
+
 test('session inspector reports duplicate cursor protocol error instead of looping', async () => {
   setLocale('zh-CN');
   const m = await mountAdmin(req => {
