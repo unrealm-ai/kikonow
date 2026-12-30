@@ -7,6 +7,7 @@ import { D2ApiError } from '../api/client';
 import { creditsApi, type Settings } from '../api/credits';
 import OfficialModelsView from './OfficialModelsView.vue';
 import MyCreditsView from './MyCreditsView.vue';
+import PlatformSessionsInspector from './PlatformSessionsInspector.vue';
 import PlatformAuthSettings from './PlatformAuthSettings.vue';
 import PlatformGithubOAuthSettings from './PlatformGithubOAuthSettings.vue';
 import PlatformReferralSettings from './PlatformReferralSettings.vue';
@@ -33,8 +34,8 @@ function selectGeneration(kind: 'image' | 'video') {
   generationTab.value = kind;
   if (kind === 'video') videosOpened.value = true;
 }
-type AdminSection = 'users' | 'auth' | 'registration' | 'images' | 'models' | 'sharing' | 'integrations' | 'scheduling' | 'landing' | 'site' | 'legal' | 'onboarding' | 'developer';
-const validSections = new Set<AdminSection>(['users', 'auth', 'registration', 'models', 'sharing', 'integrations', 'images', 'scheduling', 'landing', 'site', 'legal', 'onboarding', 'developer']);
+type AdminSection = 'users' | 'sessions' | 'auth' | 'registration' | 'images' | 'models' | 'sharing' | 'integrations' | 'scheduling' | 'landing' | 'site' | 'legal' | 'onboarding' | 'developer';
+const validSections = new Set<AdminSection>(['users', 'sessions', 'auth', 'registration', 'models', 'sharing', 'integrations', 'images', 'scheduling', 'landing', 'site', 'legal', 'onboarding', 'developer']);
 function normalizeSection(section?: string): AdminSection {
   if (section === 'community') return 'site';
   return section && validSections.has(section as AdminSection) ? (section as AdminSection) : 'users';
@@ -42,7 +43,8 @@ function normalizeSection(section?: string): AdminSection {
 const props = defineProps<{ initialSection?: string | undefined }>();
 const emit = defineEmits<{ (e: 'section-changed', section: AdminSection): void }>();
 const tab = ref<AdminSection>(normalizeSection(props.initialSection));
-const authOpened = ref(false), registrationOpened = ref(false), integrationsOpened = ref(false), sharingOpened = ref(false);
+const authOpened = ref(false), registrationOpened = ref(false), integrationsOpened = ref(false), sharingOpened = ref(false), sessionsOpened = ref(false);
+const sessionAccountFilter = ref<{ id: string; name: string } | undefined>(undefined);
 let usersLoaded = false;
 const authEditor = ref<InstanceType<typeof PlatformAuthSettings>>();
 const githubEditor = ref<InstanceType<typeof PlatformGithubOAuthSettings>>();
@@ -61,6 +63,7 @@ function openSection(section: AdminSection) {
     usersLoaded = true;
     void load();
   }
+  if (section === 'sessions') sessionsOpened.value = true;
   if (section === 'auth') authOpened.value = true;
   if (section === 'registration' && !registrationOpened.value) {
     registrationOpened.value = true;
@@ -201,6 +204,10 @@ async function sendGrant() {
   } catch(e) { grantError.value=e instanceof Error?e.message:t('settings.admin.grantFailed'); }
   finally { busy.value=false; }
 }
+function openUserSessions(a: Account) {
+  sessionAccountFilter.value = { id: a.id, name: a.name || a.email || a.phone || a.id };
+  selectSection('sessions');
+}
 onMounted(() => { openSection(tab.value); });
 onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort(); });
 </script>
@@ -215,6 +222,7 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
       </D2PageHeader>
       <nav class="admin-subnav" :aria-label="t('settings.admin.navAria')">
         <NButton size="small" :aria-pressed="tab==='users'" :quaternary="tab !== 'users'" :type="tab==='users'?'primary':'default'" @click="selectSection('users')">{{ t('settings.admin.navUsers') }}</NButton>
+        <NButton size="small" :aria-pressed="tab==='sessions'" :quaternary="tab !== 'sessions'" :type="tab==='sessions'?'primary':'default'" @click="selectSection('sessions')">{{ t('settings.admin.navSessions') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='auth'" :quaternary="tab !== 'auth'" :type="tab==='auth'?'primary':'default'" :class="{ 'has-unsaved-dot': authEditor?.dirty }" @click="selectSection('auth')">{{ t('settings.admin.navAuth') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='registration'" :quaternary="tab !== 'registration'" :type="tab==='registration'?'primary':'default'" @click="selectSection('registration')">{{ t('settings.admin.navRegistration') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='models'" :quaternary="tab !== 'models'" :type="tab==='models'?'primary':'default'" @click="selectSection('models')">{{ t('settings.models.title') }}</NButton>
@@ -235,6 +243,7 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
     <PlatformSiteSettings v-if="siteOpened" v-show="tab==='site'" ref="siteEditor" />
     <PlatformLegalSettings v-if="legalOpened" v-show="tab==='legal'" ref="legalEditor" />
     <PlatformDeveloperModeSettings v-if="developerOpened" v-show="tab==='developer'" ref="developerEditor" />
+    <PlatformSessionsInspector v-if="sessionsOpened" v-show="tab==='sessions'" :account-filter="sessionAccountFilter" @clear-account-filter="sessionAccountFilter = undefined" />
     <PlatformOnboardingSettings v-if="onboardingOpened" v-show="tab==='onboarding'" />
     <OfficialModelsView v-if="tab==='models'"/>
     <nav v-if="tab==='images'" class="account-subnav" :aria-label="t('settings.admin.generationNavAria')">
@@ -325,6 +334,7 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
             <div class="table-action-btns">
               <NButton size="small" secondary @click="openGrant(a)">{{ t('settings.admin.grantButton') }}</NButton>
               <NButton size="small" secondary @click="bill=a">{{ t('settings.admin.viewBilling') }}</NButton>
+              <NButton size="small" secondary @click="openUserSessions(a)">{{ t('settings.admin.viewSessions') }}</NButton>
               <NPopconfirm @positive-click="set(a)">
                 <template #trigger>
                   <NButton size="small" :type="a.is_platform_admin ? 'warning' : 'default'" quaternary :disabled="busy">

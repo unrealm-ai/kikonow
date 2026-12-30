@@ -331,8 +331,9 @@ test('Platform administration is a standalone page with top-level user managemen
     assert.equal(adminRailBtn.getAttribute('aria-current'),'page');
     const sectionLabels=[...host.querySelectorAll('.admin-subnav button')].map(node=>node.textContent.trim());
     assert.equal(sectionLabels[0],'用户管理');
-    assert.equal(sectionLabels[1],'登录与注册');
-    assert.equal(sectionLabels[2],'注册与邀请');
+    assert.equal(sectionLabels[1],'会话排查');
+    assert.equal(sectionLabels[2],'登录与注册');
+    assert.equal(sectionLabels[3],'注册与邀请');
     assert.equal(sectionLabels.includes('账户与注册'),false);
     if(opensRegistrationDirectly){
      assert.equal(accountRequests().length,0);

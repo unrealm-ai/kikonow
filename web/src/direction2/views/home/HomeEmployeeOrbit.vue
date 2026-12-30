@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
+import HomeRoleCards from './HomeRoleCards.vue';
 import { useI18n, type MessageKey } from '../../i18n';
 import type { HomeTemplate, ScenarioKey } from '../../api/home';
 import { isWarmPeachAvatar, resolveD2AvatarUrl, resolveDistinctTemplateAvatars, resolveTemplateAvatarPreset } from '../../types';
@@ -16,6 +17,7 @@ export interface HeroOrbitEmployee {
 
 const props = defineProps<{
   templates: readonly HomeTemplate[];
+  deck?: boolean;
   paused?: boolean;
 }>();
 
@@ -296,6 +298,7 @@ function onMotionChange(event: MediaQueryListEvent) {
 }
 
 onMounted(() => {
+  if (props.deck) return;
   updateStageSize();
   if (typeof ResizeObserver !== 'undefined' && stageRef.value) {
     observer = new ResizeObserver(updateStageSize);
@@ -322,7 +325,9 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="stageRef" class="employee-orbit" :class="{ 'is-compact': isCompact, 'is-dimmed': paused }" :aria-label="t('home.orbit.aria')" role="group">
+  <HomeRoleCards v-if="deck" :employees="employees"
+    @preview="emit('preview', $event)" @hire="emit('hire', $event)" />
+  <div v-else ref="stageRef" class="employee-orbit" :class="{ 'is-compact': isCompact, 'is-dimmed': paused }" :aria-label="t('home.orbit.aria')" role="group">
     <div class="orbit-halo" aria-hidden="true" />
 
     <!-- Desktop: 3D depth-layered floating AI employee constellation -->
@@ -346,7 +351,7 @@ onUnmounted(() => {
           @click="emit('preview', item.employee)"
         >
           <span class="orbit-frame">
-            <img :src="resolveD2AvatarUrl(item.employee.avatar)" :alt="item.employee.fullName" width="88" height="88" loading="eager" />
+            <img :src="resolveD2AvatarUrl(item.employee.avatar, !item.hovered || reducedMotion || paused)" :alt="item.employee.fullName" width="88" height="88" loading="eager" />
           </span>
           <span class="orbit-name">{{ item.employee.name }}</span>
         </button>
@@ -372,7 +377,7 @@ onUnmounted(() => {
           @click="emit('preview', employee)"
         >
           <span class="orbit-frame">
-            <img :src="resolveD2AvatarUrl(employee.avatar)" :alt="employee.fullName" width="80" height="80" loading="lazy" />
+            <img :src="resolveD2AvatarUrl(employee.avatar, true)" :alt="employee.fullName" width="80" height="80" loading="lazy" />
           </span>
           <span class="orbit-name">{{ employee.name }}</span>
         </button>

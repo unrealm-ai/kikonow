@@ -62,7 +62,7 @@ defineExpose({ focusScenario });
             <div class="bubble" :class="{ alert: current === 'incident' }">{{ t(`home.theater.${current}.user`) }}</div>
           </div>
           <div class="agent-row">
-            <D2EmployeeAvatar :name="t('home.theater.agentAlt')" :preset="avatarFor[current]" size="sm" class="agent-avatar" />
+            <D2EmployeeAvatar still :name="t('home.theater.agentAlt')" :preset="avatarFor[current]" size="sm" class="agent-avatar" />
             <div class="agent-col">
               <p class="agent-text">{{ t(`home.theater.${current}.agent`) }}</p>
               <div v-if="!done" class="approval">

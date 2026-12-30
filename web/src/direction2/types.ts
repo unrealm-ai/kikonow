@@ -83,9 +83,10 @@ export function resolveDistinctTemplateAvatars<T>(
   });
 }
 
-export function resolveD2AvatarUrl(preset: string): string {
+export function resolveD2AvatarUrl(preset: string, still = false): string {
   const match = /^v3-(\d{3})$/.exec(preset);
   if (match) {
+    if (still) return `/employee-avatars/stills/${preset}.webp`;
     return `/employee-avatars/v3/${match[1]}/front.gif`;
   }
   return `/employee-avatars/${preset}.webp`;

@@ -823,7 +823,7 @@ function syncUrlHash(replace = false) {
   }
 }
 
-const platformAdminSections = new Set(['auth', 'registration', 'models', 'sharing', 'integrations', 'images', 'scheduling', 'landing', 'site', 'legal', 'onboarding', 'developer']);
+const platformAdminSections = new Set(['sessions', 'auth', 'registration', 'models', 'sharing', 'integrations', 'images', 'scheduling', 'landing', 'site', 'legal', 'onboarding', 'developer']);
 
 function resolveNavigationTarget(view: string, param?: string): { view: string; param?: string | undefined } {
   if (view === 'settings' && param === 'platform-admin') {
