@@ -436,8 +436,9 @@ test('AccountSecurityModal lets email-bearing passwordless OAuth user set initia
   }
 });
 
-test('AccountSecurityModal hides password change section for email-less account and resets form on close', async () => {
-  globalThis.fetch = async (url) => {
+async function mountEmailBinding(t, send) {
+  globalThis.fetch = async (url, init) => {
+    if (url === '/api/v1/me/email-codes') return send(JSON.parse(init.body).email);
     if (String(url) === '/api/v1/me/wechat') {
       return Response.json({
         enabled: true,
@@ -459,7 +460,7 @@ test('AccountSecurityModal hides password change section for email-less account 
         github: { provider: 'github', enabled: false, bound: false, can_unbind: false },
       });
     }
-    return Response.json({ password_registration_enabled: true, email_code_enabled: false, registration_verification_required: false });
+    return Response.json({ password_registration_enabled: true, email_code_enabled: !!send, registration_verification_required: !!send });
   };
 
   const state = reactive({
@@ -488,17 +489,92 @@ test('AccountSecurityModal hides password change section for email-less account 
     }),
   });
   app.mount(host);
+  t.after(() => { app.unmount(); host.remove(); });
+  await wait(60);
+  return {
+    state,
+    email: value => setInput(document.body, 'input[placeholder="name@company.com"]', value),
+    code: () => document.querySelector('.bind-code-row input'),
+    button: () => document.querySelector('.bind-code-row button'),
+  };
+}
 
-  try {
-    await wait(60);
-    const modal = document.body.querySelector('[data-testid="account-security-modal"]');
-    assert.ok(modal);
-    assert.equal(modal.querySelector('[data-testid="account-security-password-section"]'), null);
-    assert.ok(modal.querySelector('[data-testid="account-security-bind-email-section"]'));
-  } finally {
-    app.unmount();
-    host.remove();
-  }
+test('AccountSecurityModal hides password change section for email-less account and resets form on close', async t => {
+  await mountEmailBinding(t);
+  const modal = document.body.querySelector('[data-testid="account-security-modal"]');
+  assert.ok(modal);
+  assert.equal(modal.querySelector('[data-testid="account-security-password-section"]'), null);
+  assert.ok(modal.querySelector('[data-testid="account-security-bind-email-section"]'));
+});
+
+const codeSent = () => Response.json({
+  challenge_id: 'binding-test', expires_at: new Date(Date.now() + 300000).toISOString(), resend_after: 60,
+});
+
+test('Email binding keeps codes and cooldowns with the normalized address', async t => {
+  const sent = [];
+  const {email, code, button} = await mountEmailBinding(t, address => { sent.push(address); return codeSent(); });
+  email('first@example.test');
+  await nextTick();
+  button().click();
+  await wait();
+  setInput(document.body, '.bind-code-row input', '123456');
+  email('FIRST@example.test');
+  await nextTick();
+  assert.equal(code().value, '123456');
+  assert.equal(button().disabled, true);
+
+  email('corrected@example.test');
+  await nextTick();
+  assert.equal(code().value, '');
+  assert.equal(button().disabled, false);
+  assert.equal(button().textContent.trim(), '发送验证码');
+  email('first@example.test');
+  await nextTick();
+  assert.equal(button().disabled, true);
+  assert.match(button().textContent, /后重发/);
+  assert.deepEqual(sent, ['first@example.test']);
+});
+
+test('Email binding isolates late send errors and Retry-After when the recipient changes', async t => {
+  const pending = Promise.withResolvers();
+  const retry = () => Response.json({error:{code:'resend_too_soon',message:'Please wait before resending'}},
+    {status:429,headers:{'Retry-After':'30'}});
+  const {email, button} = await mountEmailBinding(t, address => address === 'old@example.test' ? pending.promise : retry());
+  email('old@example.test');
+  await nextTick();
+  button().click();
+  email('new@example.test');
+  pending.resolve(retry());
+  await wait();
+  assert.doesNotMatch(document.body.textContent, /Please wait before resending/);
+  assert.equal(button().disabled, false);
+  button().click();
+  await wait();
+  assert.match(document.body.textContent, /Please wait before resending/);
+  email('old@example.test');
+  await nextTick();
+  assert.doesNotMatch(document.body.textContent, /Please wait before resending/);
+  assert.equal(button().disabled, true);
+  assert.match(button().textContent, /后重发/);
+});
+
+test('Email binding ignores a late send after closing and reopening the form', async t => {
+  const pending = Promise.withResolvers();
+  const {state, email, button} = await mountEmailBinding(t, () => pending.promise);
+  email('reopened@example.test');
+  await nextTick();
+  button().click();
+  state.show = false;
+  await wait();
+  state.show = true;
+  await wait(60);
+  email('reopened@example.test');
+  pending.resolve(codeSent());
+  await wait();
+  assert.equal(button().disabled, false);
+  assert.equal(button().textContent.trim(), '发送验证码');
+  assert.doesNotMatch(document.body.textContent, /验证码已发送至 reopened/);
 });
 
 test.after(() => {

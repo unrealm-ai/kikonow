@@ -379,8 +379,11 @@ export const platformAuth = {
     platformRequest<SocialOAuthBindingsStatus>('/me/oauth-identities', { signal: signal ?? null }),
   unbindMySocial: (provider: SocialOAuthProvider) =>
     platformRequest<void>(`/me/oauth-identities/${provider}`, { method: 'DELETE' }),
-  requestBindEmailCode: async (email: string) => {
-    const result = await platformRequest<{ challenge_id: string; expires_at: string; resend_after: number }>('/me/email-codes', post({ email }));
+  requestBindEmailCode: async (email: string, signal?: AbortSignal) => {
+    const result = await platformRequest<{ challenge_id: string; expires_at: string; resend_after: number }>('/me/email-codes', {
+      ...post({ email }), signal: signal ?? null,
+    });
+    signal?.throwIfAborted();
     challenges.set(key(email, 'bind_email'), result.challenge_id);
     return {
       sent: true,

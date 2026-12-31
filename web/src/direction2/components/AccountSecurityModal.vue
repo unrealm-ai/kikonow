@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, onUnmounted, reactive, ref, shallowRef, watch } from 'vue';
 import {
   NAlert, NButton, NForm, NFormItem, NInput, NModal, NPopconfirm, NSpin, NTag,
   useMessage, type FormInst, type FormRules,
@@ -64,9 +64,12 @@ const emailForm = reactive({
   password: '',
   confirmPassword: '',
 });
-const sendingCode = ref(false);
-const codeCountdown = ref(0);
-const hasSentCode = ref(false);
+const codeRequest = shallowRef<AbortController>();
+const recipient = computed(() => emailForm.email.trim().toLowerCase());
+const cooldowns = reactive(new Map<string, number>());
+const sentTo = reactive(new Set<string>());
+const codeCountdown = computed(() => cooldowns.get(recipient.value) ?? 0);
+const hasSentCode = computed(() => sentTo.has(recipient.value));
 const bindingEmail = ref(false);
 
 let loadController: AbortController | undefined;
@@ -181,13 +184,23 @@ const emailRules = computed<FormRules>(() => ({
   ],
 }));
 
-function startCountdown(seconds = 60, markSent = true) {
-  codeCountdown.value = seconds;
-  if (markSent) hasSentCode.value = true;
-  if (countdownTimer) clearInterval(countdownTimer);
+let sendErrorFor: string | undefined;
+watch(actionError, () => { sendErrorFor = undefined; }, { flush: 'sync' });
+watch(recipient, (_, previous) => {
+  emailForm.code = '';
+  if (sendErrorFor === previous) actionError.value = '';
+}, { flush: 'sync' });
+
+function startCountdown(address: string, seconds: number) {
+  if (seconds <= 0) return;
+  cooldowns.set(address, seconds);
+  if (countdownTimer) return;
   countdownTimer = setInterval(() => {
-    if (codeCountdown.value > 0) codeCountdown.value -= 1;
-    if (codeCountdown.value <= 0 && countdownTimer) {
+    for (const [key, remaining] of cooldowns) {
+      if (remaining <= 1) cooldowns.delete(key);
+      else cooldowns.set(key, remaining - 1);
+    }
+    if (!cooldowns.size && countdownTimer) {
       clearInterval(countdownTimer);
       countdownTimer = undefined;
     }
@@ -219,8 +232,10 @@ function resetEmailForm() {
   emailForm.code = '';
   emailForm.password = '';
   emailForm.confirmPassword = '';
-  hasSentCode.value = false;
-  codeCountdown.value = 0;
+  codeRequest.value?.abort();
+  codeRequest.value = undefined;
+  sentTo.clear();
+  cooldowns.clear();
   if (countdownTimer) {
     clearInterval(countdownTimer);
     countdownTimer = undefined;
@@ -295,6 +310,7 @@ watch(() => [props.initialNotice, props.initialError] as const, ([notice, err]) 
 onUnmounted(() => {
   loadController?.abort();
   passwordController?.abort();
+  codeRequest.value?.abort();
   if (countdownTimer) clearInterval(countdownTimer);
 });
 
@@ -431,20 +447,29 @@ async function handleSendBindEmailCode() {
     actionError.value = t('shell.auth.error.emailBeforeCode');
     return;
   }
-  if (sendingCode.value || codeCountdown.value > 0) return;
-  sendingCode.value = true;
+  if (codeRequest.value || codeCountdown.value > 0) return;
+  const address = recipient.value;
+  const controller = new AbortController();
+  codeRequest.value = controller;
   actionError.value = '';
   try {
-    const res = await platformAuth.requestBindEmailCode(email);
-    startCountdown(res.resendAfterSeconds ?? 60);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]);
+    const res = await platformAuth.requestBindEmailCode(email, signal);
+    if (controller.signal.aborted) return;
+    sentTo.add(address);
+    startCountdown(address, res.resendAfterSeconds ?? 60);
+    if (recipient.value !== address) return;
     message.success(t('shell.auth.success.codeSent', { email: res.email, minutes: Math.max(1, Math.floor((res.expiresInSeconds || 300) / 60)) }));
   } catch (err) {
+    if (controller.signal.aborted) return;
     if (err instanceof D2ApiError && err.retryAfterSeconds) {
-      startCountdown(err.retryAfterSeconds, false);
+      startCountdown(address, err.retryAfterSeconds);
     }
+    if (recipient.value !== address) return;
     actionError.value = err instanceof Error ? err.message : t('shell.auth.error.sendCodeFailed');
+    sendErrorFor = address;
   } finally {
-    sendingCode.value = false;
+    if (codeRequest.value === controller) codeRequest.value = undefined;
   }
 }
 
@@ -831,7 +856,7 @@ async function handleBindEmail() {
               <NButton
                 attr-type="button"
                 secondary
-                :loading="sendingCode"
+                :loading="!!codeRequest"
                 :disabled="!isValidEmail(emailForm.email) || codeCountdown > 0 || bindingEmail"
                 @click="handleSendBindEmailCode"
               >
