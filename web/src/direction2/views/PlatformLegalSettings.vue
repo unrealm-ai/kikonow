@@ -251,7 +251,7 @@ function addCustomDocument() {
 function removeCustomDocument(index: number) {
   if (!draft.value || busy.value) return;
   const target = draft.value.documents[index];
-  if (!target || isBuiltinLegalSlug(target.slug)) return;
+  if (!target || target.builtin) return;
   clearLocalStatus();
   const nextDocs = draft.value.documents.filter((_, i) => i !== index);
   edit({ documents: nextDocs });
@@ -261,7 +261,7 @@ function removeCustomDocument(index: number) {
 }
 
 function restoreActiveBuiltinDefault() {
-  if (!draft.value || !snapshot.value || !activeDoc.value || busy.value) return;
+  if (!draft.value || !snapshot.value || !activeDoc.value?.builtin || busy.value) return;
   const slug = activeDoc.value.slug;
   const def = snapshot.value.default_documents?.find(item => item.slug === slug);
   if (!def) return;
@@ -417,8 +417,8 @@ defineExpose({ dirty, save: handleSave, discard: handleDiscard });
         <div v-if="activeDoc" class="legal-editor-card" data-testid="legal-active-editor">
           <div class="legal-editor-top">
             <div class="legal-editor-badges">
-              <NTag size="small" :type="isBuiltinLegalSlug(activeDoc.slug) ? 'info' : 'default'" round>
-                {{ isBuiltinLegalSlug(activeDoc.slug) ? t('settings.legal.badgeBuiltin') : t('settings.legal.badgeCustom') }}
+              <NTag size="small" :type="activeDoc.builtin ? 'info' : 'default'" round>
+                {{ activeDoc.builtin ? t('settings.legal.badgeBuiltin') : t('settings.legal.badgeCustom') }}
               </NTag>
               <code class="legal-path-code">/legal/{{ activeDoc.slug || 'slug' }}</code>
               <a
@@ -434,7 +434,7 @@ defineExpose({ dirty, save: handleSave, discard: handleDiscard });
             </div>
             <div class="legal-editor-top-actions">
               <NButton
-                v-if="isBuiltinLegalSlug(activeDoc.slug)"
+                v-if="activeDoc.builtin"
                 size="tiny"
                 secondary
                 :disabled="Boolean(busy)"
@@ -480,7 +480,7 @@ defineExpose({ dirty, save: handleSave, discard: handleDiscard });
             </NCheckbox>
           </div>
 
-          <NFormItem v-if="!isBuiltinLegalSlug(activeDoc.slug)" :label="t('settings.legal.slugLabel')" for="legal-doc-slug">
+          <NFormItem v-if="!activeDoc.builtin" :label="t('settings.legal.slugLabel')" for="legal-doc-slug">
             <NInput
               :value="activeDoc.slug"
               :maxlength="MAX_LEGAL_SLUG_CHARS"

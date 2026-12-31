@@ -190,6 +190,8 @@ test('PlatformAdminView legal settings loads defaults, toggles on, adds custom p
 
     assert.ok(host.textContent.includes('当前使用内置默认模板'));
     assert.equal(host.querySelector('#legal-doc-title-zh')?.value, '用户协议');
+    assert.ok(!host.querySelector('#legal-doc-slug'));
+    assert.ok(!host.querySelector('[data-testid="legal-remove-doc-btn"]'));
 
     // Preview interpolates active site company_name and contact_email.
     host.querySelector('[data-testid="legal-preview-btn"]').click();
@@ -214,7 +216,8 @@ test('PlatformAdminView legal settings loads defaults, toggles on, adds custom p
     await wait();
     host.querySelector('[data-testid="legal-add-doc-btn"]').click();
     await wait();
-    setInputValue(host.querySelector('#legal-doc-slug'), 'cookies');
+    // A custom slug passes through "privacy" while typing "privacy-cookies".
+    setInputValue(host.querySelector('#legal-doc-slug'), 'privacy');
     setInputValue(host.querySelector('#legal-doc-title-zh'), 'Cookie 政策');
     setInputValue(host.querySelector('#legal-doc-content-zh'), '# Cookie 政策\n仅使用必要 Cookie。');
     await wait();
@@ -223,13 +226,35 @@ test('PlatformAdminView legal settings loads defaults, toggles on, adds custom p
     const form = host.querySelector('.legal-settings form');
     form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
     await wait();
+    assert.equal(requests.some(r => r.method === 'PATCH'), false);
+    assert.match(host.textContent, /「privacy」重复/);
+    assert.equal(host.querySelector('#legal-doc-slug')?.value, 'privacy');
+    assert.ok(!host.querySelector('[data-testid="legal-restore-default-btn"]'));
+    setInputValue(host.querySelector('#legal-doc-slug'), 'privacy-cookies');
+    await wait();
+
+    // A second custom document can also be removed while its slug conflicts.
+    host.querySelector('[data-testid="legal-add-doc-btn"]').click();
+    await wait();
+    setInputValue(host.querySelector('#legal-doc-slug'), 'terms');
+    await wait();
+    host.querySelector('[data-testid="legal-remove-doc-btn"]').click();
+    await wait();
+    document.querySelector('.n-popconfirm button.n-button--primary-type').click();
+    await wait();
+    assert.equal(host.querySelector('#legal-doc-slug')?.value, 'privacy-cookies');
+
+    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
+    await wait();
 
     const patches = requests.filter(r => r.method === 'PATCH');
     assert.equal(patches.length, 1);
     assert.equal(patches[0].body.expected_version, 0);
     assert.equal(patches[0].body.enabled, true);
     assert.equal(patches[0].body.documents.length, 3);
-    assert.equal(patches[0].body.documents[2].slug, 'cookies');
+    assert.equal(patches[0].body.documents[2].slug, 'privacy-cookies');
+    assert.equal(patches[0].body.documents[2].builtin, false);
+    assert.equal(patches[0].body.documents[2].title_zh, 'Cookie 政策');
     assert.equal(adminVm.hasUnsaved(), false);
     assert.equal(site.siteLegalSummary.value.enabled, true);
     assert.equal(site.footerLegalDocuments.value.length, 3);
