@@ -15,6 +15,7 @@ const built = await esbuild.build({
     export {default as App} from './src/App.vue';
     export {default as Settings} from './src/direction2/views/PlatformTaskLinkSettings.vue';
     export {publicTaskToken} from './src/direction2/api/public-task';
+    export {setLocale} from './src/direction2/i18n';
     export {createApp,h,nextTick} from 'vue';
   `, resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, write: false, format: 'esm', platform: 'node', loader: {'.css':'empty'},
@@ -24,7 +25,7 @@ const built = await esbuild.build({
     }));
   } }],
 });
-const { App, Settings, publicTaskToken, createApp, h, nextTick } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
+const { App, Settings, publicTaskToken, setLocale, createApp, h, nextTick } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 const pause = async (ms = 40) => { await new Promise(r => setTimeout(r, ms)); await nextTick(); };
 const button = (host, name) => [...host.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') || b.textContent.trim()) === name);
 const token = 'synthetic-token';
@@ -105,7 +106,7 @@ test('public route extracts only the bearer path and shares the actual read-only
     const signIn = m.host.querySelector('[aria-label="KIKO 登录引导"] a');
     assert.ok(signIn);
     assert.equal(signIn.textContent.trim(), '登录 KIKO');
-    assert.equal(signIn.getAttribute('href'), '/');
+    assert.equal(signIn.getAttribute('href'), '/login?lang=zh');
     assert.equal(signIn.target, '_blank');
     assert.equal(signIn.getAttribute('referrerpolicy'), 'no-referrer');
     assert.ok(signIn.relList.contains('noopener'));
@@ -182,6 +183,22 @@ test('public task controls are labelled icons, always send steer, and require a 
   } finally { m.cleanup(); }
 });
 
+test('both shared task sign-in links follow language changes without carrying task data', async () => {
+  const m = await fixture({ initial: detail({ detail_access: 'login_required' }) });
+  try {
+    for (const [locale, lang] of [['en-US', 'en'], ['ar-SA', 'ar'], ['zh-TW', 'zh-tw']]) {
+      setLocale(locale, { persist: false });
+      await nextTick();
+      for (const selector of ['.public-task-signin a', '.public-access-gate a']) {
+        assert.equal(m.host.querySelector(selector)?.getAttribute('href'), `/login?lang=${lang}`, selector);
+      }
+    }
+  } finally {
+    setLocale('zh-CN', { persist: false });
+    m.cleanup();
+  }
+});
+
 test('unauthenticated public task view shows summary and sign-in gate without requesting execution or artifacts', async () => {
   let state = detail({
     detail_access: 'login_required',
@@ -200,7 +217,7 @@ test('unauthenticated public task view shows summary and sign-in gate without re
     assert.equal(m.calls.filter(c => c.url.includes('/execution')).length, 0);
     const gateLink = m.host.querySelector('.public-access-gate a');
     assert.ok(gateLink);
-    assert.equal(gateLink.getAttribute('href'), '/');
+    assert.equal(gateLink.getAttribute('href'), '/login?lang=zh');
     assert.equal(gateLink.target, '_blank');
     assert.equal(gateLink.getAttribute('referrerpolicy'), 'no-referrer');
     assert.ok(gateLink.relList.contains('noopener'));

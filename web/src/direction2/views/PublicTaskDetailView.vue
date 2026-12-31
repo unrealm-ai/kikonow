@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NButton, NConfigProvider } from 'naive-ui';
 import { d2ThemeOverrides } from '../styles/theme-overrides';
-import { t } from '../i18n';
+import { t, withLangQuery } from '../i18n';
 import { naiveLocale, naiveDateLocale, naiveRtl } from '../i18n/naive';
 import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import TaskDetailPanel from '../components/TaskDetailPanel.vue';
@@ -18,7 +18,7 @@ defineProps<{ token: string }>();
           <span>{{ t('tasks.public.signinSubtitle') }}</span>
         </div>
         <LanguageSwitcher variant="pill" compact />
-        <NButton tag="a" href="/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" size="small" type="primary" secondary>
+        <NButton tag="a" :href="withLangQuery('/login')" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" size="small" type="primary" secondary>
           {{ t('tasks.public.signinAction') }}
         </NButton>
       </aside>

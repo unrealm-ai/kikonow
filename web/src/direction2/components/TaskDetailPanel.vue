@@ -22,7 +22,7 @@ import TaskProgressSummary from './TaskProgressSummary.vue';
 import { usePublicTaskDetail } from '../composables/usePublicTaskDetail';
 import { sessionStatus, taskOriginLabel, taskPhaseLabel, taskCardState, taskDisplayTitle, triggerCardSpace, workItemProgress } from '../utils/session-presentation';
 import { classifyArtifact, fileExtension, formatArtifactSize, parseCsvRows } from '../utils/artifact-preview';
-import { formatDateTime, t } from '../i18n';
+import { formatDateTime, t, withLangQuery } from '../i18n';
 
 const props = withDefaults(defineProps<{
   canTrace?: boolean;
@@ -664,7 +664,7 @@ onUnmounted(() => {
           <h3>{{ t('tasks.public.loginGateTitle') }}</h3>
           <p class="muted">{{ t('tasks.public.loginGateBody') }}</p>
           <div class="public-access-actions">
-            <NButton tag="a" href="/" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" size="small" type="primary">
+            <NButton tag="a" :href="withLangQuery('/login')" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" size="small" type="primary">
               {{ t('tasks.public.signinAction') }}
             </NButton>
             <NButton size="small" secondary @click="reload">{{ t('tasks.public.recheckAccess') }}</NButton>
