@@ -328,6 +328,66 @@ for (const list of ['members', 'invitations']) {
   });
 }
 
+test('Member confirmation stays open while a change is pending and unlocks after failure', async () => {
+  const members = ['First','Second'].map(name=>({
+    id:name.toLowerCase(), name, email:name.toLowerCase()+'@example.test', role:'member',
+    status:'active', version:1, joined_at:'2026-11-19T12:00:00Z',
+  }));
+  const pending = Promise.withResolvers();
+  const writes = [];
+  globalThis.fetch = async (url,init) => {
+    if (init.method==='PATCH') {
+      writes.push({url,body:JSON.parse(init.body)});
+      if (writes.length===1) return pending.promise;
+      return Response.json({error:{message:'Update unavailable'}},{status:503});
+    }
+    if (url.includes('/members?')) return Response.json({items:members,total:members.length});
+    if (url.includes('/invitations?')) return Response.json({items:[],total:0});
+    if (url.endsWith('/auth/options')) return Response.json({email_code_enabled:false});
+    return Response.json({id:'w',name:'Team',role:'owner',version:1});
+  };
+  const host=document.createElement('div'); document.body.appendChild(host);
+  const app=createApp({render:()=>h(NMessageProvider,null,{default:()=>h(SettingsView,{workspaceId:'w',user:{id:'owner'},initialTab:'members'})})});
+  app.provide('d2DraftGuard',{register(){},unregister(){}});
+  const tick=()=>new Promise(r=>setTimeout(r,50));
+  const modalButton=label=>[...document.querySelectorAll('.n-modal button')].find(el=>el.textContent.trim()===label);
+  async function expectClosed() {
+    for (let i=0; i<20 && document.querySelector('.member-confirm-meta'); i++) await tick();
+    assert.ok(!document.querySelector('.member-confirm-meta'));
+  }
+  const rowAction=index=>host.querySelector('table').querySelectorAll('tbody tr')[index].querySelector('button');
+  app.mount(host);
+  try {
+    await tick();
+    rowAction(0).click(); await tick();
+    modalButton('确认执行').click(); await tick();
+    assert.equal(writes.length,1);
+    assert.equal(modalButton('取消').disabled,true);
+    assert.ok(!document.querySelector('.n-modal .n-base-close'));
+    modalButton('取消').click();
+    document.querySelector('.n-modal-mask').click();
+    document.dispatchEvent(new window.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    await tick();
+    assert.equal(document.querySelector('.member-confirm-meta strong')?.textContent,'First');
+    assert.equal(writes.length,1);
+    assert.ok(writes[0].url.endsWith('/members/first'));
+    assert.deepEqual(writes[0].body,{version:1,status:'disabled'});
+    pending.resolve(Response.json({...members[0],status:'disabled',version:2}));
+    await expectClosed();
+    assert.equal(rowAction(0).textContent.trim(),'恢复成员');
+
+    rowAction(1).click(); await tick();
+    modalButton('确认执行').click(); await tick();
+    assert.equal(writes.length,2);
+    assert.ok(writes[1].url.endsWith('/members/second'));
+    assert.equal(document.querySelector('.member-confirm-meta strong')?.textContent,'Second');
+    assert.equal(modalButton('取消').disabled,false);
+    modalButton('取消').click();
+    await expectClosed();
+    assert.equal(rowAction(1).textContent.trim(),'停用成员');
+  } finally { app.unmount(); host.remove(); await tick(); }
+});
+
 test('Member controls follow actor role and combined changes use one versioned PATCH',async()=>{
  const records=[
    {id:'owner',role:'owner',name:'Owner'}, {id:'admin',role:'admin',name:'Admin'}, {id:'member',role:'member',name:'Member'}

@@ -544,6 +544,9 @@ async function confirmMemberAction() {
     <!-- Member role / status change confirmation modal -->
     <NModal
       v-model:show="showMemberConfirmModal"
+      :closable="!isUpdatingMember"
+      :mask-closable="!isUpdatingMember"
+      :close-on-esc="!isUpdatingMember"
       preset="card"
       :title="realPlatform ? t('settings.workspace.confirmEditTitle') : pendingMemberAction?.kind === 'status' ? (pendingMemberAction.nextStatus === 'disabled' ? t('settings.workspace.confirmDisableTitle') : t('settings.workspace.confirmRestoreTitle')) : t('settings.workspace.confirmRoleTitle')"
       style="width: min(460px, 94vw);"
@@ -601,7 +604,7 @@ async function confirmMemberAction() {
       </div>
       <template #footer>
         <div class="modal-footer-actions">
-          <NButton @click="showMemberConfirmModal = false">{{ t('common.action.cancel') }}</NButton>
+          <NButton :disabled="isUpdatingMember" @click="showMemberConfirmModal = false">{{ t('common.action.cancel') }}</NButton>
           <NButton
             :type="pendingMemberAction?.kind === 'status' && pendingMemberAction?.nextStatus === 'disabled' ? 'error' : 'primary'"
             :loading="isUpdatingMember"
