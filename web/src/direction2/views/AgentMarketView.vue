@@ -278,9 +278,12 @@ async function showTemplateStatus(nextStatus:TemplateStatus,{resetFilters=false}
  status.value=nextStatus;page.value=1;
  if(reload)await load();
 }
-function detail(tpl:AgentTemplate){selected.value=tpl;panel.value='detail';formError.value=''}
+// An explicit market choice supersedes a pending homepage template lookup.
+let launchEpoch=0;
+function detail(tpl:AgentTemplate){++launchEpoch;selected.value=tpl;panel.value='detail';formError.value=''}
 async function edit(tpl?:AgentTemplate){
  if(!canManage.value||tpl?.builtin_key)return;
+ ++launchEpoch;
  await action(async()=>{const current=epoch,w=activeWorkspaceId.value;
  const [v,p,s,m]=await Promise.all([tpl?templatesApi.get(w,official.value,tpl.id,true):Promise.resolve(undefined),allPages(n=>packagesApi.list(w,'',n)),allPages(n=>skillsApi.list(w,n)),allPages(n=>pluginsApi.list(w,n))]);
  if(current!==epoch)return;skills.value=s;plugins.value=m;packageChoice.value=null;selected.value=v;
@@ -377,6 +380,7 @@ function removePackage(pack:Preset) {
 }
 async function start(template=selected.value){
  if(!template?.is_listed||!template.template_version_id||!canCreate.value||busy.value)return;
+ ++launchEpoch;
  selected.value=template;
  const current=epoch;
  await action(async()=>{
@@ -472,13 +476,14 @@ async function applyLaunch(){
  const launch=props.launch;
  if(!launch||launch.key===handledLaunch||!role.value)return;
  handledLaunch=launch.key;
- const ws=activeWorkspaceId.value;
+ const request=++launchEpoch, current=epoch;
+ const isCurrent=()=>request===launchEpoch&&current===epoch&&props.launch?.key===launch.key;
  try{
-  const tpl=await templatesApi.get(ws,launch.official,launch.templateId);
-  if(ws!==activeWorkspaceId.value)return;
+  const tpl=await templatesApi.get(activeWorkspaceId.value,launch.official,launch.templateId);
+  if(!isCurrent())return;
   if(launch.action==='create'&&tpl.is_listed&&tpl.template_version_id&&canCreate.value)await start(tpl);
   else detail(tpl);
- }catch(e){if(ws===activeWorkspaceId.value)formError.value=e instanceof Error?e.message:t('market.error.loadFailed')}
+ }catch(e){if(isCurrent())formError.value=e instanceof Error?e.message:t('market.error.loadFailed')}
 }
 watch([()=>props.launch?.key,role],()=>void applyLaunch(),{immediate:true});
 onUnmounted(()=>{++epoch;++collapseEpoch;abort?.abort();collapseAbort?.abort();guard?.unregister(draft)});

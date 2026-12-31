@@ -28,6 +28,7 @@ async function mount(role='owner',create,template=fixture,extraProps={},scenario
  if(url.includes('/skills?'))return Response.json({items:[{id:'skill',name:'分析数据',scope:'official',enabled:true,current_version_id:'sv1'}],total:1,page:1,page_size:20});
  if(url.includes('/plugins?'))return Response.json({items:[{id:'plugin',name:'内部系统',scope:'workspace',enabled:true,version_id:'pv2'}],total:1,page:1,page_size:20});
  if(url.includes('/model-profiles'))return list(scenario.models??[{id:'model-one',name:'Test',protocol:'chat_completions',enabled:true,validated:true,is_default:true}]);
+ if(url.endsWith('/official-agent-templates/from-home'))return scenario.homeDetail();
  if(scenario.employeeFetch)return scenario.employeeFetch(url,init);
  if(url.endsWith('/agents/employee-one/setup-status'))return Response.json({conversation_model:{available:true},task_model:{available:true},access_allowed:true,packages:[],issues:[],examples:[]});
  if(url.endsWith('/agents/employee-one/agent-templates')&&init.method==='POST'){
@@ -235,6 +236,53 @@ test('one published card edits the saved draft but creates from the published ve
   drawerButton('下一步').click();await pause();drawerButton('下一步').click();await pause();drawerButton('创建员工').click();await pause();
   assert.equal(m.calls.find(c=>c.url.endsWith('/agents/from-template')).body.template_version_id,'fixed-version');
  }finally{await m.cleanup()}
+});
+
+const homeLaunch = {key:'open-home',templateId:'from-home',official:true,action:'create'};
+const homeTemplate = {...fixture,id:homeLaunch.templateId,template_version_id:'home-version',
+ content:{...fixture.content,name:'首页员工'}};
+
+test('a homepage template opens the creation wizard when the user has not made another choice', async () => {
+ const m = await mount('member',undefined,fixture,{launch:homeLaunch},{homeDetail:()=>Response.json(homeTemplate)});
+ try {
+  await pause();
+  assert.ok([...document.querySelectorAll('.n-drawer input')].some(input=>input.value==='首页员工'));
+ } finally { await m.cleanup(); }
+});
+
+test('a late homepage template cannot replace a newer employee draft or its submitted version', async () => {
+ const pending = Promise.withResolvers();
+ const m = await mount('member',undefined,fixture,{launch:homeLaunch},{homeDetail:()=>pending.promise});
+ try {
+  assert.ok(m.calls.some(c=>c.url.endsWith('/official-agent-templates/from-home')));
+  button('用此模板创建',document.querySelector('.template-card')).click(); await pause();
+  const employeeName = () => document.querySelector('.n-drawer .n-form-item input');
+  const input = employeeName();
+  assert.equal(input?.value,'周报员');
+  input.value='团队周报';
+  input.dispatchEvent(new window.Event('input',{bubbles:true})); await pause();
+  pending.resolve(Response.json(homeTemplate)); await pause(); await pause();
+  assert.equal(employeeName()?.value,'团队周报');
+  button('下一步').click(); await pause();
+  button('下一步').click(); await pause();
+  button('创建员工').click(); await pause();
+  const writes = m.calls.filter(c=>c.url.endsWith('/agents/from-template'));
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].body.template_id,fixture.id);
+  assert.equal(writes[0].body.template_version_id,fixture.template_version_id);
+  assert.equal(writes[0].body.name,'团队周报');
+ } finally { await m.cleanup(); }
+});
+
+test('a late homepage template error stays out of a manually opened detail drawer', async () => {
+ const pending = Promise.withResolvers();
+ const m = await mount('member',undefined,fixture,{launch:homeLaunch},{homeDetail:()=>pending.promise});
+ try {
+  button('查看详情',document.querySelector('.template-card')).click(); await pause();
+  pending.resolve(Response.json({error:{message:'Home template unavailable'}},{status:503})); await pause();
+  assert.match(document.querySelector('.n-drawer').textContent,/周报员/);
+  assert.doesNotMatch(document.querySelector('.n-drawer').textContent,/Home template unavailable/);
+ } finally { await m.cleanup(); }
 });
 
 test('template creation preserves every preset ability and submits once without a request key',async()=>{
