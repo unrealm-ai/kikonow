@@ -376,6 +376,8 @@ test('AuthView enforces registration agreement consent, opens in-place modal, an
 test('PublicLegalDocumentView renders document, switches between sibling docs, and handles disabled 404', async () => {
   setLocale('zh-CN', { persist: false });
   site.resetSiteInfoState();
+  const originalUrl = location.href;
+  const storedLocale = localStorage.getItem('kiko_locale');
   const siblingDocs = [
     { slug: 'terms', builtin: true, require_consent: true, show_in_footer: true, title_zh: '用户协议', title_en: 'Terms of Service' },
     { slug: 'privacy', builtin: true, require_consent: true, show_in_footer: true, title_zh: '隐私协议', title_en: 'Privacy Policy' },
@@ -451,9 +453,40 @@ test('PublicLegalDocumentView renders document, switches between sibling docs, a
     await wait();
     assert.equal(host.querySelector('[data-testid="public-legal-title"]')?.textContent?.trim(), 'Privacy Policy');
     assert.ok(host.querySelector('[data-testid="public-legal-content"]')?.textContent?.includes('Minimal data collection'));
+
+    // Each tab has its own history entry. Changing language replaces only the current URL.
+    host.querySelector('[data-testid="legal-nav-terms"]').click();
+    await wait();
+    assert.equal(location.pathname + location.search, '/legal/terms?lang=en');
+    host.querySelector('[data-testid="legal-nav-privacy"]').click();
+    await wait();
+    const language = host.querySelector('.kiko-lang-select');
+    language.value = 'zh-CN';
+    language.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await wait();
+    assert.equal(location.pathname + location.search, '/legal/privacy?lang=zh');
+
+    history.back();
+    await wait();
+    assert.equal(location.pathname + location.search, '/legal/terms?lang=en');
+    assert.equal(host.querySelector('[data-testid="public-legal-title"]').textContent.trim(), 'Terms of Service');
+    assert.match(host.querySelector('[data-testid="public-legal-content"]').textContent, /Welcome to KIKONOW/);
+    assert.equal(language.value, 'en-US');
+    assert.equal(document.documentElement.lang, 'en');
+    assert.ok(host.querySelector('a[href="/login?lang=en"]'));
+
+    history.forward();
+    await wait();
+    assert.equal(location.pathname + location.search, '/legal/privacy?lang=zh');
+    assert.equal(host.querySelector('[data-testid="public-legal-title"]').textContent.trim(), '隐私协议');
+    assert.equal(language.value, 'zh-CN');
+    assert.ok(host.querySelector('a[href="/login"]'));
   } finally {
     app.unmount();
     host.remove();
+    history.replaceState(null, '', originalUrl);
+    if (storedLocale === null) localStorage.removeItem('kiko_locale');
+    else localStorage.setItem('kiko_locale', storedLocale);
     setLocale('zh-CN', { persist: false });
   }
 

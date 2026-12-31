@@ -24,7 +24,7 @@ import {
 import LanguageSwitcher from '../components/LanguageSwitcher.vue';
 import SessionMarkdown from '../components/SessionMarkdown.vue';
 import SiteContactModal from '../components/SiteContactModal.vue';
-import { formatDate, useI18n, withLangQuery } from '../i18n';
+import { formatDate, initLocale, useI18n, withLangQuery } from '../i18n';
 import { naiveDateLocale, naiveLocale, naiveRtl } from '../i18n/naive';
 import { d2ThemeOverrides } from '../styles/theme-overrides';
 
@@ -117,6 +117,7 @@ function handlePopState() {
   if (typeof window === 'undefined') return;
   const parsed = parseLegalRoute(window.location.pathname);
   if (!parsed.isLegalRoute) return;
+  if (new URLSearchParams(window.location.search).has('lang')) initLocale();
   activeSlug.value = parsed.slug;
   void loadDocument(parsed.slug);
 }
