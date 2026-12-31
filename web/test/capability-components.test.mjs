@@ -23,6 +23,39 @@ function input(placeholder,value){const el=[...document.querySelectorAll('input,
 function radio(text){[...document.querySelectorAll('.n-radio')].find(e=>e.textContent.trim()===text)?.click();}
 test('Skill offers ZIP, GitHub and Markdown and publishes import reference, not lossy prompt fields',async()=>{const m=await mount(PlatformSkillsPanel,{handle:(url,init)=>{if(init.method==='POST'&&url.endsWith('/skill-imports'))return Response.json({id:'import',technical_name:'test-skill',description:'Test',manifest,source:{type:'markdown'},expires_at:new Date(Date.now()+60000).toISOString()});if(init.method==='POST'&&url.endsWith('/skills'))return Response.json(skill);}});try{button('+ 导入技能').click();await pause();assert.deepEqual([...document.querySelectorAll('.n-radio')].map(e=>e.textContent.trim()),['ZIP','GitHub','Markdown']);radio('Markdown');await pause();input('粘贴包含 name / description 的 SKILL.md','---\nname: test-skill\ndescription: Test\n---\nBody');button('校验并预览').click();await pause();assert.match(document.body.textContent,/scripts\/run.py/);button('保存 Skill').click();await pause();const save=m.calls.find(c=>c.init.method==='POST'&&c.url.endsWith('/skills'));assert.equal(save.body.import_id,'import');assert.equal('promptTemplate' in save.body,false);assert.equal(save.init.credentials,'include');assert.equal(save.init.headers.get('X-CSRF-Protection'),'1');}finally{await m.cleanup();}});
 test('Editing import invalidates receipt; late import cannot resurrect editor after workspace change',async()=>{let finish;const m=await mount(PlatformSkillsPanel,{handle:(url,init)=>init.method==='POST'?new Promise(r=>finish=r):undefined});try{button('+ 导入技能').click();await pause();radio('Markdown');await pause();input('粘贴包含 name / description 的 SKILL.md','first');button('校验并预览').click();await pause();activeWorkspaceId.value='other';await pause();finish(Response.json({id:'late',technical_name:'STALE IMPORT',manifest,source:{},expires_at:new Date(Date.now()+60000).toISOString()}));await pause();assert.doesNotMatch(document.body.textContent,/STALE IMPORT/);assert.equal(button('保存 Skill'),undefined);}finally{await m.cleanup();}});
+test('Replacing a Skill preview refreshes the suggested display name but keeps a custom one', async () => {
+  for (const custom of ['', '部门报表']) {
+    const m = await mount(PlatformSkillsPanel, {handle(url, init, body) {
+      if (url.endsWith('/skill-imports')) {
+        const name = body.markdown.includes('daily-report') ? 'daily-report' : 'invoice-check';
+        return Response.json({
+          id:'import-' + name, technical_name:name, manifest, source:{type:'markdown'},
+          expires_at:new Date(Date.now()+60_000).toISOString(),
+        });
+      }
+      if (init.method === 'POST' && url.endsWith('/skills')) return Response.json(skill);
+    }});
+    try {
+      button('+ 导入技能').click(); await pause();
+      radio('Markdown'); await pause();
+      const preview = async name => {
+        input('粘贴包含 name / description 的 SKILL.md', '---\nname: ' + name + '\ndescription: Test\n---\nBody');
+        button('校验并预览').click(); await pause();
+      };
+      await preview('daily-report');
+      const displayName = document.querySelector('input[placeholder="Skill 名称"]');
+      assert.equal(displayName.value, 'daily-report');
+      if (custom) input('Skill 名称', custom);
+      await preview('invoice-check');
+      assert.equal(displayName.value, custom || 'invoice-check');
+      button('保存 Skill').click(); await pause();
+      const save = m.calls.find(c => c.init.method === 'POST' && c.url.endsWith('/skills'));
+      assert.equal(save.body.import_id, 'import-invoice-check');
+      assert.equal(save.body.name, custom || 'invoice-check');
+    } finally { await m.cleanup(); }
+  }
+});
+
 test('a rejected Markdown file keeps the edited Skill text and invalidates the old preview', async () => {
   const m = await mount(PlatformSkillsPanel, {handle(url) {
     if (url.endsWith('/skill-imports')) return Response.json({

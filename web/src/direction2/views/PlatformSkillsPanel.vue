@@ -50,6 +50,11 @@ const fresh = () => ({
   version_label: ''
 });
 const form = ref(fresh());
+let hasCustomName = false;
+function editName(name: string) {
+  form.value.name = name;
+  hasCustomName = Boolean(name.trim());
+}
 const baseline = ref('');
 const zip = ref('');
 const zipName = ref('');
@@ -83,6 +88,7 @@ async function open(item?: Skill, rename = false) {
   existing.value = item;
   renameOnly.value = rename;
   sourceReady.value = !item;
+  hasCustomName = false;
   form.value = { ...fresh(), name: item?.name || '' };
   baseline.value = JSON.stringify(form.value);
   zipName.value = '';
@@ -159,7 +165,7 @@ async function prepare() {
   try {
     const result = await skillsApi.import(w, payload, importController.signal);
     if (current !== generation || w !== activeWorkspaceId.value || !show.value) return;
-    if (!f.name && f.source !== 'manual') f.name = result.technical_name;
+    if (!existing.value && !hasCustomName && f.source !== 'manual') f.name = result.technical_name;
     receipt.value = result; now.value = Date.now();
   } catch (e) {
     if (current === generation) detailError.value = e instanceof Error && e.name === 'AbortError' ? t('resources.skills.error.importAborted') : e instanceof Error ? e.message : t('resources.skills.error.importFailed');
@@ -363,7 +369,7 @@ onUnmounted(() => { invalidate(); ++historyEpoch; clearInterval(timer); });
             </template>
           </template>
           <NFormItem :label="!renameOnly && form.source === 'manual' ? t('resources.skills.form.technicalName') : t('resources.skills.form.displayName')">
-            <NInput v-model:value="form.name" :disabled="!!existing && !renameOnly && form.source !== 'manual'" :maxlength="100" :placeholder="t('resources.skills.form.namePlaceholder')" />
+            <NInput :value="form.name" @update:value="editName" :disabled="!!existing && !renameOnly && form.source !== 'manual'" :maxlength="100" :placeholder="t('resources.skills.form.namePlaceholder')" />
           </NFormItem>
           <template v-if="!renameOnly && sourceReady && form.source === 'manual'">
             <NFormItem :label="t('resources.common.description')"><NInput v-model:value="form.description" /></NFormItem>
