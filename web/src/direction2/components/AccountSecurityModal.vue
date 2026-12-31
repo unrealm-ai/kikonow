@@ -233,6 +233,9 @@ async function loadState() {
   loadController = controller;
   loading.value = true;
   loadError.value = '';
+  // Use the current profile until fresh binding details and allowed actions arrive.
+  binding.value = null;
+  socialBindings.value = null;
   try {
     const [status, social, config] = await Promise.all([
       platformAuth.getMyWechatBinding(controller.signal),

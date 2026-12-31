@@ -305,7 +305,12 @@ test('AccountSecurityModal changes password with validation, error handling, and
   }
 });
 
-test('AccountSecurityModal lets email-bearing passwordless OAuth user set initial password and unlock unbind', async () => {
+test('AccountSecurityModal lets email-bearing passwordless OAuth user set initial password and unlock unbind',
+  () => verifyInitialPassword(false));
+test('AccountSecurityModal keeps a confirmed initial password when binding refresh fails and retries only the read',
+  () => verifyInitialPassword(true));
+
+async function verifyInitialPassword(failRefresh) {
   const requests = [];
   const updatedUsers = [];
   let hasPassword = false;
@@ -318,6 +323,9 @@ test('AccountSecurityModal lets email-bearing passwordless OAuth user set initia
     };
     requests.push(req);
     if (req.url === '/api/v1/me/wechat') {
+      if (failRefresh && hasPassword) {
+        return Response.json({error:{code:'temporarily_unavailable', message:'Binding refresh failed'}}, {status:503});
+      }
       return Response.json({
         enabled: false,
         bound: false,
@@ -429,12 +437,30 @@ test('AccountSecurityModal lets email-bearing passwordless OAuth user set initia
     assert.deepEqual(pwCall?.body, { new_password: 'initial-pass-88' });
     assert.equal(updatedUsers.length, 1);
     assert.equal(updatedUsers[0].hasPassword, true);
+    if (failRefresh) {
+      const open = section.querySelector('[data-testid="account-password-open-btn"]');
+      assert.equal(open.textContent.trim(), '修改密码');
+      assert.equal(modal.querySelector('[data-testid="account-google-unbind-btn"]'), null);
+      const bindings = modal.querySelector('[data-testid="account-security-wechat-section"]');
+      assert.match(bindings.textContent, /Binding refresh failed/);
+      const retry = [...bindings.querySelectorAll('button')].find(b => b.textContent.trim() === '重试');
+      assert.ok(retry);
+      open.click();
+      await wait();
+      assert.ok(section.querySelector('#kiko-change-current-password'));
+
+      failRefresh = false;
+      retry.click();
+      await wait(60);
+      assert.doesNotMatch(bindings.textContent, /Binding refresh failed/);
+      assert.equal(requests.filter(r => r.url === '/api/v1/me/password').length, 1);
+    }
     assert.equal(modal.querySelector('[data-testid="account-google-unbind-btn"]')?.disabled, false);
   } finally {
     app.unmount();
     host.remove();
   }
-});
+}
 
 test('AccountSecurityModal hides password change section for email-less account and resets form on close', async () => {
   globalThis.fetch = async (url) => {
