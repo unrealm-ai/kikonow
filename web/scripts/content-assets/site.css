@@ -320,6 +320,14 @@ body.k-is-docs .k-header-inner {
   background: var(--bg-subtle);
 }
 
+/* The sticky header stays in place when the page underneath scrolls. */
+.k-lang-panel,
+.k-mobile-nav-panel {
+  max-height: calc(100vh - var(--header-h) - 8px);
+  max-height: calc(100dvh - var(--header-h) - 8px);
+  overflow-y: auto;
+}
+
 .k-lang-panel {
   position: absolute;
   right: 0;

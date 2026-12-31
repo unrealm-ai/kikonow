@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Window } from 'happy-dom';
 import { buildContent, parseFrontmatter, safeJsonLd } from '../scripts/build-content.mjs';
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,7 +43,7 @@ test('safeJsonLd escapes closing script sequences and HTML metacharacters', () =
   assert.deepEqual(JSON.parse(serialized), { text: '</script><img src=x onerror=alert(1)>&' });
 });
 
-test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RSS, sitemap, and llms.txt', async () => {
+test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RSS, sitemap, and llms.txt', async t => {
   const tmpOut = await fs.mkdtemp(path.join(os.tmpdir(), 'kiko-ssg-test-'));
   try {
     const res = await buildContent({ webRoot, outDir: tmpOut });
@@ -392,6 +393,29 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
     assert.match(enComparePost, /class="k-gh-link" href="https:\/\/github\.com\/unrealm-ai\/kikonow"[^>]*><svg[^>]*>[\s\S]*?<\/svg><span>GitHub<\/span><\/a>/);
     assert.match(enComparePost, /class="k-lang-menu"/);
     assert.match(enComparePost, /class="k-mobile-nav"/);
+    await t.test('sticky header menus let visitors scroll to sign-in and the last language on short screens', async () => {
+      const window = new Window({ width: 568, height: 270 });
+      try {
+        const { document } = window;
+        document.body.innerHTML = enComparePost.match(/<header\b[^>]*>[\s\S]*?<\/header>/)[0];
+        const style = document.createElement('style');
+        style.textContent = await fs.readFile(path.join(tmpOut, 'content-assets/site.css'), 'utf8');
+        document.head.append(style);
+        for (const [selector, link] of [
+          ['.k-mobile-nav-panel', 'a[href="/login?lang=en"]'],
+          ['.k-lang-panel', 'a[hreflang="vi"]'],
+        ]) {
+          const panel = document.querySelector(selector);
+          assert.ok(panel?.querySelector(link), selector);
+          panel.closest('details').open = true;
+          const css = window.getComputedStyle(panel);
+          assert.equal(css.overflowY, 'auto', selector);
+          assert.match(css.maxHeight, /\b100d?vh\b/, selector);
+        }
+      } finally {
+        await window.happyDOM.close();
+      }
+    });
     assert.match(enComparePost, /href="\/login\?lang=en">Sign in<\/a>/);
     assert.match(enComparePost, /class="k-btn-primary" href="\/register\?lang=en">Start free<\/a>/);
     assert.match(enComparePost, /<h3>Product<\/h3>[\s\S]*?href="\/\?lang=en">Home<\/a>[\s\S]*?href="\/employees\?lang=en">AI Employees<\/a>[\s\S]*?href="\/en\/">Product<\/a>[\s\S]*?href="\/en\/angel\/">Angel Program<\/a>[\s\S]*?href="\/en\/templates\/">Template Catalog<\/a>/);
