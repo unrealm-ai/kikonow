@@ -686,7 +686,25 @@
     hydrateMeta(info);
   }
 
+  function rememberLanguage(event) {
+    var link = event.currentTarget;
+    var lang = link.getAttribute('hreflang');
+    if (!lang || event.defaultPrevented || link.origin !== window.location.origin) return;
+    try {
+      // The workbench normalizes both short and regional hreflang codes on entry.
+      window.localStorage.setItem('kiko_locale', lang);
+    } catch (e) {
+      // Navigation still works if the browser blocks storage.
+    }
+  }
+
   function init() {
+    var languageLinks = document.querySelectorAll(
+      'a.k-lang-switch[hreflang], a.lang-link[hreflang], .k-footer-langs a[hreflang], .foot-locales a[hreflang]'
+    );
+    for (var i = 0; i < languageLinks.length; i++) {
+      languageLinks[i].addEventListener('click', rememberLanguage);
+    }
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && state.backdrop) closeModal();
     });

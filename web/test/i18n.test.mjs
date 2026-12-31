@@ -564,6 +564,46 @@ test('i18n core resolves URL ?lang=, hash #/?lang=, localStorage, interpolation,
   assert.equal(currentLocale.value, 'en-US');
 });
 
+test('a public language choice survives returning to a workbench URL without lang', async () => {
+  resetLocaleState('http://127.0.0.1:5173/?lang=en');
+  assert.equal(initLocale(), 'en-US');
+  const site = new Window({url:'http://127.0.0.1:5173/ko/docs/'});
+  // Separate documents on the same origin share the browser's locale preference.
+  Object.defineProperty(site, 'localStorage', {configurable:true, value:win.localStorage});
+  try {
+    site.document.documentElement.lang = 'ko';
+    site.document.body.innerHTML = `
+      <a class="k-lang-switch" href="/docs/" hreflang="zh-CN">中文</a>
+      <a class="lang-link" href="/zh-tw/" hreflang="zh-TW">繁體中文</a>
+      <div class="k-footer-langs"><a href="/ar/docs/" hreflang="ar">العربية</a></div>
+      <div class="foot-locales"><a href="/vi/" hreflang="vi">Tiếng Việt</a></div>
+      <a href="/ja/blog/post/" hreflang="ja">Related article</a>
+      <a class="lang-link" href="https://example.test/en/" hreflang="en">External</a>`;
+    const src = await fs.readFile(path.join(webRoot, 'public/brand/site-widget.js'), 'utf8');
+    const widget = new Function('window', 'document', 'navigator', 'fetch', 'URL', src);
+    widget(site, site.document, site.navigator, async () => Response.json({}), URL);
+    await site.happyDOM.waitUntilComplete();
+    assert.equal(win.localStorage.getItem(LOCALE_STORAGE_KEY), 'en-US');
+    for (const [language, entry, expected] of [
+      ['zh-CN', '/employees', 'zh-CN'],
+      ['zh-TW', '/login', 'zh-TW'],
+      ['ar', '/', 'ar-SA'],
+      ['vi', '/register', 'vi-VN'],
+      ['ja', '/', 'vi-VN'], // An ordinary article link is not a preference change.
+      ['en', '/', 'vi-VN'], // Ignore other origins.
+    ]) {
+      const link = site.document.querySelector(`a[hreflang="${language}"]`);
+      link.addEventListener('click', event => event.preventDefault(), {once:true});
+      link.click();
+      win.happyDOM.setURL(new URL(entry, site.location.origin).href);
+      assert.equal(initLocale(), expected, language);
+    }
+  } finally {
+    site.happyDOM.close();
+    resetLocaleState();
+  }
+});
+
 test('Vietnamese persists across public and workbench entries and uses short language URLs', () => {
   resetLocaleState('http://127.0.0.1:5173/?lang=vi');
   assert.equal(initLocale(), 'vi-VN');
