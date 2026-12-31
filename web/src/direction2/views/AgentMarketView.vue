@@ -49,7 +49,11 @@ const skills=ref<Skill[]>([]), plugins=ref<Plugin[]>([]);
 const createHarness=ref<EmployeeHarness>('pi');
 const selectedModel=computed(()=>models.value.find(m=>choiceValue(m)===model.value));
 const modelProtocol=computed(()=>selectedModel.value?.protocol);
-function chooseModel(value: string) { model.value=value; createHarness.value=defaultEmployeeHarness(modelProtocol.value); }
+function chooseModel(value: string, resetHarness = false) {
+  if (!resetHarness && value === model.value) return;
+  model.value = value;
+  createHarness.value = defaultEmployeeHarness(modelProtocol.value);
+}
 const name=ref(''),model=ref(''),params=ref<Record<string,unknown>>({}),override=ref(''),editedInstruction=ref(false),baseline=ref(''),formError=ref('');
 let epoch=0;let abort:AbortController|undefined;
 const persistedCollapsed=ref(props.onboardingCollapsed===true);
@@ -384,7 +388,7 @@ async function start(template=selected.value){
   if(current!==epoch)return;
   models.value=result;
   const preferred=preferredPiModel(result);
-  chooseModel(preferred?choiceValue(preferred):'');
+  chooseModel(preferred ? choiceValue(preferred) : '', true);
   const display=localizedTemplateContent(template,locale.value);
   name.value=display.name;
   params.value=Object.fromEntries(display.parameters.map(p=>[p.key,p.default??(p.type==='multi_select'?[]:'')]));

@@ -110,6 +110,48 @@ test('Employee handoff scope uses its own versioned API in permissions and prese
  }
 });
 
+test('reselecting the same model keeps the engine chosen in the employee directory', async () => {
+ const models = [
+  {id:'responses', source:'workspace', name:'Responses API', protocol:'openai_responses', enabled:true, validated:true, is_default:true},
+  {id:'chat', source:'workspace', name:'Chat API', protocol:'chat_completions', enabled:true, validated:true, is_default:false},
+ ];
+ const m = await mount({
+  overrides: {createEmployee: async payload => employee(payload)},
+  fetchExtra: url => url.includes('/model-profiles?include_platform=true')
+   ? Response.json({items:models, total:models.length, page:1, page_size:20}) : undefined,
+ });
+ try {
+  button('+ 新建 AI 员工').click();
+  await pause();
+  const modal = document.querySelector('.n-modal');
+  const name = modal.querySelector('input[placeholder="例如：SRE 故障值班助手"]');
+  name.value = '代码助手';
+  name.dispatchEvent(new window.Event('input', {bubbles:true}));
+  const model = modal.querySelector('.n-base-selection');
+  const engine = () => modal.querySelectorAll('.n-base-selection')[1];
+  async function choose(select, next = false) {
+   select.dispatchEvent(new window.MouseEvent('click', {bubbles:true}));
+   await pause();
+   if (next) {
+    select.dispatchEvent(new window.KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true}));
+    await pause();
+   }
+   select.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+   await pause();
+  }
+  await choose(engine(), true);
+  assert.match(engine().textContent, /Codex/);
+  await choose(model);
+  assert.match(model.textContent, /Responses API/);
+  assert.match(engine().textContent, /Codex/);
+  button('创建并进入渠道配置').click();
+  await pause();
+  const payload = m.calls.find(call => call.name === 'createEmployee').args[0];
+  assert.equal(payload.modelId, 'workspace:responses');
+  assert.equal(payload.executionEngine, 'codex');
+ } finally { await m.cleanup(); }
+});
+
 test('The confirmation editor exposes four sources and saves a channel default without a specialist scope', async () => {
   const webRef = {kind: 'user', provider: 'web', workspace_id: 'workspace-1', agent_id: 'employee-1', external_id: 'approver'};
   const ref = {...webRef, provider: 'dingtalk', binding_id: 'ding-binding', tenant_id: 'ding-tenant', identity_namespace: 'user_id', identity_epoch: 1, connection_generation: 2};

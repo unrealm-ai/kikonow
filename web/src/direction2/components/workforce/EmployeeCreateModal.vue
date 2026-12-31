@@ -99,6 +99,7 @@ const createEngineMeta = computed(() =>
 const selectedModel = computed(()=>props.modelsCatalog.find(m=>m.id===createForm.value.modelId));
 const selectedProtocol = computed(()=>selectedModel.value?.protocol);
 function setCreateModel(id: string) {
+  if (id === createForm.value.modelId) return;
   createForm.value.modelId = id;
   if (realPlatform) createForm.value.executionEngine = defaultEmployeeHarness(selectedProtocol.value);
 }

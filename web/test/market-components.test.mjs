@@ -271,6 +271,42 @@ test('Template creation only preselects Pi when the mixed list starts with CX',a
   }finally{await m.cleanup()}
  }
 });
+test('reselecting the same model keeps the engine only for the current template creation', async () => {
+ const model = {id:'responses', name:'Responses API', protocol:'openai_responses', enabled:true, validated:true, is_default:true};
+ const m = await mount('owner', undefined, fixture, {}, {models:[model]});
+ try {
+  async function openModels() {
+   button('用此模板创建', document.querySelector('.template-card')).click();
+   await pause();
+   drawerButton('下一步').click();
+   await pause();
+   return document.querySelectorAll('.n-drawer .n-base-selection');
+  }
+  const [select, engine] = await openModels();
+  engine.dispatchEvent(new window.MouseEvent('click', {bubbles:true}));
+  await pause();
+  engine.dispatchEvent(new window.KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true}));
+  await pause();
+  engine.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+  await pause();
+  assert.match(engine.textContent, /Codex/);
+  select.dispatchEvent(new window.MouseEvent('click', {bubbles:true}));
+  await pause();
+  select.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+  await pause();
+  assert.match(engine.textContent, /Codex/);
+  drawerButton('下一步').click();
+  await pause();
+  drawerButton('创建员工').click();
+  await pause();
+  const {body} = m.calls.find(call => call.url.endsWith('/agents/from-template'));
+  assert.equal(body.model_profile_id, 'responses');
+  assert.equal(body.harness, 'codex');
+  const [, nextEngine] = await openModels();
+  assert.match(nextEngine.textContent, /Pi/);
+ } finally { await m.cleanup(); }
+});
+
 test('network-unknown creation preserves form and does not automatically retry',async()=>{const m=await mount('owner',()=>Promise.reject(new TypeError('network failure')));try{button('查看详情').click();await pause();drawerButton('用此模板创建').click();await pause();button('下一步').click();await pause();button('下一步').click();await pause();button('创建员工').click();await pause();assert.match(document.body.textContent,/先到 AI 员工列表核对/);assert.equal(m.calls.filter(c=>c.init.method==='POST').length,1);assert.equal(m.navigations.length,0)}finally{await m.cleanup()}});
 
 test('create a market preset directly without a workspace package template',async()=>{
