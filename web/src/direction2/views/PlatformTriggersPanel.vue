@@ -91,12 +91,10 @@ async function enableEventHook(token?: string) {
       ...(token ? { signing_token: token } : {})
     }, detailController.signal, hook);
     if (d !== detailGeneration) return;
-    selected.value = updated;
     signingToken.value = '';
     notice.value = t('triggers.notice.enabled');
     busy.value = false;
-    void load();
-    void detail(updated);
+    showSavedTrigger(updated);
   } catch (e) { if (d === detailGeneration) fail(e); }
   finally { if (d === detailGeneration) busy.value = false; }
 }
@@ -256,6 +254,14 @@ function kind(v: 'schedule' | 'generic' | 'github_issue' | 'event') {
 function keyMode(v: 'empty' | 'fixed' | 'period') {
   form.value.config.businessKey = v === 'fixed' ? { mode: v, value: '' } : v === 'period' ? { mode: v, period: 'day' } : { mode: v };
 }
+function showSavedTrigger({ initial_credential, ...row }: Trigger & { initial_credential?: TriggerCredential }) {
+  // Keep the confirmed result if the list refresh fails. Only the detail view receives the one-time credential.
+  const index = items.value.findIndex(item => item.id === row.id);
+  if (index === -1) items.value.unshift(row);
+  else items.value[index] = row;
+  void load();
+  void detail(row, initial_credential);
+}
 async function save() {
   if (!allowed.value || busy.value || targetsLoading.value || !!targetsError.value) return false;
   if (githubSetupRequired.value && (!githubRepository.value.trim() || !githubToken.value.trim())) { error.value = t('triggers.error.githubSetupRequired'); return false; }
@@ -269,15 +275,14 @@ async function save() {
   try {
     const config = { ...form.value.config };
     if (form.value.kind === 'schedule') delete config.timezone;
-    const { initial_credential, ...result } = await triggersApi.save(w, a, { ...form.value, config, enabled: saveEnabled.value, name: form.value.name.trim(),
+    const result = await triggersApi.save(w, a, { ...form.value, config, enabled: saveEnabled.value, name: form.value.name.trim(),
       ...(githubSetupRequired.value ? { github_subscription: { repository: githubRepository.value.trim(), token: githubToken.value.trim() } } : {})
     }, controller.signal, row);
     if (g !== generation) return false;
     scheduleTab.value = form.value.kind;
     discard();
     notice.value = result.github_setup_error ? t('triggers.notice.githubSetupIncomplete') + ' (' + result.github_setup_error + ')' : row ? t('triggers.notice.saved') : result.enabled ? t('triggers.notice.createdEnabled') : t('triggers.notice.createdDisabled');
-    void load();
-    void detail(result, initial_credential);
+    showSavedTrigger(result);
     return true;
   } catch (e) {
     if (g === generation) {

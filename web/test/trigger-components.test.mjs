@@ -46,6 +46,9 @@ test('GitHub creation immediately exposes the enabled hook and copyable one-time
       saved = {...trigger, ...body, endpoint};
       return Response.json({...saved, initial_credential:first});
     }
+    if (path.endsWith('/triggers')) {
+      return saved ? Response.json({error:{code:'unavailable',message:'列表读取失败'}}, {status:503}) : Response.json({items:[]});
+    }
     if (saved && path.endsWith('/tr-1')) {
       if (!finishRead) return new Promise(resolve => { finishRead = resolve; });
       return Response.json(saved);
@@ -75,6 +78,7 @@ test('GitHub creation immediately exposes the enabled hook and copyable one-time
     assert.ok(button('复制密钥'));
     detail.closest('[role="dialog"]').querySelector('button[aria-label="close"]').click();
     await pause();
+    assert.ok(document.querySelector('.trigger-card'));
     await openTriggerRecord();
     await pause();
     assert.equal(button('复制密钥'), undefined);
@@ -88,6 +92,10 @@ test('GitLab signing setup creates a paused hook and saves its own token and act
     if (init.method === 'POST' && path.endsWith('/triggers')) saved = {...trigger, ...body, endpoint:'https://hooks.example.test/api/triggers/events/tr-1'};
     if (init.method === 'PUT') saved = {...saved, enabled:body.enabled, version:'4'};
     if (saved && (init.method || path.endsWith('/tr-1'))) return Response.json(saved);
+    if (path.endsWith('/triggers')) {
+      if (saved?.enabled) return Response.json({error:{code:'unavailable',message:'列表读取失败'}}, {status:503});
+      return Response.json({items:saved ? [saved] : []});
+    }
   }});
   try {
     button('新增自动化任务').click(); await pause();
@@ -106,6 +114,9 @@ test('GitLab signing setup creates a paused hook and saves its own token and act
     assert.equal(button('保存并启用'), undefined);
     assert.equal(document.querySelector('[placeholder="GitLab Signing token"]').value, '');
     assert.equal(button('刷新接入与投递').disabled, false);
+    document.querySelector('.trigger-detail').closest('[role="dialog"]').querySelector('button[aria-label="close"]').click();
+    await pause();
+    assert.match(document.querySelector('.trigger-card').textContent, /已启用/);
   } finally { await m.cleanup(); }
 });
 
@@ -244,6 +255,56 @@ test('Repeated Feishu discovery cursor is rejected without claiming complete gro
 test('Unified group candidates use cursor pagination beyond initial page',async()=>{const m=await mount({handle:url=>url.includes('/selectors/groups?')?Response.json(url.includes('cursor=page-2')?{items:[candidate('dt-last','dingtalk')],next_cursor:null}:{items:[candidate('web-1')],next_cursor:'page-2'}):null});try{button('新增自动化任务').click();await pause();button('继续读取候选').click();await pause();assert.equal(button('继续读取候选'),undefined);assert.ok(m.calls.some(c=>c.url.includes('cursor=page-2')));document.querySelectorAll('.identity-picker li button')[1].click();await pause();assert.deepEqual(m.calls.find(c=>c.url.endsWith('/trigger-group-candidates/resolve')).body,{provider:'dingtalk',candidate_id:'dt-last'})}finally{await m.cleanup()}});
 test('Candidate pagination loop discards candidates without deleting existing targets',async()=>{const m=await mount({handle:url=>url.includes('/selectors/groups?')?Response.json({items:[candidate('g')],next_cursor:'same'}):null});try{button('新增自动化任务').click();await pause();button('继续读取候选').click();await pause();assert.match(document.body.textContent,/候选分页游标重复/);assert.equal(button('继续读取候选'),undefined);assert.equal(button('选择'),undefined);assert.equal(button('移除此群'),undefined)}finally{await m.cleanup()}});
 test('Web employee-group metadata can be configured without reading operator membership or messages',async()=>{const m=await mount({handle:url=>url.includes('/selectors/groups?')?Response.json({items:[candidate('employee-group','web','员工加入但管理员未加入')],next_cursor:null}):null});try{button('新增自动化任务').click();await pause();assert.match(document.body.textContent,/管理员无需本人入群/);assert.match(document.body.textContent,/不授予读取群消息的权限/);button('选择').click();await pause();assert.ok(button('移除此群'));assert.equal(m.calls.some(c=>/\/messages|\/members/.test(c.url)),false);assert.deepEqual(m.calls.find(c=>c.url.endsWith('/trigger-group-candidates/resolve')).body,{provider:'web',candidate_id:'employee-group'})}finally{await m.cleanup()}});
+
+for (const creating of [true, false]) {
+  test(`A failed list refresh keeps the ${creating ? 'created' : 'edited'} schedule and its saved version`, async () => {
+    const schedule = { ...trigger, kind: 'schedule', config: { cron: '0 9 * * *', description: '整理周报' } };
+    const other = { ...schedule, id: 'tr-2', name: '另一项任务' };
+    const writes = [];
+    let saved;
+    const m = await mount({ handle: (url, init, body) => {
+      if (init.method === 'POST' || init.method === 'PUT') {
+        writes.push({ method: init.method, version: body.version });
+        saved = { ...schedule, ...body, version: String(Number(body.version ?? 0) + 1) };
+        return Response.json(saved);
+      }
+      if (url.endsWith('/triggers')) {
+        if (!saved) return Response.json({ items: creating ? [other] : [schedule, other] });
+        if (writes.length === 1) return Response.json({ error: { code: 'unavailable', message: '列表读取失败' } }, { status: 503 });
+        return Response.json({ items: [saved, { ...other, name: '另一项任务已更新' }] });
+      }
+      if (url.endsWith('/tr-1')) return Response.json(saved);
+    } });
+    try {
+      button(creating ? '新增自动化任务' : '编辑配置').click();
+      await pause();
+      fill('例如：客户日报', '已保存的周报');
+      if (creating) fill('让员工完成什么工作', '整理周报');
+      button(creating ? '创建并启用' : '保存触发器').click();
+      await pause();
+      const closeDetails = async () => {
+        document.querySelector('.trigger-detail').closest('[role="dialog"]').querySelector('button[aria-label="close"]').click();
+        await pause();
+      };
+      assert.match(document.querySelector('.trigger-detail').textContent, /列表读取失败/);
+      await closeDetails();
+      const titles = () => [...document.querySelectorAll('.trigger-card .cs-title')].map(node => node.textContent);
+      assert.deepEqual(titles(), ['已保存的周报', '另一项任务']);
+      assert.deepEqual(writes, [{ method: creating ? 'POST' : 'PUT', version: creating ? undefined : '3' }]);
+
+      button('编辑配置').click();
+      await pause();
+      fill('例如：客户日报', '最新周报');
+      button('保存触发器').click();
+      await pause();
+      await closeDetails();
+      assert.deepEqual(writes[1], { method: 'PUT', version: creating ? '1' : '4' });
+      assert.deepEqual(titles(), ['最新周报', '另一项任务已更新']);
+    } finally {
+      await m.cleanup();
+    }
+  });
+}
 
 test('Trigger history keeps the displayed page and allows retry in either direction after a failed read', async () => {
   const cursors = [];
