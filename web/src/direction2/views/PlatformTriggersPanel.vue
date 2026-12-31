@@ -40,6 +40,7 @@ const sources = computed(() => [
   { label: t('triggers.source.gitlabToken'), value: 'gitlab_token' },
   { label: t('triggers.source.custom'), value: 'custom' }
 ]);
+const selectedKind = computed(() => form.value.kind === 'schedule' ? 'schedule' : form.value.config.adapter || 'generic');
 const kindOptions = computed(() => [
   { label: t('triggers.editor.type.schedule'), value: 'schedule' },
   { label: t('triggers.tag.externalEvent'), value: 'event' },
@@ -245,6 +246,7 @@ function open(row?: Trigger) {
   void loadTargets();
 }
 function kind(v: 'schedule' | 'generic' | 'github_issue' | 'event') {
+  if (v === selectedKind.value) return;
   form.value.kind = v === 'schedule' ? 'schedule' : 'webhook';
   if (v === 'event') {
     form.value.config = { adapter: v, source: 'github', prompt: '' };
@@ -254,6 +256,7 @@ function kind(v: 'schedule' | 'generic' | 'github_issue' | 'event') {
   form.value.allowed_actions = ['create_task'];
 }
 function keyMode(v: 'empty' | 'fixed' | 'period') {
+  if (v === (form.value.config.businessKey?.mode || 'empty')) return;
   form.value.config.businessKey = v === 'fixed' ? { mode: v, value: '' } : v === 'period' ? { mode: v, period: 'day' } : { mode: v };
 }
 async function save() {
@@ -469,7 +472,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller.abort(); detail
             <NFormItem :label="t('triggers.editor.typeLabel')">
               <NSelect
                 :virtual-scroll="false"
-                :value="form.kind === 'schedule' ? 'schedule' : form.config.adapter || 'generic'"
+                :value="selectedKind"
                 :disabled="!!existing || busy"
                 :options="kindOptions"
                 @update:value="kind"

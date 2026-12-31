@@ -21,6 +21,7 @@ test('Native event editor saves a prompt, previews an unknown field and displays
     button('新增自动化任务').click();await pause();
     await choose(0,'接收外部事件');await choose(1,'其他系统 · Bearer token');
     fill('例如：main 有推送时概括代码变化；新建 Issue 时给出标题和链接。','报告自定义事件');
+    await choose(0,'接收外部事件');
     fill('粘贴一段通知正文','{"reading":21}');
     await pause();assert.match(document.querySelector('.event-preview').textContent,/reading/);
     const enabled = [...document.querySelectorAll('.n-checkbox')].find(box => box.textContent.includes('启用此触发器'));
@@ -210,6 +211,35 @@ test('GitHub Issue automatic setup sends repository and a one-use token, without
     assert.equal(button('复制密钥'),undefined);
   }finally{await m.cleanup()}
 });
+test('Reselecting the calendar key mode keeps the chosen month in the saved schedule', async () => {
+  const m = await mount();
+  try {
+    button('新增自动化任务').click(); await pause();
+    fill('让员工完成什么工作','周期汇总');
+    await choose(2,'按日历周期');
+    await choose(3,'月');
+    await choose(2,'按日历周期');
+    button('创建并启用').click(); await pause();
+    assert.deepEqual(m.calls.find(c => c.init.method === 'POST').body.config.businessKey, {mode:'period', period:'month'});
+  } finally { await m.cleanup(); }
+});
+
+test('Reselecting the current task type or fixed key mode keeps the draft', async () => {
+  const m = await mount();
+  try {
+    button('新增自动化任务').click(); await pause();
+    fill('让员工完成什么工作','业务汇总');
+    await choose(2,'固定业务键');
+    fill('固定业务键','customer-42');
+    await choose(0,'定时任务');
+    assert.equal(document.querySelector('textarea[placeholder="让员工完成什么工作"]').value, '业务汇总');
+    await choose(2,'固定业务键');
+    assert.equal(document.querySelector('input[placeholder="固定业务键"]').value, 'customer-42');
+    button('创建并启用').click(); await pause();
+    assert.deepEqual(m.calls.find(c => c.init.method === 'POST').body.config.businessKey, {mode:'fixed', value:'customer-42'});
+  } finally { await m.cleanup(); }
+});
+
 test('All six calendar key periods are selectable and inherit the platform timezone',async()=>{for(const [period,label] of [['minute','分钟'],['hour','小时'],['day','日'],['week','周（周一开始）'],['month','月'],['year','年']]){const m=await mount();try{button('新增自动化任务').click();await pause();fill('让员工完成什么工作','周期汇总');assert.equal(document.querySelector('input[placeholder="Asia/Shanghai"]'),null);await choose(2,'按日历周期');await choose(3,label);assert.match(document.body.textContent,/周从周一开始/);assert.match(document.body.textContent,/UTC 起止时刻/);button('创建并启用').click();await pause();const c=m.calls.find(c=>c.init.method==='POST');assert.deepEqual(c.body.config.businessKey,{mode:'period',period});assert.equal(c.body.config.timezone,undefined);assert.equal(c.body.config.business_key,undefined)}finally{await m.cleanup()}}});
 test('Fixed calendar key uses unchanged user value',async()=>{const m=await mount();try{button('新增自动化任务').click();await pause();fill('让员工完成什么工作','业务汇总');await choose(2,'固定业务键');fill('固定业务键','customer-42');button('创建并启用').click();await pause();assert.deepEqual(m.calls.find(c=>c.init.method==='POST').body.config.businessKey,{mode:'fixed',value:'customer-42'})}finally{await m.cleanup()}});
 test('Candidate resolution uses provider evidence and does not select pending or late results',async()=>{let finish;const m=await mount({handle:(url,init)=>url.includes('/selectors/groups?')?Response.json({items:[candidate('observed','wecom')],next_cursor:null}):url.endsWith('/trigger-group-candidates/resolve')?new Promise(r=>finish=r):null});try{button('新增自动化任务').click();await pause();button('选择').click();await pause();const c=m.calls.find(c=>c.url.endsWith('/trigger-group-candidates/resolve'));assert.deepEqual(c.body,{provider:'wecom',candidate_id:'observed'});assert.equal(button('移除此群'),undefined);assert.equal(button('创建并启用').disabled,true);m.workspace.value='w2';await pause();finish(Response.json({conversation_id:'late-conversation'}));await pause();assert.equal(button('移除此群'),undefined);assert.doesNotMatch(document.body.textContent,/late-conversation/)}finally{await m.cleanup()}});
