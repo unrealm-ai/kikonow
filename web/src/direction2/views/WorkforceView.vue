@@ -723,13 +723,9 @@ const draftGuardHandler = {
   save: async () => {if(realPlatform){message.warning(unsavedCardLabels.value.length?t('workforce.view.saveCardsSeparatelyWithHint',{labels:unsavedCardLabels.value.join(listSeparator())}):t('workforce.view.saveCardsSeparately'));return false;}return saveEmployeeChanges();},
   discard: () => {
     discardChildDrafts();
-    showUnsavedDraftModal.value = false;
     channelsTabRef.value?.stopQrTimers();
     rulesTabRef.value?.stopWecomVerifyPoll();
-    stopChannelStatusPolling();
-    currentEditingEmp.value = null;
-    originalEmpSnapshot.value = '';
-    isDirty.value = false;
+    closeEmployeeDetail();
   },
   getLabel: () => {const name=currentEditingEmp.value?.name||t('workforce.view.defaultEmployeeConfigLabel');return unsavedCardLabels.value.length?t('workforce.view.guardLabelWithUnsaved',{name,labels:unsavedCardLabels.value.join(listSeparator())}):name;}
 };
@@ -839,35 +835,33 @@ watch(() => currentEditingEmp.value?.id, (id, previous) => {
   if (realPlatform && previous && !id && hasLoadedOnce.value) void loadWorkforceData(false);
 });
 
-function handleBackToList() {
-  detailSequence+=1;detailLoading.value=false;
-  if (hasUnsavedChanges.value || hasChildDrafts()) {
-    showUnsavedDraftModal.value = true;
-  } else {
-    stopChannelStatusPolling();
-    currentEditingEmp.value = null;
-    originalEmpSnapshot.value = '';
-    isDirty.value = false;
-  }
-}
-
-function confirmDiscardDraft() {
-  discardChildDrafts();
+function closeEmployeeDetail() {
+  detailSequence += 1;
+  detailLoading.value = false;
+  savingBasicsSection.value = null;
   showUnsavedDraftModal.value = false;
   stopChannelStatusPolling();
   currentEditingEmp.value = null;
   originalEmpSnapshot.value = '';
   isDirty.value = false;
+}
+
+function handleBackToList() {
+  if (hasUnsavedChanges.value || hasChildDrafts()) {
+    showUnsavedDraftModal.value = true;
+    return;
+  }
+  closeEmployeeDetail();
+}
+
+function confirmDiscardDraft() {
+  discardChildDrafts();
+  closeEmployeeDetail();
   message.info(t('workforce.view.draftDiscarded'));
 }
 
 async function saveAndClose() {
-  const ok = await saveEmployeeChanges();
-  if (!ok) return;
-  showUnsavedDraftModal.value = false;
-  stopChannelStatusPolling();
-  currentEditingEmp.value = null;
-  originalEmpSnapshot.value = '';
+  if (await saveEmployeeChanges()) closeEmployeeDetail();
 }
 
 async function saveEmployeeChanges(): Promise<boolean> {

@@ -494,6 +494,60 @@ test('Accepted basic save arriving after workspace change does not overwrite new
  try{inputName('保存请求');await pause();const block=document.querySelector('.form-block');[...block.querySelectorAll('button')].find(b=>b.textContent.trim()==='保存').click();await pause();activeWorkspaceId.value='workspace-2';await pause();finish();await pause();assert.equal(document.querySelector('.emp-name-input input').value,'新空间名字');assert.doesNotMatch(document.body.textContent,/旧空间已保存|保存失败/);assert.equal(m.calls.filter(c=>c.name==='updateEmployeeBasics').length,1);assert.deepEqual(m.errors,[]);}finally{await m.cleanup()}
 });
 
+for (const stay of [true, false]) {
+ test(`The employee back dialog allows saving after ${stay ? 'staying in the editor' : 'discarding and reopening'}`, async () => {
+  const pending = [];
+  const m = await mount({
+   props: {selectedEmployeeId: 'employee-1', initialTab: 'persona'},
+   overrides: {
+    updateEmployeeBasics: (_id, payload, version) => new Promise(resolve => {
+     pending.push(() => resolve(employee({...payload, version: version + 1})));
+    })
+   }
+  });
+  try {
+   const save = async name => {
+    inputName(name);
+    await pause();
+    [...document.querySelectorAll('.form-block button')].find(b => b.textContent.trim() === '保存').click();
+    await pause();
+   };
+   await save('第一次提交');
+   assert.equal(pending.length, 1);
+   document.querySelector('.back-link-btn').click();
+   await pause();
+   button(stay ? '继续编辑' : '放弃修改并退出').click();
+   await pause();
+   if (stay) {
+    pending[0]();
+    await pause();
+    assert.equal(m.guards[0].hasUnsaved(), false);
+   } else {
+    button('管理配置').click();
+    await pause();
+    tab('设定与模型').click();
+    await pause();
+   }
+   await save('第二次提交');
+   assert.equal(pending.length, 2);
+   const saves = m.calls.filter(c => c.name === 'updateEmployeeBasics');
+   assert.equal(saves[1].args[2], stay ? 8 : 7);
+   if (!stay) {
+    pending[0]();
+    await pause();
+    assert.equal(document.querySelector('.emp-name-input input').value, '第二次提交');
+    assert.ok(document.querySelector('.form-block .n-button--loading'));
+   }
+   pending[1]();
+   await pause();
+   assert.equal(m.guards[0].hasUnsaved(), false);
+   assert.deepEqual(m.errors, []);
+  } finally {
+   await m.cleanup();
+  }
+ });
+}
+
 test('Member directory renders the full card summary before and after filtering and rejects stale results', async () => {
   let finishSlowSearch;
   const seen = [];
