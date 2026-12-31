@@ -229,7 +229,8 @@ function normalizeEmp(emp: DigitalEmployee): DigitalEmployee {
 function syncServerFieldIntoSnapshot<K extends keyof DigitalEmployee>(
   empId: string,
   savedRaw: DigitalEmployee,
-  fields: K[]
+  fields: K[],
+  preserveDraft: readonly (keyof DigitalEmployee)[] = []
 ) {
   const saved = normalizeEmp(JSON.parse(JSON.stringify(savedRaw)) as DigitalEmployee);
   const editsAgent = fields.some(field => ['name','role','avatar','prompt','modelId','executionEngine'].includes(field)) || (fields.length === 1 && fields[0] === 'status');
@@ -238,21 +239,18 @@ function syncServerFieldIntoSnapshot<K extends keyof DigitalEmployee>(
   const syncKeys = Array.from(new Set<keyof DigitalEmployee>([...fields,
     ...(realPlatform && fields.includes('channels' as K) ? ['channelReadErrors'] as const : []),
     ...(!realPlatform || editsAgent ? ['version','etag','configVersion','modelAvailable'] as const : [])]));
-  const masterEmp = employees.value.find(e => e.id === empId);
-  if (masterEmp) {
-    for (const f of syncKeys) {
-      (masterEmp as unknown as Record<string, unknown>)[f as string] = structuredClone(saved[f]);
+  function copyFields(target: DigitalEmployee, omit: readonly (keyof DigitalEmployee)[] = []) {
+    for (const key of syncKeys) {
+      if (!omit.includes(key)) Object.assign(target, { [key]: structuredClone(saved[key]) });
     }
   }
+  const masterEmp = employees.value.find(e => e.id === empId);
+  if (masterEmp) copyFields(masterEmp);
   if (currentEditingEmp.value?.id === empId) {
-    for (const f of syncKeys) {
-      (currentEditingEmp.value as unknown as Record<string, unknown>)[f as string] = structuredClone(saved[f]);
-    }
+    copyFields(currentEditingEmp.value, preserveDraft);
     try {
       const snap = JSON.parse(originalEmpSnapshot.value || '{}') as DigitalEmployee;
-      for (const f of syncKeys) {
-        (snap as unknown as Record<string, unknown>)[f as string] = structuredClone(saved[f]);
-      }
+      copyFields(snap);
       originalEmpSnapshot.value = JSON.stringify(snap);
       isDirty.value = JSON.stringify(currentEditingEmp.value) !== originalEmpSnapshot.value;
     } catch {
@@ -381,11 +379,15 @@ async function patchBasicsSection<K extends keyof DigitalEmployee>(
   const draft = currentEditingEmp.value;
   if (!draft || savingBasicsSection.value) return false;
   const w=activeWorkspaceId.value,seq=detailSequence;
+  // Compare the editable scalar fields before trimming or server normalization.
+  const submitted = { ...draft };
   savingBasicsSection.value = section;
   try {
     const saved = await workforceApi.updateEmployeeBasics(draft.id, payload, draft.version);
     if(w!==activeWorkspaceId.value||seq!==detailSequence||currentEditingEmp.value?.id!==draft.id)return true;
-    syncServerFieldIntoSnapshot(draft.id, saved, fields);
+    const edited = fields.filter(field => draft[field] !== submitted[field] ||
+      (field === 'modelName' && draft.modelId !== submitted.modelId));
+    syncServerFieldIntoSnapshot(draft.id, saved, fields, edited);
     message.success(successText);
     return true;
   } catch (err) {

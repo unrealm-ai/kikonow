@@ -282,6 +282,83 @@ test('Basic profile saves multiline responsibilities and retains the separate pr
  }
 });
 
+test('An in-flight profile save keeps newer prompt edits and advances the next save version', async () => {
+ let finish;
+ const m = await mount({
+  props: {selectedEmployeeId: 'employee-1', initialTab: 'persona'},
+  overrides: {
+   updateEmployeeBasics: async (_id, payload, version) => {
+    if (version === 7) await new Promise(resolve => { finish = resolve; });
+    return employee({...payload, version: version + 1});
+   }
+  }
+ });
+ try {
+  const card = document.querySelector('.persona-profile-guidance');
+  const prompt = card.querySelector('textarea');
+  const edit = async value => {
+   prompt.value = value;
+   prompt.dispatchEvent(new window.Event('input', {bubbles: true}));
+   await pause();
+  };
+  const save = () => [...card.querySelectorAll('button')].find(b => b.textContent.trim() === '保存').click();
+  await edit('先汇总工单');
+  save();
+  await pause();
+  await edit('先汇总工单，再按优先级排序');
+  finish();
+  await pause();
+  assert.equal(card.querySelector('textarea').value, '先汇总工单，再按优先级排序');
+  assert.ok(card.querySelector('.card-dirty-pill'));
+  assert.equal(m.guards[0].hasUnsaved(), true);
+  save();
+  await pause();
+  assert.deepEqual(m.calls.filter(c => c.name === 'updateEmployeeBasics').map(c => c.args), [
+   ['employee-1', {prompt: '先汇总工单'}, 7],
+   ['employee-1', {prompt: '先汇总工单，再按优先级排序'}, 8]
+  ]);
+  assert.equal(m.guards[0].hasUnsaved(), false);
+  assert.deepEqual(m.errors, []);
+ } finally {
+  await m.cleanup();
+ }
+});
+
+test('An in-flight profile save normalizes untouched fields and cancels to the saved values', async () => {
+ let finish;
+ const m = await mount({
+  props: {selectedEmployeeId: 'employee-1', initialTab: 'persona'},
+  overrides: {
+   updateEmployeeBasics: (_id, payload) => new Promise(resolve => {
+    finish = () => resolve(employee({...payload, version: 8}));
+   })
+  }
+ });
+ try {
+  const card = document.querySelector('.form-block');
+  const role = card.querySelector('textarea[aria-label="岗位职责"]');
+  inputName('日报助手');
+  role.value = '  整理工单  ';
+  role.dispatchEvent(new window.Event('input', {bubbles: true}));
+  await pause();
+  [...card.querySelectorAll('button')].find(b => b.textContent.trim() === '保存').click();
+  await pause();
+  inputName('日报助手第二版');
+  await pause();
+  finish();
+  await pause();
+  assert.equal(role.value, '整理工单');
+  assert.equal(document.querySelector('.emp-name-input input').value, '日报助手第二版');
+  [...card.querySelectorAll('button')].find(b => b.textContent.trim() === '取消').click();
+  await pause();
+  assert.equal(document.querySelector('.emp-name-input input').value, '日报助手');
+  assert.equal(m.guards[0].hasUnsaved(), false);
+  assert.deepEqual(m.errors, []);
+ } finally {
+  await m.cleanup();
+ }
+});
+
 test('Channel resource versions update only their card and cannot advance another basic draft',async()=>{const m=await mount({props:{selectedEmployeeId:'employee-1',initialTab:'channels'}});try{const channels=child(m,'WorkforceChannelsTab');assert.ok(channels);const sync=channels.props.syncServerFieldIntoSnapshot;tab('设定与模型').click();await pause();inputName('仍然是本地草稿');await pause();sync('employee-1',employee({version:99,name:'不可覆盖的远端名字',resourceVersions:{usageAccess:90,usageHistory:8,triggerRules:9,channels:{feishu:10}}}),['channels']);await pause();assert.equal(document.querySelector('.emp-name-input input').value,'仍然是本地草稿');tab('渠道接入与群策略').click();await pause();const after=child(m,'WorkforceChannelsTab');assert.equal(after.props.employee.version,7);assert.deepEqual(JSON.parse(JSON.stringify(after.props.employee.resourceVersions)),{usageAccess:2,usageHistory:8,triggerRules:9,channels:{feishu:10}});assert.equal(after.props.savedEmployee.name,'测试 AI 员工');assert.equal(after.props.savedEmployee.version,7);sync('employee-1',employee({version:100,resourceVersions:{usageAccess:11,usageHistory:90,triggerRules:91,channels:{feishu:92}}}),['unifiedAccess']);await pause();assert.equal(after.props.employee.version,7);assert.deepEqual(JSON.parse(JSON.stringify(after.props.employee.resourceVersions)),{usageAccess:11,usageHistory:8,triggerRules:9,channels:{feishu:10}});assert.equal(after.props.employee.name,'仍然是本地草稿');assert.deepEqual(m.errors,[])}finally{await m.cleanup()}});
 
 test('Employee detail loads policies on demand and a failed channel can be retried independently', async () => {
