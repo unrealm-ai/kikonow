@@ -59,6 +59,8 @@ paths:
     $ref: ./modules/platform/channel-credential-tests.yaml#/dingtalk
   /api/v1/workspaces/{workspace_id}/agents/{agent_id}/channels/wecom/test-connection:
     $ref: ./modules/platform/channel-credential-tests.yaml#/wecom
+  /api/v1/workspaces/{workspace_id}/agents/{agent_id}/sharing-mode:
+    $ref: ./modules/platform/group-sharing.yaml#/mode
   /api/v1/workspaces/{workspace_id}/agents/{agent_id}/sharing-policies:
     $ref: ./modules/platform/group-sharing.yaml#/collection
   /api/v1/workspaces/{workspace_id}/agents/{agent_id}/sharing-policies/{policy_id}:

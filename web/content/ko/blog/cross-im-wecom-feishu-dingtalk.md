@@ -2,12 +2,12 @@
 title: "고객은 WeCom, R&D는 Feishu, 결재는 DingTalk? 하나의 AI 직원으로 IM 사일로 연결하기"
 seoTitle: "크로스 IM AI 직원 플레이북: WeCom, Feishu(Lark), DingTalk 연동"
 description: "고객 채팅은 WeCom, R&D는 Feishu(Lark), 결재는 DingTalk에 흩어진 멀티 IM 병목을 해결하세요. KIKO(KIKONOW, kikoteam.com)가 상시 연결, 단방향 공유, 권한 격리로 세 플랫폼을 안전하게 연결하는 방법을 알아봅니다."
-directAnswer: "많은 성장기 기업이 외부 고객 응대는 WeCom, 제품·엔지니어링 문서는 Feishu(Lark), 인사·재무 결재와 할 일은 DingTalk으로 운영하면서 단일 IM 기반 네이티브 AI가 벤더 장벽 안에 갇히는 문제를 겪습니다. KIKO(KIKONOW, kikoteam.com)는 공식 아웃바운드 상시 연결을 통해 하나의 AI 직원을 세 플랫폼에 동시에 연결하고, 기본 격리와 명시적 단방향 크로스 그룹 공유, 사람 승인 게이트를 결합합니다."
+directAnswer: "많은 성장기 기업이 외부 고객 응대는 WeCom, 제품·엔지니어링 문서는 Feishu(Lark), 인사·재무 결재와 할 일은 DingTalk으로 운영하면서 단일 IM 기반 네이티브 AI가 벤더 장벽 안에 갇히는 문제를 겪습니다. KIKO(KIKONOW, kikoteam.com)는 공식 아웃바운드 상시 연결을 통해 하나의 AI 직원을 세 플랫폼에 동시에 연결하고, 사용자 지정 공유로 단방향 읽기를 설정할 수 있습니다."
 category: practice
 order: 6
 diagram: cross-im
 publishedAt: "2026-12-06"
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-31"
 translationKey: cross-im-wecom-feishu-dingtalk
 tags: ["크로스 IM 협업", "WeCom", "Feishu", "DingTalk", "플레이북"]
 keywords: ["WeCom Feishu 연동", "크로스 IM AI 직원", "Feishu DingTalk WeCom 통합", "WeCom AI 어시스턴트", "엔터프라이즈 멀티 IM 워크플로", "KIKO", "KIKONOW"]
@@ -17,7 +17,7 @@ related:
   - /ko/docs/security-governance/
 faq:
   - q: "WeCom 고객 그룹과 내부 Feishu(Lark) 엔지니어링 그룹이 동일한 AI 직원에 연결되면 고객이 내부 메시지를 볼 수 있나요?"
-    a: "아니요. KIKO는 기본적으로 모든 그룹 채팅의 컨텍스트를 격리합니다. 크로스 그룹 공유를 명시적으로 활성화하더라도 단방향 동기화를 구성할 수 있어(예: 내부 Feishu 그룹만 최근 WeCom 고객 피드백을 읽고 역방향 노출은 엄격히 차단), 모든 외부 답변 초안에 사람 승인을 필수로 요구할 수 있습니다."
+    a: "기본 설정에서는 고객 그룹에서도 내부 그룹 메시지를 조회할 수 있습니다. 연결 전에 사용자 지정 공유에서 내부 그룹만 고객 그룹을 읽도록 설정하거나 현재 그룹만 선택하세요."
   - q: "WeCom이 봇에 전체 조직도를 노출하지 않는데, 관리자가 누가 AI 직원을 호출할 수 있는지 어떻게 제한하나요?"
     a: "KIKO의 리소스 > 채널 디렉터리 및 신원 인증(Resources > Channel Directory & Identity Verification)에서 관리자가 키워드로 WeCom 연락처를 검색하고 인증 코드를 공유해 바인딩을 완료합니다. 인증된 callback ID만 AI 직원의 허용 범위에 추가할 수 있으며, 미인증 검색 ID에는 접근 권한을 부여할 수 없습니다."
   - q: "세 가지 IM 플랫폼을 모두 연결하려면 별도의 릴레이 서버나 공개 인바운드 포트를 열어야 하나요?"

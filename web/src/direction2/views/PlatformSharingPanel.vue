@@ -3,13 +3,31 @@ import { computed, inject, onUnmounted, ref, watch } from 'vue';
 import { NAlert, NButton, NInput, NSelect, NSkeleton, NSwitch, useDialog } from 'naive-ui';
 import PlatformIdentityPicker from '../components/PlatformIdentityPicker.vue';
 import D2ChannelLogo from '../components/D2ChannelLogo.vue';
-import { sharingApi, type SharingDraft, type SharingPolicy, type SharingEdge } from '../api/sharing';
+import GroupSharingMode from '../components/GroupSharingMode.vue';
+import { sharingApi, type SharingSettings, type SharingDraft, type SharingPolicy, type SharingEdge } from '../api/sharing';
 import { selectorsApi, selectorKey, type SelectionRef, type SelectionCandidate } from '../api/selectors';
 import { D2ApiError } from '../api/client';
 import { t } from '../i18n';
 
 const props = defineProps<{ workspace: string; employeeId: string; canManage: boolean }>();
 const emit = defineEmits<{ close: [] }>(), dialog = useDialog();
+const settings = ref<SharingSettings>();
+async function changeScope(next: SharingSettings) {
+  if (!writable.value || draft.value) return;
+  const g = generation;
+  busy.value = true; notice.value = ''; error.value = '';
+  try {
+    const saved = await sharingApi.setMode(props.workspace, props.employeeId, next, controller.signal);
+    if (g !== generation) return;
+    settings.value = saved;
+    notice.value = t('workforce.sharing.scopeSaved');
+    await list();
+  } catch (e) {
+    if (g !== generation) return;
+    failure(e);
+    if (!denied.value) uncertain.value = true;
+  } finally { if (g === generation) busy.value = false; }
+}
 const rows = ref<SharingPolicy[]>([]), total = ref(0), page = ref(1), query = ref(''), appliedQuery = ref('');
 const draft = ref<SharingDraft>(), editing = ref<SharingPolicy>(), baseline = ref(''), side = ref<'sources' | 'targets'>('sources');
 const uncertain = ref(false);
@@ -50,7 +68,7 @@ async function list({ reconcile = false } = {}) {
   try {
     const r = await sharingApi.list(props.workspace, props.employeeId, appliedQuery.value, page.value, controller.signal);
     if (g !== generation) return;
-    rows.value = r.items; total.value = r.total;
+    settings.value = r.sharing; rows.value = r.items; total.value = r.total;
     if (reconcile) {
       draft.value = undefined;
       editing.value = undefined;
@@ -157,7 +175,7 @@ watch(() => JSON.stringify(draft.value), async () => {
   }));
 });
 watch(() => [props.workspace, props.employeeId, props.canManage], () => {
-  ++generation; ++nameGeneration; controller.abort(); controller = new AbortController();
+  ++generation; ++nameGeneration; controller.abort(); controller = new AbortController(); settings.value = undefined;
   draft.value = undefined; editing.value = undefined; rows.value = []; names.value = []; edges.value = undefined;
   busy.value = false; uncertain.value = false; loading.value = false; page.value = 1; query.value = ''; appliedQuery.value = '';
   error.value = ''; notice.value = ''; denied.value = !props.canManage;
@@ -185,10 +203,12 @@ const sides = ['sources', 'targets'] as const;
     <NAlert v-if="denied" type="warning">{{ t('channels.sharing.denied') }}</NAlert>
 
     <template v-else>
-      <div v-if="uncertain">
+      <div v-if="uncertain || (error && !draft)">
         <NButton size="small" type="warning" :disabled="busy || loading" @click="confirm(() => { void list({ reconcile: true }); })">{{ t('channels.sharing.reloadAndVerify') }}</NButton>
       </div>
 
+      <GroupSharingMode v-if="settings && !denied" :key="JSON.stringify([workspace, employeeId])" :settings="settings" :disabled="!writable || !!draft" @change="changeScope" />
+      <template v-if="settings?.mode === 'custom'">
       <div class="panel-desc-bar">
         <NInput v-model:value="query" size="small" :placeholder="t('channels.sharing.searchPlaceholder')" :disabled="busy" style="flex: 1; min-width: 180px;" />
         <div class="btn-group">
@@ -226,6 +246,8 @@ const sides = ['sources', 'targets'] as const;
         <NButton size="small" secondary :disabled="busy || loading || page * 20 >= total" @click="confirm(() => { page++; void list(); })">{{ t('channels.sharing.nextPage') }}</NButton>
       </div>
 
+      </template>
+      <NSkeleton v-else-if="loading" text :repeat="2" />
       <fieldset v-if="draft" class="ch-section sharing-editor">
         <legend class="fs-legend">{{ editing ? t('channels.sharing.editPolicy') : t('channels.sharing.newPolicy') }}</legend>
         <NInput v-model:value="draft.name" :placeholder="t('channels.sharing.namePlaceholder')" :maxlength="100" :disabled="!writable" />

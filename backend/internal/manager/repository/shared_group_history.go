@@ -34,7 +34,9 @@ func (s *Store) RequestSharedGroupHistory(ctx context.Context, scope service.Sha
 	if scope.PolicyID != "" && !service.ValidID(scope.PolicyID) {
 		return out, service.Fail("invalid_history_scope", 400, "策略身份无效")
 	}
-	if scope.PolicyID == "" && (scope.PolicyVersion != 0 || scope.EdgeOrdinal != -1) {
+	self := scope.PolicyVersion == 0 && scope.EdgeOrdinal == -1
+	public := scope.PolicyVersion > 0 && scope.EdgeOrdinal == -2
+	if scope.PolicyID == "" && !self && !public {
 		return out, service.Fail("invalid_history_scope", 400, "来源群身份无效")
 	}
 	tx, e := s.DB.BeginTx(ctx, nil)

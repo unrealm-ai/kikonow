@@ -2,13 +2,31 @@
 import { computed, inject, onUnmounted, ref, watch } from 'vue';
 import { NAlert, NButton, NForm, NFormItem, NInput, NModal, NPagination, NRadio, NRadioGroup, NSpace, NSwitch, NTag, useDialog } from 'naive-ui';
 import WorkforceSharingPicker from './WorkforceSharingPicker.vue';
-import { sharingApi, type SharingDraft, type SharingPolicy, type SharingEdge } from '../../api/sharing';
+import GroupSharingMode from '../GroupSharingMode.vue';
+import { sharingApi, type SharingSettings, type SharingDraft, type SharingPolicy, type SharingEdge } from '../../api/sharing';
 import { selectorsApi, selectorKey, type SelectionCandidate, type SelectionRef } from '../../api/selectors';
 import { D2ApiError } from '../../api/client';
 import { listSeparator, t } from '../../i18n';
 
 const props = withDefaults(defineProps<{workspace: string; employeeId: string; canManage?: boolean}>(), {canManage: true});
 const dialog = useDialog();
+const settings = ref<SharingSettings>();
+async function changeScope(next: SharingSettings) {
+  if (!writable.value || draft.value) return;
+  const g = generation;
+  busy.value = true; notice.value = ''; error.value = '';
+  try {
+    const saved = await sharingApi.setMode(props.workspace, props.employeeId, next, controller.signal);
+    if (g !== generation) return;
+    settings.value = saved;
+    notice.value = t('workforce.sharing.scopeSaved');
+    await list();
+  } catch (e) {
+    if (g !== generation) return;
+    fail(e);
+    if (!denied.value) uncertain.value = true;
+  } finally { if (g === generation) busy.value = false; }
+}
 const rows = ref<SharingPolicy[]>([]), total = ref(0), page = ref(1), loading = ref(false), busy = ref(false);
 const searchText = ref(''), searchQuery = ref('');
 const error = ref(''), notice = ref(''), denied = ref(false), uncertain = ref(false), open = ref(false);
@@ -75,13 +93,13 @@ async function list({ reconcile = false } = {}) {
   try {
     const result = await sharingApi.list(props.workspace, props.employeeId, searchQuery.value, page.value, controller.signal);
     if (g !== generation || r !== read) return;
-    rows.value = result.items; total.value = result.total;
+    settings.value = result.sharing; rows.value = result.items; total.value = result.total;
     // Only the latest explicit verification can unlock an uncertain write.
     if (reconcile) {
       uncertain.value = false;
       dismiss();
     }
-    void resolveNames();
+    if (settings.value.mode === 'custom') void resolveNames();
   } catch (e) { if (g === generation && r === read) fail(e); }
   finally { if (g === generation && r === read) loading.value = false; }
 }
@@ -162,7 +180,7 @@ function reload() {
   confirmDiscard(() => { void list({ reconcile: true }); });
 }
 watch(() => [props.workspace, props.employeeId, props.canManage], () => {
-  clearPreview(); ++generation; ++read; ++resolution; controller.abort(); controller = new AbortController();
+  clearPreview(); ++generation; ++read; ++resolution; controller.abort(); controller = new AbortController(); settings.value = undefined;
   rows.value = []; names.value = []; draft.value = undefined; editing.value = undefined; open.value = false; page.value = 1; searchText.value = ''; searchQuery.value = '';
   error.value = ''; notice.value = ''; busy.value = false; uncertain.value = false; denied.value = !props.canManage;
   if (props.canManage) void list();
@@ -176,10 +194,11 @@ onUnmounted(() => { clearPreview(); ++generation; controller.abort(); guard?.unr
 <template>
   <div class="settings-card-block">
     <div class="cs-header-flex">
-      <div><h4 class="cb-title">{{ t('workforce.sharing.title') }}</h4><p class="cb-sub">{{ t('workforce.sharing.subtitleBefore') }}<strong>{{ t('workforce.sharing.subtitleHighlight') }}</strong>{{ t('workforce.sharing.subtitleAfter') }}</p></div>
-      <NButton size="tiny" type="primary" secondary :disabled="!writable" @click="edit()">{{ t('workforce.sharing.createAction') }}</NButton>
+      <div><h4 class="cb-title">{{ t('workforce.sharing.title') }}</h4><p v-if="settings?.mode === 'custom'" class="cb-sub">{{ t('workforce.sharing.subtitleBefore') }}<strong>{{ t('workforce.sharing.subtitleHighlight') }}</strong>{{ t('workforce.sharing.subtitleAfter') }}</p></div>
+      <NButton v-if="settings?.mode === 'custom'" size="tiny" type="primary" secondary :disabled="!writable" @click="edit()">{{ t('workforce.sharing.createAction') }}</NButton>
     </div>
-    <form v-if="!denied" class="sharing-search" role="search" :aria-label="t('workforce.sharing.searchFormAria')" @submit.prevent="search()">
+    <GroupSharingMode v-if="settings && !denied" :key="JSON.stringify([workspace, employeeId])" :settings="settings" :disabled="!writable || !!draft" @change="changeScope" />
+    <form v-if="!denied && settings?.mode === 'custom'" class="sharing-search" role="search" :aria-label="t('workforce.sharing.searchFormAria')" @submit.prevent="search()">
       <NInput v-model:value="searchText" :placeholder="t('workforce.sharing.searchPlaceholder')" :aria-label="t('workforce.sharing.searchAria')" maxlength="120" :disabled="busy"/>
       <NButton attr-type="submit" :disabled="busy">{{ t('common.action.search') }}</NButton>
       <NButton :disabled="busy || (!searchText && !searchQuery)" @click="search(true)">{{ t('workforce.sharing.clearSearch') }}</NButton>
@@ -189,7 +208,7 @@ onUnmounted(() => { clearPreview(); ++generation; controller.abort(); guard?.unr
     <NAlert v-if="denied" type="warning">{{ t('workforce.sharing.denied') }}</NAlert>
     <NButton v-if="!open && !denied && (uncertain || error)" size="small" style="align-self: flex-start;" :disabled="busy || loading" @click="reload">{{ t('workforce.sharing.reloadAction') }}</NButton>
     <p v-if="loading" role="status">{{ t('workforce.sharing.loading') }}</p>
-    <div v-else-if="!denied" class="sharing-rules-grid">
+    <div v-else-if="!denied && settings?.mode === 'custom'" class="sharing-rules-grid">
       <div v-for="rule in rows" :key="rule.id" class="sharing-rule-card">
         <div class="src-top"><div class="src-name-row"><strong>{{ rule.name }}</strong><NTag size="tiny" :type="rule.mode === 'mutual' ? 'info' : 'warning'" round>{{ rule.mode === 'mutual' ? t('workforce.sharing.modeMutual') : t('workforce.sharing.modeDirected') }}</NTag><NTag size="tiny" :type="rule.enabled ? 'success' : 'default'">{{ rule.enabled ? t('common.state.enabled') : t('common.state.disabled') }}</NTag></div><div class="src-actions"><NSwitch size="small" :value="rule.enabled" :disabled="!writable" @update:value="value => toggle(rule, value)"/><NButton size="tiny" quaternary :disabled="!writable" @click="edit(rule)">{{ t('common.action.edit') }}</NButton><NButton size="tiny" type="error" quaternary :disabled="!writable" @click="remove(rule)">{{ t('common.action.delete') }}</NButton></div></div>
         <div class="src-details"><div class="src-row"><span class="sr-lbl">{{ t('workforce.sharing.sourcesLabel') }}</span><span class="sr-val">{{ rule.sources.map(name).join(listSeparator()) }}</span></div><div v-if="rule.mode === 'directed'" class="src-row"><span class="sr-lbl">{{ t('workforce.sharing.targetsLabel') }}</span><span class="sr-val">{{ rule.targets.map(name).join(listSeparator()) }}</span></div></div>

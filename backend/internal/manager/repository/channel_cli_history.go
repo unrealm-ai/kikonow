@@ -29,19 +29,23 @@ func (s *Store) ChannelCLIHistory(ctx context.Context, id service.DelegationIden
 	if s.cliCurrentDM(ctx, id, input, provider, binding, chat) {
 		return "", nil
 	}
-	if _, err = s.ListSharedHistoryContexts(ctx, id); err != nil {
-		return "", err
-	}
 	tx, err := s.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return "", err
 	}
 	defer rollbackChannelCLI(tx, &err)
+	if err = freezeHistoryGrants(ctx, tx, id, input); err != nil {
+		return "", err
+	}
 	err = tx.QueryRowContext(ctx, `
  SELECT id FROM manager_group_history_grants WHERE input_id=$1 AND session_id=$2
  AND source_ref->>'provider'=$3 AND source_ref->>'binding_id'=$4 AND source_ref->>'external_id'=$5 AND manager_shared_history_grant_allowed(id)
  ORDER BY grant_kind,id LIMIT 1`, input, id.SessionID, provider, binding, chat).Scan(&grant)
 	if errors.Is(err, sql.ErrNoRows) {
+		// A rejected lookup must still pin the input's original audience.
+		if err = tx.Commit(); err != nil {
+			return "", err
+		}
 		return "", service.Fail("history_source_forbidden", 403, "历史来源未获授权")
 	}
 	if err != nil {

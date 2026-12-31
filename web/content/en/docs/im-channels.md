@@ -2,10 +2,10 @@
 title: "IM Channel Integrations: Feishu (Lark), DingTalk & WeCom"
 seoTitle: "Feishu (Lark), DingTalk & WeCom Long-Lived Connection Guide"
 description: "Step-by-step reference for connecting AI employees in KIKO (KIKONOW, kikoteam.com) to Feishu WebSocket, DingTalk Stream, and WeCom smart-bot long-lived connections, plus group history isolation and cross-group sharing."
-directAnswer: "KIKO (KIKONOW, kikoteam.com) connects via event-hub using official outbound long-lived protocols for Feishu (WebSocket), DingTalk (Stream), and WeCom (smart-bot long-lived connection), so private-network deployments never need public inbound Webhook ports. Context is strictly isolated across DMs, groups, and Feishu threads by default, with optional cross-group sharing policies."
+directAnswer: "KIKO (KIKONOW, kikoteam.com) connects via event-hub using official outbound long-lived protocols for Feishu (WebSocket), DingTalk (Stream), and WeCom (smart-bot long-lived connection), so private-network deployments never need public inbound Webhook ports. Cross-group lookup is on by default. DMs stay private."
 category: channels
 order: 1
-updatedAt: "2026-12-12"
+updatedAt: "2026-12-31"
 publishedAt: "2026-12-06"
 translationKey: im-channels
 tags: ["Feishu", "Lark", "DingTalk", "WeCom", "Long-Lived Connection", "Cross-Group"]
@@ -18,7 +18,7 @@ faq:
   - q: "Do I need a public IP or open inbound ports to connect Feishu, DingTalk, or WeCom on a self-hosted private network?"
     a: "No. KIKO's event-hub initiates outbound connections using Feishu WebSocket, DingTalk Stream, and the WeCom smart-bot long-lived protocol. As long as the host can make outbound HTTPS/WSS requests to the official platform domains, messages flow both ways."
   - q: "If I add the same AI employee to multiple group chats, could confidential messages from Group A leak into Group B?"
-    a: "Not by default. Every group chat, every Feishu (Lark) thread, and every user's DM maintains strictly isolated context. An employee can read recent history from another group only when an admin explicitly configures an interconnected project group or a directed one-way read policy under Group Sharing Policy."
+    a: "In this workspace, authorized group chats and DMs can request history from any group this employee can read, even across channels. DMs stay private."
   - q: "Does rotating or rebinding bot credentials cause legacy permissions to cross-bind to the wrong accounts?"
     a: "No. Before saving a credential rebind, the UI lists all affected allowlists/denylists, identity mappings, and group sharing rules. Once confirmed, external identity references tied to the previous credential epoch are automatically invalidated during runtime authorization to prevent cross-tenant escalation."
 ---
@@ -49,7 +49,7 @@ Go to **AI Employees → select an employee → Channels** to bind each channel 
 
 ## 3. Group History Isolation & Cross-Group Sharing
 
-By default, every group chat, every Feishu (Lark) thread, and every DM is **context-isolated**. When teams need cross-group summaries — such as a PMO assistant combining an **Engineering** group and a **QA** group into a daily report, or relaying customer issues from a **WeCom external group** into an internal **Feishu engineering group** — configure one of two modes under **Group Sharing Policy**:
+**All groups (default)** In this workspace, authorized group chats and DMs can request history from any group this employee can read, even across channels. DMs stay private. Employees with existing rules keep custom sharing after upgrade. Select Current group only to disable cross-group lookup. Custom sharing supports two types of rules.
 
 1. **Shared Project Group (Bidirectional)**: Place related groups for the same project into an interconnected set so authorized invocations can read recent context from sibling groups according to policy;
 2. **Directed Info Sync (One-Way)**: Grant designated members or target groups **one-way read access** to recent history from specified source groups, preventing internal discussions from leaking backward.

@@ -63,7 +63,7 @@ func (s *GroupHistoryRuntime) Call(ctx context.Context, id DelegationIdentity, o
 	switch operation {
 	case "list_contexts":
 		items, err := s.Store.ListSharedHistoryContexts(ctx, id)
-		return map[string]any{"items": items, "coverage": "explicit_authorized_contexts", "warning": "Only controlled group-history reads enforce source lineage; this is not a shell/MCP data-loss-prevention boundary."}, err
+		return map[string]any{"items": items, "coverage": "authorized_group_contexts", "warning": "Only controlled group-history reads enforce source lineage; this is not a shell/MCP data-loss-prevention boundary."}, err
 	case "read_messages":
 		if !ValidID(args.ContextRef) {
 			return nil, Fail("invalid_argument", 400, "context_ref无效")

@@ -133,6 +133,7 @@ func TestNativeWecomCLIGroupAndFreshMediaIDs(t *testing.T) {
 	db, _, b, _ := wecomContactFixture(t)
 	ctx := context.Background()
 	store := &managerrepo.Store{DB: db}
+	reviewExec(t, db, `UPDATE platform_agents SET group_sharing_mode='isolated' WHERE id=$1`, b.AgentID)
 	reviewExec(t, db, `UPDATE platform_channel_bindings SET access='{"mode":"all"}' WHERE id=$1`, b.ID)
 	reviewExec(t, db, `INSERT INTO platform_channel_observed_chats(binding_id,identity_epoch,external_tenant_id,external_chat_id) VALUES($1,$2,$3,'group-fixture'),($1,$2,$3,'other-fixture')`, b.ID, b.IdentityEpoch, b.TenantID)
 	run, input := sharingConversationRun(t, db, b, service.SelectionRef{ExternalID: "group-fixture"}, "chat")

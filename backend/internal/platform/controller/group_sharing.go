@@ -10,7 +10,10 @@ func (s *Server) groupSharingRoutes(m *http.ServeMux) {
 	if s.SharingPolicies == nil {
 		return
 	}
-	base := "/api/v1/workspaces/{workspace_id}/agents/{agent_id}/sharing-policies"
+	const agent = "/api/v1/workspaces/{workspace_id}/agents/{agent_id}"
+	const base = agent + "/sharing-policies"
+	const setMode = "PUT " + agent + "/sharing-mode"
+	m.HandleFunc(setMode, s.wrap(setMode, s.sharingMode))
 	for route, op := range map[string]operation{"GET " + base: s.sharingList, "POST " + base: s.sharingSave, "POST " + base + "/preview": s.sharingPreview, "GET " + base + "/{policy_id}": s.sharingGet, "PUT " + base + "/{policy_id}": s.sharingSave, "DELETE " + base + "/{policy_id}": s.sharingDelete} {
 		m.HandleFunc(route, s.wrap(route, op))
 	}
@@ -85,5 +88,18 @@ func (s *Server) sharingPreview(_ http.ResponseWriter, r *http.Request) (any, in
 		return nil, 0, err
 	}
 	out, err := s.SharingPolicies.Preview(r.Context(), r.PathValue("workspace_id"), actor.ID, r.PathValue("agent_id"), req)
+	return out, 200, err
+}
+
+func (s *Server) sharingMode(_ http.ResponseWriter, r *http.Request) (any, int, error) {
+	actor, err := s.actor(r)
+	if err != nil {
+		return nil, 0, err
+	}
+	var req service.GroupSharingMode
+	if err = decode(r, &req); err != nil {
+		return nil, 0, err
+	}
+	out, err := s.SharingPolicies.SetMode(r.Context(), r.PathValue("workspace_id"), actor.ID, r.PathValue("agent_id"), req)
 	return out, 200, err
 }

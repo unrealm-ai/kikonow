@@ -49,6 +49,9 @@ func (s *GroupSharingStore) ListSharingPolicies(ctx context.Context, w, actor, a
 	if err = sharingAdmin(ctx, tx, w, actor, a); err != nil {
 		return out, err
 	}
+	if err = tx.QueryRowContext(ctx, `SELECT group_sharing_mode,group_sharing_version FROM platform_agents WHERE workspace_id=$1 AND id=$2`, w, a).Scan(&out.Sharing.Mode, &out.Sharing.Version); err != nil {
+		return out, err
+	}
 	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM platform_group_sharing_policies WHERE workspace_id=$1 AND agent_id=$2 AND ($3='' OR strpos(lower(name),lower($3))>0)`, w, a, q).Scan(&out.Total); err != nil {
 		return out, err
 	}
@@ -212,5 +215,35 @@ func (s *GroupSharingStore) PreviewSharingPolicy(ctx context.Context, w, actor, 
 		return out, err
 	}
 	out.Edges = edges
+	return out, tx.Commit()
+}
+
+func (s *GroupSharingStore) SetSharingMode(ctx context.Context, w, actor, a string, q service.GroupSharingMode) (service.GroupSharingMode, error) {
+	var out service.GroupSharingMode
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return out, err
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
+	if err = LockEmployeeManagement(ctx, tx, w, a, actor); err != nil {
+		return out, err
+	}
+	err = tx.QueryRowContext(ctx, `SELECT group_sharing_mode,group_sharing_version FROM platform_agents WHERE workspace_id=$1 AND id=$2`, w, a).Scan(&out.Mode, &out.Version)
+	if err != nil {
+		return out, err
+	}
+	if out.Version != q.Version {
+		return out, service.Fail("sharing_version_conflict", 409, "群共享范围已更新，请刷新")
+	}
+	if out.Mode != q.Mode {
+		err = tx.QueryRowContext(ctx, `WITH changed AS (
+ UPDATE platform_agents SET group_sharing_mode=$3,group_sharing_version=group_sharing_version+1
+ WHERE workspace_id=$1 AND id=$2 RETURNING workspace_id,id,group_sharing_version,group_sharing_mode)
+ INSERT INTO platform_group_sharing_mode_events(workspace_id,agent_id,version,mode,actor_id)
+ SELECT workspace_id,id,group_sharing_version,group_sharing_mode,$4 FROM changed RETURNING mode,version`, w, a, q.Mode, actor).Scan(&out.Mode, &out.Version)
+		if err != nil {
+			return out, err
+		}
+	}
 	return out, tx.Commit()
 }

@@ -14,6 +14,14 @@ import (
 
 func sharingFixture(t *testing.T) (*service.GroupSharingService, service.ChannelBinding, string, []service.SelectionRef) {
 	t.Helper()
+	api, b, actor, refs := publicSharingFixture(t)
+	if _, err := api.SetMode(context.Background(), b.WorkspaceID, actor, b.AgentID, service.GroupSharingMode{Mode: "custom", Version: 1}); err != nil {
+		t.Fatal(err)
+	}
+	return api, b, actor, refs
+}
+func publicSharingFixture(t *testing.T) (*service.GroupSharingService, service.ChannelBinding, string, []service.SelectionRef) {
+	t.Helper()
 	db, _, _, b, actor, _ := directoryFixture(t)
 	cache := &ChannelGroupCache{DB: db}
 	if _, err := cache.PublishGroups(context.Background(), b, actor, service.ChannelGroupPage{Items: []service.ChannelGroupItem{{ID: "oc_a", Name: "A"}, {ID: "oc_b", Name: "B"}, {ID: "oc_c", Name: "C"}}}); err != nil {
@@ -226,6 +234,22 @@ func TestSharingPolicyHTTPCRUDAndPermissions(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		return rec
 	}
+	modePath := strings.TrimSuffix(base, "sharing-policies") + "sharing-mode"
+	for _, tc := range []struct {
+		mode       string
+		auth, csrf bool
+		status     int
+	}{
+		{"isolated", false, true, 401}, {"isolated", true, false, 403}, {"invalid", true, true, 400}, {"custom", true, true, 200}, {"public", true, true, 409},
+	} {
+		if r := request("PUT", modePath, service.GroupSharingMode{Mode: tc.mode, Version: 1}, tc.auth, tc.csrf); r.Code != tc.status {
+			t.Fatal(tc, r.Code, r.Body.String())
+		}
+	}
+	var page service.GroupSharingPage
+	if r := request("GET", base, nil, true, false); r.Code != 200 || json.Unmarshal(r.Body.Bytes(), &page) != nil || page.Sharing.Mode != "custom" || page.Sharing.Version != 2 {
+		t.Fatal(r.Code, r.Body.String())
+	}
 	if r := request("POST", base, q, false, true); r.Code != 401 {
 		t.Fatal(r.Code, r.Body.String())
 	}
@@ -256,5 +280,36 @@ func TestSharingPolicyHTTPCRUDAndPermissions(t *testing.T) {
 	}
 	if r = request("DELETE", base+"/"+created.ID+"?version=2", nil, true, true); r.Code != 204 {
 		t.Fatal(r.Code, r.Body.String())
+	}
+}
+
+func TestGroupSharingModeUpgradeAndRetention(t *testing.T) {
+	const previous = "000189_channel_cli_history_resources.sql"
+	db, _, _, w, actor, agent, _ := managerFixtureThrough(t, previous)
+	ctx := context.Background()
+	reviewExec(t, db, `INSERT INTO platform_group_sharing_policies(id,workspace_id,agent_id,name,mode,enabled,sources,targets,created_by,updated_by)
+ VALUES($1,$2,$3,'existing','mutual',false,'[{},{}]','[]',$4,$4)`, service.NewID(), w, agent, actor)
+	applyTestMigrations(t, ctx, db, previous, "000190_public_group_history.sql")
+	api := &service.GroupSharingService{Store: &GroupSharingStore{DB: db}}
+	page, err := api.List(ctx, w, actor, agent, "", 1, 20)
+	if err != nil || page.Sharing.Mode != "custom" || page.Sharing.Version != 1 || page.Total != 1 {
+		t.Fatal(page, err)
+	}
+	if _, err = api.SetMode(ctx, w, service.NewID(), agent, service.GroupSharingMode{Mode: "public", Version: 1}); err == nil {
+		t.Fatal("outsider changed mode")
+	}
+	for i, mode := range []string{"public", "isolated", "custom"} {
+		next, e := api.SetMode(ctx, w, actor, agent, service.GroupSharingMode{Mode: mode, Version: int64(i + 1)})
+		if e != nil || next.Mode != mode || next.Version != int64(i+2) {
+			t.Fatal(next, e)
+		}
+	}
+	page, err = api.List(ctx, w, actor, agent, "", 1, 20)
+	if err != nil || page.Sharing.Mode != "custom" || len(page.Items) != 1 || page.Items[0].Enabled || page.Items[0].Name != "existing" {
+		t.Fatal(page, err)
+	}
+	var count int
+	if err = db.QueryRow(`SELECT count(*) FROM platform_group_sharing_mode_events WHERE workspace_id=$1 AND agent_id=$2 AND actor_id=$3`, w, agent, actor).Scan(&count); err != nil || count != 3 {
+		t.Fatal(count, err)
 	}
 }

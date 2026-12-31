@@ -167,6 +167,68 @@ CREATE FUNCTION public.manager_admitted_task_report_live(input_id uuid) RETURNS 
 $_$;
 
 
+SET default_tablespace = '';
+
+SET default_table_access_method = heap;
+
+--
+-- Name: manager_group_history_grants; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_group_history_grants (
+    id uuid NOT NULL,
+    input_id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    session_id uuid NOT NULL,
+    grant_kind text DEFAULT 'policy'::text NOT NULL,
+    policy_id uuid,
+    policy_version bigint NOT NULL,
+    edge_ordinal integer NOT NULL,
+    source_ref jsonb NOT NULL,
+    target_ref jsonb NOT NULL,
+    CONSTRAINT manager_group_history_grants_check CHECK ((((grant_kind = 'policy'::text) AND (policy_id IS NOT NULL) AND (policy_version > 0) AND (edge_ordinal >= 0)) OR ((grant_kind = 'self'::text) AND (policy_id IS NULL) AND (policy_version = 0) AND (edge_ordinal = '-1'::integer) AND (source_ref = target_ref)) OR ((grant_kind = 'public'::text) AND (policy_id IS NULL) AND (policy_version > 0) AND (edge_ordinal = '-2'::integer) AND (source_ref @> '{"kind": "group"}'::jsonb))))
+);
+
+
+--
+-- Name: manager_allowed_history_grants(uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.manager_allowed_history_grants(input_key uuid, grant_key uuid) RETURNS SETOF public.manager_group_history_grants
+    LANGUAGE sql STABLE
+    AS $$
+ WITH live AS MATERIALIZED (
+  SELECT s.workspace_id,s.agent_id,s.id session_id,i.id input_id,a.group_sharing_mode mode,gs.sharing_version,
+   gs.sharing_version=a.group_sharing_version current_version,
+   CASE WHEN a.group_sharing_mode='public' THEN manager_public_history_target(i.id) END target
+  FROM manager_group_history_grant_sets gs JOIN manager_inputs i ON i.id=gs.input_id
+  JOIN manager_sessions s ON s.id=gs.session_id AND i.session_id=s.id
+  JOIN platform_agents a ON a.id=s.agent_id AND a.workspace_id=s.workspace_id
+  JOIN manager_turns t ON t.id=s.active_turn_id AND t.input_id=i.id
+  WHERE gs.input_id=input_key AND s.engine_id=gs.engine_id AND s.assignment_id=gs.assignment_id AND s.generation=gs.generation
+  AND t.assignment_id=s.assignment_id AND t.generation=s.generation AND t.status='running' AND i.status='started' AND i.turn_id=t.id
+  AND s.lifecycle='active' AND s.stop_revision=s.applied_stop_revision AND manager_input_actor_allowed(i.id)
+ ), audience AS MATERIALIZED (
+  SELECT l.*,CASE WHEN l.target->>'kind'='user' AND l.target->>'provider'<>'web' THEN true
+   WHEN l.target IS NOT NULL THEN manager_sharing_ref_current(l.target,l.workspace_id,l.agent_id) ELSE false END target_current
+  FROM live l
+ )
+ SELECT g.* FROM audience a JOIN manager_group_history_grants g ON g.input_id=a.input_id AND g.session_id=a.session_id
+ LEFT JOIN platform_group_sharing_policies p ON p.id=g.policy_id LEFT JOIN platform_group_sharing_edges e ON e.policy_id=p.id AND e.ordinal=g.edge_ordinal
+ WHERE g.input_id=input_key AND (grant_key IS NULL OR g.id=grant_key) AND g.workspace_id=a.workspace_id AND g.agent_id=a.agent_id
+ AND g.source_ref->>'kind'='group' AND manager_sharing_ref_current(g.source_ref,g.workspace_id,g.agent_id)
+ AND CASE g.grant_kind
+ WHEN 'self' THEN g.source_ref=g.target_ref AND manager_sharing_target_matches(g.input_id,g.target_ref)
+ WHEN 'policy' THEN a.mode='custom' AND a.current_version
+  AND p.workspace_id=g.workspace_id AND p.agent_id=g.agent_id AND p.enabled AND p.version=g.policy_version
+  AND e.source_ref=g.source_ref AND e.target_ref=g.target_ref AND manager_sharing_target_matches(g.input_id,g.target_ref)
+ WHEN 'public' THEN a.mode='public' AND a.current_version AND g.policy_version=a.sharing_version
+  AND g.source_ref->>'provider' IN ('web','feishu','wecom') AND g.target_ref=a.target AND a.target_current
+ ELSE false END;
+$$;
+
+
 --
 -- Name: manager_bump_trigger_execution_version(); Type: FUNCTION; Schema: public; Owner: -
 --
@@ -183,10 +245,6 @@ BEGIN
 END;
 $$;
 
-
-SET default_tablespace = '';
-
-SET default_table_access_method = heap;
 
 --
 -- Name: manager_conversations; Type: TABLE; Schema: public; Owner: -
@@ -1559,6 +1617,40 @@ END $$;
 
 
 --
+-- Name: manager_public_history_target(uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.manager_public_history_target(input uuid) RETURNS jsonb
+    LANGUAGE sql STABLE
+    AS $$
+ SELECT jsonb_build_object('workspace_id',s.workspace_id,'agent_id',s.agent_id) ||
+ CASE WHEN c.web_group_id IS NOT NULL THEN
+  jsonb_build_object('kind','group','provider','web','identity_namespace','web_group_id',
+   'external_id',c.web_group_id,'group_epoch',c.web_group_epoch,'agent_epoch',c.web_group_agent_epoch)
+ WHEN c.channel_binding_id IS NULL AND i.submitted_by=c.created_by AND (c.web_user_id IS NULL OR c.web_user_id=i.submitted_by) THEN
+  jsonb_build_object('kind','user','provider','web','external_id',i.submitted_by)
+ WHEN b.enabled AND b.external_tenant_id=c.channel_tenant_id AND b.identity_epoch=c.channel_identity_epoch
+  AND (b.provider='feishu' OR b.identity_verified_generation=b.connection_generation) THEN
+  jsonb_build_object('provider',b.provider,'binding_id',b.id,'tenant_id',b.external_tenant_id,
+   'identity_epoch',b.identity_epoch,'connection_generation',b.connection_generation,'config_revision',b.config_revision) ||
+  CASE WHEN c.channel_chat_type='group' THEN
+   jsonb_build_object('kind','group','identity_namespace','chat_id','external_id',c.external_chat_id)
+  WHEN c.channel_chat_type='direct' AND c.channel_created_by=p.id AND p.binding_id=b.id
+   AND p.provider=b.provider AND p.identity_epoch=b.identity_epoch AND p.external_tenant_id=b.external_tenant_id
+   AND i.channel_generation=b.connection_generation THEN
+   jsonb_build_object('kind','user','identity_namespace','callback_user_id','external_id',p.external_user_id)
+  END
+ END
+ FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id
+ JOIN manager_conversations c ON c.id=s.conversation_id AND c.workspace_id=s.workspace_id AND c.agent_id=s.agent_id
+ LEFT JOIN platform_channel_bindings b ON b.id=c.channel_binding_id AND b.workspace_id=s.workspace_id AND b.agent_id=s.agent_id
+ LEFT JOIN manager_channel_principals p ON p.id=i.channel_principal_id AND p.workspace_id=s.workspace_id
+ WHERE i.id=input AND i.source_kind='user' AND (s.mode='task' OR manager_ordinary_chat_source(i.id))
+ AND s.trigger_id IS NULL AND s.task_space_id IS NULL AND c.lifecycle='active' AND NOT c.workspace_mcp;
+$$;
+
+
+--
 -- Name: manager_queue_chat_intermediate(); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -1665,17 +1757,8 @@ $$;
 CREATE FUNCTION public.manager_shared_history_grant_allowed(grant_id uuid) RETURNS boolean
     LANGUAGE sql STABLE
     AS $$
- SELECT EXISTS(SELECT 1 FROM manager_group_history_grants g JOIN manager_group_history_grant_sets gs ON gs.input_id=g.input_id
- JOIN manager_inputs i ON i.id=g.input_id JOIN manager_sessions s ON s.id=g.session_id AND i.session_id=s.id
- JOIN manager_turns t ON t.id=s.active_turn_id AND t.input_id=i.id
- LEFT JOIN platform_group_sharing_policies p ON p.id=g.policy_id LEFT JOIN platform_group_sharing_edges e ON e.policy_id=p.id AND e.ordinal=g.edge_ordinal
- WHERE g.id=grant_id AND g.workspace_id=s.workspace_id AND g.agent_id=s.agent_id AND gs.session_id=s.id
- AND s.engine_id=gs.engine_id AND s.assignment_id=gs.assignment_id AND s.generation=gs.generation
- AND t.assignment_id=s.assignment_id AND t.generation=s.generation AND t.status='running' AND i.status='started' AND i.turn_id=t.id
- AND s.lifecycle='active' AND s.stop_revision=s.applied_stop_revision AND manager_input_actor_allowed(i.id)
- AND ((g.grant_kind='self' AND g.policy_id IS NULL AND g.source_ref=g.target_ref AND g.source_ref->>'kind'='group') OR (g.grant_kind='policy' AND p.workspace_id=g.workspace_id AND p.agent_id=g.agent_id AND p.enabled AND p.version=g.policy_version
- AND e.source_ref=g.source_ref AND e.target_ref=g.target_ref))
- AND manager_sharing_ref_current(g.source_ref,g.workspace_id,g.agent_id) AND manager_sharing_target_matches(i.id,g.target_ref));
+ SELECT EXISTS(SELECT FROM manager_allowed_history_grants(
+  (SELECT input_id FROM manager_group_history_grants WHERE id=grant_id),grant_id));
 $$;
 
 
@@ -3072,28 +3155,8 @@ CREATE TABLE public.manager_group_history_grant_sets (
     engine_id uuid NOT NULL,
     assignment_id uuid NOT NULL,
     generation bigint NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL
-);
-
-
---
--- Name: manager_group_history_grants; Type: TABLE; Schema: public; Owner: -
---
-
-CREATE TABLE public.manager_group_history_grants (
-    id uuid NOT NULL,
-    input_id uuid NOT NULL,
-    workspace_id uuid NOT NULL,
-    agent_id uuid NOT NULL,
-    session_id uuid NOT NULL,
-    grant_kind text DEFAULT 'policy'::text NOT NULL,
-    policy_id uuid,
-    policy_version bigint NOT NULL,
-    edge_ordinal integer NOT NULL,
-    source_ref jsonb NOT NULL,
-    target_ref jsonb NOT NULL,
-    CONSTRAINT manager_group_history_grants_check CHECK ((((grant_kind = 'policy'::text) AND (policy_id IS NOT NULL) AND (policy_version > 0) AND (edge_ordinal >= 0)) OR ((grant_kind = 'self'::text) AND (policy_id IS NULL) AND (policy_version = 0) AND (edge_ordinal = '-1'::integer) AND (source_ref = target_ref)))),
-    CONSTRAINT manager_group_history_grants_grant_kind_check CHECK ((grant_kind = ANY (ARRAY['policy'::text, 'self'::text])))
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    sharing_version bigint DEFAULT 1 NOT NULL
 );
 
 
@@ -4704,10 +4767,14 @@ CREATE TABLE public.platform_agents (
     harness text DEFAULT 'pi'::text NOT NULL,
     reasoning_effort text DEFAULT ''::text NOT NULL,
     chat_lifecycle_epoch bigint DEFAULT 1 NOT NULL,
+    group_sharing_mode text DEFAULT 'public'::text NOT NULL,
+    group_sharing_version bigint DEFAULT 1 NOT NULL,
     CONSTRAINT platform_agents_admission_epoch_check CHECK ((admission_epoch > 0)),
     CONSTRAINT platform_agents_avatar_check CHECK ((length(avatar) <= 100)),
     CONSTRAINT platform_agents_check CHECK (((source_agent_template_version_id IS NOT NULL) OR (template_parameters = '{}'::jsonb))),
     CONSTRAINT platform_agents_config_version_check CHECK ((config_version > 0)),
+    CONSTRAINT platform_agents_group_sharing_mode_check CHECK ((group_sharing_mode = ANY (ARRAY['public'::text, 'custom'::text, 'isolated'::text]))),
+    CONSTRAINT platform_agents_group_sharing_version_check CHECK ((group_sharing_version > 0)),
     CONSTRAINT platform_agents_harness_check CHECK ((harness = ANY (ARRAY['pi'::text, 'codex'::text, 'claude_code'::text]))),
     CONSTRAINT platform_agents_instruction_check CHECK ((length(instruction) <= 8000)),
     CONSTRAINT platform_agents_maintainers_version_check CHECK ((maintainers_version > 0)),
@@ -5160,6 +5227,22 @@ CREATE TABLE public.platform_group_sharing_edges (
     CONSTRAINT platform_group_sharing_edges_ordinal_check CHECK (((ordinal >= 0) AND (ordinal < 400))),
     CONSTRAINT platform_group_sharing_edges_source_ref_check CHECK (((jsonb_typeof(source_ref) = 'object'::text) AND ((source_ref ->> 'kind'::text) = 'group'::text))),
     CONSTRAINT platform_group_sharing_edges_target_ref_check CHECK (((jsonb_typeof(target_ref) = 'object'::text) AND ((target_ref ->> 'kind'::text) = ANY (ARRAY['group'::text, 'user'::text]))))
+);
+
+
+--
+-- Name: platform_group_sharing_mode_events; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_group_sharing_mode_events (
+    workspace_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    version bigint NOT NULL,
+    actor_id uuid NOT NULL,
+    mode text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT platform_group_sharing_mode_events_mode_check CHECK ((mode = ANY (ARRAY['public'::text, 'custom'::text, 'isolated'::text]))),
+    CONSTRAINT platform_group_sharing_mode_events_version_check CHECK ((version > 1))
 );
 
 
@@ -8433,6 +8516,14 @@ ALTER TABLE ONLY public.platform_feishu_registrations
 
 ALTER TABLE ONLY public.platform_group_sharing_edges
     ADD CONSTRAINT platform_group_sharing_edges_pkey PRIMARY KEY (policy_id, ordinal);
+
+
+--
+-- Name: platform_group_sharing_mode_events platform_group_sharing_mode_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_group_sharing_mode_events
+    ADD CONSTRAINT platform_group_sharing_mode_events_pkey PRIMARY KEY (workspace_id, agent_id, version);
 
 
 --

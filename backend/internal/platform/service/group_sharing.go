@@ -40,11 +40,17 @@ type GroupSharingEdge struct {
 type GroupSharingPreview struct {
 	Edges []GroupSharingEdge `json:"edges"`
 }
+type GroupSharingMode struct {
+	Mode    string `json:"mode"`
+	Version int64  `json:"version"`
+}
 type GroupSharingPage struct {
-	Items []GroupSharingPolicy `json:"items"`
-	Total int                  `json:"total"`
+	Sharing GroupSharingMode     `json:"sharing"`
+	Items   []GroupSharingPolicy `json:"items"`
+	Total   int                  `json:"total"`
 }
 type GroupSharingStore interface {
+	SetSharingMode(context.Context, string, string, string, GroupSharingMode) (GroupSharingMode, error)
 	ListSharingPolicies(context.Context, string, string, string, string, int, int) (GroupSharingPage, error)
 	GetSharingPolicy(context.Context, string, string, string, string) (GroupSharingPolicy, error)
 	SaveSharingPolicy(context.Context, string, string, string, string, GroupSharingPut, []GroupSharingEdge) (GroupSharingPolicy, error)
@@ -160,4 +166,11 @@ func sharingEdge(source, target SelectionRef) GroupSharingEdge {
 		edge.UnavailableReason = "history_not_supported"
 	}
 	return edge
+}
+
+func (s *GroupSharingService) SetMode(ctx context.Context, w, actor, a string, q GroupSharingMode) (GroupSharingMode, error) {
+	if !validSharingScope(w, a) || q.Version < 1 || (q.Mode != "public" && q.Mode != "custom" && q.Mode != "isolated") {
+		return GroupSharingMode{}, Fail("invalid_sharing_mode", 400, "群共享范围或版本无效")
+	}
+	return s.Store.SetSharingMode(ctx, w, actor, a, q)
 }

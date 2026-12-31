@@ -2,12 +2,12 @@
 title: "Một nhân viên AI kết nối nhóm khách hàng trên WeCom, nhóm kỹ thuật trên Feishu và khâu phê duyệt trên DingTalk"
 seoTitle: "Hướng dẫn kết nối WeCom, Feishu (Lark) và DingTalk với nhân viên AI"
 description: "Dùng một nhân viên AI để kết nối WeCom, Feishu và DingTalk, phân quyền theo nhóm và chia sẻ thông tin một chiều."
-directAnswer: "Nhiều doanh nghiệp trao đổi với khách hàng qua WeCom, lưu tài liệu kỹ thuật trên Feishu và duyệt công việc trên DingTalk. KIKO cho phép một nhân viên AI kết nối đồng thời với cả ba qua các kết nối lâu dài từ bên trong ra ngoài. Lịch sử của từng nhóm được tách riêng theo mặc định. Bạn có thể chủ động cho phép chia sẻ một chiều và thiết lập các bước cần phê duyệt."
+directAnswer: "Nhiều doanh nghiệp trao đổi với khách hàng qua WeCom, lưu tài liệu kỹ thuật trên Feishu và duyệt công việc trên DingTalk. KIKO cho phép một nhân viên AI kết nối đồng thời với cả ba qua các kết nối lâu dài từ bên trong ra ngoài. Chia sẻ tùy chỉnh hỗ trợ quyền đọc một chiều."
 category: practice
 order: 6
 diagram: cross-im
 publishedAt: "2026-12-06"
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-31"
 translationKey: cross-im-wecom-feishu-dingtalk
 tags: ["Cộng tác qua IM", "WeCom", "Feishu", "DingTalk", "Cẩm nang"]
 keywords: ["kết nối WeCom và Feishu", "chéo IM nhân viên AI", "Tích hợp Feishu DingTalk WeCom", "Trợ lý AI WeCom", "quy trình làm việc đa IM dành cho doanh nghiệp", "KIKO", "KIKONOW"]
@@ -17,7 +17,7 @@ related:
   - /vi/docs/security-governance/
 faq:
   - q: "Nếu nhóm khách hàng WeCom và nhóm kỹ thuật Feishu (Lark) nội bộ kết nối với cùng một nhân viên AI, khách hàng có thể xem tin nhắn nội bộ không?"
-    a: "Không. Theo mặc định, KIKO cô lập bối cảnh của mọi cuộc trò chuyện nhóm. Ngay cả khi tính năng chia sẻ giữa các nhóm được bật rõ ràng, bạn vẫn có thể định cấu hình đồng bộ hóa hướng một chiều — ví dụ: cho phép nhóm Feishu nội bộ đọc phản hồi gần đây của khách hàng WeCom trong khi chặn nghiêm ngặt việc hiển thị ngược — và yêu cầu sự chấp thuận của con người đối với mọi bản nháp trả lời bên ngoài."
+    a: "Theo mặc định, nhóm khách hàng có thể tra cứu tin nhắn nội bộ. Trước khi kết nối, chọn Chia sẻ tùy chỉnh để chỉ cho nhóm nội bộ đọc nhóm khách hàng, hoặc chọn Chỉ nhóm hiện tại."
   - q: "WeCom không hiển thị toàn bộ cây tổ chức cho bot của chúng tôi — làm cách nào để quản trị viên hạn chế những người có thể gọi nhân viên AI?"
     a: "Trong Tài nguyên -> Xác minh danh mục & danh mục kênh trong KIKO, quản trị viên tìm kiếm địa chỉ liên hệ WeCom theo từ khóa và chia sẻ mã xác minh để hoàn tất liên kết. Chỉ ID gọi lại đã được xác minh mới có thể được thêm vào phạm vi được ủy quyền của nhân viên AI; ID tìm kiếm chưa được xác minh không thể được cấp quyền truy cập."
   - q: "Việc kết nối cả ba nền tảng IM có yêu cầu máy chủ chuyển tiếp riêng hay mở các cổng vào công cộng không?"

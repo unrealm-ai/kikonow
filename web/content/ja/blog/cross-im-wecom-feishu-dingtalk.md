@@ -2,12 +2,12 @@
 title: "顧客は WeCom、開発は Feishu、承認は DingTalk？1 名の AI 社員で IM サイロをつなぐ"
 seoTitle: "クロス IM AI 社員プレイブック：WeCom・Feishu（Lark）・DingTalk を安全に連携"
 description: "顧客対応は WeCom、開発は Feishu（Lark）、承認は DingTalk という典型的なマルチ IM 分断を解消します。KIKO（KIKONOW、kikoteam.com）の常時接続、片方向共有、権限分離による安全な 3 基盤連携を解説します。"
-directAnswer: "成長期の多くの組織では、外部顧客対応に WeCom、プロダクト・開発ドキュメントに Feishu（Lark）、管理承認や To-Do に DingTalk を併用しており、単一 IM ネイティブの AI はベンダーの壁に閉じ込められてしまいます。KIKO（KIKONOW、kikoteam.com）は、公式のアウトバウンド常時接続によって 1 名の AI 社員を 3 つのプラットフォームすべてに同時接続し、デフォルト分離・明示的な片方向グループ横断共有・人の承認ゲートを組み合わせて安全に橋渡しします。"
+directAnswer: "成長期の多くの組織では、外部顧客対応に WeCom、プロダクト・開発ドキュメントに Feishu（Lark）、管理承認や To-Do に DingTalk を併用しており、単一 IM ネイティブの AI はベンダーの壁に閉じ込められてしまいます。KIKO（KIKONOW、kikoteam.com）は、公式のアウトバウンド常時接続によって 1 名の AI 社員を 3 つのプラットフォームすべてに同時接続し、カスタム共有で一方向の読み取りを設定できます。"
 category: practice
 order: 6
 diagram: cross-im
 publishedAt: "2026-12-06"
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-31"
 translationKey: cross-im-wecom-feishu-dingtalk
 tags: ["クロス IM 協業", "WeCom", "Feishu", "DingTalk", "プレイブック"]
 keywords: ["WeCom Feishu 連携", "クロス IM AI 社員", "Feishu DingTalk WeCom 統合", "WeCom AI アシスタント", "マルチ IM ワークフロー", "KIKO", "KIKONOW"]
@@ -17,7 +17,7 @@ related:
   - /ja/docs/security-governance/
 faq:
   - q: "WeCom の顧客グループと社内の Feishu（Lark）開発グループを同じ AI 社員に接続した場合、顧客に社内メッセージが見えてしまうことはありませんか？"
-    a: "ありません。KIKO はデフォルトですべてのグループチャットの文脈を完全に分離します。クロスグループ共有を明示的に有効化した場合でも、片方向の同期ルールを設定できます。たとえば社内 Feishu グループから WeCom 顧客グループの直近フィードバックを参照できるようにしつつ、逆方向の参照を厳格に遮断し、すべての対外返信ドラフトに人の承認を必須にできます。"
+    a: "既定では顧客グループから社内グループの履歴を検索できる場合があります。接続前に「カスタム共有」で社内から顧客グループへの読み取りのみ許可するか、「現在のグループのみ」を選択してください。"
   - q: "WeCom ではボットから組織ツリー全体を取得できませんが、管理者は AI 社員を呼び出せるユーザーをどう制限すればよいですか？"
     a: "KIKO の「リソース > チャネル連絡先と本人確認」から、管理者がキーワードで WeCom 連絡先を検索し、確認コードを共有して紐付けを完了させます。AI 社員の認可範囲に追加できるのは本人確認済みの callback ID のみであり、未確認の検索 ID にはアクセス権限を付与できません。"
   - q: "3 つの IM プラットフォームすべてに接続するには、専用の中継サーバーや公開インバウンドポートの開放が必要ですか？"

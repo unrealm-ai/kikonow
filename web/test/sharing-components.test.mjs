@@ -13,14 +13,14 @@ const pause=async()=>{await new Promise(r=>setTimeout(r,40));await nextTick()};
 const group={kind:'group',provider:'feishu',workspace_id:'w',agent_id:'a',external_id:'g',binding_id:'b',identity_epoch:2,identity_namespace:'chat_id'};
 const policy={id:'p',workspace_id:'w',agent_id:'a',name:'跨渠道共享',mode:'directed',enabled:true,version:3,sources:[group],targets:[{...group,provider:'web',external_id:'other'}]};
 const button=(label)=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===label);
-async function mount(handle=()=>undefined){const calls=[],workspace=ref('w');globalThis.fetch=async(url,init={})=>{const body=init.body?JSON.parse(init.body):undefined;calls.push({url,init,body});const r=await handle(url,init,body);if(r)return r;if(url.includes('/sharing-policies'))return Response.json({items:[policy],total:1});if(url.endsWith('/resolve'))return Response.json({items:body.refs.map(ref=>({ref,name:'群名称',selectable:true,status:'active'}))});throw Error(url)};const host=document.createElement('div');document.body.append(host);const app=createApp({render:()=>h(NDialogProvider,null,{default:()=>h(View,{workspace:workspace.value,employeeId:'a',canManage:true})})});app.mount(host);await pause();return{calls,workspace,async cleanup(){app.unmount();host.remove();await pause()}}}
+async function mount(handle=()=>undefined){const calls=[],workspace=ref('w');globalThis.fetch=async(url,init={})=>{const body=init.body?JSON.parse(init.body):undefined;calls.push({url,init,body});const r=await handle(url,init,body);if(r)return r;if(url.includes('/sharing-policies'))return Response.json({sharing:{mode:'custom',version:1},items:[policy],total:1});if(url.endsWith('/resolve'))return Response.json({items:body.refs.map(ref=>({ref,name:'群名称',selectable:true,status:'active'}))});throw Error(url)};const host=document.createElement('div');document.body.append(host);const app=createApp({render:()=>h(NDialogProvider,null,{default:()=>h(View,{workspace:workspace.value,employeeId:'a',canManage:true})})});app.mount(host);await pause();return{calls,workspace,async cleanup(){app.unmount();host.remove();await pause()}}}
 function input(value){const el=document.querySelector('input[placeholder="策略名称"]');el.value=value;el.dispatchEvent(new window.Event('input',{bubbles:true}))}
 test('Sharing preserves source identity and saves a named policy with version and CSRF',async()=>{const m=await mount((url,init,body)=>init.method==='PUT'?Response.json({...policy,...body,version:4}):undefined);try{button('编辑策略').click();await pause();assert.match(document.body.textContent,/群名称/);input('新名字');await pause();button('保存策略').click();await pause();const write=m.calls.find(c=>c.init.method==='PUT');assert.equal(write.body.version,3);assert.equal(write.body.name,'新名字');assert.deepEqual(write.body.sources,[group]);assert.equal(write.init.headers.get('X-CSRF-Protection'),'1');assert.match(document.body.textContent,/策略已保存/)}finally{await m.cleanup()}});
 test('Sharing preview displays unsupported history without claiming access and does not save',async()=>{const m=await mount((url)=>url.endsWith('/preview')?Response.json({edges:[{source:group,target:policy.targets[0],history_capability:'unsupported',unavailable_reason:'history_not_supported'}]}):undefined);try{button('编辑策略').click();await pause();button('预览方向与读取能力').click();await pause();assert.match(document.body.textContent,/当前渠道不支持历史读取/);assert.match(document.body.textContent,/预览不读取消息/);assert.equal(m.calls.filter(c=>['PUT','DELETE'].includes(c.init.method)).length,0);input('修改');await pause();assert.doesNotMatch(document.body.textContent,/本策略直接授权方向/)}finally{await m.cleanup()}});
 test('Sharing version conflict retains draft and never auto-retries',async()=>{const m=await mount((url,init)=>init.method==='PUT'?Response.json({error:{code:'version_conflict',message:'版本冲突'}},{status:409}):undefined);try{button('编辑策略').click();await pause();input('待保留');await pause();button('保存策略').click();await pause();assert.match(document.body.textContent,/版本冲突/);assert.equal(document.querySelector('input[placeholder="策略名称"]').value,'待保留');assert.equal(m.calls.filter(c=>c.init.method==='PUT').length,1)}finally{await m.cleanup()}});
 test('Sharing unknown create locks repeated writes until explicit list reconciliation',async()=>{const m=await mount((url,init)=>init.method==='POST'&&url.endsWith('/sharing-policies')?Response.json({error:{message:'网络未知'}},{status:503}):undefined);try{button('新增策略').click();await pause();input('新策略');await pause();button('选入groups').click();await pause();await choose(1,'添加目标群或指定人');button('选入people').click();await pause();button('保存策略').click();await pause();assert.match(document.body.textContent,/保存结果未知/);assert.equal(button('保存策略').disabled,true);assert.ok(button('重新读取并核对策略'));assert.equal(m.calls.filter(c=>c.init.method==='POST'&&c.url.endsWith('/sharing-policies')).length,1)}finally{await m.cleanup()}});
 test('Sharing permission loss hides policy and editor',async()=>{const m=await mount((url,init)=>init.method==='PUT'?Response.json({error:{message:'权限变化'}},{status:403}):undefined);try{button('编辑策略').click();await pause();input('新名字');await pause();button('保存策略').click();await pause();assert.match(document.body.textContent,/当前权限不足/);assert.equal(button('编辑策略'),undefined);assert.equal(button('保存策略'),undefined)}finally{await m.cleanup()}});
-test('Sharing late list cannot cross workspace',async()=>{let finish;const m=await mount(url=>url.includes('/workspaces/w/')&&url.includes('/sharing-policies')?new Promise(r=>finish=r):Response.json({items:[],total:0}));try{m.workspace.value='other';await pause();finish(Response.json({items:[policy],total:1}));await pause();assert.doesNotMatch(document.body.textContent,/跨渠道共享/)}finally{await m.cleanup()}});
+test('Sharing late list cannot cross workspace',async()=>{let finish;const m=await mount(url=>url.includes('/workspaces/w/')&&url.includes('/sharing-policies')?new Promise(r=>finish=r):Response.json({sharing:{mode:'custom',version:1},items:[],total:0}));try{m.workspace.value='other';await pause();finish(Response.json({sharing:{mode:'custom',version:1},items:[policy],total:1}));await pause();assert.doesNotMatch(document.body.textContent,/跨渠道共享/)}finally{await m.cleanup()}});
 async function choose(index,label){document.querySelectorAll('.n-base-selection')[index].dispatchEvent(new window.MouseEvent('click',{bubbles:true}));await pause();const opt=[...document.querySelectorAll('.n-base-select-option')].reverse().find(o=>o.textContent.trim()===label);assert.ok(opt,label);opt.click();document.body.click();await pause()}
 test('Sharing refuses directed targets becoming mutual authorization',async()=>{const m=await mount();try{button('编辑策略').click();await pause();await choose(0,'项目组 · 所选群两两双向');assert.match(document.body.textContent,/请先移除全部目标/);assert.match(document.body.textContent,/目标群或指定人可以读取/);assert.equal(m.calls.filter(c=>c.init.method==='PUT').length,0)}finally{await m.cleanup()}});
 test('Sharing mutual offers groups only and requires two groups',async()=>{const m=await mount();try{button('新增策略').click();await pause();await choose(0,'项目组 · 所选群两两双向');assert.equal(button('选入people'),undefined);button('选入groups').click();await pause();input('项目群策略');await pause();assert.equal(button('保存策略').disabled,true);assert.equal(m.calls.filter(c=>c.init.method==='POST'&&c.url.endsWith('/sharing-policies')).length,0)}finally{await m.cleanup()}});
@@ -68,4 +68,26 @@ test('An uncertain create stays locked if the explicit policy refresh fails', as
   } finally {
     await m.cleanup();
   }
+});
+
+test('A sharing mode conflict keeps the confirmed mode until an explicit refresh',async()=>{
+  let reads=0;
+  const m=await mount((url,init)=>{
+    if(url.includes('/sharing-policies?'))return Response.json({
+      sharing:++reads===1?{mode:'custom',version:1}:{mode:'isolated',version:2},items:[policy],total:1,
+    });
+    if(url.endsWith('/sharing-mode')&&init.method==='PUT')
+      return Response.json({error:{code:'sharing_version_conflict',message:'范围已变化'}},{status:409});
+  });
+  try {
+    const option=[...document.querySelectorAll('.n-radio')].find(el=>el.textContent.includes('全部公开'));
+    option.click();await pause();
+    button('保存修改').click();await pause();
+    assert.match(document.body.textContent,/范围已变化/);
+    assert.equal(button('编辑策略').disabled,true);
+    assert.equal(m.calls.filter(c=>c.init.method==='PUT').length,1);
+    button('重新读取并核对策略').click();await pause();
+    assert.match(document.body.textContent,/私聊也无法查询群历史/);
+    assert.equal(button('编辑策略'),undefined);
+  } finally {await m.cleanup()}
 });

@@ -2,10 +2,10 @@
 title: "Kết nối Feishu (Lark), DingTalk và WeCom"
 seoTitle: "Hướng dẫn thiết lập kết nối lâu dài với Feishu, DingTalk và WeCom"
 description: "Thiết lập Feishu, DingTalk và WeCom, kiểm soát quyền và chia sẻ ngữ cảnh giữa các nhóm trong KIKO."
-directAnswer: "Dịch vụ event-hub kết nối với Feishu qua WebSocket, DingTalk qua Stream và WeCom qua kết nối lâu dài của bot thông minh. Các kết nối đều bắt đầu từ bên trong nên không cần mở cổng webhook công khai. Tin nhắn riêng, nhóm và luồng Feishu có ngữ cảnh độc lập theo mặc định. Bạn có thể cho phép chia sẻ giữa các nhóm."
+directAnswer: "Dịch vụ event-hub kết nối với Feishu qua WebSocket, DingTalk qua Stream và WeCom qua kết nối lâu dài của bot thông minh. Các kết nối đều bắt đầu từ bên trong nên không cần mở cổng webhook công khai. Mặc định cho phép tra cứu giữa các nhóm. Tin nhắn riêng luôn được tách biệt."
 category: channels
 order: 1
-updatedAt: "2026-12-12"
+updatedAt: "2026-12-31"
 publishedAt: "2026-12-06"
 translationKey: im-channels
 tags: ["Feishu", "Lark", "DingTalk", "WeCom", "Kết nối lâu dài", "Nhóm chéo"]
@@ -18,7 +18,7 @@ faq:
   - q: "Tôi có cần IP công cộng hoặc mở các cổng vào để kết nối Feishu, DingTalk hoặc WeCom trên mạng riêng tự triển khai không?"
     a: "Không. Trung tâm sự kiện của KIKO bắt đầu các kết nối gửi đi bằng cách sử dụng Feishu WebSocket, DingTalk Stream và giao thức tồn tại lâu dài của bot thông minh WeCom. Miễn là máy chủ có thể thực hiện các yêu cầu HTTPS/WSS gửi đi tới các miền nền tảng chính thức, thì tin nhắn sẽ được truyền theo cả hai cách."
   - q: "Nếu tôi thêm cùng một nhân viên AI vào nhiều cuộc trò chuyện nhóm, liệu các tin nhắn bí mật từ Nhóm A có thể bị rò rỉ vào Nhóm B không?"
-    a: "Không theo mặc định. Mọi cuộc trò chuyện nhóm, mọi chuỗi Feishu (Lark) và DM của mọi người dùng đều duy trì bối cảnh tách biệt nghiêm ngặt. Nhân viên chỉ có thể đọc lịch sử gần đây từ một nhóm khác khi quản trị viên đặt cấu hình rõ ràng cho nhóm dự án được kết nối với nhau hoặc chính sách đọc một chiều được chỉ dẫn trong Chính sách chia sẻ nhóm."
+    a: "Trong cùng không gian làm việc, các nhóm và cuộc trò chuyện riêng được phép dùng nhân viên này có thể tra cứu lịch sử mọi nhóm mà nhân viên đọc được, kể cả ở kênh khác. Tin nhắn riêng luôn được tách biệt."
   - q: "Việc thay đổi hoặc hủy bỏ thông tin đăng nhập của bot có khiến các quyền cũ liên kết chéo với các tài khoản không phù hợp không?"
     a: "Không. Trước khi lưu liên kết lại thông tin xác thực, giao diện người dùng sẽ liệt kê tất cả danh sách cho phép/danh sách từ chối bị ảnh hưởng, ánh xạ danh tính và quy tắc chia sẻ nhóm. Sau khi được xác nhận, các tham chiếu danh tính bên ngoài gắn với kỷ nguyên thông tin xác thực trước đó sẽ tự động bị vô hiệu hóa trong quá trình ủy quyền thời gian chạy để ngăn chặn tình trạng leo thang giữa các bên thuê."
 ---
@@ -49,7 +49,7 @@ Trong **KIKO (KIKONOW, `kikoteam.com`)**, một nhân viên AI duy nhất có th
 
 ## 3. Cách ly lịch sử nhóm & chia sẻ giữa các nhóm
 
-Theo mặc định, mọi cuộc trò chuyện nhóm, mọi chuỗi Feishu (Lark) và mọi DM đều **được tách biệt theo ngữ cảnh**. Khi các nhóm cần bản tóm tắt giữa các nhóm — chẳng hạn như trợ lý PMO kết hợp nhóm **Kỹ thuật** và nhóm **QA** vào báo cáo hàng ngày hoặc chuyển tiếp các vấn đề của khách hàng từ **nhóm bên ngoàiWeCom** vào **nhóm kỹ thuật Feishu nội bộ** — hãy định cấu hình một trong hai chế độ trong **Chính sách chia sẻ nhóm**:
+**Tất cả nhóm (mặc định)** Trong cùng không gian làm việc, các nhóm và cuộc trò chuyện riêng được phép dùng nhân viên này có thể tra cứu lịch sử mọi nhóm mà nhân viên đọc được, kể cả ở kênh khác. Tin nhắn riêng luôn được tách biệt. Nhân viên đã có quy tắc sẽ tiếp tục dùng chia sẻ tùy chỉnh sau khi nâng cấp. Chọn Chỉ nhóm hiện tại để tắt tra cứu giữa các nhóm. Chia sẻ tùy chỉnh hỗ trợ hai loại quy tắc.
 
 1. **Nhóm dự án chia sẻ (Hai chiều)**: Đặt các nhóm liên quan cho cùng một dự án vào một tập hợp được kết nối với nhau để các lệnh gọi được ủy quyền có thể đọc ngữ cảnh gần đây từ các nhóm anh chị em theo chính sách;
 2. **Đồng bộ hóa thông tin trực tiếp (Một chiều)**: Cấp cho các thành viên hoặc nhóm mục tiêu được chỉ định **quyền truy cập đọc một chiều** vào lịch sử gần đây từ các nhóm nguồn được chỉ định, ngăn chặn các cuộc thảo luận nội bộ bị rò rỉ ngược.

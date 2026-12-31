@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
   <url>
     <loc>https://www.kikoteam.com/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/" />
@@ -16,7 +16,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/about/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/about/" />
@@ -30,7 +30,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/about/" />
@@ -44,7 +44,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.95</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/about/" />
@@ -58,7 +58,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/about/" />
@@ -72,7 +72,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/about/" />
@@ -86,7 +86,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/about/" />
@@ -100,7 +100,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/about/" />
@@ -114,7 +114,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/angel/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/angel/" />
@@ -128,7 +128,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/angel/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/angel/" />
@@ -142,7 +142,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/angel/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/angel/" />
@@ -156,7 +156,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/angel/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/angel/" />
@@ -170,7 +170,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/angel/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/angel/" />
@@ -184,7 +184,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/angel/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/angel/" />
@@ -198,7 +198,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/angel/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/angel/" />
@@ -212,7 +212,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/docs/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/" />
@@ -226,7 +226,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/blog/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/" />
@@ -240,7 +240,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/docs/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/" />
@@ -254,7 +254,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/blog/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/" />
@@ -268,7 +268,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/docs/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/" />
@@ -282,7 +282,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/blog/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/" />
@@ -296,7 +296,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/docs/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/" />
@@ -310,7 +310,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/blog/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/" />
@@ -324,7 +324,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/docs/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/" />
@@ -338,7 +338,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/blog/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/" />
@@ -352,7 +352,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/docs/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/" />
@@ -366,7 +366,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/blog/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/" />
@@ -380,7 +380,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/docs/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/" />
@@ -394,7 +394,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/blog/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/" />
@@ -408,7 +408,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/templates/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/" />
@@ -422,7 +422,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/templates/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/" />
@@ -436,7 +436,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/templates/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.85</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/" />
@@ -450,7 +450,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/templates/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/" />
@@ -464,7 +464,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/templates/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/" />
@@ -478,7 +478,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/templates/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/" />
@@ -492,7 +492,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/templates/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/" />
@@ -506,7 +506,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/templates/business-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/business-analyst/" />
@@ -520,7 +520,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/templates/business-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/business-analyst/" />
@@ -534,7 +534,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/templates/business-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/business-analyst/" />
@@ -548,7 +548,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/templates/business-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/business-analyst/" />
@@ -562,7 +562,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/templates/business-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/business-analyst/" />
@@ -576,7 +576,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/templates/business-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/business-analyst/" />
@@ -590,7 +590,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/templates/business-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/business-analyst/" />
@@ -604,7 +604,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/templates/market-reporter/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/market-reporter/" />
@@ -618,7 +618,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/templates/market-reporter/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/market-reporter/" />
@@ -632,7 +632,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/templates/market-reporter/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/market-reporter/" />
@@ -646,7 +646,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/templates/market-reporter/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/market-reporter/" />
@@ -660,7 +660,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/templates/market-reporter/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/market-reporter/" />
@@ -674,7 +674,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/templates/market-reporter/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/market-reporter/" />
@@ -688,7 +688,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/templates/market-reporter/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/market-reporter/" />
@@ -702,7 +702,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/templates/meeting-coordinator/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/meeting-coordinator/" />
@@ -716,7 +716,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/templates/meeting-coordinator/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/meeting-coordinator/" />
@@ -730,7 +730,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/templates/meeting-coordinator/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/meeting-coordinator/" />
@@ -744,7 +744,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/templates/meeting-coordinator/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/meeting-coordinator/" />
@@ -758,7 +758,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/templates/meeting-coordinator/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/meeting-coordinator/" />
@@ -772,7 +772,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/templates/meeting-coordinator/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/meeting-coordinator/" />
@@ -786,7 +786,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/templates/meeting-coordinator/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/meeting-coordinator/" />
@@ -800,7 +800,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/templates/content-editor/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/content-editor/" />
@@ -814,7 +814,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/templates/content-editor/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/content-editor/" />
@@ -828,7 +828,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/templates/content-editor/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/content-editor/" />
@@ -842,7 +842,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/templates/content-editor/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/content-editor/" />
@@ -856,7 +856,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/templates/content-editor/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/content-editor/" />
@@ -870,7 +870,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/templates/content-editor/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/content-editor/" />
@@ -884,7 +884,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/templates/content-editor/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/content-editor/" />
@@ -898,7 +898,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/templates/customer-followup/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/customer-followup/" />
@@ -912,7 +912,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/templates/customer-followup/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/customer-followup/" />
@@ -926,7 +926,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/templates/customer-followup/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/customer-followup/" />
@@ -940,7 +940,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/templates/customer-followup/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/customer-followup/" />
@@ -954,7 +954,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/templates/customer-followup/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/customer-followup/" />
@@ -968,7 +968,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/templates/customer-followup/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/customer-followup/" />
@@ -982,7 +982,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/templates/customer-followup/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/customer-followup/" />
@@ -996,7 +996,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/templates/feedback-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/feedback-analyst/" />
@@ -1010,7 +1010,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/templates/feedback-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/feedback-analyst/" />
@@ -1024,7 +1024,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/templates/feedback-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/feedback-analyst/" />
@@ -1038,7 +1038,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/templates/feedback-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/feedback-analyst/" />
@@ -1052,7 +1052,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/templates/feedback-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/feedback-analyst/" />
@@ -1066,7 +1066,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/templates/feedback-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/feedback-analyst/" />
@@ -1080,7 +1080,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/templates/feedback-analyst/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/feedback-analyst/" />
@@ -1094,7 +1094,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/templates/release-assistant/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/release-assistant/" />
@@ -1108,7 +1108,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/templates/release-assistant/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/release-assistant/" />
@@ -1122,7 +1122,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/templates/release-assistant/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/release-assistant/" />
@@ -1136,7 +1136,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/templates/release-assistant/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/release-assistant/" />
@@ -1150,7 +1150,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/templates/release-assistant/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/release-assistant/" />
@@ -1164,7 +1164,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/templates/release-assistant/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/release-assistant/" />
@@ -1178,7 +1178,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/templates/release-assistant/</loc>
-    <lastmod>2026-12-29</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/templates/release-assistant/" />
@@ -1220,7 +1220,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/blog/cross-im-wecom-feishu-dingtalk/</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/cross-im-wecom-feishu-dingtalk/" />
@@ -1388,7 +1388,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ar/docs/im-channels/</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/im-channels/" />
@@ -1514,7 +1514,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/blog/cross-im-wecom-feishu-dingtalk/</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/cross-im-wecom-feishu-dingtalk/" />
@@ -1668,7 +1668,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/docs/im-channels/</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/im-channels/" />
@@ -1780,7 +1780,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/blog/cross-im-wecom-feishu-dingtalk/</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/cross-im-wecom-feishu-dingtalk/" />
@@ -1948,7 +1948,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/en/docs/im-channels/</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/im-channels/" />
@@ -2060,7 +2060,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/blog/cross-im-wecom-feishu-dingtalk/</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/cross-im-wecom-feishu-dingtalk/" />
@@ -2228,7 +2228,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ja/docs/im-channels/</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/im-channels/" />
@@ -2340,7 +2340,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/blog/cross-im-wecom-feishu-dingtalk/</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/cross-im-wecom-feishu-dingtalk/" />
@@ -2508,7 +2508,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/ko/docs/im-channels/</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/im-channels/" />
@@ -2620,7 +2620,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/blog/cross-im-wecom-feishu-dingtalk/</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/cross-im-wecom-feishu-dingtalk/" />
@@ -2788,7 +2788,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/vi/docs/im-channels/</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/im-channels/" />
@@ -2900,7 +2900,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/blog/cross-im-wecom-feishu-dingtalk/</loc>
-    <lastmod>2026-12-06</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.75</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/blog/cross-im-wecom-feishu-dingtalk/" />
@@ -3068,7 +3068,7 @@
   </url>
   <url>
     <loc>https://www.kikoteam.com/zh-tw/docs/im-channels/</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-12-31</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.7</priority>
     <xhtml:link rel="alternate" hreflang="zh-CN" href="https://www.kikoteam.com/docs/im-channels/" />

@@ -1579,7 +1579,7 @@ function generateLlmsFullTxt(config, zhDocs, zhPosts, enDocs, enPosts, templateC
 - **官方 MCP 插件生态（12 个）**：免认证（\`A 股行情快查\`、\`Exa 公开资料检索\`）+ 空间/员工连接（\`微信公众号\`、\`飞书云文档\`、\`钉钉待办\`、\`腾讯会议纪要\`、\`GitHub\`、\`纷享销客 CRM\`、\`高德地图\`、\`同花顺 A 股行情\`、\`智谱联网搜索\`、\`Tavily 联网搜索\`），并支持任意自定义远程 HTTPS MCP Server（\`none\` / \`api_key\` / \`bearer\` / \`oauth\`）。
 - **三大原生 IM 主动长连接**：飞书（WebSocket 长连接）、钉钉（Stream 长连接）、企业微信（智能机器人长连接），无需在企业内网暴露公网 Webhook 回调端口即可收发消息。
 - **共享模型池与多模态**：支持 \`Chat Completions\`、\`Responses\`、\`Anthropic Messages\` 三类协议；云端支持官方托管模型与平台文生图/文生视频（具体积分规则以平台页面实时显示为准）。
-- **企业级治理与安全**：内置「待人工确认」（Human-in-the-loop，任务进入 \`requires_action\` 停稳等待、答复后原位续跑）、版本化能力包分场景授权（私聊 / 群聊 / 触发器）、跨员工事项交接看板（\`WorkItem\`）、跨群历史隔离与显式共享、渠道通讯录与身份核验。
+- **企业级治理与安全**：内置「待人工确认」（Human-in-the-loop，任务进入 \`requires_action\` 停稳等待、答复后原位续跑）、版本化能力包分场景授权（私聊 / 群聊 / 触发器）、跨员工事项交接看板（\`WorkItem\`）、群历史默认共享与私聊隔离、渠道通讯录与身份核验。
 - **部署与技术栈**：Go + Vue 3 + Node.js + PostgreSQL 16+，生产由 \`backend\`、\`event-hub\`、\`agent-engine\` 三镜像组成，支持 \`./start.sh\` 一键本地启动或企业内网容器化多实例部署。
 
 ## 三、客观定位与适用边界

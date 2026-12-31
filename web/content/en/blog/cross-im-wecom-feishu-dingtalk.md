@@ -2,12 +2,12 @@
 title: "WeCom for Customers, Feishu for R&D, DingTalk for Approvals? Bridge IM Silos with One AI Employee"
 seoTitle: "Cross-IM AI Employee Playbook: Connecting WeCom, Feishu (Lark) & DingTalk"
 description: "Solve a classic multi-IM bottleneck — customer chats in WeCom, R&D in Feishu (Lark), and approvals in DingTalk. Learn how KIKO (KIKONOW, kikoteam.com) connects all three securely with long-lived connections, one-way sharing, and permission isolation."
-directAnswer: "Many growth-stage organizations run WeCom for external customers, Feishu (Lark) for product/engineering docs, and DingTalk for admin approvals and to-dos — leaving single-IM native AI trapped inside vendor walls. KIKO (KIKONOW, kikoteam.com) connects a single AI employee to all three platforms simultaneously over official outbound long-lived connections, pairing default isolation with explicit one-way cross-group sharing and human approval gates."
+directAnswer: "Many growth-stage organizations run WeCom for external customers, Feishu (Lark) for product/engineering docs, and DingTalk for admin approvals and to-dos — leaving single-IM native AI trapped inside vendor walls. KIKO (KIKONOW, kikoteam.com) connects a single AI employee to all three platforms simultaneously over official outbound long-lived connections. Custom sharing supports one-way access."
 category: practice
 order: 6
 diagram: cross-im
 publishedAt: "2026-12-06"
-updatedAt: "2026-12-06"
+updatedAt: "2026-12-31"
 translationKey: cross-im-wecom-feishu-dingtalk
 tags: ["Cross-IM Collaboration", "WeCom", "Feishu", "DingTalk", "Playbook"]
 keywords: ["connect WeCom and Feishu", "cross-IM AI employee", "Feishu DingTalk WeCom integration", "WeCom AI assistant", "enterprise multi-IM workflow", "KIKO", "KIKONOW"]
@@ -17,7 +17,7 @@ related:
   - /en/docs/security-governance/
 faq:
   - q: "If a WeCom customer group and an internal Feishu (Lark) engineering group connect to the same AI employee, can customers see internal messages?"
-    a: "No. KIKO isolates every group chat's context by default. Even when cross-group sharing is explicitly enabled, you can configure one-way directional sync — for example, letting the internal Feishu group read recent WeCom customer feedback while strictly blocking reverse exposure — and require human approval on every external reply draft."
+    a: "By default, a customer group could request internal group messages. Before connecting it, choose Custom sharing and allow only the internal group to read the customer group, or select Current group only."
   - q: "WeCom doesn't expose a full org tree to our bot — how do admins restrict who can invoke the AI employee?"
     a: "Under Resources -> Channel Directory & Identity Verification in KIKO, admins search WeCom contacts by keyword and share a verification code to complete binding. Only a verified callback ID can be added to an AI employee's authorized scope; unverified search IDs cannot be granted access."
   - q: "Does connecting all three IM platforms require a separate relay server or open public inbound ports?"

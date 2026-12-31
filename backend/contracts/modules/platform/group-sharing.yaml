@@ -36,7 +36,8 @@
                 "type": "object",
                 "required": [
                   "items",
-                  "total"
+                  "total",
+                  "sharing"
                 ],
                 "properties": {
                   "items": {
@@ -47,6 +48,9 @@
                   },
                   "total": {
                     "type": "integer"
+                  },
+                  "sharing": {
+                    "$ref": "#/schemas/SharingMode"
                   }
                 }
               }
@@ -87,7 +91,7 @@
           }
         }
       ],
-      "description": "Workspace owner/admin only; exact employee scope, literal name substring; stable ID ascending pagination. Groups are employee groups, not operator groups. Returns metadata, no read permission or forwarding."
+      "description": "Employee managers only. Includes the effective sharing mode and its independent version; exact employee scope, literal name substring; stable ID ascending pagination. Groups are employee groups, not operator groups. Returns metadata, no read permission or forwarding."
     },
     "post": {
       "operationId": "createGroupSharingPolicy",
@@ -469,6 +473,90 @@
         },
         "unavailable_reason": {
           "type": "string"
+        }
+      }
+    },
+    "SharingMode": {
+      "type": "object",
+      "required": [
+        "mode",
+        "version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "public",
+            "custom",
+            "isolated"
+          ]
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "format": "int64"
+        }
+      }
+    }
+  },
+  "mode": {
+    "parameters": [
+      {
+        "name": "workspace_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      {
+        "name": "agent_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    ],
+    "put": {
+      "operationId": "setGroupSharingMode",
+      "description": "Employee managers only. The default public mode allows authorized conversations to query known groups of this employee. Custom applies saved rules. Isolated permits only the current group. No mode shares private conversations. Pass current sharing version from list, reload on 409 or uncertain response. Changing modes preserves rules and revokes outstanding cross-group grants.",
+      "security": [
+        {
+          "sessionCookie": []
+        }
+      ],
+      "parameters": [
+        {
+          "$ref": "../manager/conversations.yaml#/parameters/csrf"
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/schemas/SharingMode"
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Updated sharing mode",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/schemas/SharingMode"
+              }
+            }
+          }
+        },
+        "default": {
+          "$ref": "../manager/sessions.yaml#/responses/Error"
         }
       }
     }
