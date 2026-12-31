@@ -466,6 +466,38 @@ test('task report previews only its authorized published PNG versions', async()=
  assert.equal(m.host.querySelector('.report-card a[download]').getAttribute('href'),src+'?download=1');
  }finally{await m.cleanup();}
 });
+test('Copying a multiline reply falls back to the complete textarea selection for CRLF and CR', async t => {
+ const markdown = '# Summary\r\n\r\n    line 1\r    line 2\r\n';
+ const m = await mount({override:url=>url.includes('/events?')
+   ? Response.json({items:[event(10,'chat',markdown)],next_cursor:null,resume_cursor:'H'}) : null});
+ try {
+   const attempts = [], copied = [];
+   t.mock.method(navigator.clipboard, 'writeText', async value => {
+     attempts.push(value);
+     throw new Error('denied');
+   });
+   // happy-dom preserves CRs on assignment, whereas browsers expose LF in textarea.value.
+   const proto = window.HTMLTextAreaElement.prototype;
+   const {set} = Object.getOwnPropertyDescriptor(proto, 'value');
+   t.mock.setter(proto, 'value', function(value) { set.call(this, value.replace(/\r\n?/g, '\n')); });
+   document.execCommand = command => {
+     const field = document.activeElement;
+     copied.push([command, field.value.slice(field.selectionStart, field.selectionEnd)]);
+     return true;
+   };
+   const button = m.host.querySelector('button[aria-label="复制消息"]');
+   button.focus();
+   button.click();
+   await pause();
+   assert.deepEqual(attempts, [markdown]);
+   assert.deepEqual(copied, [['copy', '# Summary\n\n    line 1\n    line 2\n']]);
+   assert.equal(button.getAttribute('aria-label'), '已复制消息');
+   assert.ok(document.activeElement === button);
+ } finally {
+   delete document.execCommand;
+   await m.cleanup();
+ }
+});
 test('Markdown renders headings, tables and code without executing HTML or loading embedded media',async()=>{
  const markdown = '# 销售报告\n\n**合计**：3375\n\n| 商品 | 金额 |\n| --- | ---: |\n| A | 100 |\n\n```json\n{"total":3375}\n```\n\n<script>alert(1)</script>\n<img src=x onerror=alert(1)>\n\n[危险](javascript:alert%281%29) [本地](file:///etc/passwd) [远程](https://example.com/report) ![跟踪图片](https://example.com/track.png)';
  const m=await mount({override:url=>url.includes('/events?')?Response.json({items:[event(10,'chat',markdown)],next_cursor:null,resume_cursor:'H'}):null});

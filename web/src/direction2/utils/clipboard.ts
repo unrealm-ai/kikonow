@@ -12,8 +12,10 @@ export async function copyText(
   }
   const previousFocus = document.activeElement;
   const field = visibleField ?? document.createElement('textarea');
+  // A textarea exposes both CRLF and lone CR as LF, including for selection offsets.
+  const selectionText = field.localName === 'textarea' ? text.replace(/\r\n?/g, '\n') : text;
   if (!visibleField) {
-    field.value = text;
+    field.value = selectionText;
     field.readOnly = true;
     field.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none';
     const mountParent =
@@ -22,11 +24,11 @@ export async function copyText(
     mountParent.append(field);
   }
   try {
-    if (!field.isConnected || field.value !== text) throw new Error('Copy field changed');
+    if (!field.isConnected || field.value !== selectionText) throw new Error('Copy field changed');
     field.focus({ preventScroll: true });
     field.select();
-    field.setSelectionRange?.(0, text.length);
-    if (visibleField && (document.activeElement !== field || field.selectionStart !== 0 || field.selectionEnd !== text.length)) {
+    field.setSelectionRange?.(0, selectionText.length);
+    if (visibleField && (document.activeElement !== field || field.selectionStart !== 0 || field.selectionEnd !== selectionText.length)) {
       throw new Error('Copy field could not be selected');
     }
     if (!document.execCommand('copy')) throw new Error('Unable to copy text');
