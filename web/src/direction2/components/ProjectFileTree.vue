@@ -6,6 +6,7 @@ import {
   readProjectFileText,
   type ProjectEntry
 } from '../api/project-files';
+import { D2ApiError } from '../api/client';
 import { useProjectDraft } from '../composables/useProjectDraft';
 import { useI18n, type MessageKey } from '../i18n';
 import ProjectDraftFiles from './ProjectDraftFiles.vue';
@@ -13,6 +14,7 @@ import SessionMarkdown from './SessionMarkdown.vue';
 const { t } = useI18n();
 const props = defineProps<{ workspace: string; conversation: string; readOnly: boolean; referenceDisabled?: boolean; embedded?: boolean }>();
 const emit = defineEmits<{ close: []; reference: [file: ProjectEntry] }>();
+const folderErrors = ref(new Map<string, string>());
 const children = ref<Record<string, ProjectEntry[]>>({}),
   expanded = ref(new Set([''])),
   selected = ref<ProjectEntry>(),
@@ -116,15 +118,25 @@ async function refresh() {
   busy.value = true;
   errorState.value = null;
   const next: Record<string, ProjectEntry[]> = Object.create(null);
+  const failures = new Map<string, string>();
   try {
     for (const p of [...expanded.value].sort()) {
       if (p) {
         const parent = p.slice(0, Math.max(0, p.lastIndexOf('/')));
         if (!next[parent]?.some((entry) => entry.path === p && entry.kind === 'directory')) continue;
       }
-      next[p] = (await listProject(props.workspace, props.conversation, p, lifetime.signal)).entries;
+      try {
+        next[p] = (await listProject(props.workspace, props.conversation, p, lifetime.signal)).entries;
+      } catch (e) {
+        if (version !== loadVersion || lifetime.signal.aborted) return;
+        // Keep only fresh listings. A failed root or a lost project still invalidates the entire tree.
+        const transient = !(e instanceof D2ApiError) || e.status >= 500 || [408, 425, 429].includes(e.status);
+        if (!p || !transient) throw e;
+        failures.set(p, e instanceof Error ? e.message : '');
+      }
     }
     if (version !== loadVersion || lifetime.signal.aborted) return;
+    folderErrors.value = failures;
     children.value = next;
     // A collapsed upload target is listed by its parent even when its contents were not fetched.
     if (current.value) {
@@ -141,6 +153,7 @@ async function refresh() {
   } catch (e) {
     if (version === loadVersion && !lifetime.signal.aborted) {
       errorState.value = e instanceof Error ? { raw: e.message } : { key: 'chat.files.error.listFailed' };
+      folderErrors.value.clear();
       children.value = {};
       selected.value = undefined;
     }
@@ -200,18 +213,21 @@ defineExpose({ refresh, busy });
         <span>{{ expanded.has('') ? '▾' : '▸' }}</span>
         <span class="entry-name">project</span>
       </button>
-      <button
-        v-for="{ entry, depth } in rows"
-        :key="entry.path"
-        :style="{ paddingLeft: depth * 14 + 10 + 'px' }"
-        :class="{ selected: selected?.path === entry.path }"
-        @click="select(entry)"
-        @dblclick="entry.kind === 'file' && download()"
-      >
-        <span>{{ entry.kind === 'directory' ? (expanded.has(entry.path) ? '▾' : '▸') : '▤' }}</span>
-        <span class="entry-name">{{ entry.name }}</span>
-        <small v-if="entry.kind === 'file' && entry.size_bytes != null" class="entry-size">{{ formatFileSize(entry.size_bytes) }}</small>
-      </button>
+      <template v-for="{ entry, depth } in rows" :key="entry.path">
+        <button
+          :style="{ paddingLeft: depth * 14 + 10 + 'px' }"
+          :class="{ selected: selected?.path === entry.path }"
+          @click="select(entry)"
+          @dblclick="entry.kind === 'file' && download()"
+        >
+          <span>{{ entry.kind === 'directory' ? (expanded.has(entry.path) ? '▾' : '▸') : '▤' }}</span>
+          <span class="entry-name">{{ entry.name }}</span>
+          <small v-if="entry.kind === 'file' && entry.size_bytes != null" class="entry-size">{{ formatFileSize(entry.size_bytes) }}</small>
+        </button>
+        <small v-if="expanded.has(entry.path) && folderErrors.has(entry.path)" role="alert" :style="{ paddingLeft: depth * 14 + 24 + 'px' }">
+          {{ folderErrors.get(entry.path) || t('chat.files.error.listFailed') }}
+        </small>
+      </template>
       <small v-if="busy" class="tree-empty">{{ t('chat.files.reading') }}</small>
       <small v-else-if="!error && expanded.has('') && !rows.length" class="tree-empty">{{ t('chat.files.empty') }}</small>
     </nav>

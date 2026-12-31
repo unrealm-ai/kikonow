@@ -1209,6 +1209,66 @@ test('a home demo request is not sent after demo permission is withdrawn',async(
  }finally{await m.cleanup()}
 });
 
+test('project file tree keeps healthy folders usable when a child read fails temporarily', async () => {
+  let failure;
+  const m = await mount({ override: url => {
+    if (url.includes('/files/content?')) return new Response('文件预览');
+    if (!url.includes('/files?')) return null;
+    const path = new URL(url, window.location.href).searchParams.get('path');
+    if (failure?.path === path) return Response.json({ error: { message: '目录暂不可用' } }, { status: failure.status });
+    const entries = path === '' ? [
+      { kind: 'directory', path: 'reports', name: 'reports' },
+      { kind: 'directory', path: 'team', name: 'team' },
+    ] : path === 'reports'
+      ? [{ kind: 'file', path: 'reports/daily.csv', name: 'daily.csv' }]
+      : [{ kind: 'file', path: 'team/notes.md', name: 'notes.md' }];
+    return Response.json({ path, entries });
+  } });
+  try {
+    button('任务与文件').click();
+    await pause();
+    const tree = m.host.querySelector('.file-tree');
+    const select = async name => {
+      [...tree.querySelectorAll('nav button')].find(b => b.textContent.includes(name)).click();
+      await pause();
+    };
+    const refresh = async () => { button('刷新目录').click(); await pause(); };
+    await select('reports');
+    await select('daily.csv');
+    assert.match(tree.querySelector('.live-preview').textContent, /文件预览/);
+
+    failure = { path: 'reports', status: 503 };
+    await refresh();
+    const alert = tree.querySelector('nav [role=alert]');
+    assert.match(alert.textContent, /目录暂不可用/);
+    assert.match(alert.previousElementSibling.textContent, /reports/);
+    assert.doesNotMatch(tree.textContent, /daily\.csv/);
+    assert.equal(tree.querySelector('.live-preview'), null);
+    assert.match(tree.querySelector('nav').textContent, /team/);
+    await select('team');
+    await select('notes.md');
+    assert.match(tree.querySelector('.live-preview').textContent, /文件预览/);
+    assert.equal(button('引用到对话').disabled, false);
+
+    failure = undefined;
+    await refresh();
+    assert.match(tree.querySelector('nav').textContent, /daily\.csv/);
+    assert.equal(tree.querySelector('[role=alert]'), null);
+    assert.match(tree.querySelector('.preview-name').textContent, /notes\.md/);
+
+    for (const failedRead of [{ path: 'reports', status: 403 }, { path: '', status: 503 }]) {
+      failure = failedRead;
+      await refresh();
+      assert.doesNotMatch(tree.querySelector('nav').textContent, /reports|team|notes\.md/);
+      assert.equal(tree.querySelector('.live-preview'), null);
+      assert.equal(button('引用到对话').disabled, true);
+      failure = undefined;
+      await refresh();
+      assert.match(tree.querySelector('nav').textContent, /notes\.md/);
+    }
+  } finally { await m.cleanup(); }
+});
+
 for (const originalKind of ['directory', 'file']) {
   test(`project file refresh handles a replaced ${originalKind} at the same path`, async () => {
     let kind = originalKind;
