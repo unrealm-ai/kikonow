@@ -400,7 +400,7 @@ async function readArtifactBlob(file: TaskArtifact): Promise<Blob> {
   return taskApi.artifactBlob(props.workspaceId, props.taskId, file.id, controller.signal);
 }
 
-async function selectArtifactForPreview(file: TaskArtifact, reveal = true) {
+function selectArtifactForPreview(file: TaskArtifact, reveal = true) {
   if (reveal && !guest && props.presentation !== 'page' && !isFullscreen.value) {
     previewExpandedDrawer = narrow.value;
     setFullscreen(true);
@@ -408,6 +408,10 @@ async function selectArtifactForPreview(file: TaskArtifact, reveal = true) {
   if (reveal && narrow.value) openMobileSurface();
   surfaceTab.value = 'artifacts';
   tab.value = showDualSurface.value ? 'process' : 'artifacts';
+  return loadArtifactPreview(file);
+}
+
+async function loadArtifactPreview(file: TaskArtifact) {
   selectedArtifact.value = file;
   artifactViewMode.value = 'preview';
   const seq = ++previewSeq;
@@ -474,14 +478,14 @@ watch(artifacts, list => {
   if (selectedArtifact.value && list.some(item => item.id === selectedArtifact.value?.id)) return;
   if (showDualSurface.value && (!narrow.value || mobileSurface.value) && !selectedArtifact.value) {
     const preferred = pickDefaultArtifact(list);
-    if (preferred) void selectArtifactForPreview(preferred, false);
+    if (preferred) void loadArtifactPreview(preferred);
   }
 }, { immediate: true });
 
 watch([showDualSurface, narrow, mobileSurface], ([dual, isNarrow, mobileOpen]) => {
   if (dual && (!isNarrow || mobileOpen) && !selectedArtifact.value && artifacts.value.length) {
     const preferred = pickDefaultArtifact(artifacts.value);
-    if (preferred) void selectArtifactForPreview(preferred, false);
+    if (preferred) void loadArtifactPreview(preferred);
   }
 });
 

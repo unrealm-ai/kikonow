@@ -748,6 +748,34 @@ test('task detail separates root, handoff and delivery state without opening ano
   } finally { await m.cleanup(); }
 });
 
+test('an artifact arriving during refresh keeps the task input history open', async () => {
+  let artifacts = [];
+  const m = await mount(Detail, url => {
+    if (url.endsWith('/tasks/one')) return Response.json({ ...task(), artifacts });
+    if (url.includes('/inputs?')) return Response.json({ items:[{id:'i',seq:'1',status:'completed',text:'按周汇总'}], next_cursor:null });
+    if (url.endsWith('/artifacts/summary')) return new Response('# 每周汇总结果', { headers:{'Content-Type':'text/markdown'} });
+  }, { presentation:'page' });
+  try {
+    const nav = m.host.querySelector('.surface-nav');
+    const inputs = [...nav.querySelectorAll('button')].find(b => b.textContent.includes('输入记录'));
+    inputs.click();
+    await wait();
+    const history = m.host.querySelector('.records');
+    assert.match(history.textContent, /按周汇总/);
+
+    artifacts = [{id:'summary', name:'汇总.md', size:35}];
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await wait();
+    assert.ok(m.calls.some(c => c.url.endsWith('/artifacts/summary')));
+    assert.equal(inputs.getAttribute('aria-current'), 'page');
+    assert.equal(m.host.querySelector('.records'), history);
+
+    [...nav.querySelectorAll('button')].find(b => b.textContent.includes('产物详情')).click();
+    await wait();
+    assert.match(m.host.querySelector('.artifact-preview-surface').textContent, /每周汇总结果/);
+  } finally { await m.cleanup(); }
+});
+
 test('task detail removes turn selector, opens drawer fullscreen, and previews markdown & csv artifacts on right surface', async () => {
   const artifacts = [
     { id: 'art-md', name: '归因报告.md', size: 64 },
