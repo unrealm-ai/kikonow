@@ -189,6 +189,49 @@ test('An employee maintainer can configure a multi-person whitelist without depa
   }
 });
 
+for (const staleResult of ['success', 'failure']) {
+ test(`Employee creation keeps refreshed model choices after a late ${staleResult}`, async () => {
+  let finishFirst;
+  const models = id => Response.json({
+   items: [{id, source: 'workspace', name: '模型 ' + id, protocol: 'chat_completions', enabled: true, validated: true, is_default: true}],
+   page: 1, total: 1, page_size: 20
+  });
+  const m = await mount({
+   overrides: {createEmployee: async payload => employee(payload)},
+   fetchExtra: url => {
+    if (!url.includes('/model-profiles?include_platform=true')) return;
+    if (!finishFirst) return new Promise(resolve => { finishFirst = resolve; });
+    return models('B');
+   }
+  });
+  try {
+   button('+ 新建 AI 员工').click();
+   await pause();
+   assert.equal(typeof finishFirst, 'function');
+   button('刷新模型选项').click();
+   await pause();
+   const modal = document.querySelector('.n-modal');
+   assert.match(modal.textContent, /模型 B/);
+   const name = modal.querySelector('input[placeholder="例如：SRE 故障值班助手"]');
+   name.value = '运营助手';
+   name.dispatchEvent(new window.Event('input', {bubbles: true}));
+   finishFirst(staleResult === 'success'
+    ? models('A')
+    : Response.json({error: {code: 'unavailable', message: '旧模型请求失败'}}, {status: 503}));
+   await pause();
+   assert.doesNotMatch(document.body.textContent, /旧模型请求失败/);
+   const displayed = modal.textContent;
+   button('创建并进入渠道配置').click();
+   await pause();
+   const create = m.calls.find(c => c.name === 'createEmployee');
+   assert.equal(create.args[0].modelId, 'workspace:B');
+   assert.equal(create.args[0].modelName, '模型 B');
+   assert.match(displayed, /模型 B/);
+   assert.deepEqual(m.errors, []);
+  } finally { await m.cleanup(); }
+ });
+}
+
 test('Create shows a multiline responsibility example and submits the entered lines', async () => {
  const m = await mount({
   overrides: {createEmployee: async payload => employee(payload)},

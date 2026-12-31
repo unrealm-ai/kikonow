@@ -24,13 +24,13 @@ import { workforceAccessIsDirty } from '../api/workforce-usage';
 import PlatformPackagesPanel from './PlatformPackagesPanel.vue';
 import PlatformTriggersPanel from './PlatformTriggersPanel.vue';
 import { useWorkforcePorts } from '../api/workforce-ports';
+import { useWorkforceModels } from '../composables/useWorkforceModels';
 import { useWorkforceChannelStatuses } from '../composables/useWorkforceChannelStatuses';
 import { useWorkforceConnectionDirectory } from '../composables/useWorkforceConnectionDirectory';
 import { D2ApiError, activeWorkspaceId } from '../api/client';
 import { realPlatform, platformAuth } from '../api/platform';
 import type { AgentStatusCounts } from '../api/agents';
 import { getWorkforceEmployeePage } from '../api/workforce-platform-data';
-import { workforcePlatformResources } from '../api/workforce-platform-resources';
 import {
   EXECUTION_ENGINE_OPTIONS,
   filterModelsByEngine,
@@ -69,7 +69,6 @@ import {
   type ExecutionEngine,
   type FeishuRegexTemplateItem,
   type McpServerEndpoint,
-  type EmployeeModelOption,
   type PlatformType,
   type PrincipalRef,
   type WorkspaceSkill
@@ -119,11 +118,6 @@ const statusCounts = ref<AgentStatusCounts>();
 let directoryRequest: AbortController | undefined;
 const detailLoading=ref(false),detailError=ref('');
 let detailSequence=0;
-async function loadCreateModels(){
- if(!realPlatform)return;const w=activeWorkspaceId.value;
- try{const rows=await workforcePlatformResources.listModels(w);if(w===activeWorkspaceId.value)modelsCatalog.value=rows.map(m=>({...m,enabled:m.selectable}));}
- catch(e){if(w===activeWorkspaceId.value)message.warning(e instanceof Error?e.message:t('workforce.view.modelsLoadFailed'));}
-}
 function changeEmployeePage(page: number) {
   void loadWorkforceData(false, page);
 }
@@ -147,7 +141,7 @@ const feishuRegexTemplates = ref<FeishuRegexTemplateItem[]>([]);
 const workspaceCapabilityPackagesCatalog = ref<CapabilityPackageBinding[]>([]);
 const workspaceSkillsCatalog = ref<WorkspaceSkill[]>([]);
 const workspaceMcpCatalog = ref<McpServerEndpoint[]>([]);
-const modelsCatalog = ref<EmployeeModelOption[]>([]);
+const { modelsCatalog, loadCreateModels } = useWorkforceModels();
 
 const selectedFilter = ref('all');
 const confirmPlatformBilling = ref(false);
@@ -769,7 +763,7 @@ onUnmounted(() => {
 
 watch(activeWorkspaceId, () => {
   if(!realPlatform)return;
-  workforceLoadSequence+=1;detailSequence+=1;employeePage.value=1;detailLoading.value=false;detailError.value='';showCreateModal.value=false;modelsCatalog.value=[];savingBasicsSection.value=null;
+  workforceLoadSequence+=1;detailSequence+=1;employeePage.value=1;detailLoading.value=false;detailError.value='';showCreateModal.value=false;savingBasicsSection.value=null;
   statusCounts.value = undefined; employeeTotal.value = 0; hasLoadedOnce.value = false;
   employees.value=[]; currentEditingEmp.value=null; originalEmpSnapshot.value='';
   channelsTabRef.value?.resetQrState(); stopChannelStatusPolling();
