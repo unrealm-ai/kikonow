@@ -31,7 +31,7 @@ test('stable DingTalk permission observation reads only on the visible channel t
     setup(){
       useWorkforceChannelStatuses({
         employee,employees:ref([]),snapshot:ref(''),onSnapshotPatched(){},
-        isDingTalkTabActive:()=>currentTab,
+        isChannelTabActive:provider => currentTab && provider === 'dingtalk',
         getStatuses:async(_id,_workspace,options)=>{
           calls.push(options.channels);
           return new Promise(resolve=>{finish=resolve});
@@ -87,5 +87,54 @@ test('stable DingTalk permission observation reads only on the visible channel t
     globalThis.clearInterval=oldClearInterval;
     globalThis.window=oldWindow;
     globalThis.document=oldDocument;
+  }
+});
+
+test('a connected WeCom channel refreshes on its visible tab until the first message confirms identity', async t => {
+  const oldWindow = globalThis.window, oldDocument = globalThis.document;
+  globalThis.window = new EventTarget();
+  const page = globalThis.document = Object.assign(new EventTarget(), {hidden:false});
+  const timers = new Map();
+  t.mock.method(globalThis, 'setInterval', (fn, ms) => { timers.set(ms, fn); return ms; });
+  t.mock.method(globalThis, 'clearInterval', ms => timers.delete(ms));
+
+  const channel = {platform:'wecom', status:'connected', connectionState:'connected', connectionId:'b', identityConfirmed:false};
+  const employee = ref({id:'e', status:'active', channels:[channel], resourceVersions:{channels:{wecom:5}}});
+  const snapshot = ref(JSON.stringify(employee.value));
+  const calls = [];
+  let active = false;
+  const app = createRenderer({createComment:()=>({}), insert:()=>{}, parentNode:()=>null, remove:()=>{}}).createApp(defineComponent({
+    setup() {
+      useWorkforceChannelStatuses({
+        employee, employees:ref([]), snapshot, onSnapshotPatched(){},
+        isChannelTabActive:provider => active && provider === 'wecom',
+        getStatuses:async (_id, _workspace, options) => {
+          calls.push(options.channels);
+          return {employeeId:'e', status:'active', channels:[{...channel, identityConfirmed:true, observedConfigRevision:5}]};
+        },
+      });
+      return () => null;
+    },
+  }));
+  try {
+    app.mount({});
+    const tick = timers.get(4000);
+    tick();
+    active = true;
+    page.hidden = true;
+    tick();
+    page.hidden = false;
+    assert.deepEqual(calls, []);
+    tick();
+    await new Promise(setImmediate);
+    assert.deepEqual(calls, [['wecom']]);
+    assert.equal(employee.value.channels[0].identityConfirmed, true);
+    assert.equal(JSON.parse(snapshot.value).channels[0].identityConfirmed, true);
+    tick();
+    assert.equal(calls.length, 1);
+  } finally {
+    app.unmount();
+    globalThis.window = oldWindow;
+    globalThis.document = oldDocument;
   }
 });

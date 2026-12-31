@@ -6,7 +6,7 @@ import type { WorkforcePorts } from '../api/workforce-ports';
 import type { DigitalEmployee, PlatformType } from '../types';
 import { appendObservedChannelBindings, patchChannelRuntimeStatusFields } from '../utils/workforce';
 
-function getTransitionalChannels(target: DigitalEmployee): PlatformType[] {
+function getTransitionalChannels(target: DigitalEmployee, watchWecomIdentity = false): PlatformType[] {
   return target.channels
     .filter(ch =>
       !ch.configurationChanged &&
@@ -14,7 +14,8 @@ function getTransitionalChannels(target: DigitalEmployee): PlatformType[] {
       (
         ch.status !== 'connected' ||
         ch.connectionState !== 'connected' ||
-        ch.directoryStatus?.status === 'syncing'
+        ch.directoryStatus?.status === 'syncing' ||
+        (watchWecomIdentity && ch.platform === 'wecom' && ch.identityConfirmed === false)
       )
     )
     .map(ch => ch.platform);
@@ -27,13 +28,13 @@ function getBoundChannels(target: DigitalEmployee): PlatformType[] {
 }
 
 export function useWorkforceChannelStatuses({
-  employee, employees, snapshot, getStatuses, isDingTalkTabActive, onSnapshotPatched
+  employee, employees, snapshot, getStatuses, isChannelTabActive, onSnapshotPatched
 }: {
   employee: Ref<DigitalEmployee | null>;
   employees: Ref<DigitalEmployee[]>;
   snapshot: Ref<string>;
   getStatuses: WorkforcePorts['workforceApi']['getEmployeeChannelStatuses'];
-  isDingTalkTabActive: () => boolean;
+  isChannelTabActive: (provider: PlatformType) => boolean;
   onSnapshotPatched: () => void;
 }) {
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -139,12 +140,13 @@ export function useWorkforceChannelStatuses({
   const pollInterval = () => {
     const current = employee.value;
     if (!current) return;
-    const channels = getTransitionalChannels(current);
+    // The first WeCom direct message can confirm identity after the connection is already stable.
+    const channels = getTransitionalChannels(current, realPlatform && isChannelTabActive('wecom'));
     if (channels.length) void fetchStatuses({ channels });
   };
 
   const pollDingTalkStatus = () => {
-    if (!isDingTalkTabActive()) return;
+    if (!isChannelTabActive('dingtalk')) return;
     const current = employee.value;
     // The ordinary 4 s status watcher already covers transitional bindings.
     const channel = current?.channels.find(ch => ch.platform === 'dingtalk');
