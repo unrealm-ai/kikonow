@@ -146,7 +146,7 @@ const api: Record<keyof typeof zh, string> = {
   'workforce.actions.engineImmutable': 'لا يمكن تغيير محرك التنفيذ للموظف بعد إنشائه.',
   'workforce.actions.localCodexThinkingOnly': 'لا يدعم محرك التنفيذ هذا إعداد مستوى التفكير.',
   'workforce.actions.harnessThinkingLevelInvalid': 'مستوى التفكير غير مدعوم لهذا المحرك. يرجى اختيار خيار مدعوم.',
-  'workforce.actions.engineUnsupported': 'تدعم المنصة محركَي Pi وCodex فقط.',
+  'workforce.actions.engineUnsupported': 'محرّك التنفيذ المحدد غير مدعوم.',
 };
 
 export default api;

@@ -146,7 +146,7 @@ const api: Record<keyof typeof zh, string> = {
   'workforce.actions.engineImmutable': 'Bộ thực thi của nhân viên không thể thay đổi sau khi tạo.',
   'workforce.actions.localCodexThinkingOnly': 'Bộ thực thi này không hỗ trợ tùy chỉnh mức suy luận.',
   'workforce.actions.harnessThinkingLevelInvalid': 'Công cụ này không hỗ trợ mức suy luận đã chọn. Vui lòng chọn mức khác.',
-  'workforce.actions.engineUnsupported': 'Nền tảng này chỉ hỗ trợ các công cụ Pi và Codex.',
+  'workforce.actions.engineUnsupported': 'Công cụ thực thi đã chọn không được hỗ trợ.',
 };
 
 export default api;

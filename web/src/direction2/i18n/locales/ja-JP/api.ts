@@ -146,7 +146,7 @@ const api: Record<keyof typeof zh, string> = {
   'workforce.actions.engineImmutable': 'AI 社員の実行エンジンは作成後に変更できません。',
   'workforce.actions.localCodexThinkingOnly': 'この実行エンジンは思考強度の設定をサポートしていません。',
   'workforce.actions.harnessThinkingLevelInvalid': 'この実行エンジンでは選択した思考強度を利用できません。対応するレベルを選択してください。',
-  'workforce.actions.engineUnsupported': '現在のプラットフォームは Pi および Codex 実行エンジンのみサポートしています。',
+  'workforce.actions.engineUnsupported': '選択した実行エンジンはサポートされていません。',
 };
 
 export default api;

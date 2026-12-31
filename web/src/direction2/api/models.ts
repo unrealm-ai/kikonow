@@ -4,6 +4,7 @@ import type { ExecutionEngine, ModelProtocol } from '../types';
 
 export type EmployeeHarness = ExecutionEngine;
 const harnessOptions = [{label:"Pi",value:"pi"},{label:"Codex",value:"codex"},{label:"Claude Code",value:"claude_code"}] as const;
+export const isEmployeeHarness = (value: unknown): value is EmployeeHarness => harnessOptions.some(option => option.value === value);
 export const harnessLabel = (h?: EmployeeHarness) => harnessOptions.find(o => o.value === h)?.label ?? "Pi";
 
 export interface CodexReasoning {options: string[]; default: string; configured_default?: string}

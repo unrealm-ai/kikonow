@@ -146,7 +146,7 @@ const api: Record<keyof typeof zh, string> = {
   'workforce.actions.engineImmutable': "An employee’s engine cannot be changed after creation.",
   'workforce.actions.localCodexThinkingOnly': "This execution engine does not support configuring reasoning effort.",
   'workforce.actions.harnessThinkingLevelInvalid': "Unsupported reasoning effort for this engine. Please choose a supported option.",
-  'workforce.actions.engineUnsupported': "The platform only supports the Pi and Codex engines.",
+  'workforce.actions.engineUnsupported': "The selected execution engine is not supported.",
 };
 
 export default api;

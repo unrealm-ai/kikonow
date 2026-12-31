@@ -161,6 +161,14 @@ test('confirmed basic write returns server truth and advances CAS without option
  const saved=await api.createWorkforcePlatformActions(()=> 'confirmed').updateEmployeeBasics('a',{name:'请求名字'},7);
  assert.equal(saved.name,'服务端保存');assert.equal(saved.version,8);assert.equal(api.getWorkforcePlatformSnapshot('confirmed','a').agent.version,8);assert.equal(writes,1);assert.equal(reads,0);
 });
+test('employee creation rejects an unknown engine before sending a request', async () => {
+ let calls = 0;
+ globalThis.fetch = async () => { calls++; return Response.json(agent); };
+ const port = api.createWorkforcePlatformActions(() => 'w');
+ await assert.rejects(port.createEmployee({name:'New',modelId:'workspace:m',executionEngine:'unsupported'}));
+ assert.equal(calls, 0);
+});
+
 test('create accepted across workspace switch keeps returned identity with no retry or refresh in new scope',async()=>{
  let w='before',release;const urls=[];globalThis.fetch=async(url,init={})=>{urls.push([url,init.method]);if(init.method!=='POST')throw new Error('详情故障');return new Promise(r=>release=()=>r(Response.json({...agent,id:'created',version:1})));};
  const pending=api.createWorkforcePlatformActions(()=>w).createEmployee({name:'new',modelId:'workspace:m'});w='after';release();const saved=await pending;

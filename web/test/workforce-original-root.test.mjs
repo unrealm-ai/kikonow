@@ -225,6 +225,47 @@ test('Create shows a multiline responsibility example and submits the entered li
  }
 });
 
+for (const source of ['workspace', 'platform']) {
+ test(`employee creation submits Claude Code with an eligible ${source} Messages model`, async () => {
+  const model = { id: 'messages-1', source, name: 'Messages', protocol: 'anthropic_messages',
+   enabled: true, validated: true, is_default: true, ...(source === 'workspace' ? { has_key: true } : {}) };
+  const modelField = source === 'workspace' ? 'model_profile_id' : 'platform_model_id';
+  const m = await mount({
+   overrides: { createEmployee: createWorkforcePlatformPorts().workforceApi.createEmployee },
+   fetchExtra(url, init) {
+    if (url.includes('/model-profiles?include_platform=true')) return Response.json({items:[model], total:1, page:1, page_size:20});
+    if (url.endsWith('/agents') && init.method === 'POST') {
+     return Response.json({...JSON.parse(init.body), id:'employee-2', model_name:model.name, model_available:true, enabled:true, version:1});
+    }
+   },
+  });
+  try {
+   button('+ 新建 AI 员工').click();
+   await pause();
+   const modal = document.querySelector('.n-modal');
+   const name = modal.querySelector('input[placeholder="例如：SRE 故障值班助手"]');
+   name.value = '代码助手';
+   name.dispatchEvent(new window.Event('input', {bubbles:true}));
+   const engine = modal.querySelectorAll('.n-base-selection')[1];
+   engine.dispatchEvent(new window.MouseEvent('click', {bubbles:true}));
+   await pause();
+   engine.dispatchEvent(new window.KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true}));
+   await pause();
+   engine.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+   await pause();
+   assert.match(engine.textContent, /Claude Code/);
+   button('创建并进入渠道配置').click();
+   await pause();
+   const writes = m.requests.filter(r => r.url === '/api/v1/workspaces/workspace-1/agents' && r.init.method === 'POST');
+   assert.equal(writes.length, 1);
+   const payload = JSON.parse(writes[0].init.body);
+   assert.equal(payload.harness, 'claude_code');
+   assert.equal(payload[modelField], model.id);
+   assert.deepEqual(m.errors, []);
+  } finally { await m.cleanup(); }
+ });
+}
+
 test('Basic profile saves multiline responsibilities and retains the separate prompt draft', async () => {
  const m = await mount({props: {selectedEmployeeId: 'employee-1', initialTab: 'persona'}});
  try {

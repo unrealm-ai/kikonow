@@ -135,7 +135,7 @@ const api: Record<keyof typeof zh, string> = {
   'models.codexDefaultEffort': '모델 기본값 ({name})',
   'workforce.actions.engineImmutable': '직원의 엔진은 생성 후 변경할 수 없습니다.',
   'workforce.actions.localCodexThinkingOnly': '로컬 Codex를 사용하는 직원만 추론 강도를 변경할 수 있습니다.',
-  'workforce.actions.engineUnsupported': '플랫폼은 Pi 및 Codex 엔진만 지원합니다.',
+  'workforce.actions.engineUnsupported': '선택한 실행 엔진은 지원되지 않습니다.',
   'models.apiCodexDefaultEffort': '기본값(모델의 기본 추론 강도 사용)',
   'models.claudeCodeDefaultEffort': '기본값(Claude Code의 기본 추론 강도 사용)',
   'models.piDefaultEffort': '기본값(모델이 지원하면 추론 끄기)',

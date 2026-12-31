@@ -144,7 +144,7 @@ const api = {
   'workforce.actions.engineImmutable': '員工的執行引擎不可變更',
   'workforce.actions.localCodexThinkingOnly': '目前執行引擎不支援設定思考強度',
   'workforce.actions.harnessThinkingLevelInvalid': '目前執行引擎不支援此思考強度，請選擇支援的等級',
-  'workforce.actions.engineUnsupported': '目前平台僅支援 Pi 和 Codex 執行引擎',
+  'workforce.actions.engineUnsupported': '不支援所選的執行引擎',
 } as const;
 
 export default api;
