@@ -476,7 +476,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller.abort(); detail
               />
             </NFormItem>
             <div class="editor-check-block">
-              <NCheckbox :checked="saveEnabled" :disabled="needsGitLabSetup" @update:checked="v => form.enabled = v">{{ t('triggers.editor.enableCheckbox') }}</NCheckbox>
+              <NCheckbox :checked="saveEnabled" :disabled="busy || needsGitLabSetup" @update:checked="v => form.enabled = v">{{ t('triggers.editor.enableCheckbox') }}</NCheckbox>
               <p v-if="needsGitLabSetup" class="field-note">{{ t('triggers.editor.gitlabSetupNote') }}</p>
               <p v-else class="field-note">{{ form.config.action === 'send_message' ? t('triggers.editor.enableReminderNote') : t('triggers.editor.enableModelNote') }}</p>
             </div>
@@ -501,7 +501,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller.abort(); detail
             </template>
 
             <template v-else-if="form.config.adapter === 'event'">
-              <NFormItem :label="t('triggers.editor.eventSourceLabel')"><NSelect :value="form.config.source ?? null" :options="sources" :disabled="!!existing" :virtual-scroll="false" @update:value="sourceChanged" /></NFormItem>
+              <NFormItem :label="t('triggers.editor.eventSourceLabel')"><NSelect :value="form.config.source ?? null" :options="sources" :disabled="!!existing || busy" :virtual-scroll="false" @update:value="sourceChanged" /></NFormItem>
               <NFormItem :label="t('triggers.editor.eventPromptLabel')">
                 <NInput :value="form.config.prompt ?? ''" @update:value="v => form.config.prompt=v" type="textarea" maxlength="4000" show-count :autosize="{minRows:3,maxRows:8}"
                   :placeholder="t('triggers.editor.eventPromptPlaceholder')" />
@@ -518,7 +518,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller.abort(); detail
             <template v-else-if="form.config.adapter === 'github_issue'">
               <template v-if="!existing || form.config.repository">
                 <NFormItem :label="t('triggers.editor.githubRepositoryLabel')">
-                  <NInput v-model:value="githubRepository" placeholder="owner/repo" :disabled="!!existing" />
+                  <NInput v-model:value="githubRepository" placeholder="owner/repo" :disabled="!!existing || busy" />
                 </NFormItem>
                 <NFormItem v-if="githubSetupRequired" :label="t('triggers.editor.githubTokenLabel')">
                   <NInput v-model:value="githubToken" type="password" show-password-on="click" :input-props="{ autocomplete: 'off' }" />

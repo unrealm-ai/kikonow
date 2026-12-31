@@ -168,6 +168,58 @@ test('Group delivery shows accepted, sent, failed and unknown independently of t
 test('Group candidate error never becomes empty success or permits saving',async()=>{const m=await mount({handle:url=>url.includes('/trigger-notification-targets?')?Response.json({error:{code:'dependency_unavailable',message:'群目标读取失败'}},{status:503}):null});try{button('新增自动化任务').click();await pause();assert.match(document.body.textContent,/群目标读取失败/);assert.equal(button('创建并启用').disabled,true);assert.equal(m.calls.filter(c=>c.init.method).length,0)}finally{await m.cleanup()}});
 async function choose(index,label){document.querySelectorAll('.n-base-selection')[index].dispatchEvent(new window.MouseEvent('click',{bubbles:true}));await pause();const opt=[...document.querySelectorAll('.n-base-select-option')].reverse().find(o=>o.textContent.trim()===label);assert.ok(opt,label);opt.click();document.body.click();await pause();}
 
+for (const kind of ['schedule', 'event', 'github_issue']) {
+  test(`Pending ${kind} creation locks submitted controls until a failed save returns`, async () => {
+    const pending = Promise.withResolvers();
+    const m = await mount({ handle: (url, init) => {
+      if (init.method === 'POST' && url.endsWith('/triggers')) return pending.promise;
+    }});
+    try {
+      button('新增自动化任务').click();
+      await pause();
+      if (kind === 'schedule') {
+        fill('让员工完成什么工作', '汇总客户日报');
+      } else if (kind === 'event') {
+        await choose(0, '接收外部事件');
+        fill('例如：main 有推送时概括代码变化；新建 Issue 时给出标题和链接。', '报告事件');
+      } else {
+        await choose(0, 'GitHub 新建 Issue');
+        fill('owner/repo', 'acme/project');
+        const password = document.querySelector('input[type=password]');
+        password.value = 'test-pat';
+        password.dispatchEvent(new window.Event('input', { bubbles: true }));
+      }
+      await pause();
+      button('创建并启用').click();
+      await pause();
+      const posts = m.calls.filter(c => c.init.method === 'POST' && c.url.endsWith('/triggers'));
+      assert.equal(posts.length, 1);
+      assert.equal(posts[0].body.enabled, true);
+      const enabled = document.querySelector('.editor-check-block [role=checkbox]');
+      const repository = document.querySelector('input[placeholder="owner/repo"]');
+      if (kind === 'github_issue') assert.equal(repository.disabled, true);
+      if (kind === 'event') {
+        document.querySelectorAll('.trigger-editor-form .n-base-selection')[1].click();
+        await pause();
+        const options = [...document.querySelectorAll('.n-base-select-option')];
+        assert.ok(!options.some(option => option.textContent.includes('其他系统 · Bearer token')));
+      }
+      enabled.click();
+      await pause();
+      assert.equal(enabled.getAttribute('aria-checked'), 'true');
+
+      pending.resolve(Response.json({ error: { code: 'unavailable', message: 'retry' } }, { status: 503 }));
+      await pause();
+      if (kind === 'github_issue') assert.equal(repository.disabled, false);
+      if (kind === 'event') await choose(1, '其他系统 · Bearer token');
+      enabled.click();
+      await pause();
+      assert.equal(enabled.getAttribute('aria-checked'), 'false');
+      assert.ok(button('仅创建'));
+    } finally { await m.cleanup(); }
+  });
+}
+
 test('Existing fixed reminders and new reminder entry are both hidden',async()=>{
   const reminder={...trigger,kind:'schedule',name:'旧提醒',enabled:true,config:{cron:'0 9 * * *',timezone:'Asia/Shanghai',action:'send_message',description:'请更新日报'},allowed_actions:['send_message'],notification_targets:[{conversation_id:'group'}]};
   const m=await mount({handle:(url,init)=>{
