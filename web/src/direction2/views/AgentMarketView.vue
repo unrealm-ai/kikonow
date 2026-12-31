@@ -259,7 +259,14 @@ async function load(){
    return templatesApi.list(w,source,query,signal);
   };
   const [ws,result]=await Promise.all([workspace,list()]);
-  if(current!==epoch||!result)return;role.value=ws.role;items.value=result.items;total.value=result.total;
+  if(current!==epoch||!result)return;
+  // Deleting or editing the last matching draft can remove the current page.
+  const lastPage = Math.max(1, Math.ceil(result.total / result.page_size));
+  if (!result.items.length && page.value > lastPage) {
+   page.value = lastPage;
+   return;
+  }
+  role.value=ws.role;items.value=result.items;total.value=result.total;
   const nextSeen:Record<string,AgentTemplate>={...seenTemplatesById.value};
   for(const tpl of result.items)nextSeen[tpl.id]=tpl;
   seenTemplatesById.value=nextSeen;

@@ -210,6 +210,57 @@ test('employee setup keeps plugin drafts mounted and refreshes readiness only af
  } finally { firstRefresh.resolve(); await m.cleanup(); }
 });
 
+for (const count of [21, 22]) {
+  test(`deleting a workspace draft on page two ${count === 21 ? 'returns to remaining matches' : 'keeps the current page'}`, async () => {
+    const drafts = Array.from({ length: count }, (_, i) => ({
+      ...fixture, id: `draft-${i + 1}`, scope: 'workspace', status: 'draft', is_listed: false, published_version_id: '',
+      content: { ...fixture.content, name: `周报员 ${i + 1}` },
+    }));
+    const m = await mount('owner', undefined, fixture, { initialTab: 'workspace-drafts' }, {
+      employeeFetch(url, init) {
+        const { pathname, searchParams } = new URL(url, 'https://test.invalid');
+        if (pathname.endsWith('/agent-templates')) {
+          const page = Number(searchParams.get('page'));
+          const items = drafts.slice((page - 1) * 20, page * 20);
+          return Response.json({ items, page, page_size: 20, total: drafts.length });
+        }
+        if (pathname.endsWith('/draft-21/versions')) return Response.json({ items: [] });
+        if (pathname.endsWith('/draft-21')) {
+          if (init.method !== 'DELETE') return Response.json(drafts[20]);
+          drafts.splice(20, 1);
+          return new Response(null, { status: 204 });
+        }
+        return Response.json({ role: 'owner' });
+      },
+    });
+    try {
+      const input = document.querySelector('.market .filters input');
+      input.value = '周报';
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+      button('搜索').click();
+      await pause();
+      [...document.querySelectorAll('.n-pagination-item')].find(el => el.textContent.trim() === '2').click();
+      await pause();
+      button('编辑模板').click();
+      await pause();
+      drawerButton('删除未发布模板').click();
+      await pause();
+      document.querySelector('.n-popconfirm button.n-button--primary-type').click();
+      await pause();
+
+      assert.equal(m.calls.filter(c => c.init.method === 'DELETE').length, 1);
+      const cards = document.querySelectorAll('.template-card');
+      assert.equal(cards.length, count === 21 ? 20 : 1);
+      assert.ok(cards[0].textContent.includes(count === 21 ? '周报员 1' : '周报员 22'));
+      const last = m.calls.filter(c => c.url.includes('/agent-templates?')).at(-1);
+      const params = new URL(last.url, 'https://test.invalid').searchParams;
+      assert.equal(params.get('page'), count === 21 ? '1' : '2');
+      assert.equal(params.get('q'), '周报');
+      assert.equal(params.get('status'), 'draft');
+    } finally { await m.cleanup(); }
+  });
+}
+
 test('a member opening a draft link only reads published workspace templates', async()=>{
  const m=await mount('member',undefined,fixture,{initialTab:'workspace-drafts'});
  try {
