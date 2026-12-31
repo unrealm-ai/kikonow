@@ -179,6 +179,61 @@ test('Email invite option follows mail capability and fails closed; historical e
   app.unmount();host.remove();await new Promise(r=>setTimeout(r,30));
  }
 });
+test('Refreshing invitation status restores email actions after an options failure and hides them when mail is disabled',async()=>{
+  let options = Response.json({error:{code:'unavailable',message:'unavailable'}},{status:503});
+  const writes = [];
+  globalThis.fetch = async (url,init) => {
+    if (init.method === 'POST') writes.push(url);
+    if (url.endsWith('/auth/options')) return options;
+    if (url.includes('/invitations?')) return Response.json({items:[
+      {id:'old',kind:'email',email:'history@example.test',delivery_status:'failed',status:'pending',role:'member',expires_at:'2030-01-01'}
+    ],total:1});
+    if (url.includes('/members?')) return Response.json({items:[],total:0});
+    return Response.json({id:'w',name:'Workspace',role:'owner',version:1});
+  };
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const app = createApp({render:()=>h(NMessageProvider,null,{default:()=>h(SettingsView,{workspaceId:'w',user:{id:'u'},initialTab:'members'})})});
+  app.provide('d2DraftGuard',{register(){},unregister(){}});
+  const button = label => [...host.querySelectorAll('button')].find(b=>b.textContent.includes(label));
+  const tick = async () => { await new Promise(resolve=>setImmediate(resolve)); await nextTick(); };
+  const refresh = async response => {
+    options = response;
+    button('刷新状态').click();
+    await tick();
+    assert.match(host.textContent,/history@example.test/);
+  };
+  try {
+    app.mount(host);
+    await tick();
+    assert.match(host.textContent,/邮件未启用/);
+    assert.equal(button('重试发送'),undefined);
+    for (const enabled of [true,false]) {
+      await refresh(Response.json({email_code_enabled:enabled}));
+      assert.equal(!!button('重试发送'),enabled);
+      assert.equal(host.textContent.includes('邮件未启用'),!enabled);
+    }
+    const earlier = Promise.withResolvers();
+    await refresh(earlier.promise);
+    assert.equal(button('重试发送'),undefined);
+    assert.doesNotMatch(host.textContent,/邮件未启用/);
+    await refresh(Response.json({email_code_enabled:true}));
+    button('邀请成员').click();
+    await tick();
+    const addresses = document.querySelector('.n-modal textarea');
+    assert.ok(addresses);
+    addresses.value = 'guest@example.test';
+    addresses.dispatchEvent(new window.Event('input',{bubbles:true}));
+    earlier.resolve(Response.json({email_code_enabled:false}));
+    await tick();
+    assert.equal(document.querySelector('.n-modal textarea')?.value,'guest@example.test');
+    assert.ok(button('重试发送'));
+    assert.deepEqual(writes,[]);
+  } finally {
+    app.unmount();
+    host.remove();
+  }
+});
 test('Email invitation safely resets password then logs in before retrying same token',async()=>{
  const calls=[],completed=[];let verified=false,invalidated=0;
  globalThis.fetch=async(url,init)=>{calls.push({url,body:init.body?JSON.parse(init.body):null});

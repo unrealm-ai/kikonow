@@ -17,11 +17,15 @@ onUnmounted(() => {
   clearTimeout(copiedTimer);
   controller.abort();
 });
-const mailEnabled = ref(false);
-onMounted(async () => {
-  try { mailEnabled.value = (await platformAuth.getConfig()).email_code_enabled === true; }
-  catch { mailEnabled.value = false; }
-});
+const mailEnabled = ref<boolean | null>(null);
+let mailRequest = 0;
+async function loadMailOptions() {
+  const seq = ++mailRequest;
+  mailEnabled.value = null;
+  const config = await platformAuth.getConfig().catch(() => null);
+  if (seq === mailRequest && !signal.aborted) mailEnabled.value = config?.email_code_enabled === true;
+}
+onMounted(loadMailOptions);
 const addresses = ref('');
 const emails = computed(() => [...new Set(addresses.value.trim().toLowerCase().split(/[\s,;\uff0c\uff1b]+/).filter(Boolean))]);
 const targeted = computed(() => mailEnabled.value && addresses.value.trim() !== '');
@@ -87,6 +91,11 @@ async function load() {
   finally { if (seq === request) loading.value = false; }
 }
 watch(page, load, {immediate:true});
+function refresh() {
+  if (open.value || retryTarget.value) return;
+  void loadMailOptions();
+  void load();
+}
 const valid = computed(() => validEmails.value && days.value !== null && Number.isInteger(days.value) && days.value >= 1 && days.value <= 180);
 async function generate() {
   if (!valid.value || busy.value || created.value) return;
@@ -141,9 +150,9 @@ async function update(i: WorkspaceInvitation, action: 'retry'|'revoke') {
       <strong>{{ t('settings.invitations.title') }}</strong>
       <span class="sub-desc">{{ t('settings.invitations.desc') }}</span>
     </div>
-    <NButton size="small" secondary :loading="loading" @click="load">{{ t('settings.invitations.refreshStatus') }}</NButton>
+    <NButton size="small" secondary :loading="loading" @click="refresh">{{ t('settings.invitations.refreshStatus') }}</NButton>
   </div>
-  <NAlert v-if="listError" type="error">{{ listError }} <NButton text @click="load">{{ t('common.action.retry') }}</NButton></NAlert>
+  <NAlert v-if="listError" type="error">{{ listError }} <NButton text @click="refresh">{{ t('common.action.retry') }}</NButton></NAlert>
   <div class="members-table-card">
     <table class="custom-d2-table">
       <thead><tr><th>{{ t('settings.invitations.colTarget') }}</th><th>{{ t('settings.shared.colWorkspaceRole') }}</th><th>{{ t('settings.invitations.colStatus') }}</th><th>{{ t('settings.invitations.colExpiresAt') }}</th><th>{{ t('settings.invitations.colEmailStatus') }}</th><th class="col-actions">{{ t('settings.shared.colActions') }}</th></tr></thead>
@@ -175,7 +184,7 @@ async function update(i: WorkspaceInvitation, action: 'retry'|'revoke') {
                 <span class="status-dot" :class="'dot--' + deliveryClass(i)"></span>
                 <span>{{ i.kind === 'link' ? t('settings.invitations.delivery.noEmail') : delivery[i.delivery_status] || i.delivery_status }}</span>
               </span>
-              <small v-if="i.kind === 'email' && !mailEnabled" class="muted-text">{{ t('settings.invitations.mailDisabledTag') }}</small>
+              <small v-if="i.kind === 'email' && mailEnabled === false" class="muted-text">{{ t('settings.invitations.mailDisabledTag') }}</small>
             </div>
           </td>
           <td class="col-actions">
