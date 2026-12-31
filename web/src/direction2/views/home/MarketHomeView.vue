@@ -307,6 +307,8 @@ function runReal(key: ScenarioKey) {
 function customEmployee() {
   const text = t('home.custom.prompt');
   if (assistantReady.value) { emit('openAssistant', text); return; }
+  if (prompt.value.trim()) { message.warning(t('home.match.assistantUnavailable')); return; }
+  dismissMatch();
   prompt.value = text;
   scrollToSection('home-top');
   composerInput.value?.focus();

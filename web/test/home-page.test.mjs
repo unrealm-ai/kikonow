@@ -601,6 +601,22 @@ test('signed-in members on / get workspace data, restored work, and view=templat
     assert.equal(m.host.querySelector('textarea').value, '把这周的工单整理成周报', 'work typed before sign-in is restored');
     assert.match(m.host.textContent, /推荐的 AI 员工/);
 
+    const composer = m.host.querySelector('.composer textarea');
+    const customize = button(m.host, '对话定制专属员工');
+    customize.click();
+    await wait();
+    assert.equal(composer.value, '把这周的工单整理成周报', 'an unavailable assistant must not replace restored work');
+    assert.match(document.body.textContent, /KIKO 助手暂不可用/);
+    assert.ok(m.host.querySelector('.match'));
+
+    composer.value = '';
+    composer.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await nextTick();
+    customize.click();
+    await nextTick();
+    assert.match(composer.value, /帮我建一位专属 AI 员工/);
+    assert.ok(!m.host.querySelector('.match'), 'the example should not show matches for the previous task');
+
     // Template management moves to view=templates (AgentMarketView) inside the workbench shell.
     button(m.host, '模板管理').click();
     await wait(100);
