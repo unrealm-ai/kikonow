@@ -10,6 +10,7 @@ const emit=defineEmits<{close:[]}>();
 const items=ref<PluginAccount[]>([]), target=ref<Plugin>(),error=ref(''),loading=ref(true);
 const selectedAuthorization = ref<string>();
 const creatingAuthorization = ref(false);
+const accountBusy = ref(false);
 let epoch=0;
 let selectionEpoch = 0;
 function openNew() {
@@ -50,6 +51,7 @@ async function edit(account: PluginAccount) {
 watch(() => [activeWorkspaceId.value, props.plugin], () => {
   ++selectionEpoch;
   target.value = undefined;
+  accountBusy.value = false;
   selectedAuthorization.value = undefined;
   creatingAuthorization.value = false;
   items.value = [];
@@ -58,12 +60,13 @@ watch(() => [activeWorkspaceId.value, props.plugin], () => {
 onUnmounted(() => { ++epoch; ++selectionEpoch; });
 </script>
 <template>
-<NDrawer :show="true" :width="'min(580px,95vw)'" @update:show="emit('close')">
-<NDrawerContent :title="t('resources.sharedConnections.title')" closable>
+<NDrawer :show="true" :width="'min(580px,95vw)'" :mask-closable="!accountBusy" :close-on-esc="!accountBusy"
+  @update:show="show => { if (!show && !accountBusy) emit('close') }">
+<NDrawerContent :title="t('resources.sharedConnections.title')" :closable="!accountBusy">
 <NAlert v-if="error" type="error">{{error}}</NAlert>
 <template v-if="target"><h3>{{target.name}} · {{ t('common.unit.version', { version: target.version }) }}</h3>
-<PlatformPluginAccount :key="`${target.version_id}:${creatingAuthorization ? 'new' : selectedAuthorization || ''}`" employee-id="" :plugin="target" :version-id="target.version_id" :can-manage="true" :authorization-id="selectedAuthorization" :create-authorization="creatingAuthorization" @account="accountChanged"/>
-<NButton @click="target=undefined">{{ t('resources.sharedConnections.back') }}</NButton></template>
+<PlatformPluginAccount :key="`${target.version_id}:${creatingAuthorization ? 'new' : selectedAuthorization || ''}`" employee-id="" :plugin="target" :version-id="target.version_id" :can-manage="true" :authorization-id="selectedAuthorization" :create-authorization="creatingAuthorization" @account="accountChanged" @busy="accountBusy=$event"/>
+<NButton :disabled="accountBusy" @click="target=undefined">{{ t('resources.sharedConnections.back') }}</NButton></template>
 <template v-else>
 <NButton v-if="props.plugin && props.plugin.auth_type!=='none'" type="primary" size="small" @click="openNew">{{ t('resources.sharedConnections.create') }}</NButton>
 <p v-if="loading">{{ t('resources.sharedConnections.loading') }}</p><p v-else-if="!items.length">{{ t('resources.sharedConnections.empty') }}</p>

@@ -274,6 +274,73 @@ for (const staleFailure of [false, true]) {
   });
 }
 
+for (const exit of ['back', 'backdrop']) {
+  test(`shared connection save stays open on ${exit} until the response arrives`, async () => {
+    let account = {
+      id:'A', name:'原连接', authorization_id:'grant-A', plugin_id:plugin.id, plugin_version_id:plugin.version_id,
+      version:1, enabled:true, validated:true, tools:[],
+    };
+    const pending = Promise.withResolvers();
+    const writes = [];
+    const m = await mount(PlatformPluginsPanel, {handle(url, init, body) {
+      if (url.endsWith('/plugin-accounts')) return Response.json({items:[account]});
+      if (url.includes('/plugins/plugin/versions?')) return Response.json(page([plugin]));
+      if (url.includes('/plugin-accounts/plugin?')) return Response.json(account);
+      if (url.endsWith('/plugin-accounts/plugin') && init.method === 'PUT') {
+        writes.push({body, signal:init.signal});
+        if (writes.length === 1) return pending.promise;
+        return Response.json(account);
+      }
+    }});
+    try {
+      button('空间连接').click();
+      await pause();
+      document.querySelector('.resource-detail-row button').click();
+      await pause();
+      const field = [...document.querySelectorAll('.resource-form-label input')].find(el => el.value === '原连接');
+      field.value = '日报连接';
+      field.dispatchEvent(new window.Event('input', {bubbles:true}));
+      await pause();
+      const save = () => button('测试并保存为空间共享账号');
+      const back = () => button('返回连接列表');
+      const close = () => document.querySelector('.n-drawer-header__close');
+      assert.ok(close());
+      save().click();
+      await pause();
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0].body.name, '日报连接');
+      if (exit === 'back') back().click();
+      else document.querySelector('.n-drawer-mask').click();
+      await pause();
+      assert.equal(writes[0].signal.aborted, false);
+      assert.equal(back().disabled, true);
+      assert.equal(close(), null);
+
+      if (exit === 'backdrop') {
+        pending.resolve(Response.json({error:{message:'连接测试失败'}}, {status:422}));
+        await pause();
+        assert.match(document.querySelector('.n-drawer').textContent, /连接测试失败/);
+        assert.equal(field.value, '日报连接');
+        assert.equal(back().disabled, false);
+        assert.ok(close());
+        assert.equal(writes.length, 1);
+      }
+      account = {...account, name:'日报连接', version:2};
+      if (exit === 'backdrop') save().click();
+      else pending.resolve(Response.json(account));
+      await pause();
+      assert.equal(writes.length, exit === 'backdrop' ? 2 : 1);
+      assert.equal(back().disabled, false);
+      back().click();
+      await pause();
+      assert.equal(document.querySelector('.resource-detail-row strong').textContent, '日报连接');
+      close().click();
+      await pause();
+      assert.equal(document.querySelector('.n-drawer'), null);
+    } finally { pending.resolve(Response.json(account)); await m.cleanup(); }
+  });
+}
+
 test('Catalog cards share the selected summary with details and keep authored workspace copy', async () => {
   const official = {...plugin, id:'git', name:'GitHub', scope:'official', assigned_agent_count:2,
     shared_connection_state:'revoked', card:{category:'dev',summary_zh:'读取仓库改动',summary_en:'Read repository changes',highlights:'PR 和提交记录'}};
