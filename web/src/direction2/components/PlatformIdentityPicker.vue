@@ -27,6 +27,7 @@ const now = ref(Date.now());
 const timer = setInterval(() => { now.value = Date.now(); }, 1000);
 const verificationPending = computed(() => verification.value?.status === 'pending' && Date.parse(verification.value.expires_at) > now.value);
 let generation = 0, read = 0, controller = new AbortController(), seen = new Set<string>();
+let appliedQuery = '';
 const requests = new Map<string, string>();
 const labels = computed<Record<UsageChannel, string>>(() => ({
   web: t('common.channel.web'),
@@ -45,6 +46,7 @@ const departmentAvailable = computed(() => props.kind === 'people' && props.incl
 const writable = computed(() => !props.disabled && !busy.value);
 function reset() {
   ++generation; ++read; controller.abort(); controller = new AbortController();
+  appliedQuery = '';
   rows.value = []; next.value = null; seen = new Set(); error.value = ''; busy.value = false; loaded.value = false; limited.value = false;
   directoryStatus.value = undefined; snapshotVersion.value = undefined; verification.value = undefined;
   refreshJob.value = ''; refreshStatus.value = ''; discoveryCursor.value = ''; discoverySeen = new Set(); feishuGroupSource.value = undefined; requests.clear();
@@ -54,7 +56,8 @@ function fail(e: unknown) {
   if (e instanceof D2ApiError && [401, 403].includes(e.status)) { rows.value = []; next.value = null; emit('revoked'); }
 }
 async function search(more = false) {
-  if (!writable.value || (props.kind === 'people' && source.value?.available === false) || (channel.value === 'wecom' && props.kind === 'people' && !query.value.trim())) return;
+  const term = more ? appliedQuery : query.value.trim();
+  if (!writable.value || (props.kind === 'people' && source.value?.available === false) || (channel.value === 'wecom' && props.kind === 'people' && !term)) return;
   if (props.kind === 'groups' && channel.value === 'feishu') {
     if (!feishuGroupSource.value) { await refresh(); return; }
     if (feishuGroupSource.value === 'provider') return; // Search loaded live results locally.
@@ -67,7 +70,7 @@ async function search(more = false) {
     const result = await selectorsApi.search(
       props.workspace, props.employeeId,
       props.kind === 'groups' ? 'groups' : departments.value && departmentAvailable.value ? 'departments' : 'people',
-      channel.value, query.value.trim(), cursor, props.purpose, controller.signal,
+      channel.value, term, cursor, props.purpose, controller.signal,
       more ? snapshotVersion.value : undefined,
       departments.value && departmentAvailable.value ? trail.value.at(-1)?.ref.external_id || '' : undefined
     );
@@ -75,6 +78,7 @@ async function search(more = false) {
     if (!Array.isArray(result.items)) throw new Error(t('channels.identityPicker.invalidResponse'));
     if (more && snapshotVersion.value !== undefined && result.snapshot_version !== snapshotVersion.value) { rows.value = []; throw new Error(t('channels.identityPicker.snapshotChanged')); }
     if (result.next_cursor && (result.next_cursor === cursor || seen.has(result.next_cursor))) throw new Error(t('channels.identityPicker.duplicateCursor'));
+    appliedQuery = term;
     seen.add(cursor); snapshotVersion.value = result.snapshot_version;
     rows.value = [...rows.value.filter(v => !result.items.some(i => selectorKey(i.ref) === selectorKey(v.ref))), ...result.items];
     next.value = result.next_cursor || null; loaded.value = true; limited.value = !!result.limited;

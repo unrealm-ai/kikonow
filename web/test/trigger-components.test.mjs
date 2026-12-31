@@ -241,6 +241,47 @@ test('Feishu provider failure labels and uses the observed fallback',async()=>{
   } finally {await m.cleanup()}
 });
 test('Repeated Feishu discovery cursor is rejected without claiming complete groups',async()=>{const m=await mount({handle:url=>url.endsWith('/groups/discover')?Response.json({source:'provider',items:[],next_cursor:'same'}):null});try{button('新增自动化任务').click();await pause();await choose(document.querySelectorAll('.n-base-selection').length-1,'飞书');button('继续刷新飞书群').click();await pause();assert.match(document.body.textContent,/群刷新游标重复/);assert.equal(button('移除此群'),undefined)}finally{await m.cleanup()}});
+test('Group candidate pagination uses the submitted search and drops late results after switching channels', async () => {
+  const requests = [];
+  const late = Promise.withResolvers();
+  const m = await mount({handle: url => {
+    if (!url.includes('/selectors/groups?')) return;
+    const params = new URL(url, 'http://localhost').searchParams;
+    const provider = params.get('provider'), q = params.get('q'), cursor = params.get('cursor');
+    requests.push([provider, q, cursor]);
+    if (cursor && q !== '研发') return Response.json({error:{code:'invalid_cursor',message:'群分页游标无效'}}, {status:400});
+    if (cursor) return Response.json({items:[candidate('second', 'web', '研发二群')], next_cursor:null});
+    if (q === '研发') return Response.json({items:[candidate('first', 'web', '研发一群')], next_cursor:'more'});
+    if (q === '销售') return late.promise;
+    return Response.json({items:provider === 'dingtalk' ? [candidate('dt', provider, '钉钉群')] : [], next_cursor:null});
+  }});
+  try {
+    button('新增自动化任务').click();
+    await pause();
+    const input = '搜索员工所在群名称或 ID';
+    const names = () => [...document.querySelectorAll('.identity-picker .picker-row-title strong')].map(el => el.textContent);
+    fill(input, '研发');
+    button('搜索候选').click();
+    await pause();
+    fill(input, '销售');
+    button('继续读取候选').click();
+    await pause();
+    assert.deepEqual(requests.at(-1), ['web', '研发', 'more']);
+    assert.deepEqual(names(), ['研发一群', '研发二群']);
+    assert.equal(document.querySelector('.identity-picker input[placeholder]').value, '销售');
+
+    button('搜索候选').click();
+    await pause();
+    assert.deepEqual(requests.at(-1), ['web', '销售', null]);
+    await choose(document.querySelectorAll('.n-base-selection').length - 1, '钉钉');
+    late.resolve(Response.json({items:[candidate('late', 'web', '销售群')], next_cursor:'old'}));
+    await pause();
+    assert.deepEqual(requests.at(-1), ['dingtalk', '', null]);
+    assert.deepEqual(names(), ['钉钉群']);
+    assert.ok(!button('继续读取候选'));
+  } finally { await m.cleanup(); }
+});
+
 test('Unified group candidates use cursor pagination beyond initial page',async()=>{const m=await mount({handle:url=>url.includes('/selectors/groups?')?Response.json(url.includes('cursor=page-2')?{items:[candidate('dt-last','dingtalk')],next_cursor:null}:{items:[candidate('web-1')],next_cursor:'page-2'}):null});try{button('新增自动化任务').click();await pause();button('继续读取候选').click();await pause();assert.equal(button('继续读取候选'),undefined);assert.ok(m.calls.some(c=>c.url.includes('cursor=page-2')));document.querySelectorAll('.identity-picker li button')[1].click();await pause();assert.deepEqual(m.calls.find(c=>c.url.endsWith('/trigger-group-candidates/resolve')).body,{provider:'dingtalk',candidate_id:'dt-last'})}finally{await m.cleanup()}});
 test('Candidate pagination loop discards candidates without deleting existing targets',async()=>{const m=await mount({handle:url=>url.includes('/selectors/groups?')?Response.json({items:[candidate('g')],next_cursor:'same'}):null});try{button('新增自动化任务').click();await pause();button('继续读取候选').click();await pause();assert.match(document.body.textContent,/候选分页游标重复/);assert.equal(button('继续读取候选'),undefined);assert.equal(button('选择'),undefined);assert.equal(button('移除此群'),undefined)}finally{await m.cleanup()}});
 test('Web employee-group metadata can be configured without reading operator membership or messages',async()=>{const m=await mount({handle:url=>url.includes('/selectors/groups?')?Response.json({items:[candidate('employee-group','web','员工加入但管理员未加入')],next_cursor:null}):null});try{button('新增自动化任务').click();await pause();assert.match(document.body.textContent,/管理员无需本人入群/);assert.match(document.body.textContent,/不授予读取群消息的权限/);button('选择').click();await pause();assert.ok(button('移除此群'));assert.equal(m.calls.some(c=>/\/messages|\/members/.test(c.url)),false);assert.deepEqual(m.calls.find(c=>c.url.endsWith('/trigger-group-candidates/resolve')).body,{provider:'web',candidate_id:'employee-group'})}finally{await m.cleanup()}});
