@@ -108,7 +108,10 @@ const reportCursor = ref<string | null>(null);
 const renameOpen = ref(false);
 const title = ref('');
 const renameRevision = ref('');
-const busy = ref(false);
+type RecordPage = 'inputs' | 'reports';
+const requestedPage = ref<RecordPage>();
+const writing = ref(false);
+const busy = computed(() => writing.value || !!requestedPage.value);
 const refreshing = ref(false);
 let generation = 0;
 let controller = new AbortController();
@@ -230,12 +233,21 @@ async function refresh(reset = false) {
   } finally {
     if (g === generation) {
       loading.value = false;
-      refreshing.value = false;
-      if (refreshAfterWrite) {
-        refreshAfterWrite = false;
-        void refresh();
-      }
+      finishRead();
     }
+  }
+}
+
+function finishRead() {
+  // A click during a refresh must use the cursor that came back with the visible records.
+  if (requestedPage.value) {
+    void readMore(requestedPage.value);
+    return;
+  }
+  refreshing.value = false;
+  if (refreshAfterWrite) {
+    refreshAfterWrite = false;
+    void refresh();
   }
 }
 
@@ -261,16 +273,24 @@ async function load() {
   renameOpen.value = false;
   refreshing.value = false;
   loading.value = true;
+  requestedPage.value = undefined;
   inputCursor.value = null;
   reportCursor.value = null;
   await refresh(true);
 }
 
-async function more(kind: 'inputs' | 'reports') {
+function more(kind: RecordPage) {
+  if (!detail.value || busy.value) return;
+  requestedPage.value = kind;
+  actionError.value = '';
+  if (!refreshing.value) void readMore(kind);
+}
+
+async function readMore(kind: RecordPage) {
   const d = detail.value, g = generation;
-  if (!d || busy.value || refreshing.value) return;
-  busy.value = true;
+  refreshing.value = true;
   try {
+    if (!d || d.inline || d.card_facts_only) return;
     const cursor = kind === 'inputs' ? inputCursor.value : reportCursor.value;
     if (!cursor) return;
     if (kind === 'inputs') {
@@ -289,7 +309,10 @@ async function more(kind: 'inputs' | 'reports') {
   } catch (e) {
     if (g === generation) actionError.value = fail(e);
   } finally {
-    if (g === generation) busy.value = false;
+    if (g === generation) {
+      requestedPage.value = undefined;
+      finishRead();
+    }
   }
 }
 
@@ -308,7 +331,7 @@ async function action(kind: 'rename' | 'archive' | 'withdraw', input = '') {
   if (kind === 'archive' && !canArchive.value) return;
   if (kind === 'rename' && (!canRename.value || !title.value.trim() || !renameRevision.value)) return;
   if (kind === 'withdraw' && !inputs.value.some(item => item.id === input && canWithdraw(item))) return;
-  busy.value = true;
+  writing.value = true;
   actionError.value = '';
   notice.value = '';
   try {
@@ -325,7 +348,7 @@ async function action(kind: 'rename' | 'archive' | 'withdraw', input = '') {
       await refresh();
     }
   } finally {
-    if (g === generation) busy.value = false;
+    if (g === generation) writing.value = false;
   }
 }
 
@@ -535,7 +558,7 @@ function isTabActive(id: 'process' | 'artifacts' | 'status' | 'inputs' | 'report
   return showDualSurface.value ? surfaceTab.value === id : tab.value === id;
 }
 
-if (!guest) watch(() => [props.workspaceId, props.taskId], () => { busy.value = false; void load(); }, { immediate: true });
+if (!guest) watch(() => [props.workspaceId, props.taskId], () => { writing.value = false; void load(); }, { immediate: true });
 watch(() => props.initialTurnId, v => { turn.value = v || ''; });
 watch(turn, () => { historicalRevision++; historicalReport.value = null; void refreshHistoricalReport(); });
 onMounted(() => {

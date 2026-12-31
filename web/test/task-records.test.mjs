@@ -630,6 +630,102 @@ test('historical report selection opens full Session waterfall without turn filt
     assert.doesNotMatch(m.host.textContent,/任务已完成/);
   } finally { await m.cleanup(); }
 });
+for (const [kind, tab, label] of [
+  ['inputs', '输入记录', '加载更多输入'],
+  ['reports', '主会话回报', '加载更多回报'],
+]) {
+  test(`task detail pagination uses the refreshed ${kind} cursor for a click during polling`, async () => {
+    const cursors = [];
+    let finishRefresh;
+    const page = (id, next_cursor) => Response.json({ next_cursor, items: [kind === 'inputs'
+      ? { id, seq: id, status: 'processed', text: '输入内容 ' + id }
+      : { source_input_id: id, status: 'suppressed', outcome: 'completed', reason: '回报原因 ' + id }] });
+    const m = await mount(Detail, url => {
+      if (!url.includes('/' + kind + '?')) return null;
+      const cursor = new URL(url, window.location.href).searchParams.get('cursor') || '';
+      cursors.push(cursor);
+      if (cursor) return page('1', null);
+      if (cursors.length === 1) return page('2', 'old');
+      return new Promise(resolve => { finishRefresh = resolve; });
+    });
+    try {
+      button(tab).click();
+      await nextTick();
+      document.dispatchEvent(new window.Event('visibilitychange'));
+      await wait();
+      assert.equal(typeof finishRefresh, 'function');
+      button(label).click();
+      button(label).click();
+      await nextTick();
+      assert.deepEqual(cursors, ['', '']);
+      finishRefresh(page('3', 'fresh'));
+      await wait();
+      assert.deepEqual(cursors, ['', '', 'fresh']);
+      const records = [...m.host.querySelectorAll('.records article')];
+      assert.equal(records.length, 2);
+      assert.match(records[0].textContent, /(?:输入内容|回报原因) 3/);
+      assert.match(records[1].textContent, /(?:输入内容|回报原因) 1/);
+      assert.equal(button(label), undefined);
+    } finally { await m.cleanup(); }
+  });
+}
+
+test('task detail pagination does not let a poll collapse an expanded input list', async () => {
+  let finishPage, finishPoll;
+  const page = (id, next_cursor) => Response.json({
+    items: [{ id, seq: id, status: 'processed', text: '输入内容 ' + id }], next_cursor,
+  });
+  const m = await mount(Detail, url => {
+    if (!url.includes('/inputs?')) return null;
+    if (url.includes('cursor=older')) return new Promise(resolve => { finishPage = resolve; });
+    if (finishPage) return new Promise(resolve => { finishPoll = resolve; });
+    return page('2', 'older');
+  });
+  try {
+    button('输入记录').click();
+    await nextTick();
+    button('加载更多输入').click();
+    await wait();
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await wait();
+    finishPage(page('1', null));
+    await wait();
+    assert.match(m.host.querySelector('.records').textContent, /输入内容 1/);
+    finishPoll?.(page('2', 'older'));
+    await wait();
+    assert.match(m.host.querySelector('.records').textContent, /输入内容 1/);
+    assert.equal(button('加载更多输入'), undefined);
+  } finally { await m.cleanup(); }
+});
+
+test('task detail pagination discards a queued click when another task opens', async () => {
+  let finish, reads = 0;
+  const m = await mount(Detail, url => {
+    if (url.endsWith('/tasks/one') && ++reads === 2) return new Promise(resolve => { finish = resolve; });
+    if (url.includes('/inputs?')) return Response.json({
+      items: [{ id: '2', seq: '2', status: 'processed', text: '最新输入' }], next_cursor: 'older',
+    });
+  });
+  try {
+    button('输入记录').click();
+    await nextTick();
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await wait();
+    button('加载更多输入').click();
+    await nextTick();
+    assert.ok(button('加载更多输入').disabled);
+    m.props.value = { workspaceId: 'w', taskId: 'two' };
+    await wait();
+    finish(Response.json(task()));
+    await wait();
+    button('输入记录').click();
+    await nextTick();
+    assert.equal(button('加载更多输入').disabled, false);
+    assert.ok(!m.calls.some(c => c.url.includes('cursor=older')));
+    assert.match(m.host.textContent, /任务 two/);
+  } finally { await m.cleanup(); }
+});
+
 test('input records withdraw only queued inputs and report states preserve pending, historical and suppressed facts',async()=>{
   const m=await mount(Detail,url=>url.includes('/inputs?')?Response.json({items:[{id:'q',seq:'1',status:'queued',text:'补充要求',delivery_mode:'queue',turn_id:null},{id:'p',seq:'2',status:'processed',text:'已处理输入',delivery_mode:'steer',turn_id:'t'}],next_cursor:null}):url.includes('/reports?')?Response.json({items:[{source_input_id:'i1',source_input_seq:'1',status:'not_enabled',outcome:'completed'},{source_input_id:'i2',source_input_seq:'2',status:'suppressed',outcome:'failed',reason:'target_archived'},{source_input_id:'i3',source_input_seq:'3',status:'pending',outcome:'completed'}],next_cursor:null}):null);
   try {button('输入记录').click();await wait();assert.equal([...m.host.querySelectorAll('button')].filter(b=>b.textContent==='撤回此输入').length,1);button('撤回此输入').click();await wait();assert.ok(m.calls.some(c=>c.url.endsWith('/inputs/q/withdraw')&&c.init.headers.get('X-CSRF-Protection')==='1'));button('主会话回报').click();await wait();assert.match(m.host.textContent,/历史输入未启用回报/);assert.match(m.host.textContent,/未回报到主会话/);assert.match(m.host.textContent,/等待回报补偿/);}finally{await m.cleanup();}
