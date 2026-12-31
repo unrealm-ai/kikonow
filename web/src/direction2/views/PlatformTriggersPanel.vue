@@ -184,6 +184,7 @@ async function addCandidate(c: SelectionCandidate) {
 }
 
 const dirty = computed(() => JSON.stringify(form.value) !== baseline.value);
+const missingSchedule = computed(() => form.value.kind === 'schedule' && !form.value.config.cron?.trim());
 const allowed = computed(() => props.canManage && !denied.value);
 const actionLabels = computed<Record<string, string>>(() => ({
   create_task: t('triggers.action.createTask'),
@@ -230,7 +231,7 @@ function discard() {
   error.value = '';
   existing.value = undefined; form.value = fresh(); baseline.value = JSON.stringify(form.value);
 }
-const closeEditor = useDraftClose(t('triggers.draftLabel'), editor, dirty, busy, discard, save);
+const closeEditor = useDraftClose(t('triggers.draftLabel'), editor, dirty, busy, discard, save, () => !missingSchedule.value);
 function open(row?: Trigger) {
   if (!allowed.value || busy.value) return;
   eventSample.value = '';
@@ -260,6 +261,7 @@ async function save() {
   if (!allowed.value || busy.value || targetsLoading.value || !!targetsError.value) return false;
   if (githubSetupRequired.value && (!githubRepository.value.trim() || !githubToken.value.trim())) { error.value = t('triggers.error.githubSetupRequired'); return false; }
   if (!form.value.name.trim()) { error.value = t('triggers.error.nameRequired'); return false; }
+  if (missingSchedule.value) return false;
   if (form.value.config.adapter === 'event' && !form.value.config.prompt?.trim()) {
     error.value = t('triggers.error.promptRequired'); return false;
   }
@@ -566,7 +568,7 @@ onUnmounted(() => { ++generation; ++detailGeneration; controller.abort(); detail
               <NAlert v-if="error" type="error">{{ error }}</NAlert>
               <div class="btn-group">
                 <NButton :disabled="busy" @click="closeEditor">{{ t('triggers.editor.closeButton') }}</NButton>
-                <NButton type="primary" :loading="busy" :disabled="busy || targetsLoading || !!targetsError" @click="save">{{ existing ? t('triggers.editor.saveButton') : saveEnabled ? t('triggers.editor.createAndEnableButton') : t('triggers.editor.createOnlyButton') }}</NButton>
+                <NButton type="primary" :loading="busy" :disabled="busy || targetsLoading || !!targetsError || missingSchedule" @click="save">{{ existing ? t('triggers.editor.saveButton') : saveEnabled ? t('triggers.editor.createAndEnableButton') : t('triggers.editor.createOnlyButton') }}</NButton>
               </div>
             </div>
           </template>

@@ -1,12 +1,15 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { NInput, NInputNumber, NSelect } from 'naive-ui';
 import { t } from '../i18n';
 import { cronClock, describeCron, readBasicCron, writeBasicCron, type BasicCron, type CronMode } from './trigger-cron';
 
 const props = defineProps<{ value: string; disabled?: boolean }>();
 const emit = defineEmits<{ 'update:value': [string] }>();
-const parsed = computed(() => readBasicCron(props.value));
+// Keep the calendar controls editable while an empty clock has no valid Cron expression.
+const pendingCalendar = shallowRef<BasicCron>();
+const parsed = computed(() => props.value ? readBasicCron(props.value) : pendingCalendar.value);
+watch(() => props.value, value => { if (value) pendingCalendar.value = undefined; });
 const choices = computed(() => [
   { value: 'hourly', label: t('triggers.cron.mode.hourly') },
   { value: 'daily', label: t('triggers.cron.mode.daily') },
@@ -26,18 +29,28 @@ const weekdays = computed(() => WEEKDAY_ORDER.map(({ value, key }) => ({ value, 
 const dates = computed(() => Array.from({ length: 31 }, (_, i) => ({ value: i + 1, label: t('triggers.cron.dayOfMonth', { day: i + 1 }) })));
 function setMode(mode: CronMode) {
   const current = parsed.value ?? {mode:'daily',hour:9,minute:0,days:[]};
-  emit('update:value', writeBasicCron({...current, mode, days: mode === current.mode ? current.days : [1]}));
+  updateCalendar({...current, mode, days: mode === current.mode ? current.days : [1]});
+}
+function updateCalendar(rule: BasicCron) {
+  if (pendingCalendar.value && rule.mode !== 'hourly') pendingCalendar.value = rule;
+  else emit('update:value', writeBasicCron(rule));
 }
 function update(patch: Partial<BasicCron>) {
   if (parsed.value) emit('update:value', writeBasicCron({...parsed.value, ...patch}));
 }
 function setDays(value: unknown) {
-  if (Array.isArray(value) && value.length && value.every(v => typeof v === 'number')) update({days:value});
+  if (parsed.value && Array.isArray(value) && value.length && value.every(v => typeof v === 'number')) {
+    updateCalendar({...parsed.value, days:value});
+  }
 }
 function setTime(event: Event) {
   const value = (event.target as HTMLInputElement).value;
   const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);
   if (match) update({hour:Number(match[1]),minute:Number(match[2])});
+  else {
+    pendingCalendar.value = parsed.value;
+    emit('update:value', '');
+  }
 }
 </script>
 
@@ -56,7 +69,7 @@ function setTime(event: Event) {
     <div v-else-if="parsed" class="cron-field">
       <label for="trigger-cron-time">{{ t('triggers.cron.runTime') }}</label>
       <input id="trigger-cron-time" class="cron-time-input" type="time" step="60" :disabled="disabled"
-        :value="cronClock(parsed)" @change="setTime" />
+        :value="value ? cronClock(parsed) : ''" @change="setTime" />
     </div>
     <div v-if="parsed?.mode === 'weekly'" class="cron-field">
       <span>{{ t('triggers.cron.selectWeekdays') }}</span>

@@ -509,6 +509,48 @@ test('Common Cron form updates the human-readable schedule and Advanced is colla
   } finally { await m.cleanup(); }
 });
 
+test('clearing the automation clock blocks stale saves and preserves weekdays when corrected', async () => {
+  const config = {cron:'30 16 * * 3,5', description:'更新客户简报'};
+  const row = {...trigger, kind:'schedule', enabled:true, config};
+  const m = await mount({handle:url => url.endsWith('/triggers') ? Response.json({items:[row]}) : null});
+  const writes = () => m.calls.filter(c => c.init.method === 'PUT').map(c => c.body.config.cron);
+  try {
+    button('编辑配置').click();
+    await pause();
+    const clock = document.querySelector('#trigger-cron-time');
+    assert.equal(clock.value, '16:30');
+    const editTime = async value => {
+      clock.value = value;
+      clock.dispatchEvent(new window.Event('change', {bubbles:true}));
+      await pause();
+    };
+    await editTime('');
+    assert.equal(clock.value, '');
+    button('保存触发器').click();
+    await pause();
+    assert.deepEqual(writes(), []);
+    assert.equal(button('保存触发器').disabled, true);
+    assert.match(document.querySelector('.cron-meaning').textContent, /尚未设置执行时间/);
+    assert.equal(document.querySelector('#trigger-cron-expression').value, '');
+    const draft = m.guards.find(g => g.hasUnsaved());
+    assert.ok(draft);
+    assert.equal(await draft.save(), false);
+    button('关闭编辑').click();
+    await pause();
+    assert.equal(button('保存并关闭').disabled, true);
+    button('继续编辑').click();
+    await pause();
+
+    await choose(2, '周四');
+    assert.equal(clock.value, '');
+    assert.equal(button('保存触发器').disabled, true);
+    await editTime('00:00');
+    button('保存触发器').click();
+    await pause();
+    assert.deepEqual(writes(), ['0 0 * * 3,4,5']);
+  } finally { await m.cleanup(); }
+});
+
 test('An existing advanced Cron is preserved unless the schedule is explicitly changed', async () => {
   const cron = '*/15 9-17 * * 1-5';
   const scheduled = {...trigger,kind:'schedule',config:{cron,timezone:'America/New_York',description:'汇总日报'}};
