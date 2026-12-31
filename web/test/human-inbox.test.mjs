@@ -497,6 +497,51 @@ test('a late poll cannot reopen a confirmed request or restore its pending count
   }
 });
 
+test('answering a paginated request keeps every remaining approval reachable without waiting for a poll', async () => {
+  const pending = Array.from({ length: 102 }, (_, i) => visibleRequest('item-' + i, '确认订单 ' + i));
+  const answered = [];
+  globalThis.fetch = async (path, init = {}) => {
+    if (init.method === 'POST') {
+      const id = path.split('/').at(-2);
+      const index = pending.findIndex(item => item.id === id);
+      assert.ok(index >= 0);
+      pending.splice(index, 1);
+      answered.push(id);
+      return Response.json({ id, state: 'approved' });
+    }
+    const offset = Number(new URL(path, 'http://localhost').searchParams.get('offset'));
+    return Response.json({ items: pending.slice(offset, offset + 100), total: pending.length });
+  };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const app = createApp(Inbox, { workspace: 'w' });
+  app.mount(host);
+  const click = async label => {
+    [...host.querySelectorAll('button')].find(b => b.textContent.trim() === label).click();
+    await settle();
+  };
+  try {
+    await settle();
+    assert.equal(host.querySelectorAll('.approval-card').length, 100);
+    await click('同意');
+    assert.ok(!host.querySelector('#approval-card-item-0'));
+    assert.ok(host.querySelector('#approval-card-item-100'), 'the next pending request moves onto the first page');
+
+    await click('下一页');
+    assert.equal(host.querySelectorAll('.approval-card').length, 1);
+    assert.ok(host.querySelector('#approval-card-item-101'));
+    await click('同意');
+    assert.deepEqual(answered, ['item-0', 'item-101']);
+    assert.equal(host.querySelectorAll('.approval-card').length, 100, 'an emptied last page returns to pending requests');
+    assert.ok(host.querySelector('#approval-card-item-1'));
+    assert.ok(!host.querySelector('.task-page-nav'));
+    assert.match(host.textContent, /原任务已排队继续/);
+  } finally {
+    app.unmount();
+    host.remove();
+  }
+});
+
 test('the parent refresh and page controls cannot start a stale inbox read during an answer', async () => {
   const item = visibleRequest('sending', '确认发货？');
   let finishAnswer;

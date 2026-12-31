@@ -63,6 +63,7 @@ const error = ref('');
 const denied = ref(false);
 const notice = ref('');
 const focusError = ref('');
+const pageSize = 100;
 const offset = ref(0),
   total = ref(0),
   focused = ref<DisplayItem>();
@@ -260,12 +261,6 @@ async function answer(item: DisplayItem, decision: HumanDecision) {
       error.value = t('tasks.inbox.error.missingRequired');
       return;
     }
-    if (result.state !== 'pending' && result.state !== 'needs_more') {
-      items.value = items.value.filter((request) => request.id !== item.id);
-      if (focused.value?.id === item.id) focused.value = undefined;
-      total.value = Math.max(0, total.value - 1);
-      emit('count', total.value);
-    }
     delete drafts.value[item.id];
     delete structuredDrafts.value[item.id];
     delete multiDrafts.value[item.id];
@@ -282,6 +277,17 @@ async function answer(item: DisplayItem, decision: HumanDecision) {
         revised: t('tasks.inbox.notice.revised'),
         needs_more: t('tasks.inbox.notice.needsMore'),
       }[result.state];
+    }
+    if (result.state !== 'pending' && result.state !== 'needs_more') {
+      // Removing a row shifts the first pending request on the next page into this one.
+      const refill = items.value.length === pageSize && offset.value + pageSize < total.value;
+      items.value = items.value.filter((request) => request.id !== item.id);
+      if (focused.value?.id === item.id) focused.value = undefined;
+      total.value = Math.max(0, total.value - 1);
+      emit('count', total.value);
+      const emptyPage = offset.value > 0 && offset.value >= total.value;
+      if (emptyPage) offset.value -= pageSize;
+      if (refill || emptyPage) await load();
     }
   } catch (cause) {
     if (signal.aborted) return;
@@ -556,16 +562,16 @@ onUnmounted(() => {
         >
       </div>
     </article>
-    <nav v-if="total > 100" class="task-page-nav">
+    <nav v-if="total > pageSize" class="task-page-nav">
       <NButton
         size="small"
         :disabled="!!answering || loading || offset === 0"
-        @click="turnPage(-100)"
+        @click="turnPage(-pageSize)"
         >{{ t('common.action.prevPage') }}</NButton
       ><NButton
         size="small"
-        :disabled="!!answering || loading || offset + 100 >= total"
-        @click="turnPage(100)"
+        :disabled="!!answering || loading || offset + pageSize >= total"
+        @click="turnPage(pageSize)"
         >{{ t('common.action.nextPage') }}</NButton
       >
     </nav>
