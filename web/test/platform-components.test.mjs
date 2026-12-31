@@ -225,6 +225,49 @@ test('Unknown delivery warns about duplicate email and retries same invitation e
  assert.deepEqual(writes,[{url:'/api/v1/workspaces/w/invitations/i/retry-delivery',body:{acknowledge_possible_duplicate:true}}]);
  app.unmount();host.remove();
 });
+for (const field of ['name', 'description']) {
+ test(`workspace conflict keeps the other admin's change when retrying a ${field} edit`, async () => {
+  const original = {name: '原名称', description: '原描述'};
+  const local = field === 'name' ? {name: '本地名称'} : {description: ''};
+  const remote = field === 'name' ? {description: '其他管理员的新描述'} : {name: '其他管理员的新名称'};
+  const writes = [];
+  globalThis.fetch = async (url, init) => {
+   assert.equal(url, '/api/v1/workspaces/w');
+   if (init.method === 'PATCH') {
+    writes.push(JSON.parse(init.body));
+    if (writes.length === 1) return Response.json({error: {code: 'version_conflict', message: '配置已更新'}}, {status: 409});
+    return Response.json({id: 'w', role: 'owner', ...writes[1], version: 3});
+   }
+   return Response.json({id: 'w', role: 'owner', ...original, ...(writes.length ? remote : {}), version: writes.length + 1});
+  };
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const app = createApp({render: () => h(NMessageProvider, null, {default: () => h(SettingsView, {workspaceId: 'w', user: {id: 'owner'}})})});
+  let guard;
+  app.provide('d2DraftGuard', {register(value) { guard = value; }, unregister() {}});
+  app.mount(host);
+  try {
+   await new Promise(resolve => setTimeout(resolve, 60));
+   const fields = {
+    name: host.querySelector('input[placeholder="输入工作区名称"]'),
+    description: host.querySelector('textarea[placeholder="简述工作区用途"]'),
+   };
+   fields[field].value = local[field];
+   fields[field].dispatchEvent(new window.Event('input', {bubbles: true}));
+   await nextTick();
+   assert.equal(await guard.save(), false);
+   await nextTick();
+   assert.equal(writes.length, 1, 'the conflict waits for explicit confirmation');
+   assert.ok(guard.hasUnsaved());
+   const displayed = {name: fields.name.value, description: fields.description.value};
+   assert.equal(await guard.save(), true);
+   assert.deepEqual(writes[1], {...local, ...remote, version: 2});
+   assert.deepEqual(displayed, {...local, ...remote});
+   assert.equal(guard.hasUnsaved(), false);
+  } finally { app.unmount(); host.remove(); }
+ });
+}
+
 test('Original settings has two tabs and preserves the draft on a version conflict', async()=>{
  const writes=[],names=[]; let cachedVersion=1;
  globalThis.fetch=async(url,init)=>{

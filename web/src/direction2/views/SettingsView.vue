@@ -138,8 +138,19 @@ function resetFields() {
   conflict.value = false;
 }
 async function refreshConflict() {
-  try { workspace.value = await workspaceSettings.get(props.workspaceId, signal); conflict.value = true; }
-  catch (e) { if (!signal.aborted) message.error(e instanceof Error ? e.message : t('settings.workspace.loadLatestFailed')); }
+  const previous = workspace.value;
+  if (!previous) return;
+  try {
+    const latest = await workspaceSettings.get(props.workspaceId, signal);
+    if (signal.aborted) return;
+    // A retry sends both fields. Only keep values the user changed locally.
+    if (wsName.value.trim() === previous.name) wsName.value = latest.name;
+    if (wsDesc.value === (previous.description || '')) wsDesc.value = latest.description || '';
+    workspace.value = latest;
+    conflict.value = dirty.value;
+  } catch (e) {
+    if (!signal.aborted) message.error(e instanceof Error ? e.message : t('settings.workspace.loadLatestFailed'));
+  }
 }
 async function saveWorkspaceSettings() {
   if (isSavingSettings.value || (realPlatform && (!workspace.value || !validFields.value || !canManage.value))) return false;
