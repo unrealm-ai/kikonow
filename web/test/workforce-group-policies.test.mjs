@@ -129,6 +129,39 @@ test('Feishu-only UI splits shared edits and deletes without changing hidden Web
  }
 });
 
+test('Feishu rule matches belong only to the draft or saved rules and message actually tested',async()=>{
+ const f=await mount({testRules:async(_ws,_id,text,rows)=>{
+  const rule=rows.find(r=>r.id==='fs-rule');
+  return rule?.pattern===text
+   ? {matched_count:1,matched:[{rule_name:rule.name,matched_text:text}]}
+   : {matched_count:0,matched:[]};
+ }},'feishu');
+ try{
+  const sample='输入一条群消息，测试是否命中规则';
+  const result=scope=>document.querySelector(scope+' .rule-test-result')?.textContent;
+  const row=[...document.querySelectorAll('tbody tr')].find(v=>v.textContent.includes('飞书专属'));
+  field(sample,'周报');await pause();
+  [...row.querySelectorAll('button')].find(v=>v.textContent.trim()==='编辑').click();await pause();
+  field('匹配内容','周报');await pause();
+  button('测试草稿命中').click();await pause();
+  assert.equal(result('.n-modal'),'飞书专属：周报');
+  assert.equal(result('.group-policies'),undefined);
+  field('匹配内容','其他');await pause();
+  assert.equal(result('.n-modal'),undefined,'editing the pattern invalidates a draft hit');
+  field('匹配内容','周报');await pause();
+  button('测试草稿命中').click();await pause();
+  assert.equal(result('.n-modal'),'飞书专属：周报');
+  document.querySelector('.n-modal .n-base-close').click();await pause();
+  assert.equal(result('.group-policies'),undefined,'discarding a draft cannot report a hit on the saved rule');
+  assert.equal(f.calls.length,0);
+
+  button('测试命中').click();await pause();
+  assert.equal(result('.group-policies'),'未命中已启用规则');
+  field(sample,'飞书周报');await pause();
+  assert.equal(result('.group-policies'),undefined,'a new message needs a new test');
+ }finally{await f.close();}
+});
+
 test('Feishu test fixes the simulated channel and never saves draft rules',async()=>{
  const f=await mount({},'feishu');try{
   assert.equal(document.querySelector('.group-policies .n-select'),null);

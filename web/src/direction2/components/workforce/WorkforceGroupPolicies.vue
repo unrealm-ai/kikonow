@@ -18,6 +18,8 @@ const usage=ref<UsageResource>(),rules=ref<WorkforceTriggerRules>();
 const usageStale=ref(false);
 const draft=ref<GroupPolicyDraft>(),error=ref(''),notice=ref(''),busy=ref(false),loading=ref(false),denied=ref(false);
 const editor=ref<WorkforceNamedRule>(),editIndex=ref(-1),showRule=ref(false),testChannel=ref<'web'|'feishu'>('web'),testText=ref(''),testResult=ref('');
+// A match describes one sample and rule set, including any unsaved edits.
+watch([testText,testChannel,showRule,editor,rules],()=>{testResult.value='';},{deep:true});
 let epoch=0,controller=new AbortController();
 const dirty=computed(()=>!!usage.value&&!!draft.value&&JSON.stringify(draft.value)!==JSON.stringify(policyDraft(usage.value)));
 const policyBlocked=computed(()=>blocked.value||usageStale.value);
@@ -43,7 +45,7 @@ async function savePolicy(){
  try{const saved=await api.saveUsage(props.workspace,props.employeeId,props.channel?replaceChannelHistory(usage.value,props.channel,draft.value.historyEnabled,draft.value.historyLimit):replaceGroupPolicy(usage.value,draft.value),controller.signal);if(current!==epoch)return;usage.value=saved;draft.value=policyDraft(saved);notice.value=t('workforce.group.historySaved');}
  catch(e){if(current===epoch)fail(e);}finally{if(current===epoch)busy.value=false;}
 }
-function edit(rule?:WorkforceNamedRule,index=-1){if(blocked.value)return;editIndex.value=index;editor.value=rule?copy(rule):{id:'',name:'',type:'keyword',pattern:'',enabled:true,channels:[props.channel==='feishu'?'feishu':'web'],description:''};if(props.channel==='feishu')editor.value.channels=['feishu'];showRule.value=true;testResult.value='';}
+function edit(rule?:WorkforceNamedRule,index=-1){if(blocked.value)return;editIndex.value=index;editor.value=rule?copy(rule):{id:'',name:'',type:'keyword',pattern:'',enabled:true,channels:[props.channel==='feishu'?'feishu':'web'],description:''};if(props.channel==='feishu')editor.value.channels=['feishu'];showRule.value=true;}
 async function saveRules(next:WorkforceNamedRule[]){
  if(blocked.value||!api||!rules.value)return;const current=epoch;busy.value=true;error.value='';notice.value='';
  try{
@@ -136,7 +138,7 @@ onUnmounted(()=>{++epoch;controller.abort();d2DraftGuard?.unregister(draftGuard)
       <NInput v-model:value="testText" :disabled="blocked" :placeholder="t('workforce.group.testInputPlaceholder')" />
       <NButton size="small" secondary :disabled="blocked||!testText.trim()" @click="test">{{ t('workforce.group.testAction') }}</NButton>
      </div>
-     <p v-if="testResult" role="status" class="rule-test-result">{{testResult}}</p>
+     <p v-if="!showRule && testResult" role="status" class="rule-test-result">{{testResult}}</p>
     </div>
     <NModal v-model:show="showRule" :mask-closable="false" :close-on-esc="false" preset="card" :title="t('workforce.group.modalTitle')" style="width:min(600px,94vw)" :closable="!busy">
      <div v-if="editor" class="rule-modal-flow">
