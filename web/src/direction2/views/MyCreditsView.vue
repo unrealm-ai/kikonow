@@ -94,7 +94,11 @@ async function load(cursor = '') {
       const page = await creditsApi.ledger(accountId,q,signal);
       if (signal.aborted) return;
       entries.value = [...entries.value,...page.items];
-      page.items.forEach(e=>{capture(e.usage);if(e.image) employees.value.set(e.image.agent_id,e.image.agent_name);});
+      page.items.forEach(entry => {
+        capture(entry.usage);
+        const generation = entry.image ?? entry.video;
+        if (generation) employees.value.set(generation.agent_id, generation.agent_name);
+      });
       next.value = page.next_cursor;
     } else {
       const page = await creditsApi.usage(accountId,q,signal);

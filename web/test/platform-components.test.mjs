@@ -464,6 +464,54 @@ test('Password login shows the automatically issued email code field only after 
   }
 });
 
+for (const media of ['image', 'video']) {
+  test(`My credits can filter by an employee who only has ${media} charges`, async t => {
+    const queries = [];
+    const created_at = '2026-02-02T00:00:00Z';
+    const generation = {generation_id:'sample', agent_id:'creator', agent_name:'Media creator'};
+    const charge = {
+      id:'charge', kind:media + '_charge', amount:'-5', balance_after:'95', created_at,
+      [media]:media === 'video'
+        ? {...generation, seconds:5, credits_per_second:'1'}
+        : {...generation, image_count:1, credits_per_image:'5', started_at:created_at}
+    };
+    const bonus = {id:'bonus', kind:'signup_bonus', amount:'100', balance_after:'100', created_at};
+    t.mock.method(globalThis, 'fetch', async url => {
+      const {pathname, searchParams} = new URL(url, window.location.origin);
+      if (pathname.endsWith('/credit-wallet')) return Response.json({balance:'95'});
+      if (searchParams.has('limit')) return Response.json({items:[], next_cursor:''});
+      assert.ok(pathname.endsWith('/credit-ledger'));
+      const agent = searchParams.get('agent_id');
+      queries.push(agent);
+      return Response.json({items:agent ? [charge] : [charge, bonus], next_cursor:''});
+    });
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const app = createApp(MyCreditsView, {accountId:'account'});
+    const tick = async () => { await new Promise(resolve => setImmediate(resolve)); await nextTick(); };
+    try {
+      app.mount(host);
+      await tick();
+      assert.equal(host.querySelectorAll('tbody tr').length, 2);
+      assert.match(host.querySelector('tbody').textContent, /Media creator/);
+      const selection = host.querySelector('.filters .n-base-selection');
+      selection.dispatchEvent(new window.MouseEvent('click', {bubbles:true}));
+      await tick();
+      selection.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+      await tick();
+      assert.match(selection.textContent, /Media creator/);
+      host.querySelector('.filters button').click();
+      await tick();
+      assert.deepEqual(queries, [null, 'creator']);
+      assert.equal(host.querySelectorAll('tbody tr').length, 1);
+      assert.match(host.querySelector('tbody').textContent, /Media creator/);
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+}
+
 for (const [tab, endpoint] of [['积分流水', '/credit-ledger'], ['模型调用', '/model-usage']]) {
   test(`My credits ${tab} keeps the applied filters for pagination until the user applies new ones`, async t => {
     const queries = [];
