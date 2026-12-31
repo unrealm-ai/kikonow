@@ -246,6 +246,74 @@ test('template creation preserves every preset ability and submits once without 
  resolve(Response.json({id:'created-agent',name:'周报员'}));await pause();assert.equal(m.guards[0].hasUnsaved(),false);assert.deepEqual(m.navigations[0],['employees',undefined,'created-agent']);
  }finally{await m.cleanup()}
 });
+test('template wizard keeps a custom instruction when toggling the template preview', async () => {
+ const m=await mount();
+ try {
+  button('用此模板创建',document.querySelector('.template-card')).click();await pause();
+  const details=document.querySelector('.n-drawer details');
+  details.querySelector('summary').click();
+  const toggle=details.querySelector('.n-checkbox');
+  toggle.click();await pause();
+  const input=details.querySelector('textarea');
+  assert.equal(input.value,'整理周报');
+  input.value='只汇总本周已交付的工单';
+  input.dispatchEvent(new window.Event('input',{bubbles:true}));await pause();
+  toggle.click();await pause();
+  assert.equal(details.querySelector('textarea'),null);
+  toggle.click();await pause();
+  assert.equal(details.querySelector('textarea').value,'只汇总本周已交付的工单');
+  drawerButton('下一步').click();await pause();
+  drawerButton('下一步').click();await pause();
+  assert.equal(document.querySelector('.n-drawer pre').textContent,'只汇总本周已交付的工单');
+  drawerButton('创建员工').click();await pause();
+  assert.equal(m.calls.find(c=>c.url.endsWith('/agents/from-template')).body.instruction_override,'只汇总本周已交付的工单');
+
+  button('用此模板创建',document.querySelector('.template-card')).click();await pause();
+  document.querySelector('.n-drawer details summary').click();
+  const nextToggle=document.querySelector('.n-drawer details .n-checkbox');
+  nextToggle.click();await pause();
+  const nextInput=document.querySelector('.n-drawer details textarea');
+  assert.equal(nextInput.value,'整理周报');
+  nextInput.value='';
+  nextInput.dispatchEvent(new window.Event('input',{bubbles:true}));await pause();
+  nextToggle.click();await pause();
+  nextToggle.click();await pause();
+  assert.equal(document.querySelector('.n-drawer details textarea').value,'');
+ }finally{await m.cleanup()}
+});
+
+test('template wizard uses the current parameters until edited and omits a disabled draft', async () => {
+ const template={...fixture,content:{...fixture.content,instruction_template:'整理{{project}}周报',
+  parameters:[{key:'project',label:'项目',description:'项目名',type:'short_text',default:'支付',required:true}]}};
+ const m=await mount('owner',undefined,template);
+ try {
+  button('用此模板创建',document.querySelector('.template-card')).click();await pause();
+  const details=document.querySelector('.n-drawer details');
+  details.querySelector('summary').click();
+  const toggle=details.querySelector('.n-checkbox');
+  toggle.click();await pause();
+  const input=details.querySelector('textarea');
+  assert.equal(input.value,'整理支付周报');
+  const project=document.querySelector('.n-drawer input[placeholder="项目名"]');
+  project.value='物流';
+  project.dispatchEvent(new window.Event('input',{bubbles:true}));await pause();
+  assert.equal(input.value,'整理物流周报');
+  input.value='只汇总异常工单';
+  input.dispatchEvent(new window.Event('input',{bubbles:true}));await pause();
+  project.value='售后';
+  project.dispatchEvent(new window.Event('input',{bubbles:true}));await pause();
+  assert.equal(input.value,'只汇总异常工单');
+  toggle.click();await pause();
+  drawerButton('下一步').click();await pause();
+  drawerButton('下一步').click();await pause();
+  assert.equal(document.querySelector('.n-drawer pre').textContent,'整理售后周报');
+  drawerButton('创建员工').click();await pause();
+  const {body}=m.calls.find(c=>c.url.endsWith('/agents/from-template'));
+  assert.deepEqual(body.parameters,{project:'售后'});
+  assert.equal('instruction_override' in body,false);
+ }finally{await m.cleanup()}
+});
+
 test('Template creation only preselects Pi when the mixed list starts with CX',async()=>{
  const cx={id:'cx-first',name:'Local Codex',protocol:'codex_local',enabled:true,validated:true,is_default:false};
  const pi={...cx,id:'pi-second',name:'Responses API',protocol:'openai_responses'};
