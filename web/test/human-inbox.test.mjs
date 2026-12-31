@@ -99,6 +99,58 @@ test('read-only inbox keeps the full count, direct links and pagination without 
   }
 });
 
+test('clearing an optional single choice omits it without losing the required answer', async () => {
+  const item = { id: 'request-a', version: '4', state: 'pending', question: {
+    question: '选择报告格式和发送时间', answer_type: 'information', questions: [
+      { id: 'format', text: '报告格式', required: true, answerType: 'choice',
+        options: [{ id: 'pdf', label: 'PDF 文档' }, { id: 'sheet', label: '电子表格' }] },
+      { id: 'time', text: '发送时间', required: false, answerType: 'choice',
+        options: [{ id: 'am', label: '上午' }, { id: 'pm', label: '下午' }] },
+    ],
+  }};
+  const submissions = [];
+  globalThis.fetch = async (path, init) => {
+    if (init.method !== 'POST') return Response.json({ items: [item], total: 1 });
+    submissions.push(JSON.parse(init.body));
+    return Response.json({ id: item.id, state: 'approved' });
+  };
+  const host = document.createElement('div');
+  document.body.append(host);
+  const app = createApp(Inbox, { workspace: 'w' });
+  app.mount(host);
+  try {
+    await settle();
+    const [required, optional] = host.querySelectorAll('.n-base-selection');
+    for (const field of [required, optional]) {
+      field.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+      await settle();
+      field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await settle();
+      field.dispatchEvent(new window.MouseEvent('mouseenter'));
+      await settle();
+    }
+    assert.match(required.textContent, /PDF 文档/);
+    assert.match(optional.textContent, /上午/);
+    assert.equal(required.querySelector('[data-clear]'), null);
+    const clear = optional.querySelector('[data-clear]');
+    assert.ok(clear, 'the reviewer must be able to leave this question unanswered');
+    clear.click();
+    await settle();
+    assert.doesNotMatch(optional.textContent, /上午/);
+    assert.match(required.textContent, /PDF 文档/);
+    assert.equal(submissions.length, 0);
+
+    [...host.querySelectorAll('button')].find(button => button.textContent.trim() === '提交答复').click();
+    await settle();
+    assert.deepEqual(submissions, [{
+      version: '4', decision: 'information', text: '', answers: [{ questionId: 'format', value: 'pdf' }],
+    }]);
+  } finally {
+    app.unmount();
+    host.remove();
+  }
+});
+
 test('resolved history displays the recorded decision and only fields supplied by the server', async () => {
   const calls = [], counts = [];
   globalThis.fetch=async (path, init={}) => {

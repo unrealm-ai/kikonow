@@ -461,7 +461,8 @@ onUnmounted(() => {
             :options="question.options.map(({ id, label }) => ({ value: id, label }))"
             :aria-label="question.text"
             :disabled="!!answering"
-            @update:value="(value: string) => { (structuredDrafts[item.id] ??= {})[question.id] = value; }"
+            :clearable="!question.required"
+            @update:value="(value: string | null) => { (structuredDrafts[item.id] ??= {})[question.id] = value ?? ''; }"
           />
           <NInput
             v-else
