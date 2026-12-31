@@ -51,6 +51,7 @@ import {
   getPersonaConstraintPlaceholder,
   isEmployeeRolePresetApplied,
   isPersonaConstraintApplied,
+  normalizeDetailTab,
   normalizeEmployeeAccessSelections,
   patchVerifiedWecomOnEmployee
 } from '../utils/workforce';
@@ -168,15 +169,11 @@ const showCreateModal = ref(false);
 const activeChannelPlatform = ref<PlatformType>('feishu');
 const channelReadIncomplete = computed(() => Object.keys(currentEditingEmp.value?.channelReadErrors ?? {}).length > 0);
 
-const DETAIL_TABS = new Set(['overview', 'persona', 'packages', 'channels', 'triggers', 'rules', 'debug']);
-
-function normalizeDetailTab(tab?: string): string {
-  if (tab === 'configure_pending' || tab === 'policies') return 'channels';
-  if (tab && DETAIL_TABS.has(tab)) return tab;
-  return 'overview';
+const activeDetailTab = ref(normalizeDetailTab(props.initialTab));
+async function openFromOverview(target: 'channels' | 'persona') {
+  if (await beforeDetailTabLeave()) activeDetailTab.value = target;
 }
 
-const activeDetailTab = ref(normalizeDetailTab(props.initialTab));
 const isDirty = ref(false);
 const originalEmpSnapshot = ref<string>('');
 const showUnsavedDraftModal = ref<boolean>(false);
@@ -1230,7 +1227,7 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
             >
               <div class="alert-flex-row">
                 <span><strong>{{ t('workforce.view.noChannelAlertStrong') }}</strong>{{ t('workforce.view.noChannelAlertBody') }}</span>
-                <NButton size="tiny" type="warning" @click="activeDetailTab = 'channels'">{{ t('workforce.view.connectChannelNow') }}</NButton>
+                <NButton size="tiny" type="warning" @click="openFromOverview('channels')">{{ t('workforce.view.connectChannelNow') }}</NButton>
               </div>
             </NAlert>
 
@@ -1280,7 +1277,7 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
                     <strong>{{ t('workforce.view.checkHumanTitle') }}</strong>
                     <span>{{ t('workforce.view.checkHumanDesc') }}</span>
                   </div>
-                  <NButton text type="primary" @click="activeDetailTab = 'persona'">{{ t('workforce.view.checkHumanAction') }}</NButton>
+                  <NButton text type="primary" @click="openFromOverview('persona')">{{ t('workforce.view.checkHumanAction') }}</NButton>
                 </div>
               </div>
             </div>
@@ -1307,7 +1304,7 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
               <NButton secondary size="small" @click="startExternalChat(currentEditingEmp)">
                 {{ currentEditingEmp.status === 'disabled' ? t('workforce.directory.viewHistoryChat') : t('workforce.view.goWorkspaceChat') }}
               </NButton>
-              <NButton secondary size="small" @click="activeDetailTab = 'channels'">
+              <NButton secondary size="small" @click="openFromOverview('channels')">
                 {{ t('workforce.view.goChannelsConfig') }}
               </NButton>
               <NButton secondary size="small" @click="jumpToEmployeeTasks">

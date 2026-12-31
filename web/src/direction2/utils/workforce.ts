@@ -11,6 +11,14 @@ import type {
   TriggerAllowedAction
 } from '../types';
 
+const DETAIL_TABS = new Set(['overview', 'persona', 'packages', 'channels', 'triggers', 'rules', 'debug']);
+
+export function normalizeDetailTab(tab?: string): string {
+  if (tab === 'configure_pending' || tab === 'policies') return 'channels';
+  if (tab && DETAIL_TABS.has(tab)) return tab;
+  return 'overview';
+}
+
 function formatCanonicalPrincipalKey(
   ref: Pick<PrincipalRef, 'targetType' | 'channel' | 'connectionId' | 'targetId'>
 ): string {

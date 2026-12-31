@@ -37,6 +37,58 @@ async function mount({props={},overrides={},total,fetchExtra,realChannelApi=fals
 
 test('Employee management shows the debug tab, Pi thinking selector, and preserves unavailable statistics',async()=>{const m=await mount();try{assert.ok(document.querySelector('article'));assert.ok(button('管理配置'));button('管理配置').click();await pause();assert.ok(document.querySelector('.employee-detail-container'));assert.equal(document.querySelectorAll('.employee-detail-container > .n-tabs .n-tabs-tab').length,7);assert.ok(tab('调试'));assert.equal(document.querySelectorAll('.s-val').length,3);assert.ok([...document.querySelectorAll('.s-val')].every(n=>n.textContent==='暂无数据'));tab('设定与模型').click();await pause();const level=[...document.querySelectorAll('.fb-item')].find(n=>n.textContent.includes('深度思考等级'));assert.match(level.textContent,/默认（模型允许时关闭思考）/);assert.equal(level.querySelector('.n-base-selection--disabled'),null);assert.deepEqual(m.errors,[])}finally{await m.cleanup()}});
 
+for (const [shortcut, target] of [
+  ['立即接入渠道', '渠道接入与群策略'],
+  ['渠道与群策略配置', '渠道接入与群策略'],
+  ['设置人工确认规则', '设定与模型'],
+]) {
+  test(`Overview shortcut ${shortcut} protects unsaved plugin account edits`, async () => {
+    const m = await mount({
+      props: { selectedEmployeeId: 'employee-1' },
+      fetchExtra(url) {
+        if (url.endsWith('/agents/employee-1')) return Response.json({ id: 'employee-1', version: 7, config_version: 3 });
+        if (url.endsWith('/setup-status')) return Response.json({
+          conversation_model: { available: true }, task_model: { available: true }, access_allowed: true,
+          examples: [], issues: [{ package_id: 'pkg', resource_id: 'notes', code: 'needs_connection' }],
+          packages: [{ id: 'pkg', name: '办公', plugins: [{ plugin_id: 'notes', version_id: 'v1' }] }],
+        });
+        if (url.includes('/plugins/notes/versions?')) return Response.json({
+          items: [{ id: 'notes', version_id: 'v1', name: '笔记', auth_type: 'bearer', enabled: true, scope: 'workspace' }],
+          page: 1, total: 1,
+        });
+        if (url.includes('/connection-source?')) return Response.json({
+          source: 'agent', revision: 1, can_select_shared: true,
+          account: { id: 'acct', plugin_id: 'notes', plugin_version_id: 'v1', name: '笔记账号', enabled: true, validated: false, version: 1, tools: [] },
+        });
+      },
+    });
+    try {
+      const accountName = () => document.querySelector('.setup-panel .resource-fieldset input');
+      assert.equal(accountName()?.value, '笔记账号');
+      accountName().value = '修改后的账号名';
+      accountName().dispatchEvent(new window.Event('input', { bubbles: true }));
+      await pause();
+      assert.equal(m.guards[0].hasUnsaved(), true);
+      button(shortcut).click();
+      await pause();
+      assert.ok(button('继续编辑'));
+      button('继续编辑').click();
+      await pause();
+      assert.equal(accountName()?.value, '修改后的账号名');
+      assert.equal(m.guards[0].hasUnsaved(), true);
+
+      button(shortcut).click();
+      await pause();
+      button('放弃修改并切换').click();
+      await pause();
+      assert.ok(tab(target).classList.contains('n-tabs-tab--active'));
+      assert.equal(m.guards[0].hasUnsaved(), false);
+      assert.ok(!m.requests.some(r => r.init.method === 'PUT' && r.url.includes('/plugin-accounts/')));
+      assert.deepEqual(m.errors, []);
+    } finally { await m.cleanup(); }
+  });
+}
+
 test('Real settings and permissions number their visible sections in order', async () => {
  const m = await mount({props: {selectedEmployeeId: 'employee-1'}});
  try {
