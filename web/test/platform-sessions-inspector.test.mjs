@@ -159,6 +159,83 @@ async function mountAdmin(handler) {
   };
 }
 
+function accountPage(name, total = 1) {
+  const account = { id: userId, name, email: 'user@example.test', is_platform_admin: false, platform_admin_version: 1, credit_balance: '0' };
+  return Response.json({ items: [account], total });
+}
+
+test('user management paginates and retries the submitted search while the next query is being edited', async () => {
+  setLocale('zh-CN');
+  const queries = [];
+  let fail = true;
+  const m = await mountAdmin(({ url }) => {
+    const params = new URL(url, window.location.origin).searchParams;
+    queries.push([params.get('q'), params.get('page')]);
+    if (params.get('page') === '2') {
+      if (fail) return Response.json({ error: { message: 'Page unavailable' } }, { status: 503 });
+      return accountPage('Team 21', 21);
+    }
+    return accountPage('Team 1', 21);
+  });
+  try {
+    const input = m.host.querySelector('.accounts-toolbar input');
+    function type(value) {
+      input.value = value;
+      input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    }
+    type('Team');
+    m.button(t('common.action.search')).click();
+    await wait();
+    assert.equal(m.host.querySelector('.account-row strong').textContent, 'Team 1');
+    type('Other');
+    await wait();
+    [...m.host.querySelectorAll('.accounts-pagination .n-pagination-item')].find(el => el.textContent.trim() === '2').click();
+    await wait();
+    assert.match(m.host.textContent, /Page unavailable/);
+    assert.ok(!m.host.querySelector('.account-row'), 'page one actions must not appear under page two');
+    assert.deepEqual(queries.at(-1), ['Team', '2']);
+
+    fail = false;
+    type('Next');
+    m.button(t('settings.admin.reloadUsers')).click();
+    await wait();
+    assert.deepEqual(queries.at(-1), ['Team', '2']);
+    assert.equal(input.value, 'Next');
+    assert.equal(m.host.querySelector('.account-row strong').textContent, 'Team 21');
+    input.dispatchEvent(new window.KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+    await wait();
+    assert.deepEqual(queries.at(-1), ['Next', '1']);
+    assert.deepEqual(m.errors, []);
+  } finally { await m.close(); }
+});
+
+test('clearing a user management search ignores a late result from the previous query', async () => {
+  setLocale('zh-CN');
+  const pending = Promise.withResolvers();
+  const queries = [];
+  const m = await mountAdmin(({ url }) => {
+    const params = new URL(url, window.location.origin).searchParams;
+    queries.push([params.get('q'), params.get('page')]);
+    return params.get('q') ? pending.promise : accountPage('All users');
+  });
+  try {
+    const input = m.host.querySelector('.accounts-toolbar input');
+    input.focus();
+    input.value = 'Previous';
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    m.button(t('common.action.search')).click();
+    await wait();
+    m.host.querySelector('.accounts-toolbar [data-clear]').click();
+    await wait();
+    pending.resolve(accountPage('Previous query'));
+    await wait();
+    assert.deepEqual(queries, [['', '1'], ['Previous', '1'], ['', '1']]);
+    assert.equal(input.value, '');
+    assert.equal(m.host.querySelector('.account-row strong').textContent, 'All users');
+    assert.deepEqual(m.errors, []);
+  } finally { await m.close(); }
+});
+
 test('admin jumps from user row to Session Inspector, inspects messages & tools, and switches sibling task session', async () => {
   setLocale('zh-CN');
   const m = await mountAdmin(req => {

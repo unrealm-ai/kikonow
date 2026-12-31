@@ -150,12 +150,21 @@ let controller: AbortController|undefined;
 let mounted = true;
 watch([amount,reason], () => {grantKey=undefined;});
 
+let appliedQuery = '';
+function applySearch() {
+  appliedQuery = q.value;
+  page.value = 1;
+  total.value = 0;
+  void load();
+}
+
 async function load() {
   controller?.abort();
   const request = controller = new AbortController();
   error.value=''; loading.value=true;
+  items.value=[];
   try {
-    const result = await platformRequest<{items:Account[];total:number}>(`/accounts?page=${page.value}&page_size=20&q=${encodeURIComponent(q.value)}`, {signal:request.signal});
+    const result = await platformRequest<{items:Account[];total:number}>(`/accounts?page=${page.value}&page_size=20&q=${encodeURIComponent(appliedQuery)}`, {signal:request.signal});
     if (request.signal.aborted) return;
     items.value=result.items;total.value=result.total;
   } catch(e) { if (!request.signal.aborted) error.value=e instanceof Error?e.message:t('settings.admin.loadUsersFailed'); }
@@ -285,8 +294,8 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
       <div class="members-table-card">
         <div class="accounts-toolbar">
           <div class="search">
-            <NInput v-model:value="q" size="small" clearable :placeholder="t('settings.admin.searchPlaceholder')" @keyup.enter="page=1;load()" @clear="q='';page=1;load()"/>
-            <NButton size="small" secondary @click="page=1;load()">{{ t('common.action.search') }}</NButton>
+            <NInput v-model:value="q" size="small" clearable :placeholder="t('settings.admin.searchPlaceholder')" @keyup.enter="applySearch" @clear="q='';applySearch()"/>
+            <NButton size="small" secondary @click="applySearch">{{ t('common.action.search') }}</NButton>
           </div>
           <span class="neutral-pill tabular-num">{{ t('settings.admin.totalUsers', { total }) }}</span>
         </div>
