@@ -79,10 +79,10 @@ const tracePage = (text, next_offset) => Response.json({
 });
 const traceError = status => Response.json({ error: { message: 'trace error ' + status } }, { status });
 
-async function mountLockedTrace(t, fetch) {
+async function mountLockedTrace(t, fetch, kind = 'task') {
   t.mock.method(globalThis, 'fetch', fetch);
   const currentWorkspace = ref(workspace);
-  const target = ref('task:' + conv);
+  const target = ref(kind + ':' + conv);
   const parent = document.createElement('div');
   document.body.appendChild(parent);
   const app = createApp({ render: () => h(View, { locked: true, workspace: currentWorkspace.value, target: target.value }) });
@@ -120,6 +120,21 @@ test('Locked trace keeps its history and retries the same page after temporary f
   assert.doesNotMatch(parent.textContent, /trace error|network unavailable/);
   assert.equal(more(), undefined);
 });
+
+for (const [state, hint] of [['ambiguous', /不能与其他运行安全分开/], ['missing', /没有已落盘的可用回放/]]) {
+  test('Trace stops showing earlier pages when trigger replay becomes ' + state, async t => {
+    const { parent, more, entries } = await mountLockedTrace(t, async url =>
+      url.includes('offset=') ? Response.json({
+        sessions: [sessions[1]], session: sessions[1], history: { state },
+      }) : tracePage('first', 72), 'trigger');
+    assert.deepEqual(entries(), ['first']);
+    more().click();
+    await settle();
+    assert.match(parent.textContent, hint);
+    assert.deepEqual(entries(), []);
+    assert.equal(more(), undefined);
+  });
+}
 
 for (const status of [401, 403, 404]) {
   test('Locked trace clears history when loading more returns ' + status, async t => {

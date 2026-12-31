@@ -49,7 +49,9 @@ async function query(session = '', offset = 0) {
     result.value = previous && session ? {
       ...previous,
       ...(data.session ? { session: data.session } : {}),
-      history: { ...data.history, entries: [...(offset ? previous.history.entries ?? [] : []), ...(data.history.entries ?? [])] },
+      history: offset && data.history.state === 'ready'
+        ? { ...data.history, entries: [...(previous.history.entries ?? []), ...(data.history.entries ?? [])] }
+        : data.history,
     } : data;
   } catch (e) {
     if (request === current) {
