@@ -1036,6 +1036,8 @@ function handleStorageTheme(e: StorageEvent) {
   }
 }
 watch(homeTheme, applyDocumentTheme, { immediate: true });
+const guestHomeView = ref<InstanceType<typeof MarketHomeView>>();
+const initialHomeDraft = ref('');
 const homeAuthModalOpen = ref(false);
 const homeAuthModalTab = ref<'login' | 'register'>('login');
 const homeAuthCompleting = ref(false);
@@ -1064,6 +1066,8 @@ async function handleHomeModalAuthenticated(session: AuthSessionResponse, entry?
   shellError.value = '';
   try {
     const wsList = session.workspaces?.length ? session.workspaces : await authApi.getWorkspaces();
+    // Carry unsent text across this remount only. Explicit actions use HomeIntent.
+    initialHomeDraft.value = pendingHomeAuthIntent.value ? '' : guestHomeView.value?.getDraft() ?? '';
     homeAuthModalOpen.value = false;
     pendingHomeAuthIntent.value = null;
     await enterAuthenticatedShell(session.user, wsList, {
@@ -1071,8 +1075,8 @@ async function handleHomeModalAuthenticated(session: AuthSessionResponse, entry?
       fromAuthSubmit: true,
       ...(preserveView ? { preserveView } : {}),
     });
+    await nextTick();
     if (keepScrollY !== null && keepScrollY > 0) {
-      await nextTick();
       const scroller = document.querySelector<HTMLElement>('.d2-main-content.is-immersive-home');
       if (scroller) scroller.scrollTop = keepScrollY;
       else window.scrollTo?.(0, keepScrollY);
@@ -1091,6 +1095,7 @@ async function handleHomeModalAuthenticated(session: AuthSessionResponse, entry?
     shellStatus.value = 'error';
     shellError.value = err instanceof Error ? err.message : t('shell.bootstrap.workspacesLoadFailed');
   } finally {
+    initialHomeDraft.value = '';
     homeAuthCompleting.value = false;
   }
 }
@@ -1159,6 +1164,7 @@ function openApproval(id: string) {
         />
         <MarketHomeView
           v-else
+          ref="guestHomeView"
           guest
           :auth-open="homeAuthModalOpen"
           :initial-section="pendingHomeSection"
@@ -1676,6 +1682,7 @@ function openApproval(id: string) {
                 :key="'market-home-' + (currentUser?.id || '') + '-' + activeWorkspaceId"
                 :guest="false"
                 :initial-section="pendingHomeSection"
+                :initial-draft="initialHomeDraft"
                 :user="currentUser"
                 :workspaces="workspaces"
                 :current-workspace="currentWorkspace"

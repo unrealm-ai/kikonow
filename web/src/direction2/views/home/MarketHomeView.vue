@@ -27,6 +27,7 @@ const props = defineProps<{
   authOpen?: boolean | undefined;
   heroVariant?: HomeHeroVariant | undefined;
   initialSection?: string | undefined;
+  initialDraft?: string | undefined;
   user?: UserProfile | null | undefined;
   workspaces?: WorkspaceInfo[] | undefined;
   currentWorkspace?: WorkspaceInfo | null | undefined;
@@ -162,7 +163,8 @@ function retryTemplates() {
 
 
 // ---------- composer & matching ----------
-const prompt = ref('');
+const prompt = ref(props.initialDraft ?? '');
+defineExpose({ getDraft: () => prompt.value });
 const matches = ref<HomeTemplate[]>([]);
 const matchOpen = ref(false);
 const assistantReady = computed(() => !props.guest && Boolean(props.assistantAgentId));

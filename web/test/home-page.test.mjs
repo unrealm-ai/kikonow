@@ -931,6 +931,19 @@ test('floating auth modal supports email verification login, forgot password, an
   sessionStorage.clear();
   setLocale('zh-CN', { persist: false });
   let signedIn = false;
+  const loginDraft = '  周报草稿 📋\n核对销售明细  ';
+  const registerDraft = '核对下周的排班';
+  function typeDraft(host, draft) {
+    const area = host.querySelector('.composer textarea');
+    assert.equal(area.value, '');
+    area.value = draft;
+    area.dispatchEvent(new window.Event('input', { bubbles: true }));
+  }
+  function assertUnsentDraft(host, draft) {
+    assert.equal(host.querySelector('.composer textarea').value, draft);
+    assert.equal(host.querySelector('.match'), null, 'plain sign-in must not start matching');
+    assert.equal(sessionStorage.getItem('kiko:home-intent'), null);
+  }
   const sentPurposes = [];
   let submittedMethod = '';
   const ws = { id: 'ws1', name: '邮件验证团队', description: '', role: 'owner', version: 1 };
@@ -983,7 +996,10 @@ test('floating auth modal supports email verification login, forgot password, an
   let m = await mount(fetchImpl);
   try {
     await wait();
+    typeDraft(m.host, loginDraft);
+    await wait();
     button(m.host, '登录').click();
+    assert.equal(sessionStorage.getItem('kiko:home-intent'), null);
     await wait();
     const modal = document.querySelector('[data-testid="home-auth-modal"]');
     assert.ok(modal);
@@ -1021,6 +1037,15 @@ test('floating auth modal supports email verification login, forgot password, an
     assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null);
     assert.equal(window.location.pathname, '/');
     assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'));
+    assertUnsentDraft(m.host, loginDraft);
+
+    button(m.host, '模板管理').click();
+    await wait(100);
+    assert.equal(m.host.querySelector('.kiko-home'), null);
+    window.history.replaceState(null, '', '/#/?ws=ws1&view=market');
+    window.dispatchEvent(new window.Event('hashchange'));
+    await wait(100);
+    assert.equal(m.host.querySelector('.composer textarea').value, '', 'later visits must not replay the guest draft');
   } finally {
     await m.cleanup();
   }
@@ -1033,7 +1058,10 @@ test('floating auth modal supports email verification login, forgot password, an
   m = await mount(fetchImpl);
   try {
     await wait();
+    typeDraft(m.host, registerDraft);
+    await wait();
     button(m.host, '免费开始').click();
+    assert.equal(sessionStorage.getItem('kiko:home-intent'), null);
     await wait();
     const modal = document.querySelector('[data-testid="home-auth-modal"]');
     assert.ok(modal);
@@ -1074,6 +1102,7 @@ test('floating auth modal supports email verification login, forgot password, an
     assert.equal(document.querySelector('[data-testid="home-auth-modal"]'), null);
     assert.equal(window.location.pathname, '/');
     assert.ok(m.host.querySelector('.kiko-home:not(.is-guest)'));
+    assertUnsentDraft(m.host, registerDraft);
   } finally {
     await m.cleanup();
   }
