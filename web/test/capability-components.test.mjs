@@ -740,9 +740,13 @@ test('creating a package for a Skill assignment keeps the new selection after a 
 test('Assigning an official Skill pins the selected employee package without copying the Skill', async () => {
   const saved = {...skill, scope:'official', listed:true, assigned_agent_count:0};
   let status = 'cli_skill_conflict';
+  let bindingsReads = 0;
   const m = await mount(PlatformSkillsPanel, {handle(url) {
     if (url.includes('/skills?')) return Response.json(page([saved]));
-    if (url.includes('/skills/skill/agents?')) return Response.json(page([]));
+    if (url.includes('/skills/skill/agents?')) {
+      if (++bindingsReads === 2) return Response.json({error:{message:'Failed to load bindings'}}, {status:503});
+      return Response.json(page([]));
+    }
     if (url.includes('/workspaces/w/agents?')) return Response.json(page([{id:'employee',name:'Test employee'}]));
     if (url.endsWith('/skills/skill/assign')) return Response.json({items:[{agent_id:'employee',package_id:'package',status}]});
   }});
@@ -761,10 +765,26 @@ test('Assigning an official Skill pins the selected employee package without cop
     assert.ok(writes[0].url.endsWith('/workspaces/w/skills/skill/assign'));
     assert.deepEqual(writes[0].body,{version_id:'sv1',targets:[{agent_id:'employee',package_id:'package',package_version:1}]});
     assert.match(document.querySelector('fieldset [role=status]').textContent,/CLI 配套技能与已有技能重名或版本不一致/);
+    const target = () => document.querySelector('.catalog-sections fieldset').textContent;
+    assert.match(target(), /Test employee/);
+    assert.match(target(), /Work package/);
+    button('重新读取').click(); await pause();
+    assert.match(target(), /Test employee.*Work package/);
     status = 'assigned';
     button('确认分配').click();
     await pause();
+    const assignments = m.calls.filter(c => c.url.endsWith('/skills/skill/assign'));
+    assert.deepEqual(assignments.map(c => c.body), [writes[0].body, writes[0].body]);
     assert.equal(document.querySelector('fieldset [role=status]').textContent,'已分配');
+    assert.match(target(), /Test employee/);
+    assert.match(target(), /Work package/);
+    assert.equal(button('确认分配').disabled, true);
+    assert.equal(bindingsReads, 4);
+    const catalogReads = () => m.calls.filter(c => c.url.includes('/skills?')).length;
+    assert.equal(catalogReads(), 1);
+    document.querySelector('.catalog-sections').closest('.n-drawer-content').querySelector('.n-drawer-header__close').click();
+    await pause();
+    assert.equal(catalogReads(), 2);
   } finally {await m.cleanup();}
 });
 
@@ -796,6 +816,7 @@ test('Official plugin assignment can be saved before discovery and never selects
     const assignment=m.calls.find(c=>c.url.endsWith('/plugins/plugin/assign'));
     assert.deepEqual(assignment.body.targets,[{agent_id:'agent',package_id:'package',package_version:1}]);
     assert.equal(document.querySelector('fieldset [role=status]').textContent,'已分配');
+    assert.match(document.querySelector('.catalog-sections fieldset').textContent, /Reviewer.*Work package/);
   } finally {await m.cleanup();}
 });
 

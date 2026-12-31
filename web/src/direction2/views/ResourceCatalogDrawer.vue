@@ -73,6 +73,7 @@ const publish = () => act(() => catalogApi.publish(workspace,props.kind,props.it
 const listing = () => act(() => catalogApi.state(props.kind,props.item,{listed:props.item.listed===false}),t('resources.catalog.toast.listingUpdated'));
 const toggle = () => act(() => catalogApi.state(props.kind,props.item,{enabled:!props.item.enabled}),t('resources.catalog.toast.statusUpdated'));
 const archive = () => act(() => catalogApi.archive(workspace,props.kind,props.item),t('resources.catalog.toast.archived'));
+let refreshCatalogOnClose = false;
 async function assign() {
   if (employeeAccountsOnly.value || !assignable.value || busy.value || editingAccount.value) return;
   busy.value=true; error.value='';
@@ -83,11 +84,16 @@ async function assign() {
       const match=result.items.find(r => r.package_id===target.package_id && r.agent_id===target.agent_id);
       if (match) target.status=match.status;
     }
-    emit('changed'); await loadUses();
+    // Reloading the parent list resets canManage and unmounts the selected targets.
+    refreshCatalogOnClose = true;
+    await loadUses();
   } catch(e) {explain(e);} finally {busy.value=false;}
 }
 function close() {
-  if (!busy.value && !targets.value.some(t=>t.pending) && (!editingAccount.value || window.confirm(t('resources.catalog.confirm.discardAccount')))) emit('close');
+  if (busy.value || targets.value.some(t=>t.pending)) return;
+  if (editingAccount.value && !window.confirm(t('resources.catalog.confirm.discardAccount'))) return;
+  if (refreshCatalogOnClose) emit('changed');
+  emit('close');
 }
 </script>
 <template>
@@ -108,7 +114,7 @@ function close() {
           <NPagination v-if="total>20" v-model:page="page" :item-count="total" :page-size="20"/>
         </section>
         <p v-if="canManage && employeeAccountsOnly">{{ t('resources.catalog.wechatOnlyHint') }}</p>
-        <section v-if="canManage && !employeeAccountsOnly && item.enabled && item.listed !== false && !loading">
+        <section v-if="canManage && !employeeAccountsOnly && item.enabled && item.listed !== false" v-show="!loading">
           <h4>{{ t('resources.catalog.assignTitle') }}</h4>
           <fieldset v-for="target in targets" :key="target.key" :disabled="busy || submitted(target)">
             <AssignmentTarget :agents="agents" :kind="kind" :plugin="pinnedPlugin" :pin="pin" :workspace="workspace"
