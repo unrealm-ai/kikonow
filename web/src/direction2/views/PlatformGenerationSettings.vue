@@ -324,8 +324,8 @@ defineExpose({ dirty, save, discard });
       </button>
     </div>
     <p v-if="action === 'loading'" role="status">{{ t('settings.generation.loading') }}</p>
-    <form v-if="draft" ref="form" @submit.prevent="save">
-      <div class="layout">
+    <div v-if="draft" class="layout">
+      <form :id="kind + '-generation-config'" ref="form" @submit.prevent="save">
         <fieldset class="panel connection" :disabled="!!action" :aria-label="t('settings.generation.fieldsetAria')">
           <h3>{{ t('settings.generation.sectionConnection') }}</h3>
           <label
@@ -440,80 +440,80 @@ defineExpose({ dirty, save, discard });
             /><span class="hint">{{ t('settings.generation.effectiveAfterSave') }}</span>
           </div>
         </fieldset>
-        <aside>
-          <section class="panel test-panel">
-            <header>
-              <h3>{{ t('settings.generation.testPanelTitle') }}</h3>
-              <span v-if="tested" class="verified">{{ t('settings.generation.testPassed') }}</span>
-              <span v-else-if="dirty && pendingTest" class="status pending">{{ t('settings.generation.testPending') }}</span>
-            </header>
-            <div :class="['media', { filled: preview }]">
-              <video
-                v-if="preview && video"
-                :src="preview"
-                :aria-label="t('settings.generation.videoPreviewAria')"
-                controls
-                playsinline
-                preload="auto"
-                @loadeddata="playable = true"
-                @error="previewError"
-              />
-              <img
-                v-else-if="preview"
-                :src="preview"
-                :alt="t('settings.generation.imagePreviewAlt')"
-                @load="playable = true"
-                @error="previewError"
-              />
-              <span v-else role="status">{{
-                action === 'testing'
-                  ? t('settings.generation.waitingForProvider')
-                  : video
-                    ? t('settings.generation.videoPreviewPlaceholder')
-                    : t('settings.generation.imagePreviewPlaceholder')
-              }}</span>
-            </div>
-            <p v-if="preview" class="hint preview-model">
-              {{ draft.upstream_model_id }} · {{ video ? t('settings.generation.videoSpec') : 'PNG'
-              }}<span v-if="!receipt && !error">{{ t('settings.generation.receiptExpired') }}</span>
-            </p>
-            <div class="test-actions">
-              <NButton :disabled="!!action" @click="test()">{{ testLabel }}</NButton>
-              <p class="hint">{{ video ? t('settings.generation.testCostHintVideo') : t('settings.generation.testCostHintImage') }}</p>
-            </div>
-          </section>
-          <section v-if="!video" class="panel test-panel">
-            <header>
-              <h3>{{ t('settings.generation.editTestPanelTitle') }}</h3>
-              <span v-if="editTested" class="verified">{{ t('settings.generation.testPassed') }}</span>
-              <span v-else-if="pendingEditTest" class="status pending">{{ t('settings.generation.testPending') }}</span>
-            </header>
-            <div v-if="editPreview" class="media filled">
-              <img :src="editPreview" :alt="t('settings.generation.editPreviewAlt')" @load="editLoaded = true" @error="editPreviewError" />
-            </div>
-            <p v-if="editPreview" class="hint preview-model">
-              {{ draft.upstream_model_id }} · PNG<span v-if="!editReceipt && !error">{{ t('settings.generation.receiptExpired') }}</span>
-            </p>
-            <div class="test-actions">
-              <NButton :disabled="!!action" @click="test(true)">
-                {{ action === 'testing-edit' ? t('settings.generation.testingEdit') : editPreview ? t('settings.generation.retestEdit') : t('settings.generation.testEdit') }}
-              </NButton>
-              <p class="hint">{{ t('settings.generation.editTestHint') }}</p>
-            </div>
-          </section>
-          <GenerationRecords :kind="kind" />
-        </aside>
+      </form>
+      <aside>
+        <section class="panel test-panel">
+          <header>
+            <h3>{{ t('settings.generation.testPanelTitle') }}</h3>
+            <span v-if="tested" class="verified">{{ t('settings.generation.testPassed') }}</span>
+            <span v-else-if="dirty && pendingTest" class="status pending">{{ t('settings.generation.testPending') }}</span>
+          </header>
+          <div :class="['media', { filled: preview }]">
+            <video
+              v-if="preview && video"
+              :src="preview"
+              :aria-label="t('settings.generation.videoPreviewAria')"
+              controls
+              playsinline
+              preload="auto"
+              @loadeddata="playable = true"
+              @error="previewError"
+            />
+            <img
+              v-else-if="preview"
+              :src="preview"
+              :alt="t('settings.generation.imagePreviewAlt')"
+              @load="playable = true"
+              @error="previewError"
+            />
+            <span v-else role="status">{{
+              action === 'testing'
+                ? t('settings.generation.waitingForProvider')
+                : video
+                  ? t('settings.generation.videoPreviewPlaceholder')
+                  : t('settings.generation.imagePreviewPlaceholder')
+            }}</span>
+          </div>
+          <p v-if="preview" class="hint preview-model">
+            {{ draft.upstream_model_id }} · {{ video ? t('settings.generation.videoSpec') : 'PNG'
+            }}<span v-if="!receipt && !error">{{ t('settings.generation.receiptExpired') }}</span>
+          </p>
+          <div class="test-actions">
+            <NButton :disabled="!!action" @click="test()">{{ testLabel }}</NButton>
+            <p class="hint">{{ video ? t('settings.generation.testCostHintVideo') : t('settings.generation.testCostHintImage') }}</p>
+          </div>
+        </section>
+        <section v-if="!video" class="panel test-panel">
+          <header>
+            <h3>{{ t('settings.generation.editTestPanelTitle') }}</h3>
+            <span v-if="editTested" class="verified">{{ t('settings.generation.testPassed') }}</span>
+            <span v-else-if="pendingEditTest" class="status pending">{{ t('settings.generation.testPending') }}</span>
+          </header>
+          <div v-if="editPreview" class="media filled">
+            <img :src="editPreview" :alt="t('settings.generation.editPreviewAlt')" @load="editLoaded = true" @error="editPreviewError" />
+          </div>
+          <p v-if="editPreview" class="hint preview-model">
+            {{ draft.upstream_model_id }} · PNG<span v-if="!editReceipt && !error">{{ t('settings.generation.receiptExpired') }}</span>
+          </p>
+          <div class="test-actions">
+            <NButton :disabled="!!action" @click="test(true)">
+              {{ action === 'testing-edit' ? t('settings.generation.testingEdit') : editPreview ? t('settings.generation.retestEdit') : t('settings.generation.testEdit') }}
+            </NButton>
+            <p class="hint">{{ t('settings.generation.editTestHint') }}</p>
+          </div>
+        </section>
+        <GenerationRecords :kind="kind" />
+      </aside>
+    </div>
+    <footer v-if="draft" class="panel actions">
+      <span role="status" :class="{ 'save-blocked': saveBlocked }">{{ statusText }}</span>
+      <div>
+        <NButton :disabled="!!action || !dirty" @click="discard">{{ t('settings.generation.discardButton') }}</NButton>
+        <NButton attr-type="submit" :form="kind + '-generation-config'" type="primary" :disabled="!!action || !dirty || saveBlocked"
+          >{{ t('settings.generation.saveButton') }}</NButton
+        >
       </div>
-      <footer class="panel actions">
-        <span role="status" :class="{ 'save-blocked': saveBlocked }">{{ statusText }}</span>
-        <div>
-          <NButton :disabled="!!action || !dirty" @click="discard">{{ t('settings.generation.discardButton') }}</NButton>
-          <NButton attr-type="submit" type="primary" :disabled="!!action || !dirty || saveBlocked"
-            >{{ t('settings.generation.saveButton') }}</NButton
-          >
-        </div>
-      </footer>
-    </form>
+    </footer>
   </section>
 </template>
 

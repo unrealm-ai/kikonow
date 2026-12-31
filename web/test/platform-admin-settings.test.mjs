@@ -135,11 +135,11 @@ const resolvedImage = {
   billing_status:'no_charge', credits_per_image:'5', charged_credits:'0',
 };
 
-async function mountReviews(handle, video = false) {
+async function mountReviews(handle, video = false, config = {}) {
   const m = await mount(r => {
     if (r.url.endsWith('/image-generation') || r.url.endsWith('/video-generation')) {
       return Response.json({version:0,enabled:false,credential_configured:false,base_url:'https://example.test',
-        upstream_model_id:'demo',max_concurrent_generations:4});
+        upstream_model_id:'demo',max_concurrent_generations:4,...config});
     }
     if (video && r.url.includes('/image-generations?')) return Response.json({items:[]});
     return handle(r);
@@ -152,6 +152,38 @@ async function mountReviews(handle, video = false) {
   input.value = 'reviewed';
   input.dispatchEvent(new window.Event('input', {bubbles:true})); await wait();
   return {...m, list};
+}
+
+for (const kind of ['image', 'video']) {
+  test(`${kind} review reason is separate from the plugin configuration form`, async () => {
+    const video = kind === 'video';
+    const price = video ? 'credits_per_second' : 'credits_per_image';
+    const limit = video ? 'workspace_daily_seconds' : 'workspace_daily_image_limit';
+    const item = video ? {generation_id:'video-1'} : reviewImage;
+    const m = await mountReviews(() => Response.json({items:[item]}), video, {
+      credential_configured:true, version:3, [price]:'5', [limit]:100, timeout_seconds:30,
+    });
+    try {
+      await m.edit(kind + '-unit-price', '6');
+      const reason = m.list.querySelector('.resolve input');
+      const config = m.input(kind + '-unit-price').form;
+      const save = m.list.closest('.generation-settings').querySelector('button[type="submit"]');
+      assert.ok(config && save.form === config);
+      assert.equal(save.disabled, false);
+      // Enter on a text field can implicitly submit its owning form in a browser.
+      assert.ok(reason.form !== config, 'review input must not submit plugin settings');
+      assert.equal(m.requests.some(r => r.method !== 'GET'), false);
+
+      save.click(); await wait();
+      const writes = m.requests.filter(r => r.method !== 'GET');
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0].url, root + '/default-plugins/' + kind + '-generation');
+      assert.equal(writes[0].method, 'PATCH');
+      assert.deepEqual(writes[0].body, {version:3, [price]:'6'});
+      assert.equal(reason.value, 'reviewed');
+      assert.deepEqual(m.errors, []);
+    } finally { await m.close(); }
+  });
 }
 
 test('generation review closes the draft only when the refreshed image is no longer pending', async () => {
