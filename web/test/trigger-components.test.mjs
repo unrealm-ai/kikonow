@@ -350,6 +350,46 @@ test('Closing trigger records discards late detail data and permits reopening', 
   }
 });
 
+for (const [field, initial, corrected] of [['interval', 12, 6], ['minute', 37, 0]]) {
+  test(`an hourly chat schedule cannot be saved with an empty ${field}`, async () => {
+    const schedule = {frequency: 'hourly', timezone: 'Asia/Shanghai', [field]: initial};
+    const plan = {schedule_id: 'plan', version: '1', instruction: '发送简报', status: 'active', channel: 'web', chat_type: 'direct', schedule};
+    const patches = [];
+    const m = await mount({handle: (url, init, body) => {
+      if (url.endsWith('/chat-schedules')) return Response.json({items: [plan]});
+      if (url.endsWith('/chat-schedules/plan') && init.method === 'PATCH') {
+        patches.push(body);
+        return Response.json({...plan, version: '2', schedule: body.schedule});
+      }
+      return null;
+    }});
+    try {
+      await typeTab('会话定时任务');
+      button('改时间').click();
+      await pause();
+      const input = [...document.querySelectorAll('.n-modal .n-input-number input')].find(el => el.value === String(initial));
+      assert.ok(input);
+      const typeNumber = async value => {
+        input.focus();
+        input.value = value;
+        input.dispatchEvent(new window.Event('input', {bubbles: true}));
+        input.blur();
+        await pause();
+      };
+      await typeNumber('');
+      button('保存').click();
+      await pause();
+      assert.deepEqual(patches, []);
+      assert.ok(button('保存').disabled);
+
+      await typeNumber(String(corrected));
+      button('保存').click();
+      await pause();
+      assert.deepEqual(patches, [{version: '1', schedule: {...schedule, [field]: corrected}}]);
+    } finally { await m.cleanup(); }
+  });
+}
+
 test('editing a chat schedule with a blank timezone keeps its original local time zone', async () => {
   let plan = {
     schedule_id: 'plan', version: '1', instruction: '发送简报', status: 'active', channel: 'web', chat_type: 'direct',

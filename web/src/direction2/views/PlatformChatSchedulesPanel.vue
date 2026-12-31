@@ -18,7 +18,7 @@ const editing = ref<ManagedChatSchedule>();
 const frequency = ref<ChatScheduleFrequency>('daily');
 const timezone = ref('Asia/Shanghai'), at = ref(''), times = ref('09:00');
 const weekdays = ref(''), monthDays = ref('');
-const interval = ref(1), minute = ref(0);
+const interval = ref<number | null>(1), minute = ref<number | null>(0);
 let controller = new AbortController();
 const typeKeys: Record<ChatScheduleFrequency, MessageKey> = {
   once: 'chat.schedule.frequency.once',
@@ -107,21 +107,23 @@ function open(row: ManagedChatSchedule) {
 function tokens(value: string) {
   return value.split(/[,，、\s]+/).filter(Boolean);
 }
-function buildRule(): ChatScheduleRule {
+const draftRule = computed<ChatScheduleRule | null>(() => {
   const r: ChatScheduleRule = { frequency: frequency.value };
   const zone = timezone.value.trim();
   if (zone) r.timezone = zone;
   if (r.frequency === 'once') r.at = at.value.trim();
   else if (r.frequency === 'hourly') {
+    if (interval.value === null) return null;
     if (interval.value > 1) r.interval = interval.value;
-    else r.minute = minute.value;
+    else if (minute.value !== null) r.minute = minute.value;
+    else return null;
   } else {
     r.times = tokens(times.value);
     if (r.frequency === 'weekly') r.weekdays = tokens(weekdays.value).map(Number);
     if (r.frequency === 'monthly') r.month_days = tokens(monthDays.value).map(Number);
   }
   return r;
-}
+});
 async function patch(row: ManagedChatSchedule, change: { schedule?: ChatScheduleRule; enabled?: boolean }) {
   if (busy.value) return;
   busy.value = true; editorErrorState.value = null; errorState.value = null;
@@ -192,7 +194,7 @@ onUnmounted(() => controller.abort());
         <NFormItem v-if="frequency === 'once'" :label="t('chat.schedule.modal.onceAt')"><NInput v-model:value="at" placeholder="2026-12-01T09:00:00+08:00" /></NFormItem>
         <template v-else-if="frequency === 'hourly'">
           <NFormItem :label="t('chat.schedule.modal.intervalHours')"><NInputNumber v-model:value="interval" :min="1" :max="168" /></NFormItem>
-          <NFormItem v-if="interval <= 1" :label="t('chat.schedule.modal.hourlyMinute')"><NInputNumber v-model:value="minute" :min="0" :max="59" /></NFormItem>
+          <NFormItem v-if="interval === 1" :label="t('chat.schedule.modal.hourlyMinute')"><NInputNumber v-model:value="minute" :min="0" :max="59" /></NFormItem>
         </template>
         <template v-else>
           <NFormItem :label="t('chat.schedule.modal.times')"><NInput v-model:value="times" placeholder="09:00, 18:00" /></NFormItem>
@@ -203,7 +205,7 @@ onUnmounted(() => controller.abort());
       <template #footer>
         <div class="schedule-actions">
           <NButton :disabled="busy" @click="editing = undefined">{{ t('common.action.cancel') }}</NButton>
-          <NButton type="primary" :loading="busy" @click="editing && patch(editing, { schedule: buildRule() })">{{ t('common.action.save') }}</NButton>
+          <NButton type="primary" :loading="busy" :disabled="!draftRule" @click="editing && draftRule && patch(editing, { schedule: draftRule })">{{ t('common.action.save') }}</NButton>
         </div>
       </template>
     </NModal>
