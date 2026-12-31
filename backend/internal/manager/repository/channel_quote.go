@@ -51,16 +51,13 @@ func validateChannelQuote(v service.ChannelInbound, provider string) (*service.C
 	return &q, nil
 }
 
-func channelQuoteText(q *service.ChannelQuote, inbox string) string {
+func channelQuoteText(q *service.ChannelQuote, provider, inbox string) string {
 	if q == nil {
 		return ""
 	}
 	var lines []string
-	if q.MessageID != "" {
-		lines = append(lines, "原消息 ID："+q.MessageID)
-	}
-	if q.MessageType != "" {
-		lines = append(lines, "消息类型："+channelLabel(q.MessageType))
+	if provider == "feishu" && q.MessageID != "" {
+		lines = append(lines, "引用消息 ID："+q.MessageID)
 	}
 	if q.Text != "" {
 		lines = append(lines, "引用正文：\n"+redactTaskDetailBearer(q.Text))
@@ -77,13 +74,8 @@ func channelQuoteText(q *service.ChannelQuote, inbox string) string {
 		label := fmt.Sprintf("引用附件 %d：%q", n+1, name)
 		if a.Ordinal != nil {
 			label += fmt.Sprintf("（本轮附件引用 ID：%s:%d）", inbox, *a.Ordinal)
-		} else {
-			label += "（未提供可用下载信息）"
 		}
 		lines = append(lines, label)
-	}
-	if q.Text == "" && len(q.Attachments) == 0 {
-		lines = append(lines, "原消息正文未随回调提供；若有已授权的原消息 ID，可按需查询。")
 	}
 	return strings.Join(lines, "\n")
 }

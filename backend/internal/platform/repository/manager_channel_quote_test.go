@@ -34,7 +34,7 @@ func TestManagerStructuredWecomQuoteAttachmentInput(t *testing.T) {
 	if err = db.QueryRow(`SELECT i.text,n.message_metadata::text,i.attachments::text FROM manager_channel_inbox n JOIN manager_inputs i ON i.id=n.input_id WHERE n.id=$1`, receipt.ID).Scan(&text, &metadata, &attachments); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(text, "actual-quote-id") || !strings.Contains(text, "报告.pdf") || !strings.Contains(text, receipt.ID+":0") || !strings.Contains(attachments, receipt.ID+":0") || !strings.Contains(metadata, "quote") {
+	if strings.Contains(text, "actual-quote-id") || !strings.Contains(text, "[引用消息]\n引用附件 1：\"报告.pdf\"（本轮附件引用 ID："+receipt.ID+":0）") || !strings.Contains(attachments, receipt.ID+":0") || !strings.Contains(metadata, "actual-quote-id") {
 		t.Fatal("quote or material missing", text, metadata, attachments)
 	}
 	for _, value := range []string{text, metadata, attachments} {
@@ -64,7 +64,7 @@ func TestManagerFeishuGroupQuoteNotConfirmationEvidence(t *testing.T) {
 	}
 	var text, parent, control string
 	err = db.QueryRow(`SELECT i.text,n.message_metadata->'quote'->>'message_id',COALESCE(n.message_metadata->>'reply_message_id','') FROM manager_channel_inbox n JOIN manager_inputs i ON i.id=n.input_id WHERE n.id=$1`, receipt.ID).Scan(&text, &parent, &control)
-	if err != nil || parent != "om_parent" || control != "" || !strings.Contains(text, "om_parent") {
+	if err != nil || parent != "om_parent" || control != "" || !strings.HasSuffix(text, "[引用消息]\n引用消息 ID：om_parent") {
 		t.Fatal("group quote became confirmation or lost reference", text, parent, control, err)
 	}
 }

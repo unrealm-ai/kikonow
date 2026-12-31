@@ -85,7 +85,7 @@ func TestManagerRichChannelInputUsesNormalPermissionPath(t *testing.T) {
 			want := "[说话人=成员1]" + v.Text
 			wantReason := "history_disabled"
 			if test.provider == "wecom" {
-				want += "\n\n[用户引用的内容，原始身份未核验]\n" + test.quoted
+				want += "\n\n[引用消息]\n" + test.quoted
 				wantReason = ""
 			}
 			if text != want || raw != v.Text || kind != test.kind || reason != wantReason {

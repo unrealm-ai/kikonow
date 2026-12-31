@@ -51,7 +51,7 @@ func TestManagerWecomRecentHistorySnapshot(t *testing.T) {
 	if err = db.QueryRow(`SELECT text,source_kind,trigger_agent_loop FROM manager_inputs ORDER BY seq LIMIT 1`).Scan(&text, &source, &trigger); err != nil || text != "[说话人=历史成员]背景" || source != "user" || trigger {
 		t.Fatal(text, source, trigger, err)
 	}
-	if err = db.QueryRow(`SELECT i.text FROM manager_inputs i JOIN manager_channel_inbox n ON n.input_id=i.id WHERE n.provider_event_id=$1`, v.ProviderEventID).Scan(&text); err != nil || text != "[说话人=成员1]@助手 总结\n\n[用户引用的内容，原始身份未核验]\n要总结的原文" {
+	if err = db.QueryRow(`SELECT i.text FROM manager_inputs i JOIN manager_channel_inbox n ON n.input_id=i.id WHERE n.provider_event_id=$1`, v.ProviderEventID).Scan(&text); err != nil || text != "[说话人=成员1]@助手 总结\n\n[引用消息]\n要总结的原文" {
 		t.Fatal(text, err)
 	}
 	var principals int

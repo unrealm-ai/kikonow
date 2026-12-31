@@ -107,9 +107,9 @@ func (t *sessionTx) channelInputText(input service.Input) (string, error) {
 	if !ok || actor.InboxID == "" {
 		return input.Text, nil
 	}
-	var kind, sender string
+	var kind, sender, provider string
 	var raw []byte
-	if err := t.tx.QueryRowContext(t.ctx, `SELECT chat_type,sender_id,message_metadata FROM manager_channel_inbox WHERE id=$1 AND principal_id=$2 AND conversation_id=$3`, actor.InboxID, actor.ID, t.target.Conversation).Scan(&kind, &sender, &raw); err != nil {
+	if err := t.tx.QueryRowContext(t.ctx, `SELECT i.chat_type,i.sender_id,i.message_metadata,b.provider FROM manager_channel_inbox i JOIN platform_channel_bindings b ON b.id=i.binding_id WHERE i.id=$1 AND i.principal_id=$2 AND i.conversation_id=$3`, actor.InboxID, actor.ID, t.target.Conversation).Scan(&kind, &sender, &raw, &provider); err != nil {
 		return "", err
 	}
 	var metadata service.ChannelMessageMetadata
@@ -124,7 +124,7 @@ func (t *sessionTx) channelInputText(input service.Input) (string, error) {
 		}
 		text = renderGroupMessage(name, text, mentions)
 	}
-	quote := channelQuoteText(metadata.Quote, actor.InboxID)
+	quote := channelQuoteText(metadata.Quote, provider, actor.InboxID)
 	if quote == "" && metadata.QuotedText != "" {
 		quote = redactTaskDetailBearer(metadata.QuotedText)
 	}
