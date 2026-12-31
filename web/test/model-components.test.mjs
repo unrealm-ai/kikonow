@@ -246,6 +246,52 @@ test('Official models offer API protocols only and keep usage receipt and prices
 });
 
 
+test('Official model pagination hides stale edit actions on error and retries the requested page', async () => {
+ const page = number => Response.json({
+  items: [{...profile, id:'p'+number, name:'Model '+number, upstream_model_id:'m', prices:{input:'120',output:'450'}}],
+  total: 41
+ });
+ const late = Promise.withResolvers();
+ const requested = [];
+ globalThis.fetch = async url => {
+  const target = Number(new URL(url, 'http://localhost').searchParams.get('page'));
+  requested.push(target);
+  if (target === 2 && requested.length === 2) return Response.json({error:{message:'Page unavailable'}}, {status:503});
+  if (target === 1 && requested.length > 1) return late.promise;
+  return page(target);
+ };
+ const host = document.createElement('div');
+ document.body.appendChild(host);
+ const app = createApp({render:()=>h(OfficialModelsView)});
+ const go = number => [...host.querySelectorAll('.n-pagination-item')].find(el => el.textContent.trim() === String(number)).click();
+ app.mount(host);
+ try {
+  await pause();
+  assert.match(host.textContent, /Model 1/);
+  go(2);
+  await pause();
+  assert.match(host.textContent, /Page unavailable/);
+  assert.ok(!host.querySelector('tbody button'));
+  assert.doesNotMatch(host.textContent, /Model 1/);
+  button('重试').click();
+  await pause();
+  assert.deepEqual(requested, [1, 2, 2]);
+  assert.match(host.textContent, /Model 2/);
+  assert.ok(button('编辑'));
+  go(1);
+  await nextTick();
+  go(3);
+  await pause();
+  late.resolve(page(1));
+  await pause();
+  assert.deepEqual(requested, [1, 2, 2, 1, 3]);
+  assert.match(host.textContent, /Model 3/);
+  button('编辑').click();
+  await pause();
+  assert.equal(document.getElementById('official-model-name').value, 'Model 3');
+ } finally { app.unmount(); host.remove(); await pause(); }
+});
+
 test('Opening another official model during the post-save refresh leaves the new drawer editable',async()=>{
  const saved=Promise.withResolvers(), refresh=Promise.withResolvers();
  const model={...profile,upstream_model_id:'m',prices:{input:'120',output:'450'}};

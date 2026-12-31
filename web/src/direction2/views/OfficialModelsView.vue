@@ -130,7 +130,7 @@ onUnmounted(() => {listRequest?.abort(); editRequest?.abort(); clearInterval(clo
         </template>
       </NEmpty>
     </div>
-    <div v-else class="members-table-card table-wrap">
+    <div v-else-if="!error" class="members-table-card table-wrap">
       <NTable :bordered="false" :single-line="false">
         <thead>
           <tr>
