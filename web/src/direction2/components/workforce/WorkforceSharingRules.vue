@@ -3,7 +3,7 @@ import { computed, inject, onUnmounted, ref, watch } from 'vue';
 import { NAlert, NButton, NForm, NFormItem, NInput, NModal, NPagination, NRadio, NRadioGroup, NSpace, NSwitch, NTag, useDialog } from 'naive-ui';
 import WorkforceSharingPicker from './WorkforceSharingPicker.vue';
 import GroupSharingMode from '../GroupSharingMode.vue';
-import { sharingApi, type SharingSettings, type SharingDraft, type SharingPolicy, type SharingEdge } from '../../api/sharing';
+import { sharingApi, sharingPageSize, type SharingSettings, type SharingDraft, type SharingPolicy, type SharingEdge } from '../../api/sharing';
 import { selectorsApi, selectorKey, type SelectionCandidate, type SelectionRef } from '../../api/selectors';
 import { D2ApiError } from '../../api/client';
 import { listSeparator, t } from '../../i18n';
@@ -94,6 +94,15 @@ async function list({ reconcile = false } = {}) {
     const result = await sharingApi.list(props.workspace, props.employeeId, searchQuery.value, page.value, controller.signal);
     if (g !== generation || r !== read) return;
     settings.value = result.sharing; rows.value = result.items; total.value = result.total;
+    // Renaming a rule can remove the last match from the current search page.
+    const lastPage = Math.max(1, Math.ceil(result.total / sharingPageSize));
+    if (!result.items.length && page.value > lastPage) {
+      page.value = lastPage;
+      if (result.total > 0 && result.sharing.mode === 'custom') {
+        await list({ reconcile });
+        return;
+      }
+    }
     // Only the latest explicit verification can unlock an uncertain write.
     if (reconcile) {
       uncertain.value = false;
@@ -214,7 +223,7 @@ onUnmounted(() => { clearPreview(); ++generation; controller.abort(); guard?.unr
         <div class="src-details"><div class="src-row"><span class="sr-lbl">{{ t('workforce.sharing.sourcesLabel') }}</span><span class="sr-val">{{ rule.sources.map(name).join(listSeparator()) }}</span></div><div v-if="rule.mode === 'directed'" class="src-row"><span class="sr-lbl">{{ t('workforce.sharing.targetsLabel') }}</span><span class="sr-val">{{ rule.targets.map(name).join(listSeparator()) }}</span></div></div>
       </div>
       <div v-if="!rows.length && !error" class="empty-note">{{ searchQuery ? t('workforce.sharing.emptySearch') : t('workforce.sharing.empty') }}</div>
-      <NPagination v-if="total > 20" :page="page" :item-count="total" :page-size="20" :disabled="busy || loading" @update:page="value => { page = value; list(); }"/>
+      <NPagination v-if="total > sharingPageSize" :page="page" :item-count="total" :page-size="sharingPageSize" :disabled="busy || loading" @update:page="value => { page = value; list(); }"/>
     </div>
     <NModal v-if="!denied" :show="open" preset="card" :title="t('workforce.sharing.modalTitle')" style="width: min(540px, 94vw);" :mask-closable="!busy" :closable="!busy" @update:show="value => { if (!value) close(); }">
       <NAlert v-if="error" type="error">{{ error }}</NAlert>

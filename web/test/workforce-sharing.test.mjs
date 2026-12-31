@@ -29,6 +29,52 @@ function searchInput(value){const el=document.querySelector('input[placeholder="
 test('Original sharing name search and clear use read-only query and reset page',async()=>{const m=await mount(url=>url.includes('/sharing-policies?')?Response.json({sharing:{mode:'custom',version:1},items:[policy],total:41}):undefined);try{const page2=[...document.querySelectorAll('.n-pagination-item')].find(n=>n.textContent.trim()==='2');assert.ok(page2);page2.click();await pause();assert.ok(m.calls.some(c=>c.url.includes('page=2')));searchInput('  客服共享  ');await pause();button('搜索').click();await pause();const query=new URL(m.calls.filter(c=>c.url.includes('/sharing-policies?')).at(-1).url,'http://local');assert.equal(query.searchParams.get('q'),'客服共享');assert.equal(query.searchParams.get('page'),'1');button('清空搜索').click();await pause();const cleared=new URL(m.calls.filter(c=>c.url.includes('/sharing-policies?')).at(-1).url,'http://local');assert.equal(cleared.searchParams.get('q'),'');assert.equal(cleared.searchParams.get('page'),'1');assert.equal(m.calls.filter(c=>['PUT','DELETE'].includes(c.init.method)||c.init.method==='POST'&&!c.url.endsWith('/resolve')).length,0)}finally{await m.cleanup()}});
 test('Original sharing drops late search results and retains uncertain-write lock while searching',async()=>{let finish;const m=await mount((url,init)=>init.method==='PUT'?Response.json({error:{message:'结果未知'}},{status:503}):url.includes('q=old')?new Promise(r=>finish=r):url.includes('q=new')?Response.json({sharing:{mode:'custom',version:1},items:[],total:0}):undefined);try{button('编辑').click();await pause();input('改名');await pause();button('保存共享规则').click();await pause();assert.equal(button('保存共享规则').disabled,true);searchInput('old');await pause();button('搜索').click();await pause();searchInput('new');await pause();button('搜索').click();await pause();finish(Response.json({sharing:{mode:'custom',version:1},items:[policy],total:1}));await pause();assert.equal(document.querySelector('.sharing-rule-card'),null);assert.match(document.body.textContent,/没有匹配名称/);assert.equal(button('保存共享规则').disabled,true);assert.equal(m.calls.filter(c=>c.init.method==='PUT').length,1)}finally{await m.cleanup()}});
 
+for (const lastPage of [2, 3]) {
+  test(`renaming the last matching sharing rule on page ${lastPage} restores the previous page`, async () => {
+    const count = (lastPage - 1) * 20 + 1;
+    const rules = Array.from({ length: count }, (_, i) => ({
+      ...policy, id: `p${i + 1}`, name: `研发日报${i + 1}`, targets: [{ ...group, external_id: 'other' }],
+    }));
+    const m = await mount((url, init, body) => {
+      if (init.method === 'PUT' && url.endsWith(`/sharing-policies/p${count}`)) {
+        const row = rules.at(-1);
+        row.name = body.name;
+        return Response.json({ ...row, version: row.version + 1 });
+      }
+      if (!url.includes('/sharing-policies?')) return;
+      const query = new URL(url, 'http://local').searchParams;
+      const matches = rules.filter(rule => rule.name.includes(query.get('q')));
+      const size = Number(query.get('page_size'));
+      const start = (Number(query.get('page')) - 1) * size;
+      return Response.json({ sharing: { mode: 'custom', version: 1 }, items: matches.slice(start, start + size), total: matches.length });
+    });
+    try {
+      searchInput('研发');
+      await pause();
+      button('搜索').click();
+      await pause();
+      [...document.querySelectorAll('.n-pagination-item')].find(item => item.textContent.trim() === String(lastPage)).click();
+      await pause();
+      const names = () => [...document.querySelectorAll('.sharing-rule-card strong')].map(el => el.textContent);
+      assert.deepEqual(names(), [`研发日报${count}`]);
+
+      button('编辑').click();
+      await pause();
+      input('项目日报');
+      await pause();
+      button('保存共享规则').click();
+      await pause();
+
+      assert.deepEqual(names(), rules.slice(-21, -1).map(rule => rule.name));
+      const lastRead = m.calls.filter(call => call.url.includes('/sharing-policies?')).at(-1);
+      const query = new URL(lastRead.url, 'http://local').searchParams;
+      assert.equal(query.get('q'), '研发');
+      assert.equal(query.get('page'), String(lastPage - 1));
+      assert.equal(m.calls.filter(call => call.init.method === 'PUT').length, 1);
+    } finally { await m.cleanup(); }
+  });
+}
+
 test('Uncertain sharing save keeps the modal draft locked through failed reconciliation', async () => {
   let reads = 0;
   const m = await mount((url, init) => {
