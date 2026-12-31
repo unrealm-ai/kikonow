@@ -21,6 +21,56 @@ function page(items,p=1){return {items,total:items.length,page:p,page_size:20};}
 async function mount(component,{role='owner',props={},handle}={}){const calls=[],guards=[];globalThis.fetch=async(url,init={})=>{const body=init.body?JSON.parse(init.body):undefined;calls.push({url,init,body});const custom=await handle?.(url,init,body);if(custom)return custom;if(url.includes('/selectors/people/sources?'))return Response.json({items:[{provider:'web',available:true,supports_department_tree:false}]});if(url.includes('/selectors/people?'))return Response.json({items:[],next_cursor:null});if(url.endsWith('/selectors/people/resolve'))return Response.json({items:[],next_cursor:null});if(url.endsWith('/triggers'))return Response.json({items:[]});if(url.includes('/skills/')&&url.includes('/versions'))return Response.json(page([version]));if(url.includes('/skills?'))return Response.json(page([skill]));if(url.includes('/plugins?'))return Response.json(page([plugin]));if(url.includes('/members?'))return Response.json(page([{id:'member',name:'You',email:'you@example.test',status:'active'}]));if(url.includes('/capability-package-templates'))return Response.json(page([]));if(url.includes('/capability-packages?'))return Response.json(page([packageItem]));return Response.json({role});};activeWorkspaceId.value='w';const host=document.createElement('div');document.body.appendChild(host);const app=createApp({render:()=>h(NMessageProvider,null,{default:()=>h(NDialogProvider,null,{default:()=>h(component,props)})})});app.provide('d2DraftGuard',{register:g=>guards.push(g),unregister:()=>{}});app.mount(host);await pause();return {calls,guards,async cleanup(){app.unmount();host.remove();await pause()}};}
 function input(placeholder,value){const el=[...document.querySelectorAll('input,textarea')].find(e=>e.placeholder===placeholder);assert.ok(el,placeholder);el.value=value;el.dispatchEvent(new window.Event('input',{bubbles:true}));}
 function radio(text){[...document.querySelectorAll('.n-radio')].find(e=>e.textContent.trim()===text)?.click();}
+for (const [panel, kind, resource, last] of [
+  [PlatformSkillsPanel, 'skills', skill, 2],
+  [PlatformPluginsPanel, 'plugins', plugin, 3],
+]) {
+  test(`archiving the last result on a ${kind} page restores the previous page with its filters`, async () => {
+    const rows = Array.from({length:(last - 1) * 20 + 1}, (_, i) => ({
+      ...resource, scope:'workspace', id:'report-' + i, name:'Report ' + i,
+    }));
+    const path = '/api/v1/workspaces/w/' + kind;
+    const target = path + '/' + rows.at(-1).id;
+    const reads = [];
+    const m = await mount(panel, {handle(url, init) {
+      if (url.startsWith(path + '?')) {
+        const params = new URL(url, window.location.href).searchParams;
+        const p = Number(params.get('page'));
+        reads.push([p, params.get('scope'), params.get('q')]);
+        return Response.json({...page(rows.slice((p - 1) * 20, p * 20), p), total:rows.length});
+      }
+      if (url === target && init.method === 'DELETE') {
+        rows.pop();
+        return new Response(null, {status:204});
+      }
+      if (url.includes('/agents?')) return Response.json(page([]));
+    }});
+    try {
+      button('空间自建').click();
+      await pause();
+      input(kind === 'skills' ? '搜索技能名称或用途' : '搜索插件名称或用途', 'Report');
+      await pause();
+      const pages = [...document.querySelectorAll('.resource-pagination .n-pagination-item')];
+      pages.find(el => el.textContent.trim() === String(last)).click();
+      await pause();
+      const names = () => [...document.querySelectorAll('.catalog-card h3')].map(el => el.textContent);
+      assert.deepEqual(names(), [rows.at(-1).name]);
+      button('查看详情').click();
+      await pause();
+      button('分配与管理').click();
+      await pause();
+      button('归档空间资源').click();
+      await pause();
+      [...document.querySelectorAll('.n-popconfirm button')].find(b => ['确认','确定','Confirm'].includes(b.textContent.trim())).click();
+      await pause();
+
+      assert.equal(m.calls.filter(c => c.init.method === 'DELETE' && c.url === target).length, 1);
+      assert.deepEqual(names(), rows.slice(-20).map(row => row.name));
+      assert.deepEqual(reads.slice(-2), [[last, 'workspace', 'Report'], [last - 1, 'workspace', 'Report']]);
+    } finally { await m.cleanup(); }
+  });
+}
+
 test('Skill offers ZIP, GitHub and Markdown and publishes import reference, not lossy prompt fields',async()=>{const m=await mount(PlatformSkillsPanel,{handle:(url,init)=>{if(init.method==='POST'&&url.endsWith('/skill-imports'))return Response.json({id:'import',technical_name:'test-skill',description:'Test',manifest,source:{type:'markdown'},expires_at:new Date(Date.now()+60000).toISOString()});if(init.method==='POST'&&url.endsWith('/skills'))return Response.json(skill);}});try{button('+ 导入技能').click();await pause();assert.deepEqual([...document.querySelectorAll('.n-radio')].map(e=>e.textContent.trim()),['ZIP','GitHub','Markdown']);radio('Markdown');await pause();input('粘贴包含 name / description 的 SKILL.md','---\nname: test-skill\ndescription: Test\n---\nBody');button('校验并预览').click();await pause();assert.match(document.body.textContent,/scripts\/run.py/);button('保存 Skill').click();await pause();const save=m.calls.find(c=>c.init.method==='POST'&&c.url.endsWith('/skills'));assert.equal(save.body.import_id,'import');assert.equal('promptTemplate' in save.body,false);assert.equal(save.init.credentials,'include');assert.equal(save.init.headers.get('X-CSRF-Protection'),'1');}finally{await m.cleanup();}});
 test('Editing import invalidates receipt; late import cannot resurrect editor after workspace change',async()=>{let finish;const m=await mount(PlatformSkillsPanel,{handle:(url,init)=>init.method==='POST'?new Promise(r=>finish=r):undefined});try{button('+ 导入技能').click();await pause();radio('Markdown');await pause();input('粘贴包含 name / description 的 SKILL.md','first');button('校验并预览').click();await pause();activeWorkspaceId.value='other';await pause();finish(Response.json({id:'late',technical_name:'STALE IMPORT',manifest,source:{},expires_at:new Date(Date.now()+60000).toISOString()}));await pause();assert.doesNotMatch(document.body.textContent,/STALE IMPORT/);assert.equal(button('保存 Skill'),undefined);}finally{await m.cleanup();}});
 test('a rejected Markdown file keeps the edited Skill text and invalidates the old preview', async () => {

@@ -32,8 +32,37 @@ export function useResourcePanel<T>(label:string | (() => string),list:(w:string
  const items=ref<T[]>([]) as Ref<T[]>; const role=ref(''); const loading=ref(false); const error=ref(''); const page=ref(1); const total=ref(0);
  let epoch=0; let controller:AbortController|undefined;
  const canManage=computed(()=>['owner','admin'].includes(role.value));
- async function load(){const current=++epoch;controller?.abort();controller=new AbortController(); const w=activeWorkspaceId.value; items.value=[];role.value='';error.value='';loading.value=true;if(!w){loading.value=false;return;}
- try{const [result,info]=await Promise.all([list(w,page.value,controller.signal),platformRequest<{role:string}>(`/workspaces/${encodeURIComponent(w)}`,{signal:controller.signal})]);if(current!==epoch)return;items.value=result.items;total.value=result.total;role.value=info.role;}catch(e){if(current===epoch)error.value=e instanceof Error?e.message:t('resources.panel.loadFailed',{label:resolveLabel(label)});}finally{if(current===epoch)loading.value=false;}}
+ async function load() {
+  const current = ++epoch;
+  controller?.abort();
+  controller = new AbortController();
+  const w = activeWorkspaceId.value;
+  items.value = [];
+  role.value = '';
+  error.value = '';
+  loading.value = !!w;
+  if (!w) return;
+  try {
+   const [result, info] = await Promise.all([
+    list(w, page.value, controller.signal),
+    platformRequest<{role:string}>(`/workspaces/${encodeURIComponent(w)}`, {signal:controller.signal}),
+   ]);
+   if (current !== epoch) return;
+   // Archiving the final row can remove the current page, including its pagination controls.
+   const lastPage = Math.max(1, Math.ceil(result.total / result.page_size));
+   if (!result.items.length && page.value > lastPage) {
+    page.value = lastPage;
+    return;
+   }
+   items.value = result.items;
+   total.value = result.total;
+   role.value = info.role;
+  } catch (e) {
+   if (current === epoch) error.value = e instanceof Error ? e.message : t('resources.panel.loadFailed', {label:resolveLabel(label)});
+  } finally {
+   if (current === epoch) loading.value = false;
+  }
+ }
  watch(activeWorkspaceId,()=>{page.value=1;void load();},{immediate:true});watch(page,()=>void load());onUnmounted(()=>{++epoch;controller?.abort();});
  return {items,role,loading,error,page,total,canManage,load};
 }
