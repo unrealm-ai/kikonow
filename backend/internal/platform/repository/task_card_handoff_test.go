@@ -657,14 +657,15 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 			t.Fatalf("handoff changed configured engines: %s → %s → %s", sourceEngine, secondEngine, thirdEngine)
 		}
 	}
+	var commentInput string
 	if source == "background" {
 		comment, err := m.AddWebCardComment(ctx, workspace, owner, card.ID, "after-handoff", "查一下第二张表")
 		check(err)
-		var target string
+		var target, status string
 		var allowed bool
-		check(db.QueryRow(`SELECT i.session_id,manager_input_admission_allowed(i.id) FROM manager_task_card_comments c JOIN manager_inputs i ON i.id=c.queued_input_id WHERE c.id=$1`, comment.ID).Scan(&target, &allowed))
-		if target != third || !allowed {
-			t.Fatalf("web comment after handoff: %s %v", target, allowed)
+		check(db.QueryRow(`SELECT i.id,i.session_id,i.status,manager_input_admission_allowed(i.id) FROM manager_task_card_comments c JOIN manager_inputs i ON i.id=c.queued_input_id WHERE c.id=$1`, comment.ID).Scan(&commentInput, &target, &status, &allowed))
+		if target != third || status != "queued" || !allowed {
+			t.Fatalf("web comment after handoff: %s %s %v", target, status, allowed)
 		}
 	}
 
@@ -783,7 +784,34 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 			t.Fatal("implicit task artifact was not attached to the current card")
 		}
 	}
-	_, err = store.WorkTool(ctx, cActive, "finish_task", manager.WorkArguments{Result: "已按原要求核对完毕"})
+	result := "已按原要求核对完毕"
+	if commentInput != "" {
+		// The recipient must consume the queued Web supplement before delivering.
+		_, err = store.WorkTool(ctx, cActive, "finish_task", manager.WorkArguments{Result: result})
+		var failure *manager.Error
+		if !errors.As(err, &failure) || failure.Code != "task_card_supplement_pending" {
+			t.Fatalf("old handoff turn must not finish before consuming Web comment: %v", err)
+		}
+		var state, queuedState string
+		check(db.QueryRow(`SELECT e.state,i.status FROM manager_tasks k JOIN manager_task_card_editions e ON (e.task_id,e.edition)=(k.id,k.card_edition)
+ JOIN manager_inputs i ON i.id=$2 WHERE k.id=$1`, card.ID, commentInput).Scan(&state, &queuedState))
+		if state != "working" || queuedState != "queued" {
+			t.Fatalf("rejected finish changed card or supplement: %s %s", state, queuedState)
+		}
+		// As in the history fixture, model the next actual turn under C's same
+		// assignment, keeping the current card and original report destination.
+		reviewExec(t, db, `UPDATE manager_turns SET status='completed',finished_at=now() WHERE id=$1`, finalTurn)
+		reviewExec(t, db, `UPDATE manager_inputs SET status='processed',finished_at=now() WHERE id=$1`, last)
+		finalTurn = manager.NewID()
+		reviewExec(t, db, `INSERT INTO manager_turns(id,workspace_id,session_id,input_id,turn_no,assignment_id,generation,status)
+ VALUES($1,$2,$3,$4,2,$5,$6,'running')`, finalTurn, workspace, third, commentInput, cid.AssignmentID, cid.Generation)
+		reviewExec(t, db, `UPDATE manager_inputs SET status='started',turn_id=$2 WHERE id=$1`, commentInput, finalTurn)
+		reviewExec(t, db, `UPDATE manager_sessions SET active_turn_id=$2 WHERE id=$1`, third, finalTurn)
+		last = commentInput
+		cActive.InputID = last
+		result = "已按原要求核对完毕，并核对第二张表"
+	}
+	_, err = store.WorkTool(ctx, cActive, "finish_task", manager.WorkArguments{Result: result})
 	check(err)
 	var cards, active, work int
 	check(db.QueryRow(`SELECT (SELECT count(*) FROM manager_tasks WHERE card_title IS NOT NULL),
