@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Window } from 'happy-dom';
 import { buildContent, parseFrontmatter, safeJsonLd } from '../scripts/build-content.mjs';
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,7 +43,7 @@ test('safeJsonLd escapes closing script sequences and HTML metacharacters', () =
   assert.deepEqual(JSON.parse(serialized), { text: '</script><img src=x onerror=alert(1)>&' });
 });
 
-test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RSS, sitemap, and llms.txt', async () => {
+test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RSS, sitemap, and llms.txt', async t => {
   const tmpOut = await fs.mkdtemp(path.join(os.tmpdir(), 'kiko-ssg-test-'));
   try {
     const res = await buildContent({ webRoot, outDir: tmpOut });
@@ -182,6 +183,47 @@ test('buildContent emits complete HTML, .md mirrors, valid JSON-LD, hreflang, RS
       const stat = await fs.stat(path.join(tmpOut, rel));
       assert.ok(stat.isFile() && stat.size > 0, `expected non-empty file ${rel}`);
     }
+
+    await t.test('public template filters hide nonmatching cards and the empty grid', async () => {
+      const window = new Window();
+      try {
+        const { document } = window;
+        const html = await fs.readFile(path.join(tmpOut, 'templates/index.html'), 'utf8');
+        document.body.innerHTML = html.match(/<main\b[^>]*>[\s\S]*?<\/main>/)[0];
+        const style = document.createElement('style');
+        style.textContent = await fs.readFile(path.join(tmpOut, 'content-assets/site.css'), 'utf8');
+        document.head.append(style);
+        const script = await fs.readFile(path.join(tmpOut, 'content-assets/site.js'), 'utf8');
+        new Function('window', 'document', 'Event', script)(window, document, window.Event);
+
+        const grid = document.querySelector('.k-tpl-grid');
+        const cards = [...grid.querySelectorAll('[data-k-item]')];
+        const search = document.querySelector('[data-k-search]');
+        const visible = node => window.getComputedStyle(node).display !== 'none';
+        const filter = value => {
+          search.value = value;
+          search.dispatchEvent(new window.Event('input'));
+        };
+        assert.equal(cards.filter(visible).length, res.counts.templates);
+        const ecommerce = cards.filter(card => card.dataset.kCategory === 'ecommerce');
+        assert.ok(ecommerce.length && ecommerce.length < cards.length);
+        document.querySelector('[data-k-filter-tab="ecommerce"]').click();
+        assert.deepEqual(cards.map(visible), cards.map(card => ecommerce.includes(card)));
+
+        filter('no-matching-template-xyz');
+        assert.equal(visible(grid), false);
+        assert.equal(visible(document.querySelector('[data-k-empty]')), true);
+        filter('');
+        assert.equal(visible(grid), true);
+        assert.equal(cards.filter(visible).length, ecommerce.length);
+        document.querySelector('[data-k-filter-tab="all"]').click();
+        assert.equal(cards.filter(visible).length, res.counts.templates);
+        filter(cards[0].querySelector('.k-tpl-card-title').textContent);
+        assert.equal(cards.filter(visible).length, 1);
+      } finally {
+        await window.happyDOM.close();
+      }
+    });
 
     // Verify every generated HTML page has canonical, meta description, direct content, no noindex, and valid JSON-LD.
     const htmlFiles = [];

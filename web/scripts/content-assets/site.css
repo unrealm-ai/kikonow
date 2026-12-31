@@ -2532,6 +2532,11 @@ body.k-is-docs .k-cta-band {
   transition: border-color 160ms var(--ease), transform 160ms var(--ease), background-color 160ms var(--ease);
 }
 
+.k-tpl-grid[hidden],
+.k-tpl-card[hidden] {
+  display: none;
+}
+
 .k-tpl-card:hover {
   border-color: var(--line-strong);
   background: var(--bg-rail);
