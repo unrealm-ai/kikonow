@@ -37,6 +37,7 @@ const props = withDefaults(defineProps<{
   employee: DigitalEmployee;
   savedEmployee: DigitalEmployee | null;
   activeChannelPlatform: PlatformType;
+  beforePlatformLeave?: () => boolean | Promise<boolean>;
   isActiveTab: boolean;
   retryingChannel?: PlatformType | undefined;
   directoryUsers: ChannelDirectoryUser[];
@@ -50,7 +51,7 @@ const props = withDefaults(defineProps<{
     fields: K[]
   ) => void;
   handleOptimisticConflictError: (err: unknown) => boolean;
-}>(), {canManage:true});
+}>(), {canManage:true, beforePlatformLeave: () => true});
 
 const emit = defineEmits<{
   'update:activeChannelPlatform': [platform: PlatformType];
@@ -1199,7 +1200,7 @@ defineExpose({ resetQrState, stopQrTimers });
 
 <template>
   <div class="tab-panel-inner">
-    <NTabs v-model:value="currentPlatform" type="segment" size="small" class="channel-platform-tabs">
+    <NTabs v-model:value="currentPlatform" :on-before-leave="beforePlatformLeave" type="segment" size="small" class="channel-platform-tabs">
       <NTab name="feishu">
         <span class="ch-tab-label">
           <D2ChannelLogo platform="feishu" :size="17" show-label :label-text="t('workforce.channels.tabFeishu')" />

@@ -1510,6 +1510,7 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
             ref="channelsTabRef"
             :can-manage="canManage"
             v-model:active-channel-platform="activeChannelPlatform"
+            :before-platform-leave="beforeDetailTabLeave"
             :employee="currentEditingEmp"
             :saved-employee="parsedSnapshot"
             :is-active-tab="activeDetailTab === 'channels'"

@@ -11,7 +11,7 @@ for(const name of ['Event','EventTarget','PointerEvent','location','history','wi
 const built=await esbuild.build({stdin:{contents:"export {default as RootApp} from './src/App.vue'; export {default as EmployeeAvatar} from './src/direction2/components/D2EmployeeAvatar.vue'; export {activeWorkspaceId} from './src/direction2/api/client'; export {createApp,h,nextTick,ref} from 'vue'; export {NMessageProvider,NDialogProvider} from 'naive-ui';",resolveDir:process.cwd(),loader:'ts'},bundle:true,write:false,format:'esm',platform:'node',loader:{'.css':'empty'},define:{'import.meta.env.VITE_PLATFORM_REAL':'true','import.meta.env.DEV':'false'},plugins:[{name:'vue-test',setup(build){build.onLoad({filter:/\.vue$/},async({path})=>{const source=await fs.readFile(path,'utf8');const {descriptor}=parse(source);return {contents:compileScript(descriptor,{id:path,inlineTemplate:true}).content,loader:'ts'};});}}]});
 const {RootApp,EmployeeAvatar,activeWorkspaceId,createApp,h,NMessageProvider,NDialogProvider,nextTick,ref}=await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 const pause=async()=>{await new Promise(r=>setTimeout(r,40));await nextTick()};
-test('Actual root app provides dialog context and employee page remains mounted through dirty-close confirmation',async()=>{
+function mountEmployeeDirectory({boundFeishu=false}={}) {
  const errors=[],requests=[];
  const agent={id:'a',name:'Original Employee',role:'Engineering',avatar:'cn-v2-02',instruction:'',model_profile_id:'m',model_name:'Model',model_available:true,enabled:true,version:3,config_version:2,admission_epoch:1,harness:'pi'};
  globalThis.fetch=async(url,init={})=>{
@@ -21,11 +21,18 @@ test('Actual root app provides dialog context and employee page remains mounted 
   if(url.includes('/model-profiles'))return Response.json({items:[{id:'m',name:'Model',enabled:true,validated:true,is_default:true}],total:1,page:1,page_size:20});
   if(url.includes('/agents?'))return Response.json({items:[agent],total:1,page:1,page_size:20});
   if(url.endsWith('/agents/a'))return Response.json(agent);
-  if(url.endsWith('/usage-config'))return Response.json({version:2,usage_config:{access:{mode:'all',allow:[],deny:[],group_members_enabled:true},history:{}}});
+  if(url.endsWith('/usage-config'))return Response.json({version:2,usage_config:{
+   access:{mode:'all',allow:[],deny:[],group_members_enabled:true},
+   trigger:{mention:true,keywords:[],regexes:[]},history:{enabled:false,limit:20,channels:[]}
+  }});
   if(url.endsWith('/trigger-rules'))return Response.json({version:1,rules:[]});
   if(url.includes('/capability-packages'))return Response.json({items:[],total:0,page:1,page_size:20});
   if(url.endsWith('/triggers'))return Response.json({items:[]});
   if(url.includes('/trigger-notification-targets'))return Response.json({items:[],truncated:false});
+  if(boundFeishu && url.endsWith('/channels/feishu'))return Response.json({
+   id:'feishu',provider:'feishu',app_id:'cli_example',enabled:true,has_secret:true,connection_generation:1,config_revision:4,
+   access:{mode:'all',group_members_enabled:true,allow_ids:[],deny_ids:[]}
+  });
   if(url.endsWith('/channels/feishu/registration'))return Response.json({registration:null,permissions:[]});
   if(/\/channels\/(feishu|dingtalk|wecom)$/.test(url))return Response.json({error:{code:'channel_not_configured',message:'not configured'}},{status:404});
   if(url==='/api/v1/workspaces/w')return Response.json({id:'w',name:'Workspace',role:'owner',version:1});
@@ -34,9 +41,14 @@ test('Actual root app provides dialog context and employee page remains mounted 
  const host=document.createElement('div');document.body.appendChild(host);
  // No test-created providers: use exactly App -> Direction2App as production does.
  const app=createApp(RootApp);app.config.errorHandler=e=>errors.push(String(e));app.mount(host);
+ const button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
+ return {app,host,requests,errors,button};
+}
+
+test('Actual root app provides dialog context and employee page remains mounted through dirty-close confirmation',async()=>{
+ const {app,host,requests,errors,button}=mountEmployeeDirectory();
  try{
   await pause();await pause();
-  const button=text=>[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
   assert.deepEqual(errors,[]);assert.ok(button('管理配置'));
   assert.ok(document.querySelector('article')); // Original directory, not the replacement page.
   assert.equal(document.title,'AI 员工 · Workspace · KIKO 企业级AI员工云平台');
@@ -51,6 +63,43 @@ test('Actual root app provides dialog context and employee page remains mounted 
   button('继续编辑').click();await pause();assert.equal(document.querySelector('.emp-name-input input').value,'Draft');assert.ok(document.querySelector('.employee-detail-container'));
   assert.ok(requests.every(r=>r.url.startsWith('/api/v1/')));assert.equal(requests.some(r=>r.init.method && r.init.method!=='GET'),false);assert.deepEqual(errors,[]);
  }finally{app.unmount();host.remove();await pause()}
+});
+
+test('Switching employee channels keeps the group settings draft until the user confirms discard', async () => {
+ window.history.replaceState(null,'','/#/?ws=w&view=employees');
+ const {app,host,requests,errors,button} = mountEmployeeDirectory({boundFeishu:true});
+ const tab = name => [...host.querySelectorAll('.n-tabs-tab')].find(t=>t.textContent.trim()===name);
+ const historyToggle = () => host.querySelector('[aria-label="启用近期群历史"]');
+ const policyReads = () => requests.filter(r=>r.url.endsWith('/usage-config')).length;
+ try {
+  await pause();await pause();
+  button('管理配置').click();await pause();
+  tab('渠道接入与群策略').click();await pause();
+  assert.deepEqual(errors,[]);
+  assert.equal(historyToggle().getAttribute('aria-checked'),'false');
+  historyToggle().click();await pause();
+  assert.ok(host.querySelector('.group-policies .card-dirty-pill'));
+  const reads = policyReads();
+  tab('飞书机器人').click();await pause();
+  assert.equal(button('放弃修改并切换'),undefined);
+
+  tab('钉钉机器人').click();await pause();
+  assert.match(document.querySelector('.n-dialog')?.textContent ?? '',/飞书群配置.*未保存/);
+  button('继续编辑').click();await pause();
+  assert.equal(historyToggle().getAttribute('aria-checked'),'true');
+  assert.ok(host.querySelector('.group-policies .card-dirty-pill'));
+  assert.equal(policyReads(),reads);
+
+  tab('钉钉机器人').click();await pause();
+  button('放弃修改并切换').click();await pause();
+  assert.ok(tab('钉钉机器人').classList.contains('n-tabs-tab--active'));
+  assert.equal(historyToggle(),null);
+  tab('飞书机器人').click();await pause();
+  assert.equal(historyToggle().getAttribute('aria-checked'),'false');
+  assert.equal(host.querySelector('.group-policies .card-dirty-pill'),null);
+  assert.equal(requests.some(r=>r.init.method && r.init.method!=='GET'),false);
+  assert.deepEqual(errors,[]);
+ } finally {app.unmount();host.remove();await pause()}
 });
 
 test('Employee directory quick create preselects only a usable Pi model and keeps CX selectable',async()=>{
