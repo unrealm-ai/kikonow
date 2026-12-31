@@ -848,7 +848,7 @@ const workforce = {
   'channels.wecomLimitTitle': '企業微信平台能力限制：',
   'channels.wecomLimitDesc': '企微群組機器人僅支援在群組對話被 @ 後回應（暫不支援一般群組訊息監聽與關鍵字觸發）；支援被 @ 後依需求讀取近期群組訊息。',
   'channels.dingtalkLimitTitle': '釘釘平台能力限制：',
-  'channels.dingtalkLimitDesc': '釘釘群組機器人目前僅支援在群組對話中被 @ 後回應，暫不支援一般群組訊息監聽、關鍵字觸發、近期群組訊息讀取及群組訊息共享。',
+  'channels.dingtalkLimitDesc': '釘釘群組機器人僅在被 @ 時回應，目前不支援監聽一般群組訊息或以關鍵字觸發。釘釘群組無法作為歷史記錄來源。獲授權的釘釘對話可查詢該員工在其他渠道獲准共享的群組歷史記錄。',
   'channels.readErrorAria': '管道設定讀取失敗',
   'channels.readErrorText': '管道設定讀取失敗。{error}',
   'channels.retryReadAction': '重試讀取管道',

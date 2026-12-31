@@ -33,5 +33,8 @@ FROM audience a CROSS JOIN LATERAL (
  ) x
  WHERE b.workspace_id=a.workspace_id AND b.agent_id=a.agent_id AND b.enabled AND b.provider IN ('feishu','wecom')
 ) r
-WHERE a.target IS NOT NULL AND manager_sharing_scope_key(r.ref)<>manager_sharing_scope_key(a.target)
- AND manager_sharing_ref_current(r.ref,a.workspace_id,a.agent_id)`
+WHERE a.target IS NOT NULL AND manager_history_source_allowed(r.ref,a.workspace_id,a.agent_id)
+ AND NOT EXISTS (
+  SELECT FROM manager_group_history_grants g WHERE g.input_id=$1 AND g.grant_kind='self'
+   AND manager_sharing_scope_key(g.source_ref)=manager_sharing_scope_key(r.ref)
+ )`

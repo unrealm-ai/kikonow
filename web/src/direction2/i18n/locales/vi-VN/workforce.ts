@@ -850,7 +850,7 @@ const workforce: Record<keyof typeof zh, string> = {
   'channels.wecomLimitTitle': 'Hạn chế của nền tảng WeCom:',
   'channels.wecomLimitDesc': 'Các bot nhóm WeCom chỉ phản hồi khi được đề cập bằng @ (không hỗ trợ nghe tin nhắn nhóm đơn giản và kích hoạt từ khóa). Lịch sử nhóm gần đây có thể được đọc theo yêu cầu khi được @đề cập.',
   'channels.dingtalkLimitTitle': 'Hạn chế của nền tảng DingTalk:',
-  'channels.dingtalkLimitDesc': 'Các bot của nhóm DingTalk hiện chỉ phản hồi khi được đề cập bằng @; việc nghe tin nhắn đơn giản, trình kích hoạt từ khóa, lịch sử nhóm gần đây và chia sẻ nhóm không được hỗ trợ.',
+  'channels.dingtalkLimitDesc': 'Bot nhóm DingTalk chỉ phản hồi khi được nhắc đến bằng @. Bot không hỗ trợ theo dõi tin nhắn thông thường hoặc kích hoạt theo từ khóa. Nhóm DingTalk không thể dùng làm nguồn lịch sử. Cuộc trò chuyện DingTalk được cấp quyền có thể tra cứu lịch sử nhóm mà nhân viên này được phép chia sẻ từ các kênh khác.',
   'channels.readErrorAria': 'Không tải được cài đặt kênh',
   'channels.readErrorText': 'Không tải được cài đặt kênh. {error}',
   'channels.retryReadAction': 'Thử đọc lại kênh',

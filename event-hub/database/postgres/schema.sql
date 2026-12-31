@@ -217,7 +217,7 @@ CREATE FUNCTION public.manager_allowed_history_grants(input_key uuid, grant_key 
  SELECT g.* FROM audience a JOIN manager_group_history_grants g ON g.input_id=a.input_id AND g.session_id=a.session_id
  LEFT JOIN platform_group_sharing_policies p ON p.id=g.policy_id LEFT JOIN platform_group_sharing_edges e ON e.policy_id=p.id AND e.ordinal=g.edge_ordinal
  WHERE g.input_id=input_key AND (grant_key IS NULL OR g.id=grant_key) AND g.workspace_id=a.workspace_id AND g.agent_id=a.agent_id
- AND g.source_ref->>'kind'='group' AND manager_sharing_ref_current(g.source_ref,g.workspace_id,g.agent_id)
+ AND manager_history_source_allowed(g.source_ref,g.workspace_id,g.agent_id)
  AND CASE g.grant_kind
  WHEN 'self' THEN g.source_ref=g.target_ref AND manager_sharing_target_matches(g.input_id,g.target_ref)
  WHEN 'policy' THEN a.mode='custom' AND a.current_version
@@ -328,7 +328,7 @@ CREATE FUNCTION public.manager_channel_actor_policy_allowed(principal uuid, conv
  WHERE p.id=principal AND c.id=conversation AND p.workspace_id=c.workspace_id AND b.workspace_id=c.workspace_id AND b.agent_id=c.agent_id
  AND b.enabled AND (b.provider='feishu' OR b.identity_verified_generation=b.connection_generation) AND b.connection_generation=generation AND b.identity_epoch=p.identity_epoch AND c.channel_identity_epoch=b.identity_epoch AND c.channel_tenant_id=p.external_tenant_id AND (b.external_tenant_id<>'' AND b.external_tenant_id=p.external_tenant_id)
  AND platform_channel_actor_access_allowed(b.id,b.access,p.external_user_id,c.channel_chat_type='group')
- AND (c.channel_chat_type='direct' OR (NOT COALESCE(b.access->'deny_chat_ids','[]'::jsonb) ? c.external_chat_id AND (jsonb_array_length(COALESCE(b.access->'allow_chat_ids','[]'::jsonb))=0 OR COALESCE(b.access->'allow_chat_ids','[]'::jsonb) ? c.external_chat_id)))
+ AND (c.channel_chat_type='direct' OR platform_group_access_allowed(b.access,c.external_chat_id))
  AND (c.channel_chat_type='group' OR c.channel_created_by=p.id));
 $$;
 
@@ -550,6 +550,25 @@ CREATE FUNCTION public.manager_followup_chat_source(input_id uuid) RETURNS uuid
  AND root.status NOT IN ('canceled','rejected')
  AND COALESCE(manager_admitted_chat_input_live(root.id),manager_runtime_input_actor_allowed(root.id),false)
 $_$;
+
+
+--
+-- Name: manager_history_source_allowed(jsonb, uuid, uuid); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.manager_history_source_allowed(ref jsonb, workspace uuid, agent uuid) RETURNS boolean
+    LANGUAGE sql STABLE
+    AS $$
+ SELECT ref->>'kind'='group' AND manager_sharing_ref_current(ref,workspace,agent) AND CASE
+ WHEN ref->>'provider'='web' THEN EXISTS(
+  SELECT FROM platform_agents a WHERE a.workspace_id=workspace AND a.id=agent
+  AND platform_group_access_allowed(platform_agent_usage_projection(a.usage_config,'web',NULL,0)->'access',ref->>'external_id'))
+ WHEN ref->>'provider' IN ('feishu','wecom') THEN EXISTS(
+  SELECT FROM platform_channel_bindings b WHERE b.workspace_id=workspace AND b.agent_id=agent
+  AND b.provider=ref->>'provider' AND b.id::text=ref->>'binding_id'
+  AND platform_group_access_allowed(b.access,ref->>'external_id'))
+ ELSE false END;
+$$;
 
 
 --
@@ -2426,6 +2445,18 @@ END $$;
 
 
 --
+-- Name: platform_group_access_allowed(jsonb, text); Type: FUNCTION; Schema: public; Owner: -
+--
+
+CREATE FUNCTION public.platform_group_access_allowed(policy jsonb, chat text) RETURNS boolean
+    LANGUAGE sql IMMUTABLE
+    AS $$
+ SELECT NOT COALESCE(policy->'deny_chat_ids','[]'::jsonb) ? chat
+ AND (jsonb_array_length(COALESCE(policy->'allow_chat_ids','[]'::jsonb))=0 OR COALESCE(policy->'allow_chat_ids','[]'::jsonb) ? chat);
+$$;
+
+
+--
 -- Name: platform_is_workspace_mcp(uuid); Type: FUNCTION; Schema: public; Owner: -
 --
 
@@ -2541,7 +2572,7 @@ CREATE FUNCTION public.platform_web_group_agent_allowed(workspace uuid, group_id
  CROSS JOIN LATERAL (SELECT platform_agent_usage_projection(a.usage_config,'web',NULL,0)->'access' AS access) p
  WHERE ga.group_id=$2 AND ga.workspace_id=$1 AND ga.agent_id=$3 AND ga.status='active' AND a.enabled
  AND NOT (p.access->'deny_ids' ? $4::text) AND ((p.access->>'group_members_enabled')::boolean OR p.access->>'mode'='all' OR p.access->'allow_ids' ? $4::text)
- AND NOT (p.access->'deny_chat_ids' ? $2::text) AND (jsonb_array_length(p.access->'allow_chat_ids')=0 OR p.access->'allow_chat_ids' ? $2::text));
+ AND platform_group_access_allowed(p.access,$2::text));
 $_$;
 
 

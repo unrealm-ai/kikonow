@@ -850,7 +850,7 @@ const workforce: Record<keyof typeof zh, string> = {
   'channels.wecomLimitTitle': 'WeCom platform limitations:',
   'channels.wecomLimitDesc': 'WeCom group bots only respond when @mentioned (plain group message listening and keyword triggers are not supported). Recent group history can be read on demand when @mentioned.',
   'channels.dingtalkLimitTitle': 'DingTalk platform limitations:',
-  'channels.dingtalkLimitDesc': 'DingTalk group bots currently only respond when @mentioned; plain message listening, keyword triggers, recent group history, and group sharing are not supported.',
+  'channels.dingtalkLimitDesc': 'DingTalk group bots respond to @mentions only. Regular message monitoring and keyword triggers are unavailable. DingTalk groups cannot serve as history sources. Authorized DingTalk conversations can query group history shared with them through this employee on other channels.',
   'channels.readErrorAria': 'Failed to load channel settings',
   'channels.readErrorText': 'Failed to load channel settings. {error}',
   'channels.retryReadAction': 'Retry reading channel',

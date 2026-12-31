@@ -326,7 +326,7 @@
           }
         }
       },
-      "description": "Owner/admin and current references required. Expands only this policy into explicit source-to-target directions, never follows another policy. Provider history capability does not prove current API read permission or execution availability. No message data read or state written."
+      "description": "Employee managers only. Requires current references. Expands only this policy into explicit source-to-target directions, never follows another policy. Provider history capability does not prove current API read permission or execution availability. No message data read or state written."
     }
   },
   "schemas": {

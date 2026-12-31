@@ -96,8 +96,11 @@ func freezeHistoryGrants(ctx context.Context, tx *sql.Tx, id service.DelegationI
 	err = tx.QueryRowContext(ctx, `UPDATE manager_group_history_grant_sets g SET engine_id=s.engine_id,assignment_id=s.assignment_id,generation=s.generation FROM manager_sessions s,manager_inputs i
  WHERE g.input_id=$5 AND g.session_id=s.id AND i.id=g.input_id AND i.session_id=s.id AND s.id=$1 AND s.engine_id=$2 AND s.assignment_id=$3 AND s.generation=$4
  AND i.status='started' AND i.turn_id=s.active_turn_id AND s.stop_revision=s.applied_stop_revision AND manager_input_actor_allowed(i.id) RETURNING g.input_id`, id.SessionID, id.EngineID, id.AssignmentID, id.Generation, input).Scan(&found)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return service.Fail("history_run_inactive", 403, "执行已失效")
+	}
+	if err != nil {
+		return err
 	}
 	if inserted != "" {
 		_, err = tx.ExecContext(ctx, `INSERT INTO manager_group_history_grants(id,input_id,workspace_id,agent_id,session_id,grant_kind,policy_id,policy_version,edge_ordinal,source_ref,target_ref)
@@ -106,8 +109,8 @@ func freezeHistoryGrants(ctx context.Context, tx *sql.Tx, id service.DelegationI
  LEFT JOIN platform_channel_bindings b ON b.id=c.channel_binding_id
  CROSS JOIN LATERAL (SELECT CASE WHEN c.web_group_id IS NOT NULL THEN jsonb_build_object('kind','group','provider','web','workspace_id',s.workspace_id,'agent_id',s.agent_id,'identity_namespace','web_group_id','external_id',c.web_group_id,'group_epoch',c.web_group_epoch,'agent_epoch',c.web_group_agent_epoch)
  ELSE jsonb_build_object('kind','group','provider',b.provider,'workspace_id',s.workspace_id,'agent_id',s.agent_id,'binding_id',b.id,'tenant_id',b.external_tenant_id,'identity_namespace','chat_id','external_id',c.external_chat_id,'identity_epoch',b.identity_epoch,'connection_generation',b.connection_generation,'config_revision',b.config_revision) END ref) r
- WHERE s.id=$2 AND (c.web_group_id IS NOT NULL OR (c.channel_chat_type='group' AND c.channel_thread_id='' AND b.provider IN ('feishu','wecom')))
- AND manager_sharing_ref_current(r.ref,s.workspace_id,s.agent_id) AND manager_sharing_target_matches($1,r.ref)`, input, id.SessionID)
+ WHERE s.id=$2 AND (c.web_group_id IS NOT NULL OR (c.channel_chat_type='group' AND (b.provider='feishu' OR (b.provider='wecom' AND c.channel_thread_id=''))))
+ AND manager_history_source_allowed(r.ref,s.workspace_id,s.agent_id) AND manager_sharing_target_matches($1,r.ref)`, input, id.SessionID)
 		if err != nil {
 			return err
 		}
@@ -117,7 +120,7 @@ func freezeHistoryGrants(ctx context.Context, tx *sql.Tx, id service.DelegationI
  JOIN platform_agents a ON a.id=s.agent_id AND a.group_sharing_mode='custom' AND a.group_sharing_version=gs.sharing_version
  JOIN platform_group_sharing_policies p ON p.workspace_id=s.workspace_id AND p.agent_id=s.agent_id
  JOIN platform_group_sharing_edges e ON e.policy_id=p.id WHERE i.id=$1 AND p.enabled
- AND e.source_ref->>'provider' IN ('web','feishu','wecom') AND manager_sharing_ref_current(e.source_ref,s.workspace_id,s.agent_id) AND manager_sharing_target_matches(i.id,e.target_ref) ORDER BY p.id,e.ordinal LIMIT 100`, input)
+ AND manager_history_source_allowed(e.source_ref,s.workspace_id,s.agent_id) AND manager_sharing_target_matches(i.id,e.target_ref) ORDER BY p.id,e.ordinal LIMIT 100`, input)
 		if err != nil {
 			return err
 		}

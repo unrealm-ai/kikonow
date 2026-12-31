@@ -41,34 +41,30 @@ func (s *Store) ChannelCLIHistory(ctx context.Context, id service.DelegationIden
  SELECT id FROM manager_group_history_grants WHERE input_id=$1 AND session_id=$2
  AND source_ref->>'provider'=$3 AND source_ref->>'binding_id'=$4 AND source_ref->>'external_id'=$5 AND manager_shared_history_grant_allowed(id)
  ORDER BY grant_kind,id LIMIT 1`, input, id.SessionID, provider, binding, chat).Scan(&grant)
-	if errors.Is(err, sql.ErrNoRows) {
-		// A rejected lookup must still pin the input's original audience.
-		if err = tx.Commit(); err != nil {
+	var allowed bool
+	if err == nil {
+		if allowed, err = cliRecordGroupHistory(ctx, tx, grant, input); err != nil {
 			return "", err
 		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	// A rejected lookup, including a lineage denial, still pins the audience.
+	if err = tx.Commit(); err != nil {
+		return "", err
+	}
+	if !allowed {
 		return "", service.Fail("history_source_forbidden", 403, "历史来源未获授权")
 	}
-	if err != nil {
-		return "", err
-	}
-	if err = cliRecordGroupHistory(ctx, tx, grant, input); err != nil {
-		return "", err
-	}
-	return grant, tx.Commit()
+	return grant, nil
 }
 
 // The same transaction lock and ancestor check as manager_shared_history_record_read.
 // Native reads persist only lineage, not provider messages.
-func cliRecordGroupHistory(ctx context.Context, tx *sql.Tx, grant, input string) error {
+func cliRecordGroupHistory(ctx context.Context, tx *sql.Tx, grant, input string) (bool, error) {
 	var allowed bool
 	err := tx.QueryRowContext(ctx, `SELECT manager_channel_cli_history_record_read($1,$2)`, grant, input).Scan(&allowed)
-	if err != nil {
-		return err
-	}
-	if !allowed {
-		return service.Fail("history_source_forbidden", 403, "历史来源未获授权")
-	}
-	return nil
+	return allowed, err
 }
 
 func (s *Store) cliCurrentDM(ctx context.Context, id service.DelegationIdentity, input, provider, binding, chat string) bool {
@@ -128,8 +124,12 @@ func (s *Store) ChannelCLIHistoryEvidence(ctx context.Context, id service.Delega
 		if !belongs {
 			return service.Fail("history_source_forbidden", 403, "历史来源未获授权")
 		}
-		if err = cliRecordGroupHistory(ctx, tx, grant, input); err != nil {
+		allowed, err := cliRecordGroupHistory(ctx, tx, grant, input)
+		if err != nil {
 			return err
+		}
+		if !allowed {
+			return service.Fail("history_source_forbidden", 403, "历史来源未获授权")
 		}
 	}
 	hashes := make([]string, 0, len(resources))

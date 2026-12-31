@@ -21,6 +21,47 @@ ALTER TABLE manager_group_history_grants
  (grant_kind='self' AND policy_id IS NULL AND policy_version=0 AND edge_ordinal=-1 AND source_ref=target_ref) OR
  (grant_kind='public' AND policy_id IS NULL AND policy_version>0 AND edge_ordinal=-2 AND source_ref @> '{"kind":"group"}'));
 
+-- Group admission and history sources share the employee's group-list rule.
+-- User membership and user lists are checked separately on the receiving side.
+-- +goose StatementBegin
+CREATE FUNCTION platform_group_access_allowed(policy jsonb, chat text) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
+ SELECT NOT COALESCE(policy->'deny_chat_ids','[]'::jsonb) ? chat
+ AND (jsonb_array_length(COALESCE(policy->'allow_chat_ids','[]'::jsonb))=0 OR COALESCE(policy->'allow_chat_ids','[]'::jsonb) ? chat);
+$$;
+
+CREATE OR REPLACE FUNCTION manager_channel_actor_policy_allowed(principal uuid, conversation uuid, generation bigint) RETURNS boolean
+ LANGUAGE sql STABLE AS $$
+ SELECT EXISTS(SELECT 1 FROM manager_channel_principals p JOIN platform_channel_bindings b ON b.id=p.binding_id JOIN manager_conversations c ON c.channel_binding_id=b.id
+ WHERE p.id=principal AND c.id=conversation AND p.workspace_id=c.workspace_id AND b.workspace_id=c.workspace_id AND b.agent_id=c.agent_id
+ AND b.enabled AND (b.provider='feishu' OR b.identity_verified_generation=b.connection_generation) AND b.connection_generation=generation AND b.identity_epoch=p.identity_epoch AND c.channel_identity_epoch=b.identity_epoch AND c.channel_tenant_id=p.external_tenant_id AND (b.external_tenant_id<>'' AND b.external_tenant_id=p.external_tenant_id)
+ AND platform_channel_actor_access_allowed(b.id,b.access,p.external_user_id,c.channel_chat_type='group')
+ AND (c.channel_chat_type='direct' OR platform_group_access_allowed(b.access,c.external_chat_id))
+ AND (c.channel_chat_type='group' OR c.channel_created_by=p.id));
+$$;
+
+CREATE OR REPLACE FUNCTION platform_web_group_agent_allowed(workspace uuid, group_id uuid, agent uuid, actor uuid) RETURNS boolean
+ LANGUAGE sql STABLE AS $$
+ SELECT platform_web_group_member_allowed($1,$2,$4) AND EXISTS(
+ SELECT 1 FROM platform_web_group_agents ga JOIN platform_agents a ON a.id=ga.agent_id AND a.workspace_id=ga.workspace_id
+ CROSS JOIN LATERAL (SELECT platform_agent_usage_projection(a.usage_config,'web',NULL,0)->'access' AS access) p
+ WHERE ga.group_id=$2 AND ga.workspace_id=$1 AND ga.agent_id=$3 AND ga.status='active' AND a.enabled
+ AND NOT (p.access->'deny_ids' ? $4::text) AND ((p.access->>'group_members_enabled')::boolean OR p.access->>'mode'='all' OR p.access->'allow_ids' ? $4::text)
+ AND platform_group_access_allowed(p.access,$2::text));
+$$;
+
+CREATE FUNCTION manager_history_source_allowed(ref jsonb, workspace uuid, agent uuid) RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT ref->>'kind'='group' AND manager_sharing_ref_current(ref,workspace,agent) AND CASE
+ WHEN ref->>'provider'='web' THEN EXISTS(
+  SELECT FROM platform_agents a WHERE a.workspace_id=workspace AND a.id=agent
+  AND platform_group_access_allowed(platform_agent_usage_projection(a.usage_config,'web',NULL,0)->'access',ref->>'external_id'))
+ WHEN ref->>'provider' IN ('feishu','wecom') THEN EXISTS(
+  SELECT FROM platform_channel_bindings b WHERE b.workspace_id=workspace AND b.agent_id=agent
+  AND b.provider=ref->>'provider' AND b.id::text=ref->>'binding_id'
+  AND platform_group_access_allowed(b.access,ref->>'external_id'))
+ ELSE false END;
+$$;
+-- +goose StatementEnd
+
 -- Public recipients are the live conversation, never a directory selection.
 -- A direct callback identifies the recipient without granting access to any DM.
 -- +goose StatementBegin
@@ -76,7 +117,7 @@ RETURNS SETOF manager_group_history_grants LANGUAGE sql STABLE AS $$
  SELECT g.* FROM audience a JOIN manager_group_history_grants g ON g.input_id=a.input_id AND g.session_id=a.session_id
  LEFT JOIN platform_group_sharing_policies p ON p.id=g.policy_id LEFT JOIN platform_group_sharing_edges e ON e.policy_id=p.id AND e.ordinal=g.edge_ordinal
  WHERE g.input_id=input_key AND (grant_key IS NULL OR g.id=grant_key) AND g.workspace_id=a.workspace_id AND g.agent_id=a.agent_id
- AND g.source_ref->>'kind'='group' AND manager_sharing_ref_current(g.source_ref,g.workspace_id,g.agent_id)
+ AND manager_history_source_allowed(g.source_ref,g.workspace_id,g.agent_id)
  AND CASE g.grant_kind
  WHEN 'self' THEN g.source_ref=g.target_ref AND manager_sharing_target_matches(g.input_id,g.target_ref)
  WHEN 'policy' THEN a.mode='custom' AND a.current_version

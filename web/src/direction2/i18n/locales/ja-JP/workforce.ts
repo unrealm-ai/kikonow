@@ -850,7 +850,7 @@ const workforce: Record<keyof typeof zh, string> = {
   'channels.wecomLimitTitle': 'WeCom プラットフォームの仕様制限：',
   'channels.wecomLimitDesc': 'WeCom グループボットは @メンション時のみ応答します（通常メッセージ監視・キーワードトリガーは非対応）。@メンション時には直近グループ履歴をオンデマンドで参照できます。',
   'channels.dingtalkLimitTitle': 'DingTalk プラットフォームの仕様制限：',
-  'channels.dingtalkLimitDesc': 'DingTalk グループボットは現在 @メンション時のみ応答します。通常メッセージ監視、キーワードトリガー、直近グループ履歴参照、およびグループメッセージ共有には非対応です。',
+  'channels.dingtalkLimitDesc': 'DingTalk グループボットは @メンションにのみ応答します。通常メッセージの監視とキーワードトリガーは利用できません。DingTalk グループを履歴の参照元にはできません。権限のある DingTalk の会話では、この従業員が他のチャネルで共有を許可されたグループ履歴を参照できます。',
   'channels.readErrorAria': 'チャネル設定の読み込みに失敗',
   'channels.readErrorText': 'チャネル設定の読み込みに失敗しました。{error}',
   'channels.retryReadAction': 'チャネル読み込みを再試行',

@@ -848,7 +848,7 @@ const workforce = {
   'channels.wecomLimitTitle': '企业微信平台能力限制：',
   'channels.wecomLimitDesc': '企微群机器人仅支持在群聊被 @ 后响应（暂不支持普通群消息监听与关键词触发）；支持被 @ 后按需读取近期群消息。',
   'channels.dingtalkLimitTitle': '钉钉平台能力限制：',
-  'channels.dingtalkLimitDesc': '钉钉群机器人当前仅支持在群聊中被 @ 后响应，暂不支持普通群消息监听、关键词触发、近期群消息读取及群消息共享。',
+  'channels.dingtalkLimitDesc': '钉钉群机器人仅在被 @ 时响应，暂不支持监听普通群消息或按关键词触发。钉钉群不能作为历史来源。已获授权的钉钉会话可查询该员工在其他渠道获准共享的群历史。',
   'channels.readErrorAria': '渠道配置读取失败',
   'channels.readErrorText': '渠道配置读取失败。{error}',
   'channels.retryReadAction': '重试读取渠道',

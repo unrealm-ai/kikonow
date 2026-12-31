@@ -850,7 +850,7 @@ const workforce: Record<keyof typeof zh, string> = {
   'channels.wecomLimitTitle': 'WeCom 플랫폼 제한 사항:',
   'channels.wecomLimitDesc': 'WeCom 그룹 봇은 @멘션될 때만 응답합니다(일반 그룹 메시지 수신 및 키워드 트리거는 지원되지 않음). @멘션 시 필요에 따라 최근 그룹 기록을 읽을 수 있습니다.',
   'channels.dingtalkLimitTitle': 'DingTalk 플랫폼 제한 사항:',
-  'channels.dingtalkLimitDesc': 'DingTalk 그룹 봇은 현재 @멘션될 때만 응답하며, 일반 메시지 수신, 키워드 트리거, 최근 그룹 기록 및 그룹 공유는 지원되지 않습니다.',
+  'channels.dingtalkLimitDesc': 'DingTalk 그룹 봇은 @멘션에만 응답하며 일반 메시지 감지와 키워드 트리거는 지원하지 않습니다. DingTalk 그룹은 대화 기록의 출처가 될 수 없습니다. 권한이 있는 DingTalk 대화에서는 이 직원이 다른 채널에서 공유할 수 있는 그룹 기록을 조회할 수 있습니다.',
   'channels.readErrorAria': '채널 설정을 불러오지 못했습니다',
   'channels.readErrorText': '채널 설정을 불러오지 못했습니다. {error}',
   'channels.retryReadAction': '채널 다시 읽기',

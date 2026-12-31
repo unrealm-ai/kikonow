@@ -267,6 +267,11 @@ func webHistoryPagination(t *testing.T, custom bool) {
 	if e != nil || len(last.Items) != 1 || last.Items[0].ID == page.Items[0].ID || last.HasMore {
 		t.Fatal(last, e)
 	}
+	reviewExec(t, db, `UPDATE platform_agents SET usage_config=jsonb_set(usage_config,'{access,deny}',
+ (usage_config#>'{access,deny}') || jsonb_build_array(jsonb_build_object('channel','web','kind','group','id',$2::text))) WHERE id=$1`, agent, group)
+	_, e = store.ReadSharedGroupHistory(ctx, q.ID, *task.InitialInputID)
+	assertHistoryForbidden(t, "shared_history_execution_unavailable", e)
+	reviewExec(t, db, `UPDATE platform_agents SET usage_config=jsonb_set(usage_config,'{access,deny}',(usage_config#>'{access,deny}') - (-1)) WHERE id=$1`, agent)
 	reviewExec(t, db, `UPDATE platform_web_group_agents SET status='removed',admission_epoch=admission_epoch+1 WHERE group_id=$1 AND agent_id=$2`, group, agent)
 	if _, e = store.ReadSharedGroupHistory(ctx, q.ID, *task.InitialInputID); e == nil {
 		t.Fatal("cached page survived source employee removal")
