@@ -800,6 +800,43 @@ test('workbench fullscreen pop-out avoids duplicate buttons in chat, renders int
  }
 });
 
+test('workspace MCP status can be retried without repeating a create whose response was lost', async () => {
+ const methods = [];
+ const retry = Promise.withResolvers();
+ globalThis.fetch = async (url, init = {}) => {
+  if (url === '/api/v1/me') return Response.json({user:{id:'u',name:'Owner',email:'owner@example.test'}});
+  if (url.includes('/api/v1/workspaces?')) return Response.json({items:[{id:'w',name:'Workspace',role:'owner',version:1}],total:1});
+  if (url === '/api/v1/workspaces/w/mcp-link') {
+   methods.push(init.method || 'GET');
+   if (init.method === 'PUT') throw new TypeError('Response lost');
+   if (methods.length === 1) return Response.json({enabled:false,version:0});
+   if (methods.length === 3) return Response.json({error:{message:'Status unavailable'}},{status:503});
+   return retry.promise;
+  }
+  if (url.includes('/agent-templates')) return Response.json({items:[],total:0});
+  return Response.json({error:{code:'not_found',message:'Not found'}},{status:404});
+ };
+ window.history.replaceState(null,'','/#/?ws=w&view=market');
+ const host = document.createElement('div'); document.body.appendChild(host);
+ const app = createApp(RootApp); app.mount(host);
+ const button = label => [...document.querySelectorAll('.mcp-details button')].find(b => b.textContent.trim() === label);
+ try {
+  await pause(); await pause();
+  host.querySelector('[data-testid="rail-workspace-mcp-trigger"]').click(); await pause(); await pause();
+  button('生成 MCP 链接').click(); await pause();
+  assert.deepEqual(methods, ['GET','PUT','GET']);
+  assert.match(document.querySelector('.mcp-details').textContent, /Status unavailable/);
+  assert.ok(!button('生成 MCP 链接'), 'hide the stale create action until the current status is known');
+  assert.ok(button('重试'));
+  button('重试').click(); await pause();
+  assert.ok(!button('重试'));
+  retry.resolve(Response.json({enabled:true,version:1,hint:'abcd'})); await pause();
+  assert.deepEqual(methods, ['GET','PUT','GET','GET']);
+  assert.ok(button('复制链接'));
+  assert.doesNotMatch(document.querySelector('.mcp-details').textContent, /Status unavailable/);
+ } finally { app.unmount(); host.remove(); await pause(); }
+});
+
 test('workspace MCP entry sits in the left rail utility footer instead of the brand topbar', async () => {
  const workspace = { id: 'w', name: '111', role: 'owner', version: 1 };
  const requests = [];

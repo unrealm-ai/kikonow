@@ -24,8 +24,12 @@ async function load() {
   busy.value = true;
   try {
     state.value = await platformRequest<LinkState>(path, { signal: controller.signal });
-  } catch (e) { if (!controller.signal.aborted) errorState.value = toErrorState(e); }
-  finally { busy.value = false; }
+  } catch (e) {
+    if (controller.signal.aborted) return;
+    // A previous write may have succeeded even if its response was lost.
+    state.value = undefined;
+    errorState.value = toErrorState(e);
+  } finally { busy.value = false; }
 }
 async function act(action: Action) {
   if (!state.value || busy.value) return;
