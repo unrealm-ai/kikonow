@@ -530,6 +530,57 @@ for (const [tab, endpoint] of [['积分流水', '/credit-ledger'], ['模型调�
   });
 }
 
+test('My credits keeps fresh totals and the summary error across ledger pagination after a partial failure', async t => {
+  let balance = '0', spent = '10', failure = '';
+  t.mock.method(globalThis, 'fetch', async url => {
+    const {pathname, searchParams} = new URL(url, window.location.origin);
+    const unavailable = () => Response.json({error:{code:'unavailable', message:'汇总暂时不可用'}}, {status:503});
+    if (pathname.endsWith('/credit-wallet')) return failure === 'wallet' ? unavailable() : Response.json({balance});
+    if (searchParams.has('limit')) return failure === 'month' ? unavailable() : Response.json({items:[], summary:{spent}});
+    const cursor = searchParams.get('cursor');
+    const entry = {id:cursor || 'first', kind:'admin_grant', amount:'80', balance_after:balance, created_at:'2026-02-02T00:00:00Z'};
+    return Response.json({items:[entry], next_cursor:cursor ? '' : 'more'});
+  });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const app = createApp(MyCreditsView, {accountId:'account'});
+  const wait = async () => { await new Promise(resolve => setImmediate(resolve)); await nextTick(); };
+  const click = async label => {
+    [...host.querySelectorAll('button')].find(b => b.textContent.trim() === label).click();
+    await wait();
+  };
+  const totals = () => [...host.querySelectorAll('.balance-value')].map(el => el.textContent);
+  try {
+    app.mount(host);
+    await wait();
+    assert.deepEqual(totals(), ['0 积分', '10 积分']);
+    assert.match(host.textContent, /积分不足/);
+
+    balance = '80';
+    spent = '25';
+    failure = 'month';
+    await click('刷新');
+    assert.match(host.textContent, /汇总暂时不可用/);
+    await click('加载更多');
+    assert.equal(host.querySelectorAll('tbody tr').length, 2);
+    assert.deepEqual(totals(), ['80 积分', '—']);
+    assert.doesNotMatch(host.textContent, /积分不足/);
+    assert.match(host.textContent, /汇总暂时不可用/);
+
+    failure = 'wallet';
+    await click('刷新');
+    assert.deepEqual(totals(), ['—', '25 积分']);
+    assert.match(host.textContent, /汇总暂时不可用/);
+    failure = '';
+    await click('刷新');
+    assert.deepEqual(totals(), ['80 积分', '25 积分']);
+    assert.doesNotMatch(host.textContent, /汇总暂时不可用/);
+  } finally {
+    app.unmount();
+    host.remove();
+  }
+});
+
 test('referral reward trigger has a gift icon and reward badge and still opens the invitation dialog', async () => {
   const calls = [];
   let enabled = false;

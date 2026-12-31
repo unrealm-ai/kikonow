@@ -8,6 +8,7 @@ const props = defineProps<{accountId: string; admin?: boolean; name?: string}>()
 const emit = defineEmits<{changed: []}>();
 const tab = ref<'ledger'|'usage'>('ledger');
 const balance = ref(''), spent = ref(''), error = ref(''), notice = ref('');
+const summaryError = ref('');
 const entries = ref<Ledger[]>([]), calls = ref<Usage[]>([]);
 const next = ref(''), loading = ref(false);
 const employee = ref<string|null>(null), model = ref<string|null>(null), status = ref<string|null>(null);
@@ -84,7 +85,10 @@ async function load(cursor = '') {
   const mode = tab.value;
   loading.value = true;
   error.value = '';
-  if (!cursor) {next.value='';entries.value=[];calls.value=[];}
+  if (!cursor) {
+    next.value='';entries.value=[];calls.value=[];
+    balance.value=spent.value=summaryError.value='';
+  }
   try {
     // A cursor is only valid with the filters used for its first page.
     if (!cursor) appliedFilters = filters();
@@ -104,10 +108,15 @@ async function load(cursor = '') {
       next.value = page.next_cursor;
     }
     if (!cursor) {
-      const [wallet,month] = await Promise.all([creditsApi.wallet(accountId,signal),creditsApi.ledger(accountId,monthQuery(),signal)]);
+      const [wallet,month] = await Promise.allSettled([
+        creditsApi.wallet(accountId,signal),
+        creditsApi.ledger(accountId,monthQuery(),signal)
+      ]);
       if (signal.aborted) return;
-      balance.value = wallet.balance;
-      spent.value = month.summary?.spent ?? '0';
+      if (wallet.status === 'fulfilled') balance.value = wallet.value.balance;
+      if (month.status === 'fulfilled') spent.value = month.value.summary?.spent ?? '0';
+      const failure = [wallet,month].find(result => result.status === 'rejected');
+      if (failure) summaryError.value = failure.reason instanceof Error ? failure.reason.message : t('settings.credits.loadFailed');
     }
   } catch (e) {
     if (!signal.aborted) error.value = e instanceof Error ? e.message : t('settings.credits.loadFailed');
@@ -145,7 +154,7 @@ async function resolve() {
   finally {busy.value=false;}
 }
 watch(()=>props.accountId,()=>{
-  resolving.value=undefined;balance.value=spent.value=notice.value='';
+  resolving.value=undefined;notice.value='';
   employee.value=model.value=status.value=kind.value=null;
   employees.value.clear();models.value.clear();
   void load();
@@ -164,18 +173,19 @@ onUnmounted(()=>{request?.abort();resolving.value=undefined;});
       <NButton size="small" secondary :loading="loading" @click="load()">{{ t('common.action.refresh') }}</NButton>
     </header>
 
-    <div class="balances" v-if="balance">
+    <div class="balances">
       <div class="balance-stat-card balance-stat-card--primary">
         <span class="balance-label">{{ t('settings.credits.currentBalance') }}</span>
-        <strong class="balance-value tabular-num">{{ t('settings.shared.creditsAmount', { amount: balance }) }}</strong>
+        <strong class="balance-value tabular-num">{{ balance ? t('settings.shared.creditsAmount', { amount: balance }) : '—' }}</strong>
       </div>
       <div class="balance-stat-card">
         <span class="balance-label">{{ t('settings.credits.monthlySpent') }}</span>
-        <strong class="balance-value tabular-num">{{ t('settings.shared.creditsAmount', { amount: spent }) }}</strong>
+        <strong class="balance-value tabular-num">{{ spent ? t('settings.shared.creditsAmount', { amount: spent }) : '—' }}</strong>
       </div>
     </div>
 
     <NAlert v-if="balance && Number(balance)<=0" type="warning">{{ t('settings.credits.lowBalanceWarn') }}</NAlert>
+    <NAlert v-if="summaryError" type="error">{{summaryError}}</NAlert>
     <NAlert v-if="error" type="error">{{error}}</NAlert>
     <NAlert v-if="notice" type="success">{{notice}}</NAlert>
 
