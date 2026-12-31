@@ -34,7 +34,7 @@
 
 `task_card_start_sub_session(task_id, instructions)` 在同一任务上启动执行会话，返回 `sub_session_id`。重复交接返回已有会话。主会话用 `task_card_inspect_sub_session` 读取子会话自己的执行状态及最近的公开活动，用返回的 `after_cursor` 续读。查询不占用子会话轮次，也无需子会话汇报步骤。新增要求通过 `task_card_send_to_sub_session` 提交，`task_card_stop_sub_session` 只请求停止执行。已发布的文件和任务验收状态归原卡管理。
 
-有格式要求的交付在建卡时用 `deliverables` 登记，每项选择文件名或精确媒体类型，只有用户明确提出或确认的规格才写入 `criteria`。发布后由执行者核验内容，再调用 `task_card_submit_result`。右侧概览从任务读取版本与产物。子会话写入卡片步骤时在同一事务中为本会话追加 `task.progress_updated`，携带本次的任务与版本。主聊的交接回执与右侧「执行实况」共用该子会话的历史和续读游标。
+有格式要求的交付在建卡时用 `deliverables` 登记，每项选择文件名或精确媒体类型，只有用户明确提出或确认的规格才写入 `criteria`。发布后由执行者核验内容，再调用 `task_card_submit_result`。如果同一张卡的当前版本还有已排队、尚未消费的补充输入，旧轮提交最终结果返回 `task_card_supplement_pending`，卡片保持原状态，补充输入由后续轮次消费。其他卡或已经取消、拒绝的补充不会阻止提交。右侧概览从任务读取版本与产物。子会话写入卡片步骤时在同一事务中为本会话追加 `task.progress_updated`，携带本次的任务与版本。主聊的交接回执与右侧「执行实况」共用该子会话的历史和续读游标。
 
 任务列表和已登录任务详情的 `reported_progress` 是同一份快照。已有 `progress` 继续表示平台观察到的执行、人工交接和送达事实。卡片以委派回执的任务或 Session 身份匹配任务，优先展示停止、待确认、受阻或排队。活动 Turn 只读本轮快照；本轮尚未上报或旧数据返回 null。空闲任务可展示最近一轮进展并标明归属。完成一个 Turn 后仍允许用户追加需求。
 

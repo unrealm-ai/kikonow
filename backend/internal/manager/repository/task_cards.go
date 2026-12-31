@@ -737,9 +737,10 @@ const filesReady = `(WITH required AS (
 func finishCard(ctx context.Context, tx *sql.Tx, src workSource, arg service.WorkArguments) (any, error) {
 	// A lost reply can be retried by the same authorized input after delivery.
 	var state, previous string
-	err := tx.QueryRowContext(ctx, `SELECT e.state,e.result FROM manager_task_card_inputs b JOIN manager_tasks k ON k.id=b.task_id
+	var edition int
+	err := tx.QueryRowContext(ctx, `SELECT e.state,e.result,e.edition FROM manager_task_card_inputs b JOIN manager_tasks k ON k.id=b.task_id
  JOIN manager_task_card_editions e ON (e.task_id,e.edition)=(k.id,k.card_edition) LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL
- WHERE b.input_id=$1 AND b.task_id=$2 AND b.edition=e.edition AND COALESCE(ex.id,k.source_chat_session_id)=$3 FOR UPDATE OF k`, src.input, arg.TaskID, src.session).Scan(&state, &previous)
+ WHERE b.input_id=$1 AND b.task_id=$2 AND b.edition=e.edition AND COALESCE(ex.id,k.source_chat_session_id)=$3 FOR UPDATE OF k`, src.input, arg.TaskID, src.session).Scan(&state, &previous, &edition)
 	if err != nil {
 		return nil, visibleError(err)
 	}
@@ -751,6 +752,18 @@ func finishCard(ctx context.Context, tx *sql.Tx, src workSource, arg service.Wor
 			return readCardReceipt(ctx, tx, arg.TaskID)
 		}
 		return nil, cardConflict()
+	}
+	// Supplement and finish serialize on the same card row. A queued
+	// supplement for this edition belongs to a later model turn, even if
+	// the earlier prompt has already read the updated requirements.
+	var pendingSupplement bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT FROM manager_task_card_inputs b JOIN manager_inputs i ON i.id=b.input_id
+ WHERE b.task_id=$1 AND b.edition=$2 AND i.session_id=$3 AND i.status='queued'
+ AND i.card_control_supplement AND i.trigger_agent_loop)`, arg.TaskID, edition, src.session).Scan(&pendingSupplement); err != nil {
+		return nil, err
+	}
+	if pendingSupplement {
+		return nil, service.Fail("task_card_supplement_pending", 409, "本任务还有已排队的补充要求，暂不能提交最终结果。请结束当前轮次，不要重复提交；下一轮将继续处理补充要求。")
 	}
 	var next string
 	err = tx.QueryRowContext(ctx, `UPDATE manager_task_card_editions e SET result=$3,state=CASE WHEN `+filesReady+` THEN CASE WHEN needs_acceptance THEN 'review' ELSE 'delivered' END ELSE 'awaiting_files' END
