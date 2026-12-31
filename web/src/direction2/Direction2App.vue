@@ -1134,6 +1134,10 @@ function requestSwitchWorkspace(wsId: string) {
   if (wsId === activeWorkspaceId.value) return;
   runWithUnsavedGuard(() => {
     activeWorkspaceId.value = wsId;
+    templateLaunch.value = undefined;
+    const view = currentView.value;
+    // Chat and employee routes use sub for a conversation or an employee action.
+    applyNavigation(view, view === 'chat' || view === 'employees' ? undefined : subParam.value);
   });
 }
 

@@ -551,6 +551,7 @@ test('avatar menu separates workspace selection and creation from account action
   const other=[...workspaceMenu.querySelectorAll('.workspace-list button')].find(b=>b.textContent.trim()==='Other team');
   assert.ok(other);other.click();await pause();
   assert.equal(activeWorkspaceId.value,'other');
+  assert.equal(window.location.hash,'#/?ws=other&view=market');
   const settingsMenu=await open();
   settingsMenu.querySelectorAll('.popover-nav-list button')[1].click();await pause();
   assert.equal(window.location.hash,'#/?ws=other&view=settings');
@@ -572,6 +573,48 @@ test('avatar menu separates workspace selection and creation from account action
   const request=requests.find(r=>r.url==='/api/v1/workspaces'&&r.init.method==='POST');
   assert.deepEqual(JSON.parse(request.init.body),{name:created.name,description:''});
  }finally{app.unmount();host.remove();await pause()}
+});
+
+test('switching workspaces keeps the new route on reload without carrying over employee or chat details',async()=>{
+ const workspaces=[{id:'w',name:'Workspace',role:'owner',version:1},{id:'other',name:'Other team',role:'owner',version:1}];
+ const requests=[];
+ globalThis.fetch=async url=>{
+  requests.push(url);
+  if(url==='/api/v1/me')return Response.json({user:{id:'u',name:'Owner',email:'owner@example.test'}});
+  if(url.includes('/api/v1/workspaces?'))return Response.json({items:workspaces,total:2});
+  const workspace=workspaces.find(w=>url==='/api/v1/workspaces/'+w.id);
+  if(workspace)return Response.json(workspace);
+  if(url.includes('/agents?')||url.includes('/members?')||url.includes('/conversations?'))return Response.json({items:[],total:0,page:1,page_size:20,next_cursor:null});
+  return Response.json({error:{code:'not_found',message:'Not found'}},{status:404});
+ };
+ for(const [initial,expected] of [
+  ['employees&sub=policies&emp=original','employees'],
+  ['chat&sub=conversation&emp=original','chat'],
+  ['settings&sub=members','settings&sub=members']
+ ]){
+  window.history.replaceState(null,'','/?lang=zh-CN#/?ws=w&view='+initial);
+  const host=document.createElement('div');document.body.appendChild(host);
+  let app=createApp(RootApp);app.mount(host);
+  try{
+   await pause();await pause();
+   assert.equal(activeWorkspaceId.value,'w');
+   host.querySelector('.unified-account-card').click();await pause();
+   const other=[...document.querySelectorAll('.workspace-list button')].find(b=>b.textContent.trim()==='Other team');
+   other.click();await pause();
+   assert.equal(activeWorkspaceId.value,'other');
+   assert.equal(window.location.search,'?lang=zh-CN');
+   assert.ok(!requests.some(url=>url.includes('/other/agents/original')));
+   assert.equal(window.location.hash,'#/?ws=other&view='+expected);
+   app.unmount();
+   activeWorkspaceId.value='';
+   app=createApp(RootApp);app.mount(host);
+   await pause();await pause();
+   assert.equal(activeWorkspaceId.value,'other');
+   assert.equal(window.location.hash,'#/?ws=other&view='+expected);
+  }finally{app.unmount();host.remove();await pause()}
+ }
+ assert.ok(requests.some(url=>url.includes('/other/members?')));
+ assert.ok(requests.some(url=>url.endsWith('/w/agents/original')));
 });
 
 test('accepting link and email invitations lands on the invited workspace home without a success prompt',async()=>{
