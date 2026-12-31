@@ -10,28 +10,34 @@ const errorState = ref<{ key: MessageKey } | { raw: string } | null>(null);
 const error = computed(() => !errorState.value ? '' : 'key' in errorState.value ? t(errorState.value.key) : errorState.value.raw);
 const lifetime = new AbortController();
 onUnmounted(() => lifetime.abort());
-async function load(more: boolean) {
+async function load(from = '') {
   if (busy.value) return;
+  // A failed refresh should retry the first page even while old chats are visible.
+  cursor.value = from;
   busy.value = true; errorState.value = null;
   try {
-    const page = await managerApi.conversations(props.workspace, more ? cursor.value : '', lifetime.signal, 'workspace_mcp');
+    const page = await managerApi.conversations(props.workspace, from, lifetime.signal, 'workspace_mcp');
     if (lifetime.signal.aborted) return;
-    chats.value = more ? [...chats.value, ...page.items] : page.items;
+    if (from && page.next_cursor === from) {
+      errorState.value = { key: 'chat.stream.error.duplicatePageCursor' };
+      return;
+    }
+    chats.value = from ? [...chats.value, ...page.items] : page.items;
     cursor.value = page.next_cursor || '';
   } catch (e) { if (!lifetime.signal.aborted) errorState.value = e instanceof Error ? { raw: e.message } : { key: 'chat.mcp.chats.loadFailed' }; }
   finally { busy.value = false; }
 }
 </script>
 <template>
-  <details @toggle="($event.target as HTMLDetailsElement).open && load(false)">
+  <details @toggle="($event.target as HTMLDetailsElement).open && load()">
     <summary>{{ t('chat.mcp.chats.summary') }}</summary>
     <p v-if="busy" role="status">{{ t('chat.mcp.chats.loading') }}</p>
-    <p v-if="error" role="alert">{{ error }} <button @click="load(!!chats.length)">{{ t('common.action.retry') }}</button></p>
+    <p v-if="error" role="alert">{{ error }} <button @click="load(cursor)">{{ t('common.action.retry') }}</button></p>
     <p v-if="!busy && !error && !chats.length">{{ t('chat.mcp.chats.empty') }}</p>
     <button v-for="chat in chats" :key="chat.id" class="thread" :aria-current="chat.id === selected ? 'page' : undefined" @click="emit('select',chat)">
       <strong>{{chat.title || t('chat.mcp.chats.defaultTitle')}}</strong><small v-if="chat.created_at">{{formatDateTime(chat.created_at)}}</small>
     </button>
-    <button v-if="cursor" :disabled="busy" @click="load(true)">{{ t('chat.mcp.chats.loadMore') }}</button>
+    <button v-if="cursor && !error" :disabled="busy" @click="load(cursor)">{{ t('chat.mcp.chats.loadMore') }}</button>
   </details>
 </template>
 <style scoped>

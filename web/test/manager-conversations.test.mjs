@@ -1095,6 +1095,65 @@ test('unstarted employees stay out of the active sidebar until launched via star
  }
 });
 
+for (const oldCursor of [null, 'old-next']) {
+ test(`workspace MCP conversations retry a failed refresh ${oldCursor ? 'with' : 'without'} a previous next page`, async () => {
+  const cursors = [];
+  const page = (id, next_cursor) => Response.json({
+   items: [{id, title:id, agent_id:'a', workspace_mcp:true, lifecycle:'active'}], next_cursor
+  });
+  const m = await mount({override: url => {
+   if (!url.includes('source=workspace_mcp')) return;
+   const cursor = new URL(url, 'http://localhost').searchParams.get('cursor');
+   cursors.push(cursor);
+   if (cursors.length === 1) return page('original', oldCursor);
+   if (cursors.length === 2 || cursors.length === 4) {
+    return Response.json({error:{message:'Temporarily unavailable'}}, {status:503});
+   }
+   return cursor ? page('older', null) : page('latest', 'new-next');
+  }});
+  try {
+   const list = m.host.querySelector('.sidebar-items details');
+   const toggle = async () => { list.querySelector('summary').click(); await pause(); };
+   const titles = () => [...list.querySelectorAll('.thread strong')].map(el => el.textContent);
+   await toggle();
+   assert.deepEqual(titles(), ['original']);
+   await toggle();
+   await toggle();
+   assert.match(list.textContent, /Temporarily unavailable/);
+   list.querySelector('[role="alert"] button').click();
+   await pause();
+   assert.deepEqual(cursors, [null, null, null]);
+   assert.deepEqual(titles(), ['latest']);
+
+   button('加载更多').click();
+   await pause();
+   assert.deepEqual(titles(), ['latest']);
+   list.querySelector('[role="alert"] button').click();
+   await pause();
+   assert.deepEqual(cursors, [null, null, null, 'new-next', 'new-next']);
+   assert.deepEqual(titles(), ['latest', 'older']);
+  } finally { await m.cleanup(); }
+ });
+}
+
+test('workspace MCP conversations reject a repeated cursor before appending duplicate threads', async () => {
+ const m = await mount({override: url => {
+  if (url.includes('source=workspace_mcp')) {
+   return Response.json({items:[{id:'one', title:'First chat', agent_id:'a', workspace_mcp:true}], next_cursor:'same'});
+  }
+ }});
+ try {
+  const list = m.host.querySelector('.sidebar-items details');
+  list.querySelector('summary').click();
+  await pause();
+  button('加载更多').click();
+  await pause();
+  assert.equal(list.querySelectorAll('.thread').length, 1);
+  assert.match(list.textContent, /历史分页游标重复/);
+  assert.doesNotMatch(list.textContent, /加载更多/);
+ } finally { await m.cleanup(); }
+});
+
 test('sidebar preserves server recency and never reads another account or legacy cache',async()=>{
  const second={...agent,id:'b',name:'最近回复员工'};
  const third={...agent,id:'c-local',name:'另一账号已打开员工'};
