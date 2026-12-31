@@ -626,8 +626,8 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
                   <h3>{{ t('chat.platform.welcome.title', { name: employee?.name ?? '' }) }}</h3>
                   <p class="muted">{{ employee?.role ? t('chat.platform.welcome.descWithRole', { role: employee.role, name: employee?.name ?? '' }) : t('chat.platform.welcome.desc', { name: employee?.name ?? '' }) }}</p>
                   <div v-if="!modelRequired" class="quick-prompts">
-                    <button type="button" class="prompt-chip" @click="firstText = t('chat.platform.quickPrompt.progressText')">{{ t('chat.platform.quickPrompt.progressLabel') }}</button>
-                    <button type="button" class="prompt-chip" @click="firstText = t('chat.platform.quickPrompt.filesText')">{{ t('chat.platform.quickPrompt.filesLabel') }}</button>
+                    <button type="button" class="prompt-chip" :disabled="locked" @click="firstText = t('chat.platform.quickPrompt.progressText')">{{ t('chat.platform.quickPrompt.progressLabel') }}</button>
+                    <button type="button" class="prompt-chip" :disabled="locked" @click="firstText = t('chat.platform.quickPrompt.filesText')">{{ t('chat.platform.quickPrompt.filesLabel') }}</button>
                   </div>
                 </div>
               </div>
@@ -1205,7 +1205,8 @@ h3 { font-size: 14px; margin: 0; }
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 140ms var(--gb-ease-out);
 }
-.prompt-chip:hover {
+.prompt-chip:disabled { opacity: 0.5; cursor: default; }
+.prompt-chip:hover:not(:disabled) {
   background: var(--gb-bg-elevated-hover);
   color: var(--gb-text-primary);
   box-shadow: var(--gb-shadow-pill);

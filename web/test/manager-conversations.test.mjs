@@ -106,6 +106,45 @@ test('old pages never rewind SSE cursor; duplicate events and message snapshots 
  const m=await mount({override:(url)=>url.includes('/events?')?Response.json(url.includes('cursor=older')?{items:[event(1)],next_cursor:null,resume_cursor:'H'}:{items:[event(10)],next_cursor:'older',resume_cursor:'H'}):null});try{const stream=FakeSource.all[0];stream.emit(event(11),'H11');stream.emit(event(11),'H11');await pause();button('加载更早历史消息').click();await pause();assert.equal(FakeSource.all.length,1);assert.equal(m.host.querySelectorAll('article').length,3);assert.match(stream.url,/after=H/);}finally{await m.cleanup()}
  const e=event(1);assert.equal(mergeEvents([e],[e],'chat').length,1);assert.throws(()=>mergeEvents([],[e],'other'));assert.equal(projectEvents([e,{...e,seq:'2',type:'input.updated',content:[{type:'text',text:'更新'}]}]).length,1);
 });
+test('quick prompts cannot replace the first message while it is being sent', async () => {
+ const pending = Promise.withResolvers();
+ const sends = [];
+ const m = await mount({chat: null, override: (url, init) => {
+  if (url.endsWith('/sessions') && init.method === 'POST') {
+   sends.push(init);
+   return sends.length === 1 ? pending.promise : Response.json(resource('chat'));
+  }
+ }});
+ try {
+  const input = m.host.querySelector('.composer-card textarea');
+  const prompts = [...m.host.querySelectorAll('.prompt-chip')];
+  assert.equal(prompts.length, 2);
+  prompts[0].click();
+  await nextTick();
+  assert.match(input.value, /核心进度/);
+  const draft = '只整理上周的售后工单';
+  input.value = draft;
+  input.dispatchEvent(new window.Event('input', {bubbles:true}));
+  await nextTick();
+  button('发送').click();
+  await nextTick();
+  assert.equal(input.disabled, true);
+  for (const prompt of prompts) prompt.click();
+  await nextTick();
+  assert.equal(input.value, draft);
+  assert.ok(prompts.every(prompt => prompt.disabled));
+  pending.reject(new Error('network lost'));
+  await pause();
+  assert.equal(input.value, draft);
+  assert.ok(prompts.every(prompt => !prompt.disabled));
+  button('重试发送').click();
+  await pause();
+  assert.equal(sends.length, 2);
+  assert.equal(JSON.parse(sends[1].body).input.text, draft);
+  assert.equal(sends[1].headers.get('Idempotency-Key'), sends[0].headers.get('Idempotency-Key'));
+ } finally { await m.cleanup(); }
+});
+
 test('first send retry reuses idempotency key and body after unknown network result',async()=>{
  let tries=0;const m=await mount({chat:null,override:(url,init)=>{if(url.endsWith('/sessions')&&init.method&&++tries===1)throw new Error('network lost');return null}});try{const input=document.querySelector('textarea');input.value='do work';input.dispatchEvent(new window.Event('input',{bubbles:true}));await pause();button('发送').click();await pause();assert.match(m.host.textContent,/network lost/);button('重试发送').click();await pause();const calls=m.calls.filter(c=>c.url.endsWith('/sessions')&&c.init.method);assert.equal(calls.length,2);assert.equal(calls[0].init.headers.get('Idempotency-Key'),calls[1].init.headers.get('Idempotency-Key'));assert.equal(calls[0].init.body,calls[1].init.body);}finally{await m.cleanup()}
 });
