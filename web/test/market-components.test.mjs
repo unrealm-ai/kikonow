@@ -490,6 +490,77 @@ test('template editor enforces controlled multi-dimensional tag picker with max 
  } finally { await m.cleanup(); }
 });
 
+test('switching a template parameter to multi-select omits its hidden text default when saving', async () => {
+ const m = await mount('owner');
+ try {
+  button('工作区模板', document.querySelector('.template-toolbar')).click();
+  await pause();
+  button('新建模板', document.querySelector('.template-toolbar')).click();
+  await pause();
+  drawerButton('添加参数').click();
+  await pause();
+  const key = document.querySelector('.n-drawer input[placeholder^="参数标识"]');
+  const row = key.closest('article');
+  function fill(input, value) {
+   input.value = value;
+   input.dispatchEvent(new window.Event('input', {bubbles:true}));
+  }
+  fill(key, 'project_scope');
+  fill(row.querySelector('input[placeholder="默认值（可选）"]'), 'Old scope');
+  await pause();
+  const selection = row.querySelector('.n-base-selection');
+  selection.click();
+  await pause();
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter']) {
+   selection.dispatchEvent(new window.KeyboardEvent('keydown', {key, bubbles:true}));
+   await pause();
+  }
+  assert.match(row.textContent, /多选/);
+  assert.equal(row.querySelector('input[placeholder="默认值（可选）"]'), null);
+  const option = row.querySelector('.n-base-selection-input-tag__input');
+  option.focus();
+  fill(option, 'New scope');
+  await pause();
+  option.dispatchEvent(new window.KeyboardEvent('keydown', {key:'Enter', bubbles:true}));
+  await pause();
+  drawerButton('保存草稿').click();
+  await pause();
+  const create = m.calls.find(c => c.init.method === 'POST' && c.url.endsWith('/agent-templates'));
+  const [param] = create.body.content.parameters;
+  assert.equal(param.type, 'multi_select');
+  assert.equal(param.key, 'project_scope');
+  assert.deepEqual(param.options, ['New scope']);
+  assert.equal(param.default, undefined);
+ } finally { await m.cleanup(); }
+});
+
+test('editing template parameter options retains only defaults that are still selectable', async () => {
+ const base = {label:'范围', description:'', required:true, options:['A', 'B']};
+ const parameters = [
+  {...base, key:'area', type:'single_select', default:'A'},
+  {...base, key:'topics', type:'multi_select', default:['A', 'B']},
+  {...base, key:'team', type:'single_select', default:'B'},
+ ];
+ const m = await mount('owner', undefined, {...fixture, builtin_key:'business-analyst', content:{...fixture.content, parameters}});
+ try {
+  button('查看详情').click(); await pause();
+  button('复制为工作区模板').click(); await pause();
+  button('编辑模板').click(); await pause();
+  const rows = [...document.querySelectorAll('.n-drawer input[placeholder^="参数标识"]')].map(input => input.closest('article'));
+  assert.equal(rows.length, 3);
+  for (const row of rows) {
+   const option = [...row.querySelectorAll('.n-tag')].find(el => el.textContent.trim() === 'A');
+   option.querySelector('.n-base-close').click();
+   await pause();
+  }
+  drawerButton('保存草稿').click(); await pause();
+  const patch = m.calls.find(c => c.init.method === 'PATCH' && c.url.endsWith('/agent-templates/workspace-copy'));
+  const saved = patch.body.content.parameters;
+  assert.deepEqual(saved.map(p => p.options), [['B'], ['B'], ['B']]);
+  assert.deepEqual(saved.map(p => p.default), [undefined, ['B'], 'B']);
+ } finally { await m.cleanup(); }
+});
+
 test('new template editor defaults to no examples and allows saving and publishing without them', async () => {
  const m = await mount('owner');
  try {

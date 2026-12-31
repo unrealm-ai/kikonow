@@ -4,7 +4,7 @@ import {computed,inject,onUnmounted,ref,watch} from 'vue';
 import {NAlert,NButton,NInput,NSelect,NForm,NFormItem,NDrawer,NDrawerContent,NSteps,NStep,NPagination,NCheckbox,NPopconfirm,useMessage} from 'naive-ui';
 import {activeWorkspaceId,D2ApiError} from '../api/client';
 import {platformRequest} from '../api/platform';
-import {templatesApi,emptyContent,renderInstruction,type AgentTemplate,type Content,type TemplateVersion} from '../api/templates';
+import {templatesApi,emptyContent,renderInstruction,type AgentTemplate,type Content,type Parameter,type TemplateVersion} from '../api/templates';
 import {localizedTemplateContent,localizedTemplateTag,resolveTemplateLocaleCopy} from '../api/template-display';
 import {
   CORE_MARKET_INDUSTRIES,
@@ -317,7 +317,37 @@ async function copyToWorkspace() {
   message.success(t('market.toast.copiedToWorkspace'));
  });
 }
-async function save(){await action(async()=>{const current=epoch, isNew=!selected.value;content.value.tags=sortCanonicalTags(content.value.tags||[]);const v=selected.value?await templatesApi.update(activeWorkspaceId.value,official.value,selected.value,{content:content.value}):await templatesApi.create(activeWorkspaceId.value,official.value,content.value);if(current!==epoch)return;selected.value=v;hadLegacyTags.value=false;content.value=structuredClone(v.content);baseline.value=JSON.stringify(content.value);message.success(t('market.toast.draftSaved'));if(isNew)await showTemplateStatus('draft',{resetFilters:true});else await load()})}
+// The editor hides the default for select fields. Check it against the final
+// options at save time so temporarily changing types doesn't discard the draft.
+function parameterForSave(parameter: Parameter): Parameter {
+ const { default: value, ...definition } = parameter;
+ if (parameter.type === 'multi_select') {
+  if (!Array.isArray(value)) return definition;
+  return { ...definition, default: value.filter(option => parameter.options?.includes(option)) };
+ }
+ if (typeof value !== 'string') return definition;
+ if (parameter.type === 'single_select' && value && !parameter.options?.includes(value)) return definition;
+ return parameter;
+}
+
+async function save() {
+ await action(async () => {
+  const current = epoch, isNew = !selected.value;
+  content.value.tags = sortCanonicalTags(content.value.tags || []);
+  const draft = { ...content.value, parameters: content.value.parameters.map(parameterForSave) };
+  const v = selected.value
+   ? await templatesApi.update(activeWorkspaceId.value, official.value, selected.value, {content: draft})
+   : await templatesApi.create(activeWorkspaceId.value, official.value, draft);
+  if (current !== epoch) return;
+  selected.value = v;
+  hadLegacyTags.value = false;
+  content.value = structuredClone(v.content);
+  baseline.value = JSON.stringify(content.value);
+  message.success(t('market.toast.draftSaved'));
+  if (isNew) await showTemplateStatus('draft', {resetFilters: true});
+  else await load();
+ });
+}
 type Preset = Content['packages'][number];
 type ResourceKind = 'skill'|'plugin';
 function addResource(kind:ResourceKind,id:string,version:string) {
