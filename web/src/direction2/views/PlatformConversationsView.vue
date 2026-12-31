@@ -112,6 +112,7 @@ function dropFiles(e: DragEvent) {
 let lastTaskRefresh = 0, loadedTaskPages = 1;
 let taskRefreshTimer: ReturnType<typeof setTimeout> | undefined;
 let refreshAfterRequest = false;
+const loadingMoreTasks = ref(false);
 let cardTargets: TaskNavigationTarget[] = [];
 const olderCards = ref<TaskRecord[]>([]);
 const cardTasks = computed(()=>[...tasks.value,...olderCards.value]);
@@ -232,9 +233,16 @@ async function loadAgents() {
   } catch (e) { if (!signal.aborted) listErrorState.value = toErrorState(e, 'chat.platform.error.loadAgentsFailed'); }
   finally { if (!signal.aborted) loading.value = false; }
 }
-async function refreshTasks(more = false) {
+function loadMoreTasks() {
+  if (!taskCursor.value || loadingMoreTasks.value) return;
+  loadingMoreTasks.value = true;
+  void refreshTasks();
+}
+async function refreshTasks() {
   if (!conversation.value || document.hidden) return;
   if (taskBusy) { refreshAfterRequest = true; return; }
+  // A click during a background refresh belongs to the next request.
+  const more = loadingMoreTasks.value;
   const delay = 1000 - (Date.now() - lastTaskRefresh);
   if (!more && delay > 0) {
     taskRefreshTimer ??= setTimeout(() => { taskRefreshTimer = undefined; void refreshTasks(); }, delay);
@@ -302,6 +310,7 @@ async function refreshTasks(more = false) {
   } finally {
     if (g === generation) {
       taskBusy = false;
+      if (more || !taskCursor.value) loadingMoreTasks.value = false;
       if (refreshAfterRequest) { refreshAfterRequest = false; void refreshTasks(); }
     }
   }
@@ -310,6 +319,7 @@ async function open() {
   modelRequired.value=false;draft.reset();showFiles.value=false;treeMounted.value=false;rightTab.value=showTasks.value?'tasks':'files';dragDepth.value=0;chatSending.value=false;
   const g = ++generation; controller.abort(); controller = new AbortController();
   clearTimeout(taskRefreshTimer); taskRefreshTimer = undefined; refreshAfterRequest = false;
+  loadingMoreTasks.value = false;
   autoSelect=true; followNewCards=true; inspectDetails.value=false; detailTaskID.value=''; conversation.value = null; chatID.value = ''; taskID.value = ''; taskFullscreen.value = false; tasks.value = []; taskCursor.value = null; taskBusy = false; lastTaskRefresh = 0; loadedTaskPages = 1; cardTargets=[]; olderCards.value=[];
   opening.value = false; firstText.value = ''; sessionDraft.value = ''; firstRequest = null; errorState.value = null; tasksErrorState.value = null; sending.value = false;
   if (!selected.value || !activeWorkspaceId.value) return;
@@ -726,7 +736,7 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
                 <small>{{ task.card ? taskCardState(task).label : workItemProgress(task.execution) || (task.execution.required_actions?.length ? t('chat.platform.tasks.pendingConfirm') : sessionStatus(task.execution.state)) }} · {{ sessionStatus(task.lifecycle) }}</small>
               </button>
               <p v-if="!tasks.length" class="muted">{{ t('chat.platform.tasks.empty') }}</p>
-              <NButton v-if="taskCursor" size="small" round secondary @click="refreshTasks(true)">{{ t('chat.platform.tasks.loadMore') }}</NButton>
+              <NButton v-if="taskCursor" size="small" round secondary :disabled="loadingMoreTasks" @click="loadMoreTasks">{{ t('chat.platform.tasks.loadMore') }}</NButton>
             </div>
             <div v-if="taskID && detailTaskID" class="task-detail">
               <SessionTaskInspector ref="inspector" v-if="inspected && !inspectDetails" :key="inspected.task_id" :workspace="activeWorkspaceId" :task="inspected" :can-revise="!locked" @revise="reviseSelected" @changed="refreshTasks()" @details="$event ? openTask({kind:'task',id:$event}) : inspectDetails=true" />

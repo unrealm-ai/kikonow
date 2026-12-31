@@ -264,6 +264,43 @@ test('transport reconnect resumes from last reliable ID rather than history curs
 test('invalid stream cursor closes the failed stream before scheduled recovery',async()=>{
  const m=await mount();try{const source=FakeSource.all[0];source.emit({type:'stream.error',code:'invalid_cursor',message:'游标失效'},'');await pause();assert.equal(source.closed,true);assert.match(m.host.textContent,/游标失效/);assert.equal(FakeSource.all.length,1);}finally{await m.cleanup()}
 });
+test('load more during a conversation task refresh uses the refreshed cursor exactly once', async t => {
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const pending = Promise.withResolvers();
+  const firstPage = cursor => Response.json({items:[taskDetail('recent')], next_cursor:cursor});
+  const cursors = [];
+  const m = await mount({override:url => {
+    if (!url.includes('/tasks?')) return null;
+    const cursor = new URL(url, 'https://example.test').searchParams.get('cursor');
+    cursors.push(cursor);
+    if (cursors.length === 1) return firstPage('old');
+    if (cursors.length === 2) return pending.promise;
+    if (!cursor) return firstPage('fresh');
+    return Response.json({items:[taskDetail('older')], next_cursor:'more'});
+  }});
+  try {
+    button('任务与文件').click(); await pause();
+    button('会话任务 (1)').click(); await pause();
+    now += 1500;
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await pause();
+    assert.deepEqual(cursors, [null, null]);
+    button('加载更多任务').click();
+    button('加载更多任务').click();
+    await nextTick();
+    assert.equal(button('加载更多任务').disabled, true);
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    now += 1500;
+    pending.resolve(firstPage('fresh'));
+    await pause();
+
+    assert.deepEqual(cursors.filter(Boolean), ['fresh']);
+    assert.deepEqual([...document.querySelectorAll('.task-list .task strong')].map(el => el.textContent), ['recent', 'older']);
+    assert.equal(button('加载更多任务').disabled, false);
+  } finally { await m.cleanup(); }
+});
+
 test('task pagination becomes available after initial empty list grows beyond one page',async()=>{
  let many=false;const m=await mount({override:url=>url.includes('/tasks?')?Response.json(many?{items:Array.from({length:50},(_,i)=>taskDetail(`business-task${i}`)),next_cursor:'older-tasks'}:{items:[],next_cursor:null}):null});try{button('任务与文件').click();await pause();button('会话任务 (0)').click();await pause();assert.equal(button('加载更多任务'),undefined);many=true;await new Promise(r=>setTimeout(r,1050));document.dispatchEvent(new window.Event('visibilitychange'));await pause();assert.ok(button('加载更多任务'));}finally{await m.cleanup()}
 });
