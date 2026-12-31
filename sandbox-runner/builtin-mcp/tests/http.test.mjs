@@ -17,7 +17,9 @@ import {
 function manage(socketPath, method, path, value) {
   return new Promise((resolve, reject) => {
     const req = request(
-      { socketPath, method, path, headers: { 'content-type': 'application/json' } },
+      // Each probe is independent. Synchronous subprocess checks can block
+      // this test's event loop past the server's keep-alive timeout.
+      { socketPath, method, path, agent: false, headers: { 'content-type': 'application/json' } },
       (res) => {
         let text = '';
         res.on('data', (data) => {

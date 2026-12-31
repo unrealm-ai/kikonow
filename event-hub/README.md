@@ -64,7 +64,7 @@ make schema                        # 新增迁移后生成快照；不能手改 
 | `EVENT_HUB_HEARTBEAT_INTERVAL` | `3s` | 空闲时核对持锁状态的间隔 |
 | `EVENT_HUB_HEARTBEAT_TIMEOUT` | `2s` | 获得连接执行权后单次心跳超时 |
 | `EVENT_HUB_MIGRATION_TIMEOUT` | `10m` | 本次启动全部待应用迁移的总操作预算，不是每条各 10 分钟 |
-| `EVENT_HUB_SHUTDOWN_TIMEOUT` | `15s` | 工作停止、解锁及 HTTP 退出共用的总预算 |
+| `EVENT_HUB_SHUTDOWN_TIMEOUT` | `15s` | 工作停止与解锁的总预算，只读 HTTP 探针随后关闭 |
 | `EVENT_HUB_HEALTH_ADDR` | `127.0.0.1:8081` | 内部探针监听地址 |
 
 ## 内部模块与 Go 工程组织
@@ -182,7 +182,7 @@ backend 和 Engine 不执行迁移，不检查数据库结构版本或完整性�
 
 Once running, reply claims, channel history and group checks back off independently when Backend is transiently unavailable (1 to 30 seconds). The `channel.worker_retry` event records the failed stage and retry delay. Active ingress, already-claimed sends and receipt reconciliation continue. Authentication and protocol failures and actual leadership loss are not retried by this path. Claim timeouts leave recovery to Backend leases. An individual transient processing failure is logged as `channel.worker_item_pending` and left to its lease without slowing subsequent claims.
 
-内部探针为匿名、只读的 `GET /livez`、`GET /readyz`、`GET /status`，契约见 [OpenAPI](contracts/openapi.yaml)。默认只监听 loopback；容器中如设为 `:8081`，应只允许集群运维探针访问，不发布到 backend 公网入口。`livez` 在竞选、备用、迁移、正常运行和收尾期间存活；`readyz` 只在 `standby` 或 `running` 返回 200，迁移、恢复和收尾返回 503。健康备用就绪不等于已经当选，也不等于目标版本迁移已完成。`status` 返回具体 `phase`、当选后的 PG `session_pid`、`workers_configured`；未配置渠道时为 `false`，配置渠道 Work 时为 `true`；不表示所有渠道已在线。响应带 `X-Request-ID`，错误体 `request_id` 与日志 `trace_id` 一致。未知路径返回 404，不支持的方法返回 405。
+内部探针为匿名、只读的 `GET /livez`、`GET /readyz`、`GET /status`，契约见 [OpenAPI](contracts/openapi.yaml)。默认只监听 loopback；容器中如设为 `:8081`，应只允许集群运维探针访问，不发布到 backend 公网入口。`livez` 在竞选、备用、迁移、正常运行和收尾期间存活；`readyz` 只在 `standby` 或 `running` 返回 200，迁移、恢复和收尾返回 503。业务工作与持锁连接收尾后直接关闭只读探针监听及连接，未读完的 HTTP 请求不占用业务退出预算。健康备用就绪不等于已经当选，也不等于目标版本迁移已完成。`status` 返回具体 `phase`、当选后的 PG `session_pid`、`workers_configured`；未配置渠道时为 `false`，配置渠道 Work 时为 `true`；不表示所有渠道已在线。响应带 `X-Request-ID`，错误体 `request_id` 与日志 `trace_id` 一致。未知路径返回 404，不支持的方法返回 405。
 
 持锁连接故障、健康检查超时或无法确认主身份时，立即停止产生新工作，取消当前迁移、调度与发送，关闭机器人连接及持锁连接。本次领导任期只允许在旧 worker 与 monitor 已退出、pgx `CleanupDone` 确认本地物理连接已关闭、没有额外收尾错误后结束为可重连；解锁失败若源自已失效连接且物理清理已确认，不阻止后续竞选。超出退出预算、迁移失败、永久配置错误、其他业务 SQL/工作错误仍非零退出。重连使用新的 WorkGroup、独立 PG 会话、相同 advisory key，重新检查迁移历史及全量配置；基于竞选间隔指数退避（最多 30 秒基准，附加抖动）。健康监听器保持存活，重连阶段 `phase=reconnecting`、`readyz=503`，不表示原身份继续工作。首次或重新选主恢复配置时，Backend 暂时不可用按已有渠道失败分类退避（1 至 30 秒），期间不建连或调度；永久认证、协议错误仍失败退出。
 

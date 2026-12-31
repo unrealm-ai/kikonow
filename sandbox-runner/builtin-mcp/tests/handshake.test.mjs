@@ -11,6 +11,18 @@ import { groupMembers } from '../dist/process/group.js';
 import { spawnPipe } from '../dist/process/driver.js';
 import { SpawnFailure } from '../dist/process/result.js';
 
+async function waitForFile(path, read) {
+  for (let i = 0; i < 100; i++) {
+    try {
+      return await read(path);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    await delay(20);
+  }
+  throw new Error(`Fixture file was not created: ${path}`);
+}
+
 const events = () => ({
   attached() {},
   spawned() {},
@@ -155,19 +167,11 @@ test(
     );
     await f.bridge.start();
     await f.bridge.started;
-    await delay(100);
+    // The spawn event does not guarantee Bash has installed its TERM trap.
+    await waitForFile(join(f.root, 'executed'), stat);
     await f.bridge.signal('SIGTERM');
-    let observed;
-    for (let i = 0; i < 100; i++) {
-      try {
-        observed = JSON.parse(await readFile(`${f.bridge.path}.race`, 'utf8'));
-        break;
-      } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
-      }
-      await delay(20);
-    }
-    assert.deepEqual(observed, { code: 'ESRCH' });
+    const observed = await waitForFile(`${f.bridge.path}.race`, (path) => readFile(path, 'utf8'));
+    assert.deepEqual(JSON.parse(observed), { code: 'ESRCH' });
     f.bridge.close();
     assert.deepEqual(await f.exited, { code: null, signal: 'SIGKILL' });
     assert.deepEqual(await groupMembers(f.child.pid), []);

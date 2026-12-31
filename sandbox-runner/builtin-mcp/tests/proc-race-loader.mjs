@@ -37,7 +37,11 @@ fs.readFile = async (path, options) => {
   try {
     return await handle.readFile(options);
   } catch (error) {
-    await fs.writeFile(`${process.argv[2]}.race`, JSON.stringify({ code: error.code }));
+    // Publish only the complete observation: a reader may open the final
+    // path as soon as it exists, before an asynchronous write would finish.
+    const result = `${process.argv[2]}.race`;
+    await fs.writeFile(`${result}.tmp`, JSON.stringify({ code: error.code }));
+    await fs.rename(`${result}.tmp`, result);
     throw error;
   } finally {
     await handle.close();

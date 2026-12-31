@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -234,7 +235,8 @@ func TestReconnectHealthStaysLiveAndStopCancelsBackoff(t *testing.T) {
 	}()
 	session := receiveHubTestValue(t, ctx, w.started, done)
 	terminateLeader(t, ctx, db, session)
-	client := &http.Client{Timeout: time.Second}
+	client := &http.Client{Transport: &http.Transport{}, Timeout: time.Second}
+	t.Cleanup(client.CloseIdleConnections)
 	for {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/status", nil)
 		if err != nil {
@@ -264,6 +266,23 @@ func TestReconnectHealthStaysLiveAndStopCancelsBackoff(t *testing.T) {
 		case <-time.After(10 * time.Millisecond):
 		}
 	}
+	// A probe can connect without sending a complete request. It cannot
+	// keep the process alive once the old term is drained and stop is requested.
+	// Use a separate subsequent HTTP connection to ensure the stalled probe
+	// has been accepted by the listener before cancellation.
+	stalled, err := (&net.Dialer{}).DialContext(ctx, "tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := stalled.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if _, err := io.WriteString(stalled, "GET /status HTTP/1.1\r\nHost: "+addr+"\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	client.CloseIdleConnections()
 	for path, want := range map[string]int{"/livez": 200, "/readyz": 503} {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+path, nil)
 		if err != nil {
@@ -273,7 +292,10 @@ func TestReconnectHealthStaysLiveAndStopCancelsBackoff(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = resp.Body.Close()
+		_, readErr := io.Copy(io.Discard, resp.Body)
+		if err := errors.Join(readErr, resp.Body.Close()); err != nil {
+			t.Fatal(err)
+		}
 		if resp.StatusCode != want {
 			t.Fatalf("%s got %d want %d", path, resp.StatusCode, want)
 		}
@@ -281,6 +303,15 @@ func TestReconnectHealthStaysLiveAndStopCancelsBackoff(t *testing.T) {
 	cancel()
 	if err := <-done; err != nil || calls.Load() != 1 {
 		t.Fatalf("stop during retry: calls=%d err=%v", calls.Load(), err)
+	}
+	if err := stalled.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	var buf [1]byte
+	n, err := stalled.Read(buf[:])
+	var netErr net.Error
+	if n != 0 || err == nil || errors.As(err, &netErr) && netErr.Timeout() {
+		t.Fatalf("stalled health connection not closed: bytes=%d err=%v", n, err)
 	}
 }
 

@@ -32,8 +32,6 @@ type WorkFactory func(*slog.Logger) (Work, error)
 
 // Run keeps the probe listener available and starts a new election only after
 // a classified transient loss and verified cleanup of the old term.
-//
-//nolint:contextcheck // The elected term and bounded shutdown outlive caller cancellation to drain before unlocking.
 func Run(ctx context.Context, cfg Config, files fs.FS, factory WorkFactory, logger *slog.Logger) (retErr error) {
 	if err := cfg.Validate(); err != nil {
 		return err
@@ -63,13 +61,12 @@ func Run(ctx context.Context, cfg Config, files fs.FS, factory WorkFactory, logg
 		}
 	}
 	set("starting", 0, logger.With("term_generation", 1))
-	listener, err := net.Listen("tcp", cfg.HealthAddr) //nolint:noctx // Process-owned probe listener; server.Shutdown below bounds its lifetime.
+	listener, err := net.Listen("tcp", cfg.HealthAddr) //nolint:noctx // Process-owned probe listener; server.Close below ends its lifetime.
 	if err != nil {
 		return fmt.Errorf("listen for health checks: %w", err)
 	}
 	server := &http.Server{Handler: health.Handler(logger), ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second}
 	serverDone := make(chan struct{})
-	var shutdownDeadline time.Time
 	var generation uint64 = 1
 	go func() {
 		defer close(serverDone)
@@ -83,13 +80,12 @@ func Run(ctx context.Context, cfg Config, files fs.FS, factory WorkFactory, logg
 		} else {
 			set("stopped", 0, logger.With("term_generation", generation))
 		}
-		if shutdownDeadline.IsZero() {
-			shutdownDeadline = time.Now().Add(cfg.ShutdownTimeout)
-		}
-		shutdown, stopShutdown := context.WithDeadline(context.Background(), shutdownDeadline)
-		defer stopShutdown()
-		if err := server.Shutdown(shutdown); err != nil {
-			retErr = errors.Join(retErr, err, server.Close())
+		// The health server is read-only and serves no business requests. Its
+		// lifetime ends after the term shutdown attempt, but clients that connect without
+		// finishing their first HTTP request must not turn a normal stop into
+		// a timeout (net/http.Shutdown waits for StateNew connections).
+		if err := server.Close(); err != nil {
+			retErr = errors.Join(retErr, fmt.Errorf("close health server: %w", err))
 		}
 		<-serverDone
 	}()
@@ -98,7 +94,6 @@ func Run(ctx context.Context, cfg Config, files fs.FS, factory WorkFactory, logg
 		termLogger := logger.With("term_generation", generation)
 		started := time.Now()
 		result := runTerm(ctx, runCtx, cfg, files, work, func(phase string, pid int) { set(phase, pid, termLogger) }, termLogger)
-		shutdownDeadline = result.shutdownDeadline
 		if !result.retryable || runCtx.Err() != nil {
 			return result.err
 		}
@@ -111,7 +106,6 @@ func Run(ctx context.Context, cfg Config, files fs.FS, factory WorkFactory, logg
 		// has joined both goroutines and confirmed pgx physical cleanup.
 		health.beginReconnect(work != nil)
 		termLogger.Info("lifecycle changed", "event", "lifecycle.changed", "phase", "reconnecting", "session_pid", 0)
-		shutdownDeadline = time.Time{}
 		timer := time.NewTimer(delay)
 		select {
 		case <-runCtx.Done():
@@ -142,10 +136,9 @@ type workerResult struct {
 	err   error
 }
 type termResult struct {
-	err              error
-	retryable        bool
-	pid              int
-	shutdownDeadline time.Time
+	err       error
+	retryable bool
+	pid       int
 }
 
 // runTerm never retries work. It can only classify a drained, closed term for
@@ -210,7 +203,6 @@ func runTerm(ctx, runCtx context.Context, cfg Config, files fs.FS, work Work, se
 	stopWork()
 	shutdown, stopShutdown := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 	defer stopShutdown()
-	result.shutdownDeadline, _ = shutdown.Deadline()
 	for !workerFinished || !monitorFinished {
 		select {
 		case <-shutdown.Done():
