@@ -241,6 +241,7 @@ async function refresh(reset = false) {
 
 async function load() {
   generation++;
+  downloadingIds.value.clear();
   refreshAfterWrite = false;
   controller.abort();
   controller = new AbortController();
@@ -364,7 +365,7 @@ const previewError = ref('');
 const previewText = ref('');
 const previewImageUrl = ref('');
 const previewCsvRows = ref<string[][]>([]);
-const downloadBusyId = ref('');
+const downloadingIds = ref(new Set<string>());
 let previewSeq = 0;
 
 function revokePreviewImage() {
@@ -449,16 +450,17 @@ async function selectArtifactForPreview(file: TaskArtifact, reveal = true) {
 }
 
 async function downloadArtifact(file: TaskArtifact) {
-  if (downloadBusyId.value) return;
-  downloadBusyId.value = file.id;
+  if (downloadingIds.value.has(file.id)) return;
+  const g = generation;
+  downloadingIds.value.add(file.id);
   actionError.value = '';
   try {
     if (guest) await guest.download(file);
     else await taskApi.downloadArtifact(props.workspaceId, props.taskId, file, controller.signal);
   } catch (e) {
-    actionError.value = e instanceof Error ? e.message : t('tasks.detail.error.downloadFailed');
+    if (g === generation) actionError.value = e instanceof Error ? e.message : t('tasks.detail.error.downloadFailed');
   } finally {
-    downloadBusyId.value = '';
+    if (g === generation) downloadingIds.value.delete(file.id);
   }
 }
 
@@ -784,7 +786,7 @@ onUnmounted(() => {
                       <small>{{ classifyArtifact(file).label }}<template v-if="file.size != null"> · {{ formatArtifactSize(file.size) }}</template></small>
                     </span>
                   </button>
-                  <NButton size="tiny" secondary :loading="downloadBusyId === file.id" @click="downloadArtifact(file)">{{ t('common.action.download') }}</NButton>
+                  <NButton size="tiny" secondary :loading="downloadingIds.has(file.id)" @click="downloadArtifact(file)">{{ t('common.action.download') }}</NButton>
                 </div>
               </div>
 
@@ -805,7 +807,7 @@ onUnmounted(() => {
                       <button type="button" :class="{ active: artifactViewMode === 'source' }" @click="artifactViewMode = 'source'">{{ t('tasks.detail.artifacts.source') }}</button>
                     </div>
                     <NButton v-if="!previewLoading && !previewError && previewText" size="tiny" secondary @click="copyArtifactContent">{{ t('tasks.detail.artifacts.copyContent') }}</NButton>
-                    <NButton size="tiny" type="primary" secondary :loading="downloadBusyId === selectedArtifact.id" @click="downloadArtifact(selectedArtifact)">{{ t('tasks.detail.artifacts.downloadOriginal') }}</NButton>
+                    <NButton size="tiny" type="primary" secondary :loading="downloadingIds.has(selectedArtifact.id)" @click="downloadArtifact(selectedArtifact)">{{ t('tasks.detail.artifacts.downloadOriginal') }}</NButton>
                   </div>
                 </header>
                 <div class="preview-body">
@@ -833,7 +835,7 @@ onUnmounted(() => {
                   <div v-else class="binary-preview-card">
                     <strong>{{ selectedArtifact.name }}</strong>
                     <p class="muted">{{ t('tasks.detail.artifacts.binaryHint') }}</p>
-                    <NButton size="small" type="primary" :loading="downloadBusyId === selectedArtifact.id" @click="downloadArtifact(selectedArtifact)">{{ t('tasks.detail.artifacts.downloadNamed', { name: selectedArtifact.name }) }}</NButton>
+                    <NButton size="small" type="primary" :loading="downloadingIds.has(selectedArtifact.id)" @click="downloadArtifact(selectedArtifact)">{{ t('tasks.detail.artifacts.downloadNamed', { name: selectedArtifact.name }) }}</NButton>
                   </div>
                 </div>
               </section>

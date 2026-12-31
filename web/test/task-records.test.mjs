@@ -839,6 +839,63 @@ for (const [file, hint] of [
   });
 }
 
+test('different artifact downloads run independently and duplicate clicks share one request', async t => {
+  const slow = Promise.withResolvers();
+  const artifacts = [{ id: 'a', name: 'a.zip' }, { id: 'b', name: 'b.zip' }];
+  const downloads = [];
+  t.mock.method(window.HTMLAnchorElement.prototype, 'click', function () { downloads.push(this.download); });
+  let attempts = 0;
+  const m = await mount(Detail, url => {
+    if (url.endsWith('/tasks/one')) return Response.json({ ...task(), artifacts });
+    if (url.endsWith('/artifacts/a')) return slow.promise;
+    if (url.endsWith('/artifacts/b')) return ++attempts === 1 ? new Response(null, { status: 503 }) : new Response('B');
+  }, { presentation: 'page' });
+  try {
+    const [first, second] = m.host.querySelectorAll('.artifact-row .n-button');
+    first.click();
+    m.host.querySelector('.preview-toolbar-actions .n-button').click();
+    await nextTick();
+    assert.ok(m.host.querySelector('.binary-preview-card .n-button--loading'));
+    second.click();
+    await wait();
+    assert.equal(attempts, 1);
+    assert.match(m.host.textContent, /产物暂不可读/);
+    second.click();
+    await wait();
+    assert.deepEqual(downloads, ['b.zip']);
+    assert.ok(first.classList.contains('n-button--loading'));
+    assert.equal(m.calls.filter(c => c.url.endsWith('/artifacts/a')).length, 1);
+    slow.resolve(new Response('A'));
+    await wait();
+    assert.deepEqual(downloads, ['b.zip', 'a.zip']);
+    assert.ok(!m.host.querySelector('.artifact-row .n-button--loading'));
+  } finally { await m.cleanup(); }
+});
+
+test('a late artifact download error cannot affect the same file ID in another task', async () => {
+  const first = Promise.withResolvers(), second = Promise.withResolvers();
+  const m = await mount(Detail, url => {
+    if (url.endsWith('/artifacts/file')) return url.includes('/one/') ? first.promise : second.promise;
+    if (/\/tasks\/(one|two)$/.test(url)) return Response.json({ ...task(url.split('/').pop()), artifacts: [{ id: 'file', name: 'report.zip' }] });
+  }, { presentation: 'page' });
+  try {
+    m.host.querySelector('.artifact-row .n-button').click();
+    await nextTick();
+    m.props.value = { ...m.props.value, taskId: 'two' };
+    await wait();
+    m.host.querySelector('.artifact-row .n-button').click();
+    await nextTick();
+    assert.ok(m.calls.some(c => c.url.endsWith('/tasks/two/artifacts/file')));
+    first.resolve(new Response(null, { status: 503 }));
+    await wait();
+    assert.doesNotMatch(m.host.textContent, /产物暂不可读/);
+    assert.ok(m.host.querySelector('.artifact-row .n-button--loading'));
+    second.resolve(new Response(null, { status: 503 }));
+    await wait();
+    assert.match(m.host.textContent, /产物暂不可读/);
+  } finally { await m.cleanup(); }
+});
+
 test('svg artifacts are download-only and never rendered as inline image previews', async () => {
   const artifacts = [
     { id: 'art-svg', name: 'architecture.svg', size: 128 },
