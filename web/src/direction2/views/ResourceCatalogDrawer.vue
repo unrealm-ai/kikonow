@@ -37,6 +37,7 @@ let key = 0;
 function newTarget():Target {return {key:++key,agent_id:'',package_id:'',package_version:0,status:'',pending:false,dirty:false};}
 const targets = ref<Target[]>([newTarget()]);
 const editingAccount = computed(() => targets.value.some(t => t.pending || t.dirty));
+const actionsDisabled = computed(() => busy.value || editingAccount.value);
 const submitted = (t:Target) => t.status === 'assigned' || t.status === 'already_assigned';
 const pendingTargets = computed(() => targets.value.filter(t => !submitted(t)));
 const assignable = computed(() => pendingTargets.value.length > 0 && pendingTargets.value.every(t => t.package_id && t.package_version)
@@ -63,7 +64,7 @@ onMounted(load);
 watch(page, () => {void loadUses().catch(explain);});
 watch(pin, () => {targets.value=[newTarget()];});
 async function act(action:()=>Promise<unknown>, success:string) {
-  if (busy.value) return;
+  if (actionsDisabled.value) return;
   busy.value=true; error.value='';
   try {await action(); message.success(success); emit('changed'); emit('close');}
   catch(e) {explain(e);} finally {busy.value=false;}
@@ -74,7 +75,7 @@ const listing = () => act(() => catalogApi.state(props.kind,props.item,{listed:p
 const toggle = () => act(() => catalogApi.state(props.kind,props.item,{enabled:!props.item.enabled}),t('resources.catalog.toast.statusUpdated'));
 const archive = () => act(() => catalogApi.archive(workspace,props.kind,props.item),t('resources.catalog.toast.archived'));
 async function assign() {
-  if (employeeAccountsOnly.value || !assignable.value || busy.value || editingAccount.value) return;
+  if (employeeAccountsOnly.value || !assignable.value || actionsDisabled.value) return;
   busy.value=true; error.value='';
   try {
     const payload=pendingTargets.value.map(({agent_id,package_id,package_version}) => ({agent_id,package_id,package_version}));
@@ -118,27 +119,27 @@ function close() {
             <NButton v-if="targets.length>1 && !submitted(target)" size="tiny" :disabled="busy || target.pending || target.dirty" @click="targets=targets.filter(t=>t.key!==target.key)">{{ t('resources.catalog.action.removeTarget') }}</NButton>
           </fieldset>
           <div class="resource-actions"><NButton :disabled="busy || targets.length>=100" @click="targets.push(newTarget())">{{ t('resources.catalog.action.addTarget') }}</NButton>
-            <NButton type="primary" :loading="busy" :disabled="!assignable || editingAccount" @click="assign">{{ t('resources.catalog.action.confirmAssign') }}</NButton></div>
+            <NButton type="primary" :loading="busy" :disabled="!assignable || actionsDisabled" @click="assign">{{ t('resources.catalog.action.confirmAssign') }}</NButton></div>
         </section>
         <section v-if="!loading" class="catalog-sections">
-          <NButton v-if="canManage && official && !employeeAccountsOnly && !pinnedPlugin?.cli && item.enabled && item.listed!==false" :disabled="busy" @click="copy">{{ t('resources.catalog.action.copyToWorkspace') }}</NButton>
+          <NButton v-if="canManage && official && !employeeAccountsOnly && !pinnedPlugin?.cli && item.enabled && item.listed!==false" :disabled="actionsDisabled" @click="copy">{{ t('resources.catalog.action.copyToWorkspace') }}</NButton>
           <template v-if="platformAdmin && canManage && !official && item.enabled">
             <label class="resource-form-label">{{ t('resources.catalog.publish.label') }}
               <NSelect v-model:value="destination" :options="[{label:t('resources.catalog.publish.newOfficial'),value:''},...officials.map(i=>({label:i.name,value:i.id}))]"/>
             </label>
             <template v-if="pinnedPlugin?.auth_type==='oauth'"><label>{{ t('resources.catalog.publish.oauthClientId') }}<NInput v-model:value="officialClient" /></label><label>{{ t('resources.catalog.publish.oauthClientSecret') }}<NInput v-model:value="officialSecret" type="password" autocomplete="new-password" /></label></template>
             <NPopconfirm @positive-click="publish">
-              <template #trigger><NButton :disabled="busy">{{ t('resources.catalog.action.publishLatest') }}</NButton></template>{{ t('resources.catalog.confirm.publish') }}
+              <template #trigger><NButton :disabled="actionsDisabled">{{ t('resources.catalog.action.publishLatest') }}</NButton></template>{{ t('resources.catalog.confirm.publish') }}
             </NPopconfirm>
           </template>
           <template v-if="platformAdmin && official">
-            <NButton :disabled="busy" @click="listing">{{ item.listed===false ? t('resources.catalog.action.listOfficial') : t('resources.catalog.action.unlistOfficial') }}</NButton>
+            <NButton :disabled="actionsDisabled" @click="listing">{{ item.listed===false ? t('resources.catalog.action.listOfficial') : t('resources.catalog.action.unlistOfficial') }}</NButton>
             <NPopconfirm @positive-click="toggle">
-              <template #trigger><NButton :disabled="busy">{{ item.enabled ? t('resources.catalog.action.disableOfficial') : t('resources.catalog.action.enableOfficial') }}</NButton></template>{{ t('resources.catalog.confirm.toggleOfficial') }}
+              <template #trigger><NButton :disabled="actionsDisabled">{{ item.enabled ? t('resources.catalog.action.disableOfficial') : t('resources.catalog.action.enableOfficial') }}</NButton></template>{{ t('resources.catalog.confirm.toggleOfficial') }}
             </NPopconfirm>
           </template>
           <NPopconfirm v-if="canManage && !official" @positive-click="archive">
-            <template #trigger><NButton :disabled="busy">{{ t('resources.catalog.action.archive') }}</NButton></template>{{ t('resources.catalog.confirm.archive') }}
+            <template #trigger><NButton :disabled="actionsDisabled">{{ t('resources.catalog.action.archive') }}</NButton></template>{{ t('resources.catalog.confirm.archive') }}
           </NPopconfirm>
         </section>
       </div>

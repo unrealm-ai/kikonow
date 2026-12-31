@@ -768,6 +768,49 @@ test('Assigning an official Skill pins the selected employee package without cop
   } finally {await m.cleanup();}
 });
 
+test('catalog actions cannot close the drawer during an account edit or save', async () => {
+  const definition = {...plugin, scope:'official', listed:true};
+  const account = {id:'conn', plugin_id:'plugin', plugin_version_id:'pv1', name:'Reviewer account', version:1, enabled:true, validated:true, tools:[]};
+  const save = Promise.withResolvers();
+  const m = await mount(PlatformPluginsPanel, {props:{platformAdmin:true}, handle(url, init) {
+    if (url.includes('/plugins?')) return Response.json(page([definition]));
+    if (url.includes('/plugins/plugin/versions?')) return Response.json(page([definition]));
+    if (url.includes('/plugins/plugin/agents?')) return Response.json(page([]));
+    if (url.includes('/workspaces/w/agents?')) return Response.json(page([{id:'agent', name:'Reviewer'}]));
+    if (url.includes('/connection-source?')) return Response.json({source:'agent', revision:1, account});
+    if (url.endsWith('/plugin-accounts/plugin') && init.method === 'PUT') return save.promise;
+    if (url.endsWith('/plugins/plugin/copy')) return Response.json({...plugin, id:'copy'});
+  }});
+  try {
+    button('查看详情').click(); await pause();
+    button('分配与管理').click(); await pause();
+    await selectAssignment('员工', 'Reviewer');
+    const name = document.querySelector('.n-drawer fieldset .resource-fieldset label input');
+    const rename = async value => {
+      name.value = value;
+      name.dispatchEvent(new window.Event('input', {bubbles:true}));
+      await pause();
+    };
+    const copy = () => button('复制此版本为空间自建资源');
+    const copies = () => m.calls.filter(c => c.url.endsWith('/plugins/plugin/copy'));
+    assert.equal(name.value, account.name);
+    await rename('Unsaved name');
+    copy().click(); await pause();
+    assert.equal(copies().length, 0);
+    assert.equal(name.isConnected && name.value, 'Unsaved name');
+    for (const label of ['复制此版本为空间自建资源', '下架官方资源', '停用官方资源']) assert.equal(button(label).disabled, true);
+    await rename(account.name);
+    assert.equal(copy().disabled, false);
+    button('测试并保存账号').click(); await pause();
+    assert.ok(m.calls.some(c => c.init.method === 'PUT' && c.url.endsWith('/plugin-accounts/plugin')));
+    assert.equal(copy().disabled, true);
+    save.resolve(Response.json({...account, version:2})); await pause();
+    copy().click(); await pause();
+    assert.deepEqual(copies().map(c => c.body), [{version_id:'pv1'}]);
+    assert.ok(!name.isConnected);
+  } finally {await m.cleanup();}
+});
+
 test('Official plugin assignment can be saved before discovery and never selects individual tools', async () => {
   const definition={...plugin,scope:'official',auth_type:'none',listed:true};
   const tools=['read','write'].map(name=>({name,description:name,input_schema:{},schema_digest:name+'-digest'}));
