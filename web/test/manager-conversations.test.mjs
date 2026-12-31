@@ -95,6 +95,48 @@ test('private reply files appear after earlier text, both live and after loading
  m=await mount({override});
  try{ assert.deepEqual(displayOrder(m.host),expected); }finally{await m.cleanup()}
 });
+test('retrying an artifact revision reuses its key only while the submission matches', async () => {
+  const files = ['a', 'b'].map(id => ({
+    artifact_id:id, session_id:'chat', version:'v1', name:id + '.txt', size_bytes:34, media_type:'text/plain',
+  }));
+  const reply = {type:'turn.updated', seq:'12', session_id:'chat', turn_id:'turn1', status:'completed', published_artifacts:files};
+  const requests = [];
+  const m = await mount({override:(url, init) => {
+    if (url.includes('/chat/events?')) return Response.json({items:[reply], next_cursor:null, resume_cursor:'reply'});
+    if (url.endsWith('/sessions/chat/inputs')) {
+      requests.push({body:JSON.parse(init.body), key:init.headers.get('Idempotency-Key')});
+      if (requests.length <= 2) throw new TypeError('response lost');
+    }
+    return null;
+  }});
+  try {
+    const revise = index => m.host.querySelectorAll('.published-artifacts button')[index].click();
+    const input = m.host.querySelector('.chat-column textarea');
+    revise(0);
+    input.value = 'Shorten the introduction';
+    input.dispatchEvent(new window.Event('input', {bubbles:true}));
+    await pause();
+    button('发送').click();
+    await pause();
+    assert.ok(requests[0].key);
+    assert.deepEqual(requests[0].body.focus, {artifact_id:'a'});
+
+    revise(0);
+    await pause();
+    button('重试发送').click();
+    await pause();
+    assert.deepEqual(requests[1], requests[0]);
+
+    revise(1);
+    await pause();
+    button('发送').click();
+    await pause();
+    assert.equal(requests.length, 3);
+    assert.deepEqual(requests[2].body, {...requests[0].body, focus:{artifact_id:'b'}});
+    assert.ok(requests[2].key);
+    assert.notEqual(requests[2].key, requests[0].key);
+  } finally { await m.cleanup(); }
+});
 test('returning to a source Conversation reads its exact identity without creating a fixed replacement',async()=>{
  const m=await mount({props:{selectedEmployeeId:'a',selectedConversationId:'source-conversation'},override:url=>url.endsWith('/conversations/source-conversation')?Response.json({id:'source-conversation',agent_id:'a',chat_session_id:'original-chat',lifecycle:'active'}):null});
  try{assert.ok(m.calls.some(c=>c.url.endsWith('/conversations/source-conversation')));assert.ok(m.calls.some(c=>c.url.includes('/original-chat/events?')));assert.ok(!m.calls.some(c=>c.url.endsWith('/web-direct')));}finally{await m.cleanup()}

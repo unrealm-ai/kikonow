@@ -200,7 +200,6 @@ watch(()=>rows.value.filter(e=>e.source_kind==='task_report').at(-1)?.seq,seq=>{
 const focus = ref<{title: string | undefined; fallbackKey: MessageKey; target: CardFocus} | null>(null);
 function selectFocus(title: string | undefined, fallbackKey: MessageKey, target: CardFocus) {
   focus.value = {title, fallbackKey, target};
-  pending = null;
   nextTick(() => composer.value?.focus());
 }
 function revise(task: TaskRecord, file?: string) {
@@ -224,7 +223,14 @@ async function showOrigin(taskID: string) {
   else emit('openTask',{kind:'task',id:taskID});
 }
 let pending: { paths:string[]; ids:string[]; text: string; key: string; focus?: CardFocus } | null = null;
-const sendLabel = computed(() => continuing.value ? t('chat.session.send.continue') : actionError.value && pending ? t('chat.session.send.retry') : t('common.action.send'));
+function matchesDraft(request: NonNullable<typeof pending>) {
+  return request.text === text.value
+    && JSON.stringify(request.focus) === JSON.stringify(focus.value?.target)
+    && JSON.stringify(request.paths) === JSON.stringify(props.attachmentPaths || [])
+    && JSON.stringify(request.ids) === JSON.stringify(props.attachmentIds || []);
+}
+const sendLabel = computed(() => continuing.value ? t('chat.session.send.continue')
+  : actionError.value && pending && matchesDraft(pending) ? t('chat.session.send.retry') : t('common.action.send'));
 watch(() => props.sessionId, () => { text.value = ''; focus.value=null; pending = null; actionErrorState.value = null; noticeKey.value = ''; });
 const cardOperations = new Set([
   'task_card_supplement', 'revise_task', 'submit_task_result', 'task_card_submit_result',
@@ -353,7 +359,13 @@ async function send() {
   if (!canCompose.value || submitting.value || controlBusy.value || props.attachmentPending || (!text.value.trim() && !props.attachmentPaths?.length && !props.attachmentIds?.length)) return;
   if (props.publicDetail) { await sendShared(); return; }
   const w = props.workspace, id = props.sessionId;
-  if (!pending || pending.text !== text.value || JSON.stringify(pending.focus)!==JSON.stringify(focus.value?.target) || JSON.stringify(pending.paths)!==JSON.stringify(props.attachmentPaths||[]) || JSON.stringify(pending.ids)!==JSON.stringify(props.attachmentIds||[])) pending = { ...(focus.value ? {focus:focus.value.target} : {}),paths:[...(props.attachmentPaths||[])],ids:[...(props.attachmentIds||[])],text: text.value, key: crypto.randomUUID() };
+  if (!pending || !matchesDraft(pending)) {
+    pending = {
+      ...(focus.value ? { focus: focus.value.target } : {}),
+      paths: [...(props.attachmentPaths || [])], ids: [...(props.attachmentIds || [])],
+      text: text.value, key: crypto.randomUUID(),
+    };
+  }
   const request = pending; submitting.value = true; emit('sending',true); actionErrorState.value = null; noticeKey.value = '';
   try { await managerApi.input(w, id, request.text, request.key, undefined, 'steer',request.paths,request.ids,request.focus); if (id !== props.sessionId || w !== props.workspace) return; text.value = ''; focus.value=null; pending = null; emit('sent'); void flow.refresh(); }
   catch (e) {
