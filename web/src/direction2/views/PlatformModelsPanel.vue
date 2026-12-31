@@ -367,12 +367,12 @@ onUnmounted(() => { ++epoch; invalidate(); discoveryController?.abort(); loadCon
           <NFormItem :label="t('resources.models.form.name')" label-for="workspace-model-name"><NInput :input-props="{ id: 'workspace-model-name' }" v-model:value="form.name" :maxlength="100" :placeholder="newLocalCodex && selectedCodex ? selectedCodex : t('resources.models.form.namePlaceholder')" /></NFormItem>
           <NFormItem :label="t('resources.common.description')"><NInput v-model:value="form.description" :maxlength="2000" :placeholder="t('resources.models.form.descPlaceholder')" /></NFormItem>
           <NFormItem v-if="localCodex" :label="t('workforce.employees.engineLabel')"><span>{{ t('workforce.employees.codexFixed') }}</span></NFormItem>
-          <NFormItem v-if="!newLocalCodex" :label="t('resources.models.form.protocol')"><NSelect :aria-label="t('resources.models.form.protocol')" v-model:value="form.protocol" :options="allowedProtocols" :virtual-scroll="false" :disabled="existing?.protocol === 'codex_local'" /></NFormItem>
+          <NFormItem v-if="!newLocalCodex" :label="t('resources.models.form.protocol')"><NSelect :aria-label="t('resources.models.form.protocol')" v-model:value="form.protocol" :options="allowedProtocols" :virtual-scroll="false" :disabled="saving || existing?.protocol === 'codex_local'" /></NFormItem>
           <NFormItem v-if="newLocalCodex" :label="t('resources.models.codex.selectModel')">
             <NSelect data-testid="local-codex-model-select" v-model:value="selectedCodex" :aria-label="t('resources.models.codex.selectModel')"
               :options="discoveredModels.map(model => ({ value: model.id, label: model.id }))" :virtual-scroll="false" />
           </NFormItem>
-          <NFormItem v-else label="Model ID" label-for="workspace-model-id"><NInput :input-props="{ id: 'workspace-model-id' }" v-model:value="form.model_id" :disabled="existing?.protocol==='codex_local'" :maxlength="256" :placeholder="localCodex ? t('resources.models.codex.idPlaceholder') : t('resources.models.form.modelIdPlaceholder')" /></NFormItem>
+          <NFormItem v-else label="Model ID" label-for="workspace-model-id"><NInput :input-props="{ id: 'workspace-model-id' }" v-model:value="form.model_id" :disabled="saving || existing?.protocol === 'codex_local'" :maxlength="256" :placeholder="localCodex ? t('resources.models.codex.idPlaceholder') : t('resources.models.form.modelIdPlaceholder')" /></NFormItem>
           <NFormItem v-if="!localCodex" label="API Base URL"><NInput v-model:value="form.base_url" :maxlength="2048" placeholder="https://api.example.com/v1" /></NFormItem>
           <NFormItem v-if="!localCodex" :label="t('resources.models.form.apiKey')">
             <NInput v-model:value="key" type="password" show-password-on="click" autocomplete="new-password" :maxlength="8192"

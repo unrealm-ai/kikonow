@@ -103,6 +103,49 @@ async function inputValue(id,value){
  await pause();
 }
 
+test('Workspace API model saves lock the protocol and model ID until the request settles', async () => {
+ for (const existing of [false, true]) {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const m = await mount({items:existing ? [profile] : [], saveHandler:() => pending});
+  try {
+   if (existing) {
+    await edit();
+   } else {
+    button('+ 添加模型配置').click();
+    await pause();
+    await inputValue('workspace-model-name', profile.name);
+    await inputValue('workspace-model-id', profile.model_id);
+    const url = [...document.querySelectorAll('.n-form-item')].find(item => item.textContent.includes('API Base URL')).querySelector('input');
+    url.value = profile.base_url;
+    url.dispatchEvent(new window.Event('input', {bubbles:true}));
+    fillKey('example-key');
+    await pause();
+   }
+   button('测试连接').click();
+   await pause();
+   const id = document.getElementById('workspace-model-id');
+   const protocol = document.querySelector('.n-base-selection');
+   assert.equal(id.disabled, false);
+   button('保存配置').click();
+   await pause();
+   const save = m.calls.find(c => c.body?.test_receipt === 'receipt');
+   assert.equal(save?.init.method, existing ? 'PATCH' : 'POST');
+   protocol.click();
+   await pause();
+   assert.equal(document.querySelectorAll('.n-base-select-option').length, 0, 'cannot change protocol during save');
+   assert.equal(id.disabled, true);
+
+   finish(Response.json({error:{code:'unavailable', message:'save unavailable'}}, {status:503}));
+   await pause();
+   assert.equal(id.disabled, false);
+   protocol.click();
+   await pause();
+   assert.ok(document.querySelector('.n-base-select-option'), 'can change protocol again after a failed save');
+  } finally { await m.cleanup(); }
+ }
+});
+
 test('Catalog discovery on add gives API-only and local Codex tabs; catalog save needs no separate probe', async()=>{
  const models=[{id:'gpt-6-sol',is_default:true},{id:'gpt-6-astra',reasoning:{options:['low','high','ultra'],default:'high'}}];
  const m=await mount({items:[],codexModels:models});
