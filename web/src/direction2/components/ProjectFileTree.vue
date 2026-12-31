@@ -19,7 +19,11 @@ const children = ref<Record<string, ProjectEntry[]>>({}),
   current = ref('');
 type ErrorState = { key: MessageKey } | { raw: string } | null;
 const errorState = ref<ErrorState>(null),
-  error = computed(() => !errorState.value ? '' : 'key' in errorState.value ? t(errorState.value.key) : errorState.value.raw),
+  downloadErrorState = ref<ErrorState>(null),
+  error = computed(() => {
+    const state = errorState.value ?? downloadErrorState.value;
+    return !state ? '' : 'key' in state ? t(state.key) : state.raw;
+  }),
   busy = ref(false);
 const previewText = ref(''),
   previewLoading = ref(false),
@@ -34,6 +38,7 @@ const lifetime = new AbortController();
 let previewController: AbortController | undefined;
 let loadVersion = 0;
 let previewVersion = 0;
+let downloadVersion = 0;
 const PREVIEWABLE_EXTS = new Set(['md', 'markdown', 'txt', 'csv', 'json', 'log', 'yml', 'yaml', 'ts', 'tsx', 'js', 'jsx', 'py', 'go', 'sh', 'sql', 'xml']);
 const MAX_PREVIEW_BYTES = 262144;
 
@@ -96,6 +101,8 @@ async function loadPreview(entry?: ProjectEntry) {
 watch(
   () => selected.value?.path,
   () => {
+    ++downloadVersion;
+    downloadErrorState.value = null;
     void loadPreview(selected.value);
   }
 );
@@ -115,6 +122,7 @@ async function refresh() {
   const version = ++loadVersion;
   busy.value = true;
   errorState.value = null;
+  downloadErrorState.value = null;
   const next: Record<string, ProjectEntry[]> = Object.create(null);
   try {
     for (const p of [...expanded.value].sort()) {
@@ -170,10 +178,13 @@ function select(entry: ProjectEntry) {
 }
 async function download() {
   if (!selected.value) return;
+  const version = ++downloadVersion;
+  downloadErrorState.value = null;
   try {
     await downloadProjectFile(props.workspace, props.conversation, selected.value.path, lifetime.signal);
   } catch (e) {
-    if (!lifetime.signal.aborted) errorState.value = e instanceof Error ? { raw: e.message } : { key: 'chat.files.error.downloadFailed' };
+    if (version !== downloadVersion || lifetime.signal.aborted) return;
+    downloadErrorState.value = e instanceof Error ? { raw: e.message } : { key: 'chat.files.error.downloadFailed' };
   }
 }
 onMounted(refresh);

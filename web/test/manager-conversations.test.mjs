@@ -1252,6 +1252,63 @@ for (const originalKind of ['directory', 'file']) {
   });
 }
 
+for (const switchFile of [false, true]) {
+  test(`Project download errors clear when ${switchFile ? 'selecting another file' : 'retrying successfully'} and ignore late failures`, async t => {
+    const entries = ['report.pdf', 'other.pdf'].map(name => ({kind:'file', path:name, name}));
+    const failed = () => new Response(null, {status:503});
+    const earlier = Promise.withResolvers();
+    const replies = [failed(), new Response('PDF'), earlier.promise, new Response('PDF')];
+    const downloads = [];
+    const m = await mount({override: url => {
+      if (url.includes('/files?')) return Response.json({path:'', entries});
+      if (url.includes('/files/content?')) return replies.shift();
+      return null;
+    }});
+    try {
+      button('任务与文件').click();
+      await pause();
+      const tree = m.host.querySelector('.file-tree');
+      const select = async name => {
+        [...tree.querySelectorAll('nav button')].find(b=>b.textContent.includes(name)).click();
+        await nextTick();
+      };
+      const download = async () => {
+        tree.querySelector('.dl-btn').click();
+        await new Promise(setImmediate);
+      };
+      t.mock.method(window.HTMLAnchorElement.prototype, 'click', function () { downloads.push(this.download); });
+      t.mock.timers.enable({apis:['setTimeout']});
+      await select('report.pdf');
+      await download();
+      assert.match(tree.querySelector('[role=alert]').textContent, /503/);
+
+      if (switchFile) {
+        await select('other.pdf');
+        assert.equal(tree.querySelector('[role=alert]')?.textContent, undefined);
+      }
+      await download();
+      assert.deepEqual(downloads, [switchFile ? 'other.pdf' : 'report.pdf']);
+      assert.equal(tree.querySelector('[role=alert]')?.textContent, undefined);
+
+      // A slow request fails after the user has left its file or retried it.
+      await download();
+      if (switchFile) {
+        await select('report.pdf');
+      } else {
+        await download();
+        assert.deepEqual(downloads, ['report.pdf', 'report.pdf']);
+      }
+      earlier.resolve(failed());
+      await new Promise(setImmediate);
+      assert.equal(tree.querySelector('[role=alert]')?.textContent, undefined);
+      t.mock.timers.tick(60000);
+    } finally {
+      t.mock.timers.reset();
+      await m.cleanup();
+    }
+  });
+}
+
 test('unified drawer switches between project files with Markdown preview and session tasks', async () => {
  let largeRequested = false;
  let streamCancelled = false;
