@@ -26,6 +26,7 @@ export function validPlatformPassword(value: string): boolean {
   return bytes >= 8 && bytes <= 72;
 }
 export const realPlatform = import.meta.env?.VITE_PLATFORM_REAL === true;
+export const deviceDemo = realPlatform && import.meta.env?.VITE_DEVICE_DEMO === true;
 export async function platformRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined) headers.set('Content-Type', 'application/json');
@@ -37,7 +38,7 @@ export async function platformRequest<T>(path: string, init: RequestInit = {}): 
     const requestId = payload?.error?.request_id || response.headers.get('X-Request-ID');
     const header = response.headers.get('Retry-After') || '';
     const retry = /^\d+$/.test(header) ? Number(header) : Math.ceil((Date.parse(header) - Date.now()) / 1000);
-    throw new D2ApiError(response.status, payload?.error?.code || `HTTP_${response.status}`, `${payload?.error?.code === 'email_verification_required' ? t('api.platform.emailVerificationRequired') : payload?.error?.message || t('api.client.requestFailed')}${requestId ? t('api.platform.requestIdSuffix', { id: requestId }) : ''}`, Number.isSafeInteger(retry) && retry > 0 ? retry : undefined);
+    throw new D2ApiError(response.status, payload?.error?.code || `HTTP_${response.status}`, `${payload?.error?.code === 'email_verification_required' ? t('api.platform.emailVerificationRequired') : payload?.error?.message || t('api.client.requestFailed')}${requestId ? t('api.platform.requestIdSuffix', { id: requestId }) : ''}`, Number.isSafeInteger(retry) && retry > 0 ? retry : undefined, requestId);
   }
   if (response.status !== 204 && payload === null) throw new D2ApiError(response.status, 'INVALID_JSON_RESPONSE', t('api.platform.invalidResponseFormat'));
   return payload as T;

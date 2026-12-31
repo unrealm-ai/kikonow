@@ -1,0 +1,35 @@
+{
+  "description": "在用户共享的设备目录内新建文本文件，不覆盖已有文件。结果不明时用原操作键查询 device_operation_status，禁止重复写入。Create a text file in the shared device directory without overwriting existing files. For an uncertain outcome, check device_operation_status with the original key. Never repeat an uncertain write.",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "path": {
+        "type": "string",
+        "description": "共享根目录内的相对路径，用 / 分段。Relative path below the shared root. No links, empty segments, . or ..",
+        "minLength": 1,
+        "maxLength": 1024
+      },
+      "text": {
+        "type": "string",
+        "description": "要写入的 UTF-8 正文，最多 32 KiB。UTF-8 text to write, at most 32 KiB.",
+        "maxLength": 32768
+      },
+      "request_key": {
+        "type": "string",
+        "description": "每个不同操作用唯一短键，重试和查询沿用原键。Use a unique key per action. Reuse that key when checking its outcome.",
+        "minLength": 1,
+        "maxLength": 100,
+        "pattern": "^[A-Za-z0-9_.-]+$"
+      }
+    },
+    "required": [
+      "path",
+      "text",
+      "request_key"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/manager/controller/device_mcp.go"
+  }
+}

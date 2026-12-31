@@ -48,5 +48,6 @@ check-contracts:
 	$(OPENAPI_VALIDATOR) contracts/openapi.yaml
 	$(OPENAPI_VALIDATOR) contracts/internal/openapi.yaml
 	$(OPENAPI_VALIDATOR) contracts/model-proxy/openapi.yaml
+	$(OPENAPI_VALIDATOR) contracts/device-demo/openapi.yaml
 
 check: lint test-integration

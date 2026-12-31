@@ -312,6 +312,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	}
 	server := &http.Server{Addr: addr, Handler: noReferrer(mux), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 75 * time.Second, IdleTimeout: 60 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	mountDeviceBridge(ctx, mux, managerAPI, db, auth)
 	mcpImportDone := startMCPNetworkImport(ctx, log, mcpNetwork)
 	defer func() { stop(); <-mcpImportDone }()
 	catalog, err := loadTemplateCatalog(plugins.CLIProviders)

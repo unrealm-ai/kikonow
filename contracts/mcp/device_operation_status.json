@@ -1,0 +1,22 @@
+{
+  "description": "按原操作键查询本轮设备操作的状态，不会再次执行。结果仍不明确时请用户在本机核实。Check a device operation from this turn using its original key. This does not execute the operation. If still unknown, ask the user to verify locally.",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "request_key": {
+        "type": "string",
+        "description": "每个不同操作用唯一短键，重试和查询沿用原键。Use a unique key per action. Reuse that key when checking its outcome.",
+        "minLength": 1,
+        "maxLength": 100,
+        "pattern": "^[A-Za-z0-9_.-]+$"
+      }
+    },
+    "required": [
+      "request_key"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/manager/controller/device_mcp.go"
+  }
+}

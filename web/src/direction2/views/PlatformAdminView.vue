@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { inject, markRaw, onMounted, onUnmounted, ref, watch } from 'vue';
+import { defineAsyncComponent, inject, markRaw, onMounted, onUnmounted, ref, watch } from 'vue';
 import { NAlert, NButton, NDrawer, NDrawerContent, NEmpty, NForm, NFormItem, NInput, NModal, NPagination, NPopconfirm, NTag } from 'naive-ui';
 import D2PageHeader from '../components/D2PageHeader.vue';
-import { platformRequest } from '../api/platform';
+import { deviceDemo, platformRequest } from '../api/platform';
 import { D2ApiError } from '../api/client';
 import { creditsApi, type Settings } from '../api/credits';
 import OfficialModelsView from './OfficialModelsView.vue';
@@ -34,8 +34,10 @@ function selectGeneration(kind: 'image' | 'video') {
   generationTab.value = kind;
   if (kind === 'video') videosOpened.value = true;
 }
-type AdminSection = 'users' | 'sessions' | 'auth' | 'registration' | 'images' | 'models' | 'sharing' | 'integrations' | 'scheduling' | 'landing' | 'site' | 'legal' | 'onboarding' | 'developer';
+const DevicePanel = deviceDemo ? defineAsyncComponent(async () => (await import('./devices/DevicePanel.vue')).default) : undefined;
+type AdminSection = 'users' | 'sessions' | 'auth' | 'registration' | 'images' | 'models' | 'sharing' | 'integrations' | 'scheduling' | 'landing' | 'site' | 'legal' | 'onboarding' | 'developer' | 'devices';
 const validSections = new Set<AdminSection>(['users', 'sessions', 'auth', 'registration', 'models', 'sharing', 'integrations', 'images', 'scheduling', 'landing', 'site', 'legal', 'onboarding', 'developer']);
+if (deviceDemo) validSections.add('devices');
 function normalizeSection(section?: string): AdminSection {
   if (section === 'community') return 'site';
   return section && validSections.has(section as AdminSection) ? (section as AdminSection) : 'users';
@@ -222,6 +224,7 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
       </D2PageHeader>
       <nav class="admin-subnav" :aria-label="t('settings.admin.navAria')">
         <NButton size="small" :aria-pressed="tab==='users'" :quaternary="tab !== 'users'" :type="tab==='users'?'primary':'default'" @click="selectSection('users')">{{ t('settings.admin.navUsers') }}</NButton>
+        <NButton v-if="deviceDemo" size="small" :aria-pressed="tab==='devices'" :quaternary="tab !== 'devices'" :type="tab==='devices'?'primary':'default'" @click="selectSection('devices')">{{ t('settings.devices.admin') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='sessions'" :quaternary="tab !== 'sessions'" :type="tab==='sessions'?'primary':'default'" @click="selectSection('sessions')">{{ t('settings.admin.navSessions') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='auth'" :quaternary="tab !== 'auth'" :type="tab==='auth'?'primary':'default'" :class="{ 'has-unsaved-dot': authEditor?.dirty }" @click="selectSection('auth')">{{ t('settings.admin.navAuth') }}</NButton>
         <NButton size="small" :aria-pressed="tab==='registration'" :quaternary="tab !== 'registration'" :type="tab==='registration'?'primary':'default'" @click="selectSection('registration')">{{ t('settings.admin.navRegistration') }}</NButton>
@@ -238,6 +241,7 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
       </nav>
     </div>
 
+    <DevicePanel v-if="deviceDemo && tab==='devices'" :scope="{ kind: 'platform' }" />
     <PlatformTimezoneSettings v-if="schedulingOpened" v-show="tab==='scheduling'" ref="timezoneEditor" />
     <PlatformLandingPageSettings v-if="landingOpened" v-show="tab==='landing'" ref="landingEditor" />
     <PlatformSiteSettings v-if="siteOpened" v-show="tab==='site'" ref="siteEditor" />
