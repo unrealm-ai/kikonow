@@ -693,6 +693,82 @@ test('registration code send shows only the countdown after success, while submi
   }
 });
 
+for (const purpose of ['register', 'login', 'reset_password', 'sms']) {
+  test(`recipient changes isolate the ${purpose} code and resend delay, including late responses`, async () => {
+    const sms = purpose === 'sms';
+    const first = sms ? '13800138000' : 'first@example.test';
+    const corrected = sms ? '13900139000' : 'corrected@example.test';
+    const pending = Promise.withResolvers();
+    const requests = [];
+    globalThis.fetch = async (url, init) => {
+      if (url === '/api/v1/site') return Response.json({legal_documents:[]});
+      if (url === '/api/v1/auth/options') return Response.json({
+        email_code_enabled:true, registration_verification_required:true, sms_code_enabled:sms,
+      });
+      assert.equal(url, sms ? '/api/v1/auth/sms-codes' : '/api/v1/auth/email-codes');
+      requests.push(JSON.parse(init.body));
+      return requests.length === 1 ? pending.promise : success();
+    };
+    function success() {
+      return Response.json({challenge_id:'test', expires_at:new Date(Date.now()+300000).toISOString(), resend_after:60});
+    }
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const props = {initialTab:purpose === 'register' ? 'register' : 'login'};
+    if (purpose === 'reset_password') props.initialMethod = 'forgot';
+    const app = createApp({render:()=>h(NMessageProvider,null,{default:()=>h(AuthView,props)})});
+    const tick = async () => { await new Promise(resolve => setTimeout(resolve, 40)); await nextTick(); };
+    app.mount(host);
+    try {
+      await tick();
+      if (purpose === 'login') {
+        [...host.querySelectorAll('button')].find(b => b.textContent.trim() === '使用邮箱验证码登录').click();
+        await tick();
+      }
+      const recipient = host.querySelector(sms ? 'input[type=tel]' : 'input[type=email]');
+      const code = host.querySelector('input[autocomplete=one-time-code]');
+      const send = host.querySelector('.send-code-btn');
+      const edit = async (field, value) => {
+        field.value = value;
+        field.dispatchEvent(new window.Event('input', {bubbles:true}));
+        await nextTick();
+      };
+      await edit(recipient, first);
+      send.click();
+      await tick();
+      assert.equal(requests.length, 1);
+      if (purpose !== 'login') await edit(recipient, corrected);
+      pending.resolve(purpose === 'reset_password' || purpose === 'login'
+        ? Response.json({error:{code:'resend_too_soon',message:'Previous address only'}}, {status:429,headers:{'Retry-After':'60'}})
+        : success());
+      await tick();
+      if (purpose === 'login') {
+        assert.match(host.textContent, /Previous address only/);
+        await edit(recipient, corrected);
+      }
+      assert.doesNotMatch(host.textContent, /Previous address only/);
+      assert.equal(send.disabled, false);
+      assert.equal(send.textContent.trim(), '发送验证码');
+      await edit(recipient, first);
+      assert.match(send.textContent, /s 后重发/);
+      await edit(recipient, corrected);
+      send.click();
+      await tick();
+      assert.deepEqual(requests[1], sms ? {phone:corrected,purpose:'auth'} : {email:corrected,purpose});
+      await edit(code, '123456');
+      await edit(recipient, sms ? '+86 ' + corrected : corrected.toUpperCase());
+      assert.equal(code.value, '123456');
+      assert.match(send.textContent, /s 后重发/);
+      await edit(recipient, first);
+      assert.equal(code.value, '');
+      assert.equal(send.disabled, true);
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  });
+}
+
 test('Fresh deployment initial_admin_setup defaults to register, respects explicit login tab, and follows backend admin result', async () => {
   const tick = async () => { await new Promise(r => setTimeout(r, 45)); await nextTick(); };
 

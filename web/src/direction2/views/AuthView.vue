@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, reactive, computed, nextTick, onMounted, onUnmounted } from 'vue';
+import { ref, reactive, computed, nextTick, onMounted, onUnmounted, watch } from 'vue';
 import {
   NTabs, NTabPane, NForm, NFormItem, NInput, NButton, NAlert, NModal, NDivider, NCheckbox,
   useMessage, type FormInst, type FormItemInst, type FormRules
@@ -175,17 +175,36 @@ const registerModel = reactive({
 
 // Verification code countdown, resend tracking & local debug hint
 const sendingPurpose = ref<'register' | 'login' | 'reset_password' | 'sms' | null>(null);
-const registerCountdown = ref(0);
-const loginCountdown = ref(0);
-const forgotCountdown = ref(0);
-const smsCountdown = ref(0);
-const hasSentRegisterCode = ref(false);
-const hasSentLoginCode = ref(false);
-const hasSentForgotCode = ref(false);
-const hasSentSmsCode = ref(false);
-const registerDebugCode = ref('');
-const loginDebugCode = ref('');
-const forgotDebugCode = ref('');
+// The server throttles each purpose and normalized recipient separately.
+const cooldowns = reactive(new Map<string, number>());
+const sentTo = reactive(new Set<string>());
+let disposed = false;
+let sendErrorKey: string | undefined;
+watch(authError, () => { sendErrorKey = undefined; }, { flush: 'sync' });
+function trackCode(model: { code: string }, recipient: () => string) {
+  const key = computed(recipient);
+  const debugCode = ref('');
+  watch(key, (_, previous) => {
+    model.code = '';
+    debugCode.value = '';
+    if (sendErrorKey === previous) authError.value = '';
+  }, { flush: 'sync' });
+  return reactive({
+    key, debugCode,
+    showError(err: unknown) {
+      authError.value = err instanceof Error ? err.message : t('shell.auth.error.sendCodeFailed');
+      sendErrorKey = key.value;
+    },
+    countdown: computed(() => cooldowns.get(key.value) ?? 0),
+    hasSent: computed(() => sentTo.has(key.value)),
+  });
+}
+const emailCodes = {
+  register: trackCode(registerModel, () => 'register:' + registerModel.email.trim().toLowerCase()),
+  login: trackCode(loginCodeModel, () => 'login:' + loginCodeModel.email.trim().toLowerCase()),
+  reset_password: trackCode(forgotModel, () => 'reset_password:' + forgotModel.email.trim().toLowerCase()),
+};
+const smsCode = trackCode(smsModel, () => 'sms:' + phoneDigits(smsModel.phone));
 let countdownTimer: ReturnType<typeof setInterval> | null = null;
 
 // Google OAuth interactive account picker (when local mock server returns isMock: true)
@@ -212,44 +231,32 @@ function isValidEmail(val: string): boolean {
   return val.trim().length <= 254 && EMAIL_REGEX.test(val.trim());
 }
 
-function isValidChinaPhone(raw: string): boolean {
+function phoneDigits(raw: string): string {
   let digits = raw.trim().replace(/[\s-]+/g, '');
   if (digits.startsWith('+86')) digits = digits.slice(3);
   else if (digits.length === 13 && digits.startsWith('86')) digits = digits.slice(2);
-  return /^1[3-9]\d{9}$/.test(digits);
+  return digits;
+}
+function isValidChinaPhone(raw: string): boolean {
+  return /^1[3-9]\d{9}$/.test(phoneDigits(raw));
 }
 
-function startCountdown(purpose: 'register' | 'login' | 'reset_password' | 'verify_login' | 'sms', seconds = 1, markSent = true) {
-  if (purpose === 'register') {
-    registerCountdown.value = seconds;
-    if (markSent) hasSentRegisterCode.value = true;
-  } else if (purpose === 'login') {
-    loginCountdown.value = seconds;
-    if (markSent) hasSentLoginCode.value = true;
-  } else if (purpose === 'sms') {
-    smsCountdown.value = seconds;
-    if (markSent) hasSentSmsCode.value = true;
-  } else if (purpose === 'verify_login') {
+function startCountdown(key: string, seconds: number, markSent = true) {
+  if (disposed) return;
+  if (key === 'verify_login') {
     passwordVerificationCountdown.value = seconds;
   } else {
-    forgotCountdown.value = seconds;
-    if (markSent) hasSentForgotCode.value = true;
+    if (seconds > 0) cooldowns.set(key, seconds);
+    if (markSent) sentTo.add(key);
   }
   if (!countdownTimer) {
     countdownTimer = setInterval(() => {
-      if (registerCountdown.value > 0) registerCountdown.value -= 1;
-      if (loginCountdown.value > 0) loginCountdown.value -= 1;
-      if (smsCountdown.value > 0) smsCountdown.value -= 1;
+      for (const [recipient, remaining] of cooldowns) {
+        if (remaining <= 1) cooldowns.delete(recipient);
+        else cooldowns.set(recipient, remaining - 1);
+      }
       if (passwordVerificationCountdown.value > 0) passwordVerificationCountdown.value -= 1;
-      if (forgotCountdown.value > 0) forgotCountdown.value -= 1;
-      if (
-        registerCountdown.value <= 0 &&
-        loginCountdown.value <= 0 &&
-        smsCountdown.value <= 0 &&
-        forgotCountdown.value <= 0 &&
-        passwordVerificationCountdown.value <= 0 &&
-        countdownTimer
-      ) {
+      if (!cooldowns.size && passwordVerificationCountdown.value <= 0 && countdownTimer) {
         clearInterval(countdownTimer);
         countdownTimer = null;
       }
@@ -562,33 +569,24 @@ async function handleSendVerificationCode(purpose: 'register' | 'login' | 'reset
     authError.value = t('shell.auth.error.emailBeforeCode');
     return;
   }
-  const activeCd =
-    purpose === 'register'
-      ? registerCountdown.value
-      : purpose === 'login'
-        ? loginCountdown.value
-        : forgotCountdown.value;
-  if (sendingPurpose.value !== null || activeCd > 0) return;
+  const delivery = emailCodes[purpose];
+  if (sendingPurpose.value !== null || delivery.countdown > 0) return;
+  const key = delivery.key;
 
   authError.value = '';
   authSuccess.value = '';
   sendingPurpose.value = purpose;
   try {
     const res = await authApi.sendEmailCode({ email, purpose });
-    startCountdown(purpose, res.resendAfterSeconds ?? 1);
-    if (purpose === 'register') {
-      registerDebugCode.value = res.debugCode || '';
-      registerCodeField.value?.restoreValidation();
-    } else if (purpose === 'login') {
-      loginDebugCode.value = res.debugCode || '';
-    } else {
-      forgotDebugCode.value = res.debugCode || '';
-    }
+    startCountdown(key, res.resendAfterSeconds ?? 1);
+    if (disposed || key !== delivery.key) return;
+    delivery.debugCode = res.debugCode || '';
+    if (purpose === 'register') registerCodeField.value?.restoreValidation();
     if (purpose !== 'register') message.success(t('shell.auth.success.codeSent', { email: res.email, minutes: Math.floor((res.expiresInSeconds || 300) / 60) }));
   } catch (err) {
     const retry = codeRetryDelay(err);
-    if (retry > 0) startCountdown(purpose, retry, false);
-    authError.value = err instanceof Error ? err.message : t('shell.auth.error.sendCodeFailed');
+    if (retry > 0) startCountdown(key, retry, false);
+    if (!disposed && key === delivery.key) delivery.showError(err);
   } finally {
     sendingPurpose.value = null;
   }
@@ -657,19 +655,21 @@ async function handleSendSmsCode() {
     authError.value = t('shell.auth.error.phoneBeforeCode');
     return;
   }
-  if (sendingPurpose.value !== null || smsCountdown.value > 0) return;
+  if (sendingPurpose.value !== null || smsCode.countdown > 0) return;
+  const key = smsCode.key;
 
   authError.value = '';
   authSuccess.value = '';
   sendingPurpose.value = 'sms';
   try {
     const res = await platformAuth.sendSmsCode({ phone });
-    startCountdown('sms', res.resendAfterSeconds ?? 60);
+    startCountdown(key, res.resendAfterSeconds ?? 60);
+    if (disposed || key !== smsCode.key) return;
     message.success(t('shell.auth.success.smsCodeSent', { minutes: Math.max(1, Math.floor((res.expiresInSeconds || 300) / 60)) }));
   } catch (err) {
     const retry = codeRetryDelay(err);
-    if (retry > 0) startCountdown('sms', retry, false);
-    authError.value = err instanceof Error ? err.message : t('shell.auth.error.sendCodeFailed');
+    if (retry > 0) startCountdown(key, retry, false);
+    if (!disposed && key === smsCode.key) smsCode.showError(err);
   } finally {
     sendingPurpose.value = null;
   }
@@ -765,9 +765,9 @@ async function handleResetPassword() {
     loginPasswordModel.email = resolvedEmail;
     loginPasswordModel.password = '';
     forgotModel.code = '';
-    forgotDebugCode.value = '';
-    forgotCountdown.value = 0;
-    hasSentForgotCode.value = false;
+    emailCodes.reset_password.debugCode = '';
+    cooldowns.delete(emailCodes.reset_password.key);
+    sentTo.delete(emailCodes.reset_password.key);
     loginMethod.value = 'password';
     void nextTick(() => {
       forgotModel.newPassword = '';
@@ -1095,6 +1095,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  disposed = true;
   passwordLoginAbort?.abort();
   if (countdownTimer) {
     clearInterval(countdownTimer);
@@ -1257,10 +1258,10 @@ onUnmounted(() => {
                   attr-type="button"
                   class="send-code-btn"
                   :loading="sendingPurpose === 'sms'"
-                  :disabled="!isValidChinaPhone(smsModel.phone) || smsCountdown > 0 || sendingPurpose !== null || isBusy"
+                  :disabled="!isValidChinaPhone(smsModel.phone) || smsCode.countdown > 0 || sendingPurpose !== null || isBusy"
                   @click="handleSendSmsCode"
                 >
-                  {{ sendButtonLabel(smsCountdown, hasSentSmsCode) }}
+                  {{ sendButtonLabel(smsCode.countdown, smsCode.hasSent) }}
                 </NButton>
               </div>
             </NFormItem>
@@ -1431,18 +1432,18 @@ onUnmounted(() => {
                   attr-type="button"
                   class="send-code-btn"
                   :loading="sendingPurpose === 'login'"
-                  :disabled="loginCountdown > 0 || sendingPurpose !== null || isBusy"
+                  :disabled="emailCodes.login.countdown > 0 || sendingPurpose !== null || isBusy"
                   @click="handleSendVerificationCode('login')"
                 >
-                  {{ sendButtonLabel(loginCountdown, hasSentLoginCode) }}
+                  {{ sendButtonLabel(emailCodes.login.countdown, emailCodes.login.hasSent) }}
                 </NButton>
               </div>
             </NFormItem>
 
-            <NAlert v-if="isDevMode && loginDebugCode" type="info" :show-icon="true" class="debug-code-alert">
+            <NAlert v-if="isDevMode && emailCodes.login.debugCode" type="info" :show-icon="true" class="debug-code-alert">
               <div class="debug-code-row">
-                <span>{{ t('shell.auth.code.debugLabel') }}<strong class="tabular-num mono-code">{{ loginDebugCode }}</strong></span>
-                <button type="button" class="auth-link-btn" @click="loginCodeModel.code = loginDebugCode">{{ t('shell.auth.code.debugFill') }}</button>
+                <span>{{ t('shell.auth.code.debugLabel') }}<strong class="tabular-num mono-code">{{ emailCodes.login.debugCode }}</strong></span>
+                <button type="button" class="auth-link-btn" @click="loginCodeModel.code = emailCodes.login.debugCode">{{ t('shell.auth.code.debugFill') }}</button>
               </div>
             </NAlert>
 
@@ -1510,18 +1511,18 @@ onUnmounted(() => {
                   attr-type="button"
                   class="send-code-btn"
                   :loading="sendingPurpose === 'reset_password'"
-                  :disabled="forgotCountdown > 0 || sendingPurpose !== null || isBusy"
+                  :disabled="emailCodes.reset_password.countdown > 0 || sendingPurpose !== null || isBusy"
                   @click="handleSendVerificationCode('reset_password')"
                 >
-                  {{ sendButtonLabel(forgotCountdown, hasSentForgotCode) }}
+                  {{ sendButtonLabel(emailCodes.reset_password.countdown, emailCodes.reset_password.hasSent) }}
                 </NButton>
               </div>
             </NFormItem>
 
-            <NAlert v-if="isDevMode && forgotDebugCode" type="info" :show-icon="true" class="debug-code-alert">
+            <NAlert v-if="isDevMode && emailCodes.reset_password.debugCode" type="info" :show-icon="true" class="debug-code-alert">
               <div class="debug-code-row">
-                <span>{{ t('shell.auth.code.debugLabel') }}<strong class="tabular-num mono-code">{{ forgotDebugCode }}</strong></span>
-                <button type="button" class="auth-link-btn" @click="forgotModel.code = forgotDebugCode">{{ t('shell.auth.code.debugFill') }}</button>
+                <span>{{ t('shell.auth.code.debugLabel') }}<strong class="tabular-num mono-code">{{ emailCodes.reset_password.debugCode }}</strong></span>
+                <button type="button" class="auth-link-btn" @click="forgotModel.code = emailCodes.reset_password.debugCode">{{ t('shell.auth.code.debugFill') }}</button>
               </div>
             </NAlert>
 
@@ -1617,10 +1618,10 @@ onUnmounted(() => {
                   attr-type="button"
                   class="send-code-btn"
                   :loading="sendingPurpose === 'sms'"
-                  :disabled="!isValidChinaPhone(smsModel.phone) || smsCountdown > 0 || sendingPurpose !== null || isBusy"
+                  :disabled="!isValidChinaPhone(smsModel.phone) || smsCode.countdown > 0 || sendingPurpose !== null || isBusy"
                   @click="handleSendSmsCode"
                 >
-                  {{ sendButtonLabel(smsCountdown, hasSentSmsCode) }}
+                  {{ sendButtonLabel(smsCode.countdown, smsCode.hasSent) }}
                 </NButton>
               </div>
             </NFormItem>
@@ -1710,18 +1711,18 @@ onUnmounted(() => {
                   attr-type="button"
                   class="send-code-btn"
                   :loading="sendingPurpose === 'register'"
-                  :disabled="!isValidEmail(registerModel.email) || registerCountdown > 0 || sendingPurpose !== null || isBusy"
+                  :disabled="!isValidEmail(registerModel.email) || emailCodes.register.countdown > 0 || sendingPurpose !== null || isBusy"
                   @click="handleSendVerificationCode('register')"
                 >
-                  {{ sendButtonLabel(registerCountdown, hasSentRegisterCode) }}
+                  {{ sendButtonLabel(emailCodes.register.countdown, emailCodes.register.hasSent) }}
                 </NButton>
               </div>
             </NFormItem>
 
-            <NAlert v-if="isDevMode && registerDebugCode" type="info" :show-icon="true" class="debug-code-alert">
+            <NAlert v-if="isDevMode && emailCodes.register.debugCode" type="info" :show-icon="true" class="debug-code-alert">
               <div class="debug-code-row">
-                <span>{{ t('shell.auth.code.debugLabel') }}<strong class="tabular-num mono-code">{{ registerDebugCode }}</strong></span>
-                <button type="button" class="auth-link-btn" @click="registerModel.code = registerDebugCode">{{ t('shell.auth.code.debugFill') }}</button>
+                <span>{{ t('shell.auth.code.debugLabel') }}<strong class="tabular-num mono-code">{{ emailCodes.register.debugCode }}</strong></span>
+                <button type="button" class="auth-link-btn" @click="registerModel.code = emailCodes.register.debugCode">{{ t('shell.auth.code.debugFill') }}</button>
               </div>
             </NAlert>
 
