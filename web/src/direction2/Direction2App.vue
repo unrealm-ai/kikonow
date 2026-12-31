@@ -1148,7 +1148,7 @@ function openApproval(id: string) {
   <NConfigProvider :locale="naiveLocale" :date-locale="naiveDateLocale" :rtl="naiveRtl" :theme="isDark ? darkTheme : null" :theme-overrides="isDark ? d2DarkThemeOverrides : d2ThemeOverrides">
     <NDialogProvider>
     <NMessageProvider placement="top" :container-style="{ top: isWorkbenchFullscreen ? '14px' : '62px' }">
-      <InvitationView v-if="realPlatform && invitationToken" :token="invitationToken" :user="currentUser" :theme="homeTheme" @authenticated="handleAuthenticated" @session-invalidated="invalidateLocalSession" @completed="invitationCompleted" @signout="performLogout" />
+      <InvitationView v-if="realPlatform && invitationToken" :token="invitationToken" :user="currentUser" :signing-out="isLoggingOut" :theme="homeTheme" @authenticated="handleAuthenticated" @session-invalidated="invalidateLocalSession" @completed="invitationCompleted" @signout="performLogout" />
       <template v-else-if="shellStatus === 'unauthenticated' && (showGuestHome || showGuestPlaza)">
         <EmployeePlazaView
           v-if="showGuestPlaza"

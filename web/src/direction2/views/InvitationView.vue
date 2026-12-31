@@ -8,7 +8,7 @@ import { platformRequest, post } from '../api/platform';
 import { D2ApiError } from '../api/client';
 import type { UserProfile, AuthSessionResponse } from '../types';
 const { t } = useI18n();
-const props = defineProps<{ token: string; user: UserProfile | null; theme?: 'light' | 'dark' | undefined }>();
+const props = defineProps<{ token: string; user: UserProfile | null; signingOut?: boolean; theme?: 'light' | 'dark' | undefined }>();
 const emit = defineEmits<{ (event: 'authenticated', value: AuthSessionResponse): void; (event: 'completed', workspaceId?: string): void; (event: 'signout'): void; (event: 'session-invalidated'): void }>();
 interface Invitation { kind?: 'link' | 'email'; status: string; workspace_name?: string; email_masked?: string; contact_email?: string }
 const invitation = ref<Invitation | null>(null);
@@ -36,7 +36,7 @@ async function load() {
   finally { if (current === generation) { loading.value = false; maybeAccept(); } }
 }
 async function accept() {
-  if (accepting.value) return; accepting.value = true; error.value = '';
+  if (accepting.value || props.signingOut) return; accepting.value = true; error.value = '';
   try { const result = await platformRequest<{workspace_id:string}>(`/invitations/${encodeURIComponent(props.token)}/accept`, post({})); emit('completed', result.workspace_id); }
   catch (e) { verificationRequired.value = e instanceof D2ApiError && e.code === 'email_verification_required'; error.value = e instanceof D2ApiError && e.code === 'email_verification_required' ? t('shell.invite.error.emailVerificationRequired') : e instanceof Error ? e.message : t('shell.invite.error.joinFailed'); }
   finally { accepting.value = false; }
@@ -62,10 +62,10 @@ watch(() => props.user?.id, () => { if (!props.user) authenticatedUser.value = n
           <p v-if="invitation.kind === 'link'">{{ t('shell.invite.linkDesc') }}</p>
           <p v-if="invitation.email_masked">{{ t('shell.invite.emailMaskedDesc', { email: invitation.email_masked }) }}</p>
           <p v-else-if="invitation.kind === 'email'">{{ t('shell.invite.emailKindDesc') }}</p>
-          <p v-if="activeUser">{{ t('shell.invite.currentAccount', { email: activeUser.email || activeUser.phone || activeUser.name }) }} <NButton text @click="emit('signout')">{{ t('shell.invite.switchAccount') }}</NButton></p>
+          <p v-if="activeUser">{{ t('shell.invite.currentAccount', { email: activeUser.email || activeUser.phone || activeUser.name }) }} <NButton text :disabled="accepting || signingOut" @click="emit('signout')">{{ t('shell.invite.switchAccount') }}</NButton></p>
           <NButton v-if="!activeUser" type="primary" @click="showLogin = true">{{ t('shell.invite.signInToJoin') }}</NButton>
-          <NButton v-else-if="verificationRequired" type="primary" @click="beginVerification">{{ t('shell.invite.verifyEmail') }}</NButton>
-          <NButton v-else type="primary" :loading="accepting" @click="accept">{{ accepting ? t('shell.invite.joining') : t('shell.invite.retryJoin') }}</NButton>
+          <NButton v-else-if="verificationRequired" type="primary" :disabled="signingOut" @click="beginVerification">{{ t('shell.invite.verifyEmail') }}</NButton>
+          <NButton v-else type="primary" :loading="accepting" :disabled="signingOut" @click="accept">{{ accepting ? t('shell.invite.joining') : t('shell.invite.retryJoin') }}</NButton>
         </template>
         <template v-else>
           <h2>{{ invitation.status === 'accepted' ? t('shell.invite.acceptedTitle') : t('shell.invite.invalidTitle') }}</h2>
@@ -75,7 +75,7 @@ watch(() => props.user?.id, () => { if (!props.user) authenticatedUser.value = n
           <NButton @click="emit('completed')">{{ t('shell.invite.backToPlatform') }}</NButton>
         </template>
       </template>
-      <p v-if="activeUser && (error || !['valid','pending'].includes(invitation?.status || ''))">{{ t('shell.invite.signedInHint') }}<NButton text @click="emit('completed')">{{ t('shell.invite.openOwnWorkspace') }}</NButton></p>
+      <p v-if="activeUser && (error || !['valid','pending'].includes(invitation?.status || ''))">{{ t('shell.invite.signedInHint') }}<NButton text :disabled="signingOut" @click="emit('completed')">{{ t('shell.invite.openOwnWorkspace') }}</NButton></p>
       <p class="invite-privacy">{{ t('shell.invite.privacyNote') }}</p>
       <NAlert v-if="error" type="error" style="margin-top: 16px">{{ error }}<br><NButton text @click="load">{{ t('shell.invite.reload') }}</NButton></NAlert>
     </NCard>

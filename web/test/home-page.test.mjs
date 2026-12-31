@@ -628,6 +628,60 @@ test('signed-in members on / get workspace data, restored work, and view=templat
   }
 });
 
+test('invitation acceptance and switching accounts cannot run concurrently', async () => {
+  window.history.replaceState(null, '', '/invite/sample-invite');
+  sessionStorage.clear();
+  setLocale('zh-CN', { persist: false });
+  const workspace = { id: 'own', name: '原团队', role: 'owner', version: 1 };
+  const user = { id: 'u1', name: '陈总', email: 'member@example.test', email_verified: true };
+  let finishJoin, finishLogout;
+  let joins = 0, logouts = 0;
+  const m = await mount(async (url, init = {}) => {
+    if (url.endsWith('/me')) return Response.json({ user });
+    if (url.includes('/workspaces?')) return Response.json({ items: [workspace], total: 1 });
+    if (url.endsWith('/invitations/sample-invite')) return Response.json({ status: 'valid', kind: 'link', workspace_name: '受邀团队' });
+    if (url.endsWith('/invitations/sample-invite/accept')) {
+      joins++;
+      return new Promise(resolve => { finishJoin = resolve; });
+    }
+    if (init.method === 'DELETE') {
+      logouts++;
+      return new Promise(resolve => { finishLogout = resolve; });
+    }
+    return Response.json({ items: [], total: 0 });
+  });
+  try {
+    assert.equal(joins, 1);
+    button(m.host, '切换账号').click();
+    await wait();
+    assert.equal(logouts, 0, 'a pending join must not sign out the account it belongs to');
+
+    finishJoin(Response.json({ error: { code: 'unavailable', message: '稍后重试' } }, { status: 503 }));
+    await wait();
+    button(m.host, '切换账号').click();
+    await wait();
+    assert.equal(logouts, 1);
+    button(m.host, '重试加入').click();
+    await wait();
+    assert.equal(joins, 1, 'the outgoing account must not submit another join');
+    assert.equal(button(m.host, '进入自己的工作区').disabled, true);
+
+    finishLogout(Response.json({ error: { code: 'unavailable', message: '退出失败' } }, { status: 503 }));
+    await wait();
+    assert.equal(button(m.host, '重试加入').disabled, false);
+    button(m.host, '切换账号').click();
+    await wait();
+    assert.equal(logouts, 2);
+    finishLogout(Response.json({ ok: true }));
+    await wait();
+    assert.match(m.host.textContent, /受邀团队/);
+    assert.ok(button(m.host, '登录或注册后加入'));
+  } finally {
+    await m.cleanup();
+    window.history.replaceState(null, '', '/');
+  }
+});
+
 test('signed-in mobile navigation exposes the assistant only when available and closes on selection', async () => {
   setLocale('en-US', { persist: false });
   const assistantAgentId = ref();
