@@ -175,7 +175,7 @@ onUnmounted(() => { request?.abort(); clearTimeout(poll); });
         directory-view :workspace="activeWorkspaceId" :employee-id="current.employeeId" :identity="current.binding.id + ':' + current.binding.connection_generation"
         :disabled="!current.binding.enabled" :confirmed="!!current.binding.identity_confirmed && current.binding.identity_verified_generation === current.binding.connection_generation" @revoked="load" />
       <DirectoryMembers v-else-if="current.provider !== 'wecom'" :key="current.key" :workspace="activeWorkspaceId"
-        :employee-id="current.employeeId" :provider="current.provider" :snapshot="current.snapshot" />
+        :employee-id="current.employeeId" :provider="current.provider" :snapshot="current.snapshot" @refresh-sources="load" />
     </template>
     <p v-else-if="!loading && !error && visible.length > 1" class="field-note">{{ t('resources.directory.selectSourceHint') }}</p>
   </section>

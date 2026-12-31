@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue';
 import { NAlert, NButton, NEmpty, NInput } from 'naive-ui';
 import { allPages, workspacePath, type Page } from '../api/capabilities';
+import { D2ApiError } from '../api/client';
 import { platformRequest } from '../api/platform';
 import { feishuDirectoryApi, type FeishuDirectoryStatus, type FeishuDirectoryUser, type FeishuDirectoryDepartment } from '../api/feishu';
 import { listSeparator, t } from '../i18n';
@@ -9,6 +10,7 @@ import { listSeparator, t } from '../i18n';
 const props = defineProps<{
   workspace: string; employeeId: string; provider: 'web'|'feishu'|'dingtalk'; snapshot?: FeishuDirectoryStatus | undefined
 }>();
+const emit = defineEmits<{ refreshSources: [] }>();
 interface Row { id: string; name: string; detail: string; departmentIds?: string[] }
 interface Member { id: string; name: string; email: string; status: string }
 const kind = ref<'users'|'departments'>('users');
@@ -16,6 +18,7 @@ const query = ref(''), search = ref('');
 const trail = ref<Row[]>([]);
 const rows = ref<Row[]>([]), cursors = ref<string[]>(['']), next = ref(''), page = ref(0);
 const loading = ref(false), error = ref('');
+const refreshRequired = ref(false);
 const clock = ref(Date.now());
 const timer = setInterval(() => { clock.value = Date.now(); }, 1000);
 const valid = computed(() => props.provider === 'web' || (!!props.snapshot?.complete &&
@@ -47,6 +50,7 @@ async function load() {
   request = controller;
   const { signal } = controller;
   rows.value = []; next.value = ''; error.value = ''; loading.value = false;
+  refreshRequired.value = false;
   if (!valid.value) return;
   loading.value = true;
   try {
@@ -63,7 +67,8 @@ async function load() {
         ...(department ? kind.value === 'departments' ? {parent_id:department} : {department_id:department} : {})
       }, signal, props.provider);
       if (signal.aborted) return;
-      if (result.snapshot_version !== version || (result.next_cursor && cursors.value.slice(0, page.value+1).includes(result.next_cursor))) {
+      refreshRequired.value = result.snapshot_version !== version;
+      if (refreshRequired.value || (result.next_cursor && cursors.value.slice(0, page.value+1).includes(result.next_cursor))) {
         throw new Error(t('resources.directory.error.snapshotChanged'));
       }
       rows.value = result.items.map((r:FeishuDirectoryUser | FeishuDirectoryDepartment) => ({
@@ -73,7 +78,11 @@ async function load() {
       next.value = result.next_cursor || '';
     }
   } catch (e) {
-    if (!signal.aborted) error.value = e instanceof Error ? e.message : t('resources.directory.error.readFailed');
+    if (signal.aborted) return;
+    if (e instanceof D2ApiError && ['directory_snapshot_changed', 'directory_snapshot_unavailable'].includes(e.code)) {
+      refreshRequired.value = true;
+    }
+    error.value = e instanceof Error ? e.message : t('resources.directory.error.readFailed');
   } finally { if (!signal.aborted) loading.value = false; }
 }
 function resetPages() { cursors.value = ['']; page.value = 0; void load(); }
@@ -103,7 +112,10 @@ onUnmounted(() => { clearTimeout(debounce); clearInterval(timer); request?.abort
       <NButton v-for="(d,i) in trail" :key="d.id" text @click="setDepartment(trail.slice(0,i+1), 'departments')">{{ d.name }}</NButton>
     </nav>
     <NAlert v-if="!valid" type="info">{{ t('resources.directory.noValidSnapshot') }}</NAlert>
-    <NAlert v-else-if="error" type="error">{{ error }} <NButton size="tiny" @click="resetPages">{{ t('common.action.retry') }}</NButton></NAlert>
+    <NAlert v-else-if="error" type="error">{{ error }}
+      <NButton v-if="refreshRequired" size="tiny" @click="emit('refreshSources')">{{ t('resources.directory.action.refreshSources') }}</NButton>
+      <NButton v-else size="tiny" @click="resetPages">{{ t('common.action.retry') }}</NButton>
+    </NAlert>
     <p v-else-if="loading" role="status">{{ t('resources.directory.loading') }}</p>
     <div v-else class="table-scroll-wrap">
       <table class="custom-d2-table">

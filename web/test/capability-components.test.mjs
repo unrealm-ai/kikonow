@@ -560,6 +560,36 @@ test('Directory keeps two Feishu bindings separate, pins pagination and scopes s
   } finally { await m.cleanup(); }
 });
 
+test('directory retry refreshes a changed snapshot instead of requesting the stale version again', async () => {
+  let version = 8;
+  const queries = [];
+  const m = await mount(ResourceDirectory, {handle(url) {
+    if (url.includes('/agents?')) return Response.json(page([{id:'a', name:'Reviewer', card_resources:{channels:['feishu']}}]));
+    if (url.endsWith('/channels/feishu')) return Response.json({
+      id:'bot', app_id:'app', enabled:true, directory_status:{status:'ready', snapshot_version:version, complete:true, user_count:51, department_count:1}
+    });
+    if (url.includes('/directory/users?')) {
+      const params = new URL(url, 'http://test').searchParams;
+      const requested = Number(params.get('snapshot_version'));
+      queries.push([requested, params.get('cursor')]);
+      if (requested !== version) return Response.json({error:{code:'directory_snapshot_changed', message:'Directory updated'}}, {status:409});
+      return Response.json({items:[{id:'person', display_name:'Member v'+version, department_ids:[]}], snapshot_version:version, next_cursor:'more'});
+    }
+  }});
+  try {
+    document.querySelector('.source-choice').click(); await pause();
+    assert.match(document.body.textContent, /Member v8/);
+    version = 9;
+    button('下一页').click(); await pause();
+    assert.match(document.body.textContent, /Directory updated/);
+    document.querySelector('.directory-table-container .n-alert button').click(); await pause();
+    assert.deepEqual(queries, [[8,null], [8,'more'], [9,null]]);
+    assert.match(document.body.textContent, /Member v9/);
+    assert.doesNotMatch(document.body.textContent, /Member v8|Directory updated/);
+    assert.ok(!m.calls.some(c => c.init.method === 'POST'));
+  } finally { await m.cleanup(); }
+});
+
 test('A workspace member can browse Web members without accessing employee binding management', async () => {
   const m = await mount(ResourceDirectory, {role:'member'});
   try {
