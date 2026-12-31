@@ -70,7 +70,6 @@ async function mount(handle) {
     requests.push(request);
     if (url.includes('/accounts?')) return Response.json({items:[],total:0});
     if (url.endsWith('/task-link-settings') && request.method === 'GET') return Response.json({version:1,origin:'https://public.example.test',enabled:false,oauth_redirect_uri:'https://public.example.test/api/v1/auth/callbacks/plugin-oauth'});
-    if (url.endsWith('/credit-settings')) return Response.json({signup_bonus:'0',version:1});
     if (url === referralSettings && request.method === 'GET') return Response.json({enabled:false,version:0});
     if (url === sms && request.method === 'GET') {
       try { return await handle(request); } catch { return Response.json(baseSmsUnset); }
@@ -833,11 +832,49 @@ test('SMTP receipt expiry blocks saves again without resetting the form', async 
   } finally { globalThis.setTimeout = originalTimeout; await m.close(); }
 });
 
+test('Signup bonus reload cannot overwrite a newer save', async () => {
+  const reload = Promise.withResolvers();
+  let reads = 0;
+  const writes = [];
+  const m = await mount(r => {
+    if (!r.url.endsWith('/credit-settings')) throw new Error('Unexpected endpoint');
+    if (r.method === 'GET') return ++reads === 1 ? Response.json({signup_bonus:'0',version:1}) : reload.promise;
+    writes.push(r.body);
+    if (writes.length === 1) return Response.json({error:{code:'invalid_request',message:'Invalid amount'}},{status:400});
+    return Response.json({...r.body,version:r.body.version+1});
+  });
+  try {
+    m.button('注册与邀请').click(); await wait();
+    await m.edit('signup-bonus','invalid');
+    await m.submit('.registration-panel');
+    m.button('重新读取设置').click(); await wait();
+    assert.equal(reads,2);
+    assert.equal(m.input('signup-bonus').disabled,true);
+    assert.equal(m.button('保存设置').disabled,true);
+    await m.submit('.registration-panel');
+    assert.equal(writes.length,1);
+
+    reload.resolve(Response.json({signup_bonus:'10',version:2})); await wait();
+    assert.equal(m.input('signup-bonus').value,'10');
+    assert.equal(m.input('signup-bonus').disabled,false);
+    assert.equal(m.button('保存设置').disabled,false);
+    await m.edit('signup-bonus','25');
+    await m.submit('.registration-panel');
+    assert.deepEqual(writes.slice(1),[{signup_bonus:'25',version:2}]);
+    assert.match(m.host.textContent,/注册赠送已保存/);
+    assert.equal(m.input('signup-bonus').value,'25');
+    await m.edit('signup-bonus','30');
+    assert.doesNotMatch(m.host.textContent,/注册赠送已保存/);
+    assert.deepEqual(m.errors,[]);
+  } finally { await m.close(); }
+});
+
 test('Referral rewards are off by default, save an explicit switch, and notify the workbench', async () => {
   let changed = 0;
   const listener = () => { changed++; };
   window.addEventListener('kiko:referral-settings-changed', listener);
   const m = await mount(r => {
+    if (r.url.endsWith('/credit-settings')) return Response.json({signup_bonus:'0',version:1});
     if (r.url === referralSettings && r.method === 'PATCH') return Response.json({enabled:true,version:1});
     throw new Error('Unexpected endpoint');
   });

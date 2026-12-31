@@ -144,6 +144,7 @@ defineExpose({ hasUnsaved, save, discard });
 const items = ref<Account[]>([]), page = ref(1), total = ref(0), q = ref('');
 const busy = ref(false), loading = ref(false), error = ref('');
 const settings = ref<Settings>(), settingsError = ref(''), settingsNotice = ref('');
+const readingSettings = ref(false);
 const bill = ref<Account>(), grant = ref<Account>(), amount = ref(''), reason = ref(''), grantError = ref('');
 let grantKey: string|undefined;
 let controller: AbortController|undefined;
@@ -162,9 +163,12 @@ async function load() {
   finally { if (!request.signal.aborted) loading.value=false; }
 }
 async function readSettings() {
-  settingsError.value='';
+  if (readingSettings.value) return;
+  readingSettings.value=true;
+  settingsError.value=settingsNotice.value='';
   try { const result=await creditsApi.settings(); if (mounted) settings.value=result; }
   catch(e) { if (mounted) settingsError.value=e instanceof Error?e.message:t('settings.admin.loadSettingsFailed'); }
+  finally { readingSettings.value=false; }
 }
 async function set(a: Account) {
   if (busy.value) return;
@@ -180,7 +184,7 @@ async function set(a: Account) {
   finally { busy.value=false; }
 }
 async function saveSettings() {
-  if (!settings.value || busy.value) return;
+  if (!settings.value || busy.value || readingSettings.value) return;
   busy.value=true;settingsError.value=settingsNotice.value='';
   try { settings.value=await creditsApi.saveSettings(settings.value);settingsNotice.value=t('settings.admin.signupBonusSaved'); }
   catch(e) { settingsError.value=e instanceof Error?e.message:t('settings.shared.saveFailed'); }
@@ -270,9 +274,9 @@ onUnmounted(() => { guard?.unregister(draft); mounted = false; controller?.abort
           <span class="sub-desc">{{ t('settings.admin.signupBonusDesc') }}</span>
         </div>
         <div class="signup-bonus-control">
-          <NInput v-model:value="settings.signup_bonus" size="small" :input-props="{id:'signup-bonus'}" :disabled="busy" placeholder="0" />
+          <NInput v-model:value="settings.signup_bonus" size="small" :input-props="{id:'signup-bonus'}" :disabled="busy || readingSettings" placeholder="0" @update:value="settingsNotice = ''" />
           <span class="unit-label">{{ t('settings.shared.creditsUnit') }}</span>
-          <NButton attr-type="submit" type="primary" size="small" :loading="busy">{{ t('settings.admin.saveSettings') }}</NButton>
+          <NButton attr-type="submit" type="primary" size="small" :loading="busy" :disabled="readingSettings">{{ t('settings.admin.saveSettings') }}</NButton>
         </div>
       </form>
       <NAlert v-if="settingsError" type="error">{{settingsError}} <NButton text @click="readSettings">{{ t('settings.admin.reloadSettings') }}</NButton></NAlert>
