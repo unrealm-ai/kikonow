@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, shallowRef } from 'vue';
 import { NAlert, NButton, NForm, NFormItem, NInput, NTag } from 'naive-ui';
 import { platformSettings } from '../api/platform-settings';
 import {
@@ -68,7 +68,7 @@ function validate(d: Draft): string | undefined {
   return undefined;
 }
 
-const { snapshot, draft, busy, error, notice, conflict, dirty, edit, load, save, discard } =
+const { snapshot, draft, busy, error, notice, conflict, dirty: draftDirty, edit, load, save, discard } =
   useVersionedPlatformSettings<SiteSettings, Draft>({
     read: platformSettings.site,
     write: async (d, current, signal) => {
@@ -108,6 +108,8 @@ const localError = ref('');
 const localNotice = ref('');
 const previewOpen = ref(false);
 const uploadInput = ref<HTMLInputElement>();
+const pendingQr = shallowRef<File>();
+const dirty = computed(() => draftDirty.value || Boolean(pendingQr.value));
 
 const isDataUrlQr = computed(() => Boolean(draft.value?.wechat_group_qr.startsWith('data:')));
 
@@ -117,6 +119,7 @@ function clearLocalStatus() {
 }
 
 function updateField<K extends keyof Draft>(field: K, value: Draft[K]) {
+  if (field === 'wechat_group_qr') pendingQr.value = undefined;
   clearLocalStatus();
   edit({ [field]: value } as Partial<Draft>);
 }
@@ -151,28 +154,35 @@ function triggerQrUpload() {
 async function onQrFileSelected(event: Event) {
   const input = event.target as HTMLInputElement | null;
   const file = input?.files?.[0];
-  if (!file) return;
+  if (!file || busy.value) return;
+  clearLocalStatus();
+  pendingQr.value = file;
   try {
     const dataUrl = await readSiteQrFileAsDataUrl(file);
-    updateField('wechat_group_qr', dataUrl);
+    if (pendingQr.value === file) updateField('wechat_group_qr', dataUrl);
   } catch (err) {
+    if (pendingQr.value !== file) return;
+    pendingQr.value = undefined;
     localError.value = err instanceof Error ? err.message : t('settings.site.errorQrReadFailed');
   }
 }
 
 function restoreDefaults() {
   if (!draft.value || busy.value) return;
+  pendingQr.value = undefined;
   clearLocalStatus();
   edit(cloneDraft(defaultSiteDraft()));
   localNotice.value = t('settings.site.restoreDefaultNotice');
 }
 
 function handleDiscard() {
+  pendingQr.value = undefined;
   clearLocalStatus();
   discard();
 }
 
 async function handleSave() {
+  if (pendingQr.value) return false;
   clearLocalStatus();
   return await save(snapshot.value?.source === 'default');
 }
@@ -233,7 +243,7 @@ defineExpose({ dirty, save: handleSave, discard: handleDiscard });
                     {{ draft.wechat_group_qr ? t('settings.site.qrReplace') : t('settings.site.qrUpload') }}
                   </NButton>
                   <NButton
-                    v-if="draft.wechat_group_qr"
+                    v-if="draft.wechat_group_qr || pendingQr"
                     size="small"
                     quaternary
                     type="error"
@@ -373,13 +383,13 @@ defineExpose({ dirty, save: handleSave, discard: handleDiscard });
 
       <div class="editor-footer site-footer">
         <div class="site-footer-left">
-          <NButton size="small" secondary :loading="busy === 'read'" @click="load(dirty)">
+          <NButton size="small" secondary :loading="busy === 'read'" :disabled="Boolean(pendingQr)" @click="load(dirty)">
             {{ t('settings.shared.reloadLatest') }}
           </NButton>
           <NButton size="small" secondary :disabled="Boolean(busy)" data-testid="site-restore-defaults" @click="restoreDefaults">
             {{ t('settings.site.restoreDefault') }}
           </NButton>
-          <NButton size="small" secondary :disabled="Boolean(busy)" data-testid="site-preview-btn" @click="previewOpen = true">
+          <NButton size="small" secondary :disabled="Boolean(busy || pendingQr)" data-testid="site-preview-btn" @click="previewOpen = true">
             {{ t('settings.site.previewButton') }}
           </NButton>
         </div>
@@ -387,7 +397,7 @@ defineExpose({ dirty, save: handleSave, discard: handleDiscard });
           size="small"
           type="primary"
           attr-type="submit"
-          :disabled="(!dirty && snapshot?.source === 'database') || conflict"
+          :disabled="Boolean(pendingQr) || (!dirty && snapshot?.source === 'database') || conflict"
           :loading="busy === 'write'"
           data-testid="site-save-btn"
         >

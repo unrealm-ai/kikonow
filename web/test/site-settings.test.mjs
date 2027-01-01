@@ -28,6 +28,7 @@ for (const name of [
 const built = await esbuild.build({
   stdin: {
     contents: `
+      export { default as PlatformSiteSettings } from './src/direction2/views/PlatformSiteSettings.vue';
       export { default as PlatformAdminView } from './src/direction2/views/PlatformAdminView.vue';
       export { default as SiteContactModal } from './src/direction2/components/SiteContactModal.vue';
       export { default as AuthView } from './src/direction2/views/AuthView.vue';
@@ -56,7 +57,7 @@ const built = await esbuild.build({
   }],
 });
 
-const { PlatformAdminView, SiteContactModal, AuthView, MarketHomeView, site, setLocale, createApp, h, nextTick, NMessageProvider, NDialogProvider } =
+const { PlatformAdminView, PlatformSiteSettings, SiteContactModal, AuthView, MarketHomeView, site, setLocale, createApp, h, nextTick, NMessageProvider, NDialogProvider } =
   await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 
 const wait = async (ms = 40) => { await nextTick(); await new Promise(r => setTimeout(r, ms)); await nextTick(); };
@@ -196,6 +197,65 @@ test('PlatformAdminView site settings loads defaults, edits all 7 optional field
   } finally {
     app.unmount();
     host.remove();
+  }
+});
+
+test('Site QR preview and save use the latest image even if the first read finishes last', async t => {
+  site.resetSiteInfoState();
+  const saved = [];
+  t.mock.method(globalThis, 'fetch', async (url, init = {}) => {
+    assert.ok(url.endsWith('/platform/site-settings'));
+    if (init.method === 'PATCH') saved.push(JSON.parse(init.body));
+    return Response.json({ ...site.defaultSiteDraft(), ...saved.at(-1), version: 1 + saved.length, source: 'database' });
+  });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const app = createApp(PlatformSiteSettings);
+  const editor = app.mount(host);
+  try {
+    await wait();
+    const picker = host.querySelector('[data-testid="site-qr-file-input"]');
+    const select = name => {
+      let finish;
+      const read = new Promise(resolve => { finish = resolve; });
+      const file = { name, type: 'image/png', size: 1, arrayBuffer: () => read };
+      Object.defineProperty(picker, 'files', { configurable: true, value: [file] });
+      picker.dispatchEvent(new window.Event('change', { bubbles: true }));
+      return byte => finish(Uint8Array.of(byte).buffer);
+    };
+    const preview = () => host.querySelector('.site-qr-preview img')?.getAttribute('src');
+    const first = select('first.png');
+    const second = select('second.png');
+    second(2);
+    await wait();
+    assert.equal(preview(), 'data:image/png;base64,Ag==');
+    first(1);
+    await wait();
+    assert.equal(preview(), 'data:image/png;base64,Ag==');
+    assert.equal(await editor.save(), true);
+    assert.deepEqual(saved.map(body => body.wechat_group_qr), ['data:image/png;base64,Ag==']);
+
+    const cleared = select('third.png');
+    await nextTick();
+    assert.equal(editor.dirty, true);
+    assert.equal(host.querySelector('[data-testid="site-save-btn"]').disabled, true);
+    assert.equal(await editor.save(), false);
+    host.querySelector('[data-testid="site-qr-clear-btn"]').click();
+    cleared(3);
+    await wait();
+    assert.equal(preview(), undefined);
+    assert.equal(saved.length, 1);
+
+    const discarded = select('discarded.png');
+    editor.discard();
+    discarded(4);
+    await wait();
+    assert.equal(preview(), saved[0].wechat_group_qr);
+    assert.equal(editor.dirty, false);
+  } finally {
+    app.unmount();
+    host.remove();
+    site.resetSiteInfoState();
   }
 });
 
