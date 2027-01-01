@@ -12,46 +12,43 @@ import (
 )
 
 func (s *Store) PlannedTaskCommand(ctx context.Context, scope service.DelegationScope, q service.PlannedTaskRequest) (service.PlannedTask, error) {
-	var out service.PlannedTask
 	target := service.Target{Workspace: scope.WorkspaceID, Actor: scope.ActorID, Conversation: scope.ConversationID, Session: q.SessionID, Source: &scope.Identity, DedupLock: "task_plan:" + scope.Identity.SessionID + ":" + q.RequestKey}
 	target.SourceInputID = scope.InputID
-	err := s.WithSession(ctx, target, func(base service.SessionTx) error {
-		out = service.PlannedTask{}
+	return s.withSessionResult(ctx, target, func(base service.SessionTx) (service.PlannedTask, error) {
 		t := base.(*sessionTx)
 		if t.state.OwnerLifecycle != "active" || !t.state.AgentEnabled || q.SessionID != "" && t.state.Session.Lifecycle != "active" {
-			return service.Fail("task_unavailable", 409, "待办所属会话不可用")
+			return service.PlannedTask{}, service.Fail("task_unavailable", 409, "待办所属会话不可用")
 		}
 		if q.SessionID != "" && scope.ActorID != t.state.Session.CreatedBy && (t.state.Session.ChannelCreatedBy == nil || scope.ActorID != *t.state.Session.ChannelCreatedBy) {
-			return service.Fail("resource_not_found", 404, "待办不存在")
+			return service.PlannedTask{}, service.Fail("resource_not_found", 404, "待办不存在")
 		}
 		var hash, task string
 		e := t.tx.QueryRowContext(ctx, `SELECT fingerprint,task_id FROM manager_task_plan_operations WHERE workspace_id=$1 AND source_session_id=$2 AND actor_id=$3 AND request_key=$4`, scope.WorkspaceID, scope.Identity.SessionID, scope.ActorID, q.RequestKey).Scan(&hash, &task)
 		if e == nil {
 			if hash != q.Fingerprint {
-				return service.Fail("idempotency_conflict", 409, "请求键已用于其他操作")
+				return service.PlannedTask{}, service.Fail("idempotency_conflict", 409, "请求键已用于其他操作")
 			}
-			var err error
-			out, err = readPlannedTask(ctx, t.tx, task)
+			out, err := readPlannedTask(ctx, t.tx, task)
 			out.Duplicate = true
-			return err
+			return out, err
 		}
 		if !errors.Is(e, sql.ErrNoRows) {
-			return e
+			return service.PlannedTask{}, e
 		}
 		files, e := q.ResolveAttachments(t.state.Conversation, scope.ActorID, q.AttachmentPaths)
 		if e != nil {
-			return e
+			return service.PlannedTask{}, e
 		}
 		if len(q.AttachmentIDs) > 0 {
 			var refs []service.Attachment
 			refs, e = t.ResolveTaskAttachmentIDs(q.AttachmentIDs)
 			if e != nil {
-				return e
+				return service.PlannedTask{}, e
 			}
 			files = append(files, refs...)
 		}
 		if e = t.checkAttachmentSource(files); e != nil {
-			return e
+			return service.PlannedTask{}, e
 		}
 		if q.Action == "create_todo" {
 			e = t.createPlanned(scope, q, files)
@@ -59,19 +56,18 @@ func (s *Store) PlannedTaskCommand(ctx context.Context, scope service.Delegation
 			e = t.mutatePlanned(scope, q, files)
 		}
 		if e != nil {
-			return e
+			return service.PlannedTask{}, e
 		}
-		out, e = readPlannedTask(ctx, t.tx, *t.state.Session.TaskID)
+		out, e := readPlannedTask(ctx, t.tx, *t.state.Session.TaskID)
 		if e != nil {
-			return e
+			return service.PlannedTask{}, e
 		}
 		_, e = t.tx.ExecContext(ctx, `INSERT INTO manager_task_plan_operations(workspace_id,source_session_id,actor_id,request_key,fingerprint,task_id,action)VALUES($1,$2,$3,$4,$5,$6,$7)`, scope.WorkspaceID, scope.Identity.SessionID, scope.ActorID, q.RequestKey, q.Fingerprint, out.TaskID, q.Action)
 		if e != nil {
-			return e
+			return service.PlannedTask{}, e
 		}
-		return t.SnapshotEvent()
+		return out, t.SnapshotEvent()
 	})
-	return out, err
 }
 func readPlannedTask(ctx context.Context, tx *sql.Tx, task string) (service.PlannedTask, error) {
 	var v service.PlannedTask

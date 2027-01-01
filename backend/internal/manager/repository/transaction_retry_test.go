@@ -4,8 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/jackc/pgx/v5/pgconn"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 func TestRetrySessionTransactionClassification(t *testing.T) {
@@ -13,7 +14,7 @@ func TestRetrySessionTransactionClassification(t *testing.T) {
 		t.Run(code, func(t *testing.T) {
 			calls := 0
 			failure := &pgconn.PgError{Code: code}
-			err := retrySessionTransaction(context.Background(), func() error { calls++; return fmt.Errorf("wrapped: %w", failure) })
+			err := new(Store).retrySessionTransaction(context.Background(), func() error { calls++; return fmt.Errorf("wrapped: %w", failure) })
 			want := 1
 			if code == "40P01" {
 				want = 3
@@ -24,7 +25,7 @@ func TestRetrySessionTransactionClassification(t *testing.T) {
 		})
 	}
 	calls := 0
-	err := retrySessionTransaction(context.Background(), func() error {
+	err := new(Store).retrySessionTransaction(context.Background(), func() error {
 		calls++
 		if calls == 1 {
 			return &pgconn.PgError{Code: "40P01"}
@@ -39,8 +40,28 @@ func TestRetrySessionTransactionCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	calls := 0
-	err := retrySessionTransaction(ctx, func() error { calls++; cancel(); return &pgconn.PgError{Code: "40P01"} })
+	err := new(Store).retrySessionTransaction(ctx, func() error { calls++; cancel(); return &pgconn.PgError{Code: "40P01"} })
 	if !errors.Is(err, context.Canceled) || calls != 1 {
 		t.Fatalf("calls=%d err=%v", calls, err)
+	}
+}
+
+func TestRetrySessionResultOnlyPublishesCommittedValue(t *testing.T) {
+	store := new(Store)
+	attempts := 0
+	result, err := store.retrySessionResult(t.Context(), func() ([]int, error) {
+		attempts++
+		if attempts == 1 {
+			return []int{1}, &pgconn.PgError{Code: "40P01"}
+		}
+		return []int{2}, nil
+	})
+	if err != nil || attempts != 2 || len(result) != 1 || result[0] != 2 {
+		t.Fatalf("result=%v attempts=%d err=%v", result, attempts, err)
+	}
+	failure := errors.New("commit failed")
+	result, err = store.retrySessionResult(t.Context(), func() ([]int, error) { return []int{3}, failure })
+	if result != nil || !errors.Is(err, failure) {
+		t.Fatalf("result=%v err=%v", result, err)
 	}
 }

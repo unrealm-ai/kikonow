@@ -138,18 +138,17 @@ func (s *Store) dispatchCandidates(ctx context.Context) ([]dispatchCandidate, er
 }
 
 func (s *Store) reserveDispatchCandidate(ctx context.Context, target service.Target, observe bool) (DispatchObservation, *DispatchFailure) {
-	var observed DispatchObservation
 	startedAt := time.Now()
 	step := "lock_session"
-	err := retrySessionTransaction(ctx, func() error {
+	observed, err := s.retrySessionResult(ctx, func() (DispatchObservation, error) {
+		var observed DispatchObservation
 		step = "lock_session"
-		return s.withSessionAttempt(ctx, target, func(value service.SessionTx) (err error) {
+		err := s.withSessionAttempt(ctx, target, func(value service.SessionTx) (err error) {
 			defer func() {
 				if err == nil {
 					step = "commit_session"
 				}
 			}()
-			observed = DispatchObservation{} // A rolled-back retry must never emit its reservation.
 			t := value.(*sessionTx)
 			step = "expire_confirmations"
 			if err := t.expireConfirmations(); err != nil {
@@ -230,6 +229,7 @@ func (s *Store) reserveDispatchCandidate(ctx context.Context, target service.Tar
 					ORDER BY seq LIMIT 1
 				) q ON true`, target.Session, engine, assignment, engineHost).Scan(&observed.QueuedInputID, &observed.QueuedAt)
 		}, true)
+		return observed, err
 	})
 	if err != nil {
 		return DispatchObservation{}, &DispatchFailure{Step: step, WorkspaceID: target.Workspace, SessionID: target.Session, Cause: err}
@@ -503,7 +503,7 @@ func (s *Store) Release(ctx context.Context, engine, session, assignment string,
 // workspace owner read/control access to private chats; Input actors are
 // revalidated by Engine Claim against their accepted scope or legacy rule.
 func (s *Store) withDispatchSession(ctx context.Context, target service.Target, fn func(service.SessionTx) error) error {
-	return retrySessionTransaction(ctx, func() error { return s.withSessionAttempt(ctx, target, fn, true) })
+	return s.retrySessionTransaction(ctx, func() error { return s.withSessionAttempt(ctx, target, fn, true) })
 }
 
 func (s *Store) turnCapabilities(ctx context.Context, cfg *service.HarnessConfig, actor string) error {

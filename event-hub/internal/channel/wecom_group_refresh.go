@@ -71,8 +71,8 @@ func (w *WecomGroupRefreshWorker) refresh(ctx context.Context, j wecomGroupJob, 
 			return errors.New("wecom_group_binding_changed")
 		}
 		binding = b
-		var authorized wecomGroupJob
-		if e := w.Backend.request(call, "POST", path+"/authorize", map[string]string{"lease_token": j.LeaseToken}, &authorized); e != nil {
+		authorized, e := w.Backend.requestJSON[wecomGroupJob](call, "POST", path+"/authorize", map[string]string{"lease_token": j.LeaseToken})
+		if e != nil {
 			return e
 		}
 		if !reflect.DeepEqual(j, authorized) {

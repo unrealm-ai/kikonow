@@ -10,21 +10,31 @@ import (
 
 // Only a PostgreSQL-declared deadlock is known to have aborted the transaction.
 // Never retry connection failures or an ambiguous commit result.
-func retrySessionTransaction(ctx context.Context, attempt func() error) error {
+// Return only committed results. Each attempt owns its result, even if commit fails.
+func (s *Store) retrySessionResult[T any](ctx context.Context, attempt func() (T, error)) (T, error) {
+	var zero T
 	for n := 0; ; n++ {
 		if err := ctx.Err(); err != nil {
-			return err
+			return zero, err
 		}
-		err := attempt()
-		if pg, ok := errors.AsType[*pgconn.PgError](err); err == nil || n == 2 || !ok || pg.Code != "40P01" {
-			return err
+		result, err := attempt()
+		if err == nil {
+			return result, nil
+		}
+		if pg, ok := errors.AsType[*pgconn.PgError](err); n == 2 || !ok || pg.Code != "40P01" {
+			return zero, err
 		}
 		timer := time.NewTimer(time.Duration(n+1) * 10 * time.Millisecond)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return ctx.Err()
+			return zero, ctx.Err()
 		case <-timer.C:
 		}
 	}
+}
+
+func (s *Store) retrySessionTransaction(ctx context.Context, attempt func() error) error {
+	_, err := s.retrySessionResult(ctx, func() (struct{}, error) { return struct{}{}, attempt() })
+	return err
 }

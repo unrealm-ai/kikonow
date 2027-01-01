@@ -68,8 +68,8 @@ func (s *Server) Routes(mux *http.ServeMux) {
 	s.TriggerNotificationReadRoutes(mux)
 	s.publicTaskDetailRoutes(mux)
 	base := "/api/v1/workspaces/{workspace_id}/conversations"
-	mux.HandleFunc("POST "+base+"/web-direct", s.wrap("resolveWebConversation", s.resolveWebConversation))
-	mux.HandleFunc("POST "+base, s.wrap("createConversation", s.createConversation))
+	mux.HandleFunc("POST "+base+"/web-direct", s.wrapJSON("resolveWebConversation", http.StatusOK, s.resolveWebConversation))
+	mux.HandleFunc("POST "+base, s.wrapJSON("createConversation", http.StatusCreated, s.createConversation))
 	mux.HandleFunc("GET "+base, s.wrap("listConversations", s.listConversations))
 	mux.HandleFunc("GET "+base+"/{conversation_id}", s.wrap("getConversation", s.getConversation))
 	mux.HandleFunc("POST "+base+"/{conversation_id}/archive", s.wrap("archiveConversation", s.archiveConversation))
@@ -271,13 +271,21 @@ func (s *Server) authorize(r *http.Request) (string, error) {
 	}
 	return actor, nil
 }
-func (s *Server) createConversation(r *http.Request, actor string) (any, int, error) {
-	var request service.CreateConversation
-	if err := decode(r, &request); err != nil {
-		return nil, 400, err
-	}
-	v, err := s.Service.CreateConversation(r.Context(), r.PathValue("workspace_id"), actor, request)
-	return v, 201, err
+
+// Decode only after wrap has authenticated the actor and applied the route's body limit.
+func (s *Server) wrapJSON[In, Out any](route string, status int, op func(*http.Request, string, In) (Out, error)) http.HandlerFunc {
+	return s.wrap(route, func(r *http.Request, actor string) (any, int, error) {
+		var in In
+		if err := decode(r, &in); err != nil {
+			return nil, http.StatusBadRequest, err
+		}
+		out, err := op(r, actor, in)
+		return out, status, err
+	})
+}
+
+func (s *Server) createConversation(r *http.Request, actor string, request service.CreateConversation) (service.Conversation, error) {
+	return s.Service.CreateConversation(r.Context(), r.PathValue("workspace_id"), actor, request)
 }
 func (s *Server) getConversation(r *http.Request, actor string) (any, int, error) {
 	v, err := s.Service.Store.Conversation(r.Context(), r.PathValue("workspace_id"), actor, r.PathValue("conversation_id"))

@@ -63,9 +63,9 @@ func probeEngineLock(path string) (bool, error) {
 // that revokes its Runner scope. Pending Inputs and active Turns stay in place
 // for normal dispatch and Turn recovery.
 func (s *Store) releaseLostPodman(ctx context.Context, where string, args ...any) (int, error) {
-	var n int
-	err := retrySessionTransaction(ctx, func() error {
-		return s.DB.QueryRowContext(ctx, `WITH lost AS (
+	return s.retrySessionResult(ctx, func() (int, error) {
+		var n int
+		err := s.DB.QueryRowContext(ctx, `WITH lost AS (
 			UPDATE manager_conversation_sandboxes b SET state='unknown'
 			WHERE b.sandbox_mode='podman' AND b.state<>'stopped' AND `+where+`
 			RETURNING b.id,b.manager_engine_id,b.instance_generation,b.conversation_id,b.task_id,b.session_id
@@ -74,8 +74,8 @@ func (s *Store) releaseLostPodman(ctx context.Context, where string, args ...any
 				block_reason=NULLIF(s.block_reason,'sandbox_activity_unknown') FROM lost b
 			WHERE s.engine_id=b.manager_engine_id AND `+sandboxMembers+`
 		) SELECT count(*) FROM lost`, args...).Scan(&n)
+		return n, err
 	})
-	return n, err
 }
 
 const unassignedRecovery = `(s.engine_id IS NULL AND (s.active_turn_id IS NOT NULL OR s.stop_revision>s.applied_stop_revision) AND s.generation>0)`

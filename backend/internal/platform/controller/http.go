@@ -131,7 +131,7 @@ func (s *Server) Handler() http.Handler {
 	routes := map[string]operation{
 		"POST /api/v1/workspaces/{workspace_id}/invitations/{invitation_id}/retry-delivery": s.inviteRetry,
 		"GET /api/v1/auth/options":      s.authConfig,
-		"POST /api/v1/auth/email-codes": s.code, "POST /api/v1/auth/sms-codes": s.smsCode, "POST /api/v1/auth/sessions": s.login, "POST /api/v1/auth/sms-sessions": s.smsSession, "POST /api/v1/auth/registrations": s.register, "POST /api/v1/auth/password-reset": s.reset, "DELETE /api/v1/auth/session": s.logout, "GET /api/v1/me": s.me, "PUT /api/v1/me/password": s.changePassword,
+		"POST /api/v1/auth/email-codes": s.wrapJSON(s.code), "POST /api/v1/auth/sms-codes": s.wrapJSON(s.smsCode), "POST /api/v1/auth/sessions": s.login, "POST /api/v1/auth/sms-sessions": s.smsSession, "POST /api/v1/auth/registrations": s.register, "POST /api/v1/auth/password-reset": s.reset, "DELETE /api/v1/auth/session": s.logout, "GET /api/v1/me": s.me, "PUT /api/v1/me/password": s.changePassword,
 		"GET /api/v1/workspaces": s.list, "POST /api/v1/workspaces": s.create, "GET /api/v1/workspaces/{workspace_id}": s.get, "PATCH /api/v1/workspaces/{workspace_id}": s.update, "GET /api/v1/workspaces/{workspace_id}/members": s.members, "PATCH /api/v1/workspaces/{workspace_id}/members/{user_id}": s.memberUpdate, "DELETE /api/v1/workspaces/{workspace_id}/members/{user_id}": s.memberRemove, "GET /api/v1/workspaces/{workspace_id}/invitations": s.invites, "POST /api/v1/workspaces/{workspace_id}/invitations": s.inviteCreate, "POST /api/v1/workspaces/{workspace_id}/invitations/{invitation_id}/revoke": s.inviteRevoke, "GET /api/v1/invitations/{token}": s.inspect, "POST /api/v1/invitations/{token}/accept": s.accept,
 	}
 	for pattern, op := range routes {
@@ -361,27 +361,33 @@ func (s *Server) identity(r *http.Request, a service.Account) (any, error) {
 	p, e := s.Workspaces.List(r.Context(), a.ID, 1, 100)
 	return map[string]any{"user": a, "workspaces": p.Items}, e
 }
-func (s *Server) code(_ http.ResponseWriter, r *http.Request) (any, int, error) {
-	var b struct {
-		Email   string `json:"email"`
-		Purpose string `json:"purpose"`
+
+// wrapJSON runs inside wrap so origin checks, timeouts and body limits apply before decoding.
+func (s *Server) wrapJSON[In, Out any](op func(*http.Request, In) (Out, error)) operation {
+	return func(_ http.ResponseWriter, r *http.Request) (any, int, error) {
+		var in In
+		if err := decode(r, &in); err != nil {
+			return nil, 0, err
+		}
+		out, err := op(r, in)
+		return out, http.StatusOK, err
 	}
-	if e := decode(r, &b); e != nil {
-		return nil, 0, e
-	}
-	v, e := s.Auth.RequestCode(r.Context(), b.Email, b.Purpose, s.source(r))
-	return v, 200, e
 }
-func (s *Server) smsCode(_ http.ResponseWriter, r *http.Request) (any, int, error) {
-	var b struct {
-		Phone   string `json:"phone"`
-		Purpose string `json:"purpose"`
-	}
-	if e := decode(r, &b); e != nil {
-		return nil, 0, e
-	}
-	v, e := s.Auth.RequestSMSCode(r.Context(), b.Phone, b.Purpose, s.source(r))
-	return v, 200, e
+
+type _EmailCodeRequest struct {
+	Email   string `json:"email"`
+	Purpose string `json:"purpose"`
+}
+type _SMSCodeRequest struct {
+	Phone   string `json:"phone"`
+	Purpose string `json:"purpose"`
+}
+
+func (s *Server) code(r *http.Request, b _EmailCodeRequest) (service.ChallengeReceipt, error) {
+	return s.Auth.RequestCode(r.Context(), b.Email, b.Purpose, s.source(r))
+}
+func (s *Server) smsCode(r *http.Request, b _SMSCodeRequest) (service.ChallengeReceipt, error) {
+	return s.Auth.RequestSMSCode(r.Context(), b.Phone, b.Purpose, s.source(r))
 }
 func (s *Server) smsSession(w http.ResponseWriter, r *http.Request) (any, int, error) {
 	var b struct {

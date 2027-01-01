@@ -17,6 +17,10 @@ import (
 	"github.com/unrealm-ai/kikonow/contracts/environment"
 )
 
+type _Items[T any] struct {
+	Items []T `json:"items"`
+}
+
 type Backend struct {
 	URL, Token, EngineID string
 	FeishuCLI            func() bool
@@ -128,6 +132,16 @@ func (c HarnessConfig) Model() harness.Model {
 	}
 }
 
+// callJSON discards partially decoded values on transport or protocol errors.
+func (b *Backend) callJSON[Out any](ctx context.Context, method, path string, body any) (Out, error) {
+	var out Out
+	if err := b.Call(ctx, method, path, body, &out); err != nil {
+		var zero Out
+		return zero, err
+	}
+	return out, nil
+}
+
 func (b *Backend) Call(ctx context.Context, method, path string, body, out any) error {
 	var data []byte
 	var err error
@@ -158,10 +172,7 @@ func (b *Backend) Call(ctx context.Context, method, path string, body, out any) 
 	return json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(out)
 }
 func (b *Backend) Assignments(ctx context.Context) ([]repository.Assignment, error) {
-	var out struct {
-		Items []repository.Assignment `json:"items"`
-	}
-	err := b.Call(ctx, "GET", "/engines/"+b.EngineID+"/assignments", nil, &out)
+	out, err := b.callJSON[_Items[repository.Assignment]](ctx, "GET", "/engines/"+b.EngineID+"/assignments", nil)
 	return out.Items, err
 }
 func (b *Backend) Config(ctx context.Context, w repository.Work, input string) (HarnessConfig, error) {
@@ -178,9 +189,7 @@ func (b *Backend) Config(ctx context.Context, w repository.Work, input string) (
 	if w.Mode == "chat" {
 		q.Set("chat_prompt_sections", "1")
 	}
-	var out HarnessConfig
-	err := b.Call(ctx, "GET", "/sessions/"+w.SessionID+"/harness-config?"+q.Encode(), nil, &out)
-	return out, err
+	return b.callJSON[HarnessConfig](ctx, "GET", "/sessions/"+w.SessionID+"/harness-config?"+q.Encode(), nil)
 }
 func (b *Backend) Release(ctx context.Context, w repository.Work) error {
 	return b.Call(ctx, "POST", "/sessions/"+w.SessionID+"/assignments/"+w.AssignmentID+"/release", map[string]string{"engine_id": b.EngineID, "generation": strconv.FormatInt(w.Generation, 10)}, nil)

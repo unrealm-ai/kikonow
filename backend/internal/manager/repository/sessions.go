@@ -97,7 +97,22 @@ type sessionTx struct {
 }
 
 func (s *Store) WithSession(ctx context.Context, target service.Target, fn func(service.SessionTx) error) error {
-	return retrySessionTransaction(ctx, func() error { return s.withSessionAttempt(ctx, target, fn, false) })
+	_, err := s.withSessionResult(ctx, target, func(tx service.SessionTx) (struct{}, error) {
+		return struct{}{}, fn(tx)
+	})
+	return err
+}
+
+func (s *Store) withSessionResult[T any](ctx context.Context, target service.Target, fn func(service.SessionTx) (T, error)) (T, error) {
+	return s.retrySessionResult(ctx, func() (T, error) {
+		var result T
+		err := s.withSessionAttempt(ctx, target, func(tx service.SessionTx) error {
+			var err error
+			result, err = fn(tx)
+			return err
+		}, false)
+		return result, err
+	})
 }
 
 // Serialize the filesystem publication with conversation archival and access checks.

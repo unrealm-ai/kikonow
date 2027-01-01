@@ -32,7 +32,7 @@ func (s *Store) withScheduleSession(ctx context.Context, scope service.Delegatio
 	if !scope.FollowupSchedule {
 		return s.WithSession(ctx, chatScheduleSource(scope), func(base service.SessionTx) error { return fn(base.(*sessionTx), scope) })
 	}
-	return retrySessionTransaction(ctx, func() error {
+	return s.retrySessionTransaction(ctx, func() error {
 		tx, err := s.DB.BeginTx(ctx, nil)
 		if err != nil {
 			return err
