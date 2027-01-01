@@ -16,6 +16,8 @@
 
 ## 2. 启动本地服务
 
+已有旧版数据库时，先按[升级指南](deployment.md#postgresql-18)迁移到 PostgreSQL 18，并保留原数据卷。
+
 克隆仓库并运行启动脚本：
 
 ```sh
@@ -29,8 +31,8 @@ cd kikonow
 1. **生成本地配置**：在根目录生成权限为 `0600` 的 `.env`（包含随机生成的数据库密码与 `KIKO_AUTH_SECRET`）和 `.kiko-local/runtime.env`（内部 `KIKO_HUB_TOKEN` 与 `KIKO_ENGINE_TOKEN`），并在 `~/.kiko` 初始化持久资产与沙箱工作目录。
 2. **下载应用镜像**：从 GHCR 拉取最新完整批次，不在本机编译。开发时可用 `./start.sh up --build`。
 3. **启动与自动迁移**：
-   - 启动 `postgres:16.6` 与 `backend`；
-   - 启动 `event-hub`，通过 PostgreSQL Advisory Lock 自动执行数据库 schema 迁移；
+   - 启动 `postgres:18.7` 并等待健康检查通过；
+   - 由 `event-hub migrate` 在 PostgreSQL Advisory Lock 保护下执行数据库 schema 迁移，再启动 `backend` 和 `event-hub`；
    - 运行 `template-catalog` 同步内置的 7 个官方 AI 员工模板、12 个官方 Skill 与 11 个官方 MCP 插件；
    - 启动 `agent-engine` 并向 `backend` 完成注册与心跳确认。
 

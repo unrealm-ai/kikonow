@@ -6,7 +6,7 @@
 
 状态：2026-11-16 完整目标设计。Manager 的最小 Conversation/Task/Session/Input/Turn/事件、分配与环境表已在全局迁移 000010 实现，对外/内部 OpenAPI 归 Backend；具体取舍、实际表字段和未实现范围以[运行说明](../operations/minimal-agent-runtime.md)及迁移为准。能力包、授权、自动回报等后续内容不能据本稿认定已交付。
 
-PostgreSQL 16 全局迁移由 event-hub 管理，Platform 配置资源复用已有表，Manager 查询代码归 Backend/Engine。选举、启动与迁移机制保持既有约定。接口组织见 [API 设计](../../backend/docs/http-api.md)，写入职责见[数据归属](data-ownership.md)。
+PostgreSQL 18 全局迁移由 event-hub 管理，Platform 配置资源复用已有表，Manager 查询代码归 Backend/Engine。选举、启动与迁移机制保持既有约定。接口组织见 [API 设计](../../backend/docs/http-api.md)，写入职责见[数据归属](data-ownership.md)。
 
 **输入关系增量（2026-11-17，已接入，验收范围见专项设计）**：新增默认 steer / 可选 queue 及有可信来源的任务回报输入，一 Turn 可消费多条 Input，每条 Input 最多归属一个 Turn。起始 input_id 保留，全部消费输入由 inputs.turn_id 关联。详见[引导输入与任务轮次回报](../../backend/docs/session-input-and-task-report.md)；下文为旧基线，本次新增迁移 15。
 
@@ -31,7 +31,7 @@ PostgreSQL 16 全局迁移由 event-hub 管理，Platform 配置资源复用已�
 
 配置保存使用资源行锁和预期版本校验：验证引用 → 新增不可变版本 → 更新 current_version，均在同一事务完成，不要求通用幂等键或保存 HTTP 响应。并发从同一旧版本修改时一方成功，另一方返回版本冲突，不静默覆盖。保存成功但响应丢失时，旧预期版本的重试返回冲突，调用方重新读取确认，不自动换用新版本再次保存。
 
-当前版本指针必须引用同一资源下的版本。若实现采用资源表与版本表相互引用，可用延迟检查的组合外键在同一创建事务内满足引用；版本内容禁止原地改写。主键、唯一和外键承担结构约束，跨表状态转换不能仅靠单行 CHECK 表达。[PostgreSQL 16 约束说明](https://www.postgresql.org/docs/16/ddl-constraints.html)
+当前版本指针必须引用同一资源下的版本。若实现采用资源表与版本表相互引用，可用延迟检查的组合外键在同一创建事务内满足引用；版本内容禁止原地改写。主键、唯一和外键承担结构约束，跨表状态转换不能仅靠单行 CHECK 表达。[PostgreSQL 18 约束说明](https://www.postgresql.org/docs/18/ddl-constraints.html)
 
 ## 3. 配置数据模型
 
@@ -236,7 +236,7 @@ CREATE UNIQUE INDEX events_source_per_session
 ON session_events (workspace_id, session_id, source_key);
 ```
 
-部分唯一索引用于约束同一会话的活动轮次，不能替代领取、停止与归档的事务互斥。[PostgreSQL 16 部分索引](https://www.postgresql.org/docs/16/indexes-partial.html)
+部分唯一索引用于约束同一会话的活动轮次，不能替代领取、停止与归档的事务互斥。[PostgreSQL 18 部分索引](https://www.postgresql.org/docs/18/indexes-partial.html)
 
 ## 6. 状态机
 
@@ -307,7 +307,7 @@ Agent 停用事务对 Agent 行取 FOR UPDATE，只更新启停、代次和不�
 
 会话计数器由对应受理或执行事务在同一会话锁下分配，不改变 backend 对生命周期及归属、Engine 对执行结果的确认权。心跳只锁 Engine 注册行；失联标记提交后再逐 Session 核对，禁止持有 Engine 行反向锁 Session。后续数据库角色应提供限定列或操作的入口，不能把“可以分配事件序号”扩展成任意修改 Session。
 
-初版采用 READ COMMITTED 加显式行锁，不依赖进程锁跨 backend / Engine 实例协调。持锁后重新读取状态及关联记录，不能用锁外旧读结果执行更新。并发胜负以受锁保护且成功提交的业务转换为准，不按客户端时间或请求到达次序裁决。跨会话批处理按稳定 ID 顺序加锁，或拆成单会话短事务。行锁解决数据库竞争，不代替外部幂等。[行锁与死锁规则](https://www.postgresql.org/docs/16/explicit-locking.html#LOCKING-ROWS)、[事务隔离](https://www.postgresql.org/docs/16/transaction-iso.html#XACT-READ-COMMITTED)
+初版采用 READ COMMITTED 加显式行锁，不依赖进程锁跨 backend / Engine 实例协调。持锁后重新读取状态及关联记录，不能用锁外旧读结果执行更新。并发胜负以受锁保护且成功提交的业务转换为准，不按客户端时间或请求到达次序裁决。跨会话批处理按稳定 ID 顺序加锁，或拆成单会话短事务。行锁解决数据库竞争，不代替外部幂等。[行锁与死锁规则](https://www.postgresql.org/docs/18/explicit-locking.html#LOCKING-ROWS)、[事务隔离](https://www.postgresql.org/docs/18/transaction-iso.html#XACT-READ-COMMITTED)
 
 查询 Session 概况、有效排队数、当前 Agent 状态及 event_cursor 时使用同一数据库读取快照，避免拼出互相矛盾的状态或把尚未反映的事件当作已读。可用一条查询或只读一致性事务完成；普通读不取得上述写锁，SSE 连接不长期持有数据库事务。
 

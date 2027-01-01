@@ -32,7 +32,7 @@ GitHub Actions 随每次 `main` 更新发布 `ghcr.io/unrealm-ai/kikonow/event-h
 
 根目录可用 `make lint COMPONENT=event-hub`。检查器按 `tools/versions.mk` 固定版本自动安装到根 `.tools/`（首次需要网络）；业务函数圈复杂度上限 35，测试不限制复杂度，完整规则见[静态检查](../docs/rules/static-checks.md)。Python 辅助脚本不新增 lint。
 
-Go module 位于本目录，最低 Go 1.26；CI 使用 Go 1.27.2、PostgreSQL 16。`cmd/event-hub` 装配信号、配置和日志，`internal/election` 管理持锁会话，`internal/app` 管理探针、逐次主身份生命周期及安全重连，`database/postgres` 打包并执行迁移。`app.Work` 是以后接入在途恢复及业务工作的位置；未配置渠道 Backend 时入口仍传入 nil，迁移完成后维持主身份并等待退出；配置后接入飞书 Supervisor，不伪造其他渠道或业务定时能力。
+Go module 位于本目录，最低 Go 1.26；CI 使用 Go 1.27.2、PostgreSQL 18.7。`cmd/event-hub` 装配信号、配置和日志，`internal/election` 管理持锁会话，`internal/app` 管理探针、逐次主身份生命周期及安全重连，`database/postgres` 打包并执行迁移。`app.Work` 是以后接入在途恢复及业务工作的位置；未配置渠道 Backend 时入口仍传入 nil，迁移完成后维持主身份并等待退出；配置后接入飞书 Supervisor，不伪造其他渠道或业务定时能力。
 
 在本目录执行：
 
@@ -50,7 +50,7 @@ make check-history BASE_REF=<基线提交>
 make schema                        # 新增迁移后生成快照；不能手改 schema.sql
 ```
 
-测试和快照工具需要专用测试 PG 的 `CREATEDB` 权限，分别新建 `event_hub_test_*`、`event_hub_schema_*` 数据库并清理；示例 DSN 应替换为本机测试实例。快照工具要求 PG 服务端和 `pg_dump` 都是 16.x，且客户端补丁版本不能低于测试服务端；CI 固定服务端和客户端为 16.16。旧客户端导出新服务端时可能带入非确定性的内部列版本（例如 16.15 客户端导出 16.16 的 `pg_attver`）；应升级客户端，不过滤业务结构 SQL。另需 Python 3、Git 执行源码及迁移历史检查。生产 Event Hub 不需要建库权限或 `pg_dump`。CI 入口为 [event-hub.yml](../.github/workflows/event-hub.yml)，对 PR 基线或 push 前提交检查历史不可变性，并运行上述检查与构建；新增正式业务迁移后应同时评审生成的快照。测试无法获得 PG 时，CI 会失败，不静默跳过。
+测试和快照工具需要专用测试 PG 的 `CREATEDB` 权限，分别新建 `event_hub_test_*`、`event_hub_schema_*` 数据库并清理；示例 DSN 应替换为本机测试实例。快照工具要求 PG 服务端和 `pg_dump` 都是 18.x，且客户端补丁版本不能低于测试服务端；CI 固定服务端和客户端为 18.7。旧客户端导出新服务端时可能带入非确定性的内部列版本；应升级客户端，不过滤业务结构 SQL。另需 Python 3、Git 执行源码及迁移历史检查。生产 Event Hub 不需要建库权限或 `pg_dump`。CI 入口为 [event-hub.yml](../.github/workflows/event-hub.yml)，对 PR 基线或 push 前提交检查历史不可变性，并运行上述检查与构建；新增正式业务迁移后应同时评审生成的快照。测试无法获得 PG 时，CI 会失败，不静默跳过。
 
 滚动更新涉及不向后兼容的数据库迁移时，先停旧 Engine、Hub 和 Backend，使用同一新版 Event Hub 镜像运行 `event-hub migrate`（复用选举锁，只迁移并退出，不连接 Backend）；成功后启动新版 Backend、常驻 Hub 和 Engine。
 
@@ -157,7 +157,7 @@ backend 和 Engine 不执行迁移，不检查数据库结构版本或完整性�
 
 单条迁移默认事务执行。确需 `-- +goose NO TRANSACTION` 的 SQL（例如并发索引）必须在该脚本注释中说明部分完成的检测、恢复和重试步骤；失败不能假设没有副作用，也不能靠 `IF NOT EXISTS` 忽略无效索引。复杂函数使用 `StatementBegin/StatementEnd`。自动启动不执行 Down，恢复使用核实后的修复步骤或后续迁移；数据库角色需要目标 schema 的 DDL 和版本表读写权限。
 
-`make schema` 使用专门的测试 DSN 新建临时空库，取得同一选举锁并全量迁移，使用 PG 16 的 `pg_dump --schema-only --no-owner --no-privileges` 导出并排除版本表，规范化版本标头和随机限制标记后写入快照，最后删除临时库。`make check-schema` 只比较，不修改快照。这个开发工具不接受生产迁移目标，部署入口仍只有 Event Hub 启动流程。sqlc 尚未接入；它仍是消费组件查询生成的示例。新增迁移、快照、受影响查询及生成代码的提交要求见[数据库规则](../docs/rules/database.md#迁移与回填)。
+`make schema` 使用专门的测试 DSN 新建临时空库，取得同一选举锁并全量迁移，使用 PG 18 的 `pg_dump --schema-only --no-owner --no-privileges` 导出并排除版本表，规范化版本标头和随机限制标记后写入快照，最后删除临时库。`make check-schema` 只比较，不修改快照。这个开发工具不接受生产迁移目标，部署入口仍只有 Event Hub 启动流程。sqlc 尚未接入；它仍是消费组件查询生成的示例。新增迁移、快照、受影响查询及生成代码的提交要求见[数据库规则](../docs/rules/database.md#迁移与回填)。
 
 ## 健康检查与失锁
 

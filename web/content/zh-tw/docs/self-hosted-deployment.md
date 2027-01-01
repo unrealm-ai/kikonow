@@ -2,7 +2,7 @@
 title: "開源自託管與生產部署指南"
 seoTitle: "開源自託管與生產多執行個體部署指南（Docker / Nginx / 環境變數）"
 description: "面向維運與自託管團隊的 KIKO（KIKONOW，kikoteam.com）生產部署參考：三映像檔拓撲、Nginx 必須攔截的內部路徑、核心環境變數、平滑升級與備份清單。"
-directAnswer: "KIKO（KIKONOW，kikoteam.com）生產環境由 backend、event-hub、agent-engine 三個容器映像檔加 PostgreSQL 16+ 組成。公網僅需暴露單一 HTTPS 網域指向 backend:8080，並在反向代理層攔截 /api/internal/v1/ 與 6 個內部 /mcp/* 路徑，同時關閉 /tasks/ 存取日誌以防 bearer 外洩。"
+directAnswer: "KIKO（KIKONOW，kikoteam.com）生產環境由 backend、event-hub、agent-engine 三個容器映像檔加 PostgreSQL 18+ 組成。公網僅需暴露單一 HTTPS 網域指向 backend:8080，並在反向代理層攔截 /api/internal/v1/ 與 6 個內部 /mcp/* 路徑，同時關閉 /tasks/ 存取日誌以防 bearer 外洩。"
 category: deployment
 order: 1
 updatedAt: "2026-12-06"
@@ -32,7 +32,9 @@ faq:
 | `backend` | `ghcr.io/unrealm-ai/kikonow/backend` | `8080` | **可多副本擴展** | 唯一對外接收公網流量的服務（API、SSE、Web 靜態資源、`/docs`、`/blog`、`/healthz`、`/readyz`） |
 | `event-hub` | `ghcr.io/unrealm-ai/kikonow/event-hub` | `8081`（探針）<br>`8082`（內部） | **全域單活（可熱備）** | PostgreSQL Advisory Lock 自動選主；自動執行資料庫遷移、維護 IM 長連線與排程觸發 |
 | `agent-engine` | `ghcr.io/unrealm-ai/kikonow/agent-engine` | `8083`（本機探針） | **可多執行個體擴展** | 須設定唯一穩定 `KIKO_ENGINE_HOST_ID`，透過 `KIKO_ENGINE_CAPACITY`（預設 `100`）控制單機並行工作階段上限 |
-| `postgres` | `postgres:16.6` | `5432` | 主從 HA / 託管 PG | 儲存業務事實、設定版本、加密憑證參照與可靠工作階段事件 |
+| `postgres` | `postgres:18.7` | `5432` | 主從 HA / 託管 PG | 儲存業務事實、設定版本、加密憑證參照與可靠工作階段事件 |
+
+從 PostgreSQL 16 升級時，請先停止寫入，備份資料庫、設定和持久儲存空間。將備份還原至掛載於 `/var/lib/postgresql` 的 PostgreSQL 18 新磁碟區，保留舊磁碟區以便回復。`./start.sh` 偵測到舊磁碟區時會在停止現有服務前結束。
 
 > [!CAUTION]
 > **切勿將 `event-hub`、`agent-engine` 或 `postgres` 的連接埠暴露到公網。** 公網只需將單一 HTTPS 網域轉發至 `backend:8080`。
@@ -101,7 +103,7 @@ server {
 
 | 變數名稱 | 所屬服務 | 必填 | 說明 |
 | :--- | :--- | :---: | :--- |
-| `DATABASE_URL` | `backend` / `agent-engine` | 是 | PostgreSQL 16+ 連線 DSN（`event-hub` 使用 `EVENT_HUB_DATABASE_URL`） |
+| `DATABASE_URL` | `backend` / `agent-engine` | 是 | PostgreSQL 18+ 連線 DSN（`event-hub` 使用 `EVENT_HUB_DATABASE_URL`） |
 | `KIKO_AUTH_SECRET` | `backend` | 是 | **≥32 位元組**高熵隨機金鑰，用於工作階段簽章與資料庫憑證加密；**初始化後嚴禁隨意更換** |
 | `KIKO_PUBLIC_ORIGIN` | `backend` | 是 | 外部存取 Origin（如 `https://kiko.example.com`，結尾不帶 `/`） |
 | `KIKO_ENGINE_TOKEN` | `backend` / `agent-engine` | 是 | **≥32 位元組**內部認證金鑰（兩端一致） |

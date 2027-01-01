@@ -60,7 +60,7 @@ cd kikonow
 ./start.sh
 ```
 
-Trong lần chạy đầu tiên, `./start.sh` tạo tệp `.env` với quyền `0600` để lưu thông tin bí mật (`KIKO_AUTH_SECRET`, thông tin xác thực DB), xây dựng các container, khởi động PostgreSQL 16.6, áp dụng di chuyển qua `event-hub`, chạy `template-catalog` để tạo **7 mẫu vai trò tích hợp sẵn, 15 Skill chính thức, 3 plugin CLI và plugin MCP chính thức**, đồng thời khởi chạy `agent-engine`.
+Trong lần chạy đầu tiên, `./start.sh` tạo tệp `.env` với quyền `0600` để lưu thông tin bí mật (`KIKO_AUTH_SECRET`, thông tin xác thực DB), xây dựng các container, khởi động PostgreSQL 18.7, áp dụng di chuyển qua `event-hub`, chạy `template-catalog` để tạo **7 mẫu vai trò tích hợp sẵn, 15 Skill chính thức, 3 plugin CLI và plugin MCP chính thức**, đồng thời khởi chạy `agent-engine`.
 
 Khi hệ thống sẵn sàng, hãy mở địa chỉ sau.
 

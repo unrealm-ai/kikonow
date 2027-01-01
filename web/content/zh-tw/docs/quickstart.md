@@ -69,7 +69,7 @@ cd kikonow
 
 1. 生成權限為 `0600` 的 `.env`（含隨機資料庫密碼與 `KIKO_AUTH_SECRET`）及 `.kiko-local/runtime.env`，並在 `~/.kiko` 初始化持久化目錄；
 2. 建置 `web`、`backend`、`event-hub`、`agent-engine` 與 `sandbox-runner` 映像檔；
-3. 啟動 `postgres:16.6` 與 `backend`，由 `event-hub` 持有 PostgreSQL Advisory Lock 自動執行資料庫遷移；
+3. 啟動 `postgres:18.7` 與 `backend`，由 `event-hub` 持有 PostgreSQL Advisory Lock 自動執行資料庫遷移；
 4. 執行 `template-catalog` 同步內建官方 AI 員工範本、15 個官方 Skill、3 個 CLI 與官方 MCP 外掛定義；
 5. 啟動 `agent-engine` 並向 `backend` 註冊心跳。
 

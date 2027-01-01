@@ -738,6 +738,16 @@ prepare_podman_sandbox_image() {
 }
 
 start_services() {
+    if [ "$has_volume" = yes ]; then
+        # Check the existing volume before stopping any service. The old mount
+        # put PG_VERSION at the volume root, PostgreSQL 18 uses 18/docker/.
+        run_step '检查 PostgreSQL 数据卷版本' 180 compose_exec run --rm -T --no-deps --entrypoint sh postgres -ec '
+            for file in /var/lib/postgresql/PG_VERSION /var/lib/postgresql/data/PG_VERSION /var/lib/postgresql/*/docker/PG_VERSION; do
+                [ -f "$file" ] || continue
+                [ "$file" = "$PGDATA/PG_VERSION" ] && [ "$(cat "$file")" = "$PG_MAJOR" ] || exit 1
+            done
+        ' || die '无法确认现有数据卷兼容 PostgreSQL 18。旧版本请先按 docs/deployment.md 备份并迁移。现有服务未停止。'
+    fi
     if [ "$source_build" = no ]; then
         select_release
         revision=$selected_version

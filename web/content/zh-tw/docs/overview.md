@@ -35,7 +35,7 @@ faq:
 
 ## 核心架構一覽
 
-KIKO 線上版與開源自託管版共用同一套底座，由三個容器服務與 PostgreSQL 16+ 組成：
+KIKO 線上版與開源自託管版共用同一套底座，由三個容器服務與 PostgreSQL 18+ 組成：
 
 - **`backend`（Go + Vue 3 靜態資源）**：唯一對外暴露的 HTTP/SSE 入口，負責身分驗證、權限裁決、工作區設定、模型代理與檔案託管。
 - **`event-hub`（Python / Advisory Lock 單活）**：維護飛書 WebSocket、釘釘 Stream、企業微信智慧機器人主動長連線，並統一執行資料庫遷移與排程任務。

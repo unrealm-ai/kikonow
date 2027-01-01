@@ -109,6 +109,11 @@ case "$*" in
         ;;
     esac
     exit 0 ;;
+  *'--entrypoint sh postgres -ec '*)
+    # Run the actual preflight against the fixture volume.
+    while [ "$1" != -ec ]; do shift; done
+    script=$(printf '%s' "$2" | sed 's|/var/lib/postgresql|home/postgresql|g')
+    PG_MAJOR=18 PGDATA=home/postgresql/18/docker exec sh -ec "$script" ;;
   'volume ls'*) [ "${OLD_VOLUME:-}" != yes ] || printf '%s\n' kikonow-local-postgres-data; exit 0 ;;
   'volume inspect '*) [ "${OLD_VOLUME:-}" = yes ]; exit $? ;;
   *' build backend event-hub agent-engine'*) [ "${FAIL_BUILD:-}" != yes ]; exit $? ;;
@@ -748,6 +753,23 @@ exit 0
         self.assertEqual(self.cfg.read_text(), old_env)
         self.assertEqual(self.runtime.read_text(), legacy_runtime)
         self.assertEqual(marker.read_text().strip(), legacy_digest)
+
+    def test_legacy_postgres_volume_blocks_start_before_services_stop(self):
+        self.launch("init")
+        volume = self.root / "home/postgresql"
+        volume.mkdir()
+        (volume / "PG_VERSION").write_text("16\n")
+        result = self.launch("up", OLD_VOLUME="yes", success=False)
+        self.assertIn("PostgreSQL 18", result.stderr)
+        self.assertFalse(any(" stop " in line or " up -d " in line for line in self.commands()))
+
+    def test_postgres_18_volume_allows_start(self):
+        self.launch("init")
+        data = self.root / "home/postgresql/18/docker"
+        data.mkdir(parents=True)
+        (data / "PG_VERSION").write_text("18\n")
+        self.launch("up", OLD_VOLUME="yes")
+        self.assertTrue(any(" up -d " in line for line in self.commands()))
 
     def test_missing_env_with_existing_volume_refuses_to_generate_secrets(self):
         self.launch("init", success=False, OLD_VOLUME="yes")

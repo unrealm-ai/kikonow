@@ -2,7 +2,7 @@
 title: "Self-Hosted & Production Deployment Guide"
 seoTitle: "Self-Hosted & Production Deployment Guide (Docker / Nginx / Env Vars)"
 description: "Production deployment reference for self-hosting KIKO (KIKONOW, kikoteam.com): three-container topology, mandatory Nginx internal path blocking, core environment variables, rolling upgrades, and backup checklist."
-directAnswer: "A production KIKO (KIKONOW, kikoteam.com) deployment runs three container images (backend, event-hub, agent-engine) plus PostgreSQL 16+. Expose only one HTTPS domain pointing to backend:8080, block /api/internal/v1/ and all 6 internal /mcp/* paths with HTTP 403 at the reverse proxy, and disable access logs on /tasks/ to prevent bearer token leaks."
+directAnswer: "A production KIKO (KIKONOW, kikoteam.com) deployment runs three container images (backend, event-hub, agent-engine) plus PostgreSQL 18+. Expose only one HTTPS domain pointing to backend:8080, block /api/internal/v1/ and all 6 internal /mcp/* paths with HTTP 403 at the reverse proxy, and disable access logs on /tasks/ to prevent bearer token leaks."
 category: deployment
 order: 1
 updatedAt: "2026-12-06"
@@ -32,7 +32,9 @@ This guide summarizes the repository deployment reference at [docs/deployment.md
 | `backend` | `ghcr.io/unrealm-ai/kikonow/backend` | `8080` | **Horizontally scalable** | Sole public traffic entrypoint (API, SSE, Web static bundle, `/docs`, `/blog`, `/healthz`, `/readyz`) |
 | `event-hub` | `ghcr.io/unrealm-ai/kikonow/event-hub` | `8081` (probes) / `8082` (internal) | **Global active-standby** | Leader election via PostgreSQL Advisory Lock; runs automatic schema migrations, maintains outbound IM connections, and schedules Cron triggers |
 | `agent-engine` | `ghcr.io/unrealm-ai/kikonow/agent-engine` | `8083` (local probe) | **Horizontally scalable** | Requires a unique, stable `KIKO_ENGINE_HOST_ID`; bounds per-host concurrent sessions with `KIKO_ENGINE_CAPACITY` (default `100`) |
-| `postgres` | `postgres:16.6` | `5432` | Primary-replica HA / Managed PG | Stores domain facts, config versions, encrypted credential references, and reliable session events |
+| `postgres` | `postgres:18.7` | `5432` | Primary-replica HA / Managed PG | Stores domain facts, config versions, encrypted credential references, and reliable session events |
+
+Upgrading from PostgreSQL 16? Stop writes and back up the database, configuration, and persistent storage. Restore the dump to a fresh PostgreSQL 18 volume mounted at `/var/lib/postgresql`. Keep the original volume for rollback. `./start.sh` stops before shutting down services if it detects the old volume.
 
 > [!CAUTION]
 > **Never expose `event-hub`, `agent-engine`, or `postgres` ports to the public internet.** Route only a single public HTTPS domain to `backend:8080`.
@@ -101,7 +103,7 @@ server {
 
 | Variable | Service(s) | Required | Description |
 | :--- | :--- | :---: | :--- |
-| `DATABASE_URL` | `backend` / `agent-engine` | Yes | PostgreSQL 16+ connection DSN (`event-hub` uses `EVENT_HUB_DATABASE_URL`) |
+| `DATABASE_URL` | `backend` / `agent-engine` | Yes | PostgreSQL 18+ connection DSN (`event-hub` uses `EVENT_HUB_DATABASE_URL`) |
 | `KIKO_AUTH_SECRET` | `backend` | Yes | High-entropy random key (**≥32 bytes**) for session signing and database credential encryption; **never rotate carelessly after initialization** |
 | `KIKO_PUBLIC_ORIGIN` | `backend` | Yes | External browser origin (e.g. `https://kiko.example.com`, no trailing `/`) |
 | `KIKO_ENGINE_TOKEN` | `backend` / `agent-engine` | Yes | Internal shared auth token (**≥32 bytes**, must match on both services) |

@@ -30,7 +30,7 @@ jobs:
         working-directory: event-hub
     services:
       postgres:
-        image: postgres:16.16
+        image: postgres:18.7
         env:
           POSTGRES_PASSWORD: event-hub-ci
         ports: ['5432:5432']
@@ -50,7 +50,7 @@ jobs:
         with:
           go-version: '1.27.2'
           cache-dependency-path: event-hub/go.sum
-      - name: Install PostgreSQL 16 client
+      - name: Install PostgreSQL 18 client
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl --fail --silent --show-error --location \
@@ -58,8 +58,8 @@ jobs:
             https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo 'deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update
-          sudo apt-get install -y postgresql-client-16=16.16-1.pgdg24.04+1
-          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          sudo apt-get install -y postgresql-client-18=18.7-1.pgdg24.04+5
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - name: Install contract validator
         run: |
           python3 -m venv .venv

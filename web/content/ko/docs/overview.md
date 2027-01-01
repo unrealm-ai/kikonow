@@ -34,7 +34,7 @@ faq:
 
 ## 아키텍처 한눈에 보기
 
-KIKO Cloud와 셀프 호스팅 에디션 모두 **PostgreSQL 16+** 기반의 3-컨테이너 토폴로지로 실행됩니다:
+KIKO Cloud와 셀프 호스팅 에디션 모두 **PostgreSQL 18+** 기반의 3-컨테이너 토폴로지로 실행됩니다:
 
 - **`backend` (Go + Vue 3 정적 번들)**: 인증(HttpOnly Cookie + CSRF), 서버 측 권한 부여, 모델 프록시, 암호화된 시크릿 저장소 및 정적 문서/블로그 자산을 처리하는 단일 공개 HTTP/SSE 진입점.
 - **`event-hub` (PostgreSQL Advisory Lock 기반 액티브-스탠바이)**: 자동 스키마 마이그레이션을 실행하고, 아웃바운드 장시간 IM 연결(Feishu WebSocket, DingTalk Stream, WeCom 장시간 봇 프로토콜)을 유지하며, 주기당 1회 Cron 트리거를 보장합니다.

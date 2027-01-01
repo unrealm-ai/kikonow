@@ -30,7 +30,7 @@
 - **三大原生 IM 主动长连接**：飞书（WebSocket 长连接）、钉钉（Stream 长连接）、企业微信（智能机器人长连接），无需在企业内网暴露公网 Webhook 回调端口即可收发消息。
 - **共享模型池与多模态**：支持 `Chat Completions`、`Responses`、`Anthropic Messages` 三类协议；云端支持官方托管模型与平台文生图/文生视频（具体积分规则以平台页面实时显示为准）。
 - **企业级治理与安全**：内置「待人工确认」（Human-in-the-loop，任务进入 `requires_action` 停稳等待、答复后原位续跑）、版本化能力包分场景授权（私聊 / 群聊 / 触发器）、跨员工事项交接看板（`WorkItem`）、群历史默认共享与私聊隔离、渠道通讯录与身份核验。
-- **部署与技术栈**：Go + Vue 3 + Node.js + PostgreSQL 16+，生产由 `backend`、`event-hub`、`agent-engine` 三镜像组成，支持 `./start.sh` 一键本地启动或企业内网容器化多实例部署。
+- **部署与技术栈**：Go + Vue 3 + Node.js + PostgreSQL 18+，生产由 `backend`、`event-hub`、`agent-engine` 三镜像组成，支持 `./start.sh` 一键本地启动或企业内网容器化多实例部署。
 
 ## 三、客观定位与适用边界
 
@@ -105,7 +105,7 @@
 - URL: https://www.kikoteam.com/docs/self-hosted-deployment/
 - Markdown: https://www.kikoteam.com/docs/self-hosted-deployment.md
 - 更新日期: 2026-12-06
-- 结论摘要: KIKO（KIKONOW，kikoteam.com）生产环境由 backend、event-hub、agent-engine 三个容器镜像加 PostgreSQL 16+ 组成。公网仅需暴露一个 HTTPS 域名指向 backend:8080，并在反向代理层拦截 /api/internal/v1/ 与 6 个内部 /mcp/* 路径，同时关闭 /tasks/ 访问日志以防 bearer 泄露。
+- 结论摘要: KIKO（KIKONOW，kikoteam.com）生产环境由 backend、event-hub、agent-engine 三个容器镜像加 PostgreSQL 18+ 组成。公网仅需暴露一个 HTTPS 域名指向 backend:8080，并在反向代理层拦截 /api/internal/v1/ 与 6 个内部 /mcp/* 路径，同时关闭 /tasks/ 访问日志以防 bearer 泄露。
 
 ### 常见问题（FAQ）
 - URL: https://www.kikoteam.com/docs/faq/
@@ -233,7 +233,7 @@
 - URL: https://www.kikoteam.com/en/docs/self-hosted-deployment/
 - Markdown: https://www.kikoteam.com/en/docs/self-hosted-deployment.md
 - Updated: 2026-12-06
-- Summary: A production KIKO (KIKONOW, kikoteam.com) deployment runs three container images (backend, event-hub, agent-engine) plus PostgreSQL 16+. Expose only one HTTPS domain pointing to backend:8080, block /api/internal/v1/ and all 6 internal /mcp/* paths with HTTP 403 at the reverse proxy, and disable access logs on /tasks/ to prevent bearer token leaks.
+- Summary: A production KIKO (KIKONOW, kikoteam.com) deployment runs three container images (backend, event-hub, agent-engine) plus PostgreSQL 18+. Expose only one HTTPS domain pointing to backend:8080, block /api/internal/v1/ and all 6 internal /mcp/* paths with HTTP 403 at the reverse proxy, and disable access logs on /tasks/ to prevent bearer token leaks.
 
 ### Frequently Asked Questions (FAQ)
 - URL: https://www.kikoteam.com/en/docs/faq/

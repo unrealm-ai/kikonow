@@ -24,7 +24,7 @@
 - **Go**：`1.26+`（CI 使用 `1.27.2`）
 - **Node.js & npm**：`Node 24+`（Linux CI 使用 `24.18.1`）
 - **Python 3**：`3.10+`（用于原生运行工具、启动器测试和 OpenAPI 契约校验；自托管 Compose 启动不依赖 Python）
-- **PostgreSQL**：`16+`（用于运行带真实数据库的集成与并发 race 测试）
+- **PostgreSQL**：`18.x`（集成与并发 race 测试使用真实数据库。生成结构快照还需 `pg_dump` 18.x，补丁版本不低于服务端。CI 使用 18.7）
 - **命令行工具**：`git`、`make`、`bash`、`rg`（ripgrep）、`fd`（Linux 上 `fd-find` 需提供 `fd` 命令入口），以及编译 `node-pty` 所需的 C++ 基础构建工具
 
 ### 初始化开发校验依赖

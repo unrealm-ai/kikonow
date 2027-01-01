@@ -4,7 +4,7 @@
 
 ## 1. 部署拓扑概览
 
-生产环境由三个容器镜像（`backend`、`event-hub`、`agent-engine`）加一个 **PostgreSQL 16+** 数据库组成：
+生产环境由三个容器镜像（`backend`、`event-hub`、`agent-engine`）加一个 **PostgreSQL 18+** 数据库组成：
 
 ```mermaid
 flowchart LR
@@ -12,7 +12,7 @@ flowchart LR
     Proxy -->|"放行公开路由 / 拦截内部路由"| Backend["backend (含 Web 静态资源，可多副本)"]
 
     subgraph Internal["内部受控网络"]
-        Backend <--> PG[("PostgreSQL 16+")]
+        Backend <--> PG[("PostgreSQL 18+")]
         Hub["event-hub (全局单活 + 可选热备)"] <--> PG
         Hub <-->|"内部控制与回调"| Backend
         Engine["agent-engine (含 Pi / Runner / builtin-mcp，可多实例)"] <--> PG
@@ -29,7 +29,7 @@ flowchart LR
 | `backend` | `ghcr.io/unrealm-ai/kikonow/backend` | `8080`（HTTP API、Web 静态资源、`/healthz`、`/readyz`） | **可水平扩展多副本** | 唯一对外接收公网流量的服务；多副本必须共用同一个 `DATABASE_URL` 与 `KIKO_AUTH_SECRET` |
 | `event-hub` | `ghcr.io/unrealm-ai/kikonow/event-hub` | `8081`（`/healthz`、`/readyz`）<br>`8082`（内部控制端口） | **全局单活（可部署热备实例）** | 通过 PostgreSQL 会话级 Advisory Lock 自动选主；当选实例自动执行数据库迁移、维护飞书/钉钉/企微长连接与定时触发 |
 | `agent-engine` | `ghcr.io/unrealm-ai/kikonow/agent-engine` | `8083`（本机 `/readyz`） | **可多实例扩展** | 每个实例需设置唯一且稳定的 `KIKO_ENGINE_HOST_ID`，通过 `KIKO_ENGINE_CAPACITY`（默认 `100`）控制单实例同时绑定的会话数 |
-| `postgres` | `postgres:16.6` | `5432` | 主从高可用或托管 PG | 存储所有业务事实、配置版本、加密凭据引用与会话事件 |
+| `postgres` | `postgres:18.7` | `5432` | 主从高可用或托管 PG | 存储所有业务事实、配置版本、加密凭据引用与会话事件 |
 
 ## 2. 反向代理与必须屏蔽的内部路径
 
@@ -218,6 +218,18 @@ server {
 本地 Docker Compose（`./start.sh`）默认使用 `process` 模式；在 `.env` 中设置 `KIKO_SANDBOX_MODE=podman` 即可通过 `deploy/local/compose.podman.yaml` 启动容器内嵌套 rootless Podman（使用持久卷 `overlay` 存储，无须 VFS）。生产多实例容器化部署同样可直接使用 `ghcr.io/unrealm-ai/kikonow/agent-engine`（已内置 Podman）配合 `ghcr.io/unrealm-ai/kikonow/sandbox` 镜像，或在宿主机原生运行 Engine。[部署配置、隔离范围和存量切换](../sandbox-runner/docs/execution-modes.md)
 
 ## 4. 数据库迁移与平滑升级流程
+
+### PostgreSQL 18
+
+全新部署使用 `postgres:18.7`。Compose 将 `kikonow-local-postgres-data` 挂载到 `/var/lib/postgresql`，实际数据目录为 `18/docker/`。旧版 PostgreSQL 16 的数据文件位于卷根目录，不能直接交给 PostgreSQL 18。启动器检测到旧卷时会在停止现有服务前退出。Event Hub 只迁移应用表结构。
+
+从 16 升级时，请预留停写窗口，按 [PostgreSQL 跨大版本升级指南](https://www.postgresql.org/docs/18/upgrading.html) 操作。以下以逻辑备份恢复为例。
+
+1. 停止 Engine、Event Hub、Backend 和其他写入方，保持旧数据库运行。按第 5 节备份密钥、配置和持久存储。使用旧实例的 `pg_dump -Fc` 完整导出应用库，保留迁移版本表。另行备份所需角色和权限。
+2. 在独立主机或 Docker 上下文中使用空卷，沿用原配置和数据库凭据，只启动 PostgreSQL 18。恢复所需角色后，用 18 的 `pg_restore --exit-on-error -d <目标库> <备份文件>` 导入。保留旧卷和原部署用于回滚，不要运行 `docker compose down -v`。
+3. 核对关键表行数、迁移版本和权限，运行 `ANALYZE`。确认旧服务停止后，在新环境按下文顺序启动应用，验证登录、会话和文件访问后再开放写入。开放写入前若验证失败，停掉新环境并切回旧应用、原数据库和原存储。开放写入后需先处理新增数据再回滚。
+
+### 应用版本升级
 
 1. **迁移由 `event-hub` 统一执行**：`backend` 和 `agent-engine` 不会在启动时执行 SQL 迁移，也不会因数据库 schema 版本尚未升级而崩溃退出。
 2. **启动与升级顺序**：

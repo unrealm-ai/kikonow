@@ -34,7 +34,7 @@ faq:
 
 ## アーキテクチャ概要
 
-KIKO Cloud とセルフホスト版はいずれも、**PostgreSQL 16+** を基盤とした 3 コンテナ構成で動作します。
+KIKO Cloud とセルフホスト版はいずれも、**PostgreSQL 18+** を基盤とした 3 コンテナ構成で動作します。
 
 - **`backend`（Go + Vue 3 静的バンドル）**：認証（HttpOnly Cookie + CSRF）、サーバーサイド認可、モデルプロキシ、暗号化シークレット管理、および静的ドキュメント・ブログ配信を担う唯一のパブリック HTTP/SSE エントリポイント。
 - **`event-hub`（PostgreSQL Advisory Lock によるアクティブ・スタンバイ構成）**：自動スキーママイグレーションの実行、アウトバウンド IM 常時接続（Feishu WebSocket、DingTalk Stream、WeCom スマートボット常時接続）の維持、および周期あたり 1 回限りの Cron 発火を保証。

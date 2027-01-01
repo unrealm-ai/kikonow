@@ -2,7 +2,7 @@
 title: "Tự triển khai KIKO trên hệ thống chính thức"
 seoTitle: "Hướng dẫn triển khai KIKO với Docker, Nginx và các biến môi trường"
 description: "Hướng dẫn triển khai KIKO với ba container, bảo vệ đường dẫn nội bộ trên Nginx, cấu hình biến môi trường, nâng cấp và sao lưu."
-directAnswer: "KIKO chạy ba container backend, event-hub và agent-engine cùng PostgreSQL 16 trở lên. Chỉ mở một tên miền HTTPS trỏ tới backend:8080. Tại proxy ngược, trả HTTP 403 cho /api/internal/v1/ và cả sáu đường dẫn nội bộ /mcp/*. Tắt nhật ký truy cập /tasks/ để tránh lộ mã Bearer."
+directAnswer: "KIKO chạy ba container backend, event-hub và agent-engine cùng PostgreSQL 18 trở lên. Chỉ mở một tên miền HTTPS trỏ tới backend:8080. Tại proxy ngược, trả HTTP 403 cho /api/internal/v1/ và cả sáu đường dẫn nội bộ /mcp/*. Tắt nhật ký truy cập /tasks/ để tránh lộ mã Bearer."
 category: deployment
 order: 1
 updatedAt: "2026-12-06"
@@ -32,7 +32,9 @@ Hướng dẫn này tóm tắt tài liệu tham khảo triển khai kho lưu tr�
 | `backend` | `ghcr.io/unrealm-ai/kikonow/backend` | `8080` | **Có thể mở rộng theo chiều ngang** | Điểm truy cập lưu lượng truy cập công cộng duy nhất (API, SSE, gói tĩnh Web, `/docs`, `/blog`, `/healthz`, `/readyz`) |
 | `event-hub` | `ghcr.io/unrealm-ai/kikonow/event-hub` | `8081` (đầu dò) / `8082` (bên trong) | **Chế độ chờ hoạt động toàn cầu** | Bầu cử lãnh đạo thông qua Khóa tư vấn PostgreSQL; chạy di chuyển lược đồ tự động, duy trì các kết nối IM gửi đi và lên lịch trình kích hoạt Cron |
 | `agent-engine` | `ghcr.io/unrealm-ai/kikonow/agent-engine` | `8083` (đầu dò cục bộ) | **Có thể mở rộng theo chiều ngang** | Yêu cầu `KIKO_ENGINE_HOST_ID` độc đáo, ổn định; giới hạn các phiên đồng thời trên mỗi máy chủ với `KIKO_ENGINE_CAPACITY` (`100` mặc định) |
-| `postgres` | `postgres:16.6` | `5432` | HA bản sao chính / PG được quản lý | Lưu trữ thông tin về miền, phiên bản cấu hình, tham chiếu thông tin xác thực được mã hóa và các sự kiện phiên đáng tin cậy |
+| `postgres` | `postgres:18.7` | `5432` | HA bản sao chính / PG được quản lý | Lưu trữ thông tin về miền, phiên bản cấu hình, tham chiếu thông tin xác thực được mã hóa và các sự kiện phiên đáng tin cậy |
+
+Khi nâng cấp từ PostgreSQL 16, hãy dừng ghi và sao lưu cơ sở dữ liệu, cấu hình và bộ nhớ lâu dài. Khôi phục bản sao lưu vào ổ đĩa mới của PostgreSQL 18 gắn tại `/var/lib/postgresql`. Giữ lại ổ đĩa cũ để có thể quay lại phiên bản trước. Nếu phát hiện ổ đĩa cũ, `./start.sh` sẽ thoát trước khi dừng các dịch vụ đang chạy.
 
 > [!CAUTION]
 > **Không bao giờ để các cổng `event-hub`, `agent-engine` hoặc `postgres` tiếp cận với Internet công cộng.** Chỉ định tuyến một miền HTTPS công khai duy nhất tới `backend:8080`.
@@ -101,7 +103,7 @@ server {
 
 | Biến | (Các) dịch vụ | Bắt buộc | Mô tả |
 | :--- | :--- | :---: | :--- |
-| `DATABASE_URL` | `backend` / `agent-engine` | Có | PostgreSQL 16+ kết nối DSN (`event-hub` sử dụng `EVENT_HUB_DATABASE_URL`) |
+| `DATABASE_URL` | `backend` / `agent-engine` | Có | PostgreSQL 18+ kết nối DSN (`event-hub` sử dụng `EVENT_HUB_DATABASE_URL`) |
 | `KIKO_AUTH_SECRET` | `backend` | Có | Khóa ngẫu nhiên có entropy cao (** ≥32 byte**) để ký phiên và mã hóa thông tin xác thực cơ sở dữ liệu; **không bao giờ xoay bất cẩn sau khi khởi tạo** |
 | `KIKO_PUBLIC_ORIGIN` | `backend` | Có | Nguồn gốc trình duyệt bên ngoài (ví dụ: `https://kiko.example.com`, không có `/` ở cuối) |
 | `KIKO_ENGINE_TOKEN` | `backend` / `agent-engine` | Có | Mã thông báo xác thực được chia sẻ nội bộ (** ≥32 byte**, phải khớp trên cả hai dịch vụ) |

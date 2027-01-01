@@ -19,7 +19,7 @@
 
 首次启动可先用 `init` 单独初始化配置。旧版启动器首次通过 `restart` 或 `--update` 升级时，仍由旧版使用它原有的 Python 进入新版；升级后直接运行新版 `./start.sh` 不用 Python。启动器生成权限为 0600 的 `.env` 和 `.kiko-local/runtime.env`，分别保存数据库及平台密钥、Hub 与 Engine 两套内部 Token。升级旧本地实例时，独立生成缺少的运行时配置并沿用已有 `.env` 和平台密钥。
 
-应用镜像全部就绪后才停止旧 Engine 和 Event Hub。Compose 先等 PG16 和 Backend 健康，再启动 Event Hub。Hub 当选后负责数据库迁移和渠道恢复。迁移就绪后同步内置员工模板，随后启动 Engine 并等待注册心跳确认。启动成功会显示访问地址和镜像批次版本。Backend 提供 Web 静态文件，默认访问 `http://localhost:18080`。配置可用模型后可以运行对话与任务，绑定渠道机器人后可以通过对应渠道使用 AI 员工。Runner 在 Engine 容器内按任务启动。
+启动器先检查已有数据库卷。旧版实例请先按[升级指南](../../docs/deployment.md#postgresql-18)迁移到 PostgreSQL 18。应用镜像就绪后才停止旧 Engine、Event Hub 和 Backend。Compose 等 PostgreSQL 18.7 健康后运行 `event-hub migrate`，再启动 Backend 和 Event Hub。迁移就绪后同步内置员工模板，随后启动 Engine 并等待注册心跳确认。启动成功会显示访问地址和镜像批次版本。Backend 提供 Web 静态文件，默认访问 `http://localhost:18080`。配置可用模型后可以运行对话与任务，绑定渠道机器人后可以通过对应渠道使用 AI 员工。Runner 在 Engine 容器内按任务启动。
 
 `.env` 中填写普通值；含特殊字符的 SMTP 秘密使用单引号包裹，不支持变量插值或 shell 命令。启动器不 `source` 文件执行代码。Compose 命令不回显配置秘密；不要公开分享 `docker compose config` 输出。数据库密码要求 URL-safe 字符，默认生成十六进制；有特殊字符的已有数据库凭据不应直接导入本地模板。
 

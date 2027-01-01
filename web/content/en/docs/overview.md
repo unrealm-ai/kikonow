@@ -34,7 +34,7 @@ faq:
 
 ## Architecture at a Glance
 
-Both KIKO Cloud and the self-hosted edition run on a three-container topology backed by **PostgreSQL 16+**:
+Both KIKO Cloud and the self-hosted edition run on a three-container topology backed by **PostgreSQL 18+**:
 
 - **`backend` (Go + Vue 3 static bundle)**: Single public HTTP/SSE entry point handling authentication (HttpOnly Cookie + CSRF), server-side authorization, model proxy, encrypted secret storage, and static docs/blog assets.
 - **`event-hub` (active-standby via PostgreSQL Advisory Lock)**: Runs automatic schema migrations, maintains outbound long-lived IM connections (Feishu WebSocket, DingTalk Stream, WeCom long-lived bot protocol), and guarantees once-per-period Cron triggering.

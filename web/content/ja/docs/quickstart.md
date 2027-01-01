@@ -60,7 +60,7 @@ cd kikonow
 ./start.sh
 ```
 
-初回実行時に `./start.sh` は、`0600` パーミッションの `.env` シークレット（`KIKO_AUTH_SECRET`、DB 認証情報）を自動生成し、コンテナをビルドして PostgreSQL 16.6 を起動します。続いて `event-hub` によるマイグレーション適用、`template-catalog` による**組み込みロールテンプレート 7 種・公式 Skill 15 種・CLI プラグイン 3 種・公式 MCP プラグイン**のシード投入を行い、`agent-engine` を起動します。
+初回実行時に `./start.sh` は、`0600` パーミッションの `.env` シークレット（`KIKO_AUTH_SECRET`、DB 認証情報）を自動生成し、コンテナをビルドして PostgreSQL 18.7 を起動します。続いて `event-hub` によるマイグレーション適用、`template-catalog` による**組み込みロールテンプレート 7 種・公式 Skill 15 種・CLI プラグイン 3 種・公式 MCP プラグイン**のシード投入を行い、`agent-engine` を起動します。
 
 準備が完了したら、以下の URL にアクセスします。
 

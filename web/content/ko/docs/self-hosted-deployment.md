@@ -2,7 +2,7 @@
 title: "셀프 호스팅 및 프로덕션 배포 가이드"
 seoTitle: "셀프 호스팅 및 프로덕션 배포 가이드 (Docker / Nginx / 환경 변수)"
 description: "KIKO(KIKONOW, kikoteam.com) 셀프 호스팅을 위한 프로덕션 배포 레퍼런스: 3-컨테이너 토폴로지, 필수 Nginx 내부 경로 차단, 핵심 환경 변수, 롤링 업그레이드 및 백업 체크리스트."
-directAnswer: "프로덕션 KIKO(KIKONOW, kikoteam.com) 배포는 세 개의 컨테이너 이미지(backend, event-hub, agent-engine)와 PostgreSQL 16+를 실행합니다. backend:8080을 가리키는 단 하나의 HTTPS 도메인만 노출하고, 리버스 프록시에서 /api/internal/v1/ 및 6개의 모든 내부 /mcp/* 경로를 HTTP 403으로 차단하며, 베어러 토큰 유출을 방지하기 위해 /tasks/의 액세스 로그를 비활성화하세요."
+directAnswer: "프로덕션 KIKO(KIKONOW, kikoteam.com) 배포는 세 개의 컨테이너 이미지(backend, event-hub, agent-engine)와 PostgreSQL 18+를 실행합니다. backend:8080을 가리키는 단 하나의 HTTPS 도메인만 노출하고, 리버스 프록시에서 /api/internal/v1/ 및 6개의 모든 내부 /mcp/* 경로를 HTTP 403으로 차단하며, 베어러 토큰 유출을 방지하기 위해 /tasks/의 액세스 로그를 비활성화하세요."
 category: deployment
 order: 1
 updatedAt: "2026-12-06"
@@ -32,7 +32,9 @@ faq:
 | `backend` | `ghcr.io/unrealm-ai/kikonow/backend` | `8080` | **수평 확장 가능** | 유일한 공개 트래픽 진입점 (API, SSE, Web 정적 번들, `/docs`, `/blog`, `/healthz`, `/readyz`) |
 | `event-hub` | `ghcr.io/unrealm-ai/kikonow/event-hub` | `8081` (프로브) / `8082` (내부) | **전역 액티브-스탠바이** | PostgreSQL Advisory Lock을 통한 리더 선출; 자동 스키마 마이그레이션 실행, 아웃바운드 IM 연결 유지, Cron 트리거 스케줄링 |
 | `agent-engine` | `ghcr.io/unrealm-ai/kikonow/agent-engine` | `8083` (로컬 프로브) | **수평 확장 가능** | 고유하고 안정적인 `KIKO_ENGINE_HOST_ID` 필요; `KIKO_ENGINE_CAPACITY`(기본값 `100`)로 호스트당 동시 세션 수 제한 |
-| `postgres` | `postgres:16.6` | `5432` | Primary-Replica HA / 관리형 PG | 도메인 팩트, 설정 버전, 암호화된 자격 증명 참조 및 신뢰할 수 있는 세션 이벤트 저장 |
+| `postgres` | `postgres:18.7` | `5432` | Primary-Replica HA / 관리형 PG | 도메인 팩트, 설정 버전, 암호화된 자격 증명 참조 및 신뢰할 수 있는 세션 이벤트 저장 |
+
+PostgreSQL 16에서 업그레이드할 때는 쓰기를 중지하고 데이터베이스, 설정, 영구 저장소를 백업하세요. `/var/lib/postgresql`에 마운트한 새 PostgreSQL 18 볼륨에 덤프를 복원하고 롤백을 위해 기존 볼륨을 보관하세요. `./start.sh`는 이전 볼륨을 감지하면 실행 중인 서비스를 중지하기 전에 종료됩니다.
 
 > [!CAUTION]
 > **절대 `event-hub`, `agent-engine` 또는 `postgres` 포트를 공용 인터넷에 노출하지 마세요.** 단 하나의 공개 HTTPS 도메인만 `backend:8080`으로 라우팅하세요.
@@ -101,7 +103,7 @@ server {
 
 | 변수 | 서비스 | 필수 | 설명 |
 | :--- | :--- | :---: | :--- |
-| `DATABASE_URL` | `backend` / `agent-engine` | 예 | PostgreSQL 16+ 연결 DSN (`event-hub`는 `EVENT_HUB_DATABASE_URL` 사용) |
+| `DATABASE_URL` | `backend` / `agent-engine` | 예 | PostgreSQL 18+ 연결 DSN (`event-hub`는 `EVENT_HUB_DATABASE_URL` 사용) |
 | `KIKO_AUTH_SECRET` | `backend` | 예 | 세션 서명 및 데이터베이스 자격 증명 암호화용 고엔트로피 랜덤 키(**32바이트 이상**); **초기화 후 절대 함부로 순환하지 마세요** |
 | `KIKO_PUBLIC_ORIGIN` | `backend` | 예 | 외부 브라우저 오리진 (예: `https://kiko.example.com`, 끝에 `/` 없음) |
 | `KIKO_ENGINE_TOKEN` | `backend` / `agent-engine` | 예 | 내부 공유 인증 토큰 (**32바이트 이상**, 두 서비스에서 일치해야 함) |

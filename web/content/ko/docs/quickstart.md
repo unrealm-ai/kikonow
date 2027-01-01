@@ -60,7 +60,7 @@ cd kikonow
 ./start.sh
 ```
 
-첫 실행 시 `./start.sh`는 `0600` 권한의 `.env` 시크릿(`KIKO_AUTH_SECRET`, DB 자격 증명)을 생성하고, 컨테이너를 빌드하며, PostgreSQL 16.6을 시작하고, `event-hub`를 통해 마이그레이션을 적용한 뒤, `template-catalog`를 실행하여 **7개의 내장 역할 템플릿, 15개의 공식 Skill, 3개의 CLI 플러그인 및 공식 MCP 플러그인**을 시드하고 `agent-engine`을 실행합니다.
+첫 실행 시 `./start.sh`는 `0600` 권한의 `.env` 시크릿(`KIKO_AUTH_SECRET`, DB 자격 증명)을 생성하고, 컨테이너를 빌드하며, PostgreSQL 18.7을 시작하고, `event-hub`를 통해 마이그레이션을 적용한 뒤, `template-catalog`를 실행하여 **7개의 내장 역할 템플릿, 15개의 공식 Skill, 3개의 CLI 플러그인 및 공식 MCP 플러그인**을 시드하고 `agent-engine`을 실행합니다.
 
 준비가 완료되면 다음 주소를 여세요:
 

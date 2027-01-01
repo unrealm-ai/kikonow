@@ -34,7 +34,7 @@ faq:
 
 ## Sơ lược về kiến trúc
 
-Cả phiên bản KIKO Cloud và tự triển khai đều chạy trên cấu trúc liên kết ba container được hỗ trợ bởi **PostgreSQL 16+**:
+Cả phiên bản KIKO Cloud và tự triển khai đều chạy trên cấu trúc liên kết ba container được hỗ trợ bởi **PostgreSQL 18+**:
 
 - **`backend` (Gói tĩnh Go + Vue 3)**: Xác thực xử lý điểm vào HTTP/SSE công khai duy nhất (HttpOnly Cookie + CSRF), ủy quyền phía máy chủ, proxy mô hình, bộ nhớ bí mật được mã hóa và tài liệu/nội dung blog tĩnh.
 - **`event-hub` (chế độ chờ hoạt động thông qua Khóa tư vấn PostgreSQL)**: Chạy di chuyển lược đồ tự động, duy trì các kết nối IM tồn tại lâu dài ra bên ngoài (Feishu WebSocket, DingTalk Stream, giao thức bot tồn tại lâu dài WeCom) và đảm bảo kích hoạt Cron một lần mỗi kỳ.
