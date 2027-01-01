@@ -1,0 +1,138 @@
+{
+  "description": "在任务卡上排计划或改计划，生成不可变计划版本（v1 -> v2 -> v3）。支持并行分支、依赖汇合（depends_on）、审核退回边（reject_return）、Swarm 节点、独立 Reviewer 审核节点、人工确认门禁节点与动态下一批节点。",
+  "taskBinding": "current_task",
+  "source": {
+    "registration": "backend/internal/manager/mcp/workitems/plan_dag.go",
+    "implementation": "backend/internal/manager/repository/plan_dag.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "task_id",
+      "base_plan_version",
+      "summary",
+      "nodes"
+    ],
+    "properties": {
+      "task_id": {
+        "type": "string",
+        "format": "uuid",
+        "description": "要排计划或改计划的任务卡 ID。"
+      },
+      "base_plan_version": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "当前已确认的计划版本号；首次排计划填 0。"
+      },
+      "change_reason": {
+        "type": "string",
+        "maxLength": 500,
+        "description": "本次改计划的原因，例如审核不通过退回返工或展开下一批发布步骤。"
+      },
+      "summary": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 400,
+        "description": "面向用户的阶段摘要。"
+      },
+      "nodes": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 32,
+        "description": "本次计划版本的全部步骤节点列表。",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "node_key",
+            "title",
+            "node_kind"
+          ],
+          "properties": {
+            "node_key": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+              "description": "稳定节点标识，后续版本改计划时复用以保留关联记录。"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "description": "简短步骤名称，例如 写代码、写测试、自测、代码审核、老板确认上线、发布。"
+            },
+            "node_kind": {
+              "type": "string",
+              "enum": [
+                "swarm_agent",
+                "employee_review",
+                "human_gate",
+                "planned_wave"
+              ],
+              "description": "节点类型：swarm_agent 派给执行 Swarm，employee_review 交独立 Reviewer 员工，human_gate 人工确认门禁，planned_wave 待展开的下一批节点。"
+            },
+            "worker_archetype": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "Swarm 节点角色类型，如 coder、tester、checker、researcher、deployer。"
+            },
+            "target_employee_id": {
+              "type": "string",
+              "format": "uuid",
+              "description": "employee_review 节点绑定的 Reviewer AI 员工 ID。"
+            },
+            "status": {
+              "type": "string",
+              "description": "节点当前状态。",
+              "enum": [
+                "pending",
+                "ready",
+                "running",
+                "passed",
+                "rejected",
+                "blocked",
+                "waiting_human",
+                "skipped",
+                "canceled"
+              ]
+            }
+          }
+        }
+      },
+      "edges": {
+        "type": "array",
+        "maxItems": 96,
+        "description": "节点之间的依赖边（depends_on）与审核退回边（reject_return）。",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "from_node_key",
+            "to_node_key",
+            "edge_kind"
+          ],
+          "properties": {
+            "from_node_key": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+              "description": "边的起始节点标识。"
+            },
+            "to_node_key": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+              "description": "边的目标节点标识。"
+            },
+            "edge_kind": {
+              "type": "string",
+              "enum": [
+                "depends_on",
+                "reject_return"
+              ],
+              "description": "depends_on 表示前置依赖（无环）；reject_return 表示审核不通过退回路径。"
+            }
+          }
+        }
+      }
+    }
+  }
+}

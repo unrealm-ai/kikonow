@@ -18,6 +18,7 @@ import type { FileTool } from './files.js';
 import type { FileWorker } from './file-worker.js';
 import type { StateGuard } from './state-guard.js';
 import type { Logger } from './logging.js';
+import type { AccessMode } from './config.js';
 
 interface Window {
   control_revision: number;
@@ -154,6 +155,8 @@ export async function startHttp(options: {
   port: number;
   allowedHosts: string[];
   discoveryToken: string;
+  accessMode?: AccessMode;
+  disableBash?: boolean;
   feishuCLIBackend?: string;
   wecomCLIBackend?: string;
   kikoCLIBackend?: string;
@@ -261,9 +264,19 @@ export async function startHttp(options: {
     captured: Readonly<Window> | undefined,
     sidecar: boolean,
   ): Promise<boolean> {
+    const readOnly = options.accessMode === 'ro';
+    const bashDisabled = readOnly || options.disableBash === true;
     if (sidecar) {
-      if (closing || !options.feishuCLIBackend || !captured?.open || !captured.feishu_cli_grant) {
-        json(response, 403, { error: 'feishu_binding_unavailable' });
+      if (
+        bashDisabled ||
+        closing ||
+        !options.feishuCLIBackend ||
+        !captured?.open ||
+        !captured.feishu_cli_grant
+      ) {
+        json(response, 403, {
+          error: bashDisabled ? 'read_only_sandbox_access' : 'feishu_binding_unavailable',
+        });
         return true;
       }
       const payload = await body(request, feishuCLIRequestBodyLimit(request.method, request.url));
@@ -287,13 +300,16 @@ export async function startHttp(options: {
     }
     if (request.url?.startsWith('/wecom-cli/')) {
       if (
+        bashDisabled ||
         closing ||
         !options.wecomCLIBackend ||
         !captured?.open ||
         !captured.wecom_cli_grant ||
         !authorized(request.headers.authorization, captured.wecom_cli_grant)
       ) {
-        json(response, 403, { error: 'wecom_binding_unavailable' });
+        json(response, 403, {
+          error: bashDisabled ? 'read_only_sandbox_access' : 'wecom_binding_unavailable',
+        });
         return true;
       }
       const payload = await body(request, 100 * 1024 * 1024);
@@ -316,6 +332,10 @@ export async function startHttp(options: {
       return true;
     }
     if (request.method === 'POST' && isKikoCLIPath(request.url)) {
+      if (bashDisabled) {
+        json(response, 403, { error: 'read_only_sandbox_access' });
+        return true;
+      }
       await handleKikoCLI(request, response, captured);
       return true;
     }
@@ -350,6 +370,8 @@ export async function startHttp(options: {
           scope,
           legacyHttp: true,
           fileProfile: profile === 'codex' || profile === 'claude' ? profile : undefined,
+          accessMode: options.accessMode ?? 'rw',
+          disableBash: options.disableBash === true,
         }).server,
       // The SDK provides the 2025 HTTP handshake used by unmodified Pi 1.5.2.
       // Both dialects execute the same handlers and trusted Session window.
@@ -411,6 +433,11 @@ export async function startHttp(options: {
     managing = true;
     try {
       const next = parseWindow(JSON.parse((await body(request, 8192)).toString('utf8')));
+      if (
+        options.accessMode === 'ro' &&
+        (next.cli_grant || next.feishu_cli_grant || next.wecom_cli_grant || next.kiko_cli_grant)
+      )
+        return json(response, 400, { error: 'read_only_cli_forbidden' });
       if (request.url === '/stop' && next.open)
         return json(response, 400, { error: 'invalid_window' });
       const failure = await applyWindow(next);

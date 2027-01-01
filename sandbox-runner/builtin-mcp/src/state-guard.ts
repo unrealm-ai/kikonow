@@ -3,6 +3,9 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type { FileHandle } from 'node:fs/promises';
+import { parsePatch } from './patch-format.js';
+
+const WRITE_TOOLS = new Set(['write', 'edit', 'apply_patch', 'Write', 'Edit']);
 
 function contains(root: string, path: string): boolean {
   const part = relative(root, path);
@@ -23,16 +26,20 @@ async function canonical(path: string): Promise<string> {
 
 export class StateGuard {
   private root = '';
+  private work = '';
   private inodes = new Set<string>();
+  private resolvedWriteScopes: string[] = [];
 
   constructor(
     private readonly stateDirectory: string,
     private readonly cwd: string,
+    private readonly writeScopes: readonly string[] = [],
   ) {}
 
   async initialize(): Promise<void> {
     this.root = await realpath(this.stateDirectory);
     const work = await realpath(this.cwd);
+    this.work = work;
     const workspace = await canonical('/workspace');
     if (
       contains(work, this.root) ||
@@ -41,6 +48,14 @@ export class StateGuard {
       contains(this.root, workspace)
     )
       throw new Error('Process state and work directories must be separate.');
+    const resolved: string[] = [];
+    for (const raw of this.writeScopes) {
+      const target = await canonical(resolve(work, raw));
+      if (!contains(work, target))
+        throw new Error('Write scope must stay inside the session work directory.');
+      resolved.push(target);
+    }
+    this.resolvedWriteScopes = resolved;
     await this.refresh();
   }
 
@@ -83,15 +98,36 @@ export class StateGuard {
       throw new Error('Private process state is not accessible to file tools.');
   }
 
+  async writePath(path: string): Promise<void> {
+    await this.path(path);
+    if (this.resolvedWriteScopes.length === 0) return;
+    const target = await canonical(path);
+    if (!contains(this.work, target))
+      throw new Error('Write path is outside the session work directory.');
+    if (!this.resolvedWriteScopes.some((scope) => contains(scope, target)))
+      throw new Error('Write path is outside the allowed write scopes for this session.');
+  }
+
   async arguments(tool: string, args: Record<string, unknown>): Promise<void> {
     await this.refresh();
+    if (tool === 'apply_patch') {
+      if (this.resolvedWriteScopes.length > 0 && typeof args.input === 'string') {
+        for (const op of parsePatch(args.input)) {
+          await this.writePath(resolve(this.cwd, op.path));
+          if (op.kind === 'update' && op.move) await this.writePath(resolve(this.cwd, op.move));
+        }
+      }
+      return;
+    }
     if (['Read', 'Write', 'Edit', 'Glob', 'Grep'].includes(tool)) {
       const raw = args.file_path ?? args.path;
       const path = typeof raw === 'string' ? raw : this.cwd;
-      await this.path(
-        path.startsWith('file://') ? fileURLToPath(path) : resolve(this.cwd, path),
-        tool === 'Glob' || tool === 'Grep',
-      );
+      const resolved = path.startsWith('file://') ? fileURLToPath(path) : resolve(this.cwd, path);
+      if (WRITE_TOOLS.has(tool)) {
+        await this.writePath(resolved);
+      } else {
+        await this.path(resolved, tool === 'Glob' || tool === 'Grep');
+      }
       return;
     }
     let path = typeof args.path === 'string' ? args.path : this.cwd;
@@ -104,6 +140,11 @@ export class StateGuard {
     if (path === '~') path = homedir();
     else if (path.startsWith('~/')) path = join(homedir(), path.slice(2));
     if (path.startsWith('file://')) path = fileURLToPath(path);
-    await this.path(resolve(this.cwd, path), tool === 'grep' || tool === 'find' || tool === 'ls');
+    const resolved = resolve(this.cwd, path);
+    if (WRITE_TOOLS.has(tool)) {
+      await this.writePath(resolved);
+      return;
+    }
+    await this.path(resolved, tool === 'grep' || tool === 'find' || tool === 'ls');
   }
 }

@@ -217,7 +217,7 @@ func bindProcessCompletionCard(ctx context.Context, tx *sql.Tx, src *processComp
 	err = tx.QueryRowContext(ctx, `SELECT k.card_edition=$2 AND ed.state IN ('working','awaiting_files','review'),
  COALESCE(ex.id,k.source_chat_session_id) IS NOT DISTINCT FROM $3::uuid
  FROM manager_tasks k JOIN manager_task_card_editions ed ON (ed.task_id,ed.edition)=(k.id,$2)
- LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL
+ LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary'
  WHERE k.id=$1 FOR UPDATE OF k`, src.card.ID, src.card.Edition, src.session).Scan(&current, &valid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil

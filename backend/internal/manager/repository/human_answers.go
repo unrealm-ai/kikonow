@@ -368,9 +368,29 @@ func recordFinalHumanAnswer(ctx context.Context, tx *sql.Tx, viewer humanViewer,
 			return nil, err
 		}
 	}
-	if state == "rejected" && answer.Text != "" {
+	if state == "rejected" {
 		if err = queueHumanRejectionNotice(ctx, tx, id, answer.Version); err != nil {
 			return nil, err
+		}
+		if card != "" {
+			var hasDAGPlan bool
+			if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM manager_task_plan_versions WHERE task_id=$1)`, card).Scan(&hasDAGPlan); err != nil {
+				return nil, err
+			}
+			if hasDAGPlan {
+				var latestVer int
+				if err = tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(plan_version),0) FROM manager_task_plan_versions WHERE task_id=$1`, card).Scan(&latestVer); err != nil {
+					return nil, err
+				}
+				if _, err = enqueueOrchestratorWakeTx(ctx, tx, viewer.workspace, card, nil, service.OrchestratorWakePayload{
+					Kind:          "human_gate_rejected",
+					PlanVersion:   latestVer,
+					HumanDecision: "reject",
+					HumanReason:   strings.TrimSpace(answer.Text),
+				}); err != nil {
+					return nil, err
+				}
+			}
 		}
 	}
 	return map[string]string{"id": id, "state": state}, st.SnapshotEvent()

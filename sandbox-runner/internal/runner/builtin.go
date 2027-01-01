@@ -73,10 +73,52 @@ type binding struct {
 	transport  *http.Transport
 	client     *http.Client
 	url, token string
+	accessMode string
+	cwd        string
 	window     window
 }
 
-func (s *server) startBuiltin(ctx context.Context, id string, timing *builtinTiming) (*binding, error) {
+func (s *server) resolveSessionLaunch(ctx context.Context, id, dir, socketDir, token string, sess sessionScope) (cwd, accessMode, configPath string, err error) {
+	cwd = s.project
+	if sess.IsolationMode == environment.IsolationGitWorktree {
+		cwd, err = ensureWorktree(ctx, s.project, s.scope.RepoKind, sess.WorktreeRelPath, sess.WorktreeBranch)
+		if err != nil {
+			return "", "", "", err
+		}
+	}
+	accessMode = sess.AccessMode
+	if accessMode == "" {
+		accessMode = environment.AccessReadWrite
+	}
+	args := []string{"--cwd", cwd, "--workspace-id", s.scope.WorkspaceID, "--session-id", id, "--sandbox-instance-id", s.scope.ID, "--runner-boot-id", s.boot, "--state-dir", filepath.Join(dir, "processes"), "--runtime-dir", socketDir, "--connection-id", uuid(), "--binding-id", "builtin", "--config-revision", "1", "--access-mode", accessMode}
+	if sess.DisableBash && accessMode != environment.AccessReadOnly {
+		args = append(args, "--disable-bash", "true")
+	}
+	if s.config.Mode == environment.Podman {
+		args = append(args, "--container-generation", strconv.FormatInt(s.config.InstanceGeneration, 10))
+	}
+	if accessMode != environment.AccessReadOnly && sess.IsolationMode == environment.IsolationDirLock && len(sess.WriteScopes) > 0 {
+		rawScopes, marshalErr := json.Marshal(sess.WriteScopes)
+		if marshalErr != nil {
+			return "", "", "", marshalErr
+		}
+		args = append(args, "--write-scopes", string(rawScopes))
+	}
+	configPath = filepath.Join(socketDir, "launch.json")
+	config := map[string]any{"host": "127.0.0.1", "port": 0, "allowed_hosts": []string{"127.0.0.1"}, "discovery_token": token, "launch_args": args}
+	if !sess.BashDisabled() {
+		config["feishu_cli_backend"] = s.config.BackendURL
+		config["wecom_cli_backend"] = s.config.BackendURL
+		config["kiko_cli_backend"] = s.config.BackendURL
+		config["cli_url"] = s.config.BackendURL + "/api/internal/v1/sessions/" + id + "/cli-environment"
+	}
+	if err = writePrivate(configPath, config); err != nil {
+		return "", "", "", err
+	}
+	return cwd, accessMode, configPath, nil
+}
+
+func (s *server) startBuiltin(ctx context.Context, id string, sess sessionScope, timing *builtinTiming) (*binding, error) {
 	localStarted := time.Now()
 	dir := environment.RunnerSessionDir(s.config.Root, s.scope.WorkspaceID, s.scope.ID, id)
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -114,17 +156,8 @@ func (s *server) startBuiltin(ctx context.Context, id string, timing *builtinTim
 		}
 	}()
 	socket := filepath.Join(socketDir, "m.sock")
-	args := []string{"--cwd", s.project, "--workspace-id", s.scope.WorkspaceID, "--session-id", id, "--sandbox-instance-id", s.scope.ID, "--runner-boot-id", s.boot, "--state-dir", filepath.Join(dir, "processes"), "--runtime-dir", socketDir, "--connection-id", uuid(), "--binding-id", "builtin", "--config-revision", "1"}
-	if s.config.Mode == environment.Podman {
-		args = append(args, "--container-generation", strconv.FormatInt(s.config.InstanceGeneration, 10))
-	}
-	path := filepath.Join(socketDir, "launch.json")
-	config := map[string]any{"host": "127.0.0.1", "port": 0, "allowed_hosts": []string{"127.0.0.1"}, "discovery_token": string(data), "launch_args": args}
-	config["feishu_cli_backend"] = s.config.BackendURL
-	config["wecom_cli_backend"] = s.config.BackendURL
-	config["kiko_cli_backend"] = s.config.BackendURL
-	config["cli_url"] = s.config.BackendURL + "/api/internal/v1/sessions/" + id + "/cli-environment"
-	if err = writePrivate(path, config); err != nil {
+	cwd, accessMode, path, err := s.resolveSessionLaunch(ctx, id, dir, socketDir, string(data), sess)
+	if err != nil {
 		return nil, err
 	}
 	// Child lifetime is the Runner, not this management HTTP request.
@@ -133,7 +166,7 @@ func (s *server) startBuiltin(ctx context.Context, id string, timing *builtinTim
 	if s.lifetime != nil {
 		cmd.ExtraFiles = []*os.File{s.lifetime}
 	}
-	cmd.Dir = s.project
+	cmd.Dir = cwd
 	cmd.Stdout = io.Discard
 	// The Runner owns graceful shutdown; its context cancellation does not kill
 	// builtin before the process ledger has been checked.
@@ -150,7 +183,7 @@ func (s *server) startBuiltin(ctx context.Context, id string, timing *builtinTim
 		return nil, err
 	}
 	started = true
-	b := &binding{cmd: cmd, done: make(chan struct{}), token: string(data), window: window{Revision: 1, AssignmentID: uuid(), Generation: 1, HarnessID: uuid(), TurnID: uuid(), Token: string(data)}}
+	b := &binding{cmd: cmd, done: make(chan struct{}), token: string(data), accessMode: accessMode, cwd: cwd, window: window{Revision: 1, AssignmentID: uuid(), Generation: 1, HarnessID: uuid(), TurnID: uuid(), Token: string(data)}}
 	type readiness struct {
 		port   int
 		timing *builtinNodeTiming

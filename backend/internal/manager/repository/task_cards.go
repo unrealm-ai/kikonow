@@ -159,7 +159,7 @@ func bindCurrentChatCard(ctx context.Context, tx *sql.Tx, src workSource, id str
  JOIN manager_task_card_editions e ON (k.id,k.card_edition)=(e.task_id,e.edition)
  WHERE i.id=$1 AND i.session_id=$2 AND k.id=$3 AND (i.source_kind='user' OR manager_followup_chat_source(i.id) IS NOT NULL) AND `+channelCardOwner+`
  AND (i.focus_task_id IS NULL OR i.focus_task_id=k.id OR i.focus_task_id=k.related_task_id)
- AND e.state IN ('working','awaiting_files') AND NOT EXISTS(SELECT FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL)
+ AND e.state IN ('working','awaiting_files') AND NOT EXISTS(SELECT FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary')
  AND NOT EXISTS(SELECT FROM manager_task_card_inputs b WHERE b.input_id=i.id AND b.task_id=k.id)
  FOR UPDATE OF k ON CONFLICT DO NOTHING`, src.input, src.session, id)
 	return err
@@ -178,7 +178,7 @@ func boundCard(ctx context.Context, tx *sql.Tx, src workSource, selected string)
 	rows, err := tx.QueryContext(ctx, `SELECT k.id,b.edition,k.card_edition=b.edition AND e.state IN ('working','awaiting_files')
  AND COALESCE(ex.id,k.source_chat_session_id)=$2 FROM manager_task_card_inputs b JOIN manager_tasks k ON k.id=b.task_id
  JOIN manager_task_card_editions e ON (e.task_id,e.edition)=(b.task_id,b.edition)
- LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL
+ LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary'
  WHERE b.input_id=$1 AND ($3='' OR k.id::text=$3) ORDER BY k.id LIMIT 2 FOR UPDATE OF k`, src.input, src.session, selected)
 	if err != nil {
 		return b, err
@@ -458,7 +458,7 @@ func (s *Store) beginCard(ctx context.Context, tx *sql.Tx, src workSource, conve
 	}
 	var edition int
 	lockStart := time.Now()
-	lockErr := tx.QueryRowContext(ctx, `SELECT card_edition FROM manager_tasks k JOIN manager_inputs i ON i.id=$3 WHERE k.id=$1 AND k.source_chat_session_id=$2 AND k.card_title IS NOT NULL AND `+channelCardOwner+` AND NOT EXISTS(SELECT FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL) FOR UPDATE OF k`, id, src.session, src.input).Scan(&edition)
+	lockErr := tx.QueryRowContext(ctx, `SELECT card_edition FROM manager_tasks k JOIN manager_inputs i ON i.id=$3 WHERE k.id=$1 AND k.source_chat_session_id=$2 AND k.card_title IS NOT NULL AND `+channelCardOwner+` AND NOT EXISTS(SELECT FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary') FOR UPDATE OF k`, id, src.session, src.input).Scan(&edition)
 	if timing != nil {
 		timing.CardLock = time.Since(lockStart)
 	}
@@ -637,13 +637,13 @@ func readCardReceipt(ctx context.Context, tx *sql.Tx, id string) (json.RawMessag
 
 func cardReceipt(ctx context.Context, tx *sql.Tx, id string, creatorView bool) (json.RawMessage, error) {
 	var data json.RawMessage
-	err := tx.QueryRowContext(ctx, `SELECT jsonb_build_object('business_state',`+cardBusinessState+`,'handler',a.name,'task_id',k.id,'title',k.card_title,'edition',ed.edition,'state',CASE WHEN k.planning_state='planned' THEN 'planned' ELSE ed.state END,'planning_state',k.planning_state,'planning_version',k.planning_version::text,'waiting_confirmation',EXISTS(SELECT FROM manager_human_requests r WHERE r.card_task_id=k.id AND r.card_edition=k.card_edition AND r.card_gate_released_at IS NULL AND r.state IN ('preparing','pending','blocked','revised')), 'confirmation_type',(SELECT r.question->>'answer_type' FROM manager_human_requests r WHERE r.card_task_id=k.id AND r.card_edition=k.card_edition AND r.card_gate_released_at IS NULL AND r.state IN ('preparing','pending','blocked','revised') LIMIT 1),'requirements',ed.requirements,'needs_acceptance',ed.needs_acceptance,'current_employee_id',COALESCE((SELECT ex.agent_id FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL),k.agent_id),
+	err := tx.QueryRowContext(ctx, `SELECT jsonb_build_object('business_state',`+cardBusinessState+`,'handler',a.name,'task_id',k.id,'title',k.card_title,'edition',ed.edition,'state',CASE WHEN k.planning_state='planned' THEN 'planned' ELSE ed.state END,'planning_state',k.planning_state,'planning_version',k.planning_version::text,'waiting_confirmation',EXISTS(SELECT FROM manager_human_requests r WHERE r.card_task_id=k.id AND r.card_edition=k.card_edition AND r.card_gate_released_at IS NULL AND r.state IN ('preparing','pending','blocked','revised')), 'confirmation_type',(SELECT r.question->>'answer_type' FROM manager_human_requests r WHERE r.card_task_id=k.id AND r.card_edition=k.card_edition AND r.card_gate_released_at IS NULL AND r.state IN ('preparing','pending','blocked','revised') LIMIT 1),'requirements',ed.requirements,'needs_acceptance',ed.needs_acceptance,'current_employee_id',COALESCE((SELECT ex.agent_id FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary'),k.agent_id),
  'pending_confirmation',(SELECT jsonb_build_object('id',r.id,'version',r.version::text,'type',r.question->>'answer_type','summary',r.question->>'question')
     FROM manager_human_requests r WHERE r.card_task_id=k.id AND r.card_edition=k.card_edition AND r.state='pending' AND r.card_gate_released_at IS NULL),
  'execution',(SELECT jsonb_build_object('lifecycle',ex.lifecycle,'stopping',ex.stop_revision<>ex.applied_stop_revision,'running',ex.active_turn_id IS NOT NULL,'latest_turn_status',(SELECT t.status FROM manager_turns t WHERE t.session_id=ex.id ORDER BY t.turn_no DESC LIMIT 1))
  || CASE WHEN hb.reason IS NULL THEN '{}'::jsonb ELSE jsonb_build_object('state','blocked','block_reason',hb.reason) END
- FROM manager_sessions ex `+taskHandoffBlock("ex", "k", "ed")+` WHERE ex.task_id=k.id AND ex.card_released_at IS NULL),
- 'handoffs',`+cardHandoffHistory+`,'required_files',ed.required_files,'result',ed.result,'sub_session_id',(SELECT ex.id FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL AND k.planning_state='started'),'background',EXISTS(SELECT FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL AND k.planning_state='started'),'plan_version',COALESCE(ed.progress->>'plan_version','0'),'progress',ed.progress-'request_digest'-'supporting_files','supporting_materials',COALESCE((SELECT jsonb_agg(entry-'digest'-'session_id') FROM jsonb_array_elements(COALESCE(ed.progress->'supporting_files','[]')) entry),'[]'),'files',COALESCE((SELECT jsonb_agg(jsonb_build_object('artifact_id',a.id,'edition',ca.edition,'name',a.name)) FROM manager_task_card_artifacts ca JOIN manager_task_artifacts a ON a.id=ca.artifact_id WHERE ca.task_id=k.id),'[]'))
+ FROM manager_sessions ex `+taskHandoffBlock("ex", "k", "ed")+` WHERE ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary'),
+ 'handoffs',`+cardHandoffHistory+`,'required_files',ed.required_files,'result',ed.result,'sub_session_id',(SELECT ex.id FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary' AND k.planning_state='started'),'background',EXISTS(SELECT FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary' AND k.planning_state='started'),'plan_version',COALESCE(ed.progress->>'plan_version','0'),'progress',ed.progress-'request_digest'-'supporting_files','supporting_materials',COALESCE((SELECT jsonb_agg(entry-'digest'-'session_id') FROM jsonb_array_elements(COALESCE(ed.progress->'supporting_files','[]')) entry),'[]'),'files',COALESCE((SELECT jsonb_agg(jsonb_build_object('artifact_id',a.id,'edition',ca.edition,'name',a.name)) FROM manager_task_card_artifacts ca JOIN manager_task_artifacts a ON a.id=ca.artifact_id WHERE ca.task_id=k.id),'[]'))
  || CASE WHEN (`+businessCardSpace+`) IS NOT NULL THEN jsonb_build_object('task_space_id',(`+businessCardSpace+`)) ELSE '{}'::jsonb END
  || CASE WHEN $2 THEN jsonb_build_object('can_manage',true,'creator',`+cardCreatorName+`,'confirmer',`+cardConfirmer+`) ELSE '{}'::jsonb END
  `+cardFactsFrom+` WHERE k.id=$1`, id, creatorView).Scan(&data)
@@ -655,7 +655,7 @@ func (s *Store) cardContext(ctx context.Context, c *service.HarnessConfig) error
 	return s.DB.QueryRowContext(ctx, `SELECT COALESCE((SELECT (jsonb_build_object('task_id',k.id,'sub_session_id',ex.id,'background',ex.id IS NOT NULL,'planning_state',k.planning_state,'planning_version',k.planning_version::text,'edition',e.edition,'title',k.card_title,'requirements',e.requirements,'handoffs',`+cardHandoffHistory+`,'required_files',e.required_files,'needs_acceptance',e.needs_acceptance,'state',CASE WHEN k.planning_state='planned' THEN 'planned' ELSE e.state END,'waiting_confirmation',EXISTS(SELECT FROM manager_human_requests r WHERE r.card_task_id=k.id AND r.card_gate_released_at IS NULL AND r.state IN ('preparing','pending','blocked','revised')),'plan_version',COALESCE(e.progress->>'plan_version','0'),'progress',e.progress-'request_digest'-'supporting_files','selected_artifact',f.name,'selected_artifact_id',f.id,'files',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'name',a.name,'edition',ca.edition,'path',a.path)) FROM manager_task_card_artifacts ca JOIN manager_task_artifacts a ON a.id=ca.artifact_id WHERE ca.task_id=k.id AND (NOT owner.card_handoff_execution OR EXISTS(SELECT FROM manager_turns ft WHERE ft.id=a.turn_id AND ft.session_id=owner.id))),'[]'::jsonb),'video_requests',COALESCE((SELECT jsonb_agg(jsonb_build_object('generation_id',g.id,'state',g.status)) FROM platform_video_generations g WHERE (g.card_task_id,g.card_edition)=(e.task_id,e.edition)),'[]'::jsonb))
  || CASE WHEN (`+businessCardSpace+`) IS NOT NULL THEN jsonb_build_object('task_space_id',(`+businessCardSpace+`)) ELSE '{}'::jsonb END)::text
  FROM manager_inputs i JOIN manager_sessions owner ON owner.id=i.session_id JOIN manager_tasks k ON k.id=COALESCE(i.focus_task_id,owner.task_id)
- JOIN manager_task_card_editions e ON (e.task_id,e.edition)=(k.id,k.card_edition) LEFT JOIN manager_inputs original ON original.id=i.delegated_from_input_id AND original.focus_task_id=k.id LEFT JOIN manager_task_artifacts f ON f.id=COALESCE(i.focus_artifact_id,original.focus_artifact_id) LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL AND k.planning_state='started' WHERE i.id=$1),(SELECT jsonb_build_object('selected_artifact_id',f.id,'selected_artifact',f.name)::text FROM manager_inputs i JOIN manager_task_artifacts f ON f.id=i.focus_artifact_id WHERE i.id=$1 AND i.focus_task_id IS NULL),'')`, c.InputID).Scan(&c.CardContext)
+ JOIN manager_task_card_editions e ON (e.task_id,e.edition)=(k.id,k.card_edition) LEFT JOIN manager_inputs original ON original.id=i.delegated_from_input_id AND original.focus_task_id=k.id LEFT JOIN manager_task_artifacts f ON f.id=COALESCE(i.focus_artifact_id,original.focus_artifact_id) LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary' AND k.planning_state='started' WHERE i.id=$1),(SELECT jsonb_build_object('selected_artifact_id',f.id,'selected_artifact',f.name)::text FROM manager_inputs i JOIN manager_task_artifacts f ON f.id=i.focus_artifact_id WHERE i.id=$1 AND i.focus_task_id IS NULL),'')`, c.InputID).Scan(&c.CardContext)
 }
 
 func listChatCards(ctx context.Context, tx *sql.Tx, src workSource, arg service.WorkArguments) (any, error) {
@@ -739,7 +739,7 @@ func finishCard(ctx context.Context, tx *sql.Tx, src workSource, arg service.Wor
 	var state, previous string
 	var edition int
 	err := tx.QueryRowContext(ctx, `SELECT e.state,e.result,e.edition FROM manager_task_card_inputs b JOIN manager_tasks k ON k.id=b.task_id
- JOIN manager_task_card_editions e ON (e.task_id,e.edition)=(k.id,k.card_edition) LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL
+ JOIN manager_task_card_editions e ON (e.task_id,e.edition)=(k.id,k.card_edition) LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary'
  WHERE b.input_id=$1 AND b.task_id=$2 AND b.edition=e.edition AND COALESCE(ex.id,k.source_chat_session_id)=$3 FOR UPDATE OF k`, src.input, arg.TaskID, src.session).Scan(&state, &previous, &edition)
 	if err != nil {
 		return nil, visibleError(err)

@@ -531,15 +531,18 @@ components:
   schemas:
     Environment:
       type: object
-      required: [environment_id, sandbox_mode, instance_generation, workspace_id, agent_id, engine_id, lifecycle, state, reclaim_allowed, sessions]
+      required: [environment_id, sandbox_mode, instance_generation, workspace_id, engine_id, lifecycle, state, reclaim_allowed, sessions]
       oneOf:
-        - required: [conversation_id]
+        - required: [conversation_id, agent_id]
           not: {anyOf: [{required: [task_space_id]}, {required: [task_id]}, {required: [sandbox_session_id]}]}
-        - required: [task_space_id, task_id, sandbox_session_id]
+        - required: [task_space_id, task_id, sandbox_session_id, agent_id]
           not: {required: [conversation_id]}
-        - required: [task_space_id, task_id, legacy_task_directory]
+        - required: [task_space_id, task_id, legacy_task_directory, agent_id]
           properties: {lifecycle: {const: archived}, legacy_task_directory: {const: true}}
           not: {anyOf: [{required: [conversation_id]}, {required: [sandbox_session_id]}]}
+        - required: [ownership_kind]
+          properties: {ownership_kind: {const: workspace}}
+          not: {anyOf: [{required: [conversation_id]}, {required: [task_space_id]}, {required: [task_id]}, {required: [sandbox_session_id]}]}
       properties:
         environment_id: {type: string, format: uuid, description: Stable across runtime replacements.}
         sandbox_mode: {enum: [process, podman], description: Execution mode of this instance generation.}
@@ -547,13 +550,21 @@ components:
         provider_instance_id: {type: string, description: Physical resource bound to this generation.}
         workspace_id: {type: string, format: uuid}
         agent_id: {type: string, format: uuid}
+        ownership_kind: {enum: [conversation, session, legacy_task, workspace]}
+        lifecycle_kind: {enum: [ephemeral, persistent]}
+        repo_kind: {enum: [plain, git]}
+        destroy_files: {type: boolean, description: When true, reclaiming an ephemeral sandbox removes its project files on disk.}
+        image_ref: {type: string}
+        memory_mb: {type: integer, minimum: 256}
+        pids_limit: {type: integer, minimum: 32}
+        network_policy: {enum: [private, none]}
         conversation_id: {type: string, format: uuid}
         task_space_id: {type: string, format: uuid}
         task_id: {type: string, format: uuid}
         sandbox_session_id: {type: string, format: uuid, description: Stable owner for an actual TaskSpace execution.}
         legacy_task_directory: {type: boolean, description: Preserves the pre-migration task directory for the pinned original session.}
         engine_id: {type: string, format: uuid}
-        lifecycle: {enum: [active, archived]}
+        lifecycle: {enum: [active, archived, destroyed]}
         state: {enum: [preparing, ready, stopping, stopped, unknown]}
         reclaim_allowed: {type: boolean}
         config_token: {type: string, description: Sensitive limited token, present only for the Engine list.}
@@ -562,15 +573,16 @@ components:
           items:
             type: object
             required: [session_id, assignment_id, generation, lifecycle, engine_id]
-            oneOf:
-              - required: [conversation_id]
-                not: {required: [task_space_id]}
-              - required: [task_space_id, task_id]
-                not: {required: [conversation_id]}
             properties:
               chat: {type: boolean, description: Session requires a verified ordinary chat turn to open its execution window.}
               chat_turn_id: {type: string, format: uuid, description: Active authorized chat Turn eligible to open a window.}
               session_id: {type: string, format: uuid}
+              agent_id: {type: string, format: uuid}
+              access_mode: {enum: [rw, ro]}
+              isolation_mode: {enum: [shared, git_worktree, dir_lock]}
+              worktree_rel_path: {type: string}
+              worktree_branch: {type: string}
+              write_scopes: {type: array, items: {type: string}}
               conversation_id: {type: string, format: uuid}
               task_space_id: {type: string, format: uuid}
               task_id: {type: string, format: uuid}

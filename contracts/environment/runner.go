@@ -1,11 +1,16 @@
 package environment
 
-import "path/filepath"
+import (
+	"errors"
+	"path/filepath"
+	"strings"
+)
 
 const (
-	ContainerPort = "18081"
-	RunnerBinary  = "/opt/kikonow/sandbox-runner/bin/sandbox-runner"
-	BuiltinScript = "/opt/kikonow/sandbox-runner/builtin-mcp/dist/http-main.js"
+	ContainerPort      = "18081"
+	RunnerBinary       = "/opt/kikonow/sandbox-runner/bin/sandbox-runner"
+	BuiltinScript      = "/opt/kikonow/sandbox-runner/builtin-mcp/dist/http-main.js"
+	WorktreeRootSubdir = ".kiko-worktrees"
 )
 
 // Launch bootstraps one Runner instance.
@@ -34,6 +39,34 @@ func ProjectName(conversation, task, session string, legacyTask bool) string {
 
 func ProjectDir(root, workspace, conversation, task, session string, legacyTask bool) string {
 	return filepath.Join(root, "workspaces", workspace, "projects", ProjectName(conversation, task, session, legacyTask))
+}
+
+// SandboxProjectDir returns the durable project root for a workspace-owned
+// pooled sandbox decoupled from any conversation or single employee.
+func SandboxProjectDir(root, workspace, environmentID string) string {
+	return filepath.Join(root, "workspaces", workspace, "sandboxes", environmentID)
+}
+
+// SandboxWorktreeDir validates and resolves a relative worktree path strictly
+// beneath <project>/.kiko-worktrees/.
+func SandboxWorktreeDir(projectDir, relPath string) (string, error) {
+	if projectDir == "" || !filepath.IsAbs(projectDir) {
+		return "", errors.New("project directory must be absolute")
+	}
+	clean := filepath.ToSlash(filepath.Clean(strings.TrimSpace(relPath)))
+	if clean == "" || clean == "." || strings.HasPrefix(clean, "/") || strings.HasPrefix(clean, "..") {
+		return "", errors.New("worktree path must be relative")
+	}
+	prefix := WorktreeRootSubdir + "/"
+	if !strings.HasPrefix(clean, prefix) || len(clean) <= len(prefix) || strings.Contains(clean, "/../") {
+		return "", errors.New("worktree path must stay inside " + WorktreeRootSubdir)
+	}
+	target := filepath.Join(projectDir, filepath.FromSlash(clean))
+	rel, err := filepath.Rel(filepath.Join(projectDir, WorktreeRootSubdir), target)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") || filepath.IsAbs(rel) {
+		return "", errors.New("worktree path escapes root")
+	}
+	return target, nil
 }
 
 func RunnerSessionsDir(root, workspace, environmentID string) string {

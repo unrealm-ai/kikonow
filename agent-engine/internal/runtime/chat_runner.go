@@ -113,6 +113,8 @@ type chatToolPhase struct {
 	turn        repository.Turn
 	harness     string
 	channelCLI  integration.ChannelCLIWindow
+	readOnly    bool
+	noBash      bool
 	bearer      string
 	fileProfile string
 	onFailure   func(error)
@@ -363,6 +365,8 @@ func (s chatToolStream) Write(p []byte) (int, error) {
 }
 
 var chatBuiltinNames = []string{"read", "write", "edit", "ls", "find", "grep", "bash_start", "bash_list", "bash_poll", "bash_write", "bash_terminate"}
+var chatRWNoBashBuiltinNames = []string{"read", "write", "edit", "ls", "find", "grep"}
+var chatReadOnlyBuiltinNames = []string{"read", "ls", "find", "grep"}
 
 const (
 	runnerMCPServer     = "builtin"
@@ -370,15 +374,37 @@ const (
 )
 
 var codexBuiltinNames = []string{"read", "write", "apply_patch", "view_image", "ls", "find", "grep", "bash_start", "bash_list", "bash_poll", "bash_write", "bash_terminate"}
+var codexRWNoBashBuiltinNames = []string{"read", "write", "apply_patch", "view_image", "ls", "find", "grep"}
+var codexReadOnlyBuiltinNames = []string{"read", "view_image", "ls", "find", "grep"}
 
 var claudeBuiltinNames = append(builtin.ClaudeFileNames(), "bash_start", "bash_list", "bash_poll", "bash_write", "bash_terminate")
+var claudeRWNoBashBuiltinNames = builtin.ClaudeFileNames()
+var claudeReadOnlyBuiltinNames = []string{"Read", "Glob", "Grep"}
 
 func (p *chatToolPhase) runnerToolNames() []string {
 	if p.fileProfile == "claude" {
+		if p.readOnly {
+			return claudeReadOnlyBuiltinNames
+		}
+		if p.noBash {
+			return claudeRWNoBashBuiltinNames
+		}
 		return claudeBuiltinNames
 	}
 	if p.fileProfile != "" {
+		if p.readOnly {
+			return codexReadOnlyBuiltinNames
+		}
+		if p.noBash {
+			return codexRWNoBashBuiltinNames
+		}
 		return codexBuiltinNames
+	}
+	if p.readOnly {
+		return chatReadOnlyBuiltinNames
+	}
+	if p.noBash {
+		return chatRWNoBashBuiltinNames
 	}
 	return chatBuiltinNames
 }

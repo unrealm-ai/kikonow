@@ -1,0 +1,14 @@
+{
+  "name": "workspace_list_pool_capabilities",
+  "description": "查询当前 AI 员工在工作区资源池内允许按需调配的 Skill、MCP 工具、持久沙箱列表，以及受职责分离门禁保护的高危插件标记。",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "agent_id": {
+        "type": "string",
+        "description": "可选目标 AI 员工标识；省略时查询当前 AI 员工自身的资源池权限上限与可调配能力。"
+      }
+    },
+    "additionalProperties": false
+  }
+}

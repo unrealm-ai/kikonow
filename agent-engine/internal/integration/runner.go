@@ -111,6 +111,9 @@ func (r *Runner) Open(ctx context.Context, w repository.Work, turn, harness stri
 type ChannelCLIWindow struct{ ManagedGrant, FeishuGrant, FeishuAppID, WecomGrant, KikoGrant string }
 
 func (c HarnessConfig) CLIWindow() ChannelCLIWindow {
+	if c.BuiltinBashDisabled() {
+		return ChannelCLIWindow{}
+	}
 	return ChannelCLIWindow{ManagedGrant: c.CLIGrant, FeishuGrant: c.FeishuCLIGrant, FeishuAppID: c.FeishuCLIAppID, WecomGrant: c.WecomCLIGrant, KikoGrant: c.KikoCLIGrant}
 }
 func (r *Runner) CloseWindow(ctx context.Context, id, turn string) error {

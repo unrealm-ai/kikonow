@@ -16,7 +16,7 @@ import (
 // holding its Session while it waits for the card. Roll back and retry instead.
 func (s *Store) currentCardExecution(ctx context.Context, tx *sql.Tx, workspace, id string) (*sessionTx, error) {
 	var session string
-	err := tx.QueryRowContext(ctx, `SELECT id FROM manager_sessions WHERE workspace_id=$1 AND task_id=$2 AND card_released_at IS NULL AND lifecycle='active' FOR UPDATE NOWAIT`, workspace, id).Scan(&session)
+	err := tx.QueryRowContext(ctx, `SELECT id FROM manager_sessions WHERE workspace_id=$1 AND task_id=$2 AND card_released_at IS NULL AND session_role='ordinary' AND lifecycle='active' FOR UPDATE NOWAIT`, workspace, id).Scan(&session)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -194,7 +194,7 @@ func (t *sessionTx) controlPlannedCard(src workSource, actor, op string, arg ser
 const settledCard = `(s.lifecycle='active' AND s.applied_stop_revision=s.stop_revision AND CASE
  WHEN s.mode='task' THEN s.active_turn_id IS NULL AND COALESCE(s.background_process_count=0,false) AND s.block_reason IS NULL
  AND NOT COALESCE((SELECT z.status<>'canceled' AND z.has_unknown_tool_results FROM manager_turns z WHERE z.session_id=s.id ORDER BY z.turn_no DESC LIMIT 1),false)
- ELSE c.lifecycle='active' AND NOT EXISTS(SELECT FROM manager_sessions prior WHERE prior.task_id=k.id)
+ ELSE c.lifecycle='active' AND NOT EXISTS(SELECT FROM manager_sessions prior WHERE prior.task_id=k.id AND prior.session_role='ordinary')
  AND NOT EXISTS(SELECT FROM manager_turns z JOIN manager_task_card_inputs b ON b.input_id=z.input_id
  WHERE z.id=s.active_turn_id AND b.task_id=k.id AND b.edition=ed.edition) END)`
 

@@ -14,7 +14,7 @@ import (
 // Keep execution filtering identical to scanSession, including unknown local
 // activity and outstanding stop acknowledgements.
 const taskExecutionSQL = `CASE WHEN ` + publicBlockReason + ` IS NOT NULL OR s.background_process_count IS NULL THEN 'blocked' WHEN s.stop_revision>s.applied_stop_revision THEN 'stopping' WHEN s.active_turn_id IS NOT NULL THEN 'running' WHEN EXISTS(SELECT 1 FROM manager_inputs q WHERE q.session_id=s.id AND q.status='queued') THEN 'queued' ELSE 'idle' END`
-const taskOwner = ` FROM manager_tasks k JOIN manager_sessions s ON s.id=COALESCE((SELECT ex.id FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL),CASE WHEN k.card_title IS NOT NULL THEN k.source_chat_session_id END)` + sessionJoins
+const taskOwner = ` FROM manager_tasks k JOIN manager_sessions s ON s.id=COALESCE((SELECT ex.id FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary'),CASE WHEN k.card_title IS NOT NULL THEN k.source_chat_session_id END)` + sessionJoins
 const cardExecution = `CASE WHEN hb.reason IS NOT NULL THEN 'blocked' WHEN s.mode='chat' THEN CASE WHEN lt.value->>'status'='running' THEN 'running' WHEN li.value->>'status'='queued' THEN 'queued' ELSE 'idle' END ELSE ` + taskExecutionSQL + ` END`
 
 var taskFrom = taskOwner + ` LEFT JOIN manager_task_card_editions ed ON (ed.task_id,ed.edition)=(k.id,k.card_edition)

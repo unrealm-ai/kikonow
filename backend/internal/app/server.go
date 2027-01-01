@@ -35,6 +35,7 @@ import (
 	"github.com/unrealm-ai/kikonow/backend/internal/platform/videogen"
 	"github.com/unrealm-ai/kikonow/backend/internal/platform/xiaohongshu"
 	workspacemcp "github.com/unrealm-ai/kikonow/backend/internal/webgw/mcp"
+	"github.com/unrealm-ai/kikonow/backend/internal/webgw/webhook"
 	"github.com/unrealm-ai/kikonow/shared/localcodex"
 	"io"
 	"log/slog"
@@ -278,6 +279,7 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 		managerAPI.XiaohongshuWake = xhs.Wake
 	}
 	managerAPI.Routes(mux)
+	webhook.Handler{Manager: managerService}.Routes(mux)
 	(&cliserver.Server{
 		Secret:           engineToken,
 		Engines:          managerStore,
@@ -336,6 +338,8 @@ func Run(stderr io.Writer, version string) (exitCode int) {
 	defer stopWebGroups()
 	stopHumanRejections := startHumanRejectionWorker(ctx, managerStore, log)
 	defer stopHumanRejections()
+	stopProactiveWatchdog := startProactiveWatchdogWorker(ctx, managerStore, log)
+	defer stopProactiveWatchdog()
 	stopFeishuRegistration := startFeishuSetup(ctx, feishuSetup, log)
 	defer stopFeishuRegistration()
 	stopDingTalkRegistration := startDingTalkSetup(ctx, dingtalkSetup, log)

@@ -84,7 +84,7 @@ func (s *Store) materializeHumanRejectionNotice(ctx context.Context, requestID s
 // supplement, an approver identity, a TaskSpace owner, or group membership.
 const humanRejectionNoticeAuthority = `SELECT route.workspace_id,route.id,COALESCE(chat.id::text,''),
  COALESCE(box.id::text,''),COALESCE(box.binding_id::text,''),COALESCE(box.connection_generation,0),
- COALESCE(task.title,''),r.answer->>'text'
+ COALESCE(task.title,''),COALESCE(r.answer->>'text','')
  FROM manager_human_rejection_notices delivery
  JOIN manager_human_requests r ON r.id=delivery.request_id AND r.version=delivery.request_version AND r.state='rejected'
  JOIN manager_sessions task ON task.id=r.session_id AND task.workspace_id=r.workspace_id AND task.agent_id=r.agent_id AND task.mode='task'

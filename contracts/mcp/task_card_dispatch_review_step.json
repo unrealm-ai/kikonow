@@ -1,0 +1,63 @@
+{
+  "name": "task_card_dispatch_review_step",
+  "description": "按职责分离规则将任务卡计划中的独立审核节点 (employee_review) 派发给另一名独立 Reviewer AI 员工；系统强制以只读无 Bash (ro_no_bash) 模式挂载开发沙箱，且不转移任务卡与原沙箱所有权。",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "task_id": {
+        "type": "string",
+        "description": "当前任务卡标识。"
+      },
+      "node_key": {
+        "type": "string",
+        "description": "当前计划版本中类型为 employee_review 的节点唯一键。"
+      },
+      "target_employee_id": {
+        "type": "string",
+        "description": "承担独立审核的 Reviewer AI 员工标识，必须不同于当前开发员工。"
+      },
+      "sandbox_id": {
+        "type": "string",
+        "description": "可选待只读验收的沙箱标识；省略时自动挂载当前任务最近步骤或主会话绑定的持久沙箱。"
+      },
+      "instructions": {
+        "type": "string",
+        "description": "给独立 Reviewer 的验收范围、变更摘要与关注点说明。"
+      },
+      "lease_skill_ids": {
+        "type": "array",
+        "description": "可选向 Reviewer 按需租借的只读规范 Skill 标识列表（须在 Reviewer 自身资源池权限上限内）。",
+        "items": {
+          "type": "string",
+          "description": "Skill 标识。"
+        }
+      },
+      "lease_mcp_tools": {
+        "type": "array",
+        "description": "可选向 Reviewer 按需租借的只读 MCP 工具列表（须在 Reviewer 自身资源池权限上限内）。",
+        "items": {
+          "type": "object",
+          "description": "单个 MCP 插件的工具租约。",
+          "properties": {
+            "plugin_id": {
+              "type": "string",
+              "description": "MCP 插件标识。"
+            },
+            "tool_names": {
+              "type": "array",
+              "description": "允许该 Reviewer 在本审核步骤调用的工具名称列表。",
+              "items": {
+                "type": "string",
+                "description": "MCP 工具名称。"
+              }
+            }
+          },
+          "required": ["plugin_id", "tool_names"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": ["task_id", "node_key", "target_employee_id", "instructions"],
+    "additionalProperties": false
+  }
+}

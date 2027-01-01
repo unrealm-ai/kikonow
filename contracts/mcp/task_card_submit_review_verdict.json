@@ -1,0 +1,49 @@
+{
+  "name": "task_card_submit_review_verdict",
+  "description": "独立 Reviewer 完成只读验收后提交审核结论（通过或退回修改）及结构化问题清单；提交后自动释放只读沙箱挂载、回收临时能力租约，并唤醒原开发 AI 员工推进下一步或改计划返工。",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "verdict": {
+        "type": "string",
+        "enum": ["approved", "rejected"],
+        "description": "审核结论：approved 表示通过，rejected 表示不通过并退回开发修复。"
+      },
+      "summary": {
+        "type": "string",
+        "description": "审核总结说明。"
+      },
+      "issues": {
+        "type": "array",
+        "description": "发现的具体代码或方案问题列表（退回时建议逐条给出文件路径与修改建议）。",
+        "items": {
+          "type": "object",
+          "description": "单条审核意见。",
+          "properties": {
+            "file": {
+              "type": "string",
+              "description": "相关文件相对路径。"
+            },
+            "line": {
+              "type": "integer",
+              "description": "相关代码行号（可选）。"
+            },
+            "severity": {
+              "type": "string",
+              "enum": ["critical", "major", "minor", "info"],
+              "description": "问题严重级别。"
+            },
+            "comment": {
+              "type": "string",
+              "description": "具体问题描述与修复建议。"
+            }
+          },
+          "required": ["comment"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": ["verdict", "summary"],
+    "additionalProperties": false
+  }
+}

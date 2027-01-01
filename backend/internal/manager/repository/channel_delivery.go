@@ -100,7 +100,7 @@ func (s *Store) materializeFinalChannelReplies(ctx context.Context) error {
      AND (target.context_committed_at IS NULL OR target.context_committed_at<=t.finished_at)))
    ORDER BY (d.id IS NOT NULL) DESC,target.seq DESC,dest.id LIMIT 1
  ) reply ON true
- WHERE n.status='accepted' AND s.mode='chat' AND i.source_kind<>'task_report' AND reply.delivery_id IS NULL
+ WHERE n.status='accepted' AND s.mode='chat' AND i.source_kind<>'task_report' AND NOT i.channel_silent AND reply.delivery_id IS NULL
  AND ((i.turn_id IS NULL AND i.status IN ('rejected','canceled'))
    OR (i.id=t.input_id AND t.status IN ('completed','failed','canceled','interrupted')))
  -- A fenced handoff has no outcome until the Manager commits or rejects it.

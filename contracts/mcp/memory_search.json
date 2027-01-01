@@ -1,0 +1,23 @@
+{
+  "name": "memory_search",
+  "description": "按关键词与分类检索当前 AI 员工的长期记忆（事情、组织、任务卡），自动过滤已过期条目并按相关度与更新时间排序。",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "检索关键词或短语；留空则返回最近更新的有效记忆。"
+      },
+      "memory_kind": {
+        "type": "string",
+        "enum": ["episodic", "org", "task_card"],
+        "description": "可选按记忆类别过滤。"
+      },
+      "limit": {
+        "type": "integer",
+        "description": "返回条数上限（默认 10，最大 50）。"
+      }
+    },
+    "additionalProperties": false
+  }
+}

@@ -76,6 +76,12 @@ type HarnessConfig struct {
 	ConversationID             string                    `json:"conversation_id,omitempty"`
 	TaskSpaceID                string                    `json:"task_space_id,omitempty"`
 	TaskID                     string                    `json:"task_id,omitempty"`
+	SandboxAccessMode          string                    `json:"sandbox_access_mode,omitempty"`
+	BuiltinProfile             string                    `json:"builtin_profile,omitempty"`
+	SessionRole                string                    `json:"session_role,omitempty"`
+	OrchestratorWake           bool                      `json:"orchestrator_wake,omitempty"`
+	OrchestratorFocusTaskID    string                    `json:"orchestrator_focus_task_id,omitempty"`
+	CompactionSummary          string                    `json:"compaction_summary,omitempty"`
 	Mode                       string                    `json:"mode"`
 	Configuration              Configuration             `json:"configuration"`
 	APIKey                     string                    `json:"api_key"`
@@ -105,6 +111,18 @@ func (c *HarnessConfig) ConfigureClientFeatures(cards, promptSections, subSessio
 // EmployeeResourcesAllowed is evaluated from the trusted source of the active Input.
 func (c HarnessConfig) EmployeeResourcesAllowed() bool {
 	return !c.ConfirmationOnly && (c.Mode == "task" || c.Mode == "chat" && c.ChatExecution)
+}
+
+// SandboxReadOnly reports whether this session is attached to a sandbox in
+// read-only verification mode (no write tools, no Bash/CLI execution).
+func (c HarnessConfig) SandboxReadOnly() bool {
+	return c.SandboxAccessMode == environment.AccessReadOnly || c.BuiltinProfile == BuiltinProfileRONoBash
+}
+
+// BuiltinBashDisabled reports whether shell/CLI execution is disabled for this
+// session (either read-only verification or rw_no_bash step lease).
+func (c HarnessConfig) BuiltinBashDisabled() bool {
+	return c.SandboxReadOnly() || c.BuiltinProfile == BuiltinProfileRWNoBash
 }
 
 type WebhookFile struct {

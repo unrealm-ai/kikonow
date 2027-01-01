@@ -12,18 +12,43 @@ import (
 )
 
 // The membership predicate is shared by enumeration, reclaim and restart. A
-// standalone task must never acquire its sibling task's runtime or sessions.
-const sandboxMembers = `(s.conversation_id=b.conversation_id OR s.id=b.session_id)`
+// standalone task must never acquire its sibling task's runtime or sessions
+// unless explicitly bound via an active manager_sandbox_attachments lease.
+const sandboxMembers = `(s.conversation_id=b.conversation_id OR s.id=b.session_id OR EXISTS(SELECT 1 FROM manager_sandbox_attachments att WHERE att.sandbox_id=b.id AND att.session_id=s.id AND att.state='active'))`
 const sandboxUnsettled = `(s.engine_id IS NOT NULL OR s.active_turn_id IS NOT NULL OR COALESCE(s.background_process_count,1)<>0 OR s.block_reason IS NOT NULL OR s.stop_revision<>s.applied_stop_revision)`
-const sandboxLifecycle = `CASE WHEN b.conversation_id IS NOT NULL THEN c.lifecycle WHEN p.lifecycle='active' AND owner.card_released_at IS NULL THEN owner.lifecycle ELSE 'archived' END`
+const sandboxLifecycle = `CASE WHEN b.pool_managed THEN b.lifecycle WHEN b.conversation_id IS NOT NULL THEN c.lifecycle WHEN p.lifecycle='active' AND owner.card_released_at IS NULL THEN owner.lifecycle ELSE 'archived' END`
+const sandboxOwnershipKind = `CASE WHEN b.pool_managed THEN 'workspace' WHEN b.conversation_id IS NOT NULL THEN 'conversation' WHEN b.session_id IS NOT NULL THEN 'session' ELSE 'legacy_task' END`
+const sandboxReclaimReady = `(CASE WHEN b.pool_managed THEN (b.lifecycle IN ('archived','destroyed') OR (b.lifecycle_kind='ephemeral' AND NOT EXISTS(SELECT 1 FROM manager_sandbox_attachments a WHERE a.sandbox_id=b.id AND a.state='active'))) ELSE (` + sandboxLifecycle + `)='archived' END)`
 
 var podmanResourceID = regexp.MustCompile("^[a-f0-9]{64}$")
 
 func (s *Store) Sandboxes(ctx context.Context, engine, id string) ([]environment.Descriptor, error) {
-	rows, err := s.DB.QueryContext(ctx, `SELECT b.id,b.workspace_id,COALESCE(c.agent_id,owner.agent_id,legacy.agent_id),COALESCE(b.conversation_id::text,''),COALESCE(owner.task_space_id::text,legacy.task_space_id::text,''),COALESCE(owner.task_id::text,b.task_id::text,''),COALESCE(b.session_id::text,''),b.task_id IS NOT NULL,b.manager_engine_id,`+sandboxLifecycle+`,b.state,b.sandbox_mode,b.instance_generation,COALESCE(b.provider_instance_id,''),
- (`+sandboxLifecycle+`)='archived' AND NOT EXISTS(SELECT 1 FROM manager_sessions s WHERE `+sandboxMembers+` AND `+sandboxUnsettled+`),
- COALESCE((SELECT jsonb_agg(jsonb_build_object('chat',s.mode='chat','chat_turn_id',(SELECT t.id FROM manager_turns t JOIN manager_inputs i ON i.id=t.input_id WHERE t.id=s.active_turn_id AND t.status='running' AND t.assignment_id=s.assignment_id AND t.generation=s.generation AND s.stop_revision=s.applied_stop_revision AND `+cardChatExecutionInput+`),'session_id',s.id,'assignment_id',s.assignment_id,'generation',s.generation::text,'engine_id',s.engine_id,'lifecycle',s.lifecycle,'conversation_id',COALESCE(s.conversation_id::text,''),'task_space_id',COALESCE(s.task_space_id::text,''),'task_id',COALESCE(s.task_id::text,'')) ORDER BY s.created_at) FROM manager_sessions s WHERE `+sandboxMembers+`),'[]'::jsonb)
+	rows, err := s.DB.QueryContext(ctx, `SELECT b.id,b.workspace_id,COALESCE(c.agent_id::text,owner.agent_id::text,legacy.agent_id::text,''),`+sandboxOwnershipKind+`,b.lifecycle_kind,b.repo_kind,
+ (b.pool_managed AND b.lifecycle_kind='ephemeral' AND (`+sandboxReclaimReady+`)),
+ COALESCE(tpl.image_ref,''),COALESCE(tpl.memory_mb,0),COALESCE(tpl.pids_limit,0),COALESCE(tpl.network_policy,''),
+ COALESCE(b.conversation_id::text,''),COALESCE(owner.task_space_id::text,legacy.task_space_id::text,''),COALESCE(owner.task_id::text,b.task_id::text,''),COALESCE(b.session_id::text,''),b.task_id IS NOT NULL,b.manager_engine_id,`+sandboxLifecycle+`,b.state,b.sandbox_mode,b.instance_generation,COALESCE(b.provider_instance_id,''),
+ `+sandboxReclaimReady+` AND NOT EXISTS(SELECT 1 FROM manager_sessions s WHERE `+sandboxMembers+` AND `+sandboxUnsettled+`),
+ COALESCE((SELECT jsonb_agg(jsonb_build_object(
+   'chat',s.mode='chat',
+   'chat_turn_id',(SELECT t.id FROM manager_turns t JOIN manager_inputs i ON i.id=t.input_id WHERE t.id=s.active_turn_id AND t.status='running' AND t.assignment_id=s.assignment_id AND t.generation=s.generation AND s.stop_revision=s.applied_stop_revision AND `+cardChatExecutionInput+`),
+   'session_id',s.id,
+   'agent_id',s.agent_id::text,
+   'access_mode',COALESCE(att.access_mode,''),
+   'disable_bash',EXISTS(SELECT 1 FROM manager_step_capability_leases l WHERE l.session_id=s.id AND l.state='active' AND l.builtin_profile IN ('rw_no_bash','ro_no_bash')),
+   'isolation_mode',COALESCE(att.isolation_mode,''),
+   'worktree_rel_path',COALESCE(att.worktree_rel_path,''),
+   'worktree_branch',COALESCE(att.worktree_branch,''),
+   'write_scopes',COALESCE(to_jsonb(att.write_scopes),'[]'::jsonb),
+   'assignment_id',s.assignment_id,
+   'generation',s.generation::text,
+   'engine_id',s.engine_id,
+   'lifecycle',s.lifecycle,
+   'conversation_id',COALESCE(s.conversation_id::text,''),
+   'task_space_id',COALESCE(s.task_space_id::text,''),
+   'task_id',COALESCE(s.task_id::text,'')
+ ) ORDER BY s.created_at) FROM manager_sessions s LEFT JOIN manager_sandbox_attachments att ON att.sandbox_id=b.id AND att.session_id=s.id AND att.state='active' WHERE `+sandboxMembers+`),'[]'::jsonb)
  FROM manager_conversation_sandboxes b
+ LEFT JOIN manager_sandbox_templates tpl ON tpl.id=b.template_id
  LEFT JOIN manager_conversations c ON c.id=b.conversation_id LEFT JOIN manager_sessions owner ON owner.id=b.session_id LEFT JOIN manager_tasks legacy ON legacy.id=b.task_id LEFT JOIN manager_task_spaces p ON p.id=owner.task_space_id
  WHERE b.manager_engine_id=$1 AND ($2::uuid IS NULL OR b.id=$2) ORDER BY b.created_at,b.id`, engine, nullID(id))
 	if err != nil {
@@ -34,7 +59,7 @@ func (s *Store) Sandboxes(ctx context.Context, engine, id string) ([]environment
 	for rows.Next() {
 		var v environment.Descriptor
 		var data []byte
-		if err = rows.Scan(&v.ID, &v.WorkspaceID, &v.AgentID, &v.ConversationID, &v.TaskSpaceID, &v.TaskID, &v.SessionID, &v.LegacyTaskDirectory, &v.EngineID, &v.Lifecycle, &v.State, &v.Mode, &v.Generation, &v.ProviderID, &v.ReclaimAllowed, &data); err != nil {
+		if err = rows.Scan(&v.ID, &v.WorkspaceID, &v.AgentID, &v.OwnershipKind, &v.LifecycleKind, &v.RepoKind, &v.DestroyFiles, &v.ImageRef, &v.MemoryMB, &v.PidsLimit, &v.NetworkPolicy, &v.ConversationID, &v.TaskSpaceID, &v.TaskID, &v.SessionID, &v.LegacyTaskDirectory, &v.EngineID, &v.Lifecycle, &v.State, &v.Mode, &v.Generation, &v.ProviderID, &v.ReclaimAllowed, &data); err != nil {
 			return nil, err
 		}
 		if err = json.Unmarshal(data, &v.Sessions); err != nil {
@@ -71,34 +96,7 @@ func (s *Store) resetFailedBoot(ctx context.Context, id string, in environment.R
 	return err
 }
 
-func (s *Store) ReportEnvironment(ctx context.Context, id string, in environment.Report) error {
-	if in.State == "start_failed" {
-		return s.resetFailedBoot(ctx, id, in)
-	}
-	if in.State == "lost" {
-		n, err := s.releaseLostPodman(ctx, `b.id=$1 AND b.manager_engine_id=$2 AND b.instance_generation=$3`, id, in.EngineID, in.Generation)
-		if err == nil && n != 1 {
-			return environmentConflict()
-		}
-		return err
-	}
-	tx, err := s.DB.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
-	var owner, mode, state, providerID string
-	var generation int64
-	var unsettled bool
-	err = tx.QueryRowContext(ctx, `SELECT b.manager_engine_id,b.sandbox_mode,b.instance_generation,b.state,COALESCE(b.provider_instance_id,''),
-		EXISTS(SELECT 1 FROM manager_sessions s WHERE `+sandboxMembers+` AND `+sandboxUnsettled+`)
-		FROM manager_conversation_sandboxes b WHERE b.id=$1 FOR UPDATE OF b`, id).Scan(&owner, &mode, &generation, &state, &providerID, &unsettled)
-	if errors.Is(err, sql.ErrNoRows) {
-		return environmentConflict()
-	}
-	if err != nil {
-		return err
-	}
+func validateEnvironmentReport(in *environment.Report, owner, mode, state, providerID string, generation int64, unsettled bool) error {
 	if in.Generation == 0 && mode == environment.Process && in.EngineID == owner {
 		in.Generation = generation
 	}
@@ -127,7 +125,53 @@ func (s *Store) ReportEnvironment(ctx context.Context, id string, in environment
 	if in.State == "preparing" && state == "ready" {
 		in.State = state
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE manager_conversation_sandboxes SET state=$2,provider_instance_id=COALESCE(provider_instance_id,NULLIF($3,'')) WHERE id=$1`, id, in.State, in.ProviderID); err != nil {
+	return nil
+}
+
+func (s *Store) ReportEnvironment(ctx context.Context, id string, in environment.Report) error {
+	if in.State == "start_failed" {
+		return s.resetFailedBoot(ctx, id, in)
+	}
+	if in.State == "lost" {
+		n, err := s.releaseLostPodman(ctx, `b.id=$1 AND b.manager_engine_id=$2 AND b.instance_generation=$3`, id, in.EngineID, in.Generation)
+		if err == nil && n != 1 {
+			return environmentConflict()
+		}
+		return err
+	}
+	tx, err := s.DB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
+	var owner sql.NullString
+	var mode, state, providerID, lifecycleKind, lifecycle string
+	var generation int64
+	var unsettled, poolManaged, hasActiveAttachments bool
+	err = tx.QueryRowContext(ctx, `SELECT b.manager_engine_id,b.sandbox_mode,b.instance_generation,b.state,COALESCE(b.provider_instance_id,''),
+		b.pool_managed,b.lifecycle_kind,b.lifecycle,
+		EXISTS(SELECT 1 FROM manager_sandbox_attachments a WHERE a.sandbox_id=b.id AND a.state='active'),
+		EXISTS(SELECT 1 FROM manager_sessions s WHERE `+sandboxMembers+` AND `+sandboxUnsettled+`)
+		FROM manager_conversation_sandboxes b WHERE b.id=$1 FOR UPDATE OF b`, id).Scan(&owner, &mode, &generation, &state, &providerID, &poolManaged, &lifecycleKind, &lifecycle, &hasActiveAttachments, &unsettled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return environmentConflict()
+	}
+	if err != nil {
+		return err
+	}
+	if !owner.Valid {
+		return environmentConflict()
+	}
+	if err = validateEnvironmentReport(&in, owner.String, mode, state, providerID, generation, unsettled); err != nil {
+		return err
+	}
+	destroyEphemeral := in.State == "stopped" && poolManaged && lifecycleKind == environment.LifecycleEphemeral && (lifecycle != "active" || !hasActiveAttachments)
+	if destroyEphemeral {
+		_, err = tx.ExecContext(ctx, `UPDATE manager_conversation_sandboxes SET state=$2,provider_instance_id=COALESCE(provider_instance_id,NULLIF($3,'')),lifecycle='destroyed',destroyed_at=COALESCE(destroyed_at,now()) WHERE id=$1`, id, in.State, in.ProviderID)
+	} else {
+		_, err = tx.ExecContext(ctx, `UPDATE manager_conversation_sandboxes SET state=$2,provider_instance_id=COALESCE(provider_instance_id,NULLIF($3,'')) WHERE id=$1`, id, in.State, in.ProviderID)
+	}
+	if err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -1,0 +1,36 @@
+{
+  "description": "Agent Swarm 步骤 Worker 遇到缺少权限、缺少 Skill、依赖失败、代码冲突或需要人类决策时立即卡住上报，唤醒归属 AI 员工改计划或补调配资源。",
+  "source": {
+    "registration": "backend/internal/manager/mcp/workitems/plan_dag.go",
+    "implementation": "backend/internal/manager/repository/swarm_dispatch.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "blocker_code",
+      "detail"
+    ],
+    "properties": {
+      "blocker_code": {
+        "type": "string",
+        "description": "结构化卡点分类编码，用于归属 AI 员工判断改计划、补租权限或升级找人。",
+        "enum": [
+          "missing_permission",
+          "missing_skill",
+          "missing_context",
+          "code_conflict",
+          "test_failed",
+          "env_failure",
+          "need_human"
+        ]
+      },
+      "detail": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 4000,
+        "description": "具体卡点事实、报错证据与建议下一步。"
+      }
+    }
+  }
+}

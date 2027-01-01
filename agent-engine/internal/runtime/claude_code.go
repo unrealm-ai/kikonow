@@ -55,7 +55,7 @@ func (w *Worker) planClaudeCode(current repository.Work, turn repository.Turn, c
 	}
 	servers := labServers(config.SessionConfig, *endpoint, w.Backend.URL,
 		current.Mode == "chat" && cfg.SubSessions && cfg.CardToken != "")
-	configureClaudeRunner(servers)
+	configureClaudeRunner(servers, config.SandboxReadOnly, config.BuiltinNoBash)
 	configureCodexBoundaries(servers, cfg, turn, w.Backend.URL)
 	configureNativeAssistantServers(servers, cfg, turn, w.Backend.URL)
 	cfg.Resources.Skills = config.Skills
@@ -232,10 +232,16 @@ func prepareClaudeCodeDirectories(root string, work repository.Work, runtimeDir,
 
 // The Runner executes the same managed Bash tools for every harness. Only the
 // file/search contract differs; the existing bridge and scope are unchanged.
-func configureClaudeRunner(servers map[string]codexlab.MCPServer) {
+func configureClaudeRunner(servers map[string]codexlab.MCPServer, readOnly, noBash bool) {
 	if runner, ok := servers[runnerMCPServer]; ok {
 		runner.Headers[runnerProfileHeader] = "claude"
-		runner.Tools, runner.RequiredTool = claudeBuiltinNames, "Read"
+		tools := claudeBuiltinNames
+		if readOnly {
+			tools = claudeReadOnlyBuiltinNames
+		} else if noBash {
+			tools = claudeRWNoBashBuiltinNames
+		}
+		runner.Tools, runner.RequiredTool = tools, "Read"
 		servers[runnerMCPServer] = runner
 	}
 }

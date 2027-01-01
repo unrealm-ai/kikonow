@@ -74,31 +74,71 @@ func (s *Sandboxes) migrateLegacyRunnerState(v environment.Descriptor) error {
 	return nil
 }
 
+func (s *Sandboxes) sandboxProjectDir(v environment.Descriptor) (string, error) {
+	if !uuidPattern.MatchString(v.WorkspaceID) || !uuidPattern.MatchString(v.ID) {
+		return "", errors.New("invalid environment owner")
+	}
+	if v.IsWorkspaceOwned() {
+		if v.ConversationID != "" || v.TaskID != "" || v.TaskSpaceID != "" || v.SessionID != "" || v.LegacyTaskDirectory {
+			return "", errors.New("invalid workspace sandbox owner")
+		}
+		return environment.SandboxProjectDir(s.Root, v.WorkspaceID, v.ID), nil
+	}
+	if v.ConversationID != "" {
+		if !uuidPattern.MatchString(v.ConversationID) || v.TaskID != "" || v.TaskSpaceID != "" || v.SessionID != "" || v.LegacyTaskDirectory {
+			return "", errors.New("invalid conversation owner")
+		}
+	} else if !uuidPattern.MatchString(v.TaskID) || !uuidPattern.MatchString(v.TaskSpaceID) || (!uuidPattern.MatchString(v.SessionID) && (!v.LegacyTaskDirectory || v.Lifecycle != "archived" || v.SessionID != "")) {
+		return "", errors.New("invalid task owner")
+	}
+	return environment.ProjectDir(s.Root, v.WorkspaceID, v.ConversationID, v.TaskID, v.SessionID, v.LegacyTaskDirectory), nil
+}
+
 func (s *Sandboxes) containerArgs(v environment.Descriptor) ([]string, error) {
 	if !uuidPattern.MatchString(v.WorkspaceID) || !uuidPattern.MatchString(v.ID) || !uuidPattern.MatchString(v.EngineID) || v.Generation < 1 {
 		return nil, errors.New("invalid environment owner")
 	}
-	if v.ConversationID != "" {
-		if !uuidPattern.MatchString(v.ConversationID) || v.TaskID != "" || v.TaskSpaceID != "" || v.SessionID != "" || v.LegacyTaskDirectory {
-			return nil, errors.New("invalid conversation owner")
-		}
-	} else if !uuidPattern.MatchString(v.TaskID) || !uuidPattern.MatchString(v.TaskSpaceID) || (!uuidPattern.MatchString(v.SessionID) && (!v.LegacyTaskDirectory || v.Lifecycle != "archived" || v.SessionID != "")) {
-		return nil, errors.New("invalid task owner")
+	project, err := s.sandboxProjectDir(v)
+	if err != nil {
+		return nil, err
 	}
 	contextRoot, err := nodeDirectory("context")
 	if err != nil {
 		return nil, err
 	}
-	project := environment.ProjectDir(s.Root, v.WorkspaceID, v.ConversationID, v.TaskID, v.SessionID, v.LegacyTaskDirectory)
 	workspace := filepath.Join(s.Root, "workspaces", v.WorkspaceID)
-	contextDir := filepath.Join(contextRoot, environment.ProjectName(v.ConversationID, v.TaskID, v.SessionID, v.LegacyTaskDirectory))
+	contextName := "sandbox-" + v.ID
+	if !v.IsWorkspaceOwned() {
+		contextName = environment.ProjectName(v.ConversationID, v.TaskID, v.SessionID, v.LegacyTaskDirectory)
+	}
+	contextDir := filepath.Join(contextRoot, contextName)
 	state := environment.RunnerSessionsDir(s.Root, v.WorkspaceID, v.ID)
+	memoryFlag := "--memory=2g"
+	if v.MemoryMB >= 256 && v.MemoryMB != 2048 {
+		memoryFlag = "--memory=" + strconv.Itoa(v.MemoryMB) + "m"
+	}
+	pidsLimit := v.PidsLimit
+	if pidsLimit < 32 {
+		pidsLimit = 256
+	}
+	networkPolicy := v.NetworkPolicy
+	if networkPolicy != environment.NetworkNone {
+		networkPolicy = environment.NetworkPrivate
+	}
+	image := s.Podman.resolvedImageID()
+	if ref := strings.TrimSpace(v.ImageRef); ref != "" {
+		if strings.HasPrefix(ref, "-") || strings.ContainsAny(ref, " \t\r\n") {
+			return nil, errors.New("invalid sandbox template image reference")
+		}
+		image = ref
+	}
+	pidsStr := strconv.Itoa(pidsLimit)
 	args := []string{"create", "--name", instanceName(v), "--rm", "--interactive", "--pull=never",
 		"--label", environmentLabel + "=" + v.ID, "--label", engineLabel + "=" + v.EngineID, "--label", generationLabel + "=" + strconv.FormatInt(v.Generation, 10),
 		"--userns=keep-id:uid=1000,gid=1000", "--user=1000:1000", "--cap-drop=ALL", "--security-opt=no-new-privileges",
 		"--read-only", "--tmpfs=/tmp:rw,nosuid,nodev,size=512m", "--http-proxy=false",
-		"--pid=private", "--ipc=private", "--network=private",
-		"--init", "--memory=2g", "--pids-limit=256",
+		"--pid=private", "--ipc=private", "--network=" + networkPolicy,
+		"--init", memoryFlag, "--pids-limit=" + pidsStr,
 		"--env=HOME=/tmp", "--env=PATH=/opt/office/bin:/usr/local/bin:/usr/bin:/bin",
 		"--publish", "127.0.0.1::" + environment.ContainerPort, "--entrypoint", environment.RunnerBinary}
 	for _, m := range []struct {
@@ -121,5 +161,5 @@ func (s *Sandboxes) containerArgs(v environment.Descriptor) ([]string, error) {
 	if err := s.migrateLegacyRunnerState(v); err != nil {
 		return nil, err
 	}
-	return append(args, s.Podman.resolvedImageID(), "--config", "-"), nil
+	return append(args, image, "--config", "-"), nil
 }

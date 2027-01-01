@@ -65,7 +65,13 @@ func labServers(c harness.SessionConfig, endpoint integration.Endpoint, backend 
 		base = nil
 	}
 	if endpoint.URL != "" && endpoint.Token != "" {
-		out[runnerMCPServer] = codexlab.MCPServer{URL: endpoint.URL, Headers: map[string]string{"Authorization": "Bearer " + endpoint.Token, runnerProfileHeader: "codex"}, Tools: codexBuiltinNames, RequiredTool: "read"}
+		tools := codexBuiltinNames
+		if c.SandboxReadOnly {
+			tools = codexReadOnlyBuiltinNames
+		} else if c.BuiltinNoBash {
+			tools = codexRWNoBashBuiltinNames
+		}
+		out[runnerMCPServer] = codexlab.MCPServer{URL: endpoint.URL, Headers: map[string]string{"Authorization": "Bearer " + endpoint.Token, runnerProfileHeader: "codex"}, Tools: tools, RequiredTool: "read"}
 	}
 	for name, entry := range c.ChatMCP {
 		if name == runnerMCPServer || entry.Headers["Authorization"] == "" {

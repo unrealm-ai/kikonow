@@ -97,7 +97,7 @@ func lockReplaceCard(ctx context.Context, tx *sql.Tx, scope service.HumanRuntime
 	var oldSession string
 	err := tx.QueryRowContext(ctx, `SELECT COALESCE(ex.id,k.source_chat_session_id) FROM manager_tasks k
  JOIN manager_inputs i ON i.id=$3 AND i.session_id=$2
- LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL
+ LEFT JOIN manager_sessions ex ON ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary'
  WHERE k.id=$1 AND k.workspace_id=$4 AND k.card_title IS NOT NULL AND k.planning_state='started'
  AND (i.focus_task_id IS NULL OR i.focus_task_id=k.id)
  AND (($5='chat' AND k.source_chat_session_id=$2 AND i.source_kind='user' AND `+channelCardOwner+`)
@@ -119,7 +119,7 @@ func lockReplaceCard(ctx context.Context, tx *sql.Tx, scope service.HumanRuntime
 	}
 	err = tx.QueryRowContext(ctx, `SELECT k.card_edition FROM manager_tasks k JOIN manager_task_card_editions e ON (e.task_id,e.edition)=(k.id,k.card_edition)
  WHERE k.id=$1 AND e.state IN ('working','awaiting_files') AND $2=COALESCE(
- (SELECT id FROM manager_sessions WHERE task_id=k.id AND card_released_at IS NULL),k.source_chat_session_id)
+ (SELECT id FROM manager_sessions WHERE task_id=k.id AND card_released_at IS NULL AND session_role='ordinary'),k.source_chat_session_id)
  FOR UPDATE OF k`, id, oldSession).Scan(&b.Edition)
 	return b, visibleError(err)
 }

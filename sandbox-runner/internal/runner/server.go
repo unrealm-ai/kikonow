@@ -221,17 +221,20 @@ func (s *server) getBinding(ctx context.Context, id string, create bool, timing 
 	if cfg.Lifecycle != "active" {
 		return nil, errors.New("parent archived")
 	}
+	var matched sessionScope
 	allowed := false
 	for _, v := range cfg.Sessions {
 		if v.SessionID == id && v.Lifecycle == "active" && v.EngineID != nil && *v.EngineID == s.config.EngineID {
 			allowed = true
+			matched = v
+			break
 		}
 	}
 	if !allowed {
 		return nil, errors.New("session not assigned")
 	}
 	builtinStarted := time.Now()
-	b, err = s.startBuiltin(ctx, id, &timing.stages)
+	b, err = s.startBuiltin(ctx, id, matched, &timing.stages)
 	timing.builtin = time.Since(builtinStarted)
 	if err == nil {
 		s.bindings[id] = b
@@ -303,14 +306,27 @@ func (s *server) open(r *http.Request) (_ any, resultErr error) {
 	if err != nil {
 		return nil, err
 	}
+	var matched sessionScope
 	allowed := false
 	for _, v := range cfg.Sessions {
 		if v.SessionID == r.PathValue("session_id") && v.Lifecycle == "active" && v.AssignmentID != nil && *v.AssignmentID == in.AssignmentID && v.Generation == in.Generation && v.EngineID != nil && *v.EngineID == s.config.EngineID {
 			allowed = !v.Chat || (v.ChatTurnID != nil && *v.ChatTurnID == in.TurnID)
+			matched = v
+			break
 		}
 	}
 	if cfg.Lifecycle != "active" || !allowed {
 		return nil, errors.New("execution no longer admitted")
+	}
+	wantMode := matched.AccessMode
+	if wantMode == "" {
+		wantMode = environment.AccessReadWrite
+	}
+	if b.accessMode != "" && b.accessMode != wantMode {
+		return nil, errors.New("sandbox access mode changed; release session binding first")
+	}
+	if wantMode == environment.AccessReadOnly {
+		in.CLIGrant, in.KikoCLIGrant, in.WecomCLIGrant, in.FeishuCLIGrant, in.FeishuCLIAppID = "", "", "", "", ""
 	}
 	old := b.window
 	if !old.Open || old.AssignmentID != in.AssignmentID || old.Generation != in.Generation || old.HarnessID != in.HarnessID || old.TurnID != in.TurnID || old.windowGrants != in.windowGrants {

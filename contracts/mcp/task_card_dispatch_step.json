@@ -1,0 +1,164 @@
+{
+  "description": "按任务卡计划步骤派活给 Agent Swarm，可在同张任务卡上并发拉起多个步骤 Worker，并按需为其签发该步骤所需的最小权限（Skill / MCP 租约与 builtin 权限档位）及沙箱隔离模式（临时沙箱或共用持久沙箱 + Git Worktree / 目录锁）。",
+  "source": {
+    "registration": "backend/internal/manager/mcp/workitems/plan_dag.go",
+    "implementation": "backend/internal/manager/repository/swarm_dispatch.go"
+  },
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "task_id",
+      "steps"
+    ],
+    "properties": {
+      "task_id": {
+        "type": "string",
+        "format": "uuid",
+        "description": "所属任务卡 ID。"
+      },
+      "steps": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 8,
+        "description": "本批派发的一个或多个并行步骤。",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "node_key",
+            "instructions"
+          ],
+          "properties": {
+            "node_key": {
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_-]{1,64}$",
+              "description": "当前计划版本中的目标步骤节点标识。"
+            },
+            "archetype": {
+              "type": "string",
+              "enum": [
+                "coder",
+                "tester",
+                "checker",
+                "researcher",
+                "deployer",
+                "custom"
+              ],
+              "description": "Worker 专职角色。"
+            },
+            "instructions": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 16000,
+              "description": "本步骤的具体执行目标、输入上下文与验收标准。"
+            },
+            "builtin_profile": {
+              "type": "string",
+              "enum": [
+                "rw_full",
+                "rw_no_bash",
+                "ro_no_bash"
+              ],
+              "description": "本步骤最小沙箱工具档位：默认 rw_full；无需 Bash 时用 rw_no_bash；仅读检索时用 ro_no_bash。"
+            },
+            "lease_skill_ids": {
+              "type": "array",
+              "maxItems": 16,
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "description": "从工作区资源池为本步骤临时租借的 Skill ID 列表。"
+            },
+            "lease_mcp_tools": {
+              "type": "array",
+              "maxItems": 32,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "plugin_id",
+                  "tool_names"
+                ],
+                "properties": {
+                  "plugin_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "目标工作区 MCP 插件 ID。"
+                  },
+                  "tool_names": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "description": "允许该步骤调用的最小 MCP 工具名称列表。",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    }
+                  }
+                }
+              },
+              "description": "从工作区资源池为本步骤临时租借的最小 MCP 插件工具子集。"
+            },
+            "sandbox_binding": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "本步骤的沙箱分配与写隔离方式（共用持久沙箱或新建临时沙箱）。",
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "description": "沙箱生命周期模式：persistent 复用持久沙箱，ephemeral 创建用完即毁的临时沙箱。",
+                  "enum": [
+                    "persistent",
+                    "ephemeral"
+                  ]
+                },
+                "sandbox_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "mode=persistent 时指定的持久沙箱 ID。"
+                },
+                "template_id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "mode=ephemeral 时可选的沙箱模板 ID。"
+                },
+                "isolation_mode": {
+                  "type": "string",
+                  "description": "并行写隔离方式：shared 共享目录，git_worktree 独立工作树，dir_lock 指定写路径范围。",
+                  "enum": [
+                    "shared",
+                    "git_worktree",
+                    "dir_lock"
+                  ]
+                },
+                "worktree_rel_path": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "git_worktree 模式下的工作树相对路径（位于 .kiko-worktrees/ 下，留空自动生成）。"
+                },
+                "worktree_branch": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "git_worktree 模式下的独立 Git 分支名（留空自动生成）。"
+                },
+                "write_scopes": {
+                  "type": "array",
+                  "maxItems": 64,
+                  "description": "dir_lock 模式下允许该步骤写入的相对目录前缀列表。",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

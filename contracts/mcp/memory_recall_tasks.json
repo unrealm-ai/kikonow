@@ -1,0 +1,18 @@
+{
+  "name": "memory_recall_tasks",
+  "description": "跨对话回忆当前 AI 员工经办过的历史任务卡，返回目标、交付结果、最新计划版本摘要以及 Reviewer 审核结论，便于在新会话中延续历史经验。",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "按任务卡标题、要求或交付结果模糊搜索；留空则返回最近任务卡。"
+      },
+      "limit": {
+        "type": "integer",
+        "description": "返回任务卡数量上限（默认 10，最大 30）。"
+      }
+    },
+    "additionalProperties": false
+  }
+}

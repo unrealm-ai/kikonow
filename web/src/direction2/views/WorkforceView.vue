@@ -22,6 +22,8 @@ import WorkforceHumanRecipients from '../components/workforce/WorkforceHumanReci
 import WorkforceRulesTab from '../components/workforce/WorkforceRulesTab.vue';
 import { workforceAccessIsDirty } from '../api/workforce-usage';
 import PlatformPackagesPanel from './PlatformPackagesPanel.vue';
+import PlatformResourcePolicyPanel from './PlatformResourcePolicyPanel.vue';
+import PlatformMemoriesPanel from './PlatformMemoriesPanel.vue';
 import PlatformTriggersPanel from './PlatformTriggersPanel.vue';
 import { useWorkforcePorts } from '../api/workforce-ports';
 import { useWorkforceChannelStatuses } from '../composables/useWorkforceChannelStatuses';
@@ -1501,6 +1503,16 @@ function handleUnifiedPickerPick(item: DirectoryPickItem) {
             :directory-departments="directoryDepartments"
             :sync-module-field="syncModuleField"
           />
+        </NTabPane>
+
+        <!-- 资源池上限与职责分离 -->
+        <NTabPane v-if="realPlatform && canManage" name="resource-policy" :tab="t('workforce.resourcePolicy.tabLabel')">
+          <PlatformResourcePolicyPanel v-if="activeDetailTab === 'resource-policy'" :employee-id="currentEditingEmp.id" :can-manage="canManage" />
+        </NTabPane>
+
+        <!-- 长期记忆与组织图谱 -->
+        <NTabPane v-if="realPlatform && canManage" name="memories" :tab="t('workforce.memories.tabLabel')">
+          <PlatformMemoriesPanel v-if="activeDetailTab === 'memories'" :employee-id="currentEditingEmp.id" :can-manage="canManage" />
         </NTabPane>
 
         <!-- Tab 5: 渠道接入与群策略 -->

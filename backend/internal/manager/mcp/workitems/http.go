@@ -61,7 +61,7 @@ func RegisterWithLogger(mux *http.ServeMux, store service.WorkToolStore, secret 
 		chat.ServeHTTP(w, r)
 	})
 	mux.Handle("/mcp/work-items/ordinary", handler(artifacts, secret, "ordinary"))
-	return nil
+	return registerPlanDAGServers(mux, store, secret)
 }
 
 func loadCardTool(name string, task bool) (*sdk.Tool, error) {

@@ -1,0 +1,23 @@
+{
+  "name": "org_lookup",
+  "description": "受工作区权限保护的只读组织通讯录查询：检索人员、部门、直属上级（direct_manager_id）、部门负责人（leader_ids）以及同工作区可协作的 AI 员工（例如 Reviewer）。",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "按人名、部门名或 AI 员工名称/角色搜索；留空返回摘要列表。"
+      },
+      "kind": {
+        "type": "string",
+        "enum": ["all", "people", "departments", "employees"],
+        "description": "查询范围：all（默认全部）、people（组织成员与直属上级）、departments（部门与负责人）、employees（同工作区 AI 员工）。"
+      },
+      "limit": {
+        "type": "integer",
+        "description": "每类返回上限（默认 15，最大 50）。"
+      }
+    },
+    "additionalProperties": false
+  }
+}

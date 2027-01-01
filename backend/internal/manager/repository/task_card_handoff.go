@@ -354,7 +354,7 @@ func (s *Store) dispatchCardHandoff(ctx context.Context, tx *sql.Tx, h cardHando
  JOIN platform_agents a ON a.id=h.target_agent_id AND a.workspace_id=k.workspace_id
  JOIN platform_agents sender ON sender.id=h.source_agent_id AND sender.workspace_id=k.workspace_id
  WHERE h.id=$1 AND h.state='safe' AND h.fenced_at IS NOT NULL AND k.card_edition=h.edition
- AND (s.task_id=k.id OR (s.id=k.source_chat_session_id AND NOT EXISTS(SELECT FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL)))
+ AND (s.task_id=k.id OR (s.id=k.source_chat_session_id AND NOT EXISTS(SELECT FROM manager_sessions ex WHERE ex.task_id=k.id AND ex.card_released_at IS NULL AND ex.session_role='ordinary')))
  FOR UPDATE OF s,k FOR SHARE OF a,sender`, h.id, platform.HarnessProtocols("pi"), platform.HarnessProtocols("codex"), platform.HarnessProtocols("claude_code")).Scan(&mode, &title, &originSpace, &handoffSpace, &creator, &receiverEpoch, &okay)
 	if err != nil {
 		return err

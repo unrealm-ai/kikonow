@@ -119,7 +119,7 @@ func (s *server) fetch(ctx context.Context) (scope, error) {
 		return v, err
 	}
 	v = scope(descriptor)
-	if v.ID != s.config.EnvironmentID || v.EngineID != s.config.EngineID || v.Generation != s.config.InstanceGeneration || !validID(v.WorkspaceID) || !validID(v.AgentID) || !v.validOwner() {
+	if v.ID != s.config.EnvironmentID || v.EngineID != s.config.EngineID || v.Generation != s.config.InstanceGeneration || !validID(v.WorkspaceID) || (v.OwnershipKind != environment.OwnershipWorkspace && !validID(v.AgentID)) || !v.validOwner() {
 		return v, errors.New("configuration scope mismatch")
 	}
 	if s.scope.ID != "" && !s.scope.sameOwner(v) {

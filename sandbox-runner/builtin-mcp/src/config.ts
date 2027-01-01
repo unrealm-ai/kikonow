@@ -3,6 +3,8 @@ import { isAbsolute, join } from 'node:path';
 import type { ProcessConfig } from './process/model.js';
 import type { ActivitySource } from './process/activity.js';
 
+export type AccessMode = 'rw' | 'ro';
+
 const FLAGS = new Set([
   '--cwd',
   '--workspace-id',
@@ -15,6 +17,9 @@ const FLAGS = new Set([
   '--connection-id',
   '--binding-id',
   '--config-revision',
+  '--access-mode',
+  '--disable-bash',
+  '--write-scopes',
 ]);
 const RESOURCE_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
@@ -55,11 +60,67 @@ function parseFlags(args: string[]): Map<string, string> {
   return flags;
 }
 
+function parseAccessMode(raw: string | undefined): AccessMode {
+  if (raw === undefined || raw === 'rw') return 'rw';
+  if (raw === 'ro') return 'ro';
+  throw new Error('Invalid access mode.');
+}
+
+function parseDisableBash(raw: string | undefined, accessMode: AccessMode): boolean {
+  if (accessMode === 'ro') return true;
+  if (raw === undefined || raw === 'false') return false;
+  if (raw === 'true') return true;
+  throw new Error('Invalid disable-bash flag.');
+}
+
+function parseWriteScopes(raw: string | undefined, accessMode: AccessMode): string[] {
+  if (raw === undefined) return [];
+  if (accessMode === 'ro') throw new Error('Read-only sandbox cannot define write scopes.');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error('Invalid write scopes configuration.');
+  }
+  if (!Array.isArray(parsed) || parsed.length > 64)
+    throw new Error('Invalid write scopes configuration.');
+  const scopes: string[] = [];
+  for (const item of parsed) {
+    if (typeof item !== 'string') throw new Error('Invalid write scope entry.');
+    const trimmed = item
+      .trim()
+      .replace(/^(\.\/)+/, '')
+      .replace(/\/+$/, '');
+    if (
+      !trimmed ||
+      trimmed === '.' ||
+      isAbsolute(trimmed) ||
+      trimmed.includes('\\') ||
+      trimmed.split('/').some((part) => !part || part === '.' || part === '..')
+    )
+      throw new Error('Invalid write scope entry.');
+    scopes.push(trimmed);
+  }
+  return scopes;
+}
+
 export function configuration(args: string[], env: NodeJS.ProcessEnv) {
   const flags = parseFlags(args);
   const cwd = flags.get('--cwd') ?? '/workspace';
   if (!isAbsolute(cwd)) throw new Error('Invalid work directory.');
-  if ([...flags.keys()].every((name) => name === '--cwd')) return { cwd };
+  const accessMode = parseAccessMode(flags.get('--access-mode'));
+  const disableBash = parseDisableBash(flags.get('--disable-bash'), accessMode);
+  const writeScopes = parseWriteScopes(flags.get('--write-scopes'), accessMode);
+  if (
+    [...flags.keys()].every(
+      (name) =>
+        name === '--cwd' ||
+        name === '--access-mode' ||
+        name === '--disable-bash' ||
+        name === '--write-scopes',
+    )
+  )
+    return { cwd, accessMode, disableBash, writeScopes };
   const required = (name: string): string => {
     const value = flags.get(name);
     if (!value) throw new Error('Incomplete process launch configuration.');
@@ -92,7 +153,7 @@ export function configuration(args: string[], env: NodeJS.ProcessEnv) {
     !/^[a-zA-Z0-9_-]{1,128}$/.test(process.executor_boot_id)
   )
     throw new Error('Invalid process launch configuration.');
-  return { cwd, process };
+  return { cwd, process, accessMode, writeScopes };
 }
 
 function activitySource(

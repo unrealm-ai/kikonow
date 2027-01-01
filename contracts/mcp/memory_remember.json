@@ -1,0 +1,40 @@
+{
+  "name": "memory_remember",
+  "description": "将长期有效的事项事实、组织协作习惯或任务卡经验沉淀到当前 AI 员工的长期记忆库；提供相同的 subject_key 时自动合并更新避免重复。",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "memory_kind": {
+        "type": "string",
+        "enum": ["episodic", "org", "task_card"],
+        "description": "记忆类型：episodic（事情与偏好）、org（组织架构与汇报关系）、task_card（任务卡历史结论与踩坑）。"
+      },
+      "subject_key": {
+        "type": "string",
+        "description": "可选去重主题键（例如 pref:release-window、org:payments-owner），同键写入时覆盖更新旧记忆。"
+      },
+      "title": {
+        "type": "string",
+        "description": "记忆标题，简明概括核心事实（不超过200字）。"
+      },
+      "content": {
+        "type": "string",
+        "description": "记忆正文内容，记录关键事实、结论、上下文与注意事项。"
+      },
+      "structured_facts": {
+        "type": "object",
+        "description": "可选结构化键值事实（如负责人、截止时间、仓库名等）。"
+      },
+      "confidence": {
+        "type": "number",
+        "description": "置信度（0 到 1，默认 0.85）。"
+      },
+      "ttl_hours": {
+        "type": "integer",
+        "description": "可选有效时长（小时）；省略表示长期有效，填写正整数后到期自动失效。"
+      }
+    },
+    "required": ["memory_kind", "title", "content"],
+    "additionalProperties": false
+  }
+}

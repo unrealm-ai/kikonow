@@ -20,8 +20,21 @@ import { registerActivity } from './activity-protocol.js';
 import { createClaudeFileTools } from './claude-files.js';
 import { createApplyPatchTool } from './apply-patch.js';
 
+import type { AccessMode } from './config.js';
+
 export const PROTOCOL_VERSION = '2026-07-28';
 export const MAX_CALLS = 8;
+
+const READ_ONLY_FILE_TOOLS = new Set([
+  'read',
+  'ls',
+  'find',
+  'grep',
+  'view_image',
+  'Read',
+  'Glob',
+  'Grep',
+]);
 
 export function callScope() {
   return {
@@ -45,9 +58,13 @@ export function createBuiltinServer(
     scope?: ReturnType<typeof callScope>;
     legacyHttp?: boolean;
     fileProfile?: 'codex' | 'claude' | 'worker';
+    accessMode?: AccessMode;
+    disableBash?: boolean;
   } = {},
 ) {
   const { shutdown, active, controls, terminations } = options.scope ?? callScope();
+  const readOnly = options.accessMode === 'ro';
+  const bashDisabled = readOnly || options.disableBash === true;
   // The SDK's high-level tool handler converts schema errors into isError.
   // Use its public protocol handler so invalid params stay protocol errors.
   const server = new Server(
@@ -69,12 +86,15 @@ export function createBuiltinServer(
         ? [...tools.map((tool) => (tool.name === 'edit' ? patch : tool)), viewImage]
         : [...tools, patch, viewImage, ...createClaudeFileTools(cwd, guard)];
   }
+  if (readOnly) {
+    tools = tools.filter((tool) => READ_ONLY_FILE_TOOLS.has(tool.name));
+  }
   const registry = new Map(
     tools.map((tool) => [tool.name, { tool, validate: argumentValidator(tool) }]),
   );
   if (processes && options.exposeActivity !== false) registerActivity(server, processes);
   const catalog = tools.map(describeTool);
-  const bash = processes ? processTools(cwd) : undefined;
+  const bash = !bashDisabled && processes ? processTools(cwd) : undefined;
   if (bash) catalog.push(...[...bash.values()].map((entry) => entry.definition));
   server.setRequestHandler('tools/list', (request) => {
     if (request.params?.cursor !== undefined)
@@ -82,6 +102,18 @@ export function createBuiltinServer(
     return { tools: catalog };
   });
   server.setRequestHandler('tools/call', async (request, ctx) => {
+    if (readOnly && !READ_ONLY_FILE_TOOLS.has(request.params.name)) {
+      throw new ProtocolError(
+        ProtocolErrorCode.InvalidParams,
+        'Read-only sandbox does not permit write or bash tools.',
+      );
+    }
+    if (bashDisabled && request.params.name.startsWith('bash_')) {
+      throw new ProtocolError(
+        ProtocolErrorCode.InvalidParams,
+        'Bash tools are disabled for this sandbox session.',
+      );
+    }
     const processEntry = bash?.get(request.params.name as BashTool);
     if (processEntry && processes) {
       const context = options.context?.() ?? processContext(ctx.mcpReq._meta);

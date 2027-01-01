@@ -77,7 +77,7 @@ try {
     stop();
   });
   const ledgerMS = elapsed(ledgerStarted);
-  const guard = new StateGuard(config.state_directory, config.cwd);
+  const guard = new StateGuard(config.state_directory, config.cwd, parsed.writeScopes);
   let worker: InstanceType<typeof FileWorker> | undefined;
   try {
     phase = 'state_guard_initialization';
@@ -103,6 +103,8 @@ try {
       port: Number(fields.port),
       allowedHosts: fields.allowed_hosts,
       discoveryToken: fields.discovery_token,
+      accessMode: parsed.accessMode,
+      disableBash: parsed.disableBash,
       ...(typeof fields.feishu_cli_backend === 'string'
         ? { feishuCLIBackend: fields.feishu_cli_backend.replace(/\/$/, '') }
         : {}),

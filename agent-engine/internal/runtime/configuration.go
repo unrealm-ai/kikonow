@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/unrealm-ai/kikonow/agent-engine/internal/builtin"
@@ -171,13 +172,28 @@ func (w *Worker) configureEmployeeContext(out *preparedSession, cfg integration.
 }
 
 func configureBuiltin(out *preparedSession, cfg integration.HarnessConfig, endpoint integration.Endpoint) {
+	if cfg.SandboxReadOnly() {
+		out.SandboxReadOnly = true
+	}
+	if cfg.BuiltinBashDisabled() {
+		out.BuiltinNoBash = true
+		cfg.CLIGrant, cfg.KikoCLIGrant, cfg.FeishuCLIGrant, cfg.FeishuCLIAppID, cfg.WecomCLIGrant = "", "", "", "", ""
+		cfg.KikoCLIScopes = nil
+	}
+	builtinNames := chatBuiltinNames
+	if cfg.SandboxReadOnly() {
+		builtinNames = chatReadOnlyBuiltinNames
+	} else if cfg.BuiltinBashDisabled() {
+		builtinNames = chatRWNoBashBuiltinNames
+	}
 	if cfg.Mode == "chat" && cfg.FixedChatCatalog && cfg.EmployeeResourcesAllowed() && endpoint.URL == "" {
 		var catalogue struct {
 			Tools []harness.MCPDefinition `json:"tools"`
 		}
 		if json.Unmarshal(builtin.Catalog, &catalogue) == nil {
-			out.ChatMCP[runnerMCPServer] = harness.ChatMCPServer{Headers: map[string]string{}, Tools: catalogue.Tools,
-				SchemaOnly: true, RequiredTools: chatBuiltinNames}
+			filtered := filterBuiltinCatalogTools(catalogue.Tools, builtinNames)
+			out.ChatMCP[runnerMCPServer] = harness.ChatMCPServer{Headers: map[string]string{}, Tools: filtered,
+				SchemaOnly: true, RequiredTools: builtinNames}
 		}
 		return
 	}
@@ -188,19 +204,29 @@ func configureBuiltin(out *preparedSession, cfg integration.HarnessConfig, endpo
 	if cfg.Mode == "chat" {
 		required := []string{"read"}
 		if endpoint.LocalCatalog {
-			required = chatBuiltinNames
+			required = builtinNames
 		}
 		out.ChatMCP[runnerMCPServer] = harness.ChatMCPServer{URL: endpoint.URL, Headers: headers, RequiredTools: required}
 	} else if endpoint.LocalCatalog && out.HumanTools.StableMCP {
-		configureTaskBuiltinBridge(out, endpoint.URL, headers)
+		configureTaskBuiltinBridge(out, endpoint.URL, headers, builtinNames)
 	} else {
 		out.MCP[runnerMCPServer] = map[string]any{"url": endpoint.URL, "headers": headers, "exposure": "direct"}
 	}
 }
 
+func filterBuiltinCatalogTools(all []harness.MCPDefinition, allowed []string) []harness.MCPDefinition {
+	out := make([]harness.MCPDefinition, 0, len(allowed))
+	for _, tool := range all {
+		if slices.Contains(allowed, tool.Name) {
+			out = append(out, tool)
+		}
+	}
+	return out
+}
+
 // Task and chat use the same signed, per-turn Engine dispatch point, while
 // preserving Pi's native tool names and stable registrations on task turns.
-func configureTaskBuiltinBridge(out *preparedSession, url string, headers map[string]string) {
+func configureTaskBuiltinBridge(out *preparedSession, url string, headers map[string]string, allowed []string) {
 	var catalogue struct {
 		Tools []harness.MCPDefinition `json:"tools"`
 	}
@@ -211,11 +237,12 @@ func configureTaskBuiltinBridge(out *preparedSession, url string, headers map[st
 		out.RelayServers = map[string]harness.RelayServer{}
 		out.RelayHeaders = map[string]map[string]string{}
 	}
-	exposure := make(map[string]string, len(catalogue.Tools))
-	for _, tool := range catalogue.Tools {
+	tools := filterBuiltinCatalogTools(catalogue.Tools, allowed)
+	exposure := make(map[string]string, len(tools))
+	for _, tool := range tools {
 		exposure[tool.Name] = "direct"
 	}
-	out.RelayServers[runnerMCPServer] = harness.RelayServer{URL: url, Tools: catalogue.Tools, ToolExposure: exposure}
+	out.RelayServers[runnerMCPServer] = harness.RelayServer{URL: url, Tools: tools, ToolExposure: exposure}
 	out.RelayHeaders[runnerMCPServer] = headers
 }
 

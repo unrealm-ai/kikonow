@@ -10,6 +10,8 @@ type SessionConfig struct {
 	Model             Model
 	Chat              bool
 	ChatPromptManaged bool
+	SandboxReadOnly   bool
+	BuiltinNoBash     bool
 	Skills            []Skill
 	MCP               map[string]any
 	ChatMCP           map[string]ChatMCPServer

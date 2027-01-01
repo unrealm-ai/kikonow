@@ -609,7 +609,11 @@ func (w *Worker) prepareTurnRunner(ctx context.Context, current repository.Work,
 	defer func() { timings.runnerMS = time.Since(at).Milliseconds() }()
 	if bridge != nil && (cfg.FixedChatCatalog || !options.discoverBeforeTurn && current.Mode == "task" && runner != nil) && cfg.EmployeeResourcesAllowed() {
 		phase := w.newChatToolPhase(ctx, current, turn, runner, warmup)
-		phase.channelCLI = cfg.CLIWindow()
+		phase.readOnly = cfg.SandboxReadOnly()
+		phase.noBash = cfg.BuiltinBashDisabled()
+		if !phase.noBash {
+			phase.channelCLI = cfg.CLIWindow()
+		}
 		endpoint := integration.Endpoint{URL: bridge.url, Token: phase.bearer, LocalCatalog: true}
 		if options.discoverBeforeTurn {
 			endpoint.URL += "/" // The round-scoped MCP reverse proxy pins this exact path.

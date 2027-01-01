@@ -114,7 +114,7 @@ func (s *Store) delegationSource(ctx context.Context, v service.DelegationIdenti
 		pin = `(i.id=$5 AND ` + delegationTurnOwnership + ` AND ` + pinnedDelegatingInput(source) + `)`
 		args = append(args, v.InputID)
 	}
-	err := s.DB.QueryRowContext(ctx, `SELECT s.workspace_id,COALESCE(i.submitted_by,i.channel_principal_id),s.conversation_id,s.agent_id,a.name,a.role,i.channel_principal_id,COALESCE(i.channel_generation,0),`+source+`,c.web_group_id IS NOT NULL,`+chatIsGroup+`,i.source_kind='task_report' AND `+source+`=i.id,`+delegationReportTask+`,`+pin+from, args...).Scan(&out.WorkspaceID, &out.ActorID, &out.ConversationID, &out.AgentID, &out.Name, &out.Role, &principal, &generation, &out.InputID, &webGroup, &out.Group, &out.ReportOnly, &out.ReportTaskID, &pinned)
+	err := s.DB.QueryRowContext(ctx, `SELECT s.workspace_id,COALESCE(i.submitted_by,i.channel_principal_id),s.conversation_id,s.agent_id,a.name,a.role,i.channel_principal_id,COALESCE(i.channel_generation,0),`+source+`,c.web_group_id IS NOT NULL,`+chatIsGroup+`,((i.source_kind='task_report' OR `+cardOrchestratorWakeBudgetExhausted+`) AND `+source+`=i.id),`+delegationReportTask+`,(i.source_kind='orchestrator_wake' AND i.focus_task_id IS NOT NULL),COALESCE(i.focus_task_id::text,''),`+pin+from, args...).Scan(&out.WorkspaceID, &out.ActorID, &out.ConversationID, &out.AgentID, &out.Name, &out.Role, &principal, &generation, &out.InputID, &webGroup, &out.Group, &out.ReportOnly, &out.ReportTaskID, &out.OrchestratorWake, &out.FocusTaskID, &pinned)
 	if err != nil {
 		return out, visibleError(err)
 	}
@@ -146,7 +146,7 @@ func (s *Store) lockDelegationSource(ctx context.Context, tx *sql.Tx, target ser
 		isPinned = "(" + delegationTurnOwnership + " AND " + pinnedDelegatingInput(source) + ")"
 		args = append(args, v.InputID)
 	}
-	err := tx.QueryRowContext(ctx, `SELECT s.workspace_id,COALESCE(i.submitted_by,i.channel_principal_id),s.conversation_id,`+source+`,`+isPinned+delegationFrom+` AND (i.source_kind='user' OR manager_followup_chat_source(i.id) IS NOT NULL OR EXISTS(SELECT 1 FROM manager_inputs u WHERE u.turn_id=t.id AND u.source_kind='user' AND u.context_state='committed')) FOR SHARE OF s`, args...).Scan(&workspace, &actor, &conversation, &inputID, &pinned)
+	err := tx.QueryRowContext(ctx, `SELECT s.workspace_id,COALESCE(i.submitted_by,i.channel_principal_id),s.conversation_id,`+source+`,`+isPinned+delegationFrom+` AND (i.source_kind='user' OR manager_followup_chat_source(i.id) IS NOT NULL OR `+cardOrchestratorWakeInput+` OR EXISTS(SELECT 1 FROM manager_inputs u WHERE u.turn_id=t.id AND u.source_kind='user' AND u.context_state='committed')) FOR SHARE OF s`, args...).Scan(&workspace, &actor, &conversation, &inputID, &pinned)
 	if err != nil {
 		return visibleError(err)
 	}

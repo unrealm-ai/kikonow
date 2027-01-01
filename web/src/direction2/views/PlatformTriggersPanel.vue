@@ -31,7 +31,7 @@ const form = ref<TriggerWrite>(fresh());
 const githubRepository = ref(''), githubToken = ref('');
 const githubSetupRequired = computed(() => form.value.config.adapter === 'github_issue' && (!existing.value || (!!form.value.config.repository && !form.value.config.hookConfigured)));
 const scheduleTab = ref<'schedule' | 'webhook' | 'chat'>('schedule');
-const visibleItems = computed(() => items.value.filter(row => row.kind === scheduleTab.value && row.config.action !== 'send_message'));
+const visibleItems = computed(() => items.value.filter(row => row.kind === scheduleTab.value));
 const needsGitLabSetup = computed(() => !existing.value && form.value.config.source === 'gitlab');
 const saveEnabled = computed(() => form.value.enabled && !needsGitLabSetup.value);
 const sources = computed(() => [

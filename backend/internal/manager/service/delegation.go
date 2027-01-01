@@ -28,6 +28,8 @@ type DelegationScope struct {
 	Group                                                     bool
 	ReportOnly                                                bool
 	ReportTaskID                                              string
+	OrchestratorWake                                          bool
+	FocusTaskID                                               string
 	Channel                                                   *ChannelActor
 	InputID                                                   string
 	Identity                                                  DelegationIdentity
@@ -150,14 +152,54 @@ func (d *Delegation) CallAuthorizedModel(ctx context.Context, scope DelegationSc
 	return d.callAuthorized(ctx, scope, name, args)
 }
 
-func (d *Delegation) callAuthorized(ctx context.Context, scope DelegationScope, name string, args DelegationArgs) (any, error) {
-	scope.SourceFilesUnused = args.SourceFilesUnused
+func checkOrchestratorWakeCall(scope DelegationScope, name string, taskID string) error {
+	if !scope.OrchestratorWake {
+		return nil
+	}
+	switch name {
+	case "create_session", "create_todo", "create_scheduled_task", "update_scheduled_task":
+		return Fail("orchestrator_scope_violation", 403, "编排态唤醒仅允许推进当前焦点任务卡，不能新建无关任务或定时计划")
+	}
+	if taskID != "" && scope.FocusTaskID != "" && taskID != scope.FocusTaskID {
+		return Fail("orchestrator_scope_violation", 403, "编排态唤醒仅允许操作当前焦点任务卡")
+	}
+	return nil
+}
+
+func normalizeDelegationFiles(args *DelegationArgs) error {
+	if args.Files == nil {
+		return nil
+	}
+	if len(args.AttachmentIDs)+len(args.AttachmentPaths) != 0 {
+		return Fail("invalid_file_ref", 400, "不要同时使用新旧文件字段")
+	}
+	ids, paths, err := SplitInputFiles(args.Files)
+	if err != nil {
+		return err
+	}
+	args.AttachmentIDs, args.AttachmentPaths, args.Files = ids, paths, nil
+	return nil
+}
+
+func withDelegationActorContext(ctx context.Context, scope DelegationScope) context.Context {
 	if scope.WebGroup != nil {
 		ctx = WithWebGroupExecution(ctx, *scope.WebGroup)
 	}
 	if scope.Channel != nil {
 		ctx = WithChannelActor(ctx, *scope.Channel)
 	}
+	return ctx
+}
+
+func (d *Delegation) callAuthorized(ctx context.Context, scope DelegationScope, name string, args DelegationArgs) (any, error) {
+	scope.SourceFilesUnused = args.SourceFilesUnused
+	if scope.ReportOnly && name != "reply_with_files" && name != "select_artifacts_for_delivery" && name != "send_task_detail_link" {
+		return nil, Fail("user_authorization_required", 403, "任务回报只能说明结果或询问用户，业务操作需要用户输入")
+	}
+	if err := checkOrchestratorWakeCall(scope, name, args.TaskID); err != nil {
+		return nil, err
+	}
+	ctx = withDelegationActorContext(ctx, scope)
 	if name == "reply_with_files" {
 		artifacts, ok := d.Store.(interface {
 			AttachReplyFiles(context.Context, DelegationScope, []FileRef) (any, error)
@@ -167,15 +209,8 @@ func (d *Delegation) callAuthorized(ctx context.Context, scope DelegationScope, 
 		}
 		return artifacts.AttachReplyFiles(ctx, scope, args.Files)
 	}
-	if args.Files != nil {
-		if len(args.AttachmentIDs)+len(args.AttachmentPaths) != 0 {
-			return nil, Fail("invalid_file_ref", 400, "不要同时使用新旧文件字段")
-		}
-		ids, paths, err := SplitInputFiles(args.Files)
-		if err != nil {
-			return nil, err
-		}
-		args.AttachmentIDs, args.AttachmentPaths, args.Files = ids, paths, nil
+	if err := normalizeDelegationFiles(&args); err != nil {
+		return nil, err
 	}
 	switch name {
 	case "start_sub_session", "inspect_sub_session", "send_to_sub_session", "stop_sub_session":
@@ -211,6 +246,11 @@ func (d *Delegation) callAuthorized(ctx context.Context, scope DelegationScope, 
 	v, err := d.delegatedTaskTarget(ctx, scope, args)
 	if err != nil {
 		return nil, err
+	}
+	if v.TaskID != nil {
+		if err = checkOrchestratorWakeCall(scope, name, *v.TaskID); err != nil {
+			return nil, err
+		}
 	}
 	switch name {
 	case "get_session":

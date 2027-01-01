@@ -5,6 +5,8 @@ import { NTabs, NTabPane } from 'naive-ui';
 import PlatformModelsPanel from './PlatformModelsPanel.vue';
 import PlatformSkillsPanel from './PlatformSkillsPanel.vue';
 import PlatformPluginsPanel from './PlatformPluginsPanel.vue';
+import PlatformSandboxesPanel from './PlatformSandboxesPanel.vue';
+import PlatformEventRoutesPanel from './PlatformEventRoutesPanel.vue';
 import { useSummaryLanguage } from '../composables/useResourcePanel';
 import { t } from '../i18n';
 import ResourceDirectory from './ResourceDirectory.vue';
@@ -13,7 +15,7 @@ const language = useSummaryLanguage();
 
 const props = defineProps<{ platformAdmin?:boolean; initialTab?: string | undefined; targetId?: string | undefined }>();
 defineEmits<{ navigate: [view: string, tab: string, employeeId: string] }>();
-const validResourceTabs = ['models', 'skills', 'mcp', 'directory'] as const;
+const validResourceTabs = ['models', 'skills', 'mcp', 'sandboxes', 'events', 'directory'] as const;
 type ResourceTabKey = (typeof validResourceTabs)[number];
 function normalizeResourceTab(tab?: string): ResourceTabKey {
   if (tab === 'packages') return 'mcp';
@@ -31,6 +33,8 @@ watch(() => [props.initialTab, props.targetId], () => { activeTab.value = normal
       <NTabPane name="models" :tab="t('resources.tabs.models')"><PlatformModelsPanel /></NTabPane>
       <NTabPane name="skills" :tab="t('resources.tabs.skills')"><PlatformSkillsPanel v-model:language="language" :platform-admin="!!platformAdmin" :target-id="initialTab === 'skills' ? targetId : undefined" /></NTabPane>
       <NTabPane name="mcp" :tab="t('resources.tabs.plugins')"><PlatformPluginsPanel v-model:language="language" :platform-admin="!!platformAdmin" :target-id="initialTab === 'mcp' ? targetId : undefined" /></NTabPane>
+      <NTabPane name="sandboxes" :tab="t('resources.tabs.sandboxes')"><PlatformSandboxesPanel /></NTabPane>
+      <NTabPane name="events" :tab="t('resources.tabs.events')"><PlatformEventRoutesPanel /></NTabPane>
       <NTabPane name="directory" :tab="t('resources.tabs.directory')"><ResourceDirectory /></NTabPane>
     </NTabs>
   </div>

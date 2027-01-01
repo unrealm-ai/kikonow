@@ -36,6 +36,7 @@ type Config struct {
 	ReasoningEffort       string `json:",omitempty"`
 	MCP                   map[string]any
 	Chat                  bool
+	EnableTaskCompaction  bool
 	PlanOnly              bool
 	Skills                []string
 	SkillCatalogue        string
@@ -70,7 +71,7 @@ func (c Config) maxOutputTokens() int {
 func (c Config) compactionSettings() map[string]any {
 	window := c.contextWindow()
 	settings := map[string]any{}
-	if c.Chat {
+	if c.Chat || c.EnableTaskCompaction {
 		settings["enabled"] = !c.PlanOnly
 	}
 	// Keep Pi's native threshold above the chat extension's 80% start
@@ -156,22 +157,22 @@ func (c Config) prepare() ([]string, error) {
 	if !ok || c.Model.ID == "" || c.Model.BaseURL == "" {
 		return nil, errors.New("unsupported model configuration")
 	}
-	chatCompaction := c.Chat && !c.PlanOnly
+	compactionEnabled := (c.Chat || c.EnableTaskCompaction) && !c.PlanOnly
 	engineRoot := filepath.Dir(filepath.Dir(c.Launcher))
 	compactionExtension := filepath.Join(engineRoot, "extensions/chat-compaction.mjs")
-	if chatCompaction {
+	if compactionEnabled {
 		if err := checkChatCompactionAssets(engineRoot, compactionExtension); err != nil {
 			return nil, err
 		}
 	}
 	agent := filepath.Join(c.RuntimeDirectory, "agent")
-	if err := c.writeAgentFiles(agent, api, chatCompaction); err != nil {
+	if err := c.writeAgentFiles(agent, api, compactionEnabled); err != nil {
 		return nil, err
 	}
-	return c.buildEnvironment(agent, engineRoot, compactionExtension, chatCompaction)
+	return c.buildEnvironment(agent, engineRoot, compactionExtension, compactionEnabled)
 }
 
-func (c Config) writeAgentFiles(agent, api string, chatCompaction bool) error {
+func (c Config) writeAgentFiles(agent, api string, _ bool) error {
 	meta, thinkingLevel, err := c.resolveThinking(api)
 	if err != nil {
 		return err

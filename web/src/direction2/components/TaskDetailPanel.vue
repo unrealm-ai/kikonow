@@ -13,6 +13,7 @@ import type { TaskArtifact } from '../api/public-task';
 import type { Page } from '../api/manager';
 import { D2ApiError } from '../api/client';
 import TaskCard from './TaskCard.vue';
+import TaskPlanDagView from './TaskPlanDagView.vue';
 import TaskRelatedCards from './TaskRelatedCards.vue';
 import TaskCardComments from './TaskCardComments.vue';
 import ManagerSessionPanel from './ManagerSessionPanel.vue';
@@ -640,6 +641,7 @@ onUnmounted(() => {
 
     <template v-if="detail?.card && (detail.inline || detail.card_facts_only)">
       <TaskCard show-audience :workspace="workspaceId" :task="detail" @changed="refresh()" />
+      <TaskPlanDagView v-if="workspaceId" :workspace-id="workspaceId" :task-id="detail.task_id" :refresh-key="detail.card.version" />
       <TaskCardComments v-if="!detail.card.shared_only" :key="detail.task_id" :workspace="workspaceId" :task-id="detail.task_id" :version="detail.card.version" :edition="detail.card.edition" :waiting="!!detail.card.waiting_confirmation" @submitted="commandAccepted" />
     </template>
     <div v-else-if="guest && guestTask && !guestFullAccess" class="public-summary-shell">
@@ -713,6 +715,7 @@ onUnmounted(() => {
         <!-- Left / Primary Pane: Sequential Agent Stream -->
         <div v-show="showDualSurface ? !narrow || !mobileSurface : tab === 'process'" class="process">
           <TaskCard show-audience v-if="detail?.card" :workspace="workspaceId" :task="detail" @changed="refresh()" />
+          <TaskPlanDagView v-if="workspaceId && detail" :workspace-id="workspaceId" :task-id="detail.task_id" :refresh-key="detail.card?.version" />
           <TaskCardComments v-if="detail?.card && !detail.card.shared_only" :key="detail.task_id" :workspace="workspaceId" :task-id="detail.task_id" :version="detail.card.version" :edition="detail.card.edition" :waiting="!!detail.card.waiting_confirmation" @submitted="commandAccepted" />
           <PublishedTaskImages v-if="!detail?.card && detail?.images?.length" :workspace="workspaceId" :task="detail.task_id" :images="detail.images" />
           <PublishedTaskVideos v-if="!detail?.card && detail?.videos?.length" :workspace="workspaceId" :task="detail.task_id" :videos="detail.videos" />

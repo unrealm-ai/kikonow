@@ -454,6 +454,9 @@ func (s *Sandboxes) release(ctx context.Context, slot *sandboxSlot, v environmen
 	if err = s.Backend.SandboxState(ctx, v, "stopped"); err != nil {
 		return err
 	}
+	if reclaim && v.DestroyFiles {
+		s.cleanupDestroyedSandbox(v)
+	}
 	if p != nil {
 		slot.instance = nil
 	}
@@ -461,6 +464,26 @@ func (s *Sandboxes) release(ctx context.Context, slot *sandboxSlot, v environmen
 		slot.retiredGen = v.Generation
 	}
 	return nil
+}
+
+func (s *Sandboxes) cleanupDestroyedSandbox(v environment.Descriptor) {
+	if s.Root == "" || !uuidPattern.MatchString(v.WorkspaceID) || !uuidPattern.MatchString(v.ID) {
+		return
+	}
+	project, err := s.sandboxProjectDir(v)
+	if err == nil {
+		if rel, relErr := filepath.Rel(s.Root, project); relErr == nil && filepath.IsLocal(rel) && rel != "." {
+			if rmErr := os.RemoveAll(project); rmErr != nil && s.Log != nil {
+				s.Log.Warn("Ephemeral sandbox project cleanup failed", "environment_id", v.ID, "error", rmErr)
+			}
+		}
+	}
+	envDir := filepath.Dir(environment.RunnerSessionsDir(s.Root, v.WorkspaceID, v.ID))
+	if rel, relErr := filepath.Rel(s.Root, envDir); relErr == nil && filepath.IsLocal(rel) && rel != "." {
+		if rmErr := os.RemoveAll(envDir); rmErr != nil && s.Log != nil {
+			s.Log.Warn("Ephemeral sandbox state cleanup failed", "environment_id", v.ID, "error", rmErr)
+		}
+	}
 }
 
 func (s *Sandboxes) close(ctx context.Context, p *runnerInstance, reclaim bool) error {
@@ -484,7 +507,15 @@ func (s *Sandboxes) close(ctx context.Context, p *runnerInstance, reclaim bool) 
 }
 
 func sandboxMatches(v environment.Descriptor, w repository.Work) bool {
-	if v.WorkspaceID != w.WorkspaceID || v.AgentID != w.AgentID {
+	if v.WorkspaceID != w.WorkspaceID {
+		return false
+	}
+	if slices.ContainsFunc(v.Sessions, func(m environment.Session) bool {
+		return m.SessionID == w.SessionID && (v.IsWorkspaceOwned() || m.AccessMode != "" || m.IsolationMode != "")
+	}) {
+		return true
+	}
+	if v.IsWorkspaceOwned() || v.AgentID != w.AgentID {
 		return false
 	}
 	if w.TaskSpaceID != "" {

@@ -138,15 +138,19 @@ func (t *sessionTx) needsAssignment() (bool, *dispatchInput, error) {
 // Runners: no Pi/tool window remains and opening another requires a current
 // assignment and a fresh scope from Backend.
 func (t *sessionTx) dispatchSandbox() (string, *string, string, error) {
-	var box, manager string
+	var box string
+	var manager sql.NullString
 	var available, handedOff bool
 	var mode, state string
 	err := t.tx.QueryRowContext(t.ctx, `SELECT b.id,b.manager_engine_id,b.sandbox_mode,b.state,
-		e.accepting AND e.last_seen_at>now()-interval '15 seconds',
-		NOT e.accepting AND b.state IN ('preparing','stopped') AND NOT EXISTS (
-			SELECT 1 FROM manager_sessions s WHERE `+sandboxMembers+` AND `+sandboxUnsettled+`)
-		FROM manager_conversation_sandboxes b JOIN manager_engines e ON e.id=b.manager_engine_id
-		WHERE b.conversation_id=$1 OR b.session_id=$2 FOR UPDATE OF b`,
+		COALESCE(e.accepting AND e.last_seen_at>now()-interval '15 seconds',false),
+		COALESCE(NOT e.accepting AND b.state IN ('preparing','stopped') AND NOT EXISTS (
+			SELECT 1 FROM manager_sessions s WHERE `+sandboxMembers+` AND `+sandboxUnsettled+`),false)
+		FROM manager_conversation_sandboxes b LEFT JOIN manager_engines e ON e.id=b.manager_engine_id
+		WHERE EXISTS(SELECT 1 FROM manager_sandbox_attachments att WHERE att.sandbox_id=b.id AND att.session_id=$2 AND att.state='active')
+		   OR b.conversation_id=$1 OR b.session_id=$2
+		ORDER BY CASE WHEN EXISTS(SELECT 1 FROM manager_sandbox_attachments att WHERE att.sandbox_id=b.id AND att.session_id=$2 AND att.state='active') THEN 0 ELSE 1 END
+		LIMIT 1 FOR UPDATE OF b`,
 		nullID(t.target.Conversation), t.target.Session).Scan(&box, &manager, &mode, &state, &available, &handedOff)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil, "", nil
@@ -154,19 +158,23 @@ func (t *sessionTx) dispatchSandbox() (string, *string, string, error) {
 	if err != nil {
 		return "", nil, "", err
 	}
+	if !manager.Valid {
+		return box, nil, "", nil
+	}
+	mgr := manager.String
 	if mode == "podman" {
 		if state == "unknown" || state == "stopped" {
 			return box, nil, mode, nil
 		}
-		return box, &manager, mode, nil
+		return box, &mgr, mode, nil
 	}
 	if available {
-		return box, &manager, mode, nil
+		return box, &mgr, mode, nil
 	}
 	if !handedOff {
-		stopped, err := t.store.engineStopped(manager)
+		stopped, err := t.store.engineStopped(mgr)
 		if err != nil || !stopped {
-			return box, &manager, mode, err
+			return box, &mgr, mode, err
 		}
 	}
 	return box, nil, mode, nil

@@ -114,11 +114,13 @@ DECLARE root uuid;
 BEGIN
  WITH RECURSIVE chain AS (
   SELECT i.id,i.session_id,i.workspace_id,i.seq,i.submitted_by,i.channel_principal_id,i.channel_generation,
-   i.chat_admission_snapshot IS NOT NULL AS admitted,i.human_request_id,i.process_completion_id,i.video_generation_id,i.report_id,0 AS depth
+   i.chat_admission_snapshot IS NOT NULL AS admitted,i.human_request_id,i.process_completion_id,i.video_generation_id,
+   i.source_kind,i.focus_task_id,0 AS depth
   FROM manager_inputs i JOIN manager_sessions s ON s.id=i.session_id WHERE i.id=$1 AND s.mode='chat'
   UNION ALL
   SELECT src.id,src.session_id,src.workspace_id,src.seq,src.submitted_by,src.channel_principal_id,src.channel_generation,
-   src.chat_admission_snapshot IS NOT NULL,src.human_request_id,src.process_completion_id,src.video_generation_id,src.report_id,chain.depth+1
+   src.chat_admission_snapshot IS NOT NULL,src.human_request_id,src.process_completion_id,src.video_generation_id,
+   src.source_kind,src.focus_task_id,chain.depth+1
   FROM chain JOIN LATERAL (
    SELECT h.authority_input_id AS id FROM manager_human_requests h WHERE h.id=chain.human_request_id
     AND h.resume_input_id=chain.id AND h.session_id=chain.session_id AND h.workspace_id=chain.workspace_id AND h.state IN ('approved','revised')
@@ -129,10 +131,9 @@ BEGIN
    SELECT v.input_id FROM platform_video_generations v WHERE v.id=chain.video_generation_id
     AND v.session_id=chain.session_id AND v.workspace_id=chain.workspace_id AND v.status IN ('ready','failed')
    UNION ALL
-   SELECT r.origin_chat_input_id FROM manager_task_reports r
-    WHERE r.id=chain.report_id AND r.target_input_id=chain.id AND r.target_session_id=chain.session_id
-    AND r.workspace_id=chain.workspace_id AND r.status='admitted'
-    AND manager_admitted_task_report_live(chain.id)
+   SELECT k.source_chat_input_id FROM manager_tasks k WHERE chain.source_kind='orchestrator_wake'
+    AND k.id=chain.focus_task_id AND k.source_chat_session_id=chain.session_id AND k.workspace_id=chain.workspace_id
+    AND k.source_chat_input_id IS NOT NULL
   ) origin ON NOT chain.admitted AND chain.depth<16
   JOIN manager_inputs src ON src.id=origin.id AND src.session_id=chain.session_id AND src.workspace_id=chain.workspace_id
    AND src.seq<chain.seq AND src.submitted_by IS NOT DISTINCT FROM chain.submitted_by
@@ -645,11 +646,19 @@ CREATE TABLE public.manager_human_requests (
     card_gate_released_at timestamp with time zone,
     replaces_request_id uuid,
     replacement_input_id uuid,
+    expires_at timestamp with time zone,
+    reminder_interval_seconds integer,
+    last_reminded_at timestamp with time zone,
+    reminder_count integer DEFAULT 0 NOT NULL,
+    escalation_candidate_id text DEFAULT ''::text NOT NULL,
     CONSTRAINT manager_human_answer_evidence_kind CHECK (((num_nonnulls(answer_input_id, answer_channel_inbox_id) <= 1) AND ((answer_channel_inbox_id IS NULL) OR (answer IS NOT NULL)))),
     CONSTRAINT manager_human_request_replacement_shape CHECK ((((replaces_request_id IS NULL) AND (replacement_input_id IS NULL)) OR ((replaces_request_id IS NOT NULL) AND (replaces_request_id <> id) AND (replacement_input_id IS NOT NULL) AND (card_task_id IS NOT NULL)))),
     CONSTRAINT manager_human_requests_card_shape CHECK (((card_task_id IS NULL) = (card_edition IS NULL))),
     CONSTRAINT manager_human_requests_check CHECK (((answer IS NULL) = (answered_at IS NULL))),
     CONSTRAINT manager_human_requests_check1 CHECK (((state <> 'pending'::text) OR (fenced_at IS NOT NULL))),
+    CONSTRAINT manager_human_requests_escalation_candidate_id_check CHECK ((length(escalation_candidate_id) <= 160)),
+    CONSTRAINT manager_human_requests_reminder_count_check CHECK ((reminder_count >= 0)),
+    CONSTRAINT manager_human_requests_reminder_interval_seconds_check CHECK (((reminder_interval_seconds IS NULL) OR (reminder_interval_seconds >= 60))),
     CONSTRAINT manager_human_requests_rules_version_check CHECK ((rules_version > 0)),
     CONSTRAINT manager_human_requests_state_check CHECK ((state = ANY (ARRAY['preparing'::text, 'pending'::text, 'blocked'::text, 'approved'::text, 'rejected'::text, 'cancelled'::text, 'revised'::text]))),
     CONSTRAINT manager_human_requests_version_check CHECK ((version > 0)),
@@ -711,6 +720,8 @@ CASE
 END) STORED,
     legacy_task_sandbox boolean DEFAULT false NOT NULL,
     task_execution_epoch bigint,
+    session_role text DEFAULT 'ordinary'::text NOT NULL,
+    step_run_id uuid,
     CONSTRAINT manager_session_creator CHECK (((((((created_by IS NOT NULL))::integer + ((channel_created_by IS NOT NULL))::integer) + ((trigger_id IS NOT NULL))::integer) + (system_owned)::integer) = 1)),
     CONSTRAINT manager_session_handoff_task_only CHECK (((NOT card_handoff_execution) OR (mode = 'task'::text))),
     CONSTRAINT manager_session_space_mode CHECK (((task_space_id IS NULL) OR ((mode = 'task'::text) AND (channel_created_by IS NULL) AND ((trigger_id IS NOT NULL) OR ((task_space_agent_epoch IS NOT NULL) AND (task_space_agent_epoch > 0)))))),
@@ -728,6 +739,7 @@ END) STORED,
     CONSTRAINT manager_sessions_mode_check CHECK ((mode = ANY (ARRAY['chat'::text, 'task'::text]))),
     CONSTRAINT manager_sessions_required_actions_check CHECK ((jsonb_typeof(required_actions) = 'array'::text)),
     CONSTRAINT manager_sessions_revision_check CHECK ((revision > 0)),
+    CONSTRAINT manager_sessions_session_role_check CHECK ((session_role = ANY (ARRAY['ordinary'::text, 'swarm_worker'::text, 'reviewer'::text]))),
     CONSTRAINT manager_sessions_title_check CHECK (((length(title) >= 1) AND (length(title) <= 200)))
 );
 
@@ -3116,8 +3128,8 @@ CREATE TABLE public.manager_conversation_sandboxes (
     id uuid NOT NULL,
     workspace_id uuid NOT NULL,
     conversation_id uuid,
-    manager_engine_id uuid NOT NULL,
-    host_id text NOT NULL,
+    manager_engine_id uuid,
+    host_id text,
     state text DEFAULT 'preparing'::text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     task_id uuid,
@@ -3125,10 +3137,28 @@ CREATE TABLE public.manager_conversation_sandboxes (
     sandbox_mode text DEFAULT 'process'::text NOT NULL,
     instance_generation bigint DEFAULT 1 NOT NULL,
     provider_instance_id text,
+    pool_managed boolean DEFAULT false NOT NULL,
+    name text DEFAULT ''::text NOT NULL,
+    lifecycle_kind text DEFAULT 'persistent'::text NOT NULL,
+    repo_kind text DEFAULT 'plain'::text NOT NULL,
+    template_id uuid,
+    keep_alive boolean DEFAULT false NOT NULL,
+    idle_ttl_seconds integer,
+    lifecycle text DEFAULT 'active'::text NOT NULL,
+    created_by uuid,
+    destroyed_at timestamp with time zone,
+    CONSTRAINT manager_conversation_sandboxes_idle_ttl_seconds_check CHECK (((idle_ttl_seconds IS NULL) OR ((idle_ttl_seconds >= 60) AND (idle_ttl_seconds <= 2592000)))),
     CONSTRAINT manager_conversation_sandboxes_instance_generation_check CHECK ((instance_generation > 0)),
+    CONSTRAINT manager_conversation_sandboxes_lifecycle_check CHECK ((lifecycle = ANY (ARRAY['active'::text, 'archived'::text, 'destroyed'::text]))),
+    CONSTRAINT manager_conversation_sandboxes_lifecycle_kind_check CHECK ((lifecycle_kind = ANY (ARRAY['ephemeral'::text, 'persistent'::text]))),
+    CONSTRAINT manager_conversation_sandboxes_name_check CHECK ((length(name) <= 120)),
+    CONSTRAINT manager_conversation_sandboxes_repo_kind_check CHECK ((repo_kind = ANY (ARRAY['plain'::text, 'git'::text]))),
     CONSTRAINT manager_conversation_sandboxes_sandbox_mode_check CHECK ((sandbox_mode = ANY (ARRAY['process'::text, 'podman'::text]))),
     CONSTRAINT manager_conversation_sandboxes_state_check CHECK ((state = ANY (ARRAY['preparing'::text, 'ready'::text, 'stopping'::text, 'stopped'::text, 'unknown'::text]))),
-    CONSTRAINT manager_sandbox_owner CHECK ((((conversation_id IS NOT NULL) AND (task_id IS NULL) AND (session_id IS NULL)) OR ((conversation_id IS NULL) AND ((session_id IS NOT NULL) OR (task_id IS NOT NULL)))))
+    CONSTRAINT manager_sandbox_engine_pair CHECK (((manager_engine_id IS NULL) = (host_id IS NULL))),
+    CONSTRAINT manager_sandbox_engine_required CHECK ((pool_managed OR ((manager_engine_id IS NOT NULL) AND (host_id IS NOT NULL)))),
+    CONSTRAINT manager_sandbox_ephemeral_keep_alive CHECK ((NOT ((lifecycle_kind = 'ephemeral'::text) AND keep_alive))),
+    CONSTRAINT manager_sandbox_owner CHECK ((((NOT pool_managed) AND (((conversation_id IS NOT NULL) AND (task_id IS NULL) AND (session_id IS NULL)) OR ((conversation_id IS NULL) AND ((session_id IS NOT NULL) OR (task_id IS NOT NULL))))) OR (pool_managed AND (conversation_id IS NULL) AND (task_id IS NULL) AND (session_id IS NULL))))
 );
 
 
@@ -3155,6 +3185,34 @@ CREATE TABLE public.manager_dingtalk_proactive_send_observations (
     attempt_token uuid NOT NULL,
     permission_missing boolean NOT NULL,
     CONSTRAINT manager_dingtalk_proactive_send_obs_connection_generation_check CHECK ((connection_generation > 0))
+);
+
+
+--
+-- Name: manager_employee_memories; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_employee_memories (
+    id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    memory_kind text NOT NULL,
+    subject_key text DEFAULT ''::text NOT NULL,
+    title text NOT NULL,
+    content text NOT NULL,
+    structured_facts jsonb DEFAULT '{}'::jsonb NOT NULL,
+    source_ref jsonb DEFAULT '{}'::jsonb NOT NULL,
+    confidence numeric(4,3) DEFAULT 0.800 NOT NULL,
+    valid_until timestamp with time zone,
+    search_text tsvector GENERATED ALWAYS AS (to_tsvector('simple'::regconfig, ((((COALESCE(title, ''::text) || ' '::text) || COALESCE(content, ''::text)) || ' '::text) || COALESCE(subject_key, ''::text)))) STORED,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT manager_employee_memories_confidence_check CHECK (((confidence >= (0)::numeric) AND (confidence <= (1)::numeric))),
+    CONSTRAINT manager_employee_memories_content_check CHECK (((content <> ''::text) AND (length(content) <= 8000))),
+    CONSTRAINT manager_employee_memories_memory_kind_check CHECK ((memory_kind = ANY (ARRAY['episodic'::text, 'org'::text, 'task_card'::text]))),
+    CONSTRAINT manager_employee_memories_subject_key_check CHECK ((length(subject_key) <= 160)),
+    CONSTRAINT manager_employee_memories_title_check CHECK (((title <> ''::text) AND (length(title) <= 200)))
 );
 
 
@@ -3521,6 +3579,8 @@ CREATE TABLE public.manager_inputs (
     chat_lifecycle_epoch bigint,
     web_group_prefix text,
     web_group_reply_reason text,
+    channel_silent boolean DEFAULT false NOT NULL,
+    orchestrator_wake_batch_id uuid,
     CONSTRAINT manager_card_control_supplement CHECK (((NOT card_control_supplement) OR ((source_kind = 'system'::text) AND (focus_task_id IS NOT NULL) AND trigger_agent_loop AND (delivery_mode = 'queue'::text)))),
     CONSTRAINT manager_card_handoff_input CHECK (((card_handoff_id IS NULL) OR ((source_kind = ANY (ARRAY['system'::text, 'human_confirmation'::text])) AND trigger_agent_loop AND (delivery_mode = 'queue'::text)))),
     CONSTRAINT manager_human_resume_input CHECK (((human_request_id IS NULL) OR ((source_kind = 'human_confirmation'::text) AND trigger_agent_loop AND (delivery_mode = 'queue'::text) AND (confirmation_request_id IS NULL)))),
@@ -3535,11 +3595,12 @@ CREATE TABLE public.manager_inputs (
     CONSTRAINT manager_inputs_context_state_check CHECK ((context_state = ANY (ARRAY['pending'::text, 'committed'::text, 'absent'::text, 'unknown'::text]))),
     CONSTRAINT manager_inputs_delivery_mode_check CHECK ((delivery_mode = ANY (ARRAY['steer'::text, 'queue'::text]))),
     CONSTRAINT manager_inputs_seq_check CHECK ((seq > 0)),
-    CONSTRAINT manager_inputs_source_kind_check CHECK ((source_kind = ANY (ARRAY['user'::text, 'task_report'::text, 'task_result'::text, 'system'::text, 'human_confirmation'::text, 'work_item_assignment'::text, 'work_item_result'::text, 'work_item_amendment'::text]))),
+    CONSTRAINT manager_inputs_source_kind_check CHECK ((source_kind = ANY (ARRAY['user'::text, 'task_report'::text, 'task_result'::text, 'system'::text, 'human_confirmation'::text, 'work_item_assignment'::text, 'work_item_result'::text, 'work_item_amendment'::text, 'orchestrator_wake'::text]))),
     CONSTRAINT manager_inputs_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'started'::text, 'processed'::text, 'canceled'::text, 'rejected'::text]))),
     CONSTRAINT manager_inputs_text_check CHECK (((length(text) <= 65536) AND ((length(text) >= 1) OR (jsonb_array_length(attachments) > 0)))),
     CONSTRAINT manager_inputs_workspace_mcp_actor CHECK (((workspace_mcp_version IS NULL) OR ((workspace_mcp_version > 0) AND (submitted_by IS NOT NULL)))),
     CONSTRAINT manager_notification_context_only CHECK (((notification_id IS NULL) OR ((delivery_mode = 'queue'::text) AND (((NOT trigger_agent_loop) AND (report_id IS NULL)) OR (trigger_agent_loop AND (source_kind = 'task_report'::text) AND (report_id IS NOT NULL)))))),
+    CONSTRAINT manager_orchestrator_wake_input CHECK (((source_kind <> 'orchestrator_wake'::text) OR ((focus_task_id IS NOT NULL) AND trigger_agent_loop AND (delivery_mode = 'queue'::text)))),
     CONSTRAINT manager_report_source CHECK (((source_kind = 'task_report'::text) = (report_id IS NOT NULL))),
     CONSTRAINT manager_retired_legacy_work_input CHECK (((NOT retired_legacy_work) OR ((source_kind = 'system'::text) AND (NOT trigger_agent_loop) AND (NOT report_enabled) AND (work_assignment_id IS NULL) AND (work_submission_id IS NULL) AND (status = ANY (ARRAY['processed'::text, 'rejected'::text, 'canceled'::text]))))),
     CONSTRAINT manager_task_result_server_source CHECK (((source_kind <> 'task_result'::text) OR ((notification_id IS NOT NULL) AND (NOT trigger_agent_loop)))),
@@ -3577,6 +3638,87 @@ CREATE TABLE public.manager_report_artifacts (
 
 
 --
+-- Name: manager_sandbox_attachments; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_sandbox_attachments (
+    id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    sandbox_id uuid NOT NULL,
+    session_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    access_mode text DEFAULT 'rw'::text NOT NULL,
+    isolation_mode text DEFAULT 'shared'::text NOT NULL,
+    worktree_rel_path text DEFAULT ''::text NOT NULL,
+    worktree_branch text DEFAULT ''::text NOT NULL,
+    write_scopes text[] DEFAULT '{}'::text[] NOT NULL,
+    state text DEFAULT 'active'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    released_at timestamp with time zone,
+    CONSTRAINT manager_sandbox_attachments_access_mode_check CHECK ((access_mode = ANY (ARRAY['rw'::text, 'ro'::text]))),
+    CONSTRAINT manager_sandbox_attachments_check CHECK (((access_mode <> 'ro'::text) OR ((isolation_mode = 'shared'::text) AND (cardinality(write_scopes) = 0)))),
+    CONSTRAINT manager_sandbox_attachments_check1 CHECK (((isolation_mode <> 'git_worktree'::text) OR ((worktree_rel_path <> ''::text) AND (worktree_branch <> ''::text)))),
+    CONSTRAINT manager_sandbox_attachments_check2 CHECK (((isolation_mode = 'git_worktree'::text) OR ((worktree_rel_path = ''::text) AND (worktree_branch = ''::text)))),
+    CONSTRAINT manager_sandbox_attachments_check3 CHECK (((isolation_mode <> 'dir_lock'::text) OR (cardinality(write_scopes) > 0))),
+    CONSTRAINT manager_sandbox_attachments_check4 CHECK (((state = 'released'::text) = (released_at IS NOT NULL))),
+    CONSTRAINT manager_sandbox_attachments_isolation_mode_check CHECK ((isolation_mode = ANY (ARRAY['shared'::text, 'git_worktree'::text, 'dir_lock'::text]))),
+    CONSTRAINT manager_sandbox_attachments_state_check CHECK ((state = ANY (ARRAY['active'::text, 'released'::text]))),
+    CONSTRAINT manager_sandbox_attachments_worktree_branch_check CHECK ((length(worktree_branch) <= 256)),
+    CONSTRAINT manager_sandbox_attachments_worktree_rel_path_check CHECK ((length(worktree_rel_path) <= 256))
+);
+
+
+--
+-- Name: manager_sandbox_templates; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_sandbox_templates (
+    id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    name text NOT NULL,
+    description text DEFAULT ''::text NOT NULL,
+    image_ref text DEFAULT ''::text NOT NULL,
+    memory_mb integer DEFAULT 2048 NOT NULL,
+    pids_limit integer DEFAULT 256 NOT NULL,
+    network_policy text DEFAULT 'private'::text NOT NULL,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT manager_sandbox_templates_description_check CHECK ((length(description) <= 1000)),
+    CONSTRAINT manager_sandbox_templates_image_ref_check CHECK ((length(image_ref) <= 512)),
+    CONSTRAINT manager_sandbox_templates_memory_mb_check CHECK (((memory_mb >= 256) AND (memory_mb <= 65536))),
+    CONSTRAINT manager_sandbox_templates_name_check CHECK (((name <> ''::text) AND (length(name) <= 120))),
+    CONSTRAINT manager_sandbox_templates_network_policy_check CHECK ((network_policy = ANY (ARRAY['private'::text, 'none'::text]))),
+    CONSTRAINT manager_sandbox_templates_pids_limit_check CHECK (((pids_limit >= 32) AND (pids_limit <= 4096)))
+);
+
+
+--
+-- Name: manager_session_compaction_checkpoints; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_session_compaction_checkpoints (
+    id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    session_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    harness text DEFAULT 'pi'::text NOT NULL,
+    turn_count integer DEFAULT 0 NOT NULL,
+    estimated_tokens integer DEFAULT 0 NOT NULL,
+    context_window integer DEFAULT 200000 NOT NULL,
+    summary text NOT NULL,
+    preserved_task_cards jsonb DEFAULT '[]'::jsonb NOT NULL,
+    extracted_memory_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT manager_session_compaction_checkpoints_context_window_check CHECK ((context_window > 0)),
+    CONSTRAINT manager_session_compaction_checkpoints_estimated_tokens_check CHECK ((estimated_tokens >= 0)),
+    CONSTRAINT manager_session_compaction_checkpoints_harness_check CHECK ((length(harness) <= 64)),
+    CONSTRAINT manager_session_compaction_checkpoints_summary_check CHECK (((summary <> ''::text) AND (length(summary) <= 16000))),
+    CONSTRAINT manager_session_compaction_checkpoints_turn_count_check CHECK ((turn_count >= 0))
+);
+
+
+--
 -- Name: manager_session_events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3600,6 +3742,32 @@ CREATE TABLE public.manager_session_plugin_tools (
     tools jsonb NOT NULL,
     snapshot_id uuid NOT NULL,
     CONSTRAINT manager_session_plugin_tools_tools_check CHECK ((jsonb_typeof(tools) = 'array'::text))
+);
+
+
+--
+-- Name: manager_step_capability_leases; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_step_capability_leases (
+    id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    task_id uuid NOT NULL,
+    step_run_id uuid NOT NULL,
+    session_id uuid NOT NULL,
+    granted_by_agent_id uuid NOT NULL,
+    target_agent_id uuid NOT NULL,
+    origin_input_id uuid,
+    leased_skills jsonb DEFAULT '[]'::jsonb NOT NULL,
+    leased_plugins jsonb DEFAULT '[]'::jsonb NOT NULL,
+    builtin_profile text DEFAULT 'rw_full'::text NOT NULL,
+    cli_scopes text[] DEFAULT '{}'::text[] NOT NULL,
+    synthesized_capabilities jsonb DEFAULT '{"packages": []}'::jsonb NOT NULL,
+    state text DEFAULT 'active'::text NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    revoked_at timestamp with time zone,
+    CONSTRAINT manager_step_capability_leases_builtin_profile_check CHECK ((builtin_profile = ANY (ARRAY['rw_full'::text, 'rw_no_bash'::text, 'ro_no_bash'::text]))),
+    CONSTRAINT manager_step_capability_leases_state_check CHECK ((state = ANY (ARRAY['active'::text, 'revoked'::text, 'expired'::text])))
 );
 
 
@@ -3817,6 +3985,47 @@ CREATE TABLE public.manager_task_detail_operations (
 
 
 --
+-- Name: manager_task_plan_edges; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_task_plan_edges (
+    plan_version_id uuid NOT NULL,
+    from_node_key text NOT NULL,
+    to_node_key text NOT NULL,
+    edge_kind text DEFAULT 'depends_on'::text NOT NULL,
+    CONSTRAINT manager_task_plan_edges_check CHECK ((from_node_key <> to_node_key)),
+    CONSTRAINT manager_task_plan_edges_edge_kind_check CHECK ((edge_kind = ANY (ARRAY['depends_on'::text, 'reject_return'::text]))),
+    CONSTRAINT manager_task_plan_edges_from_node_key_check CHECK ((from_node_key ~ '^[a-zA-Z0-9_-]{1,64}$'::text)),
+    CONSTRAINT manager_task_plan_edges_to_node_key_check CHECK ((to_node_key ~ '^[a-zA-Z0-9_-]{1,64}$'::text))
+);
+
+
+--
+-- Name: manager_task_plan_nodes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_task_plan_nodes (
+    id uuid NOT NULL,
+    plan_version_id uuid NOT NULL,
+    node_key text NOT NULL,
+    title text NOT NULL,
+    node_kind text DEFAULT 'swarm_agent'::text NOT NULL,
+    worker_archetype text DEFAULT ''::text NOT NULL,
+    target_employee_id uuid,
+    status text DEFAULT 'pending'::text NOT NULL,
+    sandbox_policy jsonb DEFAULT '{}'::jsonb NOT NULL,
+    capability_lease_spec jsonb DEFAULT '{}'::jsonb NOT NULL,
+    ordinal integer DEFAULT 0 NOT NULL,
+    CONSTRAINT manager_task_plan_nodes_node_key_check CHECK ((node_key ~ '^[a-zA-Z0-9_-]{1,64}$'::text)),
+    CONSTRAINT manager_task_plan_nodes_node_kind_check CHECK ((node_kind = ANY (ARRAY['swarm_agent'::text, 'employee_review'::text, 'human_gate'::text, 'planned_wave'::text]))),
+    CONSTRAINT manager_task_plan_nodes_ordinal_check CHECK ((ordinal >= 0)),
+    CONSTRAINT manager_task_plan_nodes_status_check CHECK ((status = ANY (ARRAY['pending'::text, 'ready'::text, 'running'::text, 'passed'::text, 'rejected'::text, 'blocked'::text, 'waiting_human'::text, 'skipped'::text, 'canceled'::text]))),
+    CONSTRAINT manager_task_plan_nodes_title_check CHECK (((title <> ''::text) AND (length(title) <= 120))),
+    CONSTRAINT manager_task_plan_nodes_worker_archetype_check CHECK ((length(worker_archetype) <= 64))
+);
+
+
+--
 -- Name: manager_task_plan_operations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3830,6 +4039,30 @@ CREATE TABLE public.manager_task_plan_operations (
     action text NOT NULL,
     created_at timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT manager_task_plan_operations_action_check CHECK ((action = ANY (ARRAY['create_todo'::text, 'start_todo'::text, 'cancel_todo'::text, 'supplement_todo'::text])))
+);
+
+
+--
+-- Name: manager_task_plan_versions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_task_plan_versions (
+    id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    task_id uuid NOT NULL,
+    edition integer NOT NULL,
+    plan_version integer NOT NULL,
+    parent_version integer,
+    change_reason text DEFAULT ''::text NOT NULL,
+    summary text DEFAULT ''::text NOT NULL,
+    created_by_turn_id uuid,
+    snapshot jsonb DEFAULT '{}'::jsonb NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT manager_task_plan_versions_change_reason_check CHECK ((length(change_reason) <= 500)),
+    CONSTRAINT manager_task_plan_versions_edition_check CHECK ((edition > 0)),
+    CONSTRAINT manager_task_plan_versions_parent_version_check CHECK (((parent_version IS NULL) OR (parent_version >= 0))),
+    CONSTRAINT manager_task_plan_versions_plan_version_check CHECK ((plan_version > 0)),
+    CONSTRAINT manager_task_plan_versions_summary_check CHECK ((length(summary) <= 400))
 );
 
 
@@ -3921,6 +4154,57 @@ CREATE TABLE public.manager_task_spaces (
 
 
 --
+-- Name: manager_task_step_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_task_step_runs (
+    id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    task_id uuid NOT NULL,
+    edition integer NOT NULL,
+    plan_version integer NOT NULL,
+    node_key text NOT NULL,
+    attempt integer NOT NULL,
+    session_role text DEFAULT 'swarm_worker'::text NOT NULL,
+    worker_archetype text DEFAULT ''::text NOT NULL,
+    agent_id uuid NOT NULL,
+    session_id uuid,
+    sandbox_id uuid,
+    sandbox_attachment_id uuid,
+    capability_lease_id uuid,
+    batch_id uuid,
+    status text DEFAULT 'running'::text NOT NULL,
+    output_summary text DEFAULT ''::text NOT NULL,
+    output_artifacts jsonb DEFAULT '[]'::jsonb NOT NULL,
+    git_branch text DEFAULT ''::text NOT NULL,
+    git_commit text DEFAULT ''::text NOT NULL,
+    blocker_code text DEFAULT ''::text NOT NULL,
+    blocker_detail text DEFAULT ''::text NOT NULL,
+    review_verdict text DEFAULT ''::text NOT NULL,
+    review_comments jsonb DEFAULT '[]'::jsonb NOT NULL,
+    human_request_id uuid,
+    started_at timestamp with time zone DEFAULT now() NOT NULL,
+    finished_at timestamp with time zone,
+    timeout_seconds integer DEFAULT 1800 NOT NULL,
+    watchdog_notified_at timestamp with time zone,
+    CONSTRAINT manager_task_step_runs_attempt_check CHECK ((attempt > 0)),
+    CONSTRAINT manager_task_step_runs_blocker_code_check CHECK ((length(blocker_code) <= 64)),
+    CONSTRAINT manager_task_step_runs_blocker_detail_check CHECK ((length(blocker_detail) <= 4000)),
+    CONSTRAINT manager_task_step_runs_edition_check CHECK ((edition > 0)),
+    CONSTRAINT manager_task_step_runs_git_branch_check CHECK ((length(git_branch) <= 256)),
+    CONSTRAINT manager_task_step_runs_git_commit_check CHECK ((length(git_commit) <= 128)),
+    CONSTRAINT manager_task_step_runs_node_key_check CHECK ((node_key ~ '^[a-zA-Z0-9_-]{1,64}$'::text)),
+    CONSTRAINT manager_task_step_runs_output_summary_check CHECK ((length(output_summary) <= 8000)),
+    CONSTRAINT manager_task_step_runs_plan_version_check CHECK ((plan_version > 0)),
+    CONSTRAINT manager_task_step_runs_review_verdict_check CHECK ((review_verdict = ANY (ARRAY[''::text, 'approved'::text, 'rejected'::text]))),
+    CONSTRAINT manager_task_step_runs_session_role_check CHECK ((session_role = ANY (ARRAY['swarm_worker'::text, 'reviewer'::text]))),
+    CONSTRAINT manager_task_step_runs_status_check CHECK ((status = ANY (ARRAY['running'::text, 'passed'::text, 'rejected'::text, 'blocked'::text, 'failed'::text, 'canceled'::text]))),
+    CONSTRAINT manager_task_step_runs_timeout_seconds_check CHECK (((timeout_seconds > 0) AND (timeout_seconds <= 86400))),
+    CONSTRAINT manager_task_step_runs_worker_archetype_check CHECK ((length(worker_archetype) <= 64))
+);
+
+
+--
 -- Name: manager_tasks; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -3950,11 +4234,17 @@ CREATE TABLE public.manager_tasks (
     execution_task_space_id uuid GENERATED ALWAYS AS (COALESCE(task_space_id, handoff_task_space_id)) STORED,
     card_creator_user_id uuid,
     card_creator_principal_id uuid,
+    auto_wake_count integer DEFAULT 0 NOT NULL,
+    auto_wake_budget integer DEFAULT 15 NOT NULL,
+    due_at timestamp with time zone,
+    due_notified_at timestamp with time zone,
     CONSTRAINT manager_card_single_creator CHECK ((num_nonnulls(card_creator_user_id, card_creator_principal_id) <= 1)),
     CONSTRAINT manager_task_handoff_space_origin CHECK (((handoff_task_space_id IS NULL) OR ((task_space_id IS NULL) AND (conversation_id IS NOT NULL) AND (card_title IS NOT NULL)))),
     CONSTRAINT manager_task_space_owner CHECK (((conversation_id IS NULL) <> (task_space_id IS NULL))),
     CONSTRAINT manager_task_space_source CHECK (((task_space_id IS NULL) OR ((source_chat_session_id IS NULL) AND (source_chat_input_id IS NULL)))),
     CONSTRAINT manager_task_trigger CHECK ((((trigger_id IS NULL) = (trigger_version IS NULL)) AND ((trigger_id IS NULL) OR ((task_space_id IS NOT NULL) AND (trigger_version > 0))))),
+    CONSTRAINT manager_tasks_auto_wake_budget_check CHECK (((auto_wake_budget >= 0) AND (auto_wake_budget <= 200))),
+    CONSTRAINT manager_tasks_auto_wake_count_check CHECK ((auto_wake_count >= 0)),
     CONSTRAINT manager_tasks_card_edition_check CHECK ((card_edition > 0)),
     CONSTRAINT manager_tasks_card_version_check CHECK ((card_version > 0)),
     CONSTRAINT manager_tasks_planned_attachments_check CHECK ((jsonb_typeof(planned_attachments) = 'array'::text)),
@@ -4441,6 +4731,58 @@ CREATE TABLE public.manager_work_notice_targets (
     trigger_notice_id uuid,
     channel_delivery_id uuid,
     status text NOT NULL
+);
+
+
+--
+-- Name: manager_workspace_event_deliveries; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_workspace_event_deliveries (
+    id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    route_id uuid,
+    external_event_id text DEFAULT ''::text NOT NULL,
+    source_kind text DEFAULT 'custom'::text NOT NULL,
+    event_type text DEFAULT ''::text NOT NULL,
+    payload jsonb DEFAULT '{}'::jsonb NOT NULL,
+    status text NOT NULL,
+    dispatched_session_id uuid,
+    dispatched_input_id uuid,
+    error_message text DEFAULT ''::text NOT NULL,
+    received_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT manager_workspace_event_deliveries_error_message_check CHECK ((length(error_message) <= 1000)),
+    CONSTRAINT manager_workspace_event_deliveries_event_type_check CHECK ((length(event_type) <= 120)),
+    CONSTRAINT manager_workspace_event_deliveries_external_event_id_check CHECK ((length(external_event_id) <= 160)),
+    CONSTRAINT manager_workspace_event_deliveries_source_kind_check CHECK ((length(source_kind) <= 64)),
+    CONSTRAINT manager_workspace_event_deliveries_status_check CHECK ((status = ANY (ARRAY['accepted'::text, 'matched'::text, 'unmatched'::text, 'failed'::text])))
+);
+
+
+--
+-- Name: manager_workspace_event_routes; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.manager_workspace_event_routes (
+    id uuid NOT NULL,
+    workspace_id uuid NOT NULL,
+    name text NOT NULL,
+    source_kind text DEFAULT 'custom'::text NOT NULL,
+    event_type text DEFAULT ''::text NOT NULL,
+    match_rules jsonb DEFAULT '[]'::jsonb NOT NULL,
+    target_agent_id uuid NOT NULL,
+    prompt_template text DEFAULT ''::text NOT NULL,
+    secret_hash text DEFAULT ''::text NOT NULL,
+    enabled boolean DEFAULT true NOT NULL,
+    created_by uuid,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT manager_workspace_event_routes_event_type_check CHECK ((length(event_type) <= 120)),
+    CONSTRAINT manager_workspace_event_routes_match_rules_check CHECK ((jsonb_typeof(match_rules) = 'array'::text)),
+    CONSTRAINT manager_workspace_event_routes_name_check CHECK (((name <> ''::text) AND (length(name) <= 120))),
+    CONSTRAINT manager_workspace_event_routes_prompt_template_check CHECK ((length(prompt_template) <= 4000)),
+    CONSTRAINT manager_workspace_event_routes_secret_hash_check CHECK ((length(secret_hash) <= 128)),
+    CONSTRAINT manager_workspace_event_routes_source_kind_check CHECK ((source_kind = ANY (ARRAY['webhook'::text, 'github'::text, 'gitlab'::text, 'feishu'::text, 'dingtalk'::text, 'custom'::text])))
 );
 
 
@@ -6643,6 +6985,26 @@ CREATE TABLE public.platform_work_receivers (
 
 
 --
+-- Name: platform_workspace_employee_resource_policies; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.platform_workspace_employee_resource_policies (
+    workspace_id uuid NOT NULL,
+    agent_id uuid NOT NULL,
+    skill_policy text DEFAULT 'all_workspace'::text NOT NULL,
+    skill_ids uuid[] DEFAULT '{}'::uuid[] NOT NULL,
+    plugin_policy text DEFAULT 'all_workspace'::text NOT NULL,
+    plugin_tool_ceilings jsonb DEFAULT '{}'::jsonb NOT NULL,
+    sandbox_policy jsonb DEFAULT '{"allow_ephemeral": true, "default_access_mode": "rw", "allowed_persistent_sandbox_ids": []}'::jsonb NOT NULL,
+    separation_of_duties jsonb DEFAULT '{"allowed_reviewer_ids": [], "require_review_before_plugins": [], "require_human_gate_before_plugins": []}'::jsonb NOT NULL,
+    updated_by uuid,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT platform_workspace_employee_resource_polici_plugin_policy_check CHECK ((plugin_policy = ANY (ARRAY['all_workspace'::text, 'allowlist'::text, 'denylist'::text]))),
+    CONSTRAINT platform_workspace_employee_resource_policie_skill_policy_check CHECK ((skill_policy = ANY (ARRAY['all_workspace'::text, 'allowlist'::text, 'denylist'::text])))
+);
+
+
+--
 -- Name: platform_workspace_mcp_events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -7030,6 +7392,14 @@ ALTER TABLE ONLY public.manager_conversation_sandboxes
 
 
 --
+-- Name: manager_conversation_sandboxes manager_conversation_sandboxes_workspace_id_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_conversation_sandboxes
+    ADD CONSTRAINT manager_conversation_sandboxes_workspace_id_id_key UNIQUE (workspace_id, id);
+
+
+--
 -- Name: manager_conversations manager_conversations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -7067,6 +7437,14 @@ ALTER TABLE ONLY public.manager_delegation_attachment_retries
 
 ALTER TABLE ONLY public.manager_dingtalk_proactive_send_observations
     ADD CONSTRAINT manager_dingtalk_proactive_send_observations_pkey PRIMARY KEY (binding_id);
+
+
+--
+-- Name: manager_employee_memories manager_employee_memories_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_employee_memories
+    ADD CONSTRAINT manager_employee_memories_pkey PRIMARY KEY (id);
 
 
 --
@@ -7358,6 +7736,46 @@ ALTER TABLE ONLY public.manager_task_reports
 
 
 --
+-- Name: manager_sandbox_attachments manager_sandbox_attachments_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_sandbox_attachments
+    ADD CONSTRAINT manager_sandbox_attachments_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: manager_sandbox_templates manager_sandbox_templates_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_sandbox_templates
+    ADD CONSTRAINT manager_sandbox_templates_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: manager_sandbox_templates manager_sandbox_templates_workspace_id_id_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_sandbox_templates
+    ADD CONSTRAINT manager_sandbox_templates_workspace_id_id_key UNIQUE (workspace_id, id);
+
+
+--
+-- Name: manager_sandbox_templates manager_sandbox_templates_workspace_id_name_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_sandbox_templates
+    ADD CONSTRAINT manager_sandbox_templates_workspace_id_name_key UNIQUE (workspace_id, name);
+
+
+--
+-- Name: manager_session_compaction_checkpoints manager_session_compaction_checkpoints_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_session_compaction_checkpoints
+    ADD CONSTRAINT manager_session_compaction_checkpoints_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: manager_session_events manager_session_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -7395,6 +7813,14 @@ ALTER TABLE ONLY public.manager_sessions
 
 ALTER TABLE ONLY public.manager_sessions
     ADD CONSTRAINT manager_sessions_workspace_id_id_key UNIQUE (workspace_id, id);
+
+
+--
+-- Name: manager_step_capability_leases manager_step_capability_leases_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_step_capability_leases
+    ADD CONSTRAINT manager_step_capability_leases_pkey PRIMARY KEY (id);
 
 
 --
@@ -7558,11 +7984,51 @@ ALTER TABLE ONLY public.manager_task_detail_operations
 
 
 --
+-- Name: manager_task_plan_edges manager_task_plan_edges_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_plan_edges
+    ADD CONSTRAINT manager_task_plan_edges_pkey PRIMARY KEY (plan_version_id, from_node_key, to_node_key, edge_kind);
+
+
+--
+-- Name: manager_task_plan_nodes manager_task_plan_nodes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_plan_nodes
+    ADD CONSTRAINT manager_task_plan_nodes_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: manager_task_plan_nodes manager_task_plan_nodes_plan_version_id_node_key_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_plan_nodes
+    ADD CONSTRAINT manager_task_plan_nodes_plan_version_id_node_key_key UNIQUE (plan_version_id, node_key);
+
+
+--
 -- Name: manager_task_plan_operations manager_task_plan_operations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.manager_task_plan_operations
     ADD CONSTRAINT manager_task_plan_operations_pkey PRIMARY KEY (workspace_id, source_session_id, actor_id, request_key);
+
+
+--
+-- Name: manager_task_plan_versions manager_task_plan_versions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_plan_versions
+    ADD CONSTRAINT manager_task_plan_versions_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: manager_task_plan_versions manager_task_plan_versions_task_id_edition_plan_version_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_plan_versions
+    ADD CONSTRAINT manager_task_plan_versions_task_id_edition_plan_version_key UNIQUE (task_id, edition, plan_version);
 
 
 --
@@ -7627,6 +8093,22 @@ ALTER TABLE ONLY public.manager_task_spaces
 
 ALTER TABLE ONLY public.manager_task_spaces
     ADD CONSTRAINT manager_task_spaces_workspace_id_id_key UNIQUE (workspace_id, id);
+
+
+--
+-- Name: manager_task_step_runs manager_task_step_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_step_runs
+    ADD CONSTRAINT manager_task_step_runs_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: manager_task_step_runs manager_task_step_runs_task_id_edition_node_key_attempt_key; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_step_runs
+    ADD CONSTRAINT manager_task_step_runs_task_id_edition_node_key_attempt_key UNIQUE (task_id, edition, node_key, attempt);
 
 
 --
@@ -8011,6 +8493,22 @@ ALTER TABLE ONLY public.manager_work_items
 
 ALTER TABLE ONLY public.manager_work_notice_targets
     ADD CONSTRAINT manager_work_notice_targets_pkey PRIMARY KEY (event_id, conversation_id);
+
+
+--
+-- Name: manager_workspace_event_deliveries manager_workspace_event_deliveries_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_workspace_event_deliveries
+    ADD CONSTRAINT manager_workspace_event_deliveries_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: manager_workspace_event_routes manager_workspace_event_routes_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_workspace_event_routes
+    ADD CONSTRAINT manager_workspace_event_routes_pkey PRIMARY KEY (id);
 
 
 --
@@ -9254,6 +9752,14 @@ ALTER TABLE ONLY public.platform_work_receivers
 
 
 --
+-- Name: platform_workspace_employee_resource_policies platform_workspace_employee_resource_policies_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_workspace_employee_resource_policies
+    ADD CONSTRAINT platform_workspace_employee_resource_policies_pkey PRIMARY KEY (workspace_id, agent_id);
+
+
+--
 -- Name: platform_workspace_mcp_events platform_workspace_mcp_events_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -9482,10 +9988,38 @@ CREATE UNIQUE INDEX manager_confirmation_answer ON public.manager_inputs USING b
 
 
 --
+-- Name: manager_conversation_sandboxes_pool_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_conversation_sandboxes_pool_idx ON public.manager_conversation_sandboxes USING btree (workspace_id, created_at DESC, id DESC) WHERE pool_managed;
+
+
+--
 -- Name: manager_conversations_list; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX manager_conversations_list ON public.manager_conversations USING btree (workspace_id, COALESCE(last_message_at, created_at) DESC, id DESC) WHERE ((web_group_id IS NULL) AND (channel_binding_id IS NULL));
+
+
+--
+-- Name: manager_employee_memories_lookup_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_employee_memories_lookup_idx ON public.manager_employee_memories USING btree (workspace_id, agent_id, memory_kind, updated_at DESC);
+
+
+--
+-- Name: manager_employee_memories_search_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_employee_memories_search_idx ON public.manager_employee_memories USING gin (search_text);
+
+
+--
+-- Name: manager_employee_memories_subject_uniq; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX manager_employee_memories_subject_uniq ON public.manager_employee_memories USING btree (workspace_id, agent_id, memory_kind, subject_key) WHERE (subject_key <> ''::text);
 
 
 --
@@ -9636,6 +10170,27 @@ CREATE INDEX manager_report_candidates ON public.manager_inputs USING btree (fin
 
 
 --
+-- Name: manager_sandbox_attachments_active_session_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX manager_sandbox_attachments_active_session_idx ON public.manager_sandbox_attachments USING btree (session_id) WHERE (state = 'active'::text);
+
+
+--
+-- Name: manager_sandbox_attachments_sandbox_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_sandbox_attachments_sandbox_idx ON public.manager_sandbox_attachments USING btree (sandbox_id, state, created_at DESC);
+
+
+--
+-- Name: manager_sandbox_templates_workspace_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_sandbox_templates_workspace_idx ON public.manager_sandbox_templates USING btree (workspace_id, created_at DESC, id DESC);
+
+
+--
 -- Name: manager_schedule_actor_operation; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -9657,10 +10212,17 @@ CREATE UNIQUE INDEX manager_schedule_trigger_operation ON public.manager_chat_sc
 
 
 --
+-- Name: manager_session_compaction_checkpoints_session_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_session_compaction_checkpoints_session_idx ON public.manager_session_compaction_checkpoints USING btree (session_id, created_at DESC, id DESC);
+
+
+--
 -- Name: manager_sessions_current_task; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX manager_sessions_current_task ON public.manager_sessions USING btree (task_id) WHERE (card_released_at IS NULL);
+CREATE UNIQUE INDEX manager_sessions_current_task ON public.manager_sessions USING btree (task_id) WHERE ((card_released_at IS NULL) AND (session_role = 'ordinary'::text));
 
 
 --
@@ -9671,10 +10233,31 @@ CREATE INDEX manager_sessions_list ON public.manager_sessions USING btree (works
 
 
 --
+-- Name: manager_sessions_step_run_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX manager_sessions_step_run_idx ON public.manager_sessions USING btree (step_run_id) WHERE (step_run_id IS NOT NULL);
+
+
+--
 -- Name: manager_sessions_waiting; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX manager_sessions_waiting ON public.manager_sessions USING btree (id) WHERE (required_actions <> '[]'::jsonb);
+
+
+--
+-- Name: manager_step_capability_leases_active_session_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX manager_step_capability_leases_active_session_idx ON public.manager_step_capability_leases USING btree (session_id) WHERE (state = 'active'::text);
+
+
+--
+-- Name: manager_step_capability_leases_task_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_step_capability_leases_task_idx ON public.manager_step_capability_leases USING btree (task_id, created_at DESC);
 
 
 --
@@ -9741,6 +10324,13 @@ CREATE UNIQUE INDEX manager_task_handoff_space_unique ON public.manager_tasks US
 
 
 --
+-- Name: manager_task_plan_versions_task_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_task_plan_versions_task_idx ON public.manager_task_plan_versions USING btree (task_id, edition, plan_version DESC);
+
+
+--
 -- Name: manager_task_progress_latest_idx; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -9766,6 +10356,20 @@ CREATE INDEX manager_task_reports_received ON public.manager_task_reports USING 
 --
 
 CREATE INDEX manager_task_space_sessions ON public.manager_sessions USING btree (task_space_id, created_at, id) WHERE (task_space_id IS NOT NULL);
+
+
+--
+-- Name: manager_task_step_runs_session_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_task_step_runs_session_idx ON public.manager_task_step_runs USING btree (session_id) WHERE (session_id IS NOT NULL);
+
+
+--
+-- Name: manager_task_step_runs_task_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_task_step_runs_task_idx ON public.manager_task_step_runs USING btree (task_id, edition, started_at DESC, id DESC);
 
 
 --
@@ -9927,6 +10531,20 @@ CREATE UNIQUE INDEX manager_work_first_input ON public.manager_inputs USING btre
 --
 
 CREATE UNIQUE INDEX manager_work_items_active_root ON public.manager_work_items USING btree (root_session_id) WHERE (status = ANY (ARRAY['working'::text, 'awaiting_acceptance'::text, 'blocked'::text]));
+
+
+--
+-- Name: manager_workspace_event_deliveries_ws_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_workspace_event_deliveries_ws_idx ON public.manager_workspace_event_deliveries USING btree (workspace_id, received_at DESC, id DESC);
+
+
+--
+-- Name: manager_workspace_event_routes_ws_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX manager_workspace_event_routes_ws_idx ON public.manager_workspace_event_routes USING btree (workspace_id, enabled, created_at DESC);
 
 
 --
@@ -11016,11 +11634,27 @@ ALTER TABLE ONLY public.manager_conversation_sandboxes
 
 
 --
+-- Name: manager_conversation_sandboxes manager_conversation_sandboxes_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_conversation_sandboxes
+    ADD CONSTRAINT manager_conversation_sandboxes_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.platform_accounts(id) ON DELETE SET NULL;
+
+
+--
 -- Name: manager_conversation_sandboxes manager_conversation_sandboxes_manager_engine_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.manager_conversation_sandboxes
     ADD CONSTRAINT manager_conversation_sandboxes_manager_engine_id_fkey FOREIGN KEY (manager_engine_id) REFERENCES public.manager_engines(id);
+
+
+--
+-- Name: manager_conversation_sandboxes manager_conversation_sandboxes_template_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_conversation_sandboxes
+    ADD CONSTRAINT manager_conversation_sandboxes_template_fkey FOREIGN KEY (workspace_id, template_id) REFERENCES public.manager_sandbox_templates(workspace_id, id) ON DELETE SET NULL (template_id);
 
 
 --
@@ -11101,6 +11735,22 @@ ALTER TABLE ONLY public.manager_delegation_attachment_retries
 
 ALTER TABLE ONLY public.manager_dingtalk_proactive_send_observations
     ADD CONSTRAINT manager_dingtalk_proactive_send_observations_binding_id_fkey FOREIGN KEY (binding_id) REFERENCES public.platform_channel_bindings(id) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_employee_memories manager_employee_memories_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_employee_memories
+    ADD CONSTRAINT manager_employee_memories_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.platform_accounts(id) ON DELETE SET NULL;
+
+
+--
+-- Name: manager_employee_memories manager_employee_memories_workspace_id_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_employee_memories
+    ADD CONSTRAINT manager_employee_memories_workspace_id_agent_id_fkey FOREIGN KEY (workspace_id, agent_id) REFERENCES public.platform_agents(workspace_id, id) ON DELETE CASCADE;
 
 
 --
@@ -11640,11 +12290,51 @@ ALTER TABLE ONLY public.manager_report_artifacts
 
 
 --
+-- Name: manager_sandbox_attachments manager_sandbox_attachments_workspace_id_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_sandbox_attachments
+    ADD CONSTRAINT manager_sandbox_attachments_workspace_id_agent_id_fkey FOREIGN KEY (workspace_id, agent_id) REFERENCES public.platform_agents(workspace_id, id) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_sandbox_attachments manager_sandbox_attachments_workspace_id_sandbox_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_sandbox_attachments
+    ADD CONSTRAINT manager_sandbox_attachments_workspace_id_sandbox_id_fkey FOREIGN KEY (workspace_id, sandbox_id) REFERENCES public.manager_conversation_sandboxes(workspace_id, id) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_sandbox_attachments manager_sandbox_attachments_workspace_id_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_sandbox_attachments
+    ADD CONSTRAINT manager_sandbox_attachments_workspace_id_session_id_fkey FOREIGN KEY (workspace_id, session_id) REFERENCES public.manager_sessions(workspace_id, id) ON DELETE CASCADE;
+
+
+--
 -- Name: manager_conversation_sandboxes manager_sandbox_task_fk; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.manager_conversation_sandboxes
     ADD CONSTRAINT manager_sandbox_task_fk FOREIGN KEY (workspace_id, task_id) REFERENCES public.manager_tasks(workspace_id, id);
+
+
+--
+-- Name: manager_sandbox_templates manager_sandbox_templates_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_sandbox_templates
+    ADD CONSTRAINT manager_sandbox_templates_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.platform_accounts(id) ON DELETE SET NULL;
+
+
+--
+-- Name: manager_sandbox_templates manager_sandbox_templates_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_sandbox_templates
+    ADD CONSTRAINT manager_sandbox_templates_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.platform_workspaces(id) ON DELETE CASCADE;
 
 
 --
@@ -11661,6 +12351,22 @@ ALTER TABLE ONLY public.manager_sessions
 
 ALTER TABLE ONLY public.manager_sessions
     ADD CONSTRAINT manager_session_card_execution_space_fk FOREIGN KEY (workspace_id, task_space_id, task_id) REFERENCES public.manager_tasks(workspace_id, execution_task_space_id, id);
+
+
+--
+-- Name: manager_session_compaction_checkpoints manager_session_compaction_checkpo_workspace_id_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_session_compaction_checkpoints
+    ADD CONSTRAINT manager_session_compaction_checkpo_workspace_id_session_id_fkey FOREIGN KEY (workspace_id, session_id) REFERENCES public.manager_sessions(workspace_id, id) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_session_compaction_checkpoints manager_session_compaction_checkpoin_workspace_id_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_session_compaction_checkpoints
+    ADD CONSTRAINT manager_session_compaction_checkpoin_workspace_id_agent_id_fkey FOREIGN KEY (workspace_id, agent_id) REFERENCES public.platform_agents(workspace_id, id) ON DELETE CASCADE;
 
 
 --
@@ -11749,6 +12455,38 @@ ALTER TABLE ONLY public.manager_sessions
 
 ALTER TABLE ONLY public.manager_sessions
     ADD CONSTRAINT manager_sessions_workspace_id_task_origin_conversation_id__fkey FOREIGN KEY (workspace_id, task_origin_conversation_id, task_id) REFERENCES public.manager_tasks(workspace_id, conversation_id, id);
+
+
+--
+-- Name: manager_step_capability_leases manager_step_capability_lease_workspace_id_granted_by_agen_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_step_capability_leases
+    ADD CONSTRAINT manager_step_capability_lease_workspace_id_granted_by_agen_fkey FOREIGN KEY (workspace_id, granted_by_agent_id) REFERENCES public.platform_agents(workspace_id, id);
+
+
+--
+-- Name: manager_step_capability_leases manager_step_capability_lease_workspace_id_target_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_step_capability_leases
+    ADD CONSTRAINT manager_step_capability_lease_workspace_id_target_agent_id_fkey FOREIGN KEY (workspace_id, target_agent_id) REFERENCES public.platform_agents(workspace_id, id);
+
+
+--
+-- Name: manager_step_capability_leases manager_step_capability_leases_workspace_id_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_step_capability_leases
+    ADD CONSTRAINT manager_step_capability_leases_workspace_id_session_id_fkey FOREIGN KEY (workspace_id, session_id) REFERENCES public.manager_sessions(workspace_id, id) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_step_capability_leases manager_step_capability_leases_workspace_id_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_step_capability_leases
+    ADD CONSTRAINT manager_step_capability_leases_workspace_id_task_id_fkey FOREIGN KEY (workspace_id, task_id) REFERENCES public.manager_tasks(workspace_id, id) ON DELETE CASCADE;
 
 
 --
@@ -12008,6 +12746,38 @@ ALTER TABLE ONLY public.manager_task_detail_operations
 
 
 --
+-- Name: manager_task_plan_edges manager_task_plan_edges_plan_version_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_plan_edges
+    ADD CONSTRAINT manager_task_plan_edges_plan_version_id_fkey FOREIGN KEY (plan_version_id) REFERENCES public.manager_task_plan_versions(id) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_task_plan_edges manager_task_plan_edges_plan_version_id_from_node_key_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_plan_edges
+    ADD CONSTRAINT manager_task_plan_edges_plan_version_id_from_node_key_fkey FOREIGN KEY (plan_version_id, from_node_key) REFERENCES public.manager_task_plan_nodes(plan_version_id, node_key) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_task_plan_edges manager_task_plan_edges_plan_version_id_to_node_key_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_plan_edges
+    ADD CONSTRAINT manager_task_plan_edges_plan_version_id_to_node_key_fkey FOREIGN KEY (plan_version_id, to_node_key) REFERENCES public.manager_task_plan_nodes(plan_version_id, node_key) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_task_plan_nodes manager_task_plan_nodes_plan_version_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_plan_nodes
+    ADD CONSTRAINT manager_task_plan_nodes_plan_version_id_fkey FOREIGN KEY (plan_version_id) REFERENCES public.manager_task_plan_versions(id) ON DELETE CASCADE;
+
+
+--
 -- Name: manager_task_plan_operations manager_task_plan_operations_source_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -12029,6 +12799,14 @@ ALTER TABLE ONLY public.manager_task_plan_operations
 
 ALTER TABLE ONLY public.manager_task_plan_operations
     ADD CONSTRAINT manager_task_plan_operations_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.platform_workspaces(id);
+
+
+--
+-- Name: manager_task_plan_versions manager_task_plan_versions_workspace_id_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_plan_versions
+    ADD CONSTRAINT manager_task_plan_versions_workspace_id_task_id_fkey FOREIGN KEY (workspace_id, task_id) REFERENCES public.manager_tasks(workspace_id, id) ON DELETE CASCADE;
 
 
 --
@@ -12141,6 +12919,62 @@ ALTER TABLE ONLY public.manager_task_spaces
 
 ALTER TABLE ONLY public.manager_task_spaces
     ADD CONSTRAINT manager_task_spaces_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.platform_workspaces(id);
+
+
+--
+-- Name: manager_task_step_runs manager_task_step_runs_capability_lease_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_step_runs
+    ADD CONSTRAINT manager_task_step_runs_capability_lease_fkey FOREIGN KEY (capability_lease_id) REFERENCES public.manager_step_capability_leases(id) ON DELETE SET NULL;
+
+
+--
+-- Name: manager_task_step_runs manager_task_step_runs_human_request_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_step_runs
+    ADD CONSTRAINT manager_task_step_runs_human_request_id_fkey FOREIGN KEY (human_request_id) REFERENCES public.manager_human_requests(id) ON DELETE SET NULL;
+
+
+--
+-- Name: manager_task_step_runs manager_task_step_runs_sandbox_attachment_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_step_runs
+    ADD CONSTRAINT manager_task_step_runs_sandbox_attachment_id_fkey FOREIGN KEY (sandbox_attachment_id) REFERENCES public.manager_sandbox_attachments(id) ON DELETE SET NULL;
+
+
+--
+-- Name: manager_task_step_runs manager_task_step_runs_workspace_id_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_step_runs
+    ADD CONSTRAINT manager_task_step_runs_workspace_id_agent_id_fkey FOREIGN KEY (workspace_id, agent_id) REFERENCES public.platform_agents(workspace_id, id);
+
+
+--
+-- Name: manager_task_step_runs manager_task_step_runs_workspace_id_sandbox_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_step_runs
+    ADD CONSTRAINT manager_task_step_runs_workspace_id_sandbox_id_fkey FOREIGN KEY (workspace_id, sandbox_id) REFERENCES public.manager_conversation_sandboxes(workspace_id, id) ON DELETE SET NULL;
+
+
+--
+-- Name: manager_task_step_runs manager_task_step_runs_workspace_id_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_step_runs
+    ADD CONSTRAINT manager_task_step_runs_workspace_id_session_id_fkey FOREIGN KEY (workspace_id, session_id) REFERENCES public.manager_sessions(workspace_id, id) ON DELETE SET NULL;
+
+
+--
+-- Name: manager_task_step_runs manager_task_step_runs_workspace_id_task_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_task_step_runs
+    ADD CONSTRAINT manager_task_step_runs_workspace_id_task_id_fkey FOREIGN KEY (workspace_id, task_id) REFERENCES public.manager_tasks(workspace_id, id) ON DELETE CASCADE;
 
 
 --
@@ -12765,6 +13599,62 @@ ALTER TABLE ONLY public.manager_work_notice_targets
 
 ALTER TABLE ONLY public.manager_work_notice_targets
     ADD CONSTRAINT manager_work_notice_targets_trigger_notice_id_fkey FOREIGN KEY (trigger_notice_id) REFERENCES public.manager_trigger_notifications(id);
+
+
+--
+-- Name: manager_workspace_event_deliveries manager_workspace_event_deliveries_dispatched_input_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_workspace_event_deliveries
+    ADD CONSTRAINT manager_workspace_event_deliveries_dispatched_input_id_fkey FOREIGN KEY (dispatched_input_id) REFERENCES public.manager_inputs(id) ON DELETE SET NULL;
+
+
+--
+-- Name: manager_workspace_event_deliveries manager_workspace_event_deliveries_dispatched_session_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_workspace_event_deliveries
+    ADD CONSTRAINT manager_workspace_event_deliveries_dispatched_session_id_fkey FOREIGN KEY (dispatched_session_id) REFERENCES public.manager_sessions(id) ON DELETE SET NULL;
+
+
+--
+-- Name: manager_workspace_event_deliveries manager_workspace_event_deliveries_route_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_workspace_event_deliveries
+    ADD CONSTRAINT manager_workspace_event_deliveries_route_id_fkey FOREIGN KEY (route_id) REFERENCES public.manager_workspace_event_routes(id) ON DELETE SET NULL;
+
+
+--
+-- Name: manager_workspace_event_deliveries manager_workspace_event_deliveries_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_workspace_event_deliveries
+    ADD CONSTRAINT manager_workspace_event_deliveries_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.platform_workspaces(id) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_workspace_event_routes manager_workspace_event_route_workspace_id_target_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_workspace_event_routes
+    ADD CONSTRAINT manager_workspace_event_route_workspace_id_target_agent_id_fkey FOREIGN KEY (workspace_id, target_agent_id) REFERENCES public.platform_agents(workspace_id, id) ON DELETE CASCADE;
+
+
+--
+-- Name: manager_workspace_event_routes manager_workspace_event_routes_created_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_workspace_event_routes
+    ADD CONSTRAINT manager_workspace_event_routes_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.platform_accounts(id) ON DELETE SET NULL;
+
+
+--
+-- Name: manager_workspace_event_routes manager_workspace_event_routes_workspace_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.manager_workspace_event_routes
+    ADD CONSTRAINT manager_workspace_event_routes_workspace_id_fkey FOREIGN KEY (workspace_id) REFERENCES public.platform_workspaces(id) ON DELETE CASCADE;
 
 
 --
@@ -14357,6 +15247,22 @@ ALTER TABLE ONLY public.platform_wecom_verifications
 
 ALTER TABLE ONLY public.platform_work_receivers
     ADD CONSTRAINT platform_work_receivers_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES public.platform_agents(id);
+
+
+--
+-- Name: platform_workspace_employee_resource_policies platform_workspace_employee_resource_policies_updated_by_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_workspace_employee_resource_policies
+    ADD CONSTRAINT platform_workspace_employee_resource_policies_updated_by_fkey FOREIGN KEY (updated_by) REFERENCES public.platform_accounts(id) ON DELETE SET NULL;
+
+
+--
+-- Name: platform_workspace_employee_resource_policies platform_workspace_employee_resource_workspace_id_agent_id_fkey; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.platform_workspace_employee_resource_policies
+    ADD CONSTRAINT platform_workspace_employee_resource_workspace_id_agent_id_fkey FOREIGN KEY (workspace_id, agent_id) REFERENCES public.platform_agents(workspace_id, id) ON DELETE CASCADE;
 
 
 --

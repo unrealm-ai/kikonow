@@ -23,6 +23,8 @@ func (s *Server) internalRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/mcp/plugin-connections/{connection_id}", s.pluginRelay)
 	mux.HandleFunc("POST /api/internal/v1/task-results/callback", s.internal(s.taskResult))
 	mux.HandleFunc("POST /api/internal/v1/sessions/{session_id}/process-completions", s.internal(s.processCompletions))
+	mux.HandleFunc("POST /api/internal/v1/sessions/{session_id}/compaction-checkpoints", s.internal(s.saveCompactionCheckpoint))
+	mux.HandleFunc("GET /api/internal/v1/sessions/{session_id}/compaction-checkpoints/latest", s.internal(s.latestCompactionCheckpoint))
 	mux.HandleFunc("POST /api/internal/v1/sessions/{session_id}/cli-environment", s.internalCredential(s.cliEnvironment, s.cliCredential))
 	mux.HandleFunc("POST /api/internal/v1/sessions/{session_id}/capability-calls", s.internalCredential(s.capabilityCall, s.capabilityCredential))
 	mux.HandleFunc("GET /api/internal/v1/engines/{engine_id}/sandboxes", s.internal(s.sandboxes))
@@ -235,10 +237,12 @@ func (s *Server) resolveHarnessResources(ctx context.Context, actor string, id s
 }
 
 func (s *Server) signHarnessToolCredentials(ctx context.Context, actor, inputID string, feishuCLI, wecomCLI bool, id service.DelegationIdentity, v *service.HarnessConfig) error {
-	s.prepareFeishuCLI(ctx, v, id, feishuCLI)
-	s.prepareWecomCLI(v, id, wecomCLI)
-	if err := s.prepareKikoCLI(ctx, v, actor, id); err != nil {
-		return err
+	if !v.BuiltinBashDisabled() {
+		s.prepareFeishuCLI(ctx, v, id, feishuCLI)
+		s.prepareWecomCLI(v, id, wecomCLI)
+		if err := s.prepareKikoCLI(ctx, v, actor, id); err != nil {
+			return err
+		}
 	}
 	if v.EmployeeResourcesAllowed() {
 		if err := s.signBusinessCredentials(v, id); err != nil {
@@ -299,7 +303,7 @@ func nativeTurnScopedHarness(harness string) bool {
 }
 
 func (s *Server) signResourceCredentials(v *service.HarnessConfig, id service.DelegationIdentity) error {
-	if digest := platform.CLIAccountDigest(v.Resources.CLIAccounts); digest != "" && allowsCLI(*v) && service.ValidID(v.InputID) {
+	if digest := platform.CLIAccountDigest(v.Resources.CLIAccounts); digest != "" && allowsCLI(*v) && !v.SandboxReadOnly() && service.ValidID(v.InputID) {
 		signed, err := service.SignChatCapability(s.EngineToken+"/cli/"+digest, v.InputID, id)
 		if err != nil {
 			return err

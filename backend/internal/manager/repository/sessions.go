@@ -623,7 +623,18 @@ func (t *sessionTx) insertInput(v service.Input, webPrefix string) (service.Inpu
 	if err == nil {
 		err = t.queueIncompatibleSteer(&v)
 	}
+	if err == nil {
+		err = t.resetAutoWakeOnHumanInput(v)
+	}
 	return v, err
+}
+
+func (t *sessionTx) resetAutoWakeOnHumanInput(v service.Input) error {
+	if v.SourceKind != "user" || !*v.TriggerAgentLoop {
+		return nil
+	}
+	_, err := t.tx.ExecContext(t.ctx, `UPDATE manager_tasks SET auto_wake_count=0 WHERE workspace_id=$1 AND source_chat_session_id=$2 AND auto_wake_count>0`, t.target.Workspace, t.target.Session)
+	return err
 }
 func (t *sessionTx) FindDedup(v service.Dedup) (*service.Dedup, error) {
 	var found service.Dedup
