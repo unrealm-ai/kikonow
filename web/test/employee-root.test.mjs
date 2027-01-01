@@ -142,6 +142,66 @@ test('Market is the first and default destination, but explicit links still open
  }
 });
 
+for (const [action, navigation] of [
+  ['放弃修改并离开', 'back'],
+  ['保存并离开', 'back'],
+  ['取消 (继续编辑)', 'back'],
+  ['保存并离开', 'hashchange'],
+]) {
+ test(`Unsaved workspace edits handle the browser history target on ${navigation} with ${action}`, async () => {
+  const ws = {id:'w', name:'Workspace', role:'owner', version:1};
+  const saves = [];
+  globalThis.fetch = async (url, init = {}) => {
+    if (url === '/api/v1/me') return Response.json({user:{id:'u', name:'Owner', email:'owner@example.test'}});
+    if (url.includes('/api/v1/workspaces?')) return Response.json({items:[ws], total:1});
+    if (url === '/api/v1/workspaces/w') {
+      if (init.method === 'PATCH') {
+        const {name} = JSON.parse(init.body);
+        saves.push(name);
+        return Response.json({...ws, name, version:2});
+      }
+      return Response.json(ws);
+    }
+    if (url.endsWith('/human-requests')) return Response.json({items:[], total:0});
+    return Response.json({error:{code:'not_found', message:'Missing'}}, {status:404});
+  };
+  const settings = '#/?ws=w&view=settings';
+  const approvals = '#/?ws=w&view=tasks&sub=approvals';
+  window.history.replaceState(null, '', '/' + settings);
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const app = createApp(RootApp);
+  app.mount(host);
+  try {
+    await pause(); await pause();
+    const input = host.querySelector('input[placeholder="输入工作区名称"]');
+    input.value = 'Edited';
+    input.dispatchEvent(new window.Event('input', {bubbles:true}));
+    await pause();
+    const oldURL = window.location.href;
+    const length = window.history.length;
+    window.history.replaceState(null, '', '/' + approvals);
+    const newURL = window.location.href;
+    // Back may deliver both events for the same destination.
+    if (navigation === 'back') window.dispatchEvent(new window.PopStateEvent('popstate'));
+    window.dispatchEvent(new window.HashChangeEvent('hashchange', {oldURL, newURL}));
+    await pause();
+    assert.equal(window.location.hash, settings);
+    const button = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === action);
+    button.click(); await pause(); await pause();
+    assert.deepEqual(saves, action === '保存并离开' ? ['Edited'] : []);
+    assert.equal(window.history.length, length);
+    if (action === '取消 (继续编辑)') {
+      assert.equal(window.location.hash, settings);
+      assert.ok(input.isConnected && input.value === 'Edited');
+    } else {
+      assert.equal(host.querySelector('.module-tabs .n-tabs-tab--active')?.textContent.trim(), '待我确认');
+      assert.equal(window.location.hash, approvals);
+    }
+  } finally { app.unmount(); host.remove(); await pause(); }
+ });
+}
+
 test('Registration opens the correct home for direct, referral and workspace invites; existing login preserves deep links',async()=>{
  const ws={id:'new-personal',name:'Personal',role:'owner',version:1};
  const invited={id:'invited-team',name:'Invited Team',role:'member',version:1};

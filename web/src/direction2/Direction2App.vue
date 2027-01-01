@@ -851,7 +851,7 @@ function handleHashChange() {
   if (shellStatus.value !== 'ready') return;
   const routeState = readStateFromHash();
   const resolved = resolveNavigationTarget(routeState.view, routeState.sub);
-  const applyFromHash = () => {
+  const applyFromHash = (restoreDestination = false) => {
     isApplyingHash = true;
     try {
       setCrossWorkspaceTask(routeState);
@@ -865,15 +865,19 @@ function handleHashChange() {
     const normalizedAdminRoute =
       (routeState.view === 'platform-admin' || (routeState.view === 'settings' && routeState.sub === 'platform-admin')) &&
       (routeState.view !== currentView.value || routeState.sub !== subParam.value);
-    if (normalizedAdminRoute) syncUrlHash(true);
+    if (restoreDestination || normalizedAdminRoute) syncUrlHash(true);
   };
   const stayingInPlatformAdmin =
     currentView.value === 'platform-admin' &&
     resolved.view === 'platform-admin' &&
     (!routeState.ws || routeState.ws === activeWorkspaceId.value);
   if (!stayingInPlatformAdmin && activeDraftGuard.value?.hasUnsaved()) {
+    const requestedUrl = window.location.href;
     syncUrlHash(true);
-    runWithUnsavedGuard(applyFromHash);
+    // The hashchange following popstate can see the restored editor URL.
+    // Keep the pending destination when that happens.
+    if (showShellUnsavedModal.value && requestedUrl === window.location.href) return;
+    runWithUnsavedGuard(() => applyFromHash(true));
   } else {
     applyFromHash();
   }
