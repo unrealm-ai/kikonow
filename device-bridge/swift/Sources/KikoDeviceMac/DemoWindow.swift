@@ -5,9 +5,9 @@ import KikoDeviceCore
 /// An isolated echo form for real server tests without Accessibility access to any other app.
 @MainActor
 package final class DemoWindow: NSObject, NSWindowDelegate, WindowDriver {
-    private let window = NSWindow(
+    private let window = NSPanel(
         contentRect: NSRect(x: 0, y: 0, width: 420, height: 200),
-        styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        styleMask: [.titled, .closable, .nonactivatingPanel], backing: .buffered, defer: false)
     private let field = NSTextField(string: "")
     private let output = NSTextField(labelWithString: "")
     private lazy var button = NSButton(title: "", target: self, action: #selector(echo))
@@ -23,9 +23,13 @@ package final class DemoWindow: NSObject, NSWindowDelegate, WindowDriver {
         self.bridge = bridge
         super.init()
         window.isReleasedWhenClosed = false
+        window.hidesOnDeactivate = false
+        window.becomesKeyOnlyIfNeeded = true
+        field.isEditable = false
+        field.isSelectable = false
         window.delegate = self
         window.title = english ? "Kiko Device Test Form" : "Kiko 设备测试表单"
-        field.placeholderString = english ? "Enter a test phrase" : "输入测试短句"
+        field.placeholderString = english ? "Waiting for the device to enter text" : "等待设备填写测试文本"
         field.setAccessibilityLabel(english ? "Input" : "输入")
         output.setAccessibilityLabel(english ? "Result" : "结果")
         button.title = english ? "Echo" : "回显"

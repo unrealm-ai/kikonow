@@ -41,7 +41,7 @@
 - [Engine 与 Pi RPC 运行时](../agent-engine/docs/session-runtime.md)
 - [Runner 常驻管理与 stdio MCP 代理](../sandbox-runner/docs/runtime-and-mcp.md)（stdio Gateway 后续实现）
 - [builtin MCP 工具复用与接入](../sandbox-runner/docs/builtin-mcp.md)
-- [Swift 设备共享与云端员工接入](proposal/swift-device-bridge.md)（独立 CLI、客户端嵌入、设备管理和隔离验收）
+- [设备共享与云端员工接入](proposal/swift-device-bridge.md)（[TypeScript CLI](../device-bridge/README.md)、[stdio 宿主协议](../device-bridge/docs/host-protocol.md)、[Swift 包及 CLI](../device-bridge/swift/README.md)、[共享验收脚本](../device-bridge/e2e/verify.sh)）
 - [最小会话底座运行说明](operations/minimal-agent-runtime.md)：机器契约及当前限制以此为准
 
 ## 接口与协议

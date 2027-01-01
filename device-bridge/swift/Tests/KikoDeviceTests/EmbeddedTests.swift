@@ -3,7 +3,7 @@ import KikoDeviceCore
 import KikoDeviceFiles
 import Testing
 
-// Driven by TestSwiftDeviceBridgeEndToEnd. This host imports only public APIs.
+// Driven by TestDeviceBridgeEndToEnd. This host imports only public APIs.
 // A private, short-lived fixture supplies a loopback-only test login.
 @Test(.enabled(if: ProcessInfo.processInfo.environment["KIKO_DEVICE_EMBEDDED_FIXTURE"] != nil))
 func embeddedLoginSharesOnlyThisWorkspace() async throws {

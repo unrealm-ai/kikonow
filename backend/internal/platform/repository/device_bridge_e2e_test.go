@@ -30,29 +30,43 @@ import (
 )
 
 // Only the model is scripted. Run the actual server, database, Engine, Pi,
-// Runner, Swift CLI (including interactive login) and system wc.
-func TestSwiftDeviceBridgeEndToEnd(t *testing.T) {
+// Runner, selected device CLI (including interactive login) and system wc.
+func TestDeviceBridgeEndToEnd(t *testing.T) {
 	if os.Getenv("KIKO_RUNTIME_E2E") != "1" {
 		t.Skip("set KIKO_RUNTIME_E2E=1 and build device-bridge first")
 	}
 	db, models, workspace, actor := modelFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
-	t.Cleanup(cancel)
 	dir := t.TempDir()
 	root, err := filepath.Abs("../../../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cli := filepath.Join(root, "device-bridge/.build/debug/kiko-device")
+	impl := os.Getenv("KIKO_TEST_DEVICE_IMPL")
+	var cli string
+	switch impl {
+	case "", "ts":
+		impl = "ts"
+		cli = filepath.Join(root, "device-bridge/ts/dist/main.js")
+	case "swift":
+		cli = filepath.Join(root, "device-bridge/swift/.build/debug/kiko-device")
+	default:
+		t.Fatal("KIKO_TEST_DEVICE_IMPL must be ts or swift")
+	}
 	if binary := os.Getenv("KIKO_TEST_DEVICE_BINARY"); binary != "" {
 		cli, err = filepath.Abs(binary)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err = os.Stat(cli); err != nil {
-		t.Fatal("run swift build --package-path device-bridge first")
+	if info, e := os.Stat(cli); e != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0111 == 0 {
+		t.Fatalf("missing device executable, run sh device-bridge/e2e/verify.sh %s or set KIKO_TEST_DEVICE_BINARY", impl)
 	}
+	t.Logf("Device implementation: %s", impl)
+	// A cold Go link can dominate the test on development machines. Build the
+	// services before starting the interactive, time-limited scenario.
+	buildDeviceServices(t, root, dir)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	t.Cleanup(cancel)
 	shared := filepath.Join(dir, "shared")
 	if err = os.Mkdir(shared, 0700); err != nil {
 		t.Fatal(err)
@@ -134,7 +148,7 @@ func TestSwiftDeviceBridgeEndToEnd(t *testing.T) {
 					return v
 				}
 			}
-			t.Fatalf("missing Swift field %s (%v)", key, scanner.Err())
+			t.Fatalf("missing %s CLI field %s (%v)", impl, key, scanner.Err())
 			return ""
 		}
 		code := field("user_code")
@@ -231,7 +245,7 @@ func TestSwiftDeviceBridgeEndToEnd(t *testing.T) {
 		chat(first, "hidden")
 	}
 	if os.Getenv("KIKO_TEST_DEVICE_EMBEDDED") == "1" {
-		id, wait := startEmbeddedDevice(t, ctx, dir, root, origin, workspace, token, func() string {
+		id, wait := startEmbeddedDevice(t, ctx, dir, root, impl, cli, origin, workspace, token, func() string {
 			for _, it := range call("GET", base+"/devices?q=Embedded", nil, "")["items"].([]any) {
 				d := it.(map[string]any)
 				if d["status"] == "online" && d["mode"] == "any" {
@@ -248,7 +262,7 @@ func TestSwiftDeviceBridgeEndToEnd(t *testing.T) {
 	}
 }
 
-// Disconnect after the backend commits the response but before Swift receives
+// Disconnect after the backend commits the response but before the CLI receives
 // it. The third operation is the exclusive file creation. Duplicate delivery
 // must produce one local write and one counted operation.
 func deviceFaultProxy(t *testing.T, origin string) (string, func()) {
@@ -279,8 +293,9 @@ func deviceFaultProxy(t *testing.T, origin string) (string, func()) {
 	}
 }
 
-// A separate Swift test process uses an existing login and no CLI prompts.
-func startEmbeddedDevice(t *testing.T, ctx context.Context, dir, root, origin, workspace, token string, online func() string) (string, func()) {
+// A separate host uses an existing login with either the Swift library or a
+// TypeScript child over stdio. The child never receives the host login.
+func startEmbeddedDevice(t *testing.T, ctx context.Context, dir, root, impl, cli, origin, workspace, token string, online func() string) (string, func()) {
 	t.Helper()
 	options, err := json.Marshal(map[string]string{"server": origin, "workspace": workspace, "cookie": token})
 	if err != nil {
@@ -291,8 +306,17 @@ func startEmbeddedDevice(t *testing.T, ctx context.Context, dir, root, origin, w
 		t.Fatal(err)
 	}
 	proc, cancel := context.WithTimeout(ctx, 75*time.Second)
-	cmd := exec.CommandContext(proc, "sh", filepath.Join(root, "device-bridge/Scripts/test.sh"), "--filter", "embeddedLoginSharesOnlyThisWorkspace")
-	cmd.Env = append(os.Environ(), "KIKO_DEVICE_EMBEDDED_FIXTURE="+file)
+	var cmd *exec.Cmd
+	if impl == "swift" {
+		// verify.sh already built and tested this bundle before starting the server.
+		// Keep compilation outside the lifetime of the temporary login.
+		cmd = exec.CommandContext(proc, "sh", filepath.Join(root, "device-bridge/swift/Scripts/test.sh"), "--skip-build", "--filter", "embeddedLoginSharesOnlyThisWorkspace")
+		cmd.Env = os.Environ()
+	} else {
+		cmd = exec.CommandContext(proc, "node", filepath.Join(root, "device-bridge/e2e/host.mjs"), cli)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
+	}
+	cmd.Env = append(cmd.Env, "KIKO_DEVICE_EMBEDDED_FIXTURE="+file)
 	var output bytes.Buffer
 	cmd.Stdout = &output
 	cmd.Stderr = &output
@@ -474,6 +498,21 @@ func (s *deviceModel) window(t *testing.T, w http.ResponseWriter, last string, i
 	return false
 }
 
+func buildDeviceServices(t *testing.T, root, dir string) {
+	t.Helper()
+	for _, build := range []struct{ folder, name, target string }{
+		{"backend", "backend", "./cmd/backend"},
+		{"backend", "kiko", "./cli/cmd/kiko"},
+		{"agent-engine", "engine", "./cmd/agent-engine"},
+	} {
+		cmd := exec.CommandContext(t.Context(), "go", "build", "-tags", "device_demo", "-o", filepath.Join(dir, build.name), build.target)
+		cmd.Dir = filepath.Join(root, build.folder)
+		if out, e := cmd.CombinedOutput(); e != nil {
+			t.Fatalf("%v: %s", e, out)
+		}
+	}
+}
+
 func runDeviceServices(t *testing.T, ctx context.Context, db *sql.DB, root, dir, secret string) string {
 	t.Helper()
 	var schema string
@@ -487,13 +526,6 @@ func runDeviceServices(t *testing.T, ctx context.Context, db *sql.DB, root, dir,
 	q := dsn.Query()
 	q.Set("search_path", schema)
 	dsn.RawQuery = q.Encode()
-	for _, build := range []struct{ folder, name, target string }{{"backend", "backend", "./cmd/backend"}, {"backend", "kiko", "./cli/cmd/kiko"}, {"agent-engine", "engine", "./cmd/agent-engine"}} {
-		cmd := exec.CommandContext(ctx, "go", "build", "-tags", "device_demo", "-o", filepath.Join(dir, build.name), build.target)
-		cmd.Dir = filepath.Join(root, build.folder)
-		if out, e := cmd.CombinedOutput(); e != nil {
-			t.Fatalf("%v: %s", e, out)
-		}
-	}
 	l, e := net.Listen("tcp", "127.0.0.1:0")
 	if e != nil {
 		t.Fatal(e)
