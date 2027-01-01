@@ -52,6 +52,10 @@ type HarnessConfig struct {
 	SubSessions                bool         `json:"sub_sessions,omitempty"`
 	CardContext                string       `json:"task_card_context,omitempty"`
 	TaskProgressToken          string       `json:"task_progress_token,omitempty"`
+	PlanDagToken               string       `json:"plan_dag_token,omitempty"`
+	StepWorkerToken            string       `json:"step_worker_token,omitempty"`
+	ReviewerToken              string       `json:"reviewer_token,omitempty"`
+	MemoryToken                string       `json:"memory_token,omitempty"`
 	AttachmentToken            string       `json:"attachment_token"`
 	CapabilityToken            string       `json:"capability_token"`
 	Resources                  Resources    `json:"resources"`

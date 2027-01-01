@@ -60,6 +60,10 @@ type HarnessConfig struct {
 	CardToken                  string                    `json:"task_card_token,omitempty"`
 	CardContext                string                    `json:"task_card_context,omitempty"`
 	TaskProgressToken          string                    `json:"task_progress_token,omitempty"`
+	PlanDagToken               string                    `json:"plan_dag_token,omitempty"`
+	StepWorkerToken            string                    `json:"step_worker_token,omitempty"`
+	ReviewerToken              string                    `json:"reviewer_token,omitempty"`
+	MemoryToken                string                    `json:"memory_token,omitempty"`
 	TriggerID                  string                    `json:"-"`
 	TriggerVersion             int64                     `json:"-"`
 	TriggerEventID             string                    `json:"-"`

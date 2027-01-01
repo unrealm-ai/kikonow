@@ -484,6 +484,10 @@ paths:
                   human_tools_token: {type: string, description: Sensitive credential for the current Input only.}
                   work_role: {enum: [ordinary, assignee, review], description: Trusted role for the current Task Input.}
                   work_mcp_token: {type: string, description: Sensitive work-item MCP credential bound to the Input and role.}
+                  plan_dag_token: {type: string, description: Sensitive task Plan DAG & Swarm orchestration MCP credential bound to the Input.}
+                  step_worker_token: {type: string, description: Sensitive Swarm step worker output/blocker MCP credential bound to the Input.}
+                  reviewer_token: {type: string, description: Sensitive independent Reviewer verdict MCP credential bound to the Input.}
+                  memory_token: {type: string, description: Sensitive employee long-term memory & org lookup MCP credential bound to the Input.}
                   human_mcp_token: {type: string, description: Sensitive human confirmation MCP credential bound to the current Input and Session role.}
                   cli_grant: {type: string, description: Sensitive input-scoped Runner grant signing the complete set of CLI policy keys and opaque account revisions. Never forwarded to a model or Bash.}
                   capability_token: {type: string, description: Sensitive assignment-bound policy credential, additionally bound to the Input for chat. Not an Engine deployment or third-party credential.}

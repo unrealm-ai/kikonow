@@ -77,7 +77,7 @@ func (w *Worker) prepareConfiguration(ctx context.Context, current repository.Wo
 			return out, "", err
 		}
 	}
-	w.configureEmployeeContext(&out, cfg)
+	w.configureEmployeeContext(&out, turn.Input.ID, cfg)
 	configureBuiltin(&out, cfg, endpoint)
 	return configurationSignature(out, cfg.APIKey, cfg.Resources.Skills...)
 }
@@ -165,9 +165,9 @@ func (w *Worker) prepareRestrictedConfirmation(out preparedSession, input string
 	return configurationSignature(out, cfg.APIKey)
 }
 
-func (w *Worker) configureEmployeeContext(out *preparedSession, cfg integration.HarnessConfig) {
+func (w *Worker) configureEmployeeContext(out *preparedSession, inputID string, cfg integration.HarnessConfig) {
 	if cfg.EmployeeResourcesAllowed() && !cfg.ConfirmationOnly {
-		w.configureBusinessTools(out, cfg)
+		w.configureBusinessTools(out, inputID, cfg)
 	}
 }
 
@@ -417,7 +417,7 @@ func (w *Worker) configureFixedChatWorkCatalogue(out *preparedSession, cfg integ
 	}
 }
 
-func (w *Worker) configureBusinessTools(out *preparedSession, cfg integration.HarnessConfig) {
+func (w *Worker) configureBusinessTools(out *preparedSession, inputID string, cfg integration.HarnessConfig) {
 	if cfg.CardToken != "" && !cfg.FixedChatCatalog {
 		w.configureCardTools(out, cfg)
 	}
@@ -425,6 +425,56 @@ func (w *Worker) configureBusinessTools(out *preparedSession, cfg integration.Ha
 		out.RelayServers["task_progress"] = harness.RelayServer{URL: w.Backend.URL + "/mcp/task-progress?profile=task", ToolExposure: map[string]string{"task_card_update_progress": "direct"}}
 		out.RelayHeaders["task_progress"] = map[string]string{"Authorization": "Bearer " + cfg.TaskProgressToken, "X-Kiko-Progress-Input": out.HumanTools.Input}
 	}
+	workInput := out.HumanTools.Input
+	if workInput == "" {
+		workInput = inputID
+	}
+	w.configurePlanAndMemoryTools(out, workInput, cfg)
+}
+
+func (w *Worker) configurePlanAndMemoryTools(out *preparedSession, inputID string, cfg integration.HarnessConfig) {
+	mount := func(name, path, token string, tools []string) {
+		if token == "" {
+			return
+		}
+		headers := map[string]string{"Authorization": "Bearer " + token, "X-Kiko-Work-Input": inputID}
+		url := w.Backend.URL + path
+		if cfg.Mode == "chat" {
+			if out.ChatMCP == nil {
+				out.ChatMCP = map[string]harness.ChatMCPServer{}
+			}
+			exposure := make(map[string]string, len(tools))
+			for _, tool := range tools {
+				exposure[tool] = "direct"
+			}
+			out.ChatMCP[name] = harness.ChatMCPServer{URL: url, Headers: headers, ToolExposure: exposure, RequiredTools: tools}
+			return
+		}
+		if out.RelayServers == nil {
+			out.RelayServers = map[string]harness.RelayServer{}
+		}
+		if out.RelayHeaders == nil {
+			out.RelayHeaders = map[string]map[string]string{}
+		}
+		exposure := make(map[string]string, len(tools))
+		for _, tool := range tools {
+			exposure[tool] = "direct"
+		}
+		out.RelayServers[name] = harness.RelayServer{URL: url, ToolExposure: exposure}
+		out.RelayHeaders[name] = headers
+	}
+	mount("plan_dag", "/mcp/work-items/plan-dag", cfg.PlanDagToken, []string{
+		"task_card_save_plan", "task_card_dispatch_step", "task_card_dispatch_review_step", "workspace_list_pool_capabilities",
+	})
+	mount("step_worker", "/mcp/work-items/step-worker", cfg.StepWorkerToken, []string{
+		"step_submit_output", "step_report_blocker",
+	})
+	mount("reviewer", "/mcp/work-items/reviewer", cfg.ReviewerToken, []string{
+		"task_card_submit_review_verdict",
+	})
+	mount("employee_memory", "/mcp/work-items/memory", cfg.MemoryToken, []string{
+		"memory_remember", "memory_search", "memory_recall_tasks", "org_lookup",
+	})
 }
 
 func (w *Worker) configureConversationFiles(out *preparedSession, current repository.Work, cfg integration.HarnessConfig) {

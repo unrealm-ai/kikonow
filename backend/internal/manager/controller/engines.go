@@ -396,6 +396,19 @@ func (s *Server) signContextCredentials(v *service.HarnessConfig, id service.Del
 	if err == nil && (v.Mode == "task" || v.CardEnabled) {
 		v.TaskProgressToken, err = service.SignWorkTool(s.EngineToken, service.ProgressAudience, v.InputID, id)
 	}
+	isOrdinary := v.SessionRole == "" || v.SessionRole == service.SessionRoleOrdinary
+	if err == nil && isOrdinary && (v.Mode == "task" || v.CardEnabled) {
+		v.PlanDagToken, err = service.SignWorkTool(s.EngineToken, "mcp-plan-dag", v.InputID, id)
+	}
+	if err == nil && v.SessionRole == service.SessionRoleSwarmWorker {
+		v.StepWorkerToken, err = service.SignWorkTool(s.EngineToken, "mcp-step-worker", v.InputID, id)
+	}
+	if err == nil && v.SessionRole == service.SessionRoleReviewer {
+		v.ReviewerToken, err = service.SignWorkTool(s.EngineToken, "mcp-reviewer", v.InputID, id)
+	}
+	if err == nil && (isOrdinary || v.SessionRole == service.SessionRoleReviewer) {
+		v.MemoryToken, err = service.SignWorkTool(s.EngineToken, "mcp-memory", v.InputID, id)
+	}
 	return err
 }
 
