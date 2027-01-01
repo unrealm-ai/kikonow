@@ -46,8 +46,7 @@ func TestOutputFileBoundaries(t *testing.T) {
 	check := func(base, name, code string) {
 		t.Helper()
 		_, err := readOutput(root, base, name)
-		var failure *Error
-		if !errors.As(err, &failure) || failure.Code != code {
+		if failure, ok := errors.AsType[*Error](err); !ok || failure.Code != code {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
@@ -101,9 +100,11 @@ func TestReportOwnershipAndCursor(t *testing.T) {
 	}
 	f.calls = 0
 	s.OutputScope = w + "/" + f.scope.Agent
-	var failure *Error
-	if _, err := s.SessionOutput(ctx, w, a, id, "x.json"); !errors.As(err, &failure) || failure.Code != "output_busy" {
-		t.Fatal("changed scope was accepted")
+	{
+		_, err := s.SessionOutput(ctx, w, a, id, "x.json")
+		if failure, ok := errors.AsType[*Error](err); !ok || failure.Code != "output_busy" {
+			t.Fatal("changed scope was accepted")
+		}
 	}
 	page, err := s.SessionArtifacts(ctx, w, a, id, "", 1)
 	if err != nil || len(page.Items) != 1 || page.NextCursor == nil {

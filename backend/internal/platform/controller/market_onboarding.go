@@ -2,7 +2,7 @@ package controller
 
 import (
 	"bytes"
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"io"
 	"net/http"
 
@@ -29,8 +29,8 @@ func decodeEmpty(r *http.Request) error {
 	if len(bytes.TrimSpace(data)) == 0 {
 		return nil
 	}
-	var fields map[string]json.RawMessage
-	if err = json.Unmarshal(data, &fields); err != nil || fields == nil || len(fields) > 0 {
+	var fields map[string]struct{}
+	if err = jsonv2.Unmarshal(data, &fields); err != nil || fields == nil || len(fields) > 0 {
 		return service.Fail("invalid_request", 400, "请求参数无效")
 	}
 	return nil

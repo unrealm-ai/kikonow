@@ -240,8 +240,7 @@ func TestFeishuSetupLiveCancellationAndUnknownPreserveRegistration(t *testing.T)
 			}
 			v, e = setup.Poll(ctx, w, actor, agent, id)
 			if mode == "revoked" {
-				var denied *service.Error
-				if !errors.As(e, &denied) || denied.Status != 403 {
+				if denied, ok := errors.AsType[*service.Error](e); !ok || denied.Status != 403 {
 					t.Fatalf("expected authorization failure after revocation: %v", e)
 				}
 				assertNoSetupBinding(t, db, w, agent, "feishu")

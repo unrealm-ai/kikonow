@@ -91,8 +91,7 @@ func (s *FeishuSetupService) ensureContactRange(ctx context.Context, r *FeishuRe
 	if err != nil {
 		status = "failed"
 		code = "feishu_contact_range_update_failed"
-		var failure *Error
-		if errors.As(err, &failure) {
+		if failure, ok := errors.AsType[*Error](err); ok {
 			code = failure.Code
 		}
 		if dispatched && code != "feishu_authentication_failed" && code != "feishu_authorization_denied" {

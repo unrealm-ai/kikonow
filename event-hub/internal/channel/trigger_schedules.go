@@ -18,9 +18,7 @@ type TriggerSchedules struct {
 }
 
 func (b *Backend) PollTriggerSchedules(ctx context.Context) (TriggerSchedules, error) {
-	var out TriggerSchedules
-	err := b.request(ctx, "POST", "/api/internal/v1/trigger-schedules/poll?include_chat=true", map[string]int{"limit": 100}, &out)
-	return out, err
+	return b.requestJSON[TriggerSchedules](ctx, "POST", "/api/internal/v1/trigger-schedules/poll?include_chat=true", map[string]int{"limit": 100})
 }
 func (b *Backend) TickTriggerSchedule(ctx context.Context, item TriggerSchedule, started time.Time) error {
 	return b.request(ctx, "POST", "/api/internal/v1/trigger-schedules/"+url.PathEscape(item.ID)+"/tick", struct {

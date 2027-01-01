@@ -36,8 +36,7 @@ func refreshTerminalHumanCards(ctx context.Context, b *Backend, lookup func(stri
 		Items []humanCardRefresh `json:"items"`
 	}
 	if err := b.request(ctx, "POST", humanRefreshPath+"/claim", nil, &batch); err != nil {
-		var api *BackendError
-		if errors.As(err, &api) && api.Status == http.StatusNotFound {
+		if api, ok := errors.AsType[*BackendError](err); ok && api.Status == http.StatusNotFound {
 			return nil // Hub-first upgrade: older Managers did not have refresh.
 		}
 		return err

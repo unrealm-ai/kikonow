@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,12 +46,20 @@ func TestDeliveryAuthorizationAndCancellation(t *testing.T) {
 						w.WriteHeader(409)
 						return
 					}
+					if mode == "cancel_authorize" {
+						// Drain the POST so the server can observe the client disconnect.
+						// Keep authorization pending until the cancellation reaches it.
+						if _, err := io.Copy(io.Discard, r.Body); err != nil {
+							t.Error(err)
+							return
+						}
+						cancel()
+						<-r.Context().Done()
+						return
+					}
 					v := d
 					v.RecheckReply = mode == "sent"
 					v.TargetDigest = "verified-target"
-					if mode == "cancel_authorize" {
-						cancel()
-					}
 					if mode == "target_changed" {
 						v.ChatID = "other"
 					}
@@ -118,6 +127,9 @@ func TestDeliveryAuthorizationAndCancellation(t *testing.T) {
 				cancel()
 			}
 			err = deliver(ctx, backend, lookup, send, d)
+			if mode == "cancel_authorize" && !errors.Is(err, backendCanceled) {
+				t.Fatalf("expected authorization cancellation, got %v", err)
+			}
 			if mode == "sent" && checks != 1 {
 				t.Fatal("guarded reply sent without dispatch check")
 			}

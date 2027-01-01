@@ -92,8 +92,7 @@ func (m *memoryWorkspace) SetInvitationStatus(_ context.Context, id, status stri
 }
 func errCode(t *testing.T, err error, want string) {
 	t.Helper()
-	var e *WorkspaceError
-	if !errors.As(err, &e) || e.Code != want {
+	if e, ok := errors.AsType[*WorkspaceError](err); !ok || e.Code != want {
 		t.Fatalf("want %s, got %v", want, err)
 	}
 }
@@ -210,13 +209,11 @@ func TestConcurrentInvitationAcceptOneMembership(t *testing.T) {
 	token := i.Link[len("/?invitation_token="):]
 	var wg sync.WaitGroup
 	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if _, err := s.AcceptInvitation(context.Background(), "new", token); err != nil {
 				t.Error(err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if len(m.members) != 4 || m.members["new"].Version != 1 {

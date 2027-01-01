@@ -195,8 +195,8 @@ func TestManagerEngineHeartbeatAndCapacity(t *testing.T) {
 			t.Fatalf("invalid query accepted: %s status %d", path, out.Code)
 		}
 	}
-	var e *manager.Error
-	if err = store.HeartbeatEngine(ctx, manager.NewID(), 1, true); !errors.As(err, &e) || e.Code != "resource_not_found" {
+	err = store.HeartbeatEngine(ctx, manager.NewID(), 1, true)
+	if e, ok := errors.AsType[*manager.Error](err); !ok || e.Code != "resource_not_found" {
 		t.Fatal("unknown Engine has wrong error", err)
 	}
 }

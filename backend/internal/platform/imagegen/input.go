@@ -26,8 +26,7 @@ type editInput struct {
 
 func (s *Service) readSource(ctx context.Context, scope Scope, source Source, content bool) ([]byte, error) {
 	data, err := s.Sources.ReadImageSource(ctx, scope, source.Kind, source.ID, content)
-	var problem *manager.Error
-	if errors.As(err, &problem) {
+	if problem, ok := errors.AsType[*manager.Error](err); ok {
 		return nil, service.Fail(problem.Code, problem.Status, problem.Message)
 	}
 	return data, err

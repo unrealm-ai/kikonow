@@ -54,8 +54,8 @@ func TestExpandAppAvailabilityUsesFixedAppAndOnlySetsAllEmployees(t *testing.T) 
 					t.Fatal("revoked binding wasn't stopped before write", calls, err)
 				}
 			case "scope_denied":
-				var f *service.Error
-				if calls != 2 || !errors.As(err, &f) || f.Code != "feishu_app_availability_rejected" {
+				f, fOK := errors.AsType[*service.Error](err)
+				if calls != 2 || !fOK || f.Code != "feishu_app_availability_rejected" {
 					t.Fatal("missing scope looked successful", calls, err)
 				}
 			default:

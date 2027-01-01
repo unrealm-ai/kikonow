@@ -111,8 +111,7 @@ func TestRuntimeDispatchReportsCandidateFailureAndRetries(t *testing.T) {
 		t.Fatalf("expected the next candidate to commit and one failure, assigned=%v failures=%v err=%v", assigned, failures, err)
 	}
 	failure := failures[0]
-	var postgres *pgconn.PgError
-	if failure.Step != "write_assignment" || failure.WorkspaceID != workspace || failure.SessionID != blocked || !errors.As(failure, &postgres) || postgres.Code != "P0001" {
+	if postgres, ok := errors.AsType[*pgconn.PgError](failure); failure.Step != "write_assignment" || failure.WorkspaceID != workspace || failure.SessionID != blocked || !ok || postgres.Code != "P0001" {
 		t.Fatalf("missing failed step or candidate: %+v", failure)
 	}
 	reviewExec(t, db, `DROP TRIGGER fail_fixture_assignment ON manager_sessions`)

@@ -163,8 +163,7 @@ func inspectContainer(ctx context.Context, v environment.Descriptor) (*container
 	out, err := podman(ctx, "container", "inspect", name)
 	if err != nil {
 		_, existsErr := podman(ctx, "container", "exists", name)
-		var status *exec.ExitError
-		if errors.As(existsErr, &status) && status.ExitCode() == 1 {
+		if status, ok := errors.AsType[*exec.ExitError](existsErr); ok && status.ExitCode() == 1 {
 			return nil, nil
 		}
 		return nil, err
@@ -201,8 +200,7 @@ func (s *Sandboxes) startContainer(ctx context.Context, v environment.Descriptor
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			var exit *exec.ExitError
-			if errors.As(err, &exit) {
+			if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 				return nil, classifyLaunch(err, string(exit.Stderr))
 			}
 			return nil, classifyLaunch(err, "")

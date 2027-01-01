@@ -232,8 +232,7 @@ func TestNativeCLIHistoryRollsBackFreezeOnDatabaseError(t *testing.T) {
 	run, input := sharingConversationRun(t, db, binding, service.SelectionRef{ExternalID: "oc_a"}, "chat")
 	reviewExec(t, db, `ALTER TABLE manager_group_sharing_lineage ADD CONSTRAINT fixture_write_error CHECK (false)`)
 	_, err := store.ChannelCLIHistory(ctx, run, "feishu", binding.ID, "oc_b")
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) || pgErr.ConstraintName != "fixture_write_error" {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); !ok || pgErr.ConstraintName != "fixture_write_error" {
 		t.Fatalf("expected database error recording lineage, got %v", err)
 	}
 	var frozen bool
@@ -250,8 +249,7 @@ func observeHistoryGroup(t *testing.T, db *sql.DB, bindingID, chat string) {
 
 func assertHistoryForbidden(t *testing.T, code string, err error) {
 	t.Helper()
-	var failure *manager.Error
-	if !errors.As(err, &failure) || failure.Status != 403 || failure.Code != code {
+	if failure, ok := errors.AsType[*manager.Error](err); !ok || failure.Status != 403 || failure.Code != code {
 		t.Fatalf("expected 403 %s, got %v", code, err)
 	}
 }

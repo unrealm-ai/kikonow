@@ -67,13 +67,11 @@ func VerifyRequiredServers(ctx context.Context, servers map[string]Server) error
 	var wg sync.WaitGroup
 	for i, name := range required {
 		srv := servers[name]
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if err := probeMCPServer(probeCtx, srv); err != nil {
 				errs[i] = &MissingMCPServerError{Server: name, Cause: err}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	for _, err := range errs {

@@ -29,7 +29,7 @@ func NewRuntimeClient(origin, token string) (*RuntimeClient, error) {
 func (c *RuntimeClient) CloseIdleConnections() { c.transport.CloseIdleConnections() }
 
 func (c *RuntimeClient) Account(ctx context.Context, employee string) (Account, error) {
-	return runtimeRequest[Account](ctx, c, employee, http.MethodGet, "account")
+	return c.runtimeRequest[Account](ctx, employee, http.MethodGet, "account")
 }
 
 type ScanPhase string
@@ -48,17 +48,17 @@ type ScanProgress struct {
 
 func (c *RuntimeClient) ScanProgress(ctx context.Context, id string, retry bool) (ScanProgress, error) {
 	if retry {
-		return runtimeRequest[ScanProgress](ctx, c, id, http.MethodPost, "scan-retry")
+		return c.runtimeRequest[ScanProgress](ctx, id, http.MethodPost, "scan-retry")
 	}
-	return runtimeRequest[ScanProgress](ctx, c, id, http.MethodGet, "scan-status")
+	return c.runtimeRequest[ScanProgress](ctx, id, http.MethodGet, "scan-status")
 }
 
 // Scan starts a new scan for a fresh draft. Use ScanProgress during polling.
 func (c *RuntimeClient) Scan(ctx context.Context, employee string) (QRCode, error) {
-	return runtimeRequest[QRCode](ctx, c, employee, http.MethodPost, "scan")
+	return c.runtimeRequest[QRCode](ctx, employee, http.MethodPost, "scan")
 }
 
-func runtimeRequest[T any](ctx context.Context, c *RuntimeClient, employee, method, action string) (T, error) {
+func (c *RuntimeClient) runtimeRequest[T any](ctx context.Context, employee, method, action string) (T, error) {
 	var zero T
 	if !runtimeEmployee.MatchString(employee) {
 		return zero, ErrUpstream

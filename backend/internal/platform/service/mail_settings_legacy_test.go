@@ -59,6 +59,6 @@ func TestLegacySMTPStoredRuntimeAndDisable(t *testing.T) {
 }
 
 func legacySMTPInvalid(err error) bool {
-	var e *Error
-	return errors.As(err, &e) && e.Code == "invalid_mail_settings"
+	e, eOK := errors.AsType[*Error](err)
+	return eOK && e.Code == "invalid_mail_settings"
 }

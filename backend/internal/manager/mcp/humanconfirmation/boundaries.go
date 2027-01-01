@@ -166,15 +166,16 @@ type handoffQuery struct {
 }
 
 func registerCardBoundaryTools(server *sdk.Server, store CardBoundaryStore, profile string) error {
+	registry := _ToolRegistry{server: server}
 	taskSchema := profile == "task" || profile == "correction-task"
 	correction := strings.HasPrefix(profile, "correction-")
-	if err := boundaryTool(server, "task_card_confirmation_list_candidates", "", taskSchema, func(ctx context.Context, scope service.HumanRuntimeScope, _ struct{}) (boundaryOutput, error) {
+	if err := registry.boundaryTool("task_card_confirmation_list_candidates", "", taskSchema, func(ctx context.Context, scope service.HumanRuntimeScope, _ struct{}) (boundaryOutput, error) {
 		out, err := store.HumanTaskTool(ctx, scope, "recipients", "", nil)
 		return boundaryOutput{value: out}, err
 	}); err != nil {
 		return err
 	}
-	if err := boundaryTool(server, "task_card_confirmation_request", "human", taskSchema, func(ctx context.Context, scope service.HumanRuntimeScope, args boundaryQuestion) (boundaryOutput, error) {
+	if err := registry.boundaryTool("task_card_confirmation_request", "human", taskSchema, func(ctx context.Context, scope service.HumanRuntimeScope, args boundaryQuestion) (boundaryOutput, error) {
 		question, err := args.toHumanQuestion()
 		if err != nil {
 			return boundaryOutput{}, err
@@ -197,7 +198,7 @@ func registerCardBoundaryTools(server *sdk.Server, store CardBoundaryStore, prof
 	if correction {
 		return nil
 	}
-	if err := boundaryTool(server, "task_card_confirmation_replace", "", taskSchema, func(ctx context.Context, scope service.HumanRuntimeScope, args replacementQuestion) (boundaryOutput, error) {
+	if err := registry.boundaryTool("task_card_confirmation_replace", "", taskSchema, func(ctx context.Context, scope service.HumanRuntimeScope, args replacementQuestion) (boundaryOutput, error) {
 		question, err := args.toHumanQuestion()
 		if err != nil {
 			return boundaryOutput{}, err
@@ -222,13 +223,13 @@ func registerCardBoundaryTools(server *sdk.Server, store CardBoundaryStore, prof
 	}); err != nil {
 		return err
 	}
-	if err := boundaryTool(server, "task_card_list_eligible_employees", "", taskSchema, func(ctx context.Context, scope service.HumanRuntimeScope, args handoffQuery) (boundaryOutput, error) {
+	if err := registry.boundaryTool("task_card_list_eligible_employees", "", taskSchema, func(ctx context.Context, scope service.HumanRuntimeScope, args handoffQuery) (boundaryOutput, error) {
 		out, err := store.CardHandoffTool(ctx, scope, "card_handoff_candidates", service.WorkArguments{TaskID: args.TaskID, Query: args.Query})
 		return boundaryOutput{value: out}, err
 	}); err != nil {
 		return err
 	}
-	return boundaryTool(server, "task_card_handoff", "handoff", taskSchema, func(ctx context.Context, scope service.HumanRuntimeScope, args service.WorkArguments) (boundaryOutput, error) {
+	return registry.boundaryTool("task_card_handoff", "handoff", taskSchema, func(ctx context.Context, scope service.HumanRuntimeScope, args service.WorkArguments) (boundaryOutput, error) {
 		// Exactly one handoff per input. The database independently checks
 		// the exact task, assignee, brief and files before returning a replay.
 		args.OperationID = "card-mcp:" + scope.InputID
@@ -244,13 +245,13 @@ func registerCardBoundaryTools(server *sdk.Server, store CardBoundaryStore, prof
 	})
 }
 
-func boundaryTool[Args any](server *sdk.Server, name, kind string, taskSchema bool, run func(context.Context, service.HumanRuntimeScope, Args) (boundaryOutput, error)) error {
+func (r _ToolRegistry) boundaryTool[Args any](name, kind string, taskSchema bool, run func(context.Context, service.HumanRuntimeScope, Args) (boundaryOutput, error)) error {
 	def, err := toolcontract.Load(name, taskSchema)
 	if err != nil {
 		return err
 	}
 	spec := &sdk.Tool{Name: def.Name, Description: def.Description, InputSchema: def.InputSchema}
-	sdk.AddTool(server, spec, func(ctx context.Context, _ *sdk.CallToolRequest, args Args) (*sdk.CallToolResult, any, error) {
+	sdk.AddTool(r.server, spec, func(ctx context.Context, _ *sdk.CallToolRequest, args Args) (*sdk.CallToolResult, any, error) {
 		if entered, ok := ctx.Value(boundaryHandlerEnteredKey{}).(*atomic.Bool); ok {
 			entered.Store(true)
 		}
@@ -272,8 +273,7 @@ func boundaryTool[Args any](server *sdk.Server, name, kind string, taskSchema bo
 		}
 		code, message := "outcome_unknown", "暂时无法确认操作结果，请先查任务卡，不要重试或改变参数"
 		result := &sdk.CallToolResult{IsError: true}
-		var failure *service.Error
-		if errors.As(err, &failure) {
+		if failure, ok := errors.AsType[*service.Error](err); ok {
 			code, message = failure.Code, failure.Message
 			switch failure.Status {
 			case 400, 401, 403, 404, 409, 422:

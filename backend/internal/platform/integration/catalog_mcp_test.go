@@ -179,8 +179,7 @@ func TestTavilyKeyVerification(t *testing.T) {
 			return res, nil
 		})}}
 		err := api.VerifyConnection(t.Context(), plugin, "fixture-key")
-		var failure *service.Error
-		if requests != 1 || (tc.code == "" && err != nil) || (tc.code != "" && (!errors.As(err, &failure) || failure.Code != tc.code)) {
+		if failure, ok := errors.AsType[*service.Error](err); requests != 1 || (tc.code == "" && err != nil) || (tc.code != "" && (!ok || failure.Code != tc.code)) {
 			t.Errorf("Tavily usage returned %d, got %v", tc.status, err)
 		}
 	}

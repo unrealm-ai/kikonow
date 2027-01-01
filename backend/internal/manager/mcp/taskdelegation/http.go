@@ -129,8 +129,7 @@ func Handler(d *manager.Delegation, log *slog.Logger) (http.Handler, error) {
 		tr.auth, tr.access = time.Since(authStart), access
 		noteCatalogAuthorization(log, ctx, tr, err)
 		if err != nil {
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
+			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 				w.WriteHeader(http.StatusRequestEntityTooLarge)
 				return
 			}
@@ -198,8 +197,7 @@ func makeDelegationToolHandler(d *manager.Delegation, log *slog.Logger, specName
 			return nil, out, nil
 		}
 		code, message := "dependency_unavailable", "委派服务暂时不可用"
-		var e *manager.Error
-		if errors.As(err, &e) {
+		if e, ok := errors.AsType[*manager.Error](err); ok {
 			code = e.Code
 			message = e.Message
 		}
@@ -291,13 +289,12 @@ func authorizeConversationCatalog(ctx context.Context, r *http.Request, d *manag
 		return a, errors.New("conversation execution authority unavailable")
 	}
 	a.scope, err = resolver.ConversationDelegationSource(ctx, identity)
-	var failure *manager.Error
-	if errors.As(err, &failure) && failure.Code == "delegation_input_changed" {
+	if failure, ok := errors.AsType[*manager.Error](err); ok && failure.Code == "delegation_input_changed" {
 		// Correctly signed, stale scopes are tool failures, not MCP sign-in.
 		a.denial = &manager.Error{Code: "delegation_input_changed", Status: 409, Message: "当前消息授权已变化。本次操作未执行，不需要重新登录渠道。"}
 		return a, nil
 	}
-	if errors.As(err, &failure) && (failure.Code == "resource_not_found" || failure.Code == "access_revoked") {
+	if failure, ok := errors.AsType[*manager.Error](err); ok && (failure.Code == "resource_not_found" || failure.Code == "access_revoked") {
 		a.denial = &manager.Error{Code: "user_authorization_required", Status: 403, Message: "当前消息已不可执行此操作，不需要重新登录渠道。"}
 		return a, nil
 	}

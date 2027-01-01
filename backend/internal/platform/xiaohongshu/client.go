@@ -67,17 +67,17 @@ type QRCode struct {
 func (c *Client) CloseIdleConnections() { c.http.CloseIdleConnections() }
 
 func (c *Client) Account(ctx context.Context) (Account, error) {
-	return read[Account](ctx, c, "/api/v1/login/status")
+	return c.read[Account](ctx, "/api/v1/login/status")
 }
 
 // NewQRCode starts an upstream scan. Callers must not poll this method: a new
 // request cancels the previous scan on the same instance. Poll Account instead.
 func (c *Client) NewQRCode(ctx context.Context) (QRCode, error) {
-	result, err := read[struct {
+	result, err := c.read[struct {
 		Account
 		Image   string          `json:"img"`
 		Timeout json.RawMessage `json:"timeout"`
-	}](ctx, c, "/api/v1/login/qrcode")
+	}](ctx, "/api/v1/login/qrcode")
 	if err != nil || result.LoggedIn {
 		return QRCode{Account: result.Account}, err
 	}
@@ -115,7 +115,7 @@ func qrSeconds(raw json.RawMessage) (int, error) {
 	return seconds, nil
 }
 
-func read[T any](ctx context.Context, c *Client, path string) (T, error) {
+func (c *Client) read[T any](ctx context.Context, path string) (T, error) {
 	var zero T
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.origin+path, nil)
 	if err != nil {

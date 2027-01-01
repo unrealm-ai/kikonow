@@ -274,9 +274,11 @@ func TestWecomVerificationIssuanceLimitIs200PerRollingHour(t *testing.T) {
 	}
 	twoHundredth := contactStart(t, s, b, actor, "search-A")
 	requestID := service.NewID()
-	var failure *service.Error
-	if _, err := s.Start(ctx, b.WorkspaceID, actor, b.AgentID, "search-B", requestID); !errors.As(err, &failure) || failure.Status != 429 || failure.Code != "wecom_verification_rate_limited" {
-		t.Fatal("201st issuance must be limited", err)
+	{
+		_, err := s.Start(ctx, b.WorkspaceID, actor, b.AgentID, "search-B", requestID)
+		if failure, ok := errors.AsType[*service.Error](err); !ok || failure.Status != 429 || failure.Code != "wecom_verification_rate_limited" {
+			t.Fatal("201st issuance must be limited", err)
+		}
 	}
 	if retry, err := s.Start(ctx, b.WorkspaceID, actor, b.AgentID, "search-A", twoHundredth.ID); err != nil || retry.ID != twoHundredth.ID || retry.Code != twoHundredth.Code {
 		t.Fatal("idempotent replay must not consume issuance quota", err)

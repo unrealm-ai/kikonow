@@ -87,8 +87,8 @@ func (c *Client) Diagnose(ctx context.Context, id, secret string) (service.Feish
 func (c *Client) probeDirectory(ctx context.Context, token string, d *service.FeishuDiagnostics) {
 	client := feishudirectory.Client{HTTPClient: &http.Client{Transport: c.Transport, Timeout: 15 * time.Second}}
 	err := client.ProbeScope(ctx, token)
-	var provider *service.DirectoryFetchError
-	if errors.As(err, &provider) {
+	provider, providerOK := errors.AsType[*service.DirectoryFetchError](err)
+	if providerOK {
 		d.ErrorDetail = provider.Detail
 		if d.ErrorDetail == "" {
 			d.ErrorDetail = provider.Code

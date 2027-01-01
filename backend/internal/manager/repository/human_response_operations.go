@@ -128,8 +128,8 @@ func runHumanResponseOperation(ctx context.Context, tx *sql.Tx, viewer humanView
 	if err == nil {
 		return json.Marshal(result)
 	}
-	var failure *service.Error
-	if !errors.As(err, &failure) || (failure.Status != 400 && failure.Status != 403 && failure.Status != 404 && failure.Status != 409) {
+	failure, failureOK := errors.AsType[*service.Error](err)
+	if !failureOK || (failure.Status != 400 && failure.Status != 403 && failure.Status != 404 && failure.Status != 409) {
 		return nil, err
 	}
 	if _, rollbackErr := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT human_proposal"); rollbackErr != nil {

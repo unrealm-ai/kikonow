@@ -3,6 +3,7 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/url"
@@ -27,7 +28,7 @@ func (s *Server) saveGithubSubscription(r *http.Request, actor string, st servic
 	ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
 	defer cancel()
 	var cfg service.TriggerWebhookConfig
-	if q.Kind != "webhook" || json.Unmarshal(q.Config, &cfg) != nil || cfg.Adapter != "github_issue" || q.SigningToken != nil {
+	if q.Kind != "webhook" || jsonv2.Unmarshal(q.Config, &cfg) != nil || cfg.Adapter != "github_issue" || q.SigningToken != nil {
 		return zero, service.Fail("invalid_github_subscription", 400, "自动订阅仅适用于 GitHub Issue")
 	}
 	origin, err := url.Parse(s.Origin)
@@ -84,9 +85,8 @@ func (s *Server) saveGithubSubscription(r *http.Request, actor string, st servic
 	s.triggerEndpoint(&saved)
 	fail := func(e error) (service.Trigger, error) {
 		saved.InitialCredential = nil
-		var p *service.Error
 		saved.GithubSetupError = "github_hook_unavailable"
-		if errors.As(e, &p) {
+		if p, ok := errors.AsType[*service.Error](e); ok {
 			saved.GithubSetupError = p.Code
 		}
 		return saved, nil

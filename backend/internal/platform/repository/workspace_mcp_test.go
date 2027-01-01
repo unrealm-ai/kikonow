@@ -80,8 +80,7 @@ func TestWorkspaceMCPLinkIsolationAndRotation(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make(chan error, competitors)
 	for range competitors {
-		wg.Add(1)
-		go func() { defer wg.Done(); _, e := makeLinks().Manage(ctx, w, owner, "rotate", 1); results <- e }()
+		wg.Go(func() { _, e := makeLinks().Manage(ctx, w, owner, "rotate", 1); results <- e })
 	}
 	wg.Wait()
 	close(results)
@@ -91,8 +90,7 @@ func TestWorkspaceMCPLinkIsolationAndRotation(t *testing.T) {
 			wins++
 			continue
 		}
-		var conflict *service.Error
-		if !errors.As(e, &conflict) || conflict.Status != 409 {
+		if conflict, ok := errors.AsType[*service.Error](e); !ok || conflict.Status != 409 {
 			t.Fatal(e)
 		}
 	}

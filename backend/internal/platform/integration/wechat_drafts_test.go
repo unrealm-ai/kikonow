@@ -117,8 +117,7 @@ func TestWechatDraftConnectionFailures(t *testing.T) {
 		t.Run(tc.code, func(t *testing.T) {
 			p := wxFixtureProber(catalogTransport(func(*http.Request) (*http.Response, error) { return fixtureResponse(tc.raw), nil }))
 			err := p.VerifyConnection(t.Context(), plugin, wxFixture)
-			var failure *service.Error
-			if !errors.As(err, &failure) || failure.Code != tc.code || strings.Contains(err.Error(), "private") {
+			if failure, ok := errors.AsType[*service.Error](err); !ok || failure.Code != tc.code || strings.Contains(err.Error(), "private") {
 				t.Fatalf("unexpected error: %v", err)
 			}
 		})

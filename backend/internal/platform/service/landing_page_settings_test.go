@@ -120,8 +120,7 @@ func TestNormalizeLandingPageSuffix(t *testing.T) {
 	}
 	for _, tc := range invalid {
 		got, err := NormalizeLandingPageSuffix(tc.input)
-		var svcErr *Error
-		if !errors.As(err, &svcErr) || svcErr.Status != 400 || svcErr.Code != tc.code {
+		if svcErr, ok := errors.AsType[*Error](err); !ok || svcErr.Status != 400 || svcErr.Code != tc.code {
 			t.Errorf("NormalizeLandingPageSuffix(%q) = (%q, %v), want 400 %s", tc.input, got, err, tc.code)
 		}
 	}
@@ -211,6 +210,6 @@ func TestLandingPageCandidateSuffix(t *testing.T) {
 }
 
 func isServiceErrorCode(err error, code string) bool {
-	var svcErr *Error
-	return errors.As(err, &svcErr) && svcErr.Code == code
+	svcErr, svcErrOK := errors.AsType[*Error](err)
+	return svcErrOK && svcErr.Code == code
 }

@@ -65,13 +65,11 @@ func (s *Server) internalCredential(op func(*http.Request) (any, int, error), cr
 		if err != nil {
 			status = 503
 			code, message := "dependency_unavailable", "执行依赖暂时不可用"
-			var e *service.Error
-			var pe *platform.Error
-			if errors.As(err, &e) {
+			if e, ok := errors.AsType[*service.Error](err); ok {
 				status = e.Status
 				code = e.Code
 				message = e.Message
-			} else if errors.As(err, &pe) {
+			} else if pe, ok := errors.AsType[*platform.Error](err); ok {
 				status, code, message = pe.Status, pe.Code, pe.Message
 			}
 			value = map[string]any{"error": map[string]string{"code": code, "message": message, "request_id": requestID}}

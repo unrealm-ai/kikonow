@@ -54,15 +54,13 @@ func TestPostgresEmailCodeSingleUseAndReset(t *testing.T) {
 	results := make(chan error, 2)
 	tokens := make(chan string, 2)
 	for range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, tok, err := s.Register(ctx, "person@example.test", "Name", "long-password", code, c.ID)
 			results <- err
 			if err == nil {
 				tokens <- tok
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	close(results)
@@ -271,9 +269,8 @@ func TestPostgresEmailCodeSendRetryFencesConcurrentAttempts(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	var retry *service.EmailCodeRetry
 	_, err := s.RequestCode(ctx, email, "register", "local")
-	if !errors.As(err, &retry) || retry.Cause.Code != "resend_too_soon" || retry.Seconds <= 1 {
+	if retry, ok := errors.AsType[*service.EmailCodeRetry](err); !ok || retry.Cause.Code != "resend_too_soon" || retry.Seconds <= 1 {
 		t.Fatalf("in-flight send was not protected: %v", err)
 	}
 	once.Do(func() { close(release) })
@@ -282,7 +279,7 @@ func TestPostgresEmailCodeSendRetryFencesConcurrentAttempts(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	if !errors.As(err, &retry) || retry.Cause.Code != "email_delivery_failed" || retry.Seconds != 1 {
+	if retry, ok := errors.AsType[*service.EmailCodeRetry](err); !ok || retry.Cause.Code != "email_delivery_failed" || retry.Seconds != 1 {
 		t.Fatalf("unknown delivery did not return a one-second retry: %v", err)
 	}
 	var afterFailure time.Duration
@@ -301,7 +298,7 @@ func TestPostgresEmailCodeSendRetryFencesConcurrentAttempts(t *testing.T) {
 		t.Fatalf("retry after failure: interval=%d err=%v", receipt.ResendAfter, err)
 	}
 	_, err = s.RequestCode(ctx, email, "register", "local")
-	if !errors.As(err, &retry) || retry.Cause.Code != "resend_too_soon" || retry.Seconds <= 30 || retry.Seconds > 60 {
+	if retry, ok := errors.AsType[*service.EmailCodeRetry](err); !ok || retry.Cause.Code != "resend_too_soon" || retry.Seconds <= 30 || retry.Seconds > 60 {
 		t.Fatalf("success cooldown missing: %v", err)
 	}
 }
@@ -320,8 +317,7 @@ func TestPostgresCodeRegistrationRequiresPassword(t *testing.T) {
 	}
 	for _, invalid := range []string{"", "1234567"} {
 		_, _, err = s.Register(ctx, email, "User", invalid, sink.code, receipt.ID, "local")
-		var failure *service.Error
-		if !errors.As(err, &failure) || failure.Code != "invalid_password" || failure.Status != 400 {
+		if failure, ok := errors.AsType[*service.Error](err); !ok || failure.Code != "invalid_password" || failure.Status != 400 {
 			t.Fatalf("Register with password %q: got %v, want 400 invalid_password", invalid, err)
 		}
 	}
@@ -390,11 +386,10 @@ func TestPostgresChangePasswordRevokesOtherSessionsAndSerializesConcurrency(t *t
 	var wg sync.WaitGroup
 	errs := make([]error, 2)
 	for i := range 2 {
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
+		wg.Go(func() {
+			idx := i
 			_, errs[idx] = s.ChangePassword(ctx, account.ID, sessionA, "updated-pass-2", passwords[idx], "127.0.0.1")
-		}(i)
+		})
 	}
 	wg.Wait()
 	succeeded := -1
@@ -422,8 +417,7 @@ func TestPostgresChangePasswordRevokesOtherSessionsAndSerializesConcurrency(t *t
 		t.Fatal(err)
 	}
 	_, err = store.ChangePassword(ctx, account.ID, service.HashToken(sessionA), currentAcc.PasswordHash, "never-applied-hash")
-	var failure *service.Error
-	if !errors.As(err, &failure) || failure.Status != 401 || failure.Code != "unauthenticated" {
+	if failure, ok := errors.AsType[*service.Error](err); !ok || failure.Status != 401 || failure.Code != "unauthenticated" {
 		t.Fatalf("ChangePassword with revoked session got %v, want 401 unauthenticated", err)
 	}
 }

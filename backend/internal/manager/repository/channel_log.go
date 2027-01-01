@@ -19,17 +19,16 @@ func safeChannelLogID(value string) string {
 }
 
 func channelErrorCode(err error) string {
-	var problem *service.Error
+	problem, problemOK := errors.AsType[*service.Error](err)
 	switch {
-	case errors.As(err, &problem):
+	case problemOK:
 		return problem.Code
 	case errors.Is(err, context.DeadlineExceeded):
 		return "deadline_exceeded"
 	case errors.Is(err, context.Canceled):
 		return "context_cancelled"
 	}
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pg.Code {
 		case "55P03":
 			return "lock_timeout"

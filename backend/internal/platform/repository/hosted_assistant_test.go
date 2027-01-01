@@ -72,8 +72,7 @@ func TestHostedAssistantProvisioningBothWorkspacePaths(t *testing.T) {
 		}
 		avatar := "custom-avatar"
 		_, err = agents.Update(ctx, w, user, entry.AgentID, service.AgentPatch{Version: before.Version, Avatar: &avatar})
-		var denied *service.Error
-		if !errors.As(err, &denied) || denied.Code != "assistant_avatar_locked" {
+		if denied, ok := errors.AsType[*service.Error](err); !ok || denied.Code != "assistant_avatar_locked" {
 			t.Fatal(err)
 		}
 		var creator string

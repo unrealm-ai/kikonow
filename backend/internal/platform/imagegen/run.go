@@ -180,8 +180,7 @@ func (s *Service) run(ctx context.Context, scope Scope, args Arguments, source *
 			code := ""
 			if err != nil {
 				code = "generation_incomplete"
-				var p *service.Error
-				if errors.As(err, &p) {
+				if p, ok := errors.AsType[*service.Error](err); ok {
 					code = p.Code
 				}
 			}
@@ -242,8 +241,7 @@ func (s *Service) execute(ctx context.Context, c Settings, o owner, id string, a
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	defer cancel()
 	if providerErr != nil {
-		var p *service.Error
-		if errors.As(providerErr, &p) && p.Code == "image_provider_rejected" {
+		if p, ok := errors.AsType[*service.Error](providerErr); ok && p.Code == "image_provider_rejected" {
 			_, err = s.DB.ExecContext(finish, `UPDATE platform_image_generations SET generation_status='failed',billing_status='no_charge',image_count=0,error_code=$2,upstream_request_id=nullif($3,''),finished_at=now() WHERE id=$1 AND generation_status='dispatched'`, id, p.Code, upstream)
 		} else {
 			_, err = s.DB.ExecContext(finish, `UPDATE platform_image_generations SET generation_status='pending_review',error_code='generation_pending_review',upstream_request_id=nullif($2,'') WHERE id=$1 AND generation_status='dispatched'`, id, upstream)

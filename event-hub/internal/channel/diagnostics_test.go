@@ -29,8 +29,7 @@ func TestReplyClaimFailureCarriesSafeStopDetails(t *testing.T) {
 	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
 	defer stop()
 	err = RunDeliveries(ctx, b, func(string) (Binding, bool) { return Binding{}, false })
-	var failure *WorkerFailure
-	if !errors.As(err, &failure) || failure.Worker != "reply" || failure.Operation != "claim" {
+	if failure, ok := errors.AsType[*WorkerFailure](err); !ok || failure.Worker != "reply" || failure.Operation != "claim" {
 		t.Fatalf("missing claim failure details: %v", err)
 	}
 	if code, status := BackendFailureAttrs(err); code != "backend_http_error" || status != 401 {

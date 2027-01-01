@@ -100,8 +100,7 @@ func (s *Server) handleMedia(ctx context.Context, cfg manager.HarnessConfig, gra
 	if action == "video" {
 		message = "视频请求结果尚未确认，请保留原 request_key"
 	}
-	var failure *platform.Error
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*platform.Error](err); ok {
 		code, status, message = failure.Code, failure.Status, failure.Message
 	}
 	return errorBody(code, message), status

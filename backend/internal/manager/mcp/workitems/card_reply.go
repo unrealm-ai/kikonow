@@ -51,8 +51,7 @@ func addCardTool(server *sdk.Server, spec *sdk.Tool, store service.WorkToolStore
 		code := "ok"
 		if err != nil {
 			code = "dependency_unavailable"
-			var public *service.Error
-			if errors.As(err, &public) {
+			if public, ok := errors.AsType[*service.Error](err); ok {
 				code = public.Code
 			}
 			if errors.Is(body.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
@@ -78,8 +77,7 @@ func addCardTool(server *sdk.Server, spec *sdk.Tool, store service.WorkToolStore
 			return reply, payload, nil
 		}
 		message := "任务卡服务暂不可用"
-		var public *service.Error
-		if errors.As(err, &public) {
+		if public, ok := errors.AsType[*service.Error](err); ok {
 			message = public.Message
 		}
 		return &sdk.CallToolResult{IsError: true}, map[string]any{"error": map[string]string{"code": code, "message": message}}, nil
@@ -138,8 +136,7 @@ func cardHandler(server *sdk.Server, secret string, log *slog.Logger, budget tim
 		}
 		content, err := io.ReadAll(r.Body)
 		if err != nil {
-			var tooBig *http.MaxBytesError
-			if errors.As(err, &tooBig) {
+			if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 				http.Error(w, "request too large", http.StatusRequestEntityTooLarge)
 			} else {
 				http.Error(w, "invalid request", http.StatusBadRequest)

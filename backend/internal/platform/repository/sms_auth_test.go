@@ -313,12 +313,10 @@ func TestPostgresSMSCodeConcurrencySingleUseAndAttemptLimit(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make(chan error, 4)
 	for range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, _, _, err := auth.AuthenticateSMS(ctx, "13700137000", code, c.ID, "local")
 			results <- err
-		}()
+		})
 	}
 	wg.Wait()
 	close(results)
@@ -400,9 +398,8 @@ func TestPostgresSMSCodeSendRetryFencesConcurrentAttempts(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 
-	var retry *service.EmailCodeRetry
 	_, err := auth.RequestSMSCode(ctx, phone, "auth", "local")
-	if !errors.As(err, &retry) || retry.Cause.Code != "resend_too_soon" || retry.Seconds <= 1 {
+	if retry, ok := errors.AsType[*service.EmailCodeRetry](err); !ok || retry.Cause.Code != "resend_too_soon" || retry.Seconds <= 1 {
 		t.Fatalf("in-flight SMS send was not fenced: %v", err)
 	}
 
@@ -412,7 +409,7 @@ func TestPostgresSMSCodeSendRetryFencesConcurrentAttempts(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	if !errors.As(err, &retry) || retry.Cause.Code != "sms_delivery_failed" || retry.Seconds != 1 {
+	if retry, ok := errors.AsType[*service.EmailCodeRetry](err); !ok || retry.Cause.Code != "sms_delivery_failed" || retry.Seconds != 1 {
 		t.Fatalf("failed SMS send did not return 1s retry: %v", err)
 	}
 
@@ -423,7 +420,7 @@ func TestPostgresSMSCodeSendRetryFencesConcurrentAttempts(t *testing.T) {
 		t.Fatalf("retry after failure failed: receipt=%+v err=%v", receipt, err)
 	}
 	_, err = auth.RequestSMSCode(ctx, phone, "auth", "local")
-	if !errors.As(err, &retry) || retry.Cause.Code != "resend_too_soon" || retry.Seconds <= 30 || retry.Seconds > 60 {
+	if retry, ok := errors.AsType[*service.EmailCodeRetry](err); !ok || retry.Cause.Code != "resend_too_soon" || retry.Seconds <= 30 || retry.Seconds > 60 {
 		t.Fatalf("60s success cooldown missing: %v", err)
 	}
 }

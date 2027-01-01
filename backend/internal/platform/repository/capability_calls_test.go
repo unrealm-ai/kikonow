@@ -72,8 +72,7 @@ func TestCapabilityReceiptCannotMoveToNextInput(t *testing.T) {
 	// A discovery request accepted during the previous Input arrives late.
 	receipt.ID, receipt.NativeID = manager.NewID(), "late-from-first"
 	err = store.RecordCapabilityCall(ctx, identity, receipt)
-	var failure *manager.Error
-	if !errors.As(err, &failure) || failure.Code != "capability_forbidden" {
+	if failure, ok := errors.AsType[*manager.Error](err); !ok || failure.Code != "capability_forbidden" {
 		t.Fatal("late receipt attached to next Input", err)
 	}
 	receipt.ID, receipt.InputID, receipt.NativeID = manager.NewID(), second.ID, "second-call"

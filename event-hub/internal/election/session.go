@@ -39,24 +39,22 @@ func (e *retryableLoss) Unwrap() error { return e.err }
 
 // RetryReason reports a safe classification; no driver error text is logged.
 func RetryReason(err error) string {
-	var loss *retryableLoss
-	if errors.As(err, &loss) {
+	if loss, ok := errors.AsType[*retryableLoss](err); ok {
 		return loss.reason
 	}
 	return ""
 }
 
 func permanentConfigFailure(err error) bool {
-	var pg *pgconn.PgError
-	return errors.As(err, &pg) && (strings.HasPrefix(pg.Code, "28") || pg.Code == "3D000" || pg.Code == "42501")
+	pg, pgOK := errors.AsType[*pgconn.PgError](err)
+	return pgOK && (strings.HasPrefix(pg.Code, "28") || pg.Code == "3D000" || pg.Code == "42501")
 }
 
 func connectionFailure(err error) bool {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return false
 	}
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok {
 		switch pg.Code {
 		case "08000", "08003", "08006", "08007", "57P01", "57P02", "57P03":
 			return true
@@ -64,8 +62,8 @@ func connectionFailure(err error) bool {
 			return false
 		}
 	}
-	var network net.Error
-	return errors.Is(err, driver.ErrBadConn) || errors.Is(err, sql.ErrConnDone) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.As(err, &network)
+	_, networkOK := errors.AsType[net.Error](err)
+	return errors.Is(err, driver.ErrBadConn) || errors.Is(err, sql.ErrConnDone) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || networkOK
 }
 
 type Config struct {

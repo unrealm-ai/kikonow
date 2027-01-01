@@ -198,8 +198,7 @@ func TestChannelConcurrentEnableAmbiguity(t *testing.T) {
 		if e == nil {
 			successes++
 		} else {
-			var p *service.Error
-			if errors.As(e, &p) && p.Code == "channel_app_binding_ambiguous" {
+			if p, ok := errors.AsType[*service.Error](e); ok && p.Code == "channel_app_binding_ambiguous" {
 				conflicts++
 			} else {
 				t.Fatal(e)

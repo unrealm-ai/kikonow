@@ -124,8 +124,7 @@ func denyMissingManagementRow(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return managementDenied()
 	}
-	var lockErr *pgconn.PgError
-	if errors.As(err, &lockErr) && lockErr.Code == "55P03" {
+	if lockErr, ok := errors.AsType[*pgconn.PgError](err); ok && lockErr.Code == "55P03" {
 		return service.Fail("employee_management_busy", 409, "当前任务状态正在更新，请稍后重试")
 	}
 	return err
@@ -218,7 +217,7 @@ func (s *EmployeeManagementStore) Read(ctx context.Context, v service.EmployeeMa
 }
 
 func (s *EmployeeManagementStore) Employees(ctx context.Context, v service.EmployeeManagementCaller, q service.ManagementQuery) (service.ManagementPage[service.EmployeeSummary], error) {
-	return managementList(ctx, s, v, q, false, func(t *modelTx) error { return authorizeAssistantWeb(ctx, t, v) }, `SELECT id,name,role,enabled,created_at FROM platform_agents WHERE workspace_id=$1`,
+	return s.managementList(ctx, v, q, false, func(t *modelTx) error { return authorizeAssistantWeb(ctx, t, v) }, `SELECT id,name,role,enabled,created_at FROM platform_agents WHERE workspace_id=$1`,
 		func(r *sql.Rows) (service.EmployeeSummary, error) {
 			var a service.EmployeeSummary
 			e := r.Scan(&a.ID, &a.Name, &a.Role, &a.Enabled)
@@ -256,7 +255,7 @@ func (s *EmployeeManagementStore) Resources(ctx context.Context, v service.Emplo
 	if kind == "mcp" {
 		distribution = "distribution"
 	}
-	return managementList(ctx, s, v, q, kind == "model", func(t *modelTx) error { return authorizeResourceCatalog(ctx, t, v, target) }, base,
+	return s.managementList(ctx, v, q, kind == "model", func(t *modelTx) error { return authorizeResourceCatalog(ctx, t, v, target) }, base,
 		func(r *sql.Rows) (service.ManagementResource, error) {
 			var a service.ManagementResource
 			e := r.Scan(&a.ID, &a.Name, &a.Summary, &a.Source, &a.VersionID, &a.Version, &a.Distribution)
@@ -265,7 +264,7 @@ func (s *EmployeeManagementStore) Resources(ctx context.Context, v service.Emplo
 		idColumn+`,name,left(regexp_replace(summary,'[[:space:]]+',' ','g'),160),source,version_id,version,`+distribution)
 }
 
-func managementList[T any](ctx context.Context, s *EmployeeManagementStore, v service.EmployeeManagementCaller, q service.ManagementQuery, model bool, authorize func(*modelTx) error, base string, scan func(*sql.Rows) (T, error), columns string) (service.ManagementPage[T], error) {
+func (s *EmployeeManagementStore) managementList[T any](ctx context.Context, v service.EmployeeManagementCaller, q service.ManagementQuery, model bool, authorize func(*modelTx) error, base string, scan func(*sql.Rows) (T, error), columns string) (service.ManagementPage[T], error) {
 	normalize := q.Normalize
 	idFilter := "(NULLIF($2,'')::uuid IS NULL OR id=NULLIF($2,'')::uuid)"
 	if model {

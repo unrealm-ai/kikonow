@@ -36,10 +36,9 @@ func startTemplateCatalog(parent context.Context, db *sql.DB, catalog service.Te
 			if ctx.Err() != nil {
 				return
 			}
-			var pg *pgconn.PgError
-			var conn *pgconn.ConnectError
-			waiting := errors.As(err, &conn) || errors.Is(err, context.DeadlineExceeded) || pgconn.SafeToRetry(err)
-			if errors.As(err, &pg) {
+			_, connOK := errors.AsType[*pgconn.ConnectError](err)
+			waiting := connOK || errors.Is(err, context.DeadlineExceeded) || pgconn.SafeToRetry(err)
+			if pg, ok := errors.AsType[*pgconn.PgError](err); ok {
 				waiting = pg.Code == "42P01" || pg.Code == "42703" || pg.Code == "57P03" || pg.Code == "40001" || pg.Code == "40P01"
 			}
 			if !waiting {

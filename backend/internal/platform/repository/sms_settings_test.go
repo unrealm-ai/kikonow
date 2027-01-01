@@ -361,8 +361,7 @@ func TestDatabaseSMSDisablePreservesLoginableAdmin(t *testing.T) {
 		},
 		Password: "smtp-fixture-password",
 	})
-	var failure *service.Error
-	if !errors.As(err, &failure) || failure.Code != "admin_email_required" || failure.Status != 400 {
+	if failure, ok := errors.AsType[*service.Error](err); !ok || failure.Code != "admin_email_required" || failure.Status != 400 {
 		t.Fatalf("expected 400 admin_email_required for phone-only admin mail test, got %v", err)
 	}
 
@@ -373,7 +372,7 @@ func TestDatabaseSMSDisablePreservesLoginableAdmin(t *testing.T) {
 	disableDraft.AccessKeySecret = ""
 	disableDraft.TestReceipt = ""
 	_, err = smsSettings.Save(ctx, phoneAdmin.ID, disableDraft)
-	if !errors.As(err, &failure) || failure.Code != "platform_admin_login_required" || failure.Status != 409 {
+	if failure, ok := errors.AsType[*service.Error](err); !ok || failure.Code != "platform_admin_login_required" || failure.Status != 409 {
 		t.Fatalf("expected 409 platform_admin_login_required when disabling SMS with only phone admin, got %v", err)
 	}
 

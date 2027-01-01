@@ -29,8 +29,7 @@ func (s *RuntimeService) attachCLI(ctx context.Context, w, actor, employee strin
 				if err != nil && !runtimeUnavailable(err) {
 					return nil, err
 				}
-				var problem *Error
-				if errors.As(err, &problem) && problem.Code == "cli_version_incompatible" {
+				if problem, ok := errors.AsType[*Error](err); ok && problem.Code == "cli_version_incompatible" {
 					problems = append(problems, problem.Code+":"+pin.PluginID)
 				}
 				usable[pin] = def

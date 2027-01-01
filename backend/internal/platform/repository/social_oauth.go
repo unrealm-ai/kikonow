@@ -223,8 +223,7 @@ func (t *socialOAuthAttemptTx) LoginOrRegister(ctx context.Context, provider str
 		regCtx = service.WithRegistrationReferral(ctx, referralCode)
 	}
 	if err = auth.CreateAccount(regCtx, fresh); err != nil {
-		var svcErr *service.Error
-		if errors.As(err, &svcErr) && svcErr.Code == "account_exists" {
+		if svcErr, ok := errors.AsType[*service.Error](err); ok && svcErr.Code == "account_exists" {
 			return service.SocialOAuthLoginOutcome{}, service.Fail("oauth_email_account_exists", 409, "该邮箱已注册账号，请先使用原方式登录后，在「账号与安全」中绑定 "+label+" 登录")
 		}
 		return service.SocialOAuthLoginOutcome{}, err
@@ -233,8 +232,7 @@ func (t *socialOAuthAttemptTx) LoginOrRegister(ctx context.Context, provider str
  VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
 		fresh.ID, provider, profile.ProviderUserID, profile.Email, profile.EmailVerified, profile.Login, profile.DisplayName, profile.AvatarURL)
 	if err != nil {
-		var pe *pgconn.PgError
-		if errors.As(err, &pe) && pe.Code == "23505" {
+		if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
 			return service.SocialOAuthLoginOutcome{}, service.Fail("oauth_login_conflict", 409, "该 "+label+" 账号正在完成注册，请重新登录")
 		}
 		return service.SocialOAuthLoginOutcome{}, err
@@ -281,8 +279,7 @@ func (t *socialOAuthAttemptTx) BindIdentity(ctx context.Context, actorID, provid
  VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
 		actorID, provider, profile.ProviderUserID, profile.Email, profile.EmailVerified, profile.Login, profile.DisplayName, profile.AvatarURL)
 	if err != nil {
-		var pe *pgconn.PgError
-		if errors.As(err, &pe) && pe.Code == "23505" {
+		if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
 			return service.SocialOAuthBindingItem{}, service.Fail("oauth_identity_in_use", 409, "该 "+label+" 账号已绑定其他用户，请更换账号或先解绑原账号")
 		}
 		return service.SocialOAuthBindingItem{}, err

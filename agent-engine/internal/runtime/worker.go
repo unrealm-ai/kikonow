@@ -786,9 +786,11 @@ func (w *Worker) finalizeTurnExecution(ctx context.Context, current repository.W
 		}
 	}
 	if err := w.completeTurnWithRetry(finish, current, turn, status, code, summary); err != nil {
-		var sqlFailure interface{ SQLState() string }
 		state := ""
-		if errors.As(err, &sqlFailure) {
+		if sqlFailure, ok := errors.AsType[interface {
+			error
+			SQLState() string
+		}](err); ok {
 			state = sqlFailure.SQLState()
 		}
 		w.Log.Error("Turn result commit failed", "event", "turn.commit_failed", "session_id", current.SessionID, "turn_id", turn.ID, "sqlstate", state)
@@ -1074,12 +1076,11 @@ func (w *Worker) finishPrompt(ctx context.Context, writer *eventWriter, client h
 		err = errors.Join(err, steerErr)
 	}
 	status, code := "completed", ""
-	var setupFailure promptSetupError
 	if stopped {
 		status = "canceled"
 	} else if failure := launchFailure(err); failure != nil {
 		status, code = "failed", failure.code
-	} else if errors.As(err, &setupFailure) {
+	} else if setupFailure, ok := errors.AsType[promptSetupError](err); ok {
 		status, code = "failed", string(setupFailure)
 	} else if err != nil || writer.err != nil {
 		status = "failed"

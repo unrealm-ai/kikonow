@@ -37,8 +37,7 @@ func TestTaskCardsIndependentGoalsAndPrivateFiles(t *testing.T) {
 	work := func(name string, a manager.WorkArguments) (any, error) { return store.WorkTool(ctx, scope, name, a) }
 	checkError := func(err error, code string) {
 		t.Helper()
-		var e *manager.Error
-		if !errors.As(err, &e) || e.Code != code {
+		if e, ok := errors.AsType[*manager.Error](err); !ok || e.Code != code {
 			t.Fatalf("want %s, got %v", code, err)
 		}
 	}

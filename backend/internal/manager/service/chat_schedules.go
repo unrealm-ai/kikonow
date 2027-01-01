@@ -166,8 +166,7 @@ func (s *Service) TickChatSchedule(ctx context.Context, id string, tick TriggerS
 	}
 	v, err := s.submitChatSchedule(ctx, plan, &run)
 	if err != nil {
-		var e *Error
-		if errors.As(err, &e) && e.Code == "chat_schedule_stale" {
+		if e, ok := errors.AsType[*Error](err); ok && e.Code == "chat_schedule_stale" {
 			return out, nil
 		}
 		if reason := ScheduleAdmissionSkip(err); reason != "" {

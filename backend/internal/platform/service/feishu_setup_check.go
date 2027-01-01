@@ -86,8 +86,7 @@ func (s *FeishuSetupService) retry(ctx context.Context, w, a, agent, id string, 
 		}()
 		if e != nil {
 			current.ErrorCode = "feishu_registration_diagnostics_failed"
-			var failure *Error
-			if errors.As(e, &failure) {
+			if failure, ok := errors.AsType[*Error](e); ok {
 				current.ErrorCode = failure.Code
 				current.AutoRetryBlocked = failure.Code == "feishu_registration_connection_changed" || failure.Code == "feishu_authentication_failed"
 			}
@@ -116,8 +115,7 @@ func (s *FeishuSetupService) retry(ctx context.Context, w, a, agent, id string, 
 			return err
 		}
 		if saveErr := t.Save(finish, b, true); saveErr != nil {
-			var conflict *Error
-			if errors.As(saveErr, &conflict) && conflict.Code == "channel_app_binding_ambiguous" {
+			if conflict, ok := errors.AsType[*Error](saveErr); ok && conflict.Code == "channel_app_binding_ambiguous" {
 				current.ErrorCode = conflict.Code
 				current.AutoRetryBlocked = true
 				return nil

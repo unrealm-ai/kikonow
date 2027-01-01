@@ -38,8 +38,7 @@ func hookLookupError(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return service.Fail("trigger_authentication_failed", 401, "触发器认证失败")
 	}
-	var problem *service.Error
-	if errors.As(err, &problem) && problem.Status == 404 {
+	if problem, ok := errors.AsType[*service.Error](err); ok && problem.Status == 404 {
 		return service.Fail("trigger_authentication_failed", 401, "触发器认证失败")
 	}
 	return err

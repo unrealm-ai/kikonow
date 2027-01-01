@@ -123,8 +123,7 @@ func TestMediaTransportDirectTLSAndChecksRedirectDial(t *testing.T) {
 	if resp != nil {
 		_ = resp.Body.Close()
 	}
-	var tlsErr *tls.CertificateVerificationError
-	if !errors.As(err, &tlsErr) {
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); !ok {
 		t.Fatal("literal dial disabled verification of the original hostname")
 	}
 }

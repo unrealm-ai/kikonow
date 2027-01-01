@@ -53,6 +53,6 @@ func (s *Store) ResolveWebConversation(ctx context.Context, v service.Conversati
 	return v, tx.Commit()
 }
 func isMissing(err error) bool {
-	var e *service.Error
-	return errors.As(err, &e) && e.Code == "resource_not_found"
+	e, eOK := errors.AsType[*service.Error](err)
+	return eOK && e.Code == "resource_not_found"
 }

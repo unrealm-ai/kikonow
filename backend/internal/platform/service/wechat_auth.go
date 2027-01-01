@@ -436,8 +436,7 @@ func (s *WechatAuthService) Unbind(ctx context.Context, actorID string) error {
 }
 
 func extractServiceError(err error, fallbackCode, fallbackMsg string) (string, string) {
-	var e *Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*Error](err); ok {
 		return e.Code, e.Message
 	}
 	return fallbackCode, fallbackMsg

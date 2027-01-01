@@ -4,7 +4,6 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 
 	"github.com/unrealm-ai/kikonow/backend/internal/platform/service"
@@ -79,24 +78,15 @@ func ChannelInternalRoutes(m *http.ServeMux, s *service.ChannelService, token st
 			} else {
 				r.Body = http.MaxBytesReader(w, r.Body, 8192)
 				var q service.ChannelApplied
-				d := json.NewDecoder(r.Body)
-				d.DisallowUnknownFields()
-				if err := d.Decode(&q); err != nil {
+				if err := decode(r, &q); err != nil {
 					e = service.Fail("invalid_request", 400, "请求无效")
 				} else {
-					var extra any
-					if d.Decode(&extra) != io.EOF {
-						e = service.Fail("invalid_request", 400, "请求无效")
-					} else {
-						e = s.Apply(r.Context(), r.PathValue("id"), q)
-					}
+					e = s.Apply(r.Context(), r.PathValue("id"), q)
 				}
-
 			}
 			if e != nil {
 				status, code := 503, "channel_unavailable"
-				var se *service.Error
-				if errors.As(e, &se) {
+				if se, ok := errors.AsType[*service.Error](e); ok {
 					status, code = se.Status, se.Code
 				}
 				w.WriteHeader(status)

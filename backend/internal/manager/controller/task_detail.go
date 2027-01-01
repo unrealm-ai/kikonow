@@ -67,10 +67,10 @@ func (s *Server) taskDetailSessionActor(ctx context.Context, sessionCookie strin
 	if err == nil {
 		return actor, nil
 	}
-	var se *service.Error
-	var pe *platform.Error
-	if (errors.As(err, &se) && se.Status == http.StatusUnauthorized) ||
-		(errors.As(err, &pe) && pe.Status == http.StatusUnauthorized) {
+	se, seOK := errors.AsType[*service.Error](err)
+	pe, peOK := errors.AsType[*platform.Error](err)
+	if (seOK && se.Status == http.StatusUnauthorized) ||
+		(peOK && pe.Status == http.StatusUnauthorized) {
 		return "", nil
 	}
 	return "", err
@@ -78,11 +78,9 @@ func (s *Server) taskDetailSessionActor(ctx context.Context, sessionCookie strin
 
 func taskDetailError(err error, id string) (map[string]any, int) {
 	status, code, message := 503, "dependency_unavailable", "任务详情暂不可用"
-	var parsed *service.Error
-	var perr *platform.Error
-	if errors.As(err, &parsed) {
+	if parsed, ok := errors.AsType[*service.Error](err); ok {
 		status, code, message = parsed.Status, parsed.Code, parsed.Message
-	} else if errors.As(err, &perr) {
+	} else if perr, ok := errors.AsType[*platform.Error](err); ok {
 		status, code, message = perr.Status, perr.Code, perr.Message
 	}
 	return map[string]any{"error": map[string]string{"code": code, "message": message, "request_id": id}}, status

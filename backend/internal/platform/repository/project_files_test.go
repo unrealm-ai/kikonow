@@ -323,8 +323,7 @@ func TestProjectPathsThroughDeferredTask(t *testing.T) {
 	}
 	args := manager.DelegationArgs{Instruction: "record work", RequestKey: "plan-files", AttachmentPaths: []string{"a.csv"}}
 	_, err = delegation.Call(ctx, scope, "create_todo", args)
-	var denied *manager.Error
-	if !errors.As(err, &denied) || denied.Status != 403 {
+	if denied, ok := errors.AsType[*manager.Error](err); !ok || denied.Status != 403 {
 		t.Fatalf("unreferenced file: %v", err)
 	}
 	if _, _, err = s.SubmitInputMode(ctx, scope.WorkspaceID, scope.ActorID, scope.Identity.SessionID, "reference-files", "", "queue", "a.csv", "b.csv"); err != nil {

@@ -62,7 +62,6 @@ func submitNativeHumanCard(ctx context.Context, backend *Backend, b Binding, not
 func nativeHumanCardRequest(ctx context.Context, backend *Backend, b Binding, notice, operation string, answer humanCardAction) (humanCardAnswerResult, error) {
 	answer.BindingID, answer.Provider, answer.ExternalTenant = b.ID, b.Provider, b.TenantID
 	answer.Generation, answer.Revision = b.Generation, b.Revision
-	var out humanCardAnswerResult
-	err := backend.request(ctx, "POST", "/api/internal/v1/human-notices/"+notice+"/"+operation, answer, &out)
+	out, err := backend.requestJSON[humanCardAnswerResult](ctx, "POST", "/api/internal/v1/human-notices/"+notice+"/"+operation, answer)
 	return out, err
 }

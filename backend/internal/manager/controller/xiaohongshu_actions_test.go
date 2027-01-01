@@ -70,8 +70,8 @@ func TestXiaohongshuColdStartDoesNotConsumeApprovedProposal(t *testing.T) {
 		t.Fatalf("proposal should request startup, not send: %v", err)
 	}
 	input := xhsSubmitProposalInput{ProposalID: preview.ID}
-	var failure *manager.Error
-	if _, err = op.submitComment(t.Context(), input); !errors.As(err, &failure) || failure.Code != "xiaohongshu_starting" || store.claimed || writer.sends != 0 {
+	_, err = op.submitComment(t.Context(), input)
+	if failure, ok := errors.AsType[*manager.Error](err); !ok || failure.Code != "xiaohongshu_starting" || store.claimed || writer.sends != 0 {
 		t.Fatalf("cold start consumed or sent the approved proposal: %v", err)
 	}
 	wake.ready = true

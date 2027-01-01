@@ -129,8 +129,7 @@ func TestFetchRejectsIncompleteOrChangedDirectory(t *testing.T) {
 				return nil, nil, false
 			})
 			out, err := c.Fetch(context.Background(), "app", "secret", "tenant")
-			var e *service.DirectoryFetchError
-			if !errors.As(err, &e) || e.Invalidate != tc.invalidate || len(out.Users) != 0 || len(out.Departments) != 0 {
+			if e, ok := errors.AsType[*service.DirectoryFetchError](err); !ok || e.Invalidate != tc.invalidate || len(out.Users) != 0 || len(out.Departments) != 0 {
 				t.Fatalf("partial data or wrong error %+v %v", out, err)
 			}
 			if strings.Contains(err.Error(), "secret") {
@@ -151,15 +150,14 @@ func TestScopeChangedAndNetworkPreservation(t *testing.T) {
 		return nil, nil, false
 	})
 	_, err := c.Fetch(context.Background(), "app", "secret", "tenant")
-	var e *service.DirectoryFetchError
-	if !errors.As(err, &e) || !e.Invalidate || e.Code != "directory_scope_changed" {
+	if e, ok := errors.AsType[*service.DirectoryFetchError](err); !ok || !e.Invalidate || e.Code != "directory_scope_changed" {
 		t.Fatal(err)
 	}
 	c = fixture(t, func(_ *http.Request) (*http.Response, error, bool) {
 		return nil, errors.New("secret network error"), true
 	})
 	_, err = c.Fetch(context.Background(), "app", "secret", "tenant")
-	if !errors.As(err, &e) || e.Invalidate || strings.Contains(err.Error(), "secret") {
+	if e, ok := errors.AsType[*service.DirectoryFetchError](err); !ok || e.Invalidate || strings.Contains(err.Error(), "secret") {
 		t.Fatal(err)
 	}
 }
@@ -237,15 +235,14 @@ func TestRequestBudgetAndAuthenticationFailure(t *testing.T) {
 		return nil, nil, false
 	})
 	_, err := c.Fetch(context.Background(), "app", "secret", "tenant")
-	var e *service.DirectoryFetchError
-	if !errors.As(err, &e) || e.Code != "directory_request_budget" || n != 498 {
+	if e, ok := errors.AsType[*service.DirectoryFetchError](err); !ok || e.Code != "directory_request_budget" || n != 498 {
 		t.Fatalf("%v n=%d", err, n)
 	}
 	c = fixture(t, func(_ *http.Request) (*http.Response, error, bool) {
 		return response(`{"code":10003,"msg":"invalid secret"}`), nil, true
 	})
 	_, err = c.Fetch(context.Background(), "app", "secret", "tenant")
-	if !errors.As(err, &e) || !e.Invalidate {
+	if e, ok := errors.AsType[*service.DirectoryFetchError](err); !ok || !e.Invalidate {
 		t.Fatal(err)
 	}
 }

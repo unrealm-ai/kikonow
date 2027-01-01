@@ -74,8 +74,7 @@ func TestCLISkillConflictIsTransactionalAndIsolated(t *testing.T) {
 	}
 	conflict := func(e error) {
 		t.Helper()
-		var p *service.Error
-		if !errors.As(e, &p) || p.Code != "cli_skill_conflict" || p.Status != 409 {
+		if p, ok := errors.AsType[*service.Error](e); !ok || p.Code != "cli_skill_conflict" || p.Status != 409 {
 			t.Fatalf("expected CLI Skill conflict, got %v", e)
 		}
 	}

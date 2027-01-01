@@ -33,8 +33,7 @@ func (c *Client) ExpandAppAvailability(ctx context.Context, id, secret string, b
 	out, err := c.request(ctx, "PATCH", api+"/application/v6/applications/"+url.PathEscape(id)+"/visibility",
 		"application/json", token, []byte(`{"is_visible_to_all":true}`))
 	if err != nil {
-		var f *service.Error
-		if errors.As(err, &f) && f.Code == "feishu_request_denied" {
+		if f, ok := errors.AsType[*service.Error](err); ok && f.Code == "feishu_request_denied" {
 			return failure("feishu_app_availability_rejected")
 		}
 		return err

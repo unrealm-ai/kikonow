@@ -157,14 +157,13 @@ func processGroupCheck(ctx context.Context, backend *Backend, lookup func(string
 		return ctx.Err()
 	}
 	err = backend.request(ctx, "POST", "/api/internal/v1/channel-groups/"+url.PathEscape(j.ID)+"/complete", map[string]any{"lease_token": j.LeaseToken, "present": result}, nil)
-	var rejected *BackendError
-	if errors.As(err, &rejected) && rejected.Status == 409 {
+	if rejected, ok := errors.AsType[*BackendError](err); ok && rejected.Status == 409 {
 		return nil
 	}
 	return err
 }
 func RunGroupChecks(ctx context.Context, backend *Backend, lookup func(string) (Binding, bool)) error {
-	return runChannelPoll(ctx, backend, "group_checks", func(ctx context.Context) ([]groupCheck, error) {
+	return backend.runChannelPoll(ctx, "group_checks", func(ctx context.Context) ([]groupCheck, error) {
 		var batch struct {
 			Items []groupCheck `json:"items"`
 		}

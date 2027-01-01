@@ -20,8 +20,7 @@ func workerFailure(worker, operation string, err error) error {
 	if err == nil {
 		return nil
 	}
-	var failure *WorkerFailure
-	if errors.As(err, &failure) {
+	if _, ok := errors.AsType[*WorkerFailure](err); ok {
 		return err
 	}
 	return &WorkerFailure{Worker: worker, Operation: operation, err: err}
@@ -45,11 +44,11 @@ const (
 )
 
 func classifyBackendFailure(err error) error {
-	var network net.Error
+	network, networkOK := errors.AsType[net.Error](err)
 	switch {
 	case errors.Is(err, context.Canceled):
 		return backendCanceled
-	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &network) && network.Timeout():
+	case errors.Is(err, context.DeadlineExceeded), networkOK && network.Timeout():
 		return backendTimeout
 	default:
 		return backendUnavailable
@@ -57,9 +56,9 @@ func classifyBackendFailure(err error) error {
 }
 
 func BackendFailureAttrs(err error) (code string, httpStatus int) {
-	var httpErr *BackendError
+	httpErr, httpErrOK := errors.AsType[*BackendError](err)
 	switch {
-	case errors.As(err, &httpErr):
+	case httpErrOK:
 		return "backend_http_error", httpErr.Status
 	case errors.Is(err, backendCanceled):
 		return "backend_canceled", 0

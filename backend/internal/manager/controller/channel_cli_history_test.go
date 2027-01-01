@@ -75,6 +75,8 @@ func TestFeishuCompoundReadsNeverSkipConversationGate(t *testing.T) {
 		count      int
 		valid      bool
 	}{
+		{"/open-apis/im/v1/messages/search", `{"filter":{"chat_ids":["oc_one"],"chat_ids":["oc_two"]}}`, "POST", 0, false},
+		{"/open-apis/im/v1/messages/search", `{"filter":{"chat_ids":["oc_one"]}} {}`, "POST", 0, false},
 		{"/open-apis/im/v1/messages/search", `{"query":"foo"}`, "POST", 0, false},
 		{"/open-apis/im/v1/messages/search", `{"filter":{"CHAT_IDS":["oc_one"]}}`, "POST", 0, false},
 		{"/open-apis/im/v1/messages/search", `{"filter":{"chat_ids":["oc_one","oc_two"]}}`, "POST", 2, true},

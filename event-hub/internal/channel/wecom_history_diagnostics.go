@@ -22,8 +22,7 @@ func logWecomHistoryFailure(ctx context.Context, logger *slog.Logger, operation,
 	}
 	fields := []any{"event", "wecom.history_failed", "provider", "wecom", "operation", operation,
 		"job_id", traceID(jobID), "binding_id", traceID(bindingID)}
-	var failure wecomHistoryError
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[wecomHistoryError](err); ok {
 		fields = append(fields, "error_code", failure.code, "step", failure.step)
 		if failure.reason != "" {
 			fields = append(fields, "reason", failure.reason)

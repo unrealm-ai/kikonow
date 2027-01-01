@@ -62,14 +62,13 @@ func TestManagedBashCompletionAdmissionAndFencing(t *testing.T) {
 	stale := batch
 	stale.Generation++
 	_, err = store.AcceptProcessCompletions(ctx, s.ID, stale)
-	var app *manager.Error
-	if !errors.As(err, &app) || app.Status != 409 {
+	if app, ok := errors.AsType[*manager.Error](err); !ok || app.Status != 409 {
 		t.Fatalf("stale submission: %v", err)
 	}
 	invalid := batch
 	invalid.Completions = []manager.ProcessCompletion{{ProcessID: completion.ProcessID, OriginTurnID: turn, Outcome: "external text is not a receipt"}}
 	_, err = store.AcceptProcessCompletions(ctx, s.ID, invalid)
-	if !errors.As(err, &app) || app.Status != 400 {
+	if app, ok := errors.AsType[*manager.Error](err); !ok || app.Status != 400 {
 		t.Fatalf("invalid receipt: %v", err)
 	}
 
@@ -137,7 +136,7 @@ func TestManagedBashCompletionAdmissionAndFencing(t *testing.T) {
 	_, err = store.WorkTool(ctx, scope, "get_card", manager.WorkArguments{TaskID: card.ID})
 	check(err)
 	_, err = store.WorkTool(ctx, scope, "get_card", manager.WorkArguments{TaskID: manager.NewID()})
-	if !errors.As(err, &app) || app.Code != "card_changed" {
+	if app, ok := errors.AsType[*manager.Error](err); !ok || app.Code != "card_changed" {
 		t.Fatalf("continuation got access to an unrelated card: %v", err)
 	}
 

@@ -68,13 +68,11 @@ func TestInvitationOutboxAtomicEncryptedConcurrentDelivery(t *testing.T) {
 	dispatch := &service.DeliveryDispatcher{Store: NewDeliveryStore(db), Workspaces: ws, Sender: sink, Secret: secret}
 	var wg sync.WaitGroup
 	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if _, err := dispatch.DispatchOnce(ctx); err != nil {
 				t.Error(err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if sink.calls != 1 || sink.to != inv.Email || sink.link != inv.Link || !strings.Contains(sink.messageID, inv.ID) {

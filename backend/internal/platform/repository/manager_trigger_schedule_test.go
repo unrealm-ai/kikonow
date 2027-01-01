@@ -36,8 +36,7 @@ func TestTriggerScheduleAtomicOccurrenceAndRecovery(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 8)
 	for range 8 {
-		wg.Add(1)
-		go func() { defer wg.Done(); _, e := s.TickTriggerSchedule(ctx, b.ID, q); errs <- e }()
+		wg.Go(func() { _, e := s.TickTriggerSchedule(ctx, b.ID, q); errs <- e })
 	}
 	wg.Wait()
 	close(errs)

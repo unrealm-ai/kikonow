@@ -124,9 +124,9 @@ func TestDeveloperModeLocalCodexConfigurationAndExecution(t *testing.T) {
 	const blocked = "local_codex_developer_mode_disabled"
 	assertBlocked := func(err error) {
 		t.Helper()
-		var platformErr *service.Error
-		var managerErr *manager.Error
-		if (!errors.As(err, &platformErr) || platformErr.Code != blocked) && (!errors.As(err, &managerErr) || managerErr.Code != blocked) {
+		platformErr, platformErrOK := errors.AsType[*service.Error](err)
+		managerErr, managerErrOK := errors.AsType[*manager.Error](err)
+		if (!platformErrOK || platformErr.Code != blocked) && (!managerErrOK || managerErr.Code != blocked) {
 			t.Fatalf("want %s, got %v", blocked, err)
 		}
 	}

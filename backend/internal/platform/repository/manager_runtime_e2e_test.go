@@ -894,8 +894,8 @@ func testManagerRuntime(t *testing.T, mode string) {
 			})
 			wait(func() bool {
 				err := exec.CommandContext(ctx, "podman", "container", "exists", oldContainer).Run()
-				var status *exec.ExitError
-				return errors.As(err, &status) && status.ExitCode() == 1
+				status, statusOK := errors.AsType[*exec.ExitError](err)
+				return statusOK && status.ExitCode() == 1
 			})
 			var nextMode, replacement, nextEngine string
 			err = db.QueryRowContext(ctx, `SELECT sandbox_mode,COALESCE(provider_instance_id,''),manager_engine_id FROM manager_conversation_sandboxes

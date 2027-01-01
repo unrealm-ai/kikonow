@@ -152,6 +152,17 @@ func (b *Backend) ReconcileTaskReports(ctx context.Context) error {
 func (b *Backend) ReconcileModelUsage(ctx context.Context) error {
 	return b.request(ctx, "POST", "/api/internal/v1/model-proxy/reconcile", nil, nil)
 }
+
+// requestJSON discards partially decoded values on transport or protocol errors.
+func (b *Backend) requestJSON[Out any](ctx context.Context, method, path string, body any) (Out, error) {
+	var out Out
+	if err := b.request(ctx, method, path, body, &out); err != nil {
+		var zero Out
+		return zero, err
+	}
+	return out, nil
+}
+
 func (b *Backend) request(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
@@ -205,9 +216,7 @@ func responseLimit(path string) int64 {
 	return 8 << 20
 }
 func (b *Backend) Snapshot(ctx context.Context) (Snapshot, error) {
-	var s Snapshot
-	e := b.request(ctx, "GET", "/api/internal/v1/channel-bindings", nil, &s)
-	return s, e
+	return b.requestJSON[Snapshot](ctx, "GET", "/api/internal/v1/channel-bindings", nil)
 }
 func (b *Backend) Applied(ctx context.Context, id string, v Applied) error {
 	err := b.request(ctx, "POST", "/api/internal/v1/channel-bindings/"+url.PathEscape(id)+"/applied", v, nil)
@@ -246,8 +255,8 @@ func (b *Backend) receiveInbound(ctx context.Context, v any) (inboundReceipt, er
 	outcome := "failed"
 	defer func() { b.traceInbound(ctx, "channel.inbound.forward_result", "", inbound, outcome) }()
 
-	var receipt inboundReceipt
-	if err := b.request(ctx, "POST", "/api/internal/v1/channel-inbox", v, &receipt); err != nil {
+	receipt, err := b.requestJSON[inboundReceipt](ctx, "POST", "/api/internal/v1/channel-inbox", v)
+	if err != nil {
 		return inboundReceipt{}, err
 	}
 	if !inboxIDPattern.MatchString(receipt.ID) || (receipt.Status != "accepted" && receipt.Status != "duplicate") {

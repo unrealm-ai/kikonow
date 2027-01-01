@@ -168,8 +168,8 @@ func TestWecomBusinessWriteDoesNotRetryOrReportUnknownOutcomeAsSuccessful(t *tes
 			if writes != 1 || body != nil || err == nil || strings.Contains(err.Error(), "private") {
 				t.Fatalf("writes=%d body=%q err=%v", writes, body, err)
 			}
-			var e *service.Error
-			if !errors.As(err, &e) {
+			e, eOK := errors.AsType[*service.Error](err)
+			if !eOK {
 				t.Fatal("expected structured error")
 			}
 			expect := "wecom_write_outcome_unknown"

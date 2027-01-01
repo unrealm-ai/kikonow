@@ -73,8 +73,7 @@ func TestCredentialProbeFailuresAreRedactedAndNeverRedirected(t *testing.T) {
 			return &http.Response{StatusCode: tc.status, Body: io.NopCloser(strings.NewReader(tc.body)), Header: http.Header{"Location": []string{"https://evil.invalid"}}}, nil
 		})}
 		_, e := c.Verify(context.Background(), "feishu", "id", "secret")
-		var failure *service.Error
-		if !errors.As(e, &failure) || failure.Code != tc.code || strings.Contains(e.Error(), "sensitive") {
+		if failure, ok := errors.AsType[*service.Error](e); !ok || failure.Code != tc.code || strings.Contains(e.Error(), "sensitive") {
 			t.Fatal(tc.status, e)
 		}
 	}
@@ -97,8 +96,7 @@ func TestFeishuIdentityMissingOrDenied(t *testing.T) {
 			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(reply)), Header: http.Header{}}, nil
 		})}
 		id, e := c.Verify(context.Background(), "feishu", "cli_id", "secret")
-		var failure *service.Error
-		if !errors.As(e, &failure) || failure.Code != tc.code || id.TenantID != "" || id.BotID != "" || strings.Contains(e.Error(), "private-token") {
+		if failure, ok := errors.AsType[*service.Error](e); !ok || failure.Code != tc.code || id.TenantID != "" || id.BotID != "" || strings.Contains(e.Error(), "private-token") {
 			t.Fatal(id, e)
 		}
 	}
@@ -129,8 +127,7 @@ func TestFeishuIdentityCloseFailureDoesNotChangeVerdict(t *testing.T) {
 				t.Fatal(raw, err)
 			}
 		} else {
-			var failure *service.Error
-			if !errors.As(err, &failure) || failure.Code != "channel_validation_rate_limited" {
+			if failure, ok := errors.AsType[*service.Error](err); !ok || failure.Code != "channel_validation_rate_limited" {
 				t.Fatal(err)
 			}
 		}

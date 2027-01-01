@@ -511,8 +511,8 @@ func intersectRuntime(discovered, current RuntimeResources) RuntimeResources {
 }
 
 func runtimeUnavailable(err error) bool {
-	var e *Error
-	return errors.Is(err, ErrWorkspaceMissing) || errors.As(err, &e) && (e.Status == 403 || e.Status == 404 || e.Status == 409 || e.Status == 422)
+	e, eOK := errors.AsType[*Error](err)
+	return errors.Is(err, ErrWorkspaceMissing) || eOK && (e.Status == 403 || e.Status == 404 || e.Status == 409 || e.Status == 422)
 }
 
 func (s *PluginService) sessionTools(ctx context.Context, w, actor, employee, session, snapshot string, pin RuntimeAccountPin, p RuntimePlugin, probe bool) ([]MCPTool, error) {
@@ -686,8 +686,7 @@ func (s *PluginService) runtimePlugin(ctx context.Context, w, actor, employee st
 			return nil // The trusted relay acquires real credentials at invocation.
 		}
 		secret, err := s.accessToken(ctx, t, w, p, a)
-		var issue *Error
-		if errors.As(err, &issue) && issue.Code == "oauth_reconnect" {
+		if issue, ok := errors.AsType[*Error](err); ok && issue.Code == "oauth_reconnect" {
 			expiryError = err
 			a.Validated = false
 			a.Version++

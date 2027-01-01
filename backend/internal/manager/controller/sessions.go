@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"net/http"
 	"strconv"
 
@@ -63,7 +64,7 @@ func (s *Server) createSession(r *http.Request, a string) (any, int, error) {
 			return nil, 400, service.Fail("invalid_argument", 400, "input 不能为 null")
 		}
 		var fields map[string]json.RawMessage
-		if err := json.Unmarshal(raw.Input, &fields); err != nil || (fields["text"] == nil && fields["attachment_paths"] == nil && fields["attachment_ids"] == nil) {
+		if err := jsonv2.Unmarshal(raw.Input, &fields); err != nil || (fields["text"] == nil && fields["attachment_paths"] == nil && fields["attachment_ids"] == nil) {
 			return nil, 400, service.Fail("invalid_argument", 400, "输入参数无效")
 		}
 		for k := range fields {
@@ -71,7 +72,7 @@ func (s *Server) createSession(r *http.Request, a string) (any, int, error) {
 				return nil, 400, service.Fail("invalid_argument", 400, "未知输入字段")
 			}
 		}
-		if err := json.Unmarshal(raw.Input, &input); err != nil {
+		if err := jsonv2.Unmarshal(raw.Input, &input); err != nil {
 			return nil, 400, service.Fail("invalid_argument", 400, "输入参数无效")
 		}
 		req.Input = &struct {
@@ -110,7 +111,7 @@ func (s *Server) renameSession(r *http.Request, a string) (any, int, error) {
 		return nil, 400, err
 	}
 	var title *string
-	if raw.Title == nil || json.Unmarshal(raw.Title, &title) != nil {
+	if raw.Title == nil || jsonv2.Unmarshal(raw.Title, &title) != nil {
 		return nil, 400, service.Fail("invalid_argument", 400, "必须提供 title")
 	}
 	revision, err := strconv.ParseInt(raw.Revision, 10, 64)

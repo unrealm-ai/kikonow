@@ -148,12 +148,10 @@ func TestSharedHistoryInitialRequestsCannotBypassInputBudget(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make(chan error, 24)
 	for range 24 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, err := store.RequestSharedGroupHistory(ctx, scope, manager.SharedHistoryRequest{StartMS: end - 1000, EndMS: end, Limit: 1})
 			results <- err
-		}()
+		})
 	}
 	wg.Wait()
 	close(results)

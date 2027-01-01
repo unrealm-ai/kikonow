@@ -109,8 +109,7 @@ func Migrate(ctx context.Context, conn *sql.Conn, files fs.FS, logger *slog.Logg
 	}
 	// Up retains Goose's transaction/version atomicity and rejects out-of-order files.
 	results, err := p.Up(ctx)
-	var partial *goose.PartialError
-	if errors.As(err, &partial) {
+	if partial, ok := errors.AsType[*goose.PartialError](err); ok {
 		results = partial.Applied
 	}
 	for _, result := range results {

@@ -142,8 +142,7 @@ func testCardConfirmation(t *testing.T, mode string) {
 		t.Fatal(gates, err)
 	}
 	_, err = store.WorkTool(ctx, manager.WorkScope{Identity: active, InputID: input}, "finish_task", manager.WorkArguments{TaskID: target, Result: "测试"})
-	var denied *manager.Error
-	if !errors.As(err, &denied) || denied.Code != "task_waiting_confirmation" {
+	if denied, ok := errors.AsType[*manager.Error](err); !ok || denied.Code != "task_waiting_confirmation" {
 		t.Fatalf("pending task should not be deliverable: %v", err)
 	}
 	if inline {
@@ -154,7 +153,7 @@ func testCardConfirmation(t *testing.T, mode string) {
 		}
 		steps := []manager.ProgressStep{{ID: "submit", Label: "提交", Status: "done"}}
 		_, e = store.UpdateTaskProgress(ctx, actor, manager.ProgressUpdate{TaskID: target, BaseVersion: "0", Summary: "提交了", Steps: &steps})
-		if !errors.As(e, &denied) || denied.Code != "task_waiting_confirmation" {
+		if denied, ok := errors.AsType[*manager.Error](e); !ok || denied.Code != "task_waiting_confirmation" {
 			t.Fatalf("waiting card accepted new step state: %v", e)
 		}
 		if _, e = store.WorkTool(ctx, actor, "get_card", manager.WorkArguments{TaskID: other}); e != nil {
@@ -201,7 +200,7 @@ func testCardConfirmation(t *testing.T, mode string) {
 			t.Fatal("material accessible from an unrelated card")
 		}
 		_, e = store.WorkTool(ctx, actor, "artifact_publish", manager.WorkArguments{TaskID: target, Path: "notes.txt"})
-		if !errors.As(e, &denied) || denied.Code != "task_waiting_confirmation" {
+		if denied, ok := errors.AsType[*manager.Error](e); !ok || denied.Code != "task_waiting_confirmation" {
 			t.Fatalf("waiting card published deliverable: %v", e)
 		}
 		var count int
@@ -272,8 +271,7 @@ func testCardConfirmation(t *testing.T, mode string) {
 			{TaskID: target, NeedsAcceptance: true, PreserveConfirmation: true},
 		} {
 			_, err = store.WorkTool(ctx, nextScope, "supplement_card", patch)
-			var denied *manager.Error
-			if !errors.As(err, &denied) || denied.Code != "task_confirmation_scope_changed" {
+			if denied, ok := errors.AsType[*manager.Error](err); !ok || denied.Code != "task_confirmation_scope_changed" {
 				t.Fatalf("delivery change bypassed the pending confirmation: %v", err)
 			}
 		}
@@ -356,8 +354,7 @@ func testCardReapproval(t *testing.T, store *managerrepo.Store, workspace, owner
 	form.DecisionRequired = &no
 	form.Questions = []manager.HumanQuestionItem{{ID: "period", Text: "统计周期", Required: &required, AnswerType: "text"}}
 	_, err := store.HumanTaskTool(ctx, scope, "request", "", &form)
-	var denied *manager.Error
-	if !errors.As(err, &denied) || denied.Code != "human_reapproval_required" {
+	if denied, ok := errors.AsType[*manager.Error](err); !ok || denied.Code != "human_reapproval_required" {
 		t.Fatalf("Manager accepted form or gave wrong rejection in correction: %v", err)
 	}
 	wrong := question

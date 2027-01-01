@@ -48,8 +48,7 @@ func (b *Backend) processReaction(ctx context.Context, current func(string) (Bin
 		Claim *reactionClaim `json:"claim"`
 	}
 	if err := b.request(ctx, http.MethodPost, reactionEndpoint+"/claim", nil, &out); err != nil || out.Claim == nil {
-		var status *BackendError
-		if errors.As(err, &status) && status.Status == http.StatusNotFound {
+		if status, ok := errors.AsType[*BackendError](err); ok && status.Status == http.StatusNotFound {
 			return false, nil // Older Manager during a rolling upgrade.
 		}
 		return false, err

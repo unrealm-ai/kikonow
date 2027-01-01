@@ -124,8 +124,7 @@ func TestWechatOAuthClientExchangeCode(t *testing.T) {
 			c := &WechatOAuthClient{HTTP: srv.Client(), APIBase: srv.URL}
 			_, err := c.ExchangeCode(context.Background(), "wx1", "top-secret-app-key", "code")
 			srv.Close()
-			var se *service.Error
-			if !errors.As(err, &se) || se.Code != tc.wantCode || se.Status != tc.wantHTTP || strings.Contains(se.Message, "top-secret") {
+			if se, ok := errors.AsType[*service.Error](err); !ok || se.Code != tc.wantCode || se.Status != tc.wantHTTP || strings.Contains(se.Message, "top-secret") {
 				t.Fatalf("errcode=%d got err=%v want code=%s status=%d", tc.errCode, err, tc.wantCode, tc.wantHTTP)
 			}
 		}

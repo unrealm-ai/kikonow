@@ -328,8 +328,7 @@ func TestDatabaseMailDisablePreservesPasswordAdmin(t *testing.T) {
 
 func assertPlatformPasswordAdminError(t *testing.T, err error) {
 	t.Helper()
-	var failure *service.Error
-	if !errors.As(err, &failure) || failure.Code != "platform_admin_password_required" || failure.Status != 409 {
+	if failure, ok := errors.AsType[*service.Error](err); !ok || failure.Code != "platform_admin_password_required" || failure.Status != 409 {
 		t.Fatal("expected password admin protection", err)
 	}
 }

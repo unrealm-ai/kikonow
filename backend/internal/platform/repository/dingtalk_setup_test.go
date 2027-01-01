@@ -238,8 +238,7 @@ func TestDingTalkSetupCancellationVersionAndUnknown(t *testing.T) {
 				return
 			}
 			if mode == "revoked" {
-				var denied *service.Error
-				if !errors.As(e, &denied) || denied.Status != 403 {
+				if denied, ok := errors.AsType[*service.Error](e); !ok || denied.Status != 403 {
 					t.Fatalf("expected authorization failure after revocation: %v", e)
 				}
 				assertNoSetupBinding(t, db, w, agent, "dingtalk")

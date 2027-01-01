@@ -104,12 +104,10 @@ func TestWebGroupConcurrentDedupAndNewMemberFullHistory(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 10)
 	for n := 0; n < 10; n++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, _, e := m.PostWebGroupMessage(ctx, w, a, g, "same", manager.WebGroupPost{Text: "before joining"})
 			errs <- e
-		}()
+		})
 	}
 	wg.Wait()
 	close(errs)

@@ -191,8 +191,7 @@ func (t *wechatAttemptTx) LoginOrRegisterWechat(ctx context.Context, appID strin
  updated_at=now() WHERE account_id=$1`,
 			accountID, appID, profile.OpenID, profile.UnionID, profile.Nickname, profile.AvatarURL)
 		if err != nil {
-			var pe *pgconn.PgError
-			if errors.As(err, &pe) && pe.Code == "23505" {
+			if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
 				return service.WechatLoginOutcome{}, service.Fail("wechat_identity_conflict", 409, "微信身份信息存在冲突，请联系管理员排查")
 			}
 			return service.WechatLoginOutcome{}, err
@@ -225,8 +224,7 @@ func (t *wechatAttemptTx) LoginOrRegisterWechat(ctx context.Context, appID strin
 	_, err = t.tx.ExecContext(ctx, `INSERT INTO platform_account_wechat_identities(account_id,app_id,openid,unionid,nickname,avatar_url)
  VALUES($1,$2,$3,$4,$5,$6)`, fresh.ID, appID, profile.OpenID, profile.UnionID, profile.Nickname, profile.AvatarURL)
 	if err != nil {
-		var pe *pgconn.PgError
-		if errors.As(err, &pe) && pe.Code == "23505" {
+		if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
 			return service.WechatLoginOutcome{}, service.Fail("wechat_login_conflict", 409, "该微信号正在完成注册，请重新扫码登录")
 		}
 		return service.WechatLoginOutcome{}, err
@@ -268,8 +266,7 @@ func (t *wechatAttemptTx) BindWechatIdentity(ctx context.Context, actorID, appID
 	_, err = t.tx.ExecContext(ctx, `INSERT INTO platform_account_wechat_identities(account_id,app_id,openid,unionid,nickname,avatar_url)
  VALUES($1,$2,$3,$4,$5,$6)`, actorID, appID, profile.OpenID, profile.UnionID, profile.Nickname, profile.AvatarURL)
 	if err != nil {
-		var pe *pgconn.PgError
-		if errors.As(err, &pe) && pe.Code == "23505" {
+		if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
 			return service.WechatBindingStatus{}, service.Fail("wechat_identity_in_use", 409, "该微信号已绑定其他账号，请更换微信或先解绑原账号")
 		}
 		return service.WechatBindingStatus{}, err

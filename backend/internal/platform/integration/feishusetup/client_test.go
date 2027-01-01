@@ -352,8 +352,8 @@ func TestContactRangeDefiniteProviderDenials(t *testing.T) {
 				return response(fmt.Sprintf(`{"code":%d}`, code)), nil
 			})}
 			err := c.ExpandContactRange(context.Background(), "cli_new", "secret", func() error { return nil })
-			var failure *service.Error
-			if !errors.As(err, &failure) {
+			failure, failureOK := errors.AsType[*service.Error](err)
+			if !failureOK {
 				t.Fatal(err)
 			}
 			want := "feishu_authorization_denied"

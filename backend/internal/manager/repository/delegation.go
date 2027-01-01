@@ -207,8 +207,7 @@ func (s *Store) LatestTurn(ctx context.Context, w, actor, session string) (*serv
 		return nil, err
 	}
 	v, err := scanTurn(s.DB.QueryRowContext(ctx, `SELECT `+turnColumns+` FROM manager_turns WHERE session_id=$1 ORDER BY turn_no DESC LIMIT 1`, session))
-	var e *service.Error
-	if errors.As(err, &e) && e.Status == 404 {
+	if e, ok := errors.AsType[*service.Error](err); ok && e.Status == 404 {
 		return nil, nil
 	}
 	return &v, err

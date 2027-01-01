@@ -99,8 +99,7 @@ esac
 	}
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	addr, err := provision(t.Context(), "kiko-xhs-test", "fixture", "test-network", true)
-	var exitErr *exec.ExitError
-	if addr != "" || !errors.As(err, &exitErr) || exitErr.ExitCode() != 42 || !strings.Contains(err.Error(), "docker run failed") {
+	if exitErr, ok := errors.AsType[*exec.ExitError](err); addr != "" || !ok || exitErr.ExitCode() != 42 || !strings.Contains(err.Error(), "docker run failed") {
 		t.Fatalf("expected original Docker launch failure, got address %q, error %v", addr, err)
 	}
 }

@@ -183,8 +183,7 @@ func (s *WorkspaceService) deliveryAllowed(ctx context.Context, id string) (bool
 			return nil
 		}
 		if e = s.verifyInviter(ctx, tx, current); e != nil {
-			var denied *WorkspaceError
-			if errors.As(e, &denied) {
+			if _, ok := errors.AsType[*WorkspaceError](e); ok {
 				return nil
 			}
 			return e

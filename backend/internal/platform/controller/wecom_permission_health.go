@@ -74,8 +74,7 @@ func WecomPermissionHealthInternalRoutes(m *http.ServeMux, store service.WecomPe
 			}
 			if e != nil {
 				status, code := 503, "permission_health_unavailable"
-				var se *service.Error
-				if errors.As(e, &se) {
+				if se, ok := errors.AsType[*service.Error](e); ok {
 					status, code = se.Status, se.Code
 				}
 				w.WriteHeader(status)

@@ -303,9 +303,9 @@ func (s *Store) commitNextCardHandoff(ctx context.Context) (bool, error) {
 		if _, rbErr := tx.ExecContext(ctx, `ROLLBACK TO SAVEPOINT card_handoff_dispatch`); rbErr != nil {
 			return false, errors.Join(err, rbErr)
 		}
-		var denied *service.Error
-		var deniedPlatform *platform.Error
-		if !errors.As(err, &denied) && !errors.As(err, &deniedPlatform) && !errors.Is(err, sql.ErrNoRows) {
+		_, deniedOK := errors.AsType[*service.Error](err)
+		_, deniedPlatformOK := errors.AsType[*platform.Error](err)
+		if !deniedOK && !deniedPlatformOK && !errors.Is(err, sql.ErrNoRows) {
 			// Defer only this handoff on transient/unexpected failures so healthy
 			// handoffs behind it in the queue still progress.
 			if _, deferErr := tx.ExecContext(ctx, `UPDATE manager_task_card_handoffs SET retry_at=clock_timestamp()+interval '15 seconds' WHERE id=$1`, h.id); deferErr != nil {

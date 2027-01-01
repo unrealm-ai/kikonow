@@ -599,8 +599,7 @@ func invitationForActor(ctx context.Context, tx WorkspaceTx, actor string, link 
 func (s *WorkspaceService) verifyInviter(ctx context.Context, tx WorkspaceTx, i Invitation) error {
 	inviter, err := workspaceAuthorized(ctx, tx, i.InviterID, true)
 	if err != nil {
-		var denied *WorkspaceError
-		if errors.As(err, &denied) {
+		if _, ok := errors.AsType[*WorkspaceError](err); ok {
 			return workspaceFailure("invitation_invalid", 410, "邀请人已无邀请权限")
 		}
 		return err

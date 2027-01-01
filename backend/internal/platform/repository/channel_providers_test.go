@@ -237,9 +237,7 @@ func TestChannelFirstIdentityRacePinsOnlyOneTenant(t *testing.T) {
 	results := make(chan error, 2)
 	var wg sync.WaitGroup
 	for _, tenant := range []string{"corp_a", "corp_b"} {
-		wg.Add(1)
-		go func(tenant string) {
-			defer wg.Done()
+		wg.Go(func() {
 			v := inboundFixture(binding, tenant, "user")
 			v.ExternalTenantID = tenant
 			v.SenderTenant = tenant
@@ -247,7 +245,7 @@ func TestChannelFirstIdentityRacePinsOnlyOneTenant(t *testing.T) {
 			v.BotID = "robot"
 			_, err := s.ReceiveChannel(context.Background(), v)
 			results <- err
-		}(tenant)
+		})
 	}
 	wg.Wait()
 	close(results)

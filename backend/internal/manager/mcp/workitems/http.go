@@ -99,8 +99,7 @@ func addTool(server *sdk.Server, spec *sdk.Tool, store service.WorkToolStore, op
 			return nil, withFileReference(op, out), nil
 		}
 		code, message := "dependency_unavailable", "事项服务暂不可用"
-		var failure *service.Error
-		if errors.As(err, &failure) {
+		if failure, ok := errors.AsType[*service.Error](err); ok {
 			code, message = failure.Code, failure.Message
 		}
 		return &sdk.CallToolResult{IsError: true}, map[string]any{"error": map[string]string{"code": code, "message": message}}, nil

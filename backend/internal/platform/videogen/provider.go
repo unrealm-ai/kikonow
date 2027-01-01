@@ -115,8 +115,7 @@ func inspect(ctx context.Context, b []byte, ratio string, seconds int) error {
 	cmd.Stdin = bytes.NewReader(b)
 	raw, err := cmd.Output()
 	if err != nil {
-		var missing *exec.Error
-		if errors.As(err, &missing) {
+		if _, ok := errors.AsType[*exec.Error](err); ok {
 			return service.Fail("video_probe_unavailable", 503, "服务器缺少 ffprobe")
 		}
 		return invalidMedia

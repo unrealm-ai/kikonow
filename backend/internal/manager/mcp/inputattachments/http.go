@@ -66,13 +66,11 @@ func attachmentServer(reader service.InputAttachmentReader, manager *service.Ser
 
 func attachmentErrorResult(err error) map[string]any {
 	code, msg := "dependency_unavailable", "附件查询暂时不可用"
-	var problem *service.Error
-	if errors.As(err, &problem) {
+	if problem, ok := errors.AsType[*service.Error](err); ok {
 		code, msg = problem.Code, problem.Message
 	}
 	out := map[string]any{"error": map[string]string{"code": code, "message": msg}}
-	var lookup *service.InputAttachmentLookupError
-	if errors.As(err, &lookup) {
+	if lookup, ok := errors.AsType[*service.InputAttachmentLookupError](err); ok {
 		out["candidates"] = lookup.Recovery.Candidates
 		out["advice"] = lookup.Recovery.Advice
 		if lookup.Recovery.Truncated {

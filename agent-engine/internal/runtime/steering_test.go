@@ -71,8 +71,7 @@ func TestSteerUsesQueueHintAndHonorsTurnDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := w.steerOrExpire(t.Context(), repository.Work{}, turn, nil, state, time.Now().Add(-time.Second))
-	var failure promptFailureReason
-	if !errors.As(err, &failure) || failure.stage != "execution_deadline" || !errors.Is(err, context.DeadlineExceeded) {
+	if failure, ok := errors.AsType[promptFailureReason](err); !ok || failure.stage != "execution_deadline" || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
 }
@@ -99,8 +98,7 @@ func TestSteerDistinguishesCheckTimeoutFromUnknownSubmission(t *testing.T) {
 				send:  func(context.Context, string) (string, error) { sends++; return "", tt.sendErr },
 			}
 			err := w.steer(t.Context(), repository.Work{}, repository.Turn{}, s, state, s)
-			var failure promptFailureReason
-			if tt.stage == "" && err != nil || tt.stage != "" && (!errors.As(err, &failure) || failure.stage != tt.stage) {
+			if failure, ok := errors.AsType[promptFailureReason](err); tt.stage == "" && err != nil || tt.stage != "" && (!ok || failure.stage != tt.stage) {
 				t.Fatalf("unexpected failure: %v", err)
 			}
 			if sends != tt.sends || len(s.requeued) != 0 || (state.pending.Load() != nil) != (tt.sends == 1) {
@@ -205,8 +203,7 @@ func TestSteerReadOnlyProbeTimeoutDoesNotEndHealthyTurn(t *testing.T) {
 	}
 	client.closed = true
 	err := w.steer(t.Context(), work, turn, client, state, client)
-	var failure promptFailureReason
-	if !errors.As(err, &failure) || failure.stage != "steer_state" || !errors.Is(err, context.DeadlineExceeded) {
+	if failure, ok := errors.AsType[promptFailureReason](err); !ok || failure.stage != "steer_state" || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
 }

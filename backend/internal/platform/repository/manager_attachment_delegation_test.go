@@ -51,8 +51,7 @@ func TestDelegatedInputRetainsSourceAndRequiredFilesOnRetry(t *testing.T) {
 		reject := func(args manager.DelegationArgs, code, detail string) {
 			t.Helper()
 			_, err := call(args)
-			var problem *manager.Error
-			if !errors.As(err, &problem) || problem.Code != code || !strings.Contains(problem.Message, detail) {
+			if problem, ok := errors.AsType[*manager.Error](err); !ok || problem.Code != code || !strings.Contains(problem.Message, detail) {
 				t.Fatalf("%s: want %s with %q, got %v", op, code, detail, err)
 			}
 		}
@@ -130,12 +129,11 @@ func TestMissingAuthorizedProjectFileCannotDisappearFromRetriedTask(t *testing.T
 	scope = steerDelegatingSource(t, db, m, d, scope, "read the previously attached report")
 	args := manager.DelegationArgs{Instruction: "read the previously referenced report", AttachmentPaths: []string{"report.csv"}}
 	_, err := d.Call(ctx, scope, "create_session", args)
-	var problem *manager.Error
-	if !errors.As(err, &problem) || problem.Code != "resource_not_found" || !strings.Contains(problem.Message, "report.csv") {
+	if problem, ok := errors.AsType[*manager.Error](err); !ok || problem.Code != "resource_not_found" || !strings.Contains(problem.Message, "report.csv") {
 		t.Fatalf("want the missing project file: %v", err)
 	}
 	_, err = d.Call(ctx, scope, "create_session", manager.DelegationArgs{Instruction: "use the description instead", SourceFilesUnused: true})
-	if !errors.As(err, &problem) || problem.Code != "attachment_retry_required" || !strings.Contains(problem.Message, "attachment_paths: report.csv") {
+	if problem, ok := errors.AsType[*manager.Error](err); !ok || problem.Code != "attachment_retry_required" || !strings.Contains(problem.Message, "attachment_paths: report.csv") {
 		t.Fatalf("lost historical path: %v", err)
 	}
 	var count int
@@ -203,8 +201,7 @@ func TestDelegationTransfersOnlyAuthorizedSourceAttachmentGrants(t *testing.T) {
 
 	for _, id := range []string{foreignID, privateID} {
 		_, err = d.Call(ctx, scope, "create_session", manager.DelegationArgs{Instruction: "do not transfer", AttachmentIDs: []string{id}})
-		var failure *manager.Error
-		if !errors.As(err, &failure) || failure.Code != "permission_denied" {
+		if failure, ok := errors.AsType[*manager.Error](err); !ok || failure.Code != "permission_denied" {
 			t.Fatalf("want permission denial: %v", err)
 		}
 	}

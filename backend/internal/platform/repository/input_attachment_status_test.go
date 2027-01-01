@@ -65,8 +65,7 @@ func TestInputAttachmentOnBashReceiptSteer(t *testing.T) {
 			}
 			return
 		}
-		var failure *manager.Error
-		if !errors.As(err, &failure) || failure.Code != "attachment_forbidden" {
+		if failure, ok := errors.AsType[*manager.Error](err); !ok || failure.Code != "attachment_forbidden" {
 			t.Fatalf("out-of-scope attachment: %+v, %v", status, err)
 		}
 	}

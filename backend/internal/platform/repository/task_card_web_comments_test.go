@@ -21,8 +21,7 @@ func TestWebCardCommentAuthorsAndFencing(t *testing.T) {
 	}
 	code := func(err error, expected string) {
 		t.Helper()
-		var e *manager.Error
-		if !errors.As(err, &e) || e.Code != expected {
+		if e, ok := errors.AsType[*manager.Error](err); !ok || e.Code != expected {
 			t.Fatalf("want %s, got %v", expected, err)
 		}
 	}

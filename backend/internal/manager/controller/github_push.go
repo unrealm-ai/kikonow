@@ -1,9 +1,9 @@
 package controller
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"io"
 	"path"
 	"strings"
@@ -18,9 +18,7 @@ type githubCommitPusher interface {
 
 func (s *Server) callGitHubPush(ctx context.Context, cfg manager.HarnessConfig, plugin platform.RuntimePlugin, args json.RawMessage) (json.RawMessage, error) {
 	var in platform.GitHubPushInput
-	dec := json.NewDecoder(bytes.NewReader(args))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&in) != nil || dec.Decode(new(any)) != io.EOF || len(in.BundlePath) > 1024 || !strings.HasSuffix(path.Base(in.BundlePath), ".bundle") {
+	if jsonv2.Unmarshal(args, &in, jsonv2.RejectUnknownMembers(true)) != nil || len(in.BundlePath) > 1024 || !strings.HasSuffix(path.Base(in.BundlePath), ".bundle") {
 		return githubPushError("github_bundle_required", "Provide a Git bundle from the current sandbox.")
 	}
 	pusher, ok := s.Runtime.Plugins.Probe.(githubCommitPusher)

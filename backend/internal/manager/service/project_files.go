@@ -149,8 +149,7 @@ func (s *Service) ListProject(c Conversation, p string) (Directory, error) {
 		return out, Fail("invalid_argument", 400, "目录路径无效")
 	}
 	dir, err := projectDir(s.ProjectRoot, path.Join(projectBase(c), p), false)
-	var missing *Error
-	if p == "" && errors.As(err, &missing) && missing.Status == 404 {
+	if missing, ok := errors.AsType[*Error](err); p == "" && ok && missing.Status == 404 {
 		return out, nil
 	}
 	if err != nil {
@@ -227,8 +226,7 @@ func (s *Service) resolveInputAttachments(ctx context.Context, c Conversation, a
 		seen[p] = true
 		file, info, err := s.OpenProjectFile(c, p)
 		if err != nil {
-			var problem *Error
-			if errors.As(err, &problem) && validProjectPath(p) {
+			if problem, ok := errors.AsType[*Error](err); ok && validProjectPath(p) {
 				return nil, Fail(problem.Code, problem.Status, p+"："+problem.Message)
 			}
 			return nil, err

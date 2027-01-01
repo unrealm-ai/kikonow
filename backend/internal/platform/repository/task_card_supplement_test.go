@@ -93,8 +93,7 @@ func TestUnifiedCardSupplementKeepsRequirements(t *testing.T) {
 				// A retry changing explicit clearing to omission is not the same write.
 				arg.Deliverables = nil
 				_, err := store.WorkTool(ctx, scope, "supplement_card", arg)
-				var conflict *manager.Error
-				if !errors.As(err, &conflict) || conflict.Code != "idempotency_conflict" {
+				if conflict, ok := errors.AsType[*manager.Error](err); !ok || conflict.Code != "idempotency_conflict" {
 					t.Fatalf("empty-vs-omitted checklist was not fenced: %v", err)
 				}
 			}
@@ -161,8 +160,7 @@ func TestTaskCardFinishWaitsForQueuedSupplement(t *testing.T) {
 	var version int64
 	check(db.QueryRow(`SELECT card_version FROM manager_tasks WHERE id=$1`, card.ID).Scan(&version))
 	_, err = store.WorkTool(ctx, old, "finish_task", manager.WorkArguments{TaskID: card.ID, Result: "推送成功"})
-	var failure *manager.Error
-	if !errors.As(err, &failure) || failure.Code != "task_card_supplement_pending" {
+	if failure, ok := errors.AsType[*manager.Error](err); !ok || failure.Code != "task_card_supplement_pending" {
 		t.Fatalf("old prompt must not deliver amended card: %v", err)
 	}
 	var state, result, status, queuedSession string
@@ -229,8 +227,7 @@ func TestTaskCardFinishIgnoresOtherCardAndCanceledSupplement(t *testing.T) {
 	_, err = store.WorkTool(ctx, scope, "finish_task", manager.WorkArguments{TaskID: first, Result: "第一件完成"})
 	check(err) // unrelated card in the same chat must not block this one
 	_, err = store.WorkTool(ctx, scope, "finish_task", manager.WorkArguments{TaskID: second, Result: "第二件完成"})
-	var failure *manager.Error
-	if !errors.As(err, &failure) || failure.Code != "task_card_supplement_pending" {
+	if failure, ok := errors.AsType[*manager.Error](err); !ok || failure.Code != "task_card_supplement_pending" {
 		t.Fatalf("queued Web supplement must block old result: %v", err)
 	}
 	reviewExec(t, db, `UPDATE manager_inputs SET status='canceled',finished_at=now() WHERE id=$1`, input)

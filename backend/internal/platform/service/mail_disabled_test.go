@@ -14,8 +14,7 @@ func TestDisabledEmailRejectsAllCodeFlows(t *testing.T) {
 	_, _, e3 := s.Login(ctx, "a@example.com", "code", "", "123456", "id", "ip")
 	e4 := s.ResetPassword(ctx, "a@example.com", "123456", "id", "new-password")
 	for _, err := range []error{e1, e2, e3, e4} {
-		var target *Error
-		if !errors.As(err, &target) || target.Code != "email_code_disabled" {
+		if target, ok := errors.AsType[*Error](err); !ok || target.Code != "email_code_disabled" {
 			t.Fatalf("unexpected error %v", err)
 		}
 	}

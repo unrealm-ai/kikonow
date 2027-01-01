@@ -105,8 +105,7 @@ func (s *FeishuSetupService) retryExtension(ctx context.Context, r FeishuRegistr
 			d.Permissions = profilePermissions(current.Profile)
 			d.ScopeStatus = "unknown"
 			current.Diagnostics = &d
-			var failure *Error
-			if errors.As(err, &failure) {
+			if failure, ok := errors.AsType[*Error](err); ok {
 				current.ErrorCode = failure.Code
 				current.AutoRetryBlocked = failure.Code == "feishu_authentication_failed" || failure.Code == "feishu_registration_connection_changed"
 			}

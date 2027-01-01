@@ -42,8 +42,7 @@ func (t *sessionTx) commitDelegatedInput(fn func(service.SessionTx) error) error
 	}
 	err := fn(t)
 	if err != nil {
-		var problem *service.Error
-		if !a.checked || len(a.selected) == 0 || !errors.As(err, &problem) {
+		if _, ok := errors.AsType[*service.Error](err); !a.checked || len(a.selected) == 0 || !ok {
 			return err
 		}
 		if _, rollbackErr := t.tx.ExecContext(t.ctx, "ROLLBACK TO SAVEPOINT delegate_input"); rollbackErr != nil {
@@ -117,13 +116,13 @@ func (t *sessionTx) CheckDelegatedInput() error {
 	var denied error
 	for _, ref := range a.selected {
 		err := t.checkAttachmentSource([]service.Attachment{{ID: ref.ID, Path: ref.Path}})
-		var problem *service.Error
+		problem, problemOK := errors.AsType[*service.Error](err)
 		switch {
 		case err == nil:
 			if !slices.Contains(a.required, ref) {
 				a.required = append(a.required, ref)
 			}
-		case errors.As(err, &problem) && problem.Code == "permission_denied":
+		case problemOK && problem.Code == "permission_denied":
 			// Keep checking: valid siblings after this selector are required too.
 			if denied == nil {
 				denied = err

@@ -106,9 +106,11 @@ func TestWecomContactPermissionRejectedAfterConcurrentBindingChange(t *testing.T
 		return service.WecomContactSearch{}, nil
 	})
 	ctx := context.Background()
-	var domain *service.Error
-	if _, err := s.ContactPermission(ctx, b.WorkspaceID, actor, b.AgentID); !errors.As(err, &domain) || domain.Code != "wecom_permission_binding_changed" {
-		t.Fatalf("old authorization was published after the edit: %v", err)
+	{
+		_, err := s.ContactPermission(ctx, b.WorkspaceID, actor, b.AgentID)
+		if domain, ok := errors.AsType[*service.Error](err); !ok || domain.Code != "wecom_permission_binding_changed" {
+			t.Fatalf("old authorization was published after the edit: %v", err)
+		}
 	}
 	v, err := s.ContactPermission(ctx, b.WorkspaceID, actor, b.AgentID)
 	if err != nil || v.Status != "available" || v.Revision != b.Revision+1 || calls != 2 {

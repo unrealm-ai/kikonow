@@ -185,8 +185,7 @@ func (t *authTx) CreateAccount(ctx context.Context, a service.Account) error {
 	}
 
 	_, e := t.tx.ExecContext(ctx, `INSERT INTO platform_accounts(id,email,phone,name,password_hash,email_verified,phone_verified) VALUES($1,NULLIF($2,''),NULLIF($3,''),$4,NULLIF($5,''),$6,$7)`, a.ID, a.Email, a.Phone, a.Name, a.PasswordHash, a.EmailVerified, a.PhoneVerified)
-	var pe *pgconn.PgError
-	if errors.As(e, &pe) && pe.Code == "23505" {
+	if pe, ok := errors.AsType[*pgconn.PgError](e); ok && pe.Code == "23505" {
 		if pe.ConstraintName == "platform_accounts_phone_key" {
 			return service.Fail("account_exists", 409, "该手机号已注册，请直接登录")
 		}
@@ -434,8 +433,7 @@ func (t *authTx) BindAccountEmail(ctx context.Context, accountID, email, passwor
 		return service.Account{}, service.Fail("email_already_bound", 409, "当前账号已绑定邮箱")
 	}
 	_, err = t.tx.ExecContext(ctx, `UPDATE platform_accounts SET email=$2,password_hash=$3,email_verified=$4 WHERE id=$1`, accountID, email, passwordHash, verified)
-	var pe *pgconn.PgError
-	if errors.As(err, &pe) && pe.Code == "23505" {
+	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
 		return service.Account{}, service.Fail("account_exists", 409, "该邮箱已被其他账号使用")
 	}
 	if err != nil {

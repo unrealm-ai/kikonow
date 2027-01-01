@@ -179,8 +179,7 @@ func TestGitHubOAuthAppRotationPinsAuthorization(t *testing.T) {
 }
 
 func oauthErrorCode(err error) string {
-	var e *service.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*service.Error](err); ok {
 		return e.Code
 	}
 	return ""

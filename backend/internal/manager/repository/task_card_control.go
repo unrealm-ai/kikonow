@@ -20,8 +20,7 @@ func (s *Store) currentCardExecution(ctx context.Context, tx *sql.Tx, workspace,
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "55P03" {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "55P03" {
 		return nil, service.Fail("card_busy", 409, "任务正在更新，请重试")
 	}
 	if err != nil {
@@ -303,8 +302,7 @@ func cancelPendingCardHandoff(ctx context.Context, tx *sql.Tx, id string) error 
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "55P03" {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "55P03" {
 		return service.Fail("card_busy", 409, "任务正在交接，请重试停止")
 	}
 	if err != nil {

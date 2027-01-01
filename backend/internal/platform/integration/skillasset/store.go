@@ -142,8 +142,7 @@ func (s *Store) put(ctx context.Context, key string, b []byte) error {
 		return s.localPut(ctx, key, b)
 	}
 	_, e = s.client.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(k), Body: bytes.NewReader(b), ContentLength: aws.Int64(int64(len(b))), IfNoneMatch: aws.String("*")})
-	var api smithy.APIError
-	if e != nil && errors.As(e, &api) && (api.ErrorCode() == "PreconditionFailed" || api.ErrorCode() == "ConditionalRequestConflict") {
+	if api, ok := errors.AsType[smithy.APIError](e); e != nil && ok && (api.ErrorCode() == "PreconditionFailed" || api.ErrorCode() == "ConditionalRequestConflict") {
 		existing, re := s.get(ctx, key, int64(len(b)))
 		if re == nil && bytes.Equal(existing, b) {
 			return nil

@@ -362,12 +362,10 @@ const (
 )
 
 func mediaFailureCode(e error, fallback inboundMediaFailure) inboundMediaFailure {
-	var code inboundMediaFailure
-	if errors.As(e, &code) {
+	if code, ok := errors.AsType[inboundMediaFailure](e); ok {
 		return code
 	}
-	var transport net.Error
-	if errors.Is(e, context.DeadlineExceeded) || errors.As(e, &transport) && transport.Timeout() {
+	if transport, ok := errors.AsType[net.Error](e); errors.Is(e, context.DeadlineExceeded) || ok && transport.Timeout() {
 		return mediaDownloadTimeout
 	}
 	return fallback
@@ -460,8 +458,7 @@ func fetchMediaURLWithTransport(ctx context.Context, policy mediaURLPolicy, addr
 	}
 	resp, e := client.Do(req)
 	if e != nil {
-		var rejected *mediaURLRejection
-		if errors.As(e, &rejected) {
+		if rejected, ok := errors.AsType[*mediaURLRejection](e); ok {
 			return fetchedMedia{}, rejected // Drop the outer URL-bearing transport error.
 		}
 		return fetchedMedia{}, mediaFailureCode(e, mediaDownloadFailed)
@@ -616,8 +613,7 @@ func (b *Backend) completeMedia(ctx context.Context, j MediaJob, item fetchedMed
 		code = mediaStorageFailed
 	}
 	b.traceMedia(ctx, j, "attempt_failed", code)
-	var rejected *mediaURLRejection
-	if j.Provider == "dingtalk" && errors.As(downloadErr, &rejected) {
+	if rejected, ok := errors.AsType[*mediaURLRejection](downloadErr); j.Provider == "dingtalk" && ok {
 		b.trace(ctx, "channel.media_download_url_rejected", "provider", j.Provider, "binding_id", traceID(j.BindingID),
 			"inbox_id", traceID(j.InboxID), "ordinal", j.Ordinal, "error_code", string(code),
 			"stage", rejected.stage, "reason", rejected.reason, "hostname", rejected.hostname, "redirect_hop", rejected.redirectHop)

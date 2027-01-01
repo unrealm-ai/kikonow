@@ -121,8 +121,7 @@ func (s Store) SaveModel(ctx context.Context, actor string, m proxy.Model, creat
 		m, e = scanModel(tx.QueryRowContext(ctx, q+` RETURNING `+columns, args...))
 		return e
 	})
-	var pg *pgconn.PgError
-	if errors.As(e, &pg) && pg.Code == "23505" {
+	if pg, ok := errors.AsType[*pgconn.PgError](e); ok && pg.Code == "23505" {
 		e = platform.Fail("model_version_conflict", 409, "模型配置冲突，请刷新")
 	}
 	return m, e

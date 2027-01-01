@@ -97,8 +97,8 @@ func (w *SharedGroupHistoryWorker) readSharedHistory(ctx context.Context, j shar
 		if !ok || !b.Enabled || b.Provider != source.Provider || b.TenantID != source.TenantID || b.Generation != source.Generation {
 			return errors.New("shared_history_binding_changed")
 		}
-		var current sharedHistoryJob
-		if e := w.Backend.request(call, "POST", path+"/authorize", map[string]string{"lease_token": j.LeaseToken}, &current); e != nil {
+		current, e := w.Backend.requestJSON[sharedHistoryJob](call, "POST", path+"/authorize", map[string]string{"lease_token": j.LeaseToken})
+		if e != nil {
 			return e
 		}
 		if !reflect.DeepEqual(current, j) {

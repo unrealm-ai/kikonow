@@ -327,8 +327,7 @@ func (t *sessionTx) CheckTaskDetailCardInput(id string) error {
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "55P03" {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "55P03" {
 		return service.Fail("card_busy", 409, "任务正在更新，请重试")
 	}
 	if err != nil {

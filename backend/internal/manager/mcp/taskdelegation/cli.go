@@ -51,8 +51,7 @@ func InvokeCLI(ctx context.Context, d *manager.Delegation, id manager.Delegation
 		scope, err = resolver.ConversationDelegationSource(ctx, id)
 	}
 	if err != nil {
-		var failure *manager.Error
-		if errors.As(err, &failure) {
+		if failure, ok := errors.AsType[*manager.Error](err); ok {
 			if failure.Code == "delegation_input_changed" {
 				return failedToolResult(op, "delegation_input_changed", "当前消息授权已变化。本次操作未执行，不需要重新登录渠道。", args, err, catalog), http.StatusConflict
 			}
@@ -71,8 +70,7 @@ func InvokeCLI(ctx context.Context, d *manager.Delegation, id manager.Delegation
 		return out, http.StatusOK
 	}
 	code, status, message := "dependency_unavailable", http.StatusServiceUnavailable, "委派服务暂时不可用"
-	var e *manager.Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*manager.Error](err); ok {
 		code, status, message = e.Code, e.Status, e.Message
 	}
 	return failedToolResult(op, code, message, args, err, catalog), status

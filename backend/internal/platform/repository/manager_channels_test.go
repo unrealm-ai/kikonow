@@ -27,8 +27,7 @@ func inboundFixture(binding, event, sender string) manager.ChannelInbound {
 }
 func assertChannelError(t *testing.T, e error, code string) {
 	t.Helper()
-	var v *manager.Error
-	if !errors.As(e, &v) || v.Code != code {
+	if v, ok := errors.AsType[*manager.Error](e); !ok || v.Code != code {
 		t.Fatalf("want %s got %v", code, e)
 	}
 }
@@ -39,8 +38,7 @@ func TestManagerChannelInboxIndependentIdentityAndPrivacy(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 12)
 	for n := 0; n < 12; n++ {
-		wg.Add(1)
-		go func() { defer wg.Done(); _, e := s.ReceiveChannel(ctx, v); errs <- e }()
+		wg.Go(func() { _, e := s.ReceiveChannel(ctx, v); errs <- e })
 	}
 	wg.Wait()
 	close(errs)

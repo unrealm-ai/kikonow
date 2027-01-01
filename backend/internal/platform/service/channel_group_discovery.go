@@ -58,8 +58,7 @@ func (s *ChannelGroupDiscovery) Discover(ctx context.Context, w, actor, agent, c
 	}
 	out.Items = []DiscoveredChannelGroup{}
 	if e != nil {
-		var providerErr *Error
-		if errors.As(e, &providerErr) && (providerErr.Code == "group_tenant_mismatch" || providerErr.Code == "group_identity_invalid") {
+		if providerErr, ok := errors.AsType[*Error](e); ok && (providerErr.Code == "group_tenant_mismatch" || providerErr.Code == "group_identity_invalid") {
 			return out, e
 		}
 		// Revalidate the actor and binding even when the provider is down.

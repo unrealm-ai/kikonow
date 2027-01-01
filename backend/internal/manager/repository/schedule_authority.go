@@ -99,8 +99,7 @@ func (s *Store) ScheduleDelegationSource(ctx context.Context, id service.Delegat
 		}
 		id = scope.Identity
 	} else {
-		var managerErr *service.Error
-		if errors.As(err, &managerErr) && managerErr.Code == "delegation_input_changed" {
+		if managerErr, ok := errors.AsType[*service.Error](err); ok && managerErr.Code == "delegation_input_changed" {
 			return scope, err
 		}
 	}

@@ -149,8 +149,7 @@ func (s *ChannelServer) wrap(op func(*http.Request) (any, error)) http.HandlerFu
 		if e != nil {
 			status = 503
 			code := "dependency_unavailable"
-			var problem *service.Error
-			if errors.As(e, &problem) {
+			if problem, ok := errors.AsType[*service.Error](e); ok {
 				status = problem.Status
 				code = problem.Code
 			}

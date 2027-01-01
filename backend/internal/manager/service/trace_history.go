@@ -98,8 +98,7 @@ func replayFilePathMatches(root, base, name, stored string) bool {
 func readReplay(ctx context.Context, root, workspace string, s ReplaySession, offset int64) (ReplayHistory, error) {
 	f, info, native, err := replayFile(root, workspace, s)
 	if err != nil {
-		var se *Error
-		if errors.As(err, &se) && se.Status == 404 {
+		if se, ok := errors.AsType[*Error](err); ok && se.Status == 404 {
 			return ReplayHistory{State: "missing"}, nil
 		}
 		return ReplayHistory{}, err

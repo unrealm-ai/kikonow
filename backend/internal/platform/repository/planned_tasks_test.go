@@ -135,9 +135,7 @@ func TestPlannedTaskAtomicStartAndCancellation(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 5)
 	for range 5 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			started, e := d.Call(ctx, scope, "start_todo", args)
 			if e == nil {
 				out := started.(manager.PlannedTask)
@@ -146,7 +144,7 @@ func TestPlannedTaskAtomicStartAndCancellation(t *testing.T) {
 				}
 			}
 			errs <- e
-		}()
+		})
 	}
 	wg.Wait()
 	close(errs)
@@ -272,12 +270,10 @@ func TestPlannedTaskRacesRollbackAndRevocation(t *testing.T) {
 		errs := make(chan error, 2)
 		var wg sync.WaitGroup
 		for _, action := range pair {
-			wg.Add(1)
-			go func(action string) {
-				defer wg.Done()
+			wg.Go(func() {
 				_, err := d.Call(ctx, scope, action, manager.DelegationArgs{SessionID: v.SessionID, ExpectedVersion: 1, Instruction: "addition"})
 				errs <- err
-			}(action)
+			})
 		}
 		wg.Wait()
 		close(errs)

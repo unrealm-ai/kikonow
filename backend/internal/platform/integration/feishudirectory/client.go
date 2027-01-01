@@ -163,8 +163,10 @@ func (r *run) request(method, path string, q url.Values, body any, out any) erro
 		if errors.Is(r.ctx.Err(), context.DeadlineExceeded) {
 			return failure("directory_timeout", false)
 		}
-		var timeout interface{ Timeout() bool }
-		if errors.As(err, &timeout) && timeout.Timeout() {
+		if timeout, ok := errors.AsType[interface {
+			error
+			Timeout() bool
+		}](err); ok && timeout.Timeout() {
 			return failure("directory_timeout", false)
 		}
 		return failure("directory_network", false)

@@ -69,8 +69,7 @@ func TestNormalizeSiteQRImage(t *testing.T) {
 		}
 		for _, tc := range badCases {
 			_, err := NormalizeSiteQRImage(tc.input)
-			var svcErr *Error
-			if !errors.As(err, &svcErr) || svcErr.Code != tc.code {
+			if svcErr, ok := errors.AsType[*Error](err); !ok || svcErr.Code != tc.code {
 				t.Fatalf("NormalizeSiteQRImage(%q) err = %v, want code %q", tc.input, err, tc.code)
 			}
 		}
@@ -122,54 +121,53 @@ func TestNormalizeSiteConfigValidation(t *testing.T) {
 	})
 
 	t.Run("rejects too many emails, duplicate emails, invalid email, invalid url, and newlines", func(t *testing.T) {
-		var svcErr *Error
 
 		_, err := NormalizeSiteConfig(SiteConfig{
 			ContactEmails: []string{"1@a.com", "2@a.com", "3@a.com", "4@a.com"},
 		})
-		if !errors.As(err, &svcErr) || svcErr.Code != "too_many_site_emails" {
+		if svcErr, ok := errors.AsType[*Error](err); !ok || svcErr.Code != "too_many_site_emails" {
 			t.Fatalf("got err=%v, want too_many_site_emails", err)
 		}
 
 		_, err = NormalizeSiteConfig(SiteConfig{
 			ContactEmails: []string{"Public@Weizhilingyu.com", "public@weizhilingyu.com"},
 		})
-		if !errors.As(err, &svcErr) || svcErr.Code != "duplicate_site_email" {
+		if svcErr, ok := errors.AsType[*Error](err); !ok || svcErr.Code != "duplicate_site_email" {
 			t.Fatalf("got err=%v, want duplicate_site_email", err)
 		}
 
 		_, err = NormalizeSiteConfig(SiteConfig{
 			ContactEmails: []string{"not-an-email"},
 		})
-		if !errors.As(err, &svcErr) || svcErr.Code != "invalid_site_email" {
+		if svcErr, ok := errors.AsType[*Error](err); !ok || svcErr.Code != "invalid_site_email" {
 			t.Fatalf("got err=%v, want invalid_site_email", err)
 		}
 
 		_, err = NormalizeSiteConfig(SiteConfig{
 			CompanyWebsite: "javascript:alert(1)",
 		})
-		if !errors.As(err, &svcErr) || svcErr.Code != "invalid_site_company_website" {
+		if svcErr, ok := errors.AsType[*Error](err); !ok || svcErr.Code != "invalid_site_company_website" {
 			t.Fatalf("got err=%v, want invalid_site_company_website", err)
 		}
 
 		_, err = NormalizeSiteConfig(SiteConfig{
 			CompanyWebsite: "https://user:pass@weizhilingyu.com",
 		})
-		if !errors.As(err, &svcErr) || svcErr.Code != "invalid_site_company_website" {
+		if svcErr, ok := errors.AsType[*Error](err); !ok || svcErr.Code != "invalid_site_company_website" {
 			t.Fatalf("got err=%v, want invalid_site_company_website", err)
 		}
 
 		_, err = NormalizeSiteConfig(SiteConfig{
 			ICPFiling: "line1\nline2",
 		})
-		if !errors.As(err, &svcErr) || svcErr.Code != "invalid_site_icp_filing" {
+		if svcErr, ok := errors.AsType[*Error](err); !ok || svcErr.Code != "invalid_site_icp_filing" {
 			t.Fatalf("got err=%v, want invalid_site_icp_filing", err)
 		}
 
 		_, err = NormalizeSiteConfig(SiteConfig{
 			ContactPhone: strings.Repeat("1", MaxSitePhoneRunes+1),
 		})
-		if !errors.As(err, &svcErr) || svcErr.Code != "invalid_site_phone" {
+		if svcErr, ok := errors.AsType[*Error](err); !ok || svcErr.Code != "invalid_site_phone" {
 			t.Fatalf("got err=%v, want invalid_site_phone", err)
 		}
 	})

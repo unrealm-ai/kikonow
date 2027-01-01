@@ -59,9 +59,8 @@ func (s *Store) ProcessWebGroupInbox(ctx context.Context) error {
 	// within this call, walking past the skipped heads rather than busy looping.
 	for range 8 {
 		next, processed, err := s.tryWebGroupInbox(ctx, after)
-		var pg *pgconn.PgError
 		if err != nil {
-			if next.createdAt == nil || !errors.As(err, &pg) || pg.Code != "55P03" {
+			if pg, ok := errors.AsType[*pgconn.PgError](err); next.createdAt == nil || !ok || pg.Code != "55P03" {
 				return err
 			}
 		} else if processed || next.createdAt == nil {
@@ -119,8 +118,8 @@ func (s *Store) processWebGroupJob(ctx context.Context, tx *sql.Tx, job webGroup
 		}
 		return true, tx.Commit()
 	}
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "55P03" {
+	pg, pgOK := errors.AsType[*pgconn.PgError](err)
+	if pgOK && pg.Code == "55P03" {
 		return false, err
 	}
 	if _, rollbackErr := tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT web_group_admission"); rollbackErr != nil {

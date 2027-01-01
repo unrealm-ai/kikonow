@@ -220,16 +220,14 @@ func TestManagerTaskCreationConcurrentInputDedup(t *testing.T) {
 	var wg sync.WaitGroup
 	ids := make(chan string, 8)
 	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			v, _, err := s.CreateSession(ctx, w, actor, "same-key", req)
 			if err != nil {
 				t.Error(err)
 				return
 			}
 			ids <- v.ID
-		}()
+		})
 	}
 	wg.Wait()
 	close(ids)

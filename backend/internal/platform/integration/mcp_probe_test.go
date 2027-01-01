@@ -154,8 +154,8 @@ func TestMCPCallErrorClasses(t *testing.T) {
 			defer ts.Close()
 			p := &MCPProber{Client: ts.Client()}
 			_, err := p.CallTool(t.Context(), service.RuntimePlugin{Endpoint: ts.URL, Headers: map[string]string{}}, "lookup", json.RawMessage("{}"))
-			var problem *service.Error
-			if !errors.As(err, &problem) || problem.Code != tc.code || strings.Contains(problem.Message, "secret-body") {
+			problem, problemOK := errors.AsType[*service.Error](err)
+			if !problemOK || problem.Code != tc.code || strings.Contains(problem.Message, "secret-body") {
 				t.Fatalf("err=%v", err)
 			}
 		})
@@ -167,9 +167,9 @@ func TestMCPConnectionFailureBeforeDispatch(t *testing.T) {
 	ts.Close()
 	p := &MCPProber{Client: ts.Client()}
 	_, err := p.CallTool(t.Context(), service.RuntimePlugin{Endpoint: ts.URL, Headers: map[string]string{}}, "write", json.RawMessage("{}"))
-	var before *service.MCPNotDispatched
-	var problem *service.Error
-	if !errors.As(err, &before) || !errors.As(err, &problem) || problem.Code != "mcp_network_error" {
+	_, beforeOK := errors.AsType[*service.MCPNotDispatched](err)
+	problem, problemOK := errors.AsType[*service.Error](err)
+	if !beforeOK || !problemOK || problem.Code != "mcp_network_error" {
 		t.Fatalf("err=%v", err)
 	}
 }

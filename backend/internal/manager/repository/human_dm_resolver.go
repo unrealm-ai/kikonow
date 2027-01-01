@@ -36,8 +36,7 @@ func routeQuotedHumanReply(ctx context.Context, tx *sql.Tx, w inboxWork) (bool, 
 	}
 	_, err = recordHumanAnswer(ctx, tx, viewer, selected.RequestID, answer)
 	if err != nil {
-		var issue *service.Error
-		if errors.As(err, &issue) && issue.Status < 500 {
+		if issue, ok := errors.AsType[*service.Error](err); ok && issue.Status < 500 {
 			return false, nil // No answer was accepted. Use normal clarification.
 		}
 		return false, err

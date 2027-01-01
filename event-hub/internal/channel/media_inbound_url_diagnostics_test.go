@@ -24,16 +24,14 @@ func TestDingMediaURLRejectionIsSafeAndClassified(t *testing.T) {
 		{"https://" + strings.Repeat("a", 64) + ".example/private/path?q=token", "invalid_dns_hostname", ""},
 	} {
 		_, err := fetchMediaURL(t.Context(), "dingtalk", tc.address, "", false)
-		var got *mediaURLRejection
-		if !errors.Is(err, mediaDownloadURLInvalid) || !errors.As(err, &got) || got.stage != "initial" ||
+		if got, ok := errors.AsType[*mediaURLRejection](err); !errors.Is(err, mediaDownloadURLInvalid) || !ok || got.stage != "initial" ||
 			got.reason != tc.reason || got.hostname != tc.hostname || got.redirectHop != 0 ||
 			err.Error() != "download_url_invalid" {
 			t.Errorf("incorrect safe rejection for %s: %+v %v", tc.reason, got, err)
 		}
 	}
 	_, err := fetchMediaURL(t.Context(), "wecom", "http://outside.example/private?q=token", "", false)
-	var got *mediaURLRejection
-	if !errors.Is(err, mediaDownloadURLInvalid) || errors.As(err, &got) {
+	if _, ok := errors.AsType[*mediaURLRejection](err); !errors.Is(err, mediaDownloadURLInvalid) || ok {
 		t.Fatal("unapproved provider acquired extra diagnostics")
 	}
 }

@@ -64,8 +64,7 @@ func TestPostgresHarnessReasoningEffortLifecycleAndPerTurnResolution(t *testing.
 	if _, err = agents.Update(ctx, w, actor, piEmp.ID, service.AgentPatch{Version: piEmp.Version, ReasoningEffort: &invalidUltra}); err == nil {
 		t.Fatal("invalid Pi effort accepted")
 	}
-	var serviceErr *service.Error
-	if !errors.As(err, &serviceErr) || serviceErr.Code != "reasoning_effort_unavailable" {
+	if serviceErr, ok := errors.AsType[*service.Error](err); !ok || serviceErr.Code != "reasoning_effort_unavailable" {
 		t.Fatalf("unexpected error for invalid Pi effort: %v", err)
 	}
 

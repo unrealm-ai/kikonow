@@ -122,11 +122,9 @@ func TestReferralHTTPAndAtomicRewards(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make(chan *httptest.ResponseRecorder, 3)
 	for range 3 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			results <- req(http.MethodPost, linkPath, cookie, "{}", true)
-		}()
+		})
 	}
 	wg.Wait()
 	close(results)

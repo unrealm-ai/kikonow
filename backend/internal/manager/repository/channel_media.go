@@ -130,8 +130,7 @@ func (s *Store) reconcileExpiredMedia(ctx context.Context, mgr *service.Service)
 		return err
 	}
 	err = s.reconcileMedia(ctx, mgr, m, true)
-	var problem *service.Error
-	if errors.As(err, &problem) && problem.Code == "lease_lost" {
+	if problem, ok := errors.AsType[*service.Error](err); ok && problem.Code == "lease_lost" {
 		return nil // Another reconciliation settled this row first.
 	}
 	return err

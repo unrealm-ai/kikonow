@@ -28,8 +28,7 @@ func (d *Delegation) subSession(ctx context.Context, scope DelegationScope, name
 		if createErr == nil {
 			return map[string]any{"accepted": true, "task_id": a.TaskID, "sub_session_id": out["session_id"]}, nil
 		}
-		var conflict *Error
-		if !errors.As(createErr, &conflict) || conflict.Code != "card_changed" && conflict.Code != "idempotency_conflict" {
+		if conflict, ok := errors.AsType[*Error](createErr); !ok || conflict.Code != "card_changed" && conflict.Code != "idempotency_conflict" {
 			return nil, createErr
 		}
 		v, err := d.delegatedTaskTarget(ctx, scope, a)

@@ -230,8 +230,8 @@ func TestOrdinaryTaskReportDetailLinkOnlyDeduplicatesReports(t *testing.T) {
 		case nil:
 			queued++
 		default:
-			var failure *manager.Error
-			if !errors.As(e, &failure) || failure.Code != "task_detail_delivery_pending" {
+			failure, failureOK := errors.AsType[*manager.Error](e)
+			if !failureOK || failure.Code != "task_detail_delivery_pending" {
 				t.Fatal("expired link blocked report replacement", e)
 			}
 			guarded++

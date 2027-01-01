@@ -93,8 +93,7 @@ func TestEditImageSourceGrantsAndPinnedReplay(t *testing.T) {
 	}
 	code := func(err error, want string) {
 		t.Helper()
-		var e *service.Error
-		if !errors.As(err, &e) || e.Code != want {
+		if e, ok := errors.AsType[*service.Error](err); !ok || e.Code != want {
 			t.Fatalf("want %s, got %v", want, err)
 		}
 	}

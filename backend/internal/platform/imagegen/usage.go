@@ -113,8 +113,7 @@ func (s *Service) recoverOne(ctx context.Context, id string) error {
 		}
 		return s.settle(ctx, id)
 	}
-	var problem *manager.Error
-	if !errors.As(err, &problem) || problem.Status != 404 {
+	if problem, ok := errors.AsType[*manager.Error](err); !ok || problem.Status != 404 {
 		return err
 	}
 	// A committed admission without a dispatch cannot have reached the provider.
@@ -171,8 +170,7 @@ func (s *Service) Resolve(ctx context.Context, actor, id, action, reason string)
 			if err == nil {
 				return service.Fail("original_available", 409, "已有固定原图，请核对并按受理单价结算")
 			}
-			var absent *manager.Error
-			if !errors.As(err, &absent) || absent.Status != 404 {
+			if absent, ok := errors.AsType[*manager.Error](err); !ok || absent.Status != 404 {
 				return err
 			}
 			query = `UPDATE platform_image_generations SET generation_status='failed',billing_status='no_charge',image_count=0,finished_at=now(),resolved_by=$2,resolved_at=now(),resolution_reason=$3 WHERE id=$1`

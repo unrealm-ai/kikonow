@@ -386,8 +386,7 @@ func TestAnonymousPluginDiscoveryAndDefinitionUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = packages.Upgrade(ctx, w, actor, agent.ID, service.ResourceUpgrade{Kind: "plugin", ResourceID: plugin.ID, FromVersionID: next.VersionID, ToVersionID: protected.VersionID})
-	var issue *service.Error
-	if !errors.As(err, &issue) || issue.Code != "plugin_account_required" {
+	if issue, ok := errors.AsType[*service.Error](err); !ok || issue.Code != "plugin_account_required" {
 		t.Fatal("upgraded without a target-version credential", err)
 	}
 	current, err := packages.Get(ctx, w, actor, agent.ID, search.ID)

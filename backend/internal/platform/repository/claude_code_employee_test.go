@@ -60,8 +60,7 @@ func TestClaudeCodeEmployeeWorkspaceModelAndProtocolProtection(t *testing.T) {
 	chat := saveTestModel(t, models, workspace, actor)
 	assertMismatch := func(err error) {
 		t.Helper()
-		var failure *service.Error
-		if !errors.As(err, &failure) || failure.Code != "agent_harness_model_mismatch" {
+		if failure, ok := errors.AsType[*service.Error](err); !ok || failure.Code != "agent_harness_model_mismatch" {
 			t.Fatalf("expected agent_harness_model_mismatch, got %v", err)
 		}
 	}
@@ -100,8 +99,7 @@ func TestClaudeCodeEmployeeWorkspaceModelAndProtocolProtection(t *testing.T) {
 		t.Fatalf("blocked edit changed protocol: %v %v", protocol, err)
 	}
 	_, err = db.ExecContext(ctx, "UPDATE platform_agents SET harness='pi' WHERE id=$1", cc.ID)
-	var pg *pgconn.PgError
-	if !errors.As(err, &pg) || pg.Code != "23514" {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); !ok || pg.Code != "23514" {
 		t.Fatalf("immutable employee harness update was not rejected: %v", err)
 	}
 }

@@ -85,12 +85,10 @@ func (s *Server) uploadProjectFile(r *http.Request, actor string) (any, int, err
 
 func parseProjectMultipart(r *http.Request) error {
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
-		var networkError net.Error
-		if errors.As(err, &networkError) && networkError.Timeout() {
+		if networkError, ok := errors.AsType[net.Error](err); ok && networkError.Timeout() {
 			return service.Fail("upload_timeout", http.StatusRequestTimeout, "上传超时，请重试")
 		}
-		var large *http.MaxBytesError
-		if errors.As(err, &large) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return service.Fail("file_too_large", 413, "文件超过大小限制")
 		}
 		return service.Fail("invalid_argument", 400, "需要 multipart 文件上传")

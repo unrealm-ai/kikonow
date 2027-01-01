@@ -91,16 +91,14 @@ func testChatScheduleOccurrenceReport(t *testing.T, outcome string) {
 	var wg sync.WaitGroup
 	results := make(chan manager.TriggerScheduleResult, 2)
 	for range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			resp := post("/api/internal/v1/trigger-schedules/"+plan.ID+"/tick", tick)
 			var r manager.TriggerScheduleResult
 			if e := json.Unmarshal(resp.Body.Bytes(), &r); e != nil || resp.Code != 200 {
 				t.Errorf("tick HTTP %d: %s (%v)", resp.Code, resp.Body.String(), e)
 			}
 			results <- r
-		}()
+		})
 	}
 	wg.Wait()
 	close(results)

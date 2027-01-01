@@ -37,8 +37,7 @@ func TestAgentUsageDefaultCASAndAuthorization(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
 	for range 2 {
-		wg.Add(1)
-		go func() { defer wg.Done(); _, e := api.Update(ctx, w, owner, a.ID, v); results <- e }()
+		wg.Go(func() { _, e := api.Update(ctx, w, owner, a.ID, v); results <- e })
 	}
 	wg.Wait()
 	close(results)

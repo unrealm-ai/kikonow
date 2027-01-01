@@ -114,8 +114,7 @@ func TestNormalizeLegalConfigValidation(t *testing.T) {
 		assertCode := func(name string, cfg LegalConfig, want string) {
 			t.Helper()
 			_, err := NormalizeLegalConfig(cfg)
-			var svcErr *Error
-			if !errors.As(err, &svcErr) || svcErr.Code != want {
+			if svcErr, ok := errors.AsType[*Error](err); !ok || svcErr.Code != want {
 				t.Fatalf("%s: got err=%v, want code %q", name, err, want)
 			}
 		}

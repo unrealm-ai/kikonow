@@ -37,7 +37,7 @@ func RunHistory(ctx context.Context, b *Backend, lookup func(string) (Binding, b
 	return runHistory(ctx, b, lookup, fetchHistory)
 }
 func runHistory(ctx context.Context, b *Backend, lookup func(string) (Binding, bool), fetch historyFetch) error {
-	return runChannelPoll(ctx, b, "history", func(ctx context.Context) ([]channelhistory.Job, error) {
+	return b.runChannelPoll(ctx, "history", func(ctx context.Context) ([]channelhistory.Job, error) {
 		var batch struct {
 			Items []channelhistory.Job `json:"items"`
 		}
@@ -77,8 +77,7 @@ func processHistory(ctx context.Context, b *Backend, lookup func(string) (Bindin
 		return nil
 	}
 	if err := gate(ctx, j); err != nil {
-		var rejected *BackendError
-		if errors.As(err, &rejected) && rejected.Status == 409 {
+		if rejected, ok := errors.AsType[*BackendError](err); ok && rejected.Status == 409 {
 			return nil
 		}
 		return err
@@ -128,13 +127,12 @@ func processHistory(ctx context.Context, b *Backend, lookup func(string) (Bindin
 		}{j.LeaseToken, r}, nil)
 	}
 	err = complete(result)
-	var rejected *BackendError
-	if errors.As(err, &rejected) && rejected.Status == 400 && result.Status != "unavailable" {
+	if rejected, ok := errors.AsType[*BackendError](err); ok && rejected.Status == 400 && result.Status != "unavailable" {
 		// Prevent a malformed provider snapshot from turning into a permanent
 		// lease-expiry retry loop: degrade gracefully to unavailable once.
 		err = complete(historyResult{Status: "unavailable", Items: []historyItem{}, ErrorCode: "history_unavailable"})
 	}
-	if errors.As(err, &rejected) && rejected.Status == 409 {
+	if rejected, ok := errors.AsType[*BackendError](err); ok && rejected.Status == 409 {
 		// The snapshot deadline can pass after authorization. Manager already
 		// owns recovery of an expired lease; this is not an elected-term error.
 		return nil

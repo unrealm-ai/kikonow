@@ -140,8 +140,8 @@ func TestOfficialResourcesAcrossWorkspaces(t *testing.T) {
 	if result := assign("skill", fork.ID, fork.CurrentVersionID, b); result[0].Status != "assigned" {
 		t.Fatal(result)
 	}
-	var detail *service.Error
-	if err = catalog.Archive(ctx, target.ID, actor, "skill", fork.ID, fork.Version); !errors.As(err, &detail) || detail.Code != "resource_in_use" {
+	err = catalog.Archive(ctx, target.ID, actor, "skill", fork.ID, fork.Version)
+	if detail, ok := errors.AsType[*service.Error](err); !ok || detail.Code != "resource_in_use" {
 		t.Fatal(err)
 	}
 	off := false

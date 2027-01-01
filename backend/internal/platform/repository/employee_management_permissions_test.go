@@ -78,8 +78,8 @@ func TestEmployeeManagementMCPWebPermissionMatrix(t *testing.T) {
 				}
 				session, _, err := manager.CreateSession(ctx, workspace, role.id, ps.NewID(), managementMatrixInput(c.ID))
 				if role.id == blocked {
-					var apiErr *ms.Error
-					if !errors.As(err, &apiErr) || session.ID != "" {
+					apiErr, apiErrOK := errors.AsType[*ms.Error](err)
+					if !apiErrOK || session.ID != "" {
 						t.Fatal("blocked member must not admit a new task", session.ID, err)
 					}
 					t.Log("existing history read allowed; new task denied:", apiErr.Code)

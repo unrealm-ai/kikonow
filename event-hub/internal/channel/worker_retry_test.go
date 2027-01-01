@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -45,35 +46,61 @@ func TestChannelWorkerBackoffBoundedAndReset(t *testing.T) {
 }
 
 func TestChannelWorkerTemporaryItemFailureDoesNotHoldOtherLeasedJobs(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	delivered := make(chan string, 2)
-	done := make(chan error, 1)
-	go func() {
-		done <- runChannelPoll(ctx, &Backend{}, "group_checks", func(context.Context) ([]string, error) {
-			return []string{"A", "B"}, nil
-		}, func(_ context.Context, item string) error {
-			delivered <- item
-			if item == "A" {
-				return &BackendError{Status: 503}
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+		defer cancel()
+		delivered := make(chan string, 2)
+		done := make(chan error, 1)
+		go func() {
+			done <- (&Backend{}).runChannelPoll(ctx, "group_checks", func(context.Context) ([]string, error) {
+				return []string{"A", "B"}, nil
+			}, func(_ context.Context, item string) error {
+				delivered <- item
+				if item == "A" {
+					return &BackendError{Status: 503}
+				}
+				return nil
+			})
+		}()
+		for _, want := range []string{"A", "B"} {
+			select {
+			case got := <-delivered:
+				if got != want {
+					t.Fatalf("unexpected item: %s, want %s", got, want)
+				}
+			case err := <-done:
+				t.Fatalf("local failure stopped the worker: %v", err)
+			case <-ctx.Done():
+				t.Fatal("unrelated leased work did not progress")
 			}
-			return nil
-		})
-	}()
-	for _, want := range []string{"A", "B"} {
-		select {
-		case got := <-delivered:
-			if got != want {
-				t.Fatalf("unexpected item: %s, want %s", got, want)
-			}
-		case err := <-done:
-			t.Fatalf("local failure stopped the worker: %v", err)
-		case <-ctx.Done():
-			t.Fatal("unrelated leased work did not progress")
 		}
-	}
-	cancel()
-	if err := <-done; !errors.Is(err, context.Canceled) {
-		t.Fatalf("worker did not stop during backoff: %v", err)
-	}
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("worker did not stop during backoff: %v", err)
+		}
+	})
+}
+
+func TestChannelPollWaitsForBackoffAndResetsAfterSuccess(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		attempts := 0
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		err := (&Backend{}).runChannelPoll(ctx, "group_checks", func(context.Context) ([]string, error) {
+			attempts++
+			if attempts == 3 {
+				return nil, nil
+			}
+			if attempts == 5 {
+				cancel()
+				return nil, nil
+			}
+			return nil, &BackendError{Status: 503}
+		}, func(context.Context, string) error { t.Fatal("unexpected work"); return nil })
+		// Two transient failures, one healthy poll and one new failure.
+		if elapsed := time.Since(start); elapsed != 5*time.Second || attempts != 5 || !errors.Is(err, context.Canceled) {
+			t.Fatalf("attempts=%d elapsed=%s err=%v", attempts, elapsed, err)
+		}
+	})
 }

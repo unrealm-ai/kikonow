@@ -237,8 +237,7 @@ func TestManagerGroupLifecycleConcurrentDuplicates(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 8)
 	for range 8 {
-		wg.Add(1)
-		go func() { defer wg.Done(); _, err := s.ReceiveChannelLifecycle(context.Background(), v); errs <- err }()
+		wg.Go(func() { _, err := s.ReceiveChannelLifecycle(context.Background(), v); errs <- err })
 	}
 	wg.Wait()
 	close(errs)

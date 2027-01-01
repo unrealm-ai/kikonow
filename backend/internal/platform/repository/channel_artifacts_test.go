@@ -159,15 +159,14 @@ func TestChannelMediaOnlyAppendAndMergedReportTargets(t *testing.T) {
 			}
 			_, _, err = store.ReadInputAttachment(ctx, tid, x.box+":1")
 			assertChannelError(t, err, "attachment_forbidden") // A queued supplement has not yet granted it.
-			var lookup *manager.InputAttachmentLookupError
-			if !errors.As(err, &lookup) || len(lookup.Recovery.Candidates) != 1 ||
+			if lookup, ok := errors.AsType[*manager.InputAttachmentLookupError](err); !ok || len(lookup.Recovery.Candidates) != 1 ||
 				lookup.Recovery.Candidates[0] != (manager.InputAttachmentCandidate{ID: x.box + ":0", Name: "first.csv"}) {
 				t.Fatal("channel recovery included an ungranted or queued attachment", err)
 			}
 			// The same durable task grant stops being usable when its media source is revoked.
 			reviewExec(t, db, `UPDATE manager_channel_inbox SET status='rejected' WHERE id=$1`, x.box)
 			_, _, err = store.ReadInputAttachment(ctx, tid, "wrong-attachment-id")
-			if !errors.As(err, &lookup) || len(lookup.Recovery.Candidates) != 0 {
+			if lookup, ok := errors.AsType[*manager.InputAttachmentLookupError](err); !ok || len(lookup.Recovery.Candidates) != 0 {
 				t.Fatal("revoked media was still suggested", err)
 			}
 			reviewExec(t, db, `UPDATE manager_channel_inbox SET status='accepted' WHERE id=$1`, x.box)
@@ -273,8 +272,8 @@ func TestChannelMediaOnlyAppendAndMergedReportTargets(t *testing.T) {
 	assertCandidates := func(err error, code string, want ...manager.Artifact) {
 		t.Helper()
 		assertChannelError(t, err, code)
-		var recovery *manager.ArtifactSelectionError
-		if !errors.As(err, &recovery) || len(recovery.Candidates) != len(want) {
+		recovery, recoveryOK := errors.AsType[*manager.ArtifactSelectionError](err)
+		if !recoveryOK || len(recovery.Candidates) != len(want) {
 			t.Fatalf("incorrect authorized recovery candidates: %v %+v", err, recovery)
 		}
 		for i, expected := range want {
@@ -299,8 +298,7 @@ func TestChannelMediaOnlyAppendAndMergedReportTargets(t *testing.T) {
 	assertCandidates(e, "invalid_artifact_selection", a, b)
 	_, e = d.Call(ctx, scope, "select_artifacts_for_delivery", manager.DelegationArgs{ArtifactIDs: []string{a.ID, a.ID}})
 	assertChannelError(t, e, "invalid_artifact_selection")
-	var noDuplicates *manager.ArtifactSelectionError
-	if errors.As(e, &noDuplicates) {
+	if _, ok := errors.AsType[*manager.ArtifactSelectionError](e); ok {
 		t.Fatal("duplicate-only error changed")
 	}
 	var selected int
@@ -310,7 +308,8 @@ func TestChannelMediaOnlyAppendAndMergedReportTargets(t *testing.T) {
 	}
 	stale := scope
 	stale.Identity.AssignmentID = manager.NewID()
-	if _, e = store.SelectArtifacts(ctx, stale, []string{foreign.ID}); e == nil || errors.As(e, &noDuplicates) {
+	_, e = store.SelectArtifacts(ctx, stale, []string{foreign.ID})
+	if _, ok := errors.AsType[*manager.ArtifactSelectionError](e); e == nil || ok {
 		t.Fatal("stale reply authority recovered candidates")
 	}
 	for range 2 {

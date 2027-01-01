@@ -45,8 +45,7 @@ func (s *Service) advance(ctx context.Context, j job) error {
 	if err == nil {
 		return s.save(ctx, j, b)
 	}
-	var missingFile *manager.Error
-	if !errors.As(err, &missingFile) || missingFile.Status != 404 {
+	if missingFile, ok := errors.AsType[*manager.Error](err); !ok || missingFile.Status != 404 {
 		return err
 	}
 	key, err := s.Secrets.Open("video-provider", pluginID, j.cipher)
@@ -131,8 +130,7 @@ func (s *Service) finish(ctx context.Context, j job) error {
 		_, err = tx.ExecContext(ctx, "UPDATE platform_video_generations SET notified=true,billing_status=$2,check_token=NULL WHERE id=$1", j.id, billing)
 		return err
 	})
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "55P03" {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "55P03" {
 		// NOWAIT aborted the transaction, including any charge. Retry only
 		// finalization of this ready/failed job, never the supplier request.
 		_, err = s.DB.ExecContext(ctx, `UPDATE platform_video_generations

@@ -89,8 +89,7 @@ func (s *WecomContactsService) probeContactPermission(ctx context.Context, b Cha
 	if err == nil {
 		return "available"
 	}
-	var provider *Error
-	if errors.As(err, &provider) {
+	if provider, ok := errors.AsType[*Error](err); ok {
 		switch provider.Code {
 		case "wecom_contacts_authorization_denied", "wecom_contacts_authorization_required", "wecom_contacts_authorization_expired":
 			return "denied"
@@ -158,8 +157,8 @@ func (s *WecomContactsService) observeContactPermission(ctx context.Context, b C
 	if s.PermissionHealth == nil {
 		return
 	}
-	var provider *Error
-	if !errors.As(err, &provider) {
+	provider, providerOK := errors.AsType[*Error](err)
+	if !providerOK {
 		return
 	}
 	var code int

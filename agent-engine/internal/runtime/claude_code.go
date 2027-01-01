@@ -152,8 +152,7 @@ func (w *Worker) startClaudeCode(ctx context.Context, current repository.Work, c
 	}
 	if err := claudecode.VerifyRequiredServers(ctx, mcp); err != nil {
 		cleanup()
-		var missing *claudecode.MissingMCPServerError
-		if errors.As(err, &missing) && missing.Server == "task_cards" && len(routes["task_cards"].RequiredTools) > 0 {
+		if missing, ok := errors.AsType[*claudecode.MissingMCPServerError](err); ok && missing.Server == "task_cards" && len(routes["task_cards"].RequiredTools) > 0 {
 			return nil, codexlab.ErrTaskCardMCPUnavailable
 		}
 		return nil, err

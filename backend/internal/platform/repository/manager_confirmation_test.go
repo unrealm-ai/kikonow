@@ -46,8 +46,7 @@ func TestConfirmationExpiryStopAndConcurrentAnswers(t *testing.T) {
 	checkUnavailable := func(id string) {
 		yes := true
 		_, _, err := svc.AnswerConfirmation(ctx, w, actor, task.ID, manager.NewID(), manager.Confirmation{RequestID: id, Confirmed: &yes})
-		var e *manager.Error
-		if !errors.As(err, &e) || e.Code != "confirmation_unavailable" {
+		if e, ok := errors.AsType[*manager.Error](err); !ok || e.Code != "confirmation_unavailable" {
 			t.Fatal(err)
 		}
 	}
@@ -83,8 +82,7 @@ func TestConfirmationExpiryStopAndConcurrentAnswers(t *testing.T) {
 			ok++
 			continue
 		}
-		var e *manager.Error
-		if errors.As(err, &e) && e.Code == "confirmation_conflict" {
+		if e, ok := errors.AsType[*manager.Error](err); ok && e.Code == "confirmation_conflict" {
 			conflict++
 		} else {
 			t.Fatal(err)

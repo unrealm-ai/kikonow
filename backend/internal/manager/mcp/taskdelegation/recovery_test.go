@@ -41,8 +41,8 @@ func TestDelegationRecoveryUsesScopedReadBeforeWrite(t *testing.T) {
 
 func TestCanceledTodoRecoveryPreservesErrorAndDoesNotSuggestMutation(t *testing.T) {
 	var err error = manager.CanceledTodoError{}
-	var original *manager.Error
-	if !errors.As(err, &original) || original.Code != "task_not_started" || original.Status != 409 {
+	original, originalOK := errors.AsType[*manager.Error](err)
+	if !originalOK || original.Code != "task_not_started" || original.Status != 409 {
 		t.Fatalf("unexpected compatibility error: %v", err)
 	}
 	for _, op := range []string{"supplement_task", "stop_session"} {

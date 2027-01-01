@@ -179,8 +179,7 @@ func (s *Server) triggerWebhook(w http.ResponseWriter, r *http.Request) {
 		status = 503
 		code := "dependency_unavailable"
 		message := "服务暂时不可用"
-		var e *service.Error
-		if errors.As(err, &e) {
+		if e, ok := errors.AsType[*service.Error](err); ok {
 			status = e.Status
 			code = e.Code
 			message = e.Message
@@ -188,8 +187,7 @@ func (s *Server) triggerWebhook(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Retry-After", "1")
 			}
 		}
-		var max *http.MaxBytesError
-		if errors.As(err, &max) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			status = 413
 			code = "body_too_large"
 			message = "消息过大"

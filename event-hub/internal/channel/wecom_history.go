@@ -80,10 +80,10 @@ func (h wecomHistoryHTTP) post(ctx context.Context, path string, payload any, to
 	resp, err := h.client.Do(req)
 	if err != nil {
 		reason := "transport_error"
-		var networkError net.Error
+		networkError, networkErrorOK := errors.AsType[net.Error](err)
 		if errors.Is(err, context.Canceled) {
 			reason = "canceled"
-		} else if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &networkError) && networkError.Timeout()) {
+		} else if errors.Is(err, context.DeadlineExceeded) || (networkErrorOK && networkError.Timeout()) {
 			reason = "timeout"
 		}
 		return nil, wecomHistoryError{code: "wecom_history_unavailable", step: path, reason: reason}

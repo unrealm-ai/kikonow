@@ -57,8 +57,7 @@ func (s *ChannelServer) mediaRoutes(mux *http.ServeMux) {
 		}
 		if s.Logger != nil && e != nil {
 			code := "dependency_unavailable"
-			var issue *service.Error
-			if errors.As(e, &issue) {
+			if issue, ok := errors.AsType[*service.Error](e); ok {
 				code = issue.Code
 			}
 			s.Logger.Warn("Channel attachment settlement failed", "event", "channel.media_settlement_failed", "callback", failed, "error_code", code)

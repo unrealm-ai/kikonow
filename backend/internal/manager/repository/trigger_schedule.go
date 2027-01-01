@@ -104,8 +104,8 @@ func nextUninitializedTriggerDue(raw json.RawMessage, updated time.Time) (time.T
 }
 
 func deferTriggerScheduleInitialization(ctx context.Context, tx *sql.Tx, retry TriggerScheduleInitRetry, cause error, onRetry func(TriggerScheduleInitRetry)) (bool, error) {
-	var problem *service.Error
-	if !errors.As(cause, &problem) || problem.Status != 400 {
+	problem, problemOK := errors.AsType[*service.Error](cause)
+	if !problemOK || problem.Status != 400 {
 		return false, cause
 	}
 	// Invalid persisted definitions remain enabled and retain their version.
@@ -145,8 +145,7 @@ func (s *Store) TickTriggerSchedule(ctx context.Context, id string, q service.Tr
 	}
 	defer func() { _ = tx.Rollback() }() //nolint:errcheck // Commit owns success.
 	b, err := lockTriggerAcceptance(ctx, tx, id)
-	var missing *service.Error
-	if errors.Is(err, sql.ErrNoRows) || (errors.As(err, &missing) && missing.Status == 404) {
+	if missing, ok := errors.AsType[*service.Error](err); errors.Is(err, sql.ErrNoRows) || (ok && missing.Status == 404) {
 		return out, nil
 	}
 	if err != nil {

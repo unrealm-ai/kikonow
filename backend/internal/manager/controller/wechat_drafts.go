@@ -1,9 +1,9 @@
 package controller
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -24,9 +24,7 @@ func invalidWechatDraft() error {
 
 func (s *Server) callWechatDraft(ctx context.Context, cfg manager.HarnessConfig, p platform.RuntimePlugin, name string, args json.RawMessage) (json.RawMessage, error) {
 	var in platform.WechatDraftInput
-	dec := json.NewDecoder(bytes.NewReader(args))
-	dec.DisallowUnknownFields()
-	if name != platform.WechatDraftTool || dec.Decode(&in) != nil {
+	if name != platform.WechatDraftTool || jsonv2.Unmarshal(args, &in, jsonv2.RejectUnknownMembers(true)) != nil {
 		return wechatDraftResponse(nil, invalidWechatDraft())
 	}
 	in.Title, in.Body = strings.TrimSpace(in.Title), strings.TrimSpace(in.Body)
@@ -85,8 +83,8 @@ func (s *Server) wechatDraftImage(cfg manager.HarnessConfig, path string, cover 
 func wechatDraftResponse(out any, err error) (json.RawMessage, error) {
 	failed := err != nil
 	if failed {
-		var known *platform.Error
-		if !errors.As(err, &known) {
+		known, knownOK := errors.AsType[*platform.Error](err)
+		if !knownOK {
 			return nil, err
 		}
 		out = map[string]string{"code": known.Code, "message": known.Message}

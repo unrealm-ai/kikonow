@@ -60,8 +60,7 @@ func (g Gateway) Handler() (http.Handler, error) {
 		}
 		a, err := g.Links.Authenticate(r.Context(), r.PathValue("token"))
 		if err != nil {
-			var denied *platform.Error
-			if errors.As(err, &denied) {
+			if _, ok := errors.AsType[*platform.Error](err); ok {
 				http.Error(w, "invalid workspace link", http.StatusUnauthorized)
 			} else {
 				http.Error(w, "temporarily unavailable", http.StatusServiceUnavailable)

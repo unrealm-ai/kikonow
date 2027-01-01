@@ -1,11 +1,11 @@
 package controller
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -382,9 +382,7 @@ func (s *Server) CallXiaohongshuCLI(ctx context.Context, cfg manager.HarnessConf
 	}
 	op := xiaohongshuOperation{server: s, store: store, config: cfg, scope: manager.HumanRuntimeScope{Identity: id, InputID: cfg.InputID}, accounts: accounts}
 	decode := func(dst any) error {
-		dec := json.NewDecoder(bytes.NewReader(rawArgs))
-		dec.DisallowUnknownFields()
-		return dec.Decode(dst)
+		return jsonv2.Unmarshal(rawArgs, dst, jsonv2.RejectUnknownMembers(true))
 	}
 	var out manager.XiaohongshuProposal
 	switch action {
@@ -429,8 +427,7 @@ func (s *Server) CallXiaohongshuCLI(ctx context.Context, cfg manager.HarnessConf
 		return out, http.StatusOK
 	}
 	code, status, message := "xiaohongshu_unavailable", http.StatusServiceUnavailable, "小红书操作暂时不可用；无法核对结果时不要重发"
-	var failure *manager.Error
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*manager.Error](err); ok {
 		code, status, message = failure.Code, failure.Status, failure.Message
 	}
 	return map[string]any{"error": map[string]string{"code": code, "message": message}}, status

@@ -59,8 +59,7 @@ func TestFeishuChannelUsesBoundRobotForCLIOnly(t *testing.T) {
 			t.Fatalf("%s still has an auto-generated package: %+v", provider, pkg)
 		}
 		_, e = rt.Channels.EnsureBusinessPackage(ctx, w, actor, employee, provider)
-		var denied *service.Error
-		if !errors.As(e, &denied) || denied.Status != http.StatusConflict {
+		if denied, ok := errors.AsType[*service.Error](e); !ok || denied.Status != http.StatusConflict {
 			t.Fatalf("%s manual package creation should return conflict: %v", provider, e)
 		}
 		if provider == "feishu" {

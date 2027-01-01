@@ -212,8 +212,7 @@ func (c Client) Search(ctx context.Context, app, secret, q string) (service.Weco
 		}
 		v, e := c.call(ctx, path, map[string]any{"keywords": []string{q}}, token)
 		if e != nil {
-			var se *service.Error
-			if attempt == 0 && errors.As(e, &se) && se.Code == "wecom_contacts_authentication_failed" {
+			if se, ok := errors.AsType[*service.Error](e); attempt == 0 && ok && se.Code == "wecom_contacts_authentication_failed" {
 				continue
 			}
 			return empty, e

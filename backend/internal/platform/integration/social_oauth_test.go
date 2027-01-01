@@ -70,8 +70,7 @@ func TestGoogleOAuthClientExchangeAndSanitization(t *testing.T) {
 	}
 
 	_, err = client.ExchangeCode(context.Background(), "cid", "csec", "expired", "https://kiko.example/api/v1/auth/callbacks/google", "pkce-verifier-xyz")
-	var svcErr *service.Error
-	if !errors.As(err, &svcErr) || svcErr.Code != "oauth_code_invalid" || svcErr.Status != 400 {
+	if svcErr, ok := errors.AsType[*service.Error](err); !ok || svcErr.Code != "oauth_code_invalid" || svcErr.Status != 400 {
 		t.Fatalf("expected oauth_code_invalid 400, got %v", err)
 	}
 }
@@ -161,8 +160,7 @@ func TestGitHubAuthOAuthClientExchangeFiltersVerifiedEmails(t *testing.T) {
 	}
 
 	_, err = client.ExchangeCode(context.Background(), "cid", "csec", "bad-secret", "https://kiko.example/api/v1/auth/callbacks/github", "")
-	var svcErr *service.Error
-	if !errors.As(err, &svcErr) || svcErr.Code != "oauth_app_invalid" || svcErr.Status != 502 {
+	if svcErr, ok := errors.AsType[*service.Error](err); !ok || svcErr.Code != "oauth_app_invalid" || svcErr.Status != 502 {
 		t.Fatalf("expected oauth_app_invalid 502, got %v", err)
 	}
 }

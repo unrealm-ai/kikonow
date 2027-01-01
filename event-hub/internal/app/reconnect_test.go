@@ -309,8 +309,7 @@ func TestReconnectHealthStaysLiveAndStopCancelsBackoff(t *testing.T) {
 	}
 	var buf [1]byte
 	n, err := stalled.Read(buf[:])
-	var netErr net.Error
-	if n != 0 || err == nil || errors.As(err, &netErr) && netErr.Timeout() {
+	if netErr, ok := errors.AsType[net.Error](err); n != 0 || err == nil || ok && netErr.Timeout() {
 		t.Fatalf("stalled health connection not closed: bytes=%d err=%v", n, err)
 	}
 }

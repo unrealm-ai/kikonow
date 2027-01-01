@@ -14,10 +14,7 @@ import (
 )
 
 func (b *Backend) Sandboxes(ctx context.Context) ([]environment.Descriptor, error) {
-	var v struct {
-		Items []environment.Descriptor `json:"items"`
-	}
-	err := b.Call(ctx, "GET", "/engines/"+b.EngineID+"/sandboxes", nil, &v)
+	v, err := b.callJSON[_Items[environment.Descriptor]](ctx, "GET", "/engines/"+b.EngineID+"/sandboxes", nil)
 	return v.Items, err
 }
 func (b *Backend) SandboxState(ctx context.Context, v environment.Descriptor, state string) error {
@@ -52,6 +49,17 @@ type Activity struct {
 func (a Activity) Quiet() bool {
 	return a.Verified && a.Active == 0 && a.Unknown == 0 && a.PendingWrites == 0
 }
+
+// callJSON discards partially decoded values on transport or protocol errors.
+func (r *Runner) callJSON[Out any](ctx context.Context, method, path string, body any) (Out, error) {
+	var out Out
+	if err := r.Call(ctx, method, path, body, &out); err != nil {
+		var zero Out
+		return zero, err
+	}
+	return out, nil
+}
+
 func (r *Runner) Call(ctx context.Context, method, path string, in, out any) error {
 	var data []byte
 	var err error
@@ -82,8 +90,7 @@ func (r *Runner) Call(ctx context.Context, method, path string, in, out any) err
 	return json.NewDecoder(io.LimitReader(res.Body, 65536)).Decode(out)
 }
 func (r *Runner) Prepare(ctx context.Context, id string) (Endpoint, error) {
-	var v Endpoint
-	err := r.Call(ctx, "POST", "/sessions/"+id+"/prepare", nil, &v)
+	v, err := r.callJSON[Endpoint](ctx, "POST", "/sessions/"+id+"/prepare", nil)
 	if err == nil && v.URL == "/sessions/"+id+"/mcp" {
 		v.URL = r.URL + v.URL
 	}
@@ -118,22 +125,16 @@ func (r *Runner) CloseWindow(ctx context.Context, id, turn string) error {
 }
 
 func (r *Runner) State(ctx context.Context, id string) (Activity, error) {
-	var v Activity
-	err := r.Call(ctx, "GET", "/sessions/"+id+"/state", nil, &v)
-	return v, err
+	return r.callJSON[Activity](ctx, "GET", "/sessions/"+id+"/state", nil)
 }
 func (r *Runner) AckProcessCompletions(ctx context.Context, id string, processIDs []string) error {
 	return r.Call(ctx, "POST", "/sessions/"+id+"/process-completions/ack", map[string][]string{"process_ids": processIDs}, nil)
 }
 
 func (r *Runner) Stop(ctx context.Context, id string) (Activity, error) {
-	var v Activity
-	err := r.Call(ctx, "POST", "/sessions/"+id+"/stop", nil, &v)
-	return v, err
+	return r.callJSON[Activity](ctx, "POST", "/sessions/"+id+"/stop", nil)
 }
 
 func (r *Runner) Release(ctx context.Context, id string) (Activity, error) {
-	var v Activity
-	err := r.Call(ctx, "POST", "/sessions/"+id+"/release", nil, &v)
-	return v, err
+	return r.callJSON[Activity](ctx, "POST", "/sessions/"+id+"/release", nil)
 }

@@ -357,8 +357,7 @@ func (s *AuthService) Login(ctx context.Context, email, method, password, code, 
 		if err == nil {
 			a = issued
 		}
-		var failure *Error
-		if errors.As(err, &failure) && failure.Code == "password_login_verification_required" {
+		if failure, ok := errors.AsType[*Error](err); ok && failure.Code == "password_login_verification_required" {
 			receipt, sendErr := s.issueCode(ctx, email, verifyLoginPurpose, source, a.PasswordHash)
 			if sendErr != nil {
 				return Account{}, "", sendErr

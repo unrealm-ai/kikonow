@@ -161,8 +161,7 @@ func TestWecomBusinessPermissionResponseAndNotes(t *testing.T) {
 	}
 	doc := map[string]json.RawMessage{"docid": json.RawMessage(`"example"`), "file_path": json.RawMessage(`"/fake/download.md"`)}
 	data, err = projectWecomBusiness("wecom_get_document", wecomBusinessMethods["wecom_get_document"], doc, "test-bearer-not-for-model", "secret-demonstration")
-	var apiErr *service.Error
-	if data != nil || !errors.As(err, &apiErr) || apiErr.Code != "wecom_business_content_unavailable" {
+	if apiErr, ok := errors.AsType[*service.Error](err); data != nil || !ok || apiErr.Code != "wecom_business_content_unavailable" {
 		t.Fatalf("file result = %s, %v", data, err)
 	}
 }

@@ -240,8 +240,7 @@ func TestManagedLocalCodexProbeMapsCLIIncompatible(t *testing.T) {
 	t.Cleanup(wg.Wait)
 	probe := ManagedLocalCodexProbe{Directory: connDir, ActivationDirectory: wakeDir}
 	_, err := probe.Models(t.Context())
-	var typed *platform.Error
-	if !errors.As(err, &typed) || typed.Code != "local_codex_cli_incompatible" || typed.Status != http.StatusServiceUnavailable {
+	if typed, ok := errors.AsType[*platform.Error](err); !ok || typed.Code != "local_codex_cli_incompatible" || typed.Status != http.StatusServiceUnavailable {
 		t.Fatalf("expected 503 local_codex_cli_incompatible, got %v", err)
 	}
 }

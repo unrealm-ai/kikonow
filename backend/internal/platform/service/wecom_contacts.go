@@ -152,8 +152,7 @@ func (s *WecomContactsService) Start(ctx context.Context, w, actor, a, user, id 
 	}
 	for attempt := 0; attempt < 8; attempt++ {
 		v, e := s.issueCode(ctx, b, actor, user, id)
-		var failure *Error
-		if errors.As(e, &failure) && failure.Code == "verification_code_collision" {
+		if failure, ok := errors.AsType[*Error](e); ok && failure.Code == "verification_code_collision" {
 			continue
 		}
 		if e != nil {

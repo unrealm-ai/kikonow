@@ -102,16 +102,14 @@ func TestDelegationScopeAtomicDedupAndRunnerGrants(t *testing.T) {
 	ids := make(chan string, 8)
 	failures := make(chan error, 8)
 	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			value, e := d.Call(ctx, scope, "create_session", manager.DelegationArgs{Instruction: "one task"})
 			if e != nil {
 				failures <- e
 				return
 			}
 			ids <- value.(map[string]any)["session_id"].(string)
-		}()
+		})
 	}
 	wg.Wait()
 	close(ids)
@@ -339,8 +337,7 @@ func TestDelegationCreateDedupUsesAuthorizedSourceInput(t *testing.T) {
 		t.Error("transaction admitted an obsolete source input")
 		return nil
 	})
-	var failure *manager.Error
-	if !errors.As(err, &failure) || failure.Code != "delegation_input_changed" {
+	if failure, ok := errors.AsType[*manager.Error](err); !ok || failure.Code != "delegation_input_changed" {
 		t.Fatalf("wrong transaction outcome: %v", err)
 	}
 	secondTask := create(second)

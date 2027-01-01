@@ -290,8 +290,8 @@ func saveChannelConfig(ctx context.Context, t ChannelTx, b *ChannelBinding, crea
 }
 
 func IsChannelMissing(e error) bool {
-	var f *Error
-	return errors.As(e, &f) && f.Code == "channel_not_configured"
+	f, fOK := errors.AsType[*Error](e)
+	return fOK && f.Code == "channel_not_configured"
 }
 func (s *ChannelService) Snapshot(ctx context.Context) (HubChannelSnapshot, error) {
 	revision, rows, e := s.Store.Snapshot(ctx)

@@ -19,8 +19,7 @@ func TestPasswordHashBounds(t *testing.T) {
 		strings.Repeat("密", 25), // 75 UTF-8 bytes
 	} {
 		hash, err := passwordHash(invalid)
-		var failure *Error
-		if !errors.As(err, &failure) || failure.Code != "invalid_password" || failure.Status != 400 || hash != "" {
+		if failure, ok := errors.AsType[*Error](err); !ok || failure.Code != "invalid_password" || failure.Status != 400 || hash != "" {
 			t.Fatalf("passwordHash(%q) = (%q, %v), want 400 invalid_password", invalid, hash, err)
 		}
 	}
@@ -85,8 +84,7 @@ func TestChangePasswordValidationAndPolicy(t *testing.T) {
 
 	assertErr := func(err error, wantStatus int, wantCode string) {
 		t.Helper()
-		var failure *Error
-		if !errors.As(err, &failure) || failure.Status != wantStatus || failure.Code != wantCode {
+		if failure, ok := errors.AsType[*Error](err); !ok || failure.Status != wantStatus || failure.Code != wantCode {
 			t.Fatalf("got error %v, want %d %s", err, wantStatus, wantCode)
 		}
 	}

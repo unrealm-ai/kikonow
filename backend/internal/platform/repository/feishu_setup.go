@@ -95,8 +95,7 @@ func (t *setupTx) RegistrationByKey(ctx context.Context, agent, key string) (*se
 	return optionalSetup(r, e)
 }
 func optionalSetup(r service.FeishuRegistration, e error) (*service.FeishuRegistration, error) {
-	var se *service.Error
-	if errors.As(e, &se) && se.Code == "feishu_registration_not_found" {
+	if se, ok := errors.AsType[*service.Error](e); ok && se.Code == "feishu_registration_not_found" {
 		return nil, nil
 	}
 	if e != nil {

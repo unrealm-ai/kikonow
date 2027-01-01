@@ -50,8 +50,7 @@ func progressServer(store service.ProgressStore, task bool) (*sdk.Server, error)
 			return nil, receipt, nil
 		}
 		code, message := "dependency_unavailable", "进展暂时无法保存"
-		var failure *service.Error
-		if errors.As(err, &failure) {
+		if failure, ok := errors.AsType[*service.Error](err); ok {
 			code, message = failure.Code, failure.Message
 		}
 		return &sdk.CallToolResult{IsError: true}, map[string]any{"error": map[string]string{"code": code, "message": message}, "current": current}, nil

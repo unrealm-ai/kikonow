@@ -46,8 +46,7 @@ func catalogAuthResult(err error) string {
 	case errors.Is(err, context.Canceled):
 		return "cancelled"
 	default:
-		var typed *manager.Error
-		if errors.As(err, &typed) {
+		if typed, ok := errors.AsType[*manager.Error](err); ok {
 			switch typed.Status { // Log only a fixed reason, never text or arbitrary error codes.
 			case http.StatusNotFound, http.StatusForbidden:
 				return "scope_unavailable"

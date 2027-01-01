@@ -27,8 +27,7 @@ func submitDeliveryReceipt(ctx context.Context, b *Backend, endpoint string, rec
 		if last == nil {
 			return nil
 		}
-		var rejected *BackendError
-		if errors.As(last, &rejected) && rejected.Status >= 400 && rejected.Status < 500 {
+		if rejected, ok := errors.AsType[*BackendError](last); ok && rejected.Status >= 400 && rejected.Status < 500 {
 			return last
 		}
 		timer := time.NewTimer(time.Duration(attempt+1) * 200 * time.Millisecond)

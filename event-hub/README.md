@@ -32,7 +32,7 @@ GitHub Actions 随每次 `main` 更新发布 `ghcr.io/unrealm-ai/kikonow/event-h
 
 根目录可用 `make lint COMPONENT=event-hub`。检查器按 `tools/versions.mk` 固定版本自动安装到根 `.tools/`（首次需要网络）；业务函数圈复杂度上限 35，测试不限制复杂度，完整规则见[静态检查](../docs/rules/static-checks.md)。Python 辅助脚本不新增 lint。
 
-Go module 位于本目录，最低 Go 1.26；CI 使用 Go 1.27.2、PostgreSQL 16。`cmd/event-hub` 装配信号、配置和日志，`internal/election` 管理持锁会话，`internal/app` 管理探针、逐次主身份生命周期及安全重连，`database/postgres` 打包并执行迁移。`app.Work` 是以后接入在途恢复及业务工作的位置；未配置渠道 Backend 时入口仍传入 nil，迁移完成后维持主身份并等待退出；配置后接入飞书 Supervisor，不伪造其他渠道或业务定时能力。
+Go module 位于本目录，最低 Go 1.27；CI 使用 Go 1.27.2、PostgreSQL 16。`cmd/event-hub` 装配信号、配置和日志，`internal/election` 管理持锁会话，`internal/app` 管理探针、逐次主身份生命周期及安全重连，`database/postgres` 打包并执行迁移。`app.Work` 是以后接入在途恢复及业务工作的位置；未配置渠道 Backend 时入口仍传入 nil，迁移完成后维持主身份并等待退出；配置后接入飞书 Supervisor，不伪造其他渠道或业务定时能力。
 
 在本目录执行：
 

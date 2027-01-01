@@ -162,9 +162,9 @@ func promptFailure(stage string, err error) error {
 }
 
 func promptErrorKind(err error) string {
-	var setupFailure promptSetupError
+	setupFailure, setupFailureOK := errors.AsType[promptSetupError](err)
 	switch {
-	case errors.As(err, &setupFailure):
+	case setupFailureOK:
 		return string(setupFailure)
 	case errors.Is(err, harness.ErrTurnAborted):
 		return "pi_aborted"
@@ -192,8 +192,7 @@ func (w *Worker) logPromptFailure(ctx context.Context, work repository.Work, tur
 		return
 	}
 	stage := "pi_prompt"
-	var reason promptFailureReason
-	if errors.As(cause, &reason) {
+	if reason, ok := errors.AsType[promptFailureReason](cause); ok {
 		stage = reason.stage
 	} else if cause != nil {
 		stage = "worker_context"

@@ -126,8 +126,7 @@ func runDeliveries(ctx context.Context, b *Backend, lookup func(string) (Binding
 					if ctx.Err() != nil {
 						return ctx.Err()
 					}
-					var api *BackendError
-					if errors.As(err, &api) && (api.Status == http.StatusUnauthorized || api.Status == http.StatusForbidden) {
+					if api, ok := errors.AsType[*BackendError](err); ok && (api.Status == http.StatusUnauthorized || api.Status == http.StatusForbidden) {
 						return err
 					}
 					logChannelWorkerFailure(ctx, b.Logger, "Channel notice delivery item failed", "channel.worker_item_pending", err)
@@ -169,8 +168,7 @@ func deliver(ctx context.Context, b *Backend, lookup func(string) (Binding, bool
 	b.traceDelivery(ctx, "channel.delivery.authorize", d, "started")
 	if err := b.request(ctx, "POST", path+"/authorize", map[string]string{"lease_token": d.LeaseToken}, &authorized); err != nil {
 		b.traceDelivery(ctx, "channel.delivery.authorize_result", d, "failed")
-		var rejected *BackendError
-		if errors.As(err, &rejected) && rejected.Status == 409 {
+		if rejected, ok := errors.AsType[*BackendError](err); ok && rejected.Status == 409 {
 			return nil
 		}
 		return err

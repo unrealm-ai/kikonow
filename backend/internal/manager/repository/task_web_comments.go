@@ -192,8 +192,7 @@ func (s *Store) queueInlineCardSupplement(ctx context.Context, tx *sql.Tx, w, id
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", cardConflict()
 		}
-		var pg *pgconn.PgError
-		if errors.As(err, &pg) && pg.Code == "55P03" {
+		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "55P03" {
 			return "", service.Fail("card_busy", 409, "对话正在更新，请重试")
 		}
 		return "", err

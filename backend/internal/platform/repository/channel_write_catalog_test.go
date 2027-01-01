@@ -189,9 +189,11 @@ func TestStandaloneFeishuTaskPluginUpgradePreservesAdmittedTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	upgrade := service.ResourceUpgrade{Kind: "plugin", ResourceID: oldRef.ID, FromVersionID: oldRef.VersionID, ToVersionID: newRef.VersionID}
-	var issue *service.Error
-	if err := rt.Packages.Upgrade(ctx, w, actor, employee, upgrade); !errors.As(err, &issue) || issue.Code != "plugin_account_required" {
-		t.Fatalf("upgrade must require an independent target-version connection: %v", err)
+	{
+		err := rt.Packages.Upgrade(ctx, w, actor, employee, upgrade)
+		if issue, ok := errors.AsType[*service.Error](err); !ok || issue.Code != "plugin_account_required" {
+			t.Fatalf("upgrade must require an independent target-version connection: %v", err)
+		}
 	}
 	before, pinned := open()
 	check(before, pinned, oldAccount, reads)

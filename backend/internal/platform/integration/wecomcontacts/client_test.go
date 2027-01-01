@@ -146,8 +146,7 @@ func TestContactDiscoveryInvalidIsNotUnsupported(t *testing.T) {
 				return body
 			})
 			_, err := c.Search(context.Background(), "bot", "secret", "Alice")
-			var de *service.Error
-			if !errors.As(err, &de) || de.Code != tc.wantCode {
+			if de, ok := errors.AsType[*service.Error](err); !ok || de.Code != tc.wantCode {
 				t.Fatalf("expected %s, got %v", tc.wantCode, err)
 			}
 		})

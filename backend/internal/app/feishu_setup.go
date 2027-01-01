@@ -13,8 +13,7 @@ func startFeishuSetup(ctx context.Context, s *service.FeishuSetupService, log *s
 	child, cancel := context.WithCancel(ctx)
 	onError := func(err error) {
 		code := "feishu_setup_background_failed"
-		var failure *service.Error
-		if errors.As(err, &failure) {
+		if failure, ok := errors.AsType[*service.Error](err); ok {
 			code = failure.Code
 		}
 		log.Warn("Feishu setup background step failed", "event", "channel.feishu_setup_failed", "error_code", code)
@@ -40,8 +39,7 @@ func startDingTalkSetup(ctx context.Context, s *service.DingTalkSetupService, lo
 	done := runChannelMaintenance(child, 5*time.Second, func() {
 		s.AdvanceBackground(child, func(err error) {
 			code := "dingtalk_setup_background_failed"
-			var failure *service.Error
-			if errors.As(err, &failure) {
+			if failure, ok := errors.AsType[*service.Error](err); ok {
 				code = failure.Code
 			}
 			log.Warn("DingTalk setup background step failed", "event", "channel.dingtalk_setup_failed", "error_code", code)

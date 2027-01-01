@@ -58,8 +58,7 @@ func (s *Service) Resolve(ctx context.Context, actor, id string, p Resolution) e
 			return err
 		}
 		_, readErr := manager.VideoOriginal(s.Root, workspace, id)
-		var absent *manager.Error
-		if readErr != nil && (!errors.As(readErr, &absent) || absent.Status != 404) {
+		if absent, ok := errors.AsType[*manager.Error](readErr); readErr != nil && (!ok || absent.Status != 404) {
 			return readErr
 		}
 		if p.Action == "close_no_charge" && readErr == nil {

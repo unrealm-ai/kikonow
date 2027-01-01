@@ -75,8 +75,7 @@ func TestVideoGenerationAdmissionAndRecovery(t *testing.T) {
 	args := videogen.Arguments{Prompt: "A single leaf", Ratio: "portrait", Seconds: 4, Key: "original"}
 	wantCode := func(callErr error, code string) {
 		t.Helper()
-		var failure *service.Error
-		if !errors.As(callErr, &failure) || failure.Code != code {
+		if failure, ok := errors.AsType[*service.Error](callErr); !ok || failure.Code != code {
 			t.Fatalf("want %s, got %v", code, callErr)
 		}
 	}

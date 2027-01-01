@@ -72,12 +72,10 @@ func TestSharedOAuthRotationAndRevocation(t *testing.T) {
 	var wait sync.WaitGroup
 	errs := make(chan error, 6)
 	for range 6 {
-		wait.Add(1)
-		go func() {
-			defer wait.Done()
+		wait.Go(func() {
 			_, err := s.RuntimePlugin(ctx, w, actor, employee.ID, pin, p.VersionID)
 			errs <- err
-		}()
+		})
 	}
 	wait.Wait()
 	close(errs)

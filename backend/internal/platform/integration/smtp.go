@@ -155,8 +155,7 @@ func submitMessage(client *smtp.Client, from, to string, message smtpMessage, me
 		return "unknown", err
 	}
 	if err = w.Close(); err != nil {
-		var rejection *textproto.Error
-		if errors.As(err, &rejection) {
+		if _, ok := errors.AsType[*textproto.Error](err); ok {
 			return "failed", err
 		}
 		return "unknown", err

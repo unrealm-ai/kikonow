@@ -84,8 +84,7 @@ func TestPostgresModelReceiptConcurrentSaveAndSecretIsolation(t *testing.T) {
 	errs := make(chan error, 8)
 	var wg sync.WaitGroup
 	for range 8 {
-		wg.Add(1)
-		go func() { defer wg.Done(); p, e := s.Save(ctx, ws, actor, "", req); results <- p; errs <- e }()
+		wg.Go(func() { p, e := s.Save(ctx, ws, actor, "", req); results <- p; errs <- e })
 	}
 	wg.Wait()
 	close(results)
@@ -251,12 +250,11 @@ func TestPostgresModelsConcurrentVersionAndDefaults(t *testing.T) {
 	results := make(chan error, 2)
 	var wg sync.WaitGroup
 	for _, req := range []service.ModelSaveRequest{{ModelConfig: c, Version: p.Version, TestReceipt: a.Receipt}, {ModelConfig: other, Version: p.Version, TestReceipt: b.Receipt}} {
-		wg.Add(1)
-		go func(r service.ModelSaveRequest) {
-			defer wg.Done()
+		wg.Go(func() {
+			r := req
 			_, err := s.Save(ctx, ws, actor, p.ID, r)
 			results <- err
-		}(req)
+		})
 	}
 	wg.Wait()
 	close(results)
@@ -379,8 +377,7 @@ func TestPostgresModelCredentialDestinationAndInputSafety(t *testing.T) {
 	for _, url := range []string{"http://example.test", "http://127.0.0.1:1"} {
 		c.BaseURL = url
 		_, e := s.Test(context.Background(), ws, actor, service.ModelTestRequest{ModelConfig: c})
-		var typed *service.Error
-		if !errors.As(e, &typed) || typed.Status != 400 {
+		if typed, ok := errors.AsType[*service.Error](e); !ok || typed.Status != 400 {
 			t.Fatal("bad URL not 400", e)
 		}
 	}
@@ -388,8 +385,7 @@ func TestPostgresModelCredentialDestinationAndInputSafety(t *testing.T) {
 	nul := "a\x00b"
 	c.APIKey = &nul
 	_, e := s.Test(context.Background(), ws, actor, service.ModelTestRequest{ModelConfig: c})
-	var typed *service.Error
-	if !errors.As(e, &typed) || typed.Status != 400 {
+	if typed, ok := errors.AsType[*service.Error](e); !ok || typed.Status != 400 {
 		t.Fatal("NUL key not 400", e)
 	}
 	if calls != 1 {
@@ -503,8 +499,7 @@ func TestPostgresModelProbeTwoServicesOneOutboundAttempt(t *testing.T) {
 		t.Fatal("first probe not started")
 	}
 	_, e := s2.Test(ctx, ws, actor, req)
-	var business *service.Error
-	if !errors.As(e, &business) || business.Code != "model_probe_in_progress" {
+	if business, ok := errors.AsType[*service.Error](e); !ok || business.Code != "model_probe_in_progress" {
 		t.Errorf("second probe not rejected: %v", e)
 	}
 	close(p.release)

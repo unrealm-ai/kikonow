@@ -122,12 +122,10 @@ func TestPlatformAdminBootstrapConcurrentAndDelegation(t *testing.T) {
 	}
 	results := make(chan regResult, 2)
 	for _, email := range []string{"first@example.test", "second@example.test"} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			acct, _, err := s.RegisterWithPassword(ctx, email, "User", "long-test-password", "test")
 			results <- regResult{account: acct, err: err}
-		}()
+		})
 	}
 	wg.Wait()
 	close(results)
@@ -455,8 +453,7 @@ func TestOfficialTemplateImportsFixedAssetsAndReusesMapping(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
 	for range 2 {
-		wg.Add(1)
-		go func() { defer wg.Done(); _, err := s.CreateFromTemplate(ctx, ws.ID, actor, req); errs <- err }()
+		wg.Go(func() { _, err := s.CreateFromTemplate(ctx, ws.ID, actor, req); errs <- err })
 	}
 	wg.Wait()
 	close(errs)

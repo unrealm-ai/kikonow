@@ -292,8 +292,7 @@ func (s *Store) Task(ctx context.Context, w, actor, id string) (service.TaskDeta
 	row := tx.QueryRowContext(ctx, `SELECT `+taskReadColumns+`,EXISTS(SELECT 1 FROM manager_work_items wi WHERE wi.task_space_id=s.task_space_id),
  `+taskPreparingEnvironment+`,COALESCE(`+taskSettledStop+`,false),`+adminSQL+taskFrom+` WHERE s.workspace_id=$1 AND `+sessionRead(ctx, actor)+` AND k.id=$3`, w, actor, id)
 	v, err := scanTask(appendedScanner{scanner: row, extra: []any{&workSpace, &preparing, &stopped, &adminOnly, &metadata}})
-	var notFound *service.Error
-	if errors.As(err, &notFound) && notFound.Code == "resource_not_found" && webCardsScope(ctx, true) {
+	if notFound, ok := errors.AsType[*service.Error](err); ok && notFound.Code == "resource_not_found" && webCardsScope(ctx, true) {
 		var admin bool
 		shared := tx.QueryRowContext(ctx, `SELECT `+taskReadColumns+`, (`+webCardAdmin+` AND NOT manager_web_task_card_can_comment(k.id,$2)),`+webCardMetadata+taskFrom+`
    WHERE s.workspace_id=$1 AND k.id=$3 AND k.card_title IS NOT NULL AND (`+webCardAccess+` OR `+webFollower+`)`, w, actor, id)
@@ -459,8 +458,7 @@ func (s *Store) TaskArtifactDownload(ctx context.Context, w, actor, taskID, arti
  JOIN manager_task_artifacts f ON f.id=$4
  WHERE s.workspace_id=$1 AND s.mode='chat' AND c.workspace_mcp AND c.web_user_id=$2 AND ` + workspaceMCPInlineCardArtifact(true)
 		a, data, err := s.readPublishedArtifact(ctx, w, query, actor, taskID, artifactID)
-		var missing *service.Error
-		if !errors.As(err, &missing) || missing.Code != "resource_not_found" {
+		if missing, ok := errors.AsType[*service.Error](err); !ok || missing.Code != "resource_not_found" {
 			return a, data, err
 		}
 		// A real background publication still uses the existing task access path.

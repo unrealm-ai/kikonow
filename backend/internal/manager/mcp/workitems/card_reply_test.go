@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -37,7 +38,7 @@ func TestCardReplyTimeoutAndIdempotentRecovery(t *testing.T) {
 		addCardTool(server, spec, f, "create_task", nil, 40*time.Millisecond)
 		return cardHandler(server, secret, nil, 180*time.Millisecond)
 	}
-	call := func(h http.Handler, m string, hasID bool) map[string]json.RawMessage {
+	call := func(t *testing.T, h http.Handler, m string, hasID bool) map[string]json.RawMessage {
 		t.Helper()
 		id := ""
 		if hasID {
@@ -63,36 +64,40 @@ func TestCardReplyTimeoutAndIdempotentRecovery(t *testing.T) {
 		return payload
 	}
 	t.Run("before commit returns a structured timeout", func(t *testing.T) {
-		res := call(handler(func(ctx context.Context, _ service.WorkScope, _ string, _ service.WorkArguments) (any, error) {
-			service.TaskCardTimingFrom(ctx).TransactionObserved = true
-			<-ctx.Done()
-			return nil, ctx.Err()
-		}), "tools/call", true)
-		if !strings.Contains(string(res["result"]), "task_card_timeout") {
-			t.Fatal(string(res["result"]))
-		}
+		synctest.Test(t, func(t *testing.T) {
+			res := call(t, handler(func(ctx context.Context, _ service.WorkScope, _ string, _ service.WorkArguments) (any, error) {
+				service.TaskCardTimingFrom(ctx).TransactionObserved = true
+				<-ctx.Done()
+				return nil, ctx.Err()
+			}), "tools/call", true)
+			if !strings.Contains(string(res["result"]), "task_card_timeout") {
+				t.Fatal(string(res["result"]))
+			}
+		})
 	})
 	t.Run("already committed and missed response remains recoverable", func(t *testing.T) {
-		var count atomic.Int32
-		release := make(chan struct{})
-		h := handler(func(_ context.Context, _ service.WorkScope, _ string, a service.WorkArguments) (any, error) {
-			if a.RequestKey != "same-key" {
-				t.Error("retry changed key")
+		synctest.Test(t, func(t *testing.T) {
+			var count atomic.Int32
+			release := make(chan struct{})
+			h := handler(func(_ context.Context, _ service.WorkScope, _ string, a service.WorkArguments) (any, error) {
+				if a.RequestKey != "same-key" {
+					t.Error("retry changed key")
+				}
+				if count.CompareAndSwap(0, 1) {
+					<-release
+				}
+				return map[string]string{"task_id": "one-committed-card"}, nil
+			})
+			first := call(t, h, "tools/call", true)
+			close(release)
+			if !strings.Contains(string(first["result"]), "task_card_outcome_unknown") {
+				t.Fatal(string(first["result"]))
 			}
-			if count.CompareAndSwap(0, 1) {
-				<-release
+			again := call(t, h, "tools/call", true)
+			if count.Load() != 1 || !strings.Contains(string(again["result"]), "one-committed-card") {
+				t.Fatalf("bad recovery: %d %s", count.Load(), again["result"])
 			}
-			return map[string]string{"task_id": "one-committed-card"}, nil
+			call(t, h, "notifications/initialized", false)
 		})
-		first := call(h, "tools/call", true)
-		close(release)
-		if !strings.Contains(string(first["result"]), "task_card_outcome_unknown") {
-			t.Fatal(string(first["result"]))
-		}
-		again := call(h, "tools/call", true)
-		if count.Load() != 1 || !strings.Contains(string(again["result"]), "one-committed-card") {
-			t.Fatalf("bad recovery: %d %s", count.Load(), again["result"])
-		}
-		call(h, "notifications/initialized", false)
 	})
 }

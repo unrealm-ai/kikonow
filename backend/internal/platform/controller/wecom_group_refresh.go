@@ -69,8 +69,7 @@ func WecomGroupRefreshInternalRoutes(m *http.ServeMux, store service.WecomGroupR
 			}
 			if e != nil {
 				status, code := 503, "refresh_unavailable"
-				var se *service.Error
-				if errors.As(e, &se) {
+				if se, ok := errors.AsType[*service.Error](e); ok {
 					status, code = se.Status, se.Code
 				}
 				w.WriteHeader(status)

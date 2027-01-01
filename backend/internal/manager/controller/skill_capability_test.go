@@ -49,8 +49,7 @@ func TestSkillCapabilityRejectsUnscopedStaleAndRestrictedInputs(t *testing.T) {
 					tc.configure(f)
 				}
 				value, _, err := s.checkRuntimeSkill(httptest.NewRequest("POST", "/internal", nil), f, service.DelegationIdentity{}, tc.signed, tc.skill, version)
-				var denied *service.Error
-				if value != nil || !errors.As(err, &denied) || denied.Status != tc.status || f.calls != tc.checks {
+				if denied, ok := errors.AsType[*service.Error](err); value != nil || !ok || denied.Status != tc.status || f.calls != tc.checks {
 					t.Fatalf("skill check result=%v error=%v context calls=%d", value, err, f.calls)
 				}
 			})

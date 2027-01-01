@@ -98,11 +98,10 @@ func (s *FeishuSetupService) advanceFeishuAvailability(ctx context.Context, stor
 
 	finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	var fail *Error
 	if !dispatched {
 		// Only a definite loss of management permission ends the request
 		// here. The binding/lease guard also leaves any replacement alone.
-		if errors.As(err, &fail) && (fail.Status == 403 || fail.Status == 404) {
+		if fail, ok := errors.AsType[*Error](err); ok && (fail.Status == 403 || fail.Status == 404) {
 			return store.SetFeishuAvailability(finish, claim, "waiting_permission", "failed")
 		}
 		return nil
@@ -110,7 +109,7 @@ func (s *FeishuSetupService) advanceFeishuAvailability(ctx context.Context, stor
 	status := "applied"
 	if err != nil {
 		status = "uncertain"
-		if errors.As(err, &fail) && fail.Code == "feishu_app_availability_rejected" {
+		if fail, ok := errors.AsType[*Error](err); ok && fail.Code == "feishu_app_availability_rejected" {
 			status = "failed"
 		}
 	}

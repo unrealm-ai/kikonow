@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"io"
 	"net/http"
 	"path"
@@ -88,7 +89,7 @@ func (s *Server) prepareWecomOfficeRequest(w http.ResponseWriter, r *http.Reques
 	officeSource := route
 	taskID := r.Header.Get("X-Long-Poll-TaskId")
 	if route == "/task/query" {
-		if taskID != "" || !parsed || json.Unmarshal(fields["taskid"], &taskID) != nil || taskID == "" {
+		if taskID != "" || !parsed || jsonv2.Unmarshal(fields["taskid"], &taskID) != nil || taskID == "" {
 			feishuCLIError(w, 403, "Unknown provider task")
 			return nil, "", nil, false
 		}
@@ -142,7 +143,7 @@ func (s *Server) wecomCLIRelay(w http.ResponseWriter, r *http.Request) {
 			Payload string `json:"payload"`
 		}
 		var inner map[string]json.RawMessage
-		if json.Unmarshal(body, &outer) != nil || json.Unmarshal([]byte(outer.Payload), &inner) != nil {
+		if jsonv2.Unmarshal(body, &outer) != nil || jsonv2.Unmarshal([]byte(outer.Payload), &inner) != nil {
 			feishuCLIError(w, 400, "Invalid history request")
 			return
 		}

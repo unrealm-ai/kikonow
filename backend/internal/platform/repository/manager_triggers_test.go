@@ -131,11 +131,9 @@ func TestTriggerConcurrentBusinessKeyAndNoKey(t *testing.T) {
 	var errs [4]error
 	var wg sync.WaitGroup
 	for i := range receipts {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
+		wg.Go(func() {
 			receipts[i], errs[i] = signedTrigger(t, st, b, c, manager.TriggerCommand{Version: 1, EventID: "parallel-" + strconv.Itoa(i), Action: "create_task", Description: "check", BusinessKey: &key})
-		}(i)
+		})
 	}
 	wg.Wait()
 	for i, r := range receipts {

@@ -65,8 +65,7 @@ func (t *dingSetupTx) RegistrationByKey(ctx context.Context, agent, key string) 
 	return optionalDingSetup(r, e)
 }
 func optionalDingSetup(r service.DingTalkRegistration, e error) (*service.DingTalkRegistration, error) {
-	var se *service.Error
-	if errors.As(e, &se) && se.Code == "dingtalk_registration_not_found" {
+	if se, ok := errors.AsType[*service.Error](e); ok && se.Code == "dingtalk_registration_not_found" {
 		return nil, nil
 	}
 	if e != nil {

@@ -11,13 +11,9 @@ import (
 )
 
 func (s *Store) CreateEmployeeDebug(ctx context.Context, w, actor, employee string, q service.EmployeeDebugInput) (service.EmployeeDebugTask, error) {
-	var out service.EmployeeDebugTask
-	err := retrySessionTransaction(ctx, func() error {
-		v, e := s.createEmployeeDebug(ctx, w, actor, employee, q)
-		out = v
-		return e
+	return s.retrySessionResult(ctx, func() (service.EmployeeDebugTask, error) {
+		return s.createEmployeeDebug(ctx, w, actor, employee, q)
 	})
-	return out, err
 }
 
 func (s *Store) createEmployeeDebug(ctx context.Context, w, actor, employee string, q service.EmployeeDebugInput) (service.EmployeeDebugTask, error) {

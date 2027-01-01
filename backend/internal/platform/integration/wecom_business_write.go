@@ -201,8 +201,7 @@ func (p *MCPProber) runWecomWrite(ctx context.Context, plugin service.RuntimePlu
 func callWecomWrite(ctx context.Context, client *http.Client, name, path, token, secret string, input map[string]any) (json.RawMessage, error) {
 	result, err := wecomBusinessCall(ctx, client, path, token, input)
 	if err != nil {
-		var e *service.Error
-		if errors.As(err, &e) && (e.Code == "wecom_business_unavailable" || e.Code == "wecom_business_invalid_response" || e.Code == "wecom_business_upstream_error") {
+		if e, ok := errors.AsType[*service.Error](err); ok && (e.Code == "wecom_business_unavailable" || e.Code == "wecom_business_invalid_response" || e.Code == "wecom_business_upstream_error") {
 			return nil, wecomWriteUnknown()
 		}
 		return nil, err

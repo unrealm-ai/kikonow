@@ -56,8 +56,7 @@ func TestNotificationWebContextSilentAtomicAndIdempotent(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 4)
 	for range 4 {
-		wg.Add(1)
-		go func() { defer wg.Done(); errs <- s.ProcessTriggerNotificationContexts(ctx) }()
+		wg.Go(func() { errs <- s.ProcessTriggerNotificationContexts(ctx) })
 	}
 	wg.Wait()
 	close(errs)
@@ -144,8 +143,7 @@ func TestNotificationWebSendContextRollbackTogether(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 3)
 	for range 3 {
-		wg.Add(1)
-		go func() { defer wg.Done(); errs <- s.MaterializeTriggerNotifications(context.Background()) }()
+		wg.Go(func() { errs <- s.MaterializeTriggerNotifications(context.Background()) })
 	}
 	wg.Wait()
 	close(errs)

@@ -50,8 +50,7 @@ func (s *ModelService) DiscoverLocalCodex(ctx context.Context, workspace, actor 
 	}
 	list, err := catalog.Models(ctx)
 	if err != nil {
-		var typed *Error
-		if errors.As(err, &typed) {
+		if typed, ok := errors.AsType[*Error](err); ok {
 			return nil, typed
 		}
 		return nil, Fail("local_codex_unavailable", 503, "无法读取本机 Codex 模型目录")

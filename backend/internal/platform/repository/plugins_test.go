@@ -104,12 +104,10 @@ func TestPluginAccountConcurrentSave(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make(chan error, 6)
 	for range 6 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, e := s.PutAccount(ctx, w, a, employee.ID, p.ID, service.PluginAccountPut{Name: "Business", PluginVersionID: p.VersionID})
 			results <- e
-		}()
+		})
 	}
 	wg.Wait()
 	close(results)

@@ -163,8 +163,7 @@ func runtimeStage(ctx context.Context, log *slog.Logger, event string, run func(
 	work, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	if err := run(work); err != nil && ctx.Err() == nil {
-		var dispatchFailure *repository.DispatchFailure
-		if errors.As(err, &dispatchFailure) {
+		if dispatchFailure, ok := errors.AsType[*repository.DispatchFailure](err); ok {
 			logRuntimeDispatchFailure(ctx, log, dispatchFailure)
 			return
 		}
@@ -173,17 +172,17 @@ func runtimeStage(ctx context.Context, log *slog.Logger, event string, run func(
 }
 
 func logRuntimeDispatchFailure(ctx context.Context, log *slog.Logger, failure *repository.DispatchFailure) {
-	var problem *service.Error
-	var postgres *pgconn.PgError
+	problem, problemOK := errors.AsType[*service.Error](failure.Cause)
+	postgres, postgresOK := errors.AsType[*pgconn.PgError](failure.Cause)
 	code := "unexpected_error"
 	switch {
 	case errors.Is(failure.Cause, context.DeadlineExceeded):
 		code = "deadline_exceeded"
 	case errors.Is(failure.Cause, context.Canceled):
 		code = "context_cancelled"
-	case errors.As(failure.Cause, &problem):
+	case problemOK:
 		code = problem.Code
-	case errors.As(failure.Cause, &postgres):
+	case postgresOK:
 		code = "postgres_" + postgres.Code
 	}
 	fields := []any{"event", "runtime.dispatch_failed", "step", failure.Step, "error_code", code}

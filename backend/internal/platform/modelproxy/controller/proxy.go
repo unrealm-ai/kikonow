@@ -4,8 +4,8 @@ import (
 	"context"
 	"crypto/subtle"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -96,17 +96,12 @@ func requestKey(r *http.Request, protocol string) string {
 }
 
 func readBody(w http.ResponseWriter, r *http.Request) (map[string]json.RawMessage, string, error) {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, upstream.MaxBody))
 	var body map[string]json.RawMessage
-	if e := d.Decode(&body); e != nil {
-		return nil, "", e
-	}
-	var extra json.RawMessage
-	if d.Decode(&extra) != io.EOF {
-		return nil, "", errors.New("invalid model request body")
+	if err := jsonv2.UnmarshalRead(http.MaxBytesReader(w, r.Body, upstream.MaxBody), &body); err != nil {
+		return nil, "", err
 	}
 	var id string
-	if json.Unmarshal(body["model"], &id) != nil || !repo.UUID(id) {
+	if jsonv2.Unmarshal(body["model"], &id) != nil || !repo.UUID(id) {
 		return nil, "", errors.New("invalid model id")
 	}
 	if raw := body["stream"]; len(raw) > 0 && string(raw) != "true" && string(raw) != "false" {
@@ -114,7 +109,7 @@ func readBody(w http.ResponseWriter, r *http.Request) (map[string]json.RawMessag
 	}
 	if raw := body["stream_options"]; len(raw) > 0 {
 		var opts map[string]json.RawMessage
-		if json.Unmarshal(raw, &opts) != nil {
+		if jsonv2.Unmarshal(raw, &opts) != nil {
 			return nil, "", errors.New("invalid stream options")
 		}
 	}
@@ -136,8 +131,7 @@ func (p Proxy) serve(w http.ResponseWriter, r *http.Request, protocol string) {
 	deadline := time.Now().Add(3 * time.Minute)
 	call, e := p.Calls.Admit(r.Context(), key, id, protocol, deadline)
 	if e != nil {
-		var failure *platform.Error
-		if errors.As(e, &failure) {
+		if failure, ok := errors.AsType[*platform.Error](e); ok {
 			writeError(w, protocol, failure.Status, failure.Code, failure.Message)
 		} else {
 			writeError(w, protocol, 503, "model_proxy_unavailable", "模型代理暂不可用")

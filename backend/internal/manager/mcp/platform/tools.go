@@ -328,9 +328,9 @@ func (t Tools) updateBinding(ctx context.Context, c ps.EmployeeManagementCaller,
 	}
 	patch := ps.PackagePatch{Version: version}
 	if b.Kind == "skill" {
-		patch.Skills, e = changeBindings(p.Skills, func(v ps.PackageSkill) string { return v.SkillID }, ps.PackageSkill{SkillID: b.ResourceID, VersionID: b.VersionID}, b)
+		patch.Skills, e = b.changeBindings(p.Skills, func(v ps.PackageSkill) string { return v.SkillID }, ps.PackageSkill{SkillID: b.ResourceID, VersionID: b.VersionID})
 	} else {
-		patch.Plugins, e = changeBindings(p.Plugins, func(v ps.PackagePlugin) string { return v.PluginID }, ps.PackagePlugin{PluginID: b.ResourceID, VersionID: b.VersionID}, b)
+		patch.Plugins, e = b.changeBindings(p.Plugins, func(v ps.PackagePlugin) string { return v.PluginID }, ps.PackagePlugin{PluginID: b.ResourceID, VersionID: b.VersionID})
 	}
 	if e != nil {
 		return nil, e
@@ -344,7 +344,7 @@ func (t Tools) updateBinding(ctx context.Context, c ps.EmployeeManagementCaller,
 	}
 	return summarizePackage(p), nil
 }
-func changeBindings[T comparable](items []T, id func(T) string, add T, b bindingInput) (*[]T, error) {
+func (b bindingInput) changeBindings[T comparable](items []T, id func(T) string, add T) (*[]T, error) {
 	idx := slices.IndexFunc(items, func(v T) bool { return id(v) == b.ResourceID })
 	if b.Action == "add" {
 		if idx < 0 {
@@ -438,16 +438,15 @@ func (t Tools) Call(ctx context.Context, caller ps.EmployeeManagementCaller, ass
 	if err == nil {
 		return toolResponse{Success: true, Msg: "操作成功", Data: data}, http.StatusOK
 	}
-	var business *ps.Error
-	if errors.As(err, &business) {
+	if business, ok := errors.AsType[*ps.Error](err); ok {
 		return toolResponse{Msg: business.Message, Code: business.Code}, business.Status
 	}
 	if errors.Is(err, ps.ErrWorkspaceMissing) {
 		return toolResponse{Msg: "找不到请求的资源", Code: "not_found"}, http.StatusNotFound
 	}
-	var syntaxErr *json.SyntaxError
-	var typeErr *json.UnmarshalTypeError
-	if errors.As(err, &syntaxErr) || errors.As(err, &typeErr) || err.Error() != "" && bytes.Contains([]byte(err.Error()), []byte("unknown field")) {
+	_, syntaxErrOK := errors.AsType[*json.SyntaxError](err)
+	_, typeErrOK := errors.AsType[*json.UnmarshalTypeError](err)
+	if syntaxErrOK || typeErrOK || err.Error() != "" && bytes.Contains([]byte(err.Error()), []byte("unknown field")) {
 		return toolResponse{Msg: "请求参数无效", Code: "invalid_employee_management_request"}, http.StatusBadRequest
 	}
 	return toolResponse{Msg: "员工管理操作未完成，请稍后重试", Code: "employee_management_unavailable"}, http.StatusServiceUnavailable

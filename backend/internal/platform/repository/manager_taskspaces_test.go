@@ -20,12 +20,10 @@ func TestTaskSpaceKeysIsolationAndGrants(t *testing.T) {
 	var errs [4]error
 	var wg sync.WaitGroup
 	for i := range ids {
-		wg.Add(1)
-		go func(i int) {
-			defer wg.Done()
+		wg.Go(func() {
 			space, _, err := m.CreateTaskSpace(ctx, w, owner, manager.NewID(), manager.TaskSpaceCreate{BusinessKey: &key, AgentID: agent})
 			ids[i], errs[i] = space.ID, err
-		}(i)
+		})
 	}
 	wg.Wait()
 	for i, id := range ids {

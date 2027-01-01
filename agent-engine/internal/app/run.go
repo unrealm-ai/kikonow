@@ -121,8 +121,7 @@ func (e *runtimeFailure) Unwrap() error { return e.cause }
 
 func RuntimeFailureAttrs(err error) []any {
 	operation := "run"
-	var failure *runtimeFailure
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*runtimeFailure](err); ok {
 		operation = failure.operation
 	}
 	code := "operation_failed"

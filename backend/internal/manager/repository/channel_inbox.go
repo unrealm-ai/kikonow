@@ -242,8 +242,8 @@ func isTransientInboxError(err error) bool {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return true
 	}
-	var pg *pgconn.PgError
-	return errors.As(err, &pg) && (pg.Code == "55P03" || pg.Code == "40P01" || pg.Code == "40001" || pg.Code == "57014")
+	pg, pgOK := errors.AsType[*pgconn.PgError](err)
+	return pgOK && (pg.Code == "55P03" || pg.Code == "40P01" || pg.Code == "40001" || pg.Code == "57014")
 }
 func (s *Store) processClaimedInbox(ctx context.Context, tx *sql.Tx, m *service.Service, w *inboxWork, kind, tenant, chat, sender, thread string, mentioned, directed bool) error {
 	var err error
@@ -371,8 +371,8 @@ func (s *Store) submitChannelInput(ctx context.Context, m *service.Service, w in
 	channelCtx := service.WithChannelActor(ctx, service.ChannelActor{ID: w.Principal, Generation: w.Generation, NeedsContextReceipt: w.Kind == "group" && history.Enabled, InboxID: w.ID, InboxLease: w.Lease, ConfirmationOnly: w.confirmationOnly, Attachments: w.Attachments})
 	input, replayed, err := m.SubmitChannelInput(channelCtx, w.Workspace, w.Conversation, w.Text)
 	if err != nil {
-		var e *service.Error
-		if !errors.As(err, &e) || e.Status >= 500 {
+		e, eOK := errors.AsType[*service.Error](err)
+		if !eOK || e.Status >= 500 {
 			return err
 		}
 		return s.finishChannelFailure(ctx, w, e.Code)

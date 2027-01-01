@@ -46,8 +46,7 @@ func (s *Server) handleGroupHistory(ctx context.Context, cfg manager.HarnessConf
 		return out, http.StatusOK
 	}
 	code, status, message := "dependency_unavailable", http.StatusServiceUnavailable, "群历史服务暂时不可用"
-	var failure *manager.Error
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*manager.Error](err); ok {
 		code, status, message = failure.Code, failure.Status, failure.Message
 	}
 	return errorBody(code, message), status
@@ -104,8 +103,7 @@ func (s *Server) handleSpaceHistory(ctx context.Context, cfg manager.HarnessConf
 		return out, http.StatusOK
 	}
 	code, status, message := "dependency_unavailable", http.StatusServiceUnavailable, "任务历史暂时不可用"
-	var failure *manager.Error
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*manager.Error](err); ok {
 		code, status, message = failure.Code, failure.Status, failure.Message
 	}
 	return errorBody(code, message), status

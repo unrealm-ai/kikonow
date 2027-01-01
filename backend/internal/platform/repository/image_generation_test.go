@@ -177,8 +177,8 @@ func TestImageGenerationTaskBillingAndReplay(t *testing.T) {
 	admin := service.NewID()
 	insertWorkspaceAccount(t, db, admin, "image-admin@example.test")
 	reviewExec(t, db, "INSERT INTO platform_members(workspace_id,user_id,role,status) VALUES($1,$2,'admin','active')", w, admin)
-	var deniedBinding *service.Error
-	if _, e = agents.BindPayer(ctx, w, admin, employee, 1); !errors.As(e, &deniedBinding) || deniedBinding.Code != "workspace_forbidden" {
+	_, e = agents.BindPayer(ctx, w, admin, employee, 1)
+	if deniedBinding, ok := errors.AsType[*service.Error](e); !ok || deniedBinding.Code != "workspace_forbidden" {
 		t.Fatal("only the workspace owner may confirm the payer", e)
 	}
 	if _, e = agents.BindPayer(ctx, w, actor, employee, 1); e != nil {
@@ -233,8 +233,8 @@ func TestImageGenerationTaskBillingAndReplay(t *testing.T) {
 	}
 	competing := args
 	competing.Key = "competing"
-	var policy *service.Error
-	if _, e = s.Run(ctx, scope, competing); !errors.As(e, &policy) || policy.Code != "concurrency_limit_reached" {
+	_, e = s.Run(ctx, scope, competing)
+	if policy, ok := errors.AsType[*service.Error](e); !ok || policy.Code != "concurrency_limit_reached" {
 		t.Fatal("global concurrency limit", e)
 	}
 	price := "8"
@@ -245,7 +245,8 @@ func TestImageGenerationTaskBillingAndReplay(t *testing.T) {
 	}
 	another := args
 	another.Key = "leaf-2"
-	if _, e = s.Run(ctx, scope, another); !errors.As(e, &policy) || policy.Code != "daily_limit_reached" || calls.Load() != 2 {
+	_, e = s.Run(ctx, scope, another)
+	if policy, ok := errors.AsType[*service.Error](e); !ok || policy.Code != "daily_limit_reached" || calls.Load() != 2 {
 		t.Fatal("daily quota", e)
 	}
 	close(release)
@@ -311,8 +312,8 @@ func TestImageGenerationTaskBillingAndReplay(t *testing.T) {
 	if e = db.QueryRow("SELECT balance_units FROM platform_credit_wallets WHERE account_id=$1", actor).Scan(&balance); e != nil || balance != -3000000 {
 		t.Fatal(balance, e)
 	}
-	var denied *service.Error
-	if _, e = s.Run(ctx, scope, another); !errors.As(e, &denied) || denied.Code != "insufficient_credits" {
+	_, e = s.Run(ctx, scope, another)
+	if denied, ok := errors.AsType[*service.Error](e); !ok || denied.Code != "insufficient_credits" {
 		t.Fatal(e)
 	}
 	changed := args

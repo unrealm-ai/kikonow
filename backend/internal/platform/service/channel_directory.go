@@ -99,8 +99,7 @@ func (s *ChannelService) SyncNextDirectory(ctx context.Context, fetcher Director
 	}
 	if err != nil {
 		code, invalidate := "directory_sync_failed", false
-		var failure *DirectoryFetchError
-		if errors.As(err, &failure) {
+		if failure, ok := errors.AsType[*DirectoryFetchError](err); ok {
 			code, invalidate = failure.Code, failure.Invalidate
 		}
 		if call.Err() != nil {

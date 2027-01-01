@@ -56,9 +56,11 @@ func TestPostgresLocalCodexModelsRequireProofAndDoNotExecuteViaPi(t *testing.T) 
 		func() error { _, e := official.Test(ctx, actor, "", p); return e },
 		func() error { _, e := official.Save(ctx, actor, "", p); return e },
 	} {
-		var fail *service.Error
-		if e := run(); !errors.As(e, &fail) || fail.Code != "local_codex_workspace_only" {
-			t.Fatalf("platform did not reject local login: %v", e)
+		{
+			e := run()
+			if fail, ok := errors.AsType[*service.Error](e); !ok || fail.Code != "local_codex_workspace_only" {
+				t.Fatalf("platform did not reject local login: %v", e)
+			}
 		}
 	}
 	secrets := mpservice.Secrets{Root: models.Secret}
@@ -141,8 +143,7 @@ func TestPostgresLocalCodexModelsRequireProofAndDoNotExecuteViaPi(t *testing.T) 
 		t.Fatalf("alternate workspace profile: %+v %v", alternateProfile, err)
 	}
 	_, err = agents.Update(ctx, workspace, actor, other.ID, service.AgentPatch{ModelProfileID: &alternateProfile.ID, Version: other.Version})
-	var locked *service.Error
-	if !errors.As(err, &locked) || locked.Code != "agent_model_locked" {
+	if locked, ok := errors.AsType[*service.Error](err); !ok || locked.Code != "agent_model_locked" {
 		t.Fatalf("local employee model lock was not enforced for another local profile: %v", err)
 	}
 
@@ -212,8 +213,7 @@ func TestPostgresLocalCodexModelsRequireProofAndDoNotExecuteViaPi(t *testing.T) 
 	_, err = models.Save(ctx, workspace, actor, r2saved.ID, service.ModelSaveRequest{
 		ModelConfig: incompatible, Version: r2saved.Version, TestReceipt: proof.Receipt,
 	})
-	var mismatch *service.Error
-	if !errors.As(err, &mismatch) || mismatch.Code != "agent_harness_model_mismatch" {
+	if mismatch, ok := errors.AsType[*service.Error](err); !ok || mismatch.Code != "agent_harness_model_mismatch" {
 		t.Fatalf("API protocol change would leave an existing CX employee unable to run: %v", err)
 	}
 	if _, err = agents.Update(ctx, workspace, actor, legacy.ID, service.AgentPatch{Version: legacy.Version, ReasoningEffort: &effort}); err == nil {

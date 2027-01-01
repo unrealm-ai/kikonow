@@ -24,7 +24,7 @@ type pluginConnection struct {
 }
 
 func (g Gateway) resourceTools(sv *sdk.Server) {
-	register(g, sv, "upload_plugin", "读取一个 JSON 插件定义文件并在当前工作区注册。", func(ctx context.Context, a platform.WorkspaceMCPActor, in pluginDefinition) (any, error) {
+	g.register(sv, "upload_plugin", "读取一个 JSON 插件定义文件并在当前工作区注册。", func(ctx context.Context, a platform.WorkspaceMCPActor, in pluginDefinition) (any, error) {
 		var def platform.PluginCreate
 		if len(in.Document) > 65536 {
 			return nil, platform.Fail("invalid_plugin", 400, "定义文件过大")
@@ -36,13 +36,13 @@ func (g Gateway) resourceTools(sv *sdk.Server) {
 		}
 		return g.Plugins.Create(ctx, a.Workspace, a.ID, def)
 	})
-	register(g, sv, "get_plugin_version", "查看一个固定版本的插件定义。", func(ctx context.Context, a platform.WorkspaceMCPActor, in pluginVersion) (any, error) {
+	g.register(sv, "get_plugin_version", "查看一个固定版本的插件定义。", func(ctx context.Context, a platform.WorkspaceMCPActor, in pluginVersion) (any, error) {
 		if !platform.ValidWorkspaceSubject(in.Plugin) || !platform.ValidWorkspaceSubject(in.Version) {
 			return nil, invalidID()
 		}
 		return g.Plugins.Definition(ctx, a.Workspace, a.ID, in.Plugin, in.Version)
 	})
-	register(g, sv, "test_plugin_connection", "使用已保存的连接验证远程 MCP，并返回当前发现的工具和参数结构。", func(ctx context.Context, a platform.WorkspaceMCPActor, in pluginConnection) (any, error) {
+	g.register(sv, "test_plugin_connection", "使用已保存的连接验证远程 MCP，并返回当前发现的工具和参数结构。", func(ctx context.Context, a platform.WorkspaceMCPActor, in pluginConnection) (any, error) {
 		if !platform.ValidWorkspaceSubject(in.Plugin) || !platform.ValidWorkspaceSubject(in.Version) || in.Agent != "" && !platform.ValidWorkspaceSubject(in.Agent) {
 			return nil, invalidID()
 		}

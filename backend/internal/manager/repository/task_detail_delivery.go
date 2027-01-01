@@ -317,8 +317,7 @@ func (s *Store) CheckTaskDetailDispatch(ctx context.Context, id, lease string) (
 		return true, service.Fail("task_detail_card_unavailable", 409, "任务详情链接当前不可发送")
 	}
 	if _, err = s.authorizedTaskDetailPayload(ctx, tx, id); err != nil {
-		var issue *service.Error
-		if errors.As(err, &issue) && issue.Status == 404 {
+		if issue, ok := errors.AsType[*service.Error](err); ok && issue.Status == 404 {
 			err = service.Fail("task_detail_card_unavailable", 409, "任务详情链接当前不可发送")
 		}
 		return true, err

@@ -185,8 +185,7 @@ func TestPluginUpgradeReusesCredentialAcrossVersions(t *testing.T) {
 		}
 		count := calls.Load()
 		e = packs.Upgrade(ctx, w, actor, agent.ID, service.ResourceUpgrade{Kind: "plugin", ResourceID: p.ID, FromVersionID: p.VersionID, ToVersionID: next.VersionID})
-		var issue *service.Error
-		if !errors.As(e, &issue) || issue.Code != "plugin_account_required" || calls.Load() != count {
+		if issue, ok := errors.AsType[*service.Error](e); !ok || issue.Code != "plugin_account_required" || calls.Load() != count {
 			t.Fatal("changed target accepted or contacted", e)
 		}
 		if e = plugins.RevokeAccount(ctx, w, actor, owner, p.ID, alias.Version, p.VersionID); e != nil {

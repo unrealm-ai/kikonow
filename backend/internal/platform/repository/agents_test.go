@@ -84,9 +84,11 @@ func TestAgentAuthorizationIsolationAndConcurrentPatch(t *testing.T) {
 	if _, e = s.Get(ctx, w, member, a.ID); e != nil {
 		t.Fatal(e)
 	}
-	var denied *service.Error
-	if _, err := s.Update(ctx, w, member, a.ID, service.AgentPatch{Version: a.Version, Name: &renamed}); !errors.As(err, &denied) || denied.Status != 403 {
-		t.Fatalf("member modified another employee without management permission: %v", err)
+	{
+		_, err := s.Update(ctx, w, member, a.ID, service.AgentPatch{Version: a.Version, Name: &renamed})
+		if denied, ok := errors.AsType[*service.Error](err); !ok || denied.Status != 403 {
+			t.Fatalf("member modified another employee without management permission: %v", err)
+		}
 	}
 	other, e := (&service.WorkspaceService{Store: NewWorkspaceStore(db)}).Create(ctx, owner, "Other", "")
 	if e != nil {
@@ -102,12 +104,10 @@ func TestAgentAuthorizationIsolationAndConcurrentPatch(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make(chan error, 8)
 	for range 8 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, e := s.Update(ctx, w, owner, a.ID, service.AgentPatch{Version: 1, Name: &name})
 			results <- e
-		}()
+		})
 	}
 	wg.Wait()
 	close(results)
@@ -117,8 +117,7 @@ func TestAgentAuthorizationIsolationAndConcurrentPatch(t *testing.T) {
 			success++
 			continue
 		}
-		var se *service.Error
-		if !errors.As(e, &se) || se.Code != "agent_version_conflict" {
+		if se, ok := errors.AsType[*service.Error](e); !ok || se.Code != "agent_version_conflict" {
 			t.Fatal(e)
 		}
 	}

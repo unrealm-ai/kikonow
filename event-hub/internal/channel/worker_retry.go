@@ -22,8 +22,7 @@ type workerRetry struct {
 // protocol/invariant errors and failures of the elected session still stop the
 // worker. Re-poll the durable queue; never replay a leased provider operation.
 func retryableChannelPoll(err error) bool {
-	var response *BackendError
-	if errors.As(err, &response) {
+	if response, ok := errors.AsType[*BackendError](err); ok {
 		switch response.Status {
 		case http.StatusRequestTimeout, http.StatusTooManyRequests, http.StatusInternalServerError,
 			http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
@@ -56,8 +55,7 @@ func logChannelWorkerFailure(ctx context.Context, logger *slog.Logger, message, 
 		return
 	}
 	attrs = append(attrs, "event", event)
-	var failure *WorkerFailure
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*WorkerFailure](err); ok {
 		attrs = append(attrs, "worker", failure.Worker, "operation", failure.Operation)
 	}
 	code, status := BackendFailureAttrs(err)
@@ -68,7 +66,7 @@ func logChannelWorkerFailure(ctx context.Context, logger *slog.Logger, message, 
 	logger.WarnContext(ctx, message, attrs...)
 }
 
-func runChannelPoll[T any](ctx context.Context, b *Backend, worker string, claim func(context.Context) ([]T, error), process func(context.Context, T) error) error {
+func (b *Backend) runChannelPoll[T any](ctx context.Context, worker string, claim func(context.Context) ([]T, error), process func(context.Context, T) error) error {
 	var retry workerRetry
 	for ctx.Err() == nil {
 		items, err := claim(ctx)
@@ -84,8 +82,7 @@ func runChannelPoll[T any](ctx context.Context, b *Backend, worker string, claim
 						return ctx.Err()
 					}
 					failure := workerFailure(worker, "process", e)
-					var api *BackendError
-					if errors.As(failure, &api) && (api.Status == http.StatusUnauthorized || api.Status == http.StatusForbidden) {
+					if api, ok := errors.AsType[*BackendError](failure); ok && (api.Status == http.StatusUnauthorized || api.Status == http.StatusForbidden) {
 						return failure
 					}
 					// Isolate individual item failures (including 4xx validation or config

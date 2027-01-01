@@ -109,8 +109,7 @@ func lockReplaceCard(ctx context.Context, tx *sql.Tx, scope service.HumanRuntime
 	if oldSession != scope.Identity.SessionID {
 		var locked string
 		err = tx.QueryRowContext(ctx, `SELECT id FROM manager_sessions WHERE id=$1 AND lifecycle='active' AND card_released_at IS NULL FOR UPDATE NOWAIT`, oldSession).Scan(&locked)
-		var pg *pgconn.PgError
-		if errors.As(err, &pg) && pg.Code == "55P03" {
+		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "55P03" {
 			return b, service.Fail("card_busy", 409, "任务正在更新，请重试")
 		}
 		if err != nil {

@@ -1,16 +1,17 @@
 module github.com/unrealm-ai/kikonow/event-hub
 
-go 1.26.0
+go 1.27.0
 
 require (
+	github.com/gorilla/websocket v1.5.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/larksuite/oapi-sdk-go/v3 v3.13.0
 	github.com/pressly/goose/v3 v3.30.1
+	github.com/unrealm-ai/kikonow/shared/trigger v0.0.0
 )
 
 require (
 	github.com/gogo/protobuf v1.3.2 // indirect
-	github.com/gorilla/websocket v1.5.0 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
 	github.com/jackc/pgservicefile v0.0.0-20240606120523-5a60cdf6a761 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
@@ -22,7 +23,5 @@ require (
 )
 
 replace github.com/pressly/goose/v3 => ./third_party/goose
-
-require github.com/unrealm-ai/kikonow/shared/trigger v0.0.0
 
 replace github.com/unrealm-ai/kikonow/shared/trigger => ../shared/trigger

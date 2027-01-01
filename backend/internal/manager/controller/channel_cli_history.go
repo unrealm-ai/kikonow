@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"net/url"
 	"strings"
 
@@ -67,7 +68,7 @@ func feishuMessageScopes(ids []string, quotedLookup bool) ([]cliHistoryAccess, b
 func feishuSearchScopes(raw json.RawMessage) ([]cliHistoryAccess, bool) {
 	var filter map[string]json.RawMessage
 	var chats []string
-	if json.Unmarshal(raw, &filter) != nil || json.Unmarshal(filter["chat_ids"], &chats) != nil || len(chats) == 0 || len(chats) > 50 {
+	if jsonv2.Unmarshal(raw, &filter) != nil || jsonv2.Unmarshal(filter["chat_ids"], &chats) != nil || len(chats) == 0 || len(chats) > 50 {
 		return nil, false
 	}
 	var accesses []cliHistoryAccess
@@ -108,18 +109,13 @@ func feishuHistoryScopes(method string, target *url.URL, body []byte) ([]cliHist
 		return []cliHistoryAccess{{resource: "thread:" + id, read: true, valid: id != "" && !strings.Contains(id, "/")}}, body, true
 	}
 	if method == "POST" && (route == "/open-apis/im/v1/messages/search" || route == "/open-apis/im/v1/messages/merge_forward" || route == "/open-apis/im/v1/messages/reactions/batch_query" || route == "/open-apis/im/v1/messages/read_status") {
-		var object map[string]any
-		decoder := json.NewDecoder(bytes.NewReader(body))
-		decoder.UseNumber()
-		if decoder.Decode(&object) != nil {
-			return nil, body, false
-		}
-		normalized, err := json.Marshal(object)
-		if err != nil {
-			return nil, body, false
-		}
+		// Keep numbers lossless when rebuilding the authorized request.
 		var fields map[string]json.RawMessage
-		if json.Unmarshal(normalized, &fields) != nil {
+		if jsonv2.Unmarshal(body, &fields) != nil || fields == nil {
+			return nil, body, false
+		}
+		normalized, err := json.Marshal(fields)
+		if err != nil {
 			return nil, body, false
 		}
 		if route == "/open-apis/im/v1/messages/search" {
@@ -132,21 +128,21 @@ func feishuHistoryScopes(method string, target *url.URL, body []byte) ([]cliHist
 		var ids []string
 		switch route {
 		case "/open-apis/im/v1/messages/merge_forward":
-			if json.Unmarshal(fields["message_id_list"], &ids) != nil {
+			if jsonv2.Unmarshal(fields["message_id_list"], &ids) != nil {
 				return nil, body, false
 			}
 		case "/open-apis/im/v1/messages/read_status":
-			if json.Unmarshal(fields["message_ids"], &ids) != nil {
+			if jsonv2.Unmarshal(fields["message_ids"], &ids) != nil {
 				return nil, body, false
 			}
 		default:
 			var queries []map[string]json.RawMessage
-			if json.Unmarshal(fields["queries"], &queries) != nil {
+			if jsonv2.Unmarshal(fields["queries"], &queries) != nil {
 				return nil, body, false
 			}
 			for _, q := range queries {
 				var id string
-				if json.Unmarshal(q["message_id"], &id) != nil {
+				if jsonv2.Unmarshal(q["message_id"], &id) != nil {
 					return nil, body, false
 				}
 				ids = append(ids, id)
@@ -165,11 +161,11 @@ func wecomHistoryAccess(route string, body []byte) cliHistoryAccess {
 		var wrapper struct {
 			Payload string `json:"payload"`
 		}
-		if json.Unmarshal(body, &wrapper) != nil {
+		if jsonv2.Unmarshal(body, &wrapper) != nil {
 			return cliHistoryAccess{read: true}
 		}
 		var p map[string]json.RawMessage
-		if json.Unmarshal([]byte(wrapper.Payload), &p) != nil {
+		if jsonv2.Unmarshal([]byte(wrapper.Payload), &p) != nil {
 			return cliHistoryAccess{read: true}
 		}
 		key := "chat_id"
@@ -179,7 +175,7 @@ func wecomHistoryAccess(route string, body []byte) cliHistoryAccess {
 		// Canonical reconstruction of the sensitive request happens in the relay,
 		// so different JSON parsers cannot disagree on duplicate destination keys.
 		var value string
-		if json.Unmarshal(p[key], &value) != nil || value == "" {
+		if jsonv2.Unmarshal(p[key], &value) != nil || value == "" {
 			return cliHistoryAccess{read: true}
 		}
 		if key == "chat_id" {

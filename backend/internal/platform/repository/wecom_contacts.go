@@ -147,8 +147,7 @@ func (s *WecomContactStore) IssueWecomVerification(ctx context.Context, b servic
 	}
 	_, e = tx.ExecContext(ctx, `INSERT INTO platform_wecom_verifications(id,binding_id,identity_epoch,connection_generation,search_user_id,created_by,code_hash,code_ciphertext,status,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,'pending',$9)`, v.ID, b.ID, b.IdentityEpoch, b.Generation, v.SearchUserID, actor, v.CodeHash, v.Ciphertext, v.ExpiresAt)
 	if e != nil {
-		var pg *pgconn.PgError
-		if errors.As(e, &pg) && pg.Code == "23505" {
+		if pg, ok := errors.AsType[*pgconn.PgError](e); ok && pg.Code == "23505" {
 			switch pg.ConstraintName {
 			case "platform_wecom_verifications_code_hash_key":
 				return v, service.Fail("verification_code_collision", 503, "验证码暂不可用")

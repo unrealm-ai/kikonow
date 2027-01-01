@@ -9,10 +9,10 @@
 | 组件目录 | 语言与技术栈 | 说明入口 |
 | --- | --- | --- |
 | [`web/`](web/README.md) | Vue 3.5 + TypeScript + Vite + Naive UI | 工作台与管理控制台前端 |
-| [`backend/`](backend/README.md) | Go 1.26+（CI 固定 Go 1.27.2） | 平台管理（`platform`）、会话与任务调度（`manager`）、对外入口（`webgw`） |
-| [`event-hub/`](event-hub/README.md) | Go 1.26+ + Goose SQL 迁移 | PostgreSQL Advisory Lock 选主、全局数据库自动迁移、IM 长连接与定时触发 |
-| [`agent-engine/`](agent-engine/README.md) | Go 1.26+ + `@earendil-works/pi-coding-agent` 1.5.2 | 会话执行引擎，通过 `pi --mode rpc` 托管模型与工具调用 |
-| [`sandbox-runner/`](sandbox-runner/README.md) | Go 1.26+ + TypeScript [`builtin-mcp`](sandbox-runner/builtin-mcp/README.md) | 沙箱环境管理进程与 11 个内置文件/受管 Bash MCP 工具 |
+| [`backend/`](backend/README.md) | Go 1.27+（CI 固定 Go 1.27.2） | 平台管理（`platform`）、会话与任务调度（`manager`）、对外入口（`webgw`） |
+| [`event-hub/`](event-hub/README.md) | Go 1.27+ + Goose SQL 迁移 | PostgreSQL Advisory Lock 选主、全局数据库自动迁移、IM 长连接与定时触发 |
+| [`agent-engine/`](agent-engine/README.md) | Go 1.27+ + `@earendil-works/pi-coding-agent` 1.5.2 | 会话执行引擎，通过 `pi --mode rpc` 托管模型与工具调用 |
+| [`sandbox-runner/`](sandbox-runner/README.md) | Go 1.27+ + TypeScript [`builtin-mcp`](sandbox-runner/builtin-mcp/README.md) | 沙箱环境管理进程与 11 个内置文件/受管 Bash MCP 工具 |
 
 > [!TIP]
 > **使用 AI 编码代理开发**：本仓库在根目录维护了面向编码代理的 [AGENTS.md](AGENTS.md) 与 [AI_RULES.md](AI_RULES.md)（按任务索引前端、后端、数据库与运维规则）。如果你使用 AI 助手编写或评审代码，请让其从 `AGENTS.md` 开始按需读取规则。
@@ -21,7 +21,7 @@
 
 如果仅体验或验证整体功能，直接运行 `./start.sh up` 通过 Docker Compose 构建即可。若需在宿主机直接编译、运行单测和静态检查，请准备：
 
-- **Go**：`1.26+`（CI 使用 `1.27.2`）
+- **Go**：`1.27+`（CI 使用 `1.27.2`）
 - **Node.js & npm**：`Node 24+`（Linux CI 使用 `24.18.1`）
 - **Python 3**：`3.10+`（用于原生运行工具、启动器测试和 OpenAPI 契约校验；自托管 Compose 启动不依赖 Python）
 - **PostgreSQL**：`16+`（用于运行带真实数据库的集成与并发 race 测试）

@@ -467,8 +467,8 @@ func (s *Store) AuthorizeChannelDelivery(ctx context.Context, id, lease string) 
 		return out, e
 	}
 	if e = s.populateTaskDetailCard(ctx, tx, &out, true); e != nil {
-		var issue *service.Error
-		if !errors.As(e, &issue) || issue.Status >= 500 {
+		issue, issueOK := errors.AsType[*service.Error](e)
+		if !issueOK || issue.Status >= 500 {
 			return service.ChannelDelivery{}, e
 		}
 		if _, cleanupErr := tx.ExecContext(ctx, `UPDATE manager_channel_deliveries SET status='cancelled',error_code=$2,updated_at=now() WHERE id=$1`, id, issue.Code); cleanupErr != nil {

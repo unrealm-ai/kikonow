@@ -28,8 +28,7 @@ func TestPreparationFailureAndCanceledInitializationRetainConnection(t *testing.
 		t.Fatalf("failed initialization poisoned provider: %v", err)
 	}
 	_, err = p.Up(ctx)
-	var preparation *goose.PreparationError
-	if !errors.As(err, &preparation) || preparation.Version != 7 {
+	if preparation, ok := errors.AsType[*goose.PreparationError](err); !ok || preparation.Version != 7 {
 		t.Fatalf("parse failure did not preserve migration identity: %v", err)
 	}
 	if err := p.Close(); err != nil {

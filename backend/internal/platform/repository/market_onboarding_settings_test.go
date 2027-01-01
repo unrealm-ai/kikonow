@@ -220,28 +220,25 @@ func TestMarketOnboardingConcurrentCollapseAndReset(t *testing.T) {
 	for round := int64(0); round < 8; round++ {
 		var wg sync.WaitGroup
 		errs := make(chan error, 3)
-		wg.Add(3)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, err := store.CollapseAccount(ctx, admin)
 			if err != nil {
 				errs <- err
 			}
-		}()
-		go func() {
-			defer wg.Done()
+		})
+		wg.Go(func() {
 			_, err := store.CollapseAccount(ctx, peer)
 			if err != nil {
 				errs <- err
 			}
-		}()
-		go func(expected int64) {
-			defer wg.Done()
+		})
+		wg.Go(func() {
+			expected := round
 			_, err := store.ResetAdmin(ctx, admin, expected)
 			if err != nil {
 				errs <- err
 			}
-		}(round)
+		})
 		wg.Wait()
 		close(errs)
 		for err := range errs {

@@ -114,13 +114,11 @@ func TestPostgresWorkspaceInvitationConcurrencyAndIsolation(t *testing.T) {
 	token := strings.TrimPrefix(inv.Link, "/?invitation_token=")
 	var wg sync.WaitGroup
 	for range 6 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			if _, err := s.AcceptInvitation(ctx, newUser, token); err != nil {
 				t.Error(err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	members, err = s.Members(ctx, owner, w.ID, 1, 50)
@@ -154,12 +152,11 @@ func TestPostgresWorkspaceCASAndOwnerProtection(t *testing.T) {
 	results := make(chan error, 2)
 	var wg sync.WaitGroup
 	for _, name := range []string{"First", "Second"} {
-		wg.Add(1)
-		go func(n string) {
-			defer wg.Done()
+		wg.Go(func() {
+			n := name
 			_, e := s.Update(ctx, owner, w.ID, service.WorkspacePatch{Name: &n, Version: 1})
 			results <- e
-		}(name)
+		})
 	}
 	wg.Wait()
 	close(results)
@@ -169,8 +166,7 @@ func TestPostgresWorkspaceCASAndOwnerProtection(t *testing.T) {
 			success++
 			continue
 		}
-		var e *service.WorkspaceError
-		if errors.As(err, &e) && e.Code == "version_conflict" {
+		if e, ok := errors.AsType[*service.WorkspaceError](err); ok && e.Code == "version_conflict" {
 			conflict++
 		} else {
 			t.Fatal(err)
@@ -212,13 +208,12 @@ func TestPostgresReusableLinkAndRemovalHistory(t *testing.T) {
 	token := strings.TrimPrefix(i.Link, "/?invitation_token=")
 	var wg sync.WaitGroup
 	for _, user := range []string{one, two, one, two} {
-		wg.Add(1)
-		go func(id string) {
-			defer wg.Done()
+		wg.Go(func() {
+			id := user
 			if _, err := s.AcceptInvitation(ctx, id, token); err != nil {
 				t.Error(err)
 			}
-		}(user)
+		})
 	}
 	wg.Wait()
 	var total int

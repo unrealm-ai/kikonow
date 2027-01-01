@@ -54,7 +54,7 @@ type resultStore interface {
 	WorkspaceQuestionResult(context.Context, string, string, string) (json.RawMessage, error)
 }
 
-func register[I any](g Gateway, sv *sdk.Server, name, desc string, run func(context.Context, platform.WorkspaceMCPActor, I) (any, error)) {
+func (g Gateway) register[I any](sv *sdk.Server, name, desc string, run func(context.Context, platform.WorkspaceMCPActor, I) (any, error)) {
 	sdk.AddTool(sv, &sdk.Tool{Name: name, Description: desc}, func(ctx context.Context, _ *sdk.CallToolRequest, in I) (*sdk.CallToolResult, any, error) {
 		a, ok := platform.WorkspaceMCPFrom(ctx)
 		if !ok {
@@ -66,11 +66,9 @@ func register[I any](g Gateway, sv *sdk.Server, name, desc string, run func(cont
 		}
 		if err != nil {
 			code, msg := "operation_failed", "操作未完成，请稍后重试"
-			var m *manager.Error
-			var p *platform.Error
-			if errors.As(err, &m) {
+			if m, ok := errors.AsType[*manager.Error](err); ok {
 				code, msg = m.Code, m.Message
-			} else if errors.As(err, &p) {
+			} else if p, ok := errors.AsType[*platform.Error](err); ok {
 				code, msg = p.Code, p.Message
 			}
 			r, e := toolResult(map[string]any{"error": map[string]string{"code": code, "message": msg}}, true)
@@ -82,23 +80,23 @@ func register[I any](g Gateway, sv *sdk.Server, name, desc string, run func(cont
 }
 
 func (g Gateway) chatTools(sv *sdk.Server) {
-	register(g, sv, "ask_employee", "向员工提问或继续工作区对话。返回回执和网页链接，可用 get_question_result 读取本条输入的结果。", g.ask)
-	register(g, sv, "get_question_result", "按 input_id 获取状态、正式答复、关联任务卡和交付文件。", func(ctx context.Context, a platform.WorkspaceMCPActor, in inputID) (any, error) {
+	g.register(sv, "ask_employee", "向员工提问或继续工作区对话。返回回执和网页链接，可用 get_question_result 读取本条输入的结果。", g.ask)
+	g.register(sv, "get_question_result", "按 input_id 获取状态、正式答复、关联任务卡和交付文件。", func(ctx context.Context, a platform.WorkspaceMCPActor, in inputID) (any, error) {
 		if !manager.ValidID(in.ID) {
 			return nil, invalidID()
 		}
 		return g.Manager.Store.(resultStore).WorkspaceQuestionResult(ctx, a.Workspace, a.ID, in.ID)
 	})
-	register(g, sv, "observe_session", "查看会话已提交的消息、工具名与运行状态。用 after_cursor 增量读取。", func(ctx context.Context, a platform.WorkspaceMCPActor, in observation) (any, error) {
+	g.register(sv, "observe_session", "查看会话已提交的消息、工具名与运行状态。用 after_cursor 增量读取。", func(ctx context.Context, a platform.WorkspaceMCPActor, in observation) (any, error) {
 		if !manager.ValidID(in.Session) {
 			return nil, invalidID()
 		}
 		return g.Manager.ObserveWorkspaceSession(ctx, a.Workspace, a.ID, in.Session, in.After)
 	})
-	register(g, sv, "append_task_input", "补充指定任务。内联任务使用带 task_id 的引用，独立任务写入执行会话。", g.appendTask)
-	register(g, sv, "stop_task", "停止指定交付轮次的任务，可用 get_task 获取 edition。", g.stopTask)
-	register(g, sv, "upload_attachment", "为 reserve_web_attachment 的预留记录上传 Base64 文件，再将 attachment_id 随问题提交。", g.upload)
-	register(g, sv, "authorize_plugin", "返回工作区网页入口，供成员本人完成插件 OAuth 授权。", func(_ context.Context, a platform.WorkspaceMCPActor, in oauth) (any, error) {
+	g.register(sv, "append_task_input", "补充指定任务。内联任务使用带 task_id 的引用，独立任务写入执行会话。", g.appendTask)
+	g.register(sv, "stop_task", "停止指定交付轮次的任务，可用 get_task 获取 edition。", g.stopTask)
+	g.register(sv, "upload_attachment", "为 reserve_web_attachment 的预留记录上传 Base64 文件，再将 attachment_id 随问题提交。", g.upload)
+	g.register(sv, "authorize_plugin", "返回工作区网页入口，供成员本人完成插件 OAuth 授权。", func(_ context.Context, a platform.WorkspaceMCPActor, in oauth) (any, error) {
 		if !manager.ValidID(in.Plugin) || in.Agent != "" && !manager.ValidID(in.Agent) {
 			return nil, invalidID()
 		}

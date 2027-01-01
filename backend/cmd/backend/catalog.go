@@ -49,8 +49,7 @@ func syncTemplates(stderr io.Writer) int {
 	}
 	defer assets.Close() //nolint:errcheck // Process exits after syncing.
 	if err = repository.SyncCatalog(ctx, db, catalog, assets); err != nil {
-		var pg *pgconn.PgError
-		if errors.As(err, &pg) {
+		if pg, ok := errors.AsType[*pgconn.PgError](err); ok {
 			logger.Printf("catalog sync failed: SQLSTATE %s (%s)\n", pg.Code, pg.ConstraintName)
 		} else {
 			logger.Println(err)

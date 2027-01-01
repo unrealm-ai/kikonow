@@ -77,8 +77,8 @@ func TestNamedPluginAuthorizationsKeepEmployeesAndVersionsIndependent(t *testing
 	// If another request already applied the version, an upgrade retry cannot
 	// report that it also changed the shared account.
 	stale := service.ResourceUpgrade{Kind: "plugin", ResourceID: p.ID, FromVersionID: v1, ToVersionID: p.VersionID, AuthorizationID: other.AuthorizationID}
-	var conflict *service.Error
-	if err = packages.Upgrade(ctx, w, actor, employees[0], stale); !errors.As(err, &conflict) || conflict.Code != "capability_version_conflict" {
+	err = packages.Upgrade(ctx, w, actor, employees[0], stale)
+	if conflict, ok := errors.AsType[*service.Error](err); !ok || conflict.Code != "capability_version_conflict" {
 		t.Fatalf("stale upgrade acknowledged a different account: %v", err)
 	}
 	accounts, err := plugins.SharedAccounts(ctx, w, actor)

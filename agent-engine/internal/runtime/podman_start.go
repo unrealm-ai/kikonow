@@ -43,8 +43,7 @@ func (e *launchError) Error() string {
 }
 
 func launchFailure(err error) *launchError {
-	var failure *launchError
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*launchError](err); ok {
 		return failure
 	}
 	return nil
@@ -52,8 +51,7 @@ func launchFailure(err error) *launchError {
 
 func classifyLaunch(err error, stderr string) *launchError {
 	e := &launchError{startFailed, "podman startup failed", -1}
-	var status *exec.ExitError
-	if errors.As(err, &status) {
+	if status, ok := errors.AsType[*exec.ExitError](err); ok {
 		e.exit = status.ExitCode()
 	} else if err == nil {
 		e.exit = 0

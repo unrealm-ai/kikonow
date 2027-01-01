@@ -82,8 +82,7 @@ func TestManagerWecomControlRejectsInvalidProducerAndWrongProvider(t *testing.T)
 	input.ConnectionGeneration, input.ConfigRevision, input.RulesVersion = generation, revision, rules
 	input.ControlEligible = true
 	out, err := store.ReceiveChannel(ctx, input)
-	var rejected *manager.Error
-	if !errors.As(err, &rejected) || rejected.Status != 400 || out.ControlReply != "" {
+	if rejected, ok := errors.AsType[*manager.Error](err); !ok || rejected.Status != 400 || out.ControlReply != "" {
 		t.Fatalf("unsupported provider control was not rejected: %+v %v", out, err)
 	}
 	assertWecomControlNotQueued(t, db, input.ProviderEventID)

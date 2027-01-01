@@ -386,9 +386,8 @@ func runWecom(ctx context.Context, b Binding, backend *Backend, address string, 
 	}
 	events := make(chan wecomFrame, 256)
 	workers := sync.WaitGroup{}
-	workers.Add(2)
-	go func() { defer workers.Done(); s.ingest(ctx, backend, events) }()
-	go func() { defer workers.Done(); s.heartbeat(ctx) }()
+	workers.Go(func() { s.ingest(ctx, backend, events) })
+	workers.Go(func() { s.heartbeat(ctx) })
 	err = s.read(ctx, events)
 	s.close()
 	close(events)

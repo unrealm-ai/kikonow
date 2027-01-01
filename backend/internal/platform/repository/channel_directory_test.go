@@ -120,8 +120,7 @@ func TestDirectoryLeaseAndAtomicPublication(t *testing.T) {
 	claims := make(chan *service.DirectoryClaim, 8)
 	errs := make(chan error, 8)
 	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() { defer wg.Done(); c, e := store.ClaimDirectorySync(ctx); claims <- c; errs <- e }()
+		wg.Go(func() { c, e := store.ClaimDirectorySync(ctx); claims <- c; errs <- e })
 	}
 	wg.Wait()
 	close(claims)

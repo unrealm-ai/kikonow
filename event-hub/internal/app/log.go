@@ -38,12 +38,12 @@ func ErrorAttrs(err error) []any {
 	if errors.Is(err, ErrShutdownTimeout) {
 		code = "shutdown_timeout"
 	}
-	var preparation *goose.PreparationError
-	if errors.As(err, &preparation) {
+	preparation, preparationOK := errors.AsType[*goose.PreparationError](err)
+	if preparationOK {
 		code = "migration_parse_failed"
 	}
-	var history *postgres.HistoryError
-	if errors.As(err, &history) {
+	history, historyOK := errors.AsType[*postgres.HistoryError](err)
+	if historyOK {
 		code = "migration_history_missing"
 	}
 	backendCode, status := channel.BackendFailureAttrs(err)
@@ -51,8 +51,7 @@ func ErrorAttrs(err error) []any {
 	if reason := election.RetryReason(err); reason != "" {
 		attrs = append(attrs, "leader_loss_reason", reason)
 	}
-	var failure *channel.WorkerFailure
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*channel.WorkerFailure](err); ok {
 		attrs = append(attrs, "worker", failure.Worker, "operation", failure.Operation)
 	}
 	if backendCode != "" {
@@ -67,12 +66,10 @@ func ErrorAttrs(err error) []any {
 	if preparation != nil {
 		attrs = append(attrs, "migration_version", preparation.Version)
 	}
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) {
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok {
 		attrs = append(attrs, "sqlstate", pg.Code)
 	}
-	var partial *goose.PartialError
-	if errors.As(err, &partial) && partial.Failed != nil {
+	if partial, ok := errors.AsType[*goose.PartialError](err); ok && partial.Failed != nil {
 		attrs = append(attrs, "migration_version", partial.Failed.Source.Version)
 	}
 	return attrs

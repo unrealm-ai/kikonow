@@ -260,8 +260,8 @@ func wecomPermissionCollection(data map[string]json.RawMessage, listFields []str
 
 func wecomPermissionOutcome(err error) wecomPermissionResult {
 	result := wecomPermissionResult{Status: "unavailable"}
-	var failure wecomHistoryError
-	if !errors.As(err, &failure) {
+	failure, failureOK := errors.AsType[wecomHistoryError](err)
+	if !failureOK {
 		return result
 	}
 	if failure.providerCode != nil {

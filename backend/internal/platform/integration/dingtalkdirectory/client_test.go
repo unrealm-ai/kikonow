@@ -94,8 +94,7 @@ func TestInvalidResponses(t *testing.T) {
 				return s
 			})
 			v, e := c.Fetch(context.Background(), "app", "secret")
-			var f *service.DirectoryFetchError
-			if !errors.As(e, &f) || f.Invalidate != tc.invalid || len(v.Users) > 0 || len(v.Departments) > 0 {
+			if f, ok := errors.AsType[*service.DirectoryFetchError](e); !ok || f.Invalidate != tc.invalid || len(v.Users) > 0 || len(v.Departments) > 0 {
 				t.Fatalf("%+v %v", v, e)
 			}
 		})
@@ -113,8 +112,7 @@ func TestScopeChangeAndActivationUnknown(t *testing.T) {
 		return s
 	})
 	_, e := c.Fetch(context.Background(), "app", "s")
-	var f *service.DirectoryFetchError
-	if !errors.As(e, &f) || !f.Invalidate {
+	if f, ok := errors.AsType[*service.DirectoryFetchError](e); !ok || !f.Invalidate {
 		t.Fatalf("%v", e)
 	}
 	c = fixture(t, func(_ *http.Request, s string) string {
@@ -148,8 +146,7 @@ func TestBudgetsAndTransport(t *testing.T) {
 				}
 			})}}
 			_, e := c.Fetch(ctx, "a", "s")
-			var f *service.DirectoryFetchError
-			if !errors.As(e, &f) || f.Invalidate || calls != 1 || strings.Contains(e.Error(), "secret") {
+			if f, ok := errors.AsType[*service.DirectoryFetchError](e); !ok || f.Invalidate || calls != 1 || strings.Contains(e.Error(), "secret") {
 				t.Fatalf("calls=%d %v", calls, e)
 			}
 		})
@@ -204,8 +201,7 @@ func TestRequestBudget(t *testing.T) {
 		return s
 	})
 	v, e := c.Fetch(context.Background(), "a", "s")
-	var f *service.DirectoryFetchError
-	if !errors.As(e, &f) || f.Code != "directory_request_budget" || len(v.Users) != 0 {
+	if f, ok := errors.AsType[*service.DirectoryFetchError](e); !ok || f.Code != "directory_request_budget" || len(v.Users) != 0 {
 		t.Fatalf("%+v %v", v, e)
 	}
 }
@@ -234,8 +230,7 @@ func TestHTTPPermissionEnvelope(t *testing.T) {
 				return v, nil
 			})}}
 			_, e := c.Fetch(context.Background(), "a", "s")
-			var f *service.DirectoryFetchError
-			if !errors.As(e, &f) || f.Code != tc.code || f.Invalidate != tc.invalidate {
+			if f, ok := errors.AsType[*service.DirectoryFetchError](e); !ok || f.Code != tc.code || f.Invalidate != tc.invalidate {
 				t.Fatalf("%v", e)
 			}
 		})
@@ -382,8 +377,7 @@ func TestRootDepartmentDetailParentCompatibility(t *testing.T) {
 				}
 				return
 			}
-			var e *service.DirectoryFetchError
-			if !errors.As(err, &e) || e.Code != tc.wantError || len(got.Departments) != 0 || len(got.Users) != 0 {
+			if e, ok := errors.AsType[*service.DirectoryFetchError](err); !ok || e.Code != tc.wantError || len(got.Departments) != 0 || len(got.Users) != 0 {
 				t.Fatalf("want rejected snapshot (%s), got %v: %v", tc.wantError, got, err)
 			}
 		})

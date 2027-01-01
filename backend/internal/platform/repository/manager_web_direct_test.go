@@ -55,8 +55,7 @@ func TestWebDirectUniqueOwnerAndPrivacy(t *testing.T) {
 	}
 	assert404 := func(e error) {
 		t.Helper()
-		var v *manager.Error
-		if !errors.As(e, &v) || v.Status != 404 {
+		if v, ok := errors.AsType[*manager.Error](e); !ok || v.Status != 404 {
 			t.Fatalf("wanted 404: %v", e)
 		}
 	}

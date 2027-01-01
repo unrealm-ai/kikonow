@@ -140,11 +140,10 @@ func (s *Store) createTriggerFollowup(ctx context.Context, tx *sql.Tx, scope ser
 }
 
 func (s *Store) DispatchFollowupSchedule(ctx context.Context, plan service.ChatScheduleDispatch, run service.ChatScheduleRun) (service.Session, error) {
-	var v service.Session
-	err := retrySessionTransaction(ctx, func() error {
+	return s.retrySessionResult(ctx, func() (service.Session, error) {
 		tx, err := s.DB.BeginTx(ctx, nil)
 		if err != nil {
-			return err
+			return service.Session{}, err
 		}
 		defer func() { _ = tx.Rollback() }() //nolint:errcheck // Explicit commit.
 		var pinned string
@@ -152,10 +151,10 @@ func (s *Store) DispatchFollowupSchedule(ctx context.Context, plan service.ChatS
  AND workspace_id=$4 AND task_space_id=$5 AND owner_trigger_id=$6 AND owner_trigger_version=$7 AND authorization_input_id=$8 FOR UPDATE`,
 			run.ID, run.Tick.Version, run.Tick.ExpectedDue, plan.Scope.WorkspaceID, plan.Scope.TaskSpaceID, plan.Scope.TriggerID, plan.Scope.TriggerVersion, plan.Scope.InputID).Scan(&pinned)
 		if errors.Is(err, sql.ErrNoRows) {
-			return service.Fail("chat_schedule_stale", 409, "定时计划已变更")
+			return service.Session{}, service.Fail("chat_schedule_stale", 409, "定时计划已变更")
 		}
 		if err != nil {
-			return err
+			return service.Session{}, err
 		}
 		title := "任务空间定时跟进"
 		if plan.Title != nil {
@@ -163,13 +162,12 @@ func (s *Store) DispatchFollowupSchedule(ctx context.Context, plan service.ChatS
 		}
 		receipt, err := s.createTriggerFollowup(ctx, tx, plan.Scope, run.ID+":"+run.Tick.ExpectedDue.UTC().Format(time.RFC3339Nano), service.WorkArguments{Title: title, Goal: plan.Instruction}, run.Tick.ExpectedDue)
 		if err != nil {
-			return err
+			return service.Session{}, err
 		}
 		if _, err = finishChatSchedule(ctx, tx, run, "accepted", "", &receipt.TaskID); err != nil {
-			return err
+			return service.Session{}, err
 		}
-		v = service.Session{ID: receipt.SessionID, TaskID: &receipt.TaskID, InitialInputID: &receipt.InputID}
-		return tx.Commit()
+		v := service.Session{ID: receipt.SessionID, TaskID: &receipt.TaskID, InitialInputID: &receipt.InputID}
+		return v, tx.Commit()
 	})
-	return v, err
 }

@@ -32,9 +32,9 @@ func (a toolAccess) recoveryCatalog() recoveryCatalog {
 func failedToolResult(op, code, message string, args manager.DelegationArgs, err error, catalog recoveryCatalog) map[string]any {
 	result := map[string]any{"error": map[string]string{"code": code, "message": message}}
 	if op == replyWithFilesTool || op == "select_artifacts_for_delivery" {
-		var failure *manager.ArtifactSelectionError
+		failure, failureOK := errors.AsType[*manager.ArtifactSelectionError](err)
 		switch {
-		case errors.As(err, &failure) && len(failure.Candidates) > 0:
+		case failureOK && len(failure.Candidates) > 0:
 			result["artifact_candidates"] = failure.Candidates
 			result["recovery"] = &recoveryHint{Action: "retry_or_reply_text", Outcome: "not_applied", Instructions: "只在交付目标明确时，把以下候选中完整的 artifact_id 填入 {kind: \"artifact\", id: ...} 重试一次。否则继续文字回复，不声称文件已发送。"}
 		case code == "artifact_forbidden" || code == "invalid_artifact_selection" || code == "resource_not_found":
@@ -94,8 +94,7 @@ func recoveryForMissingTask(catalog recoveryCatalog) *recoveryHint {
 }
 
 func recoveryForTaskNotStarted(op string, args manager.DelegationArgs, err error, catalog recoveryCatalog) *recoveryHint {
-	var canceled manager.CanceledTodoError
-	if errors.As(err, &canceled) {
+	if _, ok := errors.AsType[manager.CanceledTodoError](err); ok {
 		return &recoveryHint{Action: "stop", Outcome: "not_applied", Instructions: "这是已取消且未启动的待办，不要补充、启动或再次停止。"}
 	}
 	if op == "start_sub_session" {

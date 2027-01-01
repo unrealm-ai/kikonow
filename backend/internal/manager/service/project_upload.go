@@ -77,8 +77,7 @@ func journalWrite(dir *os.File, record uploadJournal) error {
 func readJournal(dir *os.File) (uploadJournal, error) {
 	var record uploadJournal
 	f, err := childFile(dir, "receipt", unix.O_RDONLY)
-	var e *Error
-	if errors.As(err, &e) && e.Status == 404 {
+	if e, ok := errors.AsType[*Error](err); ok && e.Status == 404 {
 		return record, nil
 	}
 	if err != nil {

@@ -85,10 +85,10 @@ func (s *PackageService) Assign(ctx context.Context, w, a, kind, id string, r Re
 	for _, x := range r.Targets {
 		status, err := s.assignOne(ctx, w, a, kind, id, r.VersionID, x)
 		if err != nil {
-			var detail *Error
+			detail, detailOK := errors.AsType[*Error](err)
 			if errors.Is(err, ErrWorkspaceMissing) {
 				status = "not_found"
-			} else if errors.As(err, &detail) && detail.Status != 403 {
+			} else if detailOK && detail.Status != 403 {
 				status = detail.Code
 			} else {
 				return results, err

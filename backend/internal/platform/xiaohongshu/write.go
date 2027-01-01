@@ -126,10 +126,10 @@ func (c *Client) SendComment(ctx context.Context, comment Comment) error {
 	if !comment.Valid() {
 		return ErrUpstream
 	}
-	out, err := post[struct {
+	out, err := c.post[struct {
 		FeedID  string `json:"feed_id"`
 		Success bool   `json:"success"`
-	}](ctx, c, "/api/v1/feeds/comment", comment)
+	}](ctx, "/api/v1/feeds/comment", comment)
 	if err != nil || !out.Success || out.FeedID != comment.FeedID {
 		return ErrUpstream
 	}
@@ -142,9 +142,9 @@ func (c *Client) SendStagedPublish(ctx context.Context, p StagedPublish) error {
 	if !p.Valid() {
 		return ErrUpstream
 	}
-	out, err := post[struct {
+	out, err := c.post[struct {
 		Status string `json:"status"`
-	}](ctx, c, "/api/v1/publish", p)
+	}](ctx, "/api/v1/publish", p)
 	if err != nil || out.Status != "发布完成" {
 		return ErrUpstream
 	}
@@ -166,9 +166,9 @@ func (c *Client) SendStagedVideo(ctx context.Context, title, content, path strin
 	httpClient := *c.http
 	httpClient.Timeout = VideoPublishTimeout
 	extended.http = &httpClient
-	out, err := post[struct {
+	out, err := extended.post[struct {
 		Status string `json:"status"`
-	}](ctx, &extended, "/api/v1/publish_video", body)
+	}](ctx, "/api/v1/publish_video", body)
 	if err != nil || out.Status != "发布完成" {
 		return ErrUpstream
 	}
@@ -179,7 +179,7 @@ func ValidVideo(b []byte) bool {
 	return len(b) <= MaxVideoBytes && http.DetectContentType(b) == "video/mp4"
 }
 
-func post[T any](ctx context.Context, c *Client, path string, body any) (T, error) {
+func (c *Client) post[T any](ctx context.Context, path string, body any) (T, error) {
 	var zero T
 	encoded, err := json.Marshal(body)
 	if err != nil {

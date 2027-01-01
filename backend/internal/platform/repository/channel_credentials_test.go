@@ -75,8 +75,7 @@ func TestManualChannelCredentialsHTTPAndConcurrentSave(t *testing.T) {
 			var wg sync.WaitGroup
 			results := make(chan int, 2)
 			for i := 0; i < 2; i++ {
-				wg.Add(1)
-				go func() { defer wg.Done(); results <- call("PUT", path, body, true, true).Code }()
+				wg.Go(func() { results <- call("PUT", path, body, true, true).Code })
 			}
 			wg.Wait()
 			close(results)

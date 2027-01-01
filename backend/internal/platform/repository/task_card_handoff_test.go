@@ -333,8 +333,7 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 			if _, e := store.HumanTaskTool(ctx, scope, "request", "", &manager.HumanQuestion{TaskID: selector}); e == nil {
 				t.Fatal("same-turn confirmation incorrectly accepted during handoff")
 			} else {
-				var business *manager.Error
-				if !errors.As(e, &business) || business.Code != "work_boundary_conflict" {
+				if business, ok := errors.AsType[*manager.Error](e); !ok || business.Code != "work_boundary_conflict" {
 					t.Fatalf("wrong confirmation rejection during handoff: %v", e)
 				}
 			}
@@ -349,15 +348,14 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 		}
 		_, err = store.WorkTool(ctx, manager.WorkScope{Identity: scope.Identity, InputID: scope.InputID}, "finish_task",
 			manager.WorkArguments{TaskID: card.ID, Result: "过时的执行轮"})
-		var denied *manager.Error
-		if !errors.As(err, &denied) || denied.Code != "card_handoff_pending" {
+		if denied, ok := errors.AsType[*manager.Error](err); !ok || denied.Code != "card_handoff_pending" {
 			t.Fatalf("durable receipt did not block old owner on this card: %v", err)
 		}
 		if _, err := store.WorkTool(ctx, manager.WorkScope{Identity: scope.Identity, InputID: scope.InputID}, "get_card", manager.WorkArguments{TaskID: card.ID}); err != nil {
 			t.Fatalf("card-scoped read closed with the old write window: %v", err)
 		}
 		_, err = store.UpdateTaskProgress(ctx, manager.WorkScope{Identity: scope.Identity, InputID: scope.InputID}, manager.ProgressUpdate{TaskID: card.ID, BaseVersion: "0", Summary: "原经办继续写入"})
-		if !errors.As(err, &denied) || denied.Code != "card_handoff_pending" {
+		if denied, ok := errors.AsType[*manager.Error](err); !ok || denied.Code != "card_handoff_pending" {
 			t.Fatalf("old handler was able to write progress during handoff: %v", err)
 		}
 		if source == "codex" && scope.Identity.SessionID == originSession {
@@ -436,8 +434,7 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 		_, err = store.CardHandoffTool(ctx, sourceScope, "card_handoff_prepare", manager.WorkArguments{
 			TaskID: card.ID, TargetEmployeeID: b.ID, Summary: "Receiver unavailable", OperationID: "disabled-model",
 		})
-		var denied *manager.Error
-		if !errors.As(err, &denied) || denied.Code != "card_handoff_unavailable" {
+		if denied, ok := errors.AsType[*manager.Error](err); !ok || denied.Code != "card_handoff_unavailable" {
 			t.Fatalf("disabled API receiver was not rejected: %v", err)
 		}
 		setAvailable(true)
@@ -788,8 +785,7 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 	if commentInput != "" {
 		// The recipient must consume the queued Web supplement before delivering.
 		_, err = store.WorkTool(ctx, cActive, "finish_task", manager.WorkArguments{Result: result})
-		var failure *manager.Error
-		if !errors.As(err, &failure) || failure.Code != "task_card_supplement_pending" {
+		if failure, ok := errors.AsType[*manager.Error](err); !ok || failure.Code != "task_card_supplement_pending" {
 			t.Fatalf("old handoff turn must not finish before consuming Web comment: %v", err)
 		}
 		var state, queuedState string

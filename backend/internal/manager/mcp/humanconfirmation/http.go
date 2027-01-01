@@ -93,10 +93,13 @@ func (a answerArgs) toHumanAnswer() (service.HumanAnswer, []service.HumanModelAn
 	return answer, items
 }
 
+type _ToolRegistry struct{ server *sdk.Server }
+
 func registerTool(server *sdk.Server, spec *sdk.Tool, store Store) error {
+	registry := _ToolRegistry{server: server}
 	switch spec.Name {
 	case "task_card_confirmation_list":
-		addTool(server, spec, func(ctx context.Context, scope service.HumanRuntimeScope, args listArgs) (any, error) {
+		registry.addTool(spec, func(ctx context.Context, scope service.HumanRuntimeScope, args listArgs) (any, error) {
 			return store.HumanChatList(ctx, scope, service.HumanListQuery{
 				Status:    args.Status,
 				RequestID: args.RequestID,
@@ -105,7 +108,7 @@ func registerTool(server *sdk.Server, spec *sdk.Tool, store Store) error {
 			})
 		})
 	case "task_card_confirmation_answer":
-		addTool(server, spec, func(ctx context.Context, scope service.HumanRuntimeScope, args answerArgs) (any, error) {
+		registry.addTool(spec, func(ctx context.Context, scope service.HumanRuntimeScope, args answerArgs) (any, error) {
 			if !service.ValidID(args.RequestID) {
 				return nil, service.Fail("invalid_reference", 400, "确认请求标识无效")
 			}
@@ -113,11 +116,11 @@ func registerTool(server *sdk.Server, spec *sdk.Tool, store Store) error {
 			return store.HumanChatSubmitValues(ctx, scope, args.RequestID, args.OperationID, answer, items)
 		})
 	case "task_card_confirmation_receipt":
-		addTool(server, spec, func(ctx context.Context, scope service.HumanRuntimeScope, args operationArgs) (any, error) {
+		registry.addTool(spec, func(ctx context.Context, scope service.HumanRuntimeScope, args operationArgs) (any, error) {
 			return store.HumanChatSubmission(ctx, scope, args.RequestID, args.OperationID, nil)
 		})
 	case "task_card_confirmation_list_candidates":
-		addTool(server, spec, func(ctx context.Context, scope service.HumanRuntimeScope, _ struct{}) (any, error) {
+		registry.addTool(spec, func(ctx context.Context, scope service.HumanRuntimeScope, _ struct{}) (any, error) {
 			return store.HumanTaskTool(ctx, scope, "recipients", "", nil)
 		})
 	default:
@@ -126,8 +129,8 @@ func registerTool(server *sdk.Server, spec *sdk.Tool, store Store) error {
 	return nil
 }
 
-func addTool[Args any](server *sdk.Server, spec *sdk.Tool, call func(context.Context, service.HumanRuntimeScope, Args) (any, error)) {
-	sdk.AddTool(server, spec, func(ctx context.Context, _ *sdk.CallToolRequest, args Args) (*sdk.CallToolResult, any, error) {
+func (r _ToolRegistry) addTool[Args any](spec *sdk.Tool, call func(context.Context, service.HumanRuntimeScope, Args) (any, error)) {
+	sdk.AddTool(r.server, spec, func(ctx context.Context, _ *sdk.CallToolRequest, args Args) (*sdk.CallToolResult, any, error) {
 		if ctx.Value(catalogOnlyKey{}) == true {
 			return &sdk.CallToolResult{IsError: true}, failedHumanResult(spec.Name, "human_tool_forbidden", "当前消息无权使用人工确认工具", args), nil
 		}
@@ -140,8 +143,7 @@ func addTool[Args any](server *sdk.Server, spec *sdk.Tool, call func(context.Con
 			return nil, enrichHumanReceipt(spec.Name, out, args), nil
 		}
 		code, message := "dependency_unavailable", "人工确认服务暂不可用"
-		var failure *service.Error
-		if errors.As(err, &failure) {
+		if failure, ok := errors.AsType[*service.Error](err); ok {
 			code, message = failure.Code, failure.Message
 		}
 		return &sdk.CallToolResult{IsError: true}, failedHumanResult(spec.Name, code, message, args), nil

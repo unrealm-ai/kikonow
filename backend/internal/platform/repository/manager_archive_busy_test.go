@@ -95,8 +95,7 @@ func TestArchiveRejectsBusyConversationAndSession(t *testing.T) {
 }
 func assertArchiveConflict(t *testing.T, err error, code string) {
 	t.Helper()
-	var e *manager.Error
-	if !errors.As(err, &e) || e.Code != code || e.Status != 409 {
+	if e, ok := errors.AsType[*manager.Error](err); !ok || e.Code != code || e.Status != 409 {
 		t.Fatalf("want %s/409 got %v", code, err)
 	}
 }

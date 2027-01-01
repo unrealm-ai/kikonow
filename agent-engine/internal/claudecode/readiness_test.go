@@ -93,8 +93,7 @@ func TestVerifyRequiredServersChecksRequiredAndSkipsOptional(t *testing.T) {
 	err = VerifyRequiredServers(t.Context(), map[string]Server{
 		"task_cards": {Type: "http", URL: missingToolServer.URL, Required: []string{"task_card_get", "task_card_submit_result"}},
 	})
-	var missing *MissingMCPServerError
-	if !errors.As(err, &missing) || missing.Server != "task_cards" {
+	if missing, ok := errors.AsType[*MissingMCPServerError](err); !ok || missing.Server != "task_cards" {
 		t.Fatalf("missing tool: got %v", err)
 	}
 
@@ -104,8 +103,7 @@ func TestVerifyRequiredServersChecksRequiredAndSkipsOptional(t *testing.T) {
 			err := VerifyRequiredServers(t.Context(), map[string]Server{
 				"builtin": {Type: "http", URL: endpoint, Required: []string{"Read"}},
 			})
-			var m *MissingMCPServerError
-			if !errors.As(err, &m) || m.Server != "builtin" {
+			if m, ok := errors.AsType[*MissingMCPServerError](err); !ok || m.Server != "builtin" {
 				t.Fatalf("%s: got %v", name, err)
 			}
 		})
@@ -230,8 +228,7 @@ func TestPinnedClaudeNativeMCPReadinessAndToolCatalogue(t *testing.T) {
 		defer func() { _ = c.Close() }()
 		accepted := false
 		_, err := c.RunTurn(ctx, "hello", func() { accepted = true }, func(harness.Event) { emitted.Add(1) })
-		var missing *MissingMCPServerError
-		if !errors.As(err, &missing) || missing.Server != "task_cards" {
+		if missing, ok := errors.AsType[*MissingMCPServerError](err); !ok || missing.Server != "task_cards" {
 			t.Fatalf("expected MissingMCPServerError for task_cards, got %v", err)
 		}
 		if accepted || emitted.Load() != 0 {

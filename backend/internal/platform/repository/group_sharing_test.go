@@ -146,8 +146,7 @@ func TestSharingPolicyConcurrentVersionCAS(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
 	for i := 0; i < 2; i++ {
-		wg.Add(1)
-		go func() { defer wg.Done(); _, e := api.Save(ctx, b.WorkspaceID, actor, b.AgentID, p.ID, q); results <- e }()
+		wg.Go(func() { _, e := api.Save(ctx, b.WorkspaceID, actor, b.AgentID, p.ID, q); results <- e })
 	}
 	wg.Wait()
 	close(results)
