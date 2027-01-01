@@ -252,11 +252,11 @@ func testManagerRuntime(t *testing.T, mode string) {
 				if !chat || reportToolCatalog(body)["mcp__task_cards__task_card_create"] == "" {
 					t.Errorf("card confirmation outside eligible chat: %s", tool.Function.Name)
 				}
-			case "mcp__task_cards__task_card_create", "mcp__task_cards__task_card_supplement", "mcp__task_cards__task_card_stop", "mcp__task_cards__task_card_get", "mcp__task_cards__task_card_list", "mcp__task_cards__file_materialize", "mcp__task_cards__task_card_submit_result", "mcp__task_progress__task_card_update_progress":
+			case "mcp__task_cards__task_card_create", "mcp__task_cards__task_card_supplement", "mcp__task_cards__task_card_stop", "mcp__task_cards__task_card_get", "mcp__task_cards__task_card_list", "mcp__task_cards__file_materialize", "mcp__task_cards__task_card_submit_result", "mcp__task_progress__task_card_update_progress", "mcp__plan_dag__task_card_save_plan", "mcp__plan_dag__task_card_dispatch_step", "mcp__plan_dag__task_card_dispatch_review_step", "mcp__plan_dag__workspace_list_pool_capabilities":
 				if !chat || reportToolCatalog(body)["mcp__task_delegation__task_card_start_sub_session"] == "" {
 					t.Errorf("card tool exposed outside eligible private chat: %s", tool.Function.Name)
 				}
-			case "mcp__artifacts__save_artifact_to_task_card", "mcp__input_attachments__file_materialize", "tool_search", "mcp__human_confirmation__task_card_confirmation_list", "mcp__human_confirmation__task_card_confirmation_answer", "mcp__human_confirmation__task_card_confirmation_receipt":
+			case "mcp__artifacts__save_artifact_to_task_card", "mcp__input_attachments__file_materialize", "tool_search", "mcp__human_confirmation__task_card_confirmation_list", "mcp__human_confirmation__task_card_confirmation_answer", "mcp__human_confirmation__task_card_confirmation_receipt", "mcp__employee_memory__memory_remember", "mcp__employee_memory__memory_search", "mcp__employee_memory__org_lookup", "mcp__employee_memory__memory_recall_tasks":
 			default:
 				if chat && strings.HasPrefix(tool.Function.Name, "mcp__builtin__") {
 					continue

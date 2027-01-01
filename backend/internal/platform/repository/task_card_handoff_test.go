@@ -61,6 +61,13 @@ func testTaskCardCrossEmployeeHandoff(t *testing.T, source string) {
 		// The current session allocator reads sandbox mode, which is
 		// independent of the handoff migrations under test.
 		applyTestMigrations(t, ctx, db, "000160_trigger_schedule_init_retry.sql", "000161_environment_instances.sql")
+		// Current session/card queries read sandbox attachments, session role,
+		// capability leases, memory/event tables, and orchestrator auto-wake
+		// counters independently of the historical handoff migrations under
+		// test. Keep manager_admitted_chat_source absent until migration 158
+		// installs it.
+		applyTestMigrations(t, ctx, db, "000190_public_group_history.sql", "000194_long_term_memory_compaction_watchdog_events.sql")
+		reviewExec(t, db, "DROP FUNCTION manager_admitted_chat_source(uuid)")
 		// Readiness for calls setting up the 137 fixture uses its historical
 		// epoch rule. Install the production helper, and all its dependencies,
 		// only after the pending record has been created under that schema.

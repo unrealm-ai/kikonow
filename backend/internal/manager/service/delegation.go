@@ -156,6 +156,9 @@ func checkOrchestratorWakeCall(scope DelegationScope, name string, taskID string
 	if !scope.OrchestratorWake {
 		return nil
 	}
+	if scope.ReportOnly && name != "reply_with_files" && name != "select_artifacts_for_delivery" && name != "send_task_detail_link" {
+		return Fail("user_authorization_required", 403, "自动推进次数已达上限，请先向用户汇报并等待人工回复")
+	}
 	switch name {
 	case "create_session", "create_todo", "create_scheduled_task", "update_scheduled_task":
 		return Fail("orchestrator_scope_violation", 403, "编排态唤醒仅允许推进当前焦点任务卡，不能新建无关任务或定时计划")
@@ -193,9 +196,6 @@ func withDelegationActorContext(ctx context.Context, scope DelegationScope) cont
 
 func (d *Delegation) callAuthorized(ctx context.Context, scope DelegationScope, name string, args DelegationArgs) (any, error) {
 	scope.SourceFilesUnused = args.SourceFilesUnused
-	if scope.ReportOnly && name != "reply_with_files" && name != "select_artifacts_for_delivery" && name != "send_task_detail_link" {
-		return nil, Fail("user_authorization_required", 403, "任务回报只能说明结果或询问用户，业务操作需要用户输入")
-	}
 	if err := checkOrchestratorWakeCall(scope, name, args.TaskID); err != nil {
 		return nil, err
 	}
