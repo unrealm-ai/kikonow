@@ -60,7 +60,12 @@ async function refresh() {
 async function send() {
   if ((!allowed.value && !restartEdition.value) || busy.value || !text.value) return;
   const submitted = text.value;
-  retry = retry?.body === submitted ? retry : { body: submitted, key: crypto.randomUUID(), restartEdition: restartEdition.value };
+  // Starting a different round is explicit. A return to working may just mean
+  // the previous restart succeeded but its response was lost, so replay it.
+  const restart = restartEdition.value;
+  if (retry?.body !== submitted || (restart !== undefined && retry.restartEdition !== restart)) {
+    retry = { body: submitted, key: crypto.randomUUID(), restartEdition: restart };
+  }
   const edition = retry.restartEdition;
   busy.value = true;
   error.value = '';
@@ -74,7 +79,10 @@ async function send() {
     emit('submitted');
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('tasks.comments.error.sendFailed');
-    if (cause instanceof D2ApiError && [401, 403, 404].includes(cause.status)) await refresh();
+    if (cause instanceof D2ApiError && cause.status === 409 && cause.code === 'card_changed') {
+      retry = null;
+      await refresh();
+    } else if (cause instanceof D2ApiError && [401, 403, 404].includes(cause.status)) await refresh();
   } finally {
     busy.value = false;
   }

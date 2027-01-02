@@ -186,6 +186,89 @@ test('card-only Web access uses the same server controls for commenting, stoppin
     assert.ok(!button('开始新一轮'));
   } finally { await ro.cleanup(); }
 });
+test('starting a new round with a failed comment draft retries only the same operation', async () => {
+  let state = 'working', edition = 1;
+  const posts = [];
+  const m = await mount(Detail, (url, init) => {
+    if (url.endsWith('/tasks/one')) return Response.json({ ...task(), card_facts_only: true,
+      card: { edition, version: state + edition, state, title: 'Report', required_files: [], files: [] } });
+    if (url.endsWith('/decision')) {
+      state = 'stopped';
+      return Response.json({});
+    }
+    if (!url.endsWith('/comments')) return;
+    if (init.method !== 'POST') return Response.json({ items: [], can_comment: state === 'working',
+      can_stop: state === 'working', restart_edition: state === 'stopped' ? edition : undefined });
+    posts.push({ body: JSON.parse(init.body), key: init.headers.get('Idempotency-Key') });
+    if (posts.length < 4) return new Response(null, { status: 503 });
+    state = 'working';
+    edition++;
+    return Response.json({ id: 'new', waiting_confirmation: false });
+  });
+  try {
+    const draft = () => m.host.querySelector('.card-comments textarea');
+    const text = 'Include totals';
+    draft().value = text;
+    draft().dispatchEvent(new window.Event('input', { bubbles: true }));
+    await nextTick();
+    const click = async label => { button(label).click(); await wait(); };
+    await click('发表评论');
+    await click('发表评论');
+    assert.ok(posts[0].key);
+    assert.deepEqual(posts[0].body, { text });
+    assert.deepEqual(posts[1], posts[0]);
+    await click('停止任务');
+    assert.equal(draft().value, text);
+    await click('开始新一轮');
+    assert.deepEqual(posts[2].body, { text, restart_edition: 1 });
+    assert.ok(posts[2].key);
+    assert.notEqual(posts[2].key, posts[0].key);
+    await click('开始新一轮');
+    assert.deepEqual(posts[3], posts[2]);
+    assert.equal(draft().value, '');
+    assert.ok(button('发表评论'));
+  } finally { await m.cleanup(); }
+});
+
+test('an uncertain restart is replayed after refresh until the server rejects the old round', async () => {
+  let stopped = true;
+  const posts = [];
+  const m = await mount(Detail, (url, init) => {
+    if (url.endsWith('/tasks/one')) return Response.json({ ...task(), card_facts_only: true,
+      card: { edition: stopped ? 1 : 2, version: stopped ? '3' : '4', state: stopped ? 'stopped' : 'working',
+        title: 'Report', required_files: [], files: [] } });
+    if (!url.endsWith('/comments')) return;
+    if (init.method !== 'POST') return Response.json({ items: [], can_comment: !stopped,
+      can_stop: !stopped, restart_edition: stopped ? 1 : undefined });
+    posts.push({ body: JSON.parse(init.body), key: init.headers.get('Idempotency-Key') });
+    if (posts.length === 1) throw Error('response lost');
+    if (posts.length === 2) return Response.json({ error: { code: 'card_changed' } }, { status: 409 });
+    return Response.json({ id: 'new', waiting_confirmation: false });
+  });
+  try {
+    const input = m.host.querySelector('.card-comments textarea');
+    const text = 'Include totals';
+    input.value = text;
+    input.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await nextTick();
+    button('开始新一轮').click();
+    await wait();
+    stopped = false;
+    document.dispatchEvent(new window.Event('visibilitychange'));
+    await wait();
+    button('发表评论').click();
+    await wait();
+    assert.deepEqual(posts[0].body, { text, restart_edition: 1 });
+    assert.deepEqual(posts[1], posts[0]);
+    assert.equal(posts.length, 2);
+    assert.equal(input.value, text);
+    button('发表评论').click();
+    await wait();
+    assert.deepEqual(posts[2].body, { text });
+    assert.notEqual(posts[2].key, posts[0].key);
+  } finally { await m.cleanup(); }
+});
+
 test('a stopped card can retry a failed comments read to start a new round without reopening', async () => {
   let reads = 0;
   const m = await mount(Detail, url => {
