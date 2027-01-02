@@ -1,0 +1,36 @@
+{
+  "description": "按下用户选定窗口内的获准按钮。刷新快照核对结果，结果不明时禁止重复操作。Press the approved button in the selected device window. Refresh the snapshot to verify. Never repeat an uncertain action.",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "snapshot_id": {
+        "type": "string",
+        "description": "最近一次 device_window_snapshot 返回的快照标识。Use the last approved window snapshot ID.",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "element_id": {
+        "type": "string",
+        "description": "在该快照中选择的可操作控件标识。Element ID from this same snapshot.",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "request_key": {
+        "type": "string",
+        "description": "每个不同操作用唯一短键，重试和查询沿用原键。Use a unique key per action. Reuse that key when checking its outcome.",
+        "minLength": 1,
+        "maxLength": 100,
+        "pattern": "^[A-Za-z0-9_.-]+$"
+      }
+    },
+    "required": [
+      "snapshot_id",
+      "element_id",
+      "request_key"
+    ]
+  },
+  "source": {
+    "registration": "backend/internal/manager/controller/device_mcp.go"
+  }
+}

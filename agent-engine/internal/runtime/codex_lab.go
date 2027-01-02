@@ -198,6 +198,7 @@ func (w *Worker) planCodex(current repository.Work, turn repository.Turn, cfg in
 	if err != nil {
 		return turnLaunch{}, err
 	}
+	projectCodexDevice(w.Backend, current, turn, cfg, servers)
 	if current.CardHandoffExecution {
 		if err = requireCodexHandoffCardTools(servers); err != nil {
 			return turnLaunch{}, err

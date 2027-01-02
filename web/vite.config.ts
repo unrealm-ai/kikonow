@@ -18,6 +18,7 @@ async function loadWebLicensesPlugin(): Promise<PluginOption[]> {
 
 export default defineConfig(async ({ command, mode }) => ({
   define: {
+    'import.meta.env.VITE_DEVICE_DEMO': JSON.stringify(process.env['VITE_DEVICE_DEMO'] === 'true'),
     'import.meta.env.VITE_PLATFORM_REAL': JSON.stringify(
       useRealBackend || command === 'build' || mode === 'production' || process.env['NODE_ENV'] === 'production'
     ),

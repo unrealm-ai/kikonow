@@ -1,0 +1,369 @@
+openapi: 3.1.0
+info:
+  title: KikoNow device bridge (device_demo builds only)
+  version: 1.0.0
+  description: >
+    One Backend replica. HTTPS except for loopback tests. Cookie writes require
+    X-CSRF-Protection and a matching Origin when sent. Never mix credentials.
+    Times are UTC. HTTP errors include X-Request-ID. No offline queues.
+servers: [{url: /api/v1}]
+security: [{session: []}]
+paths:
+  /device-pairings:
+    post:
+      operationId: requestDevicePairing
+      security: []
+      description: Rate limited. A repeat creates another independent 5-minute pairing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Request'}
+      responses:
+        '201':
+          description: Store the high entropy device code in memory. Display only the user code.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [device_code,user_code,expires_at,interval]
+                properties:
+                  device_code: {type: string}
+                  user_code: {type: string}
+                  expires_at: {$ref: '#/components/schemas/Time'}
+                  interval: {type: integer}
+        default: {$ref: '#/components/responses/Error'}
+  /device-pairings/exchange:
+    post:
+      operationId: exchangeDevicePairing
+      security: [{pairing: []}]
+      description: Poll with the device code until approved. Single exchange, restart pairing if token lost.
+      requestBody: {$ref: '#/components/requestBodies/Empty'}
+      responses:
+        '200':
+          description: Verify the account and selected employee locally before activation.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Grant'}
+                  - {type: object, required: [token], properties: {token: {type: string}}}
+        '202':
+          description: Wait the indicated seconds.
+          content:
+            application/json:
+              schema: {type: object, required: [interval], properties: {interval: {type: integer}}}
+        default: {$ref: '#/components/responses/Error'}
+  /workspaces/{workspace_id}/device-pairings/inspect:
+    post:
+      operationId: inspectDevicePairing
+      description: Active member, short code in body, no grant created.
+      parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/CSRF'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [user_code]
+              properties: {user_code: {type: string}}
+      responses:
+        '200':
+          description: Device-reported environment and local scope.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Request'}
+                  - {type: object, properties: {agent_name: {type: string}, expires_at: {$ref: '#/components/schemas/Time'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /workspaces/{workspace_id}/device-grants:
+    post:
+      operationId: approveDevicePairing
+      parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/CSRF'}]
+      description: >
+        Active member. Same scope and code return the same grant before exchange.
+        A fixed employee cannot be changed. Omit both employee choices for any employee the owner may chat with.
+        Bind embedded clients to their login session. CLI grants are independent of temporary login.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [user_code]
+              properties:
+                user_code: {type: string}
+                agent_id: {type: string, format: uuid}
+                bind_session: {type: boolean, default: false}
+      responses:
+        '201':
+          description: Grant awaiting local activation.
+          content: {application/json: {schema: {$ref: '#/components/schemas/Grant'}}}
+        default: {$ref: '#/components/responses/Error'}
+  /device-grants/{grant_id}/activate:
+    post:
+      operationId: activateDeviceGrant
+      security: [{device: []}]
+      parameters: [{$ref: '#/components/parameters/Grant'}]
+      description: Only after local consent. Repeats never extend expiry.
+      requestBody: {$ref: '#/components/requestBodies/Empty'}
+      responses:
+        '204': {description: Active}
+        default: {$ref: '#/components/responses/Error'}
+  /device-grants/{grant_id}/poll:
+    post:
+      operationId: pollDeviceGrant
+      security: [{device: []}]
+      parameters: [{$ref: '#/components/parameters/Grant'}]
+      description: One long poll at a time, 10s idle. Supply operation_id every second while executing. Stop on loss of permission or after 3s without renewal. Never replay a side effect.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false, properties: {operation_id: {type: string, format: uuid}}}
+      responses:
+        '200':
+          description: Work offer or cancellation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kind]
+                properties:
+                  kind: {enum: [operation, cancel]}
+                  operation_id: {type: string, format: uuid}
+                  tool: {enum: [device_read_text, device_create_text, device_run_action, device_window_snapshot, device_set_text, device_press]}
+                  arguments: {type: object, description: Fixed tool inputs excluding the request key.}
+                  expires_at: {$ref: '#/components/schemas/Time'}
+        '204': {description: No work or renewal accepted}
+        default: {$ref: '#/components/responses/Error'}
+  /device-grants/{grant_id}/operations/{operation_id}/start:
+    post:
+      operationId: startDeviceOperation
+      security: [{device: []}]
+      parameters: [{$ref: '#/components/parameters/Grant'}, {$ref: '#/components/parameters/Operation'}]
+      description: Rechecks original execution window. Repeat for same outstanding operation does not extend deadline.
+      requestBody: {$ref: '#/components/requestBodies/Empty'}
+      responses:
+        '204': {description: May start once before deadline}
+        default: {$ref: '#/components/responses/Error'}
+  /device-grants/{grant_id}/operations/{operation_id}/complete:
+    post:
+      operationId: completeDeviceOperation
+      security: [{device: []}]
+      parameters: [{$ref: '#/components/parameters/Grant'}, {$ref: '#/components/parameters/Operation'}]
+      description: Submit result for the original device only. Repeated identical receipts are accepted. Conflicts return 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: {enum: [succeeded,failed,cancelled,unknown]}
+                result: {$ref: '#/components/schemas/OperationResult'}
+                error_code:
+                  enum: [device_unavailable, permission_denied, invalid_arguments, unsafe_path, file_not_found, already_exists, invalid_text, file_too_large, command_failed, command_timeout, stale_snapshot, window_changed, outcome_unknown, expired, cancelled]
+              if: {properties: {status: {const: succeeded}}}
+              then: {required: [result], not: {required: [error_code]}}
+      responses:
+        '204': {description: Receipt accepted}
+        default: {$ref: '#/components/responses/Error'}
+  /device-grants/{grant_id}/close:
+    post:
+      operationId: closeDeviceGrant
+      security: [{device: []}]
+      parameters: [{$ref: '#/components/parameters/Grant'}]
+      description: Device stops sharing. Idempotent.
+      requestBody: {$ref: '#/components/requestBodies/Empty'}
+      responses:
+        '204': {description: Closed}
+        default: {$ref: '#/components/responses/Error'}
+  /workspaces/{workspace_id}/device-grants/{grant_id}/revoke:
+    post:
+      operationId: revokeOwnDevice
+      parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/Grant'}, {$ref: '#/components/parameters/CSRF'}]
+      description: Revoke own grant. Idempotent.
+      requestBody: {$ref: '#/components/requestBodies/Empty'}
+      responses:
+        '204': {description: Revoked}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/devices/{device_id}/revoke:
+    post:
+      operationId: revokePlatformDevice
+      parameters:
+        - {name: device_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CSRF'}
+      description: Platform admin may only revoke. Does not grant control. Idempotent.
+      requestBody: {$ref: '#/components/requestBodies/Empty'}
+      responses:
+        '204': {description: Revoked}
+        default: {$ref: '#/components/responses/Error'}
+  /workspaces/{workspace_id}/devices:
+    get:
+      operationId: listOwnDevices
+      description: Only devices owned by this member. Sort created_at then device_id descending.
+      parameters:
+        - {$ref: '#/components/parameters/Workspace'}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+        - {$ref: '#/components/parameters/Query'}
+        - {$ref: '#/components/parameters/Status'}
+      responses:
+        '200': {$ref: '#/components/responses/Devices'}
+        default: {$ref: '#/components/responses/Error'}
+  /platform/devices:
+    get:
+      operationId: listPlatformDevices
+      description: Platform admin only. Sort created_at then device_id descending.
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/Size'}
+        - {$ref: '#/components/parameters/Query'}
+        - {$ref: '#/components/parameters/Status'}
+      responses:
+        '200': {$ref: '#/components/responses/Devices'}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: kiko_session}
+    pairing: {type: http, scheme: bearer, description: Single-use device code}
+    device: {type: http, scheme: bearer, description: Per-grant device token}
+  parameters:
+    Workspace: {name: workspace_id, in: path, required: true, schema: {type: string, format: uuid}}
+    Grant: {name: grant_id, in: path, required: true, schema: {type: string, format: uuid}}
+    Operation: {name: operation_id, in: path, required: true, schema: {type: string, format: uuid}}
+    CSRF: {name: X-CSRF-Protection, in: header, required: true, schema: {type: string, const: '1'}}
+    Page: {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+    Size: {name: page_size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+    Query: {name: q, in: query, schema: {type: string, maxLength: 100}}
+    Status: {name: status, in: query, schema: {$ref: '#/components/schemas/Status'}}
+  requestBodies:
+    Empty:
+      required: true
+      content: {application/json: {schema: {type: object, maxProperties: 0}}}
+  schemas:
+    OperationResult:
+      description: Must match the issued tool. File content is UTF-8, up to 32768 bytes.
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [text, truncated]
+          properties:
+            text: {type: string, maxLength: 32768}
+            truncated: {type: boolean}
+        - type: object
+          additionalProperties: false
+          required: [path, bytes]
+          properties:
+            path: {type: string, minLength: 1, maxLength: 1024}
+            bytes: {type: integer, minimum: 0, maximum: 32768}
+        - type: object
+          additionalProperties: false
+          required: [exit_code, line_count]
+          properties:
+            exit_code: {const: 0}
+            line_count: {type: integer, minimum: 0, maximum: 16777216}
+        - type: object
+          additionalProperties: false
+          required: [snapshot_id, elements]
+          properties:
+            snapshot_id: {type: string, minLength: 1, maxLength: 128}
+            elements:
+              type: array
+              maxItems: 32
+              items:
+                type: object
+                additionalProperties: false
+                required: [element_id, role, label, actions]
+                properties:
+                  element_id: {type: string, minLength: 1, maxLength: 128}
+                  role: {enum: [AXButton, AXTextField, AXStaticText]}
+                  label: {type: string, maxLength: 4096}
+                  value: {type: string, maxLength: 4096}
+                  actions: {type: array, maxItems: 1, items: {enum: [press, set_text]}}
+        - type: object
+          additionalProperties: false
+          required: [ok]
+          properties:
+            ok: {const: true}
+    Time: {type: string, format: date-time}
+    Status: {enum: [online, busy, offline, pending, error, revoked, expired]}
+    Capabilities:
+      type: array
+      minItems: 1
+      uniqueItems: true
+      items: {enum: [read, create, count-lines, window]}
+    Environment:
+      type: object
+      additionalProperties: false
+      required: [os, os_version, arch, client_version, cpu_count, memory_bytes]
+      properties:
+        os: {enum: [macos, linux]}
+        os_version: {type: string, maxLength: 128}
+        arch: {type: string, maxLength: 32}
+        cpu_count: {type: integer, minimum: 1}
+        memory_bytes: {type: integer, minimum: 1}
+        client_version: {type: string, maxLength: 32}
+    Request:
+      type: object
+      required: [protocol_version, name, capabilities, environment]
+      properties:
+        protocol_version: {const: v1}
+        name: {type: string, maxLength: 80}
+        agent_id: {type: string, format: uuid}
+        capabilities: {$ref: '#/components/schemas/Capabilities'}
+        environment: {$ref: '#/components/schemas/Environment'}
+    Grant:
+      type: object
+      required: [grant_id,device_id,workspace_id,workspace_name,owner_name,mode,capabilities,expires_at]
+      properties:
+        grant_id: {type: string, format: uuid}
+        device_id: {type: string, format: uuid}
+        workspace_id: {type: string, format: uuid}
+        workspace_name: {type: string}
+        owner_name: {type: string}
+        mode: {enum: [single,any]}
+        agent_id: {type: string, format: uuid}
+        agent_name: {type: string}
+        capabilities: {$ref: '#/components/schemas/Capabilities'}
+        expires_at: {$ref: '#/components/schemas/Time'}
+    Device:
+      allOf:
+        - {$ref: '#/components/schemas/Grant'}
+        - type: object
+          required: [name,environment,status,created_at,operation_count]
+          properties:
+            name: {type: string}
+            environment: {$ref: '#/components/schemas/Environment'}
+            status: {$ref: '#/components/schemas/Status'}
+            created_at: {$ref: '#/components/schemas/Time'}
+            last_seen_at: {$ref: '#/components/schemas/Time'}
+            last_operation_at: {$ref: '#/components/schemas/Time'}
+            last_tool: {type: string}
+            last_error: {type: string}
+            operation_count: {type: integer}
+  responses:
+    Error:
+      description: 400 invalid request, 401 authentication, 403 permission, 404 invisible or invalid pairing, 409 conflict, 410 expired, 429 throttled, 503 unavailable.
+      content:
+        application/json:
+          schema: {$ref: '../openapi.yaml#/components/schemas/Error'}
+    Devices:
+      description: Total matches filters. Counts include every visible device before filters.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [items, total, counts, page, page_size]
+            properties:
+              items: {type: array, items: {$ref: '#/components/schemas/Device'}}
+              counts: {type: object, additionalProperties: {type: integer}}
+              total: {type: integer}
+              page: {type: integer}
+              page_size: {type: integer}

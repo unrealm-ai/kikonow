@@ -170,6 +170,9 @@ func (s *Server) harnessConfig(r *http.Request) (_ any, _ int, returned error) {
 	if err = s.signHarnessToolCredentials(ctx, actor, q.Get("input_id"), q.Get("feishu_cli") == "1", q.Get("wecom_cli") == "1", id, &v); err != nil {
 		return v, 200, err
 	}
+	if s.deviceResources != nil {
+		s.deviceResources(ctx, actor, id, &v)
+	}
 	service.ApplyHarnessPrompt(&v)
 	stage = "ready"
 	return v, 200, nil

@@ -42,6 +42,7 @@ type Server struct {
 	ResolveModelKey      func(context.Context, string, string, service.Configuration) (string, error)
 	ResolveOfficialModel func(context.Context, string, string, string, *service.Configuration) (string, error)
 	Runtime              *platform.RuntimeService
+	deviceResources      func(context.Context, string, service.DelegationIdentity, *service.HarnessConfig)
 }
 
 type operation func(*http.Request, string) (any, int, error)

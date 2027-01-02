@@ -1,0 +1,11 @@
+{
+  "description": "查看用户当前共享的设备及允许的操作。仅在用户明确要求操作本机时使用设备工具。设备不可用时告知用户，禁止改到云端执行。Inspect the user's shared device and permissions. Use device tools only for explicit local-device requests. Report an unavailable device and never redirect requests to the cloud sandbox.",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "source": {
+    "registration": "backend/internal/manager/controller/device_mcp.go"
+  }
+}

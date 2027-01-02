@@ -1,0 +1,20 @@
+{
+  "name": "@kikonow/device-bridge",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "engines": { "node": ">=22.19.0" },
+  "bin": { "kiko-device": "./dist/main.js" },
+  "files": ["dist"],
+  "scripts": {
+    "build:native": "node scripts/build-posix.mjs && node scripts/build-window.mjs",
+    "build": "npm run build:native && tsc -p tsconfig.json && node -e \"require('node:fs').chmodSync('dist/main.js', 0o755)\"",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs",
+    "package": "npm run build && node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "22.18.12",
+    "typescript": "5.8.3"
+  }
+}

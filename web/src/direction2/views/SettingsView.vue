@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import D2PageHeader from '../components/D2PageHeader.vue';
 import { copyText } from '../utils/clipboard';
-import { ref, computed, watch, inject, markRaw, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, inject, markRaw, onMounted, onUnmounted, defineAsyncComponent } from 'vue';
 import {
   NTabs, NTabPane, NButton, NInput,
   NPagination, NModal, NAlert, NForm, NFormItem, NSelect, NEmpty, NSkeleton, useMessage
@@ -10,7 +10,7 @@ import { settingsApi } from '../api';
 import { D2ApiError } from '../api/client';
 import WorkspaceInvitations from '../components/WorkspaceInvitations.vue';
 import {workspaceSettings, memberFromWire} from '../api/workspace-settings';
-import {realPlatform, type WorkspaceWire} from '../api/platform';
+import {deviceDemo, realPlatform, type WorkspaceWire} from '../api/platform';
 import type {UserProfile} from '../types';
 import type { WorkspaceMember } from '../types';
 import { t } from '../i18n';
@@ -21,7 +21,8 @@ const props = defineProps<{
   user: UserProfile | null;
 }>();
 
-type SettingsTab = 'workspace' | 'members';
+const DevicePanel = deviceDemo ? defineAsyncComponent(async () => (await import('./devices/DevicePanel.vue')).default) : undefined;
+type SettingsTab = 'workspace' | 'members' | 'devices';
 const emit = defineEmits<{
   (e: 'open-workspace-mcp'): void;
   (e: 'renamed', ws: WorkspaceWire): void;
@@ -34,6 +35,7 @@ const controller = new AbortController();
 const signal = controller.signal;
 const message = useMessage();
 function visibleTab(tab: string | number | undefined): SettingsTab {
+  if (deviceDemo && tab === 'devices') return tab;
   return tab === 'members' ? 'members' : 'workspace';
 }
 const activeTab = ref<SettingsTab>(visibleTab(props.initialTab));
@@ -346,7 +348,8 @@ async function confirmMemberAction() {
     </div>
 
     <!-- Main settings tabs -->
-    <NTabs v-else :value="activeTab" @update:value="selectTab" type="line" class="settings-main-tabs">
+    <NTabs v-else :value="activeTab" @update:value="selectTab" type="line" class="settings-main-tabs"
+      :class="{ 'with-devices': deviceDemo && user && workspace }">
       <!-- 1. Workspace settings -->
       <NTabPane name="workspace" :tab="t('settings.workspace.tabWorkspace')">
         <div class="tab-panel-body">
@@ -509,6 +512,10 @@ async function confirmMemberAction() {
           <NPagination v-if="memberTotal > 20" v-model:page="memberPage" :page-size="20" :item-count="memberTotal" />
           <WorkspaceInvitations v-if="realPlatform && canManage" v-model:open="showInviteModal" :workspace="workspaceId" :owner="owner" />
         </div>
+      </NTabPane>
+      <NTabPane v-if="deviceDemo && user && workspace" name="devices" :tab="t('settings.devices.mine')">
+        <DevicePanel v-if="activeTab === 'devices'" class="tab-panel-body" :key="user.id + ':' + workspaceId"
+          :scope="{ kind: 'owner', workspaceId, workspaceName: workspace.name }" />
       </NTabPane>
     </NTabs>
 
@@ -833,6 +840,16 @@ async function confirmMemberAction() {
   border: 1px solid var(--id-border-subtle);
   padding: 6px 8px;
   border-radius: var(--id-radius-sm);
+}
+@media (max-width: 540px) {
+  .settings-main-tabs.with-devices :deep(.n-tabs-tab-pad) { width: 10px; }
+  .settings-main-tabs.with-devices :deep(.n-tabs-tab__label) {
+    max-width: 26vw;
+    white-space: normal;
+    line-height: 1.35;
+    text-align: center;
+    font-size: 12px;
+  }
 }
 @media (max-width: 760px) {
   .form-grid,
