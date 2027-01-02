@@ -387,7 +387,7 @@ async function confirmMemberAction() {
           <NAlert v-if="realPlatform && canManage && !validFields" type="warning">{{ t('settings.workspace.validationHint') }}</NAlert>
           <NAlert v-if="conflict" type="warning" :title="t('settings.workspace.conflictTitle')">
             <p>{{ t('settings.workspace.conflictServerName', { name: workspace?.name ?? '' }) }}</p><p class="conflict-description">{{ t('settings.workspace.conflictServerDesc', { desc: workspace?.description || t('settings.workspace.emptyValue') }) }}</p>
-            <NButton size="small" @click="resetFields">{{ t('settings.workspace.useServerVersion') }}</NButton>
+            <NButton size="small" :disabled="isSavingSettings" @click="resetFields">{{ t('settings.workspace.useServerVersion') }}</NButton>
           </NAlert>
           <div v-if="canManage" class="workspace-save-bar">
             <div class="ws-save-info">

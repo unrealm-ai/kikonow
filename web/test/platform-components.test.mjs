@@ -249,6 +249,53 @@ test('Original settings has two tabs and preserves the draft on a version confli
  app.unmount();host.remove();
 });
 
+test('workspace conflict cannot discard the draft while its overwrite is pending', async () => {
+  const writes = [];
+  let finish;
+  globalThis.fetch = async (url, init) => {
+    if (init.method === 'PATCH') {
+      writes.push(JSON.parse(init.body));
+      if (writes.length === 1) return Response.json({ error: { code: 'version_conflict' } }, { status: 409 });
+      return new Promise(resolve => { finish = resolve; });
+    }
+    return Response.json({ id: 'w', name: writes.length ? 'Server' : 'Original', description: '', role: 'owner', version: writes.length ? 2 : 1 });
+  };
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const app = createApp({ render: () => h(NMessageProvider, null, {
+    default: () => h(SettingsView, { workspaceId: 'w', user: { id: 'owner' } }),
+  }) });
+  let guard;
+  app.provide('d2DraftGuard', { register(v) { guard = v; }, unregister() {} });
+  app.mount(host);
+  try {
+    await new Promise(resolve => setTimeout(resolve, 60));
+    const name = host.querySelector('input[placeholder="输入工作区名称"]');
+    name.value = 'Draft';
+    name.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await nextTick();
+    assert.equal(await guard.save(), false);
+    await nextTick();
+    const useServer = () => [...host.querySelectorAll('button')].find(b => b.textContent.trim() === '采用服务器版本');
+    assert.ok(!useServer().disabled);
+    const saving = guard.save();
+    await nextTick();
+    assert.deepEqual(writes.map(w => w.version), [1, 2]);
+    assert.ok(useServer().disabled);
+    finish(new Response(null, { status: 503 }));
+    assert.equal(await saving, false);
+    await nextTick();
+    assert.equal(name.value, 'Draft');
+    assert.ok(guard.hasUnsaved());
+    assert.ok(!useServer().disabled);
+    useServer().click();
+    await nextTick();
+    assert.equal(name.value, 'Server');
+    assert.ok(!guard.hasUnsaved());
+    assert.equal(writes.length, 2);
+  } finally { app.unmount(); host.remove(); }
+});
+
 test('Optional recipient field sends one shared invitation and retains its link when the list refresh fails',async()=>{
  const writes=[];
  globalThis.fetch=async(url,init)=>{
