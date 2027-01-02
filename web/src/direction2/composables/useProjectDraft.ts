@@ -77,6 +77,33 @@ export function useProjectDraft(
     });
   }
 
+  function applyUploadResult(item: DraftFile, file: SessionAttachment) {
+    if (file.status === 'ready' && file.path) {
+      item.path = file.path;
+      item.name = file.name;
+      item.status = 'ready';
+      submitted.value = submitted.value.filter((i) => i.key !== item.key);
+    } else if (file.status === 'failed') {
+      item.status = 'failed';
+      item.terminal = true;
+      item.errorKey = 'chat.draft.error.uploadTerminal';
+      item.error = t('chat.draft.error.uploadTerminal');
+    } else return false;
+    delete item.source;
+    if (item.attachmentId && item.scope) {
+      completed.value = [...completed.value, { id: item.attachmentId, scope: item.scope, file }].slice(-100);
+    }
+    if (item.status === 'ready' && current(item)) onUploaded(item);
+    return true;
+  }
+
+  function reconcileUpload(id: string, file: SessionAttachment) {
+    const item = uploads.value.find(i => i.attachmentId === id);
+    if (!item || item.terminal || !applyUploadResult(item, file)) return;
+    // An earlier upload or status lookup may still be waiting for a response.
+    attempts.get(item.key)?.abort();
+  }
+
   async function transfer(item: DraftFile) {
     const target = item.scope, source = item.source;
     if (!source || !target?.conversation || item.terminal || attempts.has(item.key)) return;
@@ -86,19 +113,6 @@ export function useProjectDraft(
     item.error = '';
     item.errorKey = undefined;
     item.percent = 0;
-    const recordResult = (file: SessionAttachment) => {
-      if (!item.attachmentId) return;
-      completed.value = [...completed.value, { id: item.attachmentId, scope: target, file }].slice(-100);
-    };
-    const ready = (path: string, name: string) => {
-      item.path = path;
-      item.name = name;
-      item.status = 'ready';
-      recordResult({ path, name, size_bytes: source.size, status: 'ready' });
-      delete item.source;
-      submitted.value = submitted.value.filter((i) => i.key !== item.key);
-      if (current(item)) onUploaded(item);
-    };
     try {
       if (asyncAttachments && !item.attachmentId) {
         const reservation = await reserveChatAttachment(target.workspace, target.conversation, source, item.key, signal);
@@ -118,25 +132,13 @@ export function useProjectDraft(
         item.attachmentId
       );
       if (signal.aborted) return;
-      ready(file.path, file.name);
+      applyUploadResult(item, { path: file.path, name: file.name, size_bytes: source.size, status: 'ready' });
     } catch (e) {
       if (!signal.aborted && item.attachmentId) {
         // A lost browser response can still mean that the server finished the upload.
         const state = await getChatAttachment(target.workspace, target.conversation, item.attachmentId, signal).catch(() => null);
         if (signal.aborted) return;
-        if (state?.status === 'ready' && state.path) {
-          ready(state.path, state.name);
-          return;
-        }
-        if (state?.status === 'failed') {
-          recordResult(state);
-          item.status = 'failed';
-          item.terminal = true;
-          item.errorKey = 'chat.draft.error.uploadTerminal';
-          item.error = t('chat.draft.error.uploadTerminal');
-          delete item.source;
-          return;
-        }
+        if (state && applyUploadResult(item, state)) return;
       }
       if (!signal.aborted) {
         item.status = 'failed';
@@ -188,5 +190,5 @@ export function useProjectDraft(
     items.value = items.value.filter((i) => i.key !== key);
     submitted.value = submitted.value.filter((i) => i.key !== key || !i.terminal);
   }
-  return { items, uploads, uploadedAttachments, paths, attachmentIds, pending, unreserved, enqueue, reference, remove, retry: transfer, reset, clearSent };
+  return { items, uploads, uploadedAttachments, reconcileUpload, paths, attachmentIds, pending, unreserved, enqueue, reference, remove, retry: transfer, reset, clearSent };
 }

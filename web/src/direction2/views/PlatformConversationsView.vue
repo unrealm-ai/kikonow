@@ -568,6 +568,7 @@ onUnmounted(() => { generation++; controller.abort(); listController.abort(); if
               :attachment-pending="draft.unreserved.value"
               :attachment-lookup="filesAvailable"
               :uploaded-attachments="draft.uploadedAttachments.value"
+              @attachment-checked="draft.reconcileUpload"
               @sending="chatSending=$event"
               @sent="modelRequired = false; draft.clearSent()"
               @assistant-model-required="requireModel"

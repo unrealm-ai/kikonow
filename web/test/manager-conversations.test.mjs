@@ -826,6 +826,61 @@ test('a terminal upload failure after send can be dismissed without losing the f
   }
 });
 
+for (const outcome of ['failed', 'ready']) {
+  test(`checking a sent attachment reconciles an interrupted upload when it becomes ${outcome}`, async () => {
+    const previous = globalThis.XMLHttpRequest;
+    const uploads = [];
+    globalThis.XMLHttpRequest = class {
+      upload = {};
+      open() {}
+      setRequestHeader() {}
+      send() { uploads.push(this); }
+    };
+    const file = {id:'sent-file', name:'report.txt', size_bytes:7, status:'downloading'};
+    let state = file;
+    const m = await mount({override: url => {
+      if (url.endsWith('/attachments')) return Response.json({id:file.id});
+      if (url.endsWith('/attachments/sent-file')) return Response.json(state);
+      if (url.includes('/files/content?')) return new Response(null, {status:404});
+      return null;
+    }});
+    try {
+      const picker = m.host.querySelector('.chat-column input[type=file]');
+      Object.defineProperty(picker, 'files', {value:[new File(['content'], file.name)]});
+      picker.dispatchEvent(new window.Event('change', {bubbles:true}));
+      await pause();
+      button('发送').click(); await pause();
+      FakeSource.all[0].emit({...event(11), type:'user.message', content:[], attachments:[file]});
+      uploads[0].onerror();
+      uploads[0].onloadend();
+      await pause();
+      const input = m.host.querySelector('.chat-column textarea');
+      input.value = 'next message';
+      input.dispatchEvent(new window.Event('input', {bubbles:true}));
+      const check = () => m.host.querySelector('button.attachment-link').click();
+      check(); await pause();
+      assert.ok(button('重试'));
+      state = {...file, status:outcome, ...(outcome === 'ready' ? {path:'uploads/report.txt'} : {})};
+      check(); await pause();
+      if (outcome === 'failed') {
+        assert.match(m.host.querySelector('.attachment-link').textContent, /附件不可用/);
+        assert.match(m.host.querySelector('.chat-column .chip').textContent, /请重新添加文件/);
+        button('移除 report.txt').click(); await pause();
+      } else {
+        assert.equal(m.host.querySelector('.attachment-link').title, state.path);
+        assert.ok(m.calls.some(c => c.url.includes('/files/content?path=uploads%2Freport.txt')));
+      }
+      assert.ok(!m.host.querySelector('.chat-column .chip'));
+      assert.equal(input.value, 'next message');
+      assert.equal(uploads.length, 1);
+      assert.equal(m.calls.filter(c => c.url.endsWith('/chat/inputs') && c.init.method === 'POST').length, 1);
+    } finally {
+      await m.cleanup();
+      globalThis.XMLHttpRequest = previous;
+    }
+  });
+}
+
 test('historical attachment without a path can check current status using its ID', async () => {
   const snapshot = {...event(11),type:'user.message',content:[],
     attachments:[{id:'saved-file',name:'report.txt',size_bytes:20,status:'downloading'}]};
